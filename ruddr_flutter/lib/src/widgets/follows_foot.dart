@@ -9,6 +9,7 @@ import 'jump_button.dart';
 import 'popover.dart';
 import 'quiet_scrollbar.dart' show ThumbHoldNotification;
 import 'still_list.dart';
+import 'thread_keyboard.dart';
 import 'wheel_glide.dart';
 
 /// How many [times] your words went from the message box known by [box], in
@@ -205,7 +206,12 @@ class _FollowsFootState extends State<FollowsFoot> {
     if (sheet == _sheet) return;
     _sheet = sheet;
     final gone = _scroll;
-    _scroll = sheet == null ? null : SheetScroll(sheet);
+    _scroll = sheet == null
+        ? null
+        : SheetScroll(
+            sheet,
+            holdsSheet: () => ThreadKeyboard.editing(context) != null,
+          );
     // Once the scroll has let it go.
     if (gone != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => gone.dispose());
@@ -389,7 +395,7 @@ class _FollowsFootState extends State<FollowsFoot> {
       children: [
         NotificationListener<ThumbHoldNotification>(
           onNotification: _thumbTold,
-          child: view,
+          child: ThreadKeyboard(child: view),
         ),
         // At its foot's right, over what it holds, as the chat's waits
         // over its composer (the chat page's `.jumps`), clear of its thumb

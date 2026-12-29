@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'keyboard_pull.dart';
 import 'least_height.dart';
 
 /// [child] standing on the phone's keyboard while it is up: the room the
@@ -47,8 +48,39 @@ class KeyboardFromZero extends StatelessWidget {
   final Widget child;
 
   @override
+  Widget build(BuildContext context) => KeyboardPull(
+    child: Builder(
+      builder: (context) {
+        final pull = KeyboardPull.insetOf(context);
+        if (pull == null) return _WithKeyboard(child: child);
+        return ValueListenableBuilder(
+          valueListenable: pull,
+          builder: (context, height, child) =>
+              _WithKeyboard(height: height, child: child!),
+          child: child,
+        );
+      },
+    ),
+  );
+}
+
+class _WithKeyboard extends StatelessWidget {
+  const _WithKeyboard({this.height, required this.child});
+
+  final double? height;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
+    var media = MediaQuery.of(context);
+    if (height case final height?) {
+      media = media.copyWith(
+        viewInsets: media.viewInsets.copyWith(bottom: height),
+        padding: media.padding.copyWith(
+          bottom: math.max(0, media.viewPadding.bottom - height),
+        ),
+      );
+    }
     final insets = media.viewInsets;
     return MediaQuery(
       data: insets.isNonNegative
@@ -61,7 +93,21 @@ class KeyboardFromZero extends StatelessWidget {
                 math.max(0, insets.bottom),
               ),
             ),
-      child: child,
+      child: KeyboardUp(up: insets.bottom > 0, child: child),
     );
   }
+}
+
+/// Changes once as the keyboard comes or goes, while the inset itself lays
+/// things out at every step of the platform's motion.
+class KeyboardUp extends InheritedWidget {
+  const KeyboardUp({super.key, required this.up, required super.child});
+
+  final bool up;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KeyboardUp>()?.up ?? false;
+
+  @override
+  bool updateShouldNotify(KeyboardUp oldWidget) => up != oldWidget.up;
 }

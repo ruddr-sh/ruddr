@@ -28,6 +28,7 @@ import '../widgets/beam.dart';
 import '../widgets/buttons.dart' show IconButtonGhost;
 import '../widgets/glide_column.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/thread_keyboard.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
@@ -2003,15 +2004,16 @@ class ThreadCardBody extends StatelessWidget {
     // In less room than its head and its box take, as on the phone's sheet
     // over the keyboard, its messages give way first, then its box, down to
     // a line, then its head (L122, L647).
+    final heading = HeadClicks(
+      onHead: onHead,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(left, top, right, 0),
+        child: head,
+      ),
+    );
     final body = GiveWay(
       fills: false,
-      top: HeadClicks(
-        onHead: onHead,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(left, top, right, 0),
-          child: head,
-        ),
-      ),
+      top: box == null ? heading : ThreadKeyboard(child: heading),
       body: _Over(
         over: over,
         child: FollowsFoot(

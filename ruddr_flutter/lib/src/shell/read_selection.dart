@@ -24,6 +24,7 @@ import '../widgets/own_menu.dart';
 import '../widgets/popover.dart' show MenuDivider, MenuItem, MenuPanel, Popover;
 import '../widgets/primary_key.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/thread_keyboard.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart' show copiedFor;
 import 'open_chat.dart';
@@ -199,15 +200,16 @@ class ReadSelection extends HookConsumerWidget {
       );
     }
 
-    final focus = useFocusNode(
-      debugLabel: 'ReadSelection',
-      skipTraversal: !tabStop,
-    );
+    final focus = useMemoized(() => _ReadingFocus(onPhone), [onPhone]);
+    useEffect(() => focus.dispose, [focus]);
+    focus.skipTraversal = !tabStop;
+    final selectionKey = useMemoized(GlobalKey<SelectionAreaState>.new);
     final area = _Quotables(
       messages: messages,
       child: DefaultSelectionStyle.merge(
         selectionColor: Palette.of(context).accentSoft,
         child: SelectionArea(
+          key: selectionKey,
           focusNode: focus,
           onSelectionChanged: (content) =>
               selected.value = content?.plainText ?? '',
@@ -291,8 +293,32 @@ class ReadSelection extends HookConsumerWidget {
         ),
         null => const SizedBox.shrink(),
       },
-      child: area,
+      child: onPhone
+          ? ThreadKeyboard.readingSelection(
+              clear: () => selectionKey.currentState?.selectableRegion
+                ?..hideToolbar()
+                ..clearSelection(),
+              child: area,
+            )
+          : area,
     );
+  }
+}
+
+class _ReadingFocus extends FocusNode {
+  _ReadingFocus(this.onPhone) : super(debugLabel: 'ReadSelection');
+
+  final bool onPhone;
+
+  @override
+  void requestFocus([FocusNode? node]) {
+    final context = this.context;
+    // The selection toolbar can work while the writer keeps focus and the
+    // keyboard. The selection's own focus still serves its keys otherwise.
+    if (onPhone && context != null && ThreadKeyboard.editing(context) != null) {
+      return;
+    }
+    super.requestFocus(node);
   }
 }
 

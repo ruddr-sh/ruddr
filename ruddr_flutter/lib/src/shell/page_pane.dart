@@ -90,6 +90,7 @@ import '../widgets/unread_dot.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart' show Tip;
 import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/whole_or_none.dart';

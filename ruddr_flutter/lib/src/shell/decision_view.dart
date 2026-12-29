@@ -51,6 +51,7 @@ import 'on_its_way.dart';
 import 'sent_once.dart' show Going;
 import '../widgets/unselected.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_line.dart';
 import 'trail.dart';
@@ -3146,7 +3147,9 @@ class _OptionPage extends HookWidget {
         ),
       ),
     );
-    final page = Padding(padding: outer, child: room);
+    final page = ThreadKeyboard(
+      child: Padding(padding: outer, child: room),
+    );
     // The foot gives back the room of its Answer as it's settled, which the
     // page leaves empty under it: as tall as it last stood with no keyboard,
     // and while one is up as it was settled, as it stood over it.

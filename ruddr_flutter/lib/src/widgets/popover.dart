@@ -1942,9 +1942,13 @@ class _Sheet extends InheritedWidget {
 /// scroll would let the pull go at once, the sheet settling back to its
 /// rest under the finger.
 class SheetScroll extends ScrollController {
-  SheetScroll(this.sheet);
+  SheetScroll(this.sheet, {this.holdsSheet});
 
   final SheetMoves sheet;
+
+  /// A pull begun above a thread's keyboard can scroll its content, but
+  /// belongs to the keyboard before it can take the sheet down with it.
+  final bool Function()? holdsSheet;
 
   @override
   ScrollPosition createScrollPosition(
@@ -1953,6 +1957,7 @@ class SheetScroll extends ScrollController {
     ScrollPosition? oldPosition,
   ) => _SheetScrollPosition(
     sheet: sheet,
+    holdsSheet: holdsSheet,
     physics: AlwaysScrollableScrollPhysics(parent: physics),
     context: context,
     initialPixels: initialScrollOffset,
@@ -1973,6 +1978,7 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext
     with WheelGlidePosition {
   _SheetScrollPosition({
     required this.sheet,
+    required this.holdsSheet,
     required super.physics,
     required super.context,
     super.initialPixels,
@@ -1990,15 +1996,21 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext
 
   /// How far the sheet was pulled up as this was laid out last.
   late double _pulledAt = sheet.pulled;
+  final bool Function()? holdsSheet;
+  // A drag started over the keyboard takes its first direction before it
+  // decides whether the sheet can move.
+  bool? _held = false;
 
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
     _movedSheet = _sheetLast = false;
+    _held = holdsSheet?.call() == true ? null : false;
     return super.drag(details, dragCancelCallback);
   }
 
   @override
   void applyUserOffset(double delta) {
+    if (_held ??= delta > 0) return _scroll(delta);
     if (delta < 0) {
       final left = sheet.moving || sheet.rises ? _moveSheet(delta) : delta;
       if (left < 0) _scroll(left);

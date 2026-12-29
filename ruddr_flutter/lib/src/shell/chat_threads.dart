@@ -45,6 +45,7 @@ import '../widgets/marked_words.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/still_list.dart';
+import '../widgets/thread_keyboard.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/unselected.dart';
@@ -351,6 +352,7 @@ class ThreadTitle extends ConsumerWidget {
           ref.read(keptTitlesProvider(chat).notifier).keep(id, typed),
       asked: ref.watch(threadRenameAskProvider.select((ask) => ask == id)),
       onAskTaken: () => ref.read(threadRenameAskProvider.notifier).taken(id),
+      takeTap: () => ThreadKeyboard.tappedWords(context),
     );
   }
 }

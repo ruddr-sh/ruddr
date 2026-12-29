@@ -2135,7 +2135,10 @@ class NewNoteCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
-          children: [?title, heading],
+          children: [
+            ?title,
+            boxed ? heading : ThreadKeyboard(child: heading),
+          ],
         ),
       ),
       foot: Column(
