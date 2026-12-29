@@ -1849,10 +1849,11 @@ final class ChatList {
       // restart reads it again.
       if (_stopAtError(chatId, live) case final stop?) {
         final held = agents.recordOf(chatId)?.interruption?.lastAt;
+        final failed = _failedUnwritten(chatId, stop);
         if (held != null && held.isAtSameMomentAs(stop.at)) {
-          _keepLastTurn(chatId, TailTurnFailed(stop));
+          _keepLastTurn(chatId, failed);
         } else {
-          _onTail(chatId, TailTurnFailed(stop));
+          _onTail(chatId, failed);
         }
         if (stop.cause != null) return;
       } else if (_lastTurnOf(chatId) case TailTurnFailed(
@@ -1888,7 +1889,8 @@ final class ChatList {
     if (status?.state != 'blocked' || status?.kind != 'auth') return;
     if (_signInRead[chatId] == (live.address, at)) return;
     _signInRead[chatId] = (live.address, at);
-    final stop = TailTurnFailed(
+    final stop = _failedUnwritten(
+      chatId,
       TurnFailure(at: at, cause: InterruptionCause.login),
     );
     final held = agents.recordOf(chatId)?.interruption?.lastAt;
@@ -1898,6 +1900,11 @@ final class ChatList {
       _onTail(chatId, stop);
     }
   }
+
+  /// Chat [chatId]'s turn ended short by [failure], which hc told and no
+  /// line of its transcript does: who began it, its lines say (S854).
+  TailTurnFailed _failedUnwritten(int chatId, TurnFailure failure) =>
+      TailTurnFailed(failure, unasked: _tails[chatId]?.unasked ?? false);
 
   /// Why chat [chatId]'s turn stopped at hc's error on [live], its live
   /// terminal, as its agent's program reads it (S359;
@@ -2220,12 +2227,15 @@ final class ChatList {
   void _onTail(int chatId, TailEvent event) {
     final row = _rows[chatId];
     if (row == null) return;
-    if (event
-        case TailTurnFailed() ||
-            TailTurnFinished() ||
-            TailTurnStarted() ||
-            TailTurnBegan() ||
-            TailTurnInterrupted()) {
+    final ofTurn = switch (event) {
+      TailTurnFailed() ||
+      TailTurnFinished() ||
+      TailTurnStarted() ||
+      TailTurnBegan() ||
+      TailTurnInterrupted() => true,
+      _ => false,
+    };
+    if (ofTurn) {
       // A failed turn's end keeps the failure that told why, before it, as
       // Codex ends one (S244).
       final failedEnd = event is TailTurnFinished && event.failed;
@@ -2234,35 +2244,28 @@ final class ChatList {
       }
       // Its turn's tries are that turn's alone (S359).
       _tries.remove(chatId);
-      // How its session's transcript ends, as its read would tell, kept
-      // with its row's read (S301).
-      final session = agents.chat(chatId)?.sessionId;
-      // One nobody asked anything in leaves it at rest, however it ends
-      // (S782).
-      final unasked = _tails[chatId]?.unasked ?? false;
-      switch (event) {
-        case TailTurnFinished(failed: false) || TailTurnInterrupted():
-          _atRest[chatId] = (atRest: true, turnIn: null, of: session);
-        case TailTurnFailed(:final failure, :final place):
-          _atRest[chatId] = (atRest: unasked, turnIn: null, of: session);
-          if (place == null ||
+      if (event
+          case TailTurnFailed(
+            :final failure,
+            :final place,
+          )
+          when place == null ||
               _takes(chatId, SummaryPart.failed, place, failure.at)) {
-            _failedAt[chatId] = failure.at;
-          }
-        case TailTurnFinished() || TailTurnStarted() || TailTurnBegan():
-          _atRest[chatId] = (atRest: unasked, turnIn: null, of: session);
-        default:
+        _failedAt[chatId] = failure.at;
       }
-      _keep(chatId);
     }
-    // Your message or another's joined a turn nobody had asked anything in:
-    // it's theirs from here (S782).
-    if ((event, _lastTurnOf(chatId), _atRest[chatId]) case (
-      TailItems(),
-      TailTurnBegan() || TailTurnStarted(),
-      (atRest: true, turnIn: _, :final of),
-    ) when !(_tails[chatId]?.unasked ?? true)) {
-      _atRest[chatId] = (atRest: false, turnIn: null, of: of);
+    // Whether its session's transcript ends at rest, as its tail's lines tell
+    // it, by the same reading as its read's (S782, S854), kept with its row's
+    // read (S301).
+    if (_tails[chatId]?.atRest case final atRest?
+        when ofTurn || atRest != _atRest[chatId]?.atRest) {
+      _atRest[chatId] = (
+        atRest: atRest,
+        turnIn: null,
+        of: agents.chat(chatId)?.sessionId,
+      );
+      _keep(chatId);
+    } else if (ofTurn) {
       _keep(chatId);
     }
     // How its newest turn ended, kept before its followers hear it, for

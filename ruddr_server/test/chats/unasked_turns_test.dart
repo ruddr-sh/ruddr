@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' show IdleCompact;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:test/test.dart';
 
-import '../grok/support/grok_lines.dart' show grokUser;
+import '../grok/support/grok_lines.dart' show grokReply, grokTurn, grokUser;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/compaction_world.dart'
@@ -18,6 +19,7 @@ import 'support/compaction_world.dart'
         codexPrompt;
 import 'support/fake_clock.dart';
 import 'support/limit_screens.dart';
+import 'support/relaunch_fixtures.dart' show antigravityStep;
 import 'support/resume_world.dart';
 
 /// The line an earlier server typed into a Claude at rest as a skill it had
@@ -467,6 +469,121 @@ void main() {
               await restingBy(after, agent, DateTime.utc(2026, 11, 20, 17, 12)),
               [null, null, <String>[], 1],
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Antigravity given its skills in a turn they began at 17:00,',
+      () {
+        late ResumeWorld world;
+        late ({String agentId, int chatId, String path}) agent;
+
+        setUpAll(() async {
+          world = await ResumeWorld.start(builder, clock: FakeClock(at1700));
+          agent = await world.idleAgent(
+            's854-antigravity',
+            kind: AgentKind.antigravity,
+          );
+          await world.writes(agent.path, [
+            antigravityStep(0, 'USER_INPUT', at1700, content: _skillsGiven),
+          ]);
+          await world.status(agent.agentId, 'working');
+          await world.readThrough(agent.chatId, agent.path);
+        });
+
+        test(
+          'when that turn stops on its spent quota, which hc tells and no line of its transcript does, and the clock comes to the next day, '
+          'then it rests, with no interruption, and nothing goes into it (S854).',
+          () async {
+            await world.status(
+              agent.agentId,
+              'error',
+              msg: 'You have exhausted your quota on this model.',
+            );
+
+            expect(
+              await restingBy(world, agent, DateTime.utc(2026, 11, 21, 17)),
+              [null, null, <String>[], 1],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Grok at work since 17:00 on your "Look at the parser.", the end of its turn before, on your "Look at the tests.", written below it,',
+      () {
+        late ResumeWorld world;
+        late ({String agentId, int chatId, String path}) agent;
+
+        setUpAll(() async {
+          // Its rows' reads are kept, as the server keeps them: a restart goes
+          // by what they told.
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(at1700),
+            keepsReads: true,
+            keepsScans: true,
+          );
+          agent = await world.idleAgent('s854-grok', kind: AgentKind.grok);
+          await world.writes(agent.path, [
+            grokUser('s854-grok', 1, 'Look at the tests.', at1650),
+            grokReply('s854-grok', 2, 'They pass.', at1650),
+            grokUser('s854-grok', 3, 'Look at the parser.', at1700),
+            jsonEncode({
+              ...jsonDecode(grokTurn('s854-grok', 1, at1650))
+                  as Map<String, Object?>,
+              'before': 1,
+            }),
+          ]);
+          await world.status(agent.agentId, 'working');
+          await world.readThrough(agent.chatId, agent.path);
+        });
+
+        test(
+          'when a restart loses its terminal in that turn, the server starts again at 17:02, and its try comes, '
+          'then it comes back, and "Continue where you stopped." goes in (S854).',
+          () async {
+            await world.close();
+            world.chats.terminals.finishedAway(
+              agent.agentId,
+              reason: 'stopped_by_restart',
+            );
+            world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 2));
+            final after = await ResumeWorld.start(
+              builder,
+              clock: world.clock,
+              core: world.chats.core,
+              terminals: world.chats.terminals,
+              keepsReads: true,
+              keepsScans: true,
+            );
+            // Its try may be under way as soon as it's timed.
+            DateTime? due;
+            await until(
+              () =>
+                  (due ??= after.interruptionOf(agent.chatId)?.nextTryAt) !=
+                  null,
+              what: 'its try timed',
+            );
+            after.clock.moveTo(due!);
+            // hc's call comes before its answer, which its agent stands by.
+            await until(
+              () =>
+                  after.runsFor(agent.chatId).length == 2 &&
+                  after.chats.agents.agentOf(agent.chatId) != null,
+              what: 'its agent back',
+            );
+            final back = after.chats.agents.agentOf(agent.chatId)!;
+            await after.status(back.id, 'idle');
+            await until(
+              () => after.typedInto(back.id).isNotEmpty,
+              what: 'its try typed',
+            );
+
+            expect(after.typedInto(back.id), [resumeNote]);
           },
         );
       },

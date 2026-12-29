@@ -996,17 +996,18 @@ final class TranscriptService {
 
   /// Whether what Ruddr had for chat [chatId]'s agent is all that began its
   /// newest turn, open or cut short, as its newest transcript of its agent's
-  /// tells it ([begunByRuddrAlone]; S782): nobody asked anything of it there,
+  /// tells it ([whoBegan]; S782): nobody asked anything of it there,
   /// so nothing of it is resumed.
   Future<bool> begunByRuddr(int chatId) async {
     final chat = chatOf(chatId);
     if (chat == null) return false;
     final newest = newestOf(await transcriptsOf(chatId), chat.agentKind);
     if (newest == null) return false;
-    return begunByRuddrAlone(
-      TranscriptFile(key: newest.sessionId, path: newest.path),
-      adapterFor(chat.agentKind),
-    );
+    return await whoBegan(
+          TranscriptFile(key: newest.sessionId, path: newest.path),
+          adapterFor(chat.agentKind),
+        ) ==
+        BegunBy.ruddr;
   }
 
   /// The version of Claude Code or Codex chat [chatId]'s newest transcript

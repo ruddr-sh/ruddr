@@ -74,7 +74,7 @@ final class TranscriptSummary {
   /// ends a turn ([turnStartOf], [endsTurn]), by its place in the file,
   /// ends one, a turn's end or an interrupt. False when it starts one, or
   /// is a failure's line, which ends its turn short, unless nobody asked
-  /// anything of its agent in that turn (S782; [RestReader]); null with no
+  /// anything of its agent in that turn (S782; [TurnLines]); null with no
   /// such line in what was read of it, or no transcript of it.
   bool? sessionAtRest;
 
@@ -201,9 +201,18 @@ Future<TranscriptSummary> summarize(
   final summary = TranscriptSummary();
   final budget = ReadBudget(maxScan);
   final answered = AnsweredReader(readTo: answersReadTo);
-  // Whether [session]'s transcript told how it ends, or can't.
-  final rest = RestReader();
+  // What [session]'s transcript tells of its newest turn, and whether it
+  // told how it ends, or can't.
+  var rest = TurnLines.none;
   var restRead = session == null || !files.any((file) => file.key == session);
+  // Takes [lines], older than those it told so far.
+  void tellRest(TurnLines lines) {
+    rest = lines.then(rest);
+    summary.sessionAtRest = rest.atRest;
+    if (rest.atRest ?? true) summary.sessionTurnIn = null;
+    restRead = rest.restSettled;
+  }
+
   // The newest end's messages still to pass, for one read late, which
   // stands before them ([TurnFinished.before]; S674).
   var passes = 0;
@@ -257,22 +266,24 @@ Future<TranscriptSummary> summarize(
       bool take(({int offset, String? text}) line) {
         start = line.offset;
         final text = line.text;
-        if (text == null) return false;
+        final tellsRest = !restRead && file.key == session;
+        if (text == null) {
+          if (tellsRest) tellRest(TurnLines.unread);
+          return false;
+        }
         final entry = inTranscript(reader.parse(text), file.key);
         final place = TranscriptPlace(file.path, line.offset);
         void found(SummaryPart part, DateTime at) =>
             summary.places.putIfAbsent(part, () => (place: place, at: at));
         answered.take(entry, place);
         summary.answeredAt = answered.answeredAt;
-        if (!restRead && file.key == session) {
-          final first = rest.atRest == null;
-          rest.take(entry);
-          summary.sessionAtRest = rest.atRest;
-          restRead = rest.done;
+        if (tellsRest) {
           // The newest line that tells, where it starts the turn it's in, or
           // goes on with it (S732).
-          if (first && !endsTurn(entry)) summary.sessionTurnIn = place;
-          if (rest.atRest ?? true) summary.sessionTurnIn = null;
+          if (rest.atRest == null && !endsTurn(entry)) {
+            summary.sessionTurnIn = place;
+          }
+          tellRest(TurnLines.of(entry));
         }
         // Its end first, as it reads from the newest: a line that ends its
         // turn as it draws its item ends it after that item.
@@ -345,8 +356,15 @@ Future<TranscriptSummary> summarize(
         if (take(line)) return read();
       }
       // Back from there, only while a turn it took the end of may have
-      // answered you: its start lies there.
-      if (floor > file.from && answered.inTurn) {
+      // answered you, or one its session's end left open or cut doesn't say
+      // who began it (S854): its start lies there, as the messages after an
+      // end read late do.
+      bool goesBack() =>
+          answered.inTurn ||
+          !restRead &&
+              file.key == session &&
+              (rest.atRest != null || rest.endsAbove);
+      if (floor > file.from && goesBack()) {
         await for (final line in linesBefore(
           raf,
           min(floor, end),
@@ -354,7 +372,7 @@ Future<TranscriptSummary> summarize(
         )) {
           if (line.offset < file.from) break;
           if (take(line)) return read();
-          if (!answered.inTurn) break;
+          if (!goesBack()) break;
         }
       }
       if (start > file.from && budget.spent) summary.stoppedIn = file.path;
@@ -362,6 +380,7 @@ Future<TranscriptSummary> summarize(
       // part of its own.
       if (file.key == session &&
           !files.take(index).any((older) => older.key == session)) {
+        if (!restRead && start <= file.from) tellRest(TurnLines.start);
         restRead = true;
       }
     } finally {
