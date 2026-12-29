@@ -40,6 +40,7 @@ import 'mentions.dart';
 import 'new_chat.dart';
 import 'notes_state.dart';
 import 'on_its_way.dart' show OnItsWayLine, ViewFailed;
+import 'page_acts.dart' show pageActionsProvider;
 import 'page_pane.dart' show boxPreviewsProvider;
 import 'pages_state.dart';
 import '../model/review.dart' show notesGoLine;
@@ -245,21 +246,26 @@ class ReviewerDraft extends AskDraft {
     final backend = ref.read(backendProvider);
     final effort = draft.effortNamed(listsNow(ref, kind));
     final picks = _taken(_pickedIn(ask), kind, draft);
+    // Your notes go with it, as you've just edited them.
+    final edits = ref.read(pageActionsProvider).keepEdits(key.page);
     return ref.read(draftSyncProvider).sending(askDraftOf(key.page, key.about))(
-      (box) async => backend.startReviewer(
-        key.page,
-        kind: kind,
-        ask: ask,
-        chips: await picks,
-        seed: draft.seed,
-        role: draft.role,
-        // As a new chat's start names them ([NewChat.effortNamed]).
-        model: draft.pickedModel,
-        effort: effort,
-        keepAsk: key.about == null,
-        sendId: sendId,
-        box: box,
-      ),
+      (box) async {
+        if (edits != null) await edits;
+        await backend.startReviewer(
+          key.page,
+          kind: kind,
+          ask: ask,
+          chips: await picks,
+          seed: draft.seed,
+          role: draft.role,
+          // As a new chat's start names them ([NewChat.effortNamed]).
+          model: draft.pickedModel,
+          effort: effort,
+          keepAsk: key.about == null,
+          sendId: sendId,
+          box: box,
+        );
+      },
     );
   }
 }
@@ -829,6 +835,7 @@ class _AskSheetBody extends HookConsumerWidget {
     final sync = ref.read(draftSyncProvider);
     final given = ref.read(givenPicksProvider);
     final marks = ref.read(mentionMarksProvider);
+    final acts = ref.read(pageActionsProvider);
     final box = askDraftOf(page, about);
     useEffect(
       () => () {
@@ -867,8 +874,11 @@ class _AskSheetBody extends HookConsumerWidget {
       },
       give: (chat, words, {sendId}) {
         final picks = given.takenIn(chat.id, marks.chipsIn(words));
-        return sync.sending(box)(
-          (box) async => backend.giveReview(
+        // Your notes go with it, as you've just edited them.
+        final edits = acts.keepEdits(page);
+        return sync.sending(box)((box) async {
+          if (edits != null) await edits;
+          await backend.giveReview(
             page,
             chat.id,
             words,
@@ -876,8 +886,8 @@ class _AskSheetBody extends HookConsumerWidget {
             keepAsk: keeps,
             sendId: sendId,
             box: box,
-          ),
-        );
+          );
+        });
       },
       sent: (to, words) {
         drafts.went(box, words);
