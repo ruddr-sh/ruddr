@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:ruddr_client/endpoint_id.dart';
 import 'package:test/test.dart';
 
+import '../../../../ruddr_client/test/support/free_ports.dart';
 import '../../hc/support/waits.dart';
 
 /// iroh-relay 1.6.0, the relay Anywhere's are (anywhere/p2 A), as this
@@ -110,9 +111,7 @@ final class LocalRelay {
   static Future<LocalRelay> start(RelayGate gate) async {
     final folder = await Directory.systemTemp.createTemp('iroh-relay.');
     addTearDown(() => folder.delete(recursive: true));
-    final free = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = free.port;
-    await free.close();
+    final [port] = await freePorts(1);
     final url = 'http://127.0.0.1:$port/';
     final config = File('${folder.path}/relay.toml');
     await config.writeAsString('''

@@ -53,10 +53,9 @@ void main() {
       late int port;
 
       setUp(() async {
-        final ports = await freePorts(2);
-        port = ports.first;
-        server = await ServerSocket.bind(first, ports.last);
-        relay = WifiRelay(port: port, to: ports.last);
+        [port] = await freePorts(1);
+        server = await ServerSocket.bind(first, 0);
+        relay = WifiRelay(port: port, to: server.port);
         await relay.listenOn([first]);
         addTearDown(relay.close);
         addTearDown(server.close);
@@ -70,7 +69,7 @@ void main() {
           final answer = bytesFrom(200, 1 << 19);
           final phone = await Socket.connect(first, port);
           addTearDown(phone.destroy);
-          final side = await server.first;
+          final side = await server.first.timeout(const Duration(seconds: 10));
           addTearDown(side.destroy);
 
           phone.add(sent);
@@ -93,7 +92,7 @@ void main() {
           "then the server's side gets them and ends too.", () async {
         final phone = await Socket.connect(first, port);
         addTearDown(phone.destroy);
-        final side = await server.first;
+        final side = await server.first.timeout(const Duration(seconds: 10));
         addTearDown(side.destroy);
 
         phone.write('Hello from the phone');
@@ -107,7 +106,7 @@ void main() {
           "then the phone's side gets them and ends too.", () async {
         final phone = await Socket.connect(first, port);
         addTearDown(phone.destroy);
-        final side = await server.first;
+        final side = await server.first.timeout(const Duration(seconds: 10));
         addTearDown(side.destroy);
 
         side.write('Hello from the server');
@@ -161,7 +160,7 @@ void main() {
           "then the phone's side ends.", () async {
         final phone = await Socket.connect(first, port);
         addTearDown(phone.destroy);
-        final side = await server.first;
+        final side = await server.first.timeout(const Duration(seconds: 10));
         addTearDown(side.destroy);
 
         await relay.close();
@@ -177,20 +176,20 @@ void main() {
     'when a phone connects at each, '
     'then the server answers each through it.',
     () async {
-      final ports = await freePorts(2);
-      final server = await ServerSocket.bind(first, ports.last);
+      final [port] = await freePorts(1);
+      final server = await ServerSocket.bind(first, 0);
       addTearDown(server.close);
       server.listen((side) async {
         side.write('Ruddr here');
         await side.close();
       });
-      final relay = WifiRelay(port: ports.first, to: ports.last);
+      final relay = WifiRelay(port: port, to: server.port);
       addTearDown(relay.close);
       await relay.listenOn([first, second]);
 
       final answers = [
         for (final address in [first, second])
-          await Socket.connect(address, ports.first).then((phone) async {
+          await Socket.connect(address, port).then((phone) async {
             addTearDown(phone.destroy);
             return utf8.decode(await allOf(phone));
           }),

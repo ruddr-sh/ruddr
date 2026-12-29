@@ -37,8 +37,11 @@ void main() {
       late PairedPc kept;
 
       setUp(() async {
-        final [port] = await freePorts(1);
-        await fakeRuddr(port, build: 'b1', secure: testPcSecurity());
+        final port = (await fakeRuddr(
+          0,
+          build: 'b1',
+          secure: testPcSecurity(),
+        )).port;
         kept = PairedPc(
           addresses: const ['127.0.0.1'],
           port: port,
@@ -77,8 +80,11 @@ void main() {
       late PairedPc kept;
 
       setUp(() async {
-        final [port] = await freePorts(1);
-        await fakeRuddr(port, build: 'b1', secure: testPcSecurity());
+        final port = (await fakeRuddr(
+          0,
+          build: 'b1',
+          secure: testPcSecurity(),
+        )).port;
         kept = PairedPc(
           addresses: const ['127.0.0.1'],
           port: port,
@@ -117,13 +123,12 @@ void main() {
       late PairedPc kept;
 
       setUp(() async {
-        final [port] = await freePorts(1);
-        await fakeRuddr(
-          port,
+        final port = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           taking: 'phone-token',
           calls: {'/reviews/code': (_) => pickerCode.toJson()},
-        );
+        )).port;
         kept = PairedPc(
           addresses: const ['127.0.0.1'],
           port: port,
@@ -154,13 +159,12 @@ void main() {
     "when the phone asks for its code, which it reads on a thread of its own, "
     "then the read fails, as the phone's calls on its own thread do (A327).",
     () async {
-      final [port] = await freePorts(1);
-      await fakeRuddr(
-        port,
+      final port = (await fakeRuddr(
+        0,
         secure: testPcSecurity(),
         taking: 'phone-token',
         calls: {'/reviews/code': (_) => pickerCode.toJson()},
-      );
+      )).port;
       final kept = PairedPc(
         addresses: const ['127.0.0.1'],
         port: port,
@@ -183,8 +187,8 @@ void main() {
     'when the phone asks it to identify itself through that client, '
     'then the call fails.',
     () async {
-      final [port, nowhere] = await freePorts(2);
-      await fakeRuddr(port, secure: testPcSecurity());
+      final [nowhere] = await freePorts(1);
+      final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
       await PhoneWays.start(
         keep: MemoryTokens(
           'phone-token',
@@ -278,7 +282,7 @@ void main() {
     "then the watch opened again and the next call reach the tailnet's.",
     () async {
       final [port] = await freePorts(1);
-      final stopWiFi = await fakeRuddr(
+      final wifi = await fakeRuddr(
         port,
         build: 'wifi',
         address: InternetAddress('127.0.0.2'),
@@ -287,7 +291,7 @@ void main() {
       await fakeRuddr(port, build: 'tailnet', secure: testPcSecurity());
       final heard = ReceivePort();
       addTearDown(heard.close);
-      heard.listen((_) => stopWiFi());
+      heard.listen((_) => wifi.stop());
 
       final build = await afterItsWatchIsLost(
         PairedPc(
@@ -416,8 +420,11 @@ void main() {
     'when the phone asks for its changes, '
     'then the PC answers with its build b1.',
     () async {
-      final [port] = await freePorts(1);
-      await fakeRuddr(port, build: 'b1', secure: testPcSecurity());
+      final port = (await fakeRuddr(
+        0,
+        build: 'b1',
+        secure: testPcSecurity(),
+      )).port;
       final ways = await PhoneWays.start(
         keep: MemoryTokens(
           'phone-token',
@@ -456,8 +463,7 @@ void main() {
     'when the phone asks for its changes, '
     "then its build's address answers.",
     () async {
-      final [built] = await freePorts(1);
-      await fakeRuddr(built, build: 'b1');
+      final built = (await fakeRuddr(0, build: 'b1')).port;
       final ways = await PhoneWays.start(
         keep: MemoryTokens('phone-token'),
         built: Uri.parse('http://127.0.0.1:$built/'),
@@ -556,12 +562,11 @@ void main() {
       late ServerBackend backend;
 
       setUp(() async {
-        final [pc, nowhere] = await freePorts(2);
-        port = pc;
+        final [nowhere] = await freePorts(1);
         codes = [];
         models = [];
-        await fakeRuddr(
-          port,
+        port = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (arguments) {
@@ -572,7 +577,7 @@ void main() {
                   : null;
             },
           },
-        );
+        )).port;
         keep = MemoryTokens();
         final ways = await PhoneWays.start(
           keep: keep,
@@ -681,10 +686,9 @@ void main() {
       late ServerBackend backend;
 
       setUp(() async {
-        final [pc, nowhere] = await freePorts(2);
-        port = pc;
-        await fakeRuddr(
-          port,
+        final [nowhere] = await freePorts(1);
+        port = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (arguments) =>
@@ -696,7 +700,7 @@ void main() {
                   ).toJson()
                 : null,
           },
-        );
+        )).port;
         keep = SlowKeychain()..failsAnywhereKeeps = true;
         final ways = await PhoneWays.start(
           keep: keep,
@@ -749,11 +753,10 @@ void main() {
       late ServerBackend backend;
 
       setUp(() async {
-        final [pc, nowhere] = await freePorts(2);
-        port = pc;
+        final [nowhere] = await freePorts(1);
         claims = [];
-        await fakeRuddr(
-          port,
+        port = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (arguments) {
@@ -766,7 +769,7 @@ void main() {
                   : null;
             },
           },
-        );
+        )).port;
         keep = MemoryTokens(
           null,
           null,
@@ -945,11 +948,10 @@ void main() {
       );
 
       setUp(() async {
-        final [a, pcB, nowhere] = await freePorts(3);
-        b = pcB;
+        final [nowhere] = await freePorts(1);
         aIdentifies = Future.value();
-        await fakeRuddr(
-          a,
+        final a = (await fakeRuddr(
+          0,
           address: InternetAddress('127.0.0.2'),
           secure: testPcSecurity(),
           calls: {
@@ -958,13 +960,13 @@ void main() {
               return 'ruddr';
             },
           },
-        );
+        )).port;
         madeAtB = [];
         final made = StreamController<MadeCall>(sync: true);
         made.stream.listen(madeAtB.add);
         addTearDown(made.close);
-        await fakeRuddr(
-          b,
+        b = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           made: made.sink,
           calls: {
@@ -973,7 +975,7 @@ void main() {
                 ? wire.PairingToken(token: 'new-token').toJson()
                 : null,
           },
-        );
+        )).port;
         studio = PairedPc(
           addresses: const ['127.0.0.2'],
           port: a,
@@ -1118,16 +1120,14 @@ void main() {
       late ServerBackend backend;
 
       setUp(() async {
-        final [pc] = await freePorts(1);
-        port = pc;
         claimReached = Completer();
         claimAnswers = Completer();
         made = [];
         final calls = StreamController<MadeCall>(sync: true);
         calls.stream.listen(made.add);
         addTearDown(calls.close);
-        await fakeRuddr(
-          port,
+        port = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           made: calls.sink,
           calls: {
@@ -1139,7 +1139,7 @@ void main() {
                   : null;
             },
           },
-        );
+        )).port;
         final keep = MemoryTokens(
           'old-token',
           PairedPc(
@@ -1174,7 +1174,7 @@ void main() {
                 name: 'Studio-PC',
               ),
             );
-            await claimReached.future;
+            await claimReached.future.timeout(const Duration(seconds: 10));
             // Asked for during the claim, it waits till the app is paired
             // (S446), which no watch says here: what reached the PC is read
             // once the claim is answered.
@@ -1202,11 +1202,9 @@ void main() {
       late ServerBackend backend;
 
       setUp(() async {
-        final [pc] = await freePorts(1);
-        port = pc;
         codes = [];
-        await fakeRuddr(
-          port,
+        port = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (arguments) {
@@ -1214,7 +1212,7 @@ void main() {
               return wire.PairingToken(token: 'new-token').toJson();
             },
           },
-        );
+        )).port;
         final keep = MemoryTokens(
           'old-token',
           PairedPc(
@@ -1260,8 +1258,8 @@ void main() {
     'when the phone reads the key at its address, '
     "then it's the test PC's.",
     () async {
-      final [port, nowhere] = await freePorts(2);
-      await fakeRuddr(port, secure: testPcSecurity());
+      final [nowhere] = await freePorts(1);
+      final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
       final ways = await PhoneWays.start(
         keep: MemoryTokens(),
         built: Uri.parse('http://127.0.0.1:$nowhere/'),
@@ -1506,16 +1504,14 @@ void main() {
       );
 
       setUp(() async {
-        final [officePort, homePort, nowhere] = await freePorts(3);
-        office = officePort;
-        home = homePort;
+        final [nowhere] = await freePorts(1);
         officeClaimed = Completer();
         officeAnswers = Completer();
         addTearDown(() {
           if (!officeAnswers.isCompleted) officeAnswers.complete();
         });
-        await fakeRuddr(
-          office,
+        office = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (_) async {
@@ -1524,16 +1520,16 @@ void main() {
               return wire.PairingToken(token: 'office-token').toJson();
             },
           },
-        );
-        await fakeRuddr(
-          home,
+        )).port;
+        home = (await fakeRuddr(
+          0,
           address: InternetAddress('127.0.0.3'),
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (_) =>
                 wire.PairingToken(token: 'home-token').toJson(),
           },
-        );
+        )).port;
         keep = MemoryTokens();
         ways = await PhoneWays.start(
           keep: keep,
@@ -1595,9 +1591,13 @@ void main() {
     late PairedPc kept;
 
     setUp(() async {
-      final [ways, behind] = await freePorts(2);
+      final [ways] = await freePorts(1);
       port = ways;
-      await fakeRuddr(behind, build: 'anywhere', secure: testPcSecurity());
+      final behind = (await fakeRuddr(
+        0,
+        build: 'anywhere',
+        secure: testPcSecurity(),
+      )).port;
       anywhere = StandInAnywhere(behind: behind);
       kept = PairedPc(
         addresses: const ['127.0.0.2', '127.0.0.1'],
@@ -1792,8 +1792,8 @@ void main() {
     'when the phone starts, '
     'then it finds none, its foot saying so, as the certificate inside refuses.',
     () async {
-      final [port, behind] = await freePorts(2);
-      await fakeRuddr(behind, secure: testPcSecurity());
+      final [port] = await freePorts(1);
+      final behind = (await fakeRuddr(0, secure: testPcSecurity())).port;
       final anywhere = StandInAnywhere(behind: behind);
 
       final ways = await PhoneWays.start(
@@ -1865,11 +1865,11 @@ void main() {
       late ServerBackend backend;
 
       setUp(() async {
-        final [wifi, behind, nowhere] = await freePorts(3);
+        final [wifi, nowhere] = await freePorts(2);
         port = wifi;
         codes = [];
-        await fakeRuddr(
-          behind,
+        final behind = (await fakeRuddr(
+          0,
           secure: testPcSecurity(),
           calls: {
             '/pairing/claimWithKeys': (arguments) {
@@ -1882,7 +1882,7 @@ void main() {
                   : null;
             },
           },
-        );
+        )).port;
         anywhere = StandInAnywhere(behind: behind);
         keep = MemoryTokens();
         ways = await PhoneWays.start(
