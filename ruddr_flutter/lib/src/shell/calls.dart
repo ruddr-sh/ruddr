@@ -16,6 +16,7 @@ import '../phone/pair_with_pc.dart' show pairScreenProvider;
 import '../phone/push.dart';
 import 'call_toast.dart';
 import 'chat_menu.dart';
+import 'in_turn.dart' show turnsProvider;
 import 'new_chat.dart';
 import 'note_toast.dart';
 import 'on_show.dart' show OnShow;
@@ -395,7 +396,6 @@ ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
   final front = useInSight(ref);
   final chat = ref.watch(shownChatProvider(shows));
   final latestChat = useRef(chat);
-  latestChat.value = chat;
   final place = useMemoized(() {
     AppPlace read() => AppPlace(
       platform: defaultTargetPlatform,
@@ -412,9 +412,19 @@ ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
       place.now.dispose();
     };
   }, [place]);
+  // One that opens is the one you read once it shows: until then it's the one
+  // that stands, and another you press meanwhile takes its place (A687).
+  final turns = ref.watch(turnsProvider);
   useEffect(() {
-    tell();
-    return null;
+    var latest = true;
+    void reads() {
+      if (!latest) return;
+      latestChat.value = chat;
+      tell();
+    }
+
+    turns == null ? reads() : turns.onceShown(reads);
+    return () => latest = false;
   }, [chat]);
   return place.now;
 }

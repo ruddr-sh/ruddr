@@ -14,6 +14,7 @@ class OutOfSight extends StatelessWidget {
     super.key,
     required this.hidden,
     this.leaving = false,
+    this.stands = false,
     this.excludesFocus = true,
     required this.child,
   });
@@ -25,6 +26,10 @@ class OutOfSight extends StatelessWidget {
   /// has now ends, rather than laid out again for room it goes from, as a
   /// docked panel coming with that view takes.
   final bool leaving;
+
+  /// Whether what takes its place, while it's [leaving], isn't there yet: it's
+  /// drawn whole, past the room it has now too, since nothing else is there.
+  final bool stands;
 
   /// Whether it takes no key or focus while hidden, as a chat's view with
   /// its composer must ([ExcludeFocus]). Focus tells such a change after
@@ -49,6 +54,7 @@ class OutOfSight extends StatelessWidget {
       offstage: hidden,
       child: _Held(
         holds: holds,
+        cuts: !stands,
         child: _Holding(
           holds: holds || holdsOf(context),
           child: TickerMode(
@@ -77,20 +83,34 @@ class _Holding extends InheritedWidget {
 /// whatever room it has now, and cut to that: what it holds lays out
 /// nothing again, nor builds what its layout builds.
 class _Held extends SingleChildRenderObjectWidget {
-  const _Held({required this.holds, super.child});
+  const _Held({required this.holds, required this.cuts, super.child});
 
   final bool holds;
 
+  /// Whether it's cut to the room it has now.
+  final bool cuts;
+
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderHeld(holds);
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHeld(holds, cuts);
 
   @override
   void updateRenderObject(BuildContext context, _RenderHeld renderObject) =>
-      renderObject.holds = holds;
+      renderObject
+        ..holds = holds
+        ..cuts = cuts;
 }
 
 class _RenderHeld extends RenderProxyBox {
-  _RenderHeld(this._holds);
+  _RenderHeld(this._holds, this._cuts);
+
+  bool _cuts;
+
+  set cuts(bool cuts) {
+    if (cuts == _cuts) return;
+    _cuts = cuts;
+    markNeedsPaint();
+  }
 
   bool _holds;
 
@@ -121,7 +141,8 @@ class _RenderHeld extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final child = this.child;
     if (child == null) return;
-    if (child.size.width > size.width || child.size.height > size.height) {
+    if (_cuts &&
+        (child.size.width > size.width || child.size.height > size.height)) {
       _cut.layer = context.pushClipRect(
         needsCompositing,
         offset,

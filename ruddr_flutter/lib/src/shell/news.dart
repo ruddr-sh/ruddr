@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import 'calls.dart' show appInSightProvider;
+import 'in_turn.dart' show Opens;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -94,8 +95,9 @@ class ThreadCover extends InheritedWidget {
 }
 
 /// Tells [chatsOnScreenProvider] that [chat]'s thread, [child], is on screen
-/// while it is: while nothing covers it ([ThreadCover]). Whether the app is
-/// in sight at all is [appInSightProvider]'s.
+/// while it is: while nothing covers it ([ThreadCover]), and once all of it
+/// is there as it opens ([Opens]), never in one you left before. Whether the
+/// app is in sight at all is [appInSightProvider]'s.
 class SeesChat extends HookConsumerWidget {
   const SeesChat({super.key, required this.chat, required this.child});
 
@@ -107,7 +109,8 @@ class SeesChat extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = this.chat;
-    final onScreen = chat != null && !ThreadCover.of(context);
+    final shows = useValueListenable(Opens.showsOf(context));
+    final onScreen = chat != null && shows && !ThreadCover.of(context);
     final screen = ref.read(chatsOnScreenProvider.notifier);
     useEffect(() {
       if (!onScreen) return null;

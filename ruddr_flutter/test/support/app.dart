@@ -19,6 +19,7 @@ import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart'
     show startFilesPlacesProvider, startFilesSpotsProvider;
+import 'package:ruddr_flutter/src/shell/in_turn.dart' show turnsProvider;
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_work.dart'
@@ -59,7 +60,9 @@ import 'motion.dart';
 /// drawing new avatars from [seeds] when given, with any other [overrides].
 /// It stands for the phone when [onPhone] says so, else as its window
 /// starts ([startsOnPhone]); with [asItsPlatform], as the platform it runs
-/// on says, as the app does ([onPhoneProvider]).
+/// on says, as the app does ([onPhoneProvider]). A chat opens whole in its
+/// first frame, or a part a frame, as the app opens it, [inTurn]
+/// ([turnsProvider]).
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
@@ -68,12 +71,14 @@ Future<void> pumpApp(
   String Function()? seeds,
   bool? onPhone,
   bool asItsPlatform = false,
+  bool inTurn = false,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         backendProvider.overrideWithValue(backend ?? FakeBackend()),
+        if (!inTurn) turnsProvider.overrideWithValue(null),
         windowFrameProvider.overrideWithValue(frame),
         clockProvider.overrideWithValue(clock ?? drawingClock()),
         if (seeds != null) seedProvider.overrideWithValue(seeds),

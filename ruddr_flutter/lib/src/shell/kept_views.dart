@@ -6,6 +6,7 @@ import '../theme/motion.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/view_swap.dart';
+import 'in_turn.dart';
 
 /// How many chats' views stay built out of sight once you leave them
 /// (A131): the chats you left last, each of which comes back as it stood,
@@ -83,6 +84,8 @@ class KeptSwitcher extends StatefulWidget {
     this.rise = 0,
     this.atOnce = false,
     this.expand = true,
+    this.opens,
+    this.ahead,
     this.modelOf,
   });
 
@@ -101,6 +104,17 @@ class KeptSwitcher extends StatefulWidget {
   final double rise;
   final bool atOnce;
   final bool expand;
+
+  /// What a chat's view opens by, with its panel, a part a frame
+  /// ([Turns.open]; A687): it comes once all of it is there, over the one
+  /// before, which stands as it stood until then. With none, it comes at
+  /// once.
+  final Opening Function()? opens;
+
+  /// What shows at the top of the room from the press's own frame, while
+  /// [child] comes by [opens], and under it until it has come in; it's given
+  /// how far [child] has, where that also moves ([rise]).
+  final Widget Function(Animation<double>? arrives)? ahead;
 
   /// The model of the chat known by [known], whose view is kept as long as
   /// it is the model the view left: one that moved meanwhile, as a working
@@ -134,6 +148,9 @@ class _Entry {
 
   /// How many times it came back into sight ([ChatVisit]).
   var visits = 0;
+
+  /// What it was built by ([KeptSwitcher.opens]).
+  Opening? opening;
 }
 
 class _KeptSwitcherState extends State<KeptSwitcher>
@@ -181,6 +198,9 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     )..keeps = widget.keeps;
     going.addStatusListener((status) {
       if (status.isDismissed && entry != _current) setState(() => _gone(entry));
+      if (status.isCompleted && entry == _current && _ahead != null) {
+        setState(() => _ahead = null);
+      }
     });
     return entry;
   }
@@ -212,6 +232,10 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     final shown = again ?? _entryFor(widget);
     // It comes back as it stood, what was opened in it folding (A396).
     if (again != null) shown.visits++;
+    final opening = widget.known == null || widget.atOnce
+        ? null
+        : widget.opens?.call();
+    if (again == null) shown.opening = opening;
     shown
       ..child = widget.child
       ..keeps = widget.keeps
@@ -222,6 +246,8 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     _current = shown;
     if (widget.known != null) _kept.shows(id);
     if (id == _keptPage) _keptPage = null;
+    // One left before it was whole, which you never saw, isn't kept.
+    if (!(last.opening?.whole ?? true)) last.keeps = false;
     // The one that goes only fades.
     last
       ..rise = 0
@@ -231,11 +257,37 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     if (widget.atOnce) {
       shown.going.value = 1;
       last.going.value = 0;
+    } else if (opening == null) {
+      _comes();
     } else {
-      unawaited(shown.going.forward());
-      unawaited(last.going.reverse());
+      opening.onceWhole(() {
+        if (mounted && _current == shown) setState(_comes);
+      });
     }
+    _opening = opening;
+    _ahead = opening == null
+        ? null
+        : widget.ahead?.call(widget.rise == 0 ? null : shown.shown);
     _trim();
+  }
+
+  /// What the view in sight opens by, with its panel; null for none.
+  Opening? _opening;
+
+  /// What shows ahead of it ([KeptSwitcher.ahead]); null once it has come in.
+  Widget? _ahead;
+
+  /// The view that shows comes, and those before it go.
+  void _comes() {
+    final current = _current!;
+    if (current.going.isCompleted) _ahead = null;
+    unawaited(current.going.forward());
+    // With motion off, one goes from them at once.
+    for (final entry in [..._entries]) {
+      if (entry != current && entry.going.isForwardOrCompleted) {
+        unawaited(entry.going.reverse());
+      }
+    }
   }
 
   /// [entry] has gone out of sight: kept, while its chat is one of those
@@ -283,6 +335,8 @@ class _KeptSwitcherState extends State<KeptSwitcher>
           _EntryView(
             key: ObjectKey(entry),
             leaving: entry != _current,
+            stands: !(_opening?.whole ?? true),
+            opening: entry.opening,
             kept: entry != _current && entry.going.isDismissed,
             shown: entry.shown,
             rise: entry.rise,
@@ -294,7 +348,14 @@ class _KeptSwitcherState extends State<KeptSwitcher>
     if (widget.expand) {
       return Stack(
         fit: StackFit.expand,
-        children: [for (final (_, view) in views) view],
+        children: [
+          for (final (entry, view) in views) ...[
+            if (entry == _current)
+              if (_ahead case final ahead?)
+                Positioned(top: 0, left: 0, right: 0, child: ahead),
+            view,
+          ],
+        ],
       );
     }
     return GlideSize(
@@ -323,6 +384,8 @@ class _EntryView extends StatelessWidget {
   const _EntryView({
     super.key,
     required this.leaving,
+    required this.stands,
+    required this.opening,
     required this.kept,
     required this.shown,
     required this.rise,
@@ -331,6 +394,11 @@ class _EntryView extends StatelessWidget {
   });
 
   final bool leaving;
+
+  /// Whether what comes in its place isn't whole yet, so that it stands as it
+  /// stood until then ([OutOfSight.stands]).
+  final bool stands;
+  final Opening? opening;
   final bool kept;
   final Animation<double> shown;
   final double rise;
@@ -343,6 +411,7 @@ class _EntryView extends StatelessWidget {
   Widget build(BuildContext context) => OutOfSight(
     hidden: kept,
     leaving: leaving,
+    stands: leaving && stands,
     child: ChatVisit(
       visit: visit,
       child: FadeTransition(
@@ -352,7 +421,7 @@ class _EntryView extends StatelessWidget {
             begin: Offset(0, rise),
             end: Offset.zero,
           ).animate(shown),
-          child: child,
+          child: Opens(opening: opening, child: child),
         ),
       ),
     ),

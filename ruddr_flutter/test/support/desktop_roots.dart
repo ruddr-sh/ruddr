@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/phone/machine_foot.dart' show DemoBand;
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/desktop_roots.dart';
 import 'package:ruddr_flutter/src/shell/first_minutes.dart';
+import 'package:ruddr_flutter/src/shell/in_turn.dart' show turnsProvider;
 import 'package:ruddr_flutter/src/shell/time.dart' show clockProvider;
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart' show onPhoneProvider;
@@ -56,6 +57,7 @@ Future<List<DemoBackend>> startFirstRoots(
       ],
       overrides: [
         backendProvider.overrideWithValue(backend),
+        turnsProvider.overrideWithValue(null),
         changesAtStartProvider.overrideWithValue(
           const KnownChanges(awaitsServer: true),
         ),

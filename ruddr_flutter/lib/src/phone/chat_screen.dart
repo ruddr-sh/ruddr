@@ -11,6 +11,7 @@ import '../shell/chat_doors.dart';
 import '../shell/chat_find_view.dart';
 import '../shell/chat_draws.dart';
 import '../shell/chat_menu.dart';
+import '../shell/in_turn.dart';
 import '../shell/new_chat.dart';
 import '../shell/new_chat_face.dart';
 import '../shell/project_rename.dart' show ChatProjectName, RenamingAfter;
@@ -118,7 +119,9 @@ class ChatScreen extends HookConsumerWidget {
     // At one its Find found, its head is Find's alone, with no doors nor
     // state under it (A550; design page 129's `#phone-at`).
     final found = useFoundInChat(ref, chat);
-    final doors = draft == null
+    // Its doors come after its rows, as the chat opens (A687).
+    final doorsCome = useTurn(Part.head);
+    final doors = draft == null && doorsCome
         ? chatDoorsOf(ref, chat, phone: true)
         : const <Widget>[];
     // From the desktop's width its doors and team stand on its app bar's
@@ -292,7 +295,9 @@ class ChatScreen extends HookConsumerWidget {
                 // back at once as it turns upright.
                 if (!oneLine)
                   Fold(
-                    child: !doorsRow
+                    // Those it opens with stand there as they come.
+                    key: ValueKey(doorsCome),
+                    child: !doorsRow || !doorsCome
                         ? null
                         : DoorsRow(team: team, doors: doors),
                   ),

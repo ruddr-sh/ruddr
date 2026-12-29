@@ -67,6 +67,7 @@ import 'disk_trouble.dart';
 import 'history_wait.dart';
 import 'on_its_way.dart';
 import 'page_card.dart';
+import 'in_turn.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
 import 'last_answer.dart';
@@ -2169,7 +2170,12 @@ class _Scroll extends StatelessWidget {
                           // There with the newest page, or with the stream's
                           // start once it comes after that page (A63).
                           if (loaded) const _ExpiryNotice(),
-                          const _Pieces(),
+                          // Its newest rows, or those you left it at, come
+                          // first as a chat opens (A687).
+                          const SliverInTurn(
+                            part: Part.above,
+                            sliver: _Pieces(),
+                          ),
                           const _HistoryTop(),
                         ],
                       ),

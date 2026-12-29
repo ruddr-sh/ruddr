@@ -38,6 +38,7 @@ import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'in_turn.dart';
 import 'keys_place.dart';
 import 'last_acted.dart';
 import 'mentions.dart';
@@ -246,12 +247,28 @@ class WindowBody extends HookConsumerWidget {
         ref.read(pageViewsProvider).holds(chat, page),
       _ => false,
     };
-    final atOnce = fromPreview || keptPage;
+    // It opens with its chat's view, a part a frame, after it (A687): until
+    // both are whole, the one left stands as it stood. One you leave before
+    // that was never seen, so the one that stands stays the one left, and
+    // stands on as you go back to it.
+    final opens = useRef<Opening?>(null);
+    final unseen = switched && !(opens.value?.whole ?? true);
+    final stands = unseen && left.value?.owner == owner;
+    final atOnce = fromPreview || keptPage || stands;
+    if (switched) {
+      opens.value = owner is ChatId && !atOnce
+          ? ref.read(turnsProvider)?.open()
+          : null;
+    }
     final stood = wasShowing.value && last.value.open && !opening.isDismissed;
     if (switched) {
-      left.value = !atOnce && last.value.open && !opening.isDismissed
-          ? (owner: lastOwner.value, panel: last.value)
-          : null;
+      if (atOnce) {
+        left.value = null;
+      } else if (!unseen) {
+        left.value = last.value.open && !opening.isDismissed
+            ? (owner: lastOwner.value, panel: last.value)
+            : null;
+      }
       lastOwner.value = owner;
     }
     if (viewed != lastViewed.value) {
@@ -329,7 +346,15 @@ class WindowBody extends HookConsumerWidget {
       } else if (left.value != null || showing || letGo.value != null) {
         // A kept panel let go goes as the switch ends, not in its first
         // frame.
-        unawaited(switching.forward(from: 0));
+        void comes() => unawaited(switching.forward(from: 0));
+        if (opens.value case final opening?) {
+          switching.value = 0;
+          opening.onceWhole(() {
+            if (context.mounted && opens.value == opening) comes();
+          });
+        } else {
+          comes();
+        }
       }
       // The kept panel back takes the keys where it left them, once it
       // stands in the tree again.
@@ -625,6 +650,7 @@ class WindowBody extends HookConsumerWidget {
                     child: Consumer(
                       builder: (context, ref, _) => _PanelPlace(
                         switching: switching,
+                        opening: opens.value,
                         kept: hidden,
                         left: held ? left.value : null,
                         shown: panelShows
@@ -1498,6 +1524,7 @@ FocusNode? _focusIn(Object? owner) {
 class _PanelPlace extends HookWidget {
   const _PanelPlace({
     required this.switching,
+    required this.opening,
     this.kept = const [],
     this.left,
     this.shown,
@@ -1507,6 +1534,9 @@ class _PanelPlace extends HookWidget {
   });
 
   final AnimationController switching;
+
+  /// What the one shown opened by, with its chat's view; null for none.
+  final Opening? opening;
 
   /// The panels kept out of sight (A210): the one of the chat a project's
   /// view shows over, and one let go as the switch that lets it go runs.
@@ -1578,7 +1608,13 @@ class _PanelPlace extends HookWidget {
               child: _PanelSight(
                 leaving: goes || leaving,
                 away: kept || away,
-                child: PanelBarLevel(height: bars, child: view),
+                child: PanelBarLevel(
+                  height: bars,
+                  child: Opens(
+                    opening: opening,
+                    child: InTurn(part: Part.panel, child: view),
+                  ),
+                ),
               ),
             ),
           ),
@@ -1732,17 +1768,23 @@ class _PanelSight extends InheritedModel<_Sight> {
 enum _Sight { leaving, away }
 
 /// [child], content of a panel's kind, on show ([OnShow]) while it is
-/// [on], its kind's, and its panel isn't on its way out ([_PanelSight]):
-/// only what reads that builds again as it turns, never [child] (A280).
-class _OnShow extends StatelessWidget {
+/// [on], its kind's, and its panel isn't on its way out ([_PanelSight]), once
+/// its chat, as it opens, shows ([Opens]): only what reads that builds again
+/// as it turns, never [child] (A280).
+class _OnShow extends HookWidget {
   const _OnShow({required this.on, required this.child});
 
   final bool on;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) =>
-      OnShow(active: on && !_PanelSight.leavingOf(context), child: child);
+  Widget build(BuildContext context) {
+    final shows = useValueListenable(Opens.showsOf(context));
+    return OnShow(
+      active: on && shows && !_PanelSight.leavingOf(context),
+      child: child,
+    );
+  }
 }
 
 /// The side panel (app.css's `.side`): its head, naming what it holds, with

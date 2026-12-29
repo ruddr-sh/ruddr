@@ -35,6 +35,7 @@ import 'agent_card.dart';
 import 'bring_in.dart';
 import 'bring_in_view.dart';
 import 'answered_bar.dart';
+import 'chat_avatar.dart' show FaceOf;
 import 'chat_composer.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
@@ -44,6 +45,7 @@ import 'chat_models.dart';
 import 'composer.dart';
 import 'empty_states.dart';
 import 'first_minutes.dart';
+import 'in_turn.dart';
 import 'input_while_shown.dart';
 import 'kept_views.dart';
 import 'last_acted.dart';
@@ -240,6 +242,15 @@ class ChatArea extends HookConsumerWidget {
             (view is ProjectPageView && view.page == ProjectPage.overview),
         rise: rise.value,
         atOnce: atOnce,
+        opens: draft == null ? ref.read(turnsProvider)?.open : null,
+        // The chat you pressed is named in the press's own frame.
+        ahead: switch (view) {
+          _ChatOrScreen(:final chat, draft: null) => (arrives) => _HeadAhead(
+            chat: chat,
+            arrives: arrives,
+          ),
+          _ => null,
+        },
         modelOf: (known) => switch (known is ChatId
             ? known
             : keys.entries
@@ -451,9 +462,15 @@ class _ChatView extends HookConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (draft == null) DoorsTold(chat: chat),
           OwnLayer(
             child: WindowDrag(
-              child: _ChatHead(chat: chat, draft: draft),
+              // After its rows, as the chat opens (A687).
+              child: InTurn(
+                part: Part.head,
+                height: header,
+                child: _ChatHead(chat: chat, draft: draft),
+              ),
             ),
           ),
           Expanded(
@@ -548,10 +565,18 @@ class _UnderHead extends MultiChildLayoutDelegate {
 /// layout. A chat
 /// with neither a team nor a door, and a new chat, keep one line.
 class _ChatHead extends ConsumerStatefulWidget {
-  const _ChatHead({required this.chat, required this.draft});
+  const _ChatHead({
+    required this.chat,
+    required this.draft,
+    this.ahead = false,
+  });
 
   final ChatId chat;
   final NewChat? draft;
+
+  /// Whether it only names its chat, before the chat's view stands
+  /// ([_HeadAhead]).
+  final bool ahead;
 
   /// How many of a long name's characters one line must show.
   static const _nameRoom = 26;
@@ -626,26 +651,27 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
   /// all three doors count, each at its widest, whatever comes late, a
   /// count or a door, changes in place (A131).
   bool _twoAfter(bool two) {
-    if (!_rows) return false;
     final room = _room - _doors - _pause;
-    return room < _needs + (two ? _ChatHead._margin : 0);
+    final after = _rows && room < _needs + (two ? _ChatHead._margin : 0);
+    ref.read(_headsStoodProvider).stood(widget.chat, two: after);
+    return after;
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final _ChatHead(:chat, :draft) = widget;
+    final _ChatHead(:chat, :draft, :ahead) = widget;
     final head = draft == null
         ? _head = ref.watch(headOf(chat)) ?? _head
         : null;
-    final members = draft == null
+    final members = draft == null && !ahead
         ? _members = ref.watch(teamProvider(chat)) ?? _members
         : ChatIds.none;
     final coordinator = head?.coordinator;
-    final paused = head != null && !head.archived;
+    final paused = head != null && !head.archived && !ahead;
     if (!paused) _pause = 0;
     if (members.isEmpty) _team = 0;
-    final doors = [if (draft == null) ...chatDoorsOf(ref, chat)];
+    final doors = [if (draft == null && !ahead) ...chatDoorsOf(ref, chat)];
     _rows = draft == null && (members.isNotEmpty || doors.isNotEmpty);
     _needs = head == null ? 0 : _needsOf(context, head.name);
 
@@ -673,12 +699,38 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
       // Its agent's, which opens its card (picker.md, *It lives with the
       // agent*); a new chat's draws it another face before its first
       // message, its card standing in its chat area (polish.md, *6*; A262).
-      if (draft == null)
+      if (ahead)
+        FaceOf(chat: chat, size: 24, ring: palette.page)
+      else if (draft == null)
         AgentAvatar(chat: chat, ring: palette.page)
       else
         NewChatFace(draft: draft, ring: palette.page),
       const SizedBox(width: 10),
     ];
+    final decoration = BoxDecoration(
+      color: palette.page,
+      border: PixelBorder.of(context, bottom: BorderSide(color: palette.line)),
+    );
+    // Where the head to come has them, in the form it stood in last.
+    if (ahead) {
+      final over = ref.read(_headsStoodProvider).twoOf(chat);
+      return Container(
+        height: _ChatView.header,
+        padding: const EdgeInsets.symmetric(horizontal: ChatArea.side),
+        decoration: over ? null : decoration,
+        child: WindowRow(
+          children: [
+            ...lead,
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: nameOf(over: over),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     // Its preview's, as the pointer rests on its row (design page 6, *A
     // chat on hover*, A).
     final preview = [
@@ -717,10 +769,6 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
         ChatMenuButton(chat: chat, pauses: false),
       ],
     ];
-    final decoration = BoxDecoration(
-      color: palette.page,
-      border: PixelBorder.of(context, bottom: BorderSide(color: palette.line)),
-    );
     // The doors, then the team, end the row (navigation.md, One door per
     // kind), each its icon at every width (newchat/p1 A).
     Widget oneLine() => Container(
@@ -809,6 +857,48 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
     return _HeadForms(
       twoAfter: _twoAfter,
       builder: (context, two) => two ? twoRows() : oneLine(),
+    );
+  }
+}
+
+/// The form each chat's head stood in last ([_ChatHead]), so that what names
+/// a chat before its head is there ([_HeadAhead]) has its name where the head
+/// brings it.
+final _headsStoodProvider = Provider((ref) => _HeadsStood());
+
+class _HeadsStood {
+  final _two = <ChatId, bool>{};
+  var _last = false;
+
+  void stood(ChatId chat, {required bool two}) => _last = _two[chat] = two;
+
+  /// Whether [chat]'s stood in two rows, or, before its first, whether the
+  /// last of any did, in the same window.
+  bool twoOf(ChatId chat) => _two[chat] ?? _last;
+}
+
+/// Chat [chat]'s head with its name and face alone, over the head of the chat
+/// it opens in place of, from the press's own frame until the chat's view
+/// has come over it ([KeptSwitcher.ahead]; A687). As a view that moves
+/// [arrives], this one gives its place to the one the view brings.
+class _HeadAhead extends StatelessWidget {
+  const _HeadAhead({required this.chat, required this.arrives});
+
+  final ChatId chat;
+  final Animation<double>? arrives;
+
+  @override
+  Widget build(BuildContext context) {
+    final head = _ChatHead(chat: chat, draft: null, ahead: true);
+    return ColoredBox(
+      color: Palette.of(context).page,
+      child: switch (arrives) {
+        final arrives? => FadeTransition(
+          opacity: ReverseAnimation(arrives),
+          child: head,
+        ),
+        null => head,
+      },
     );
   }
 }
@@ -1076,7 +1166,10 @@ class ChatBody extends HookConsumerWidget {
     final overThread = Expanded(
       child: StateOverThread(
         chat: chat,
-        child: ThreadView(chat: chat),
+        child: InTurn(
+          part: Part.newest,
+          child: ThreadView(chat: chat),
+        ),
       ),
     );
     final thread = draft == null

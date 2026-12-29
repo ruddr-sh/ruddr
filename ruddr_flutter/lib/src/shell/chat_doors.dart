@@ -29,6 +29,7 @@ import 'chat_terminals.dart'
         startingTerminalProvider;
 import 'chat_threads.dart';
 import 'decisions_state.dart';
+import 'in_turn.dart';
 import 'list_groups.dart';
 import 'live_pages.dart';
 import 'pages_state.dart';
@@ -182,6 +183,33 @@ List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
         phone: phone,
       ),
 ];
+
+/// Has what chat [chat]'s doors count worked out as it opens, and kept while
+/// its view stands: the two that count the most, each in a turn of its own,
+/// before its head, which draws them (A687).
+class DoorsTold extends StatelessWidget {
+  const DoorsTold({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final kind in const [PanelKind.pages, PanelKind.decisions])
+        InTurn(
+          part: Part.doors,
+          height: 0,
+          child: Consumer(
+            builder: (context, ref, _) {
+              ref.watch(chatDoorProvider((chat, kind)));
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+    ],
+  );
+}
 
 /// A door in a chat's header (design page 14's `.tbtn.ghost`): [kind]'s
 /// icon, its name, and how many of what it holds wait on you, [waiting], in
