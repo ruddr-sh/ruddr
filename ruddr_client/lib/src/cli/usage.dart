@@ -43,8 +43,8 @@ String topHelp() => [
   '`$cliName <group> <command> --help` one command\'s.',
   for (final help in commandHelps)
     if (help.listed) '  ${help.call.padRight(18)}${help.line}',
-  'Only an agent the app started can call, but for savings and the',
-  'owner\'s pairing reset: it carries RUDDR_TOKEN. The server is',
+  'Only an agent the app started can call, as it carries RUDDR_TOKEN, but',
+  'for savings and the owner\'s pairing reset. The server is',
   'RUDDR_SERVER, else this machine\'s, at the port it wrote in its data',
   'folder, else http://localhost:8740/.',
 ].join('\n');
@@ -130,7 +130,7 @@ const groupIntros = {
       'Answer a note with `decision reply` or a patch; settle on their answer\n'
       'in that turn.',
   'page':
-      'A page is an HTML file you draw in your repository, such as a design\n'
+      'A page is an HTML or Markdown file in your repository, such as a design\n'
       'page. The owner reads it in Ruddr, pins notes to its elements, and\n'
       'answers its questions beside it. You edit the file; Ruddr shows them\n'
       'a version of it, so it never reloads under them while you work. Their\n'
@@ -147,7 +147,7 @@ const groupIntros = {
       'The owner\'s housekeeping, only when they ask you for it in your chat,\n'
       'as to clean up the team or past chats: each change shows in your chat\n'
       'as done on their ask. A chat is a name in your team or `chat:<n>`, as\n'
-      '`$cliName chat ls` numbers them; none is your own.',
+      '`$cliName chat ls` numbers them; `rename` and `archive` default to yours.',
   'project':
       'The owner\'s housekeeping, only when they ask you for it in your chat:\n'
       'each change shows in your chat as done on their ask. A project is its\n'
@@ -771,12 +771,12 @@ const commandHelps = [
       name the workflow that runs them. It takes your folder's change as
       `unit done` would, a new file once `git add -N` told git of it, over
       its commit, and pushes it as a branch of its own, try/<name>-<n>,
-      public while it runs where the repository is. A private word in it is
-      refused before anything is pushed. Your unit needn't be done, and
-      your folder is yours again at once. Prints `try 12 · on GitHub ·
-      takes 3 machines · wakes you once it ends · <its page>`; or that it
-      waits for room, how many go before it, and why, as `goes once 13
-      machines are free, 5 now`; or for GitHub, which it tries again by
+      public while it runs where the repository is. The repository's own
+      pre-push hook, if it has one, can refuse it first. Your unit needn't
+      be done, and your folder is yours again at once. Prints `try 12 · on
+      GitHub · takes 3 machines · wakes you once it ends · <its page>`; or
+      that it waits for room, how many go before it, and why, as `goes once
+      13 machines are free, 5 now`; or for GitHub, which it tries again by
       itself. A reviewer's go first. One that waits lets those it holds up
       by, till it was next in line for 10 minutes. One whose files take
       more than 6 machines goes once 6 are free, and a third of its own,
@@ -818,7 +818,7 @@ const commandHelps = [
       and each says meets: how the owner meets it, or regression: the fix
       it broke, or they're refused, with the rule (team/p15 A). On a
       third review, --repeats says a blocker repeats what an earlier round
-      fixed, which parks the unit as the owner's question. From round 4
+      fixed, which parks it for the owner in a lane set so. From round 4
       on, they park the unit at your coordinator, to land with its flags
       or split, --repeats or not: it says so on your coordinator's line.
       As the coordinator, a light unit's findings and pass are yours, at
@@ -1010,7 +1010,7 @@ const commandHelps = [
       --answer Approve, it asks leave to act, such as a merge or a push,
       instead: its one answer is Approve, and you act once it comes. It
       waits under Not blocking, or with --waits in Needs you. Prints
-      `<topic>/c<n> · not blocking`.
+      `<topic>/c<n> · not blocking`, or `· waiting`.
   $cliName decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
       Opens a question on your topic's page: pinned to the state its
       address names, with or without its #, as '#d-card' or d-card, and
@@ -1047,9 +1047,9 @@ const commandHelps = [
     '''
   $cliName decision find <text>
       Prints the ids of your project's decisions that hold the text, the
-      newest first: in the latest version's question, context or options,
-      or in the thread's notes, answers and replies; a code, as p8, gives
-      every topic's.''',
+      newest first, those of a topic by that name before them: in the
+      latest version's question, context or options, or in the thread's
+      notes, answers and replies; a code, as p8, gives every topic's.''',
   ),
   CommandHelp(
     'decision',
@@ -1168,21 +1168,20 @@ const commandHelps = [
     'Shoots states of a page\'s drawing, each at a capture\'s size and theme.',
     '''
   $cliName page shot <topic|file> <#section-state> <capture.png> [<#section-state> <capture.png>…] [--on <selector>] [--out <png|folder>]
-      Shoots a state of your page's drawing as the app's capture of the
-      same surface was drawn. Shoot all the states of a round in one call:
-      they're drawn together, with a line for each, and one that fails says
-      why on its line, the others taken. Quote each #, which a shell takes
-      for a comment. The page is the topic's file as it is now, or
-      the HTML file you name, opened at the state's address,
+      Shoots a state of your page's drawing, in Chromium or Chrome, as the
+      app's capture of the same surface was drawn. Shoot all the states of
+      a round in one call: they're drawn together, with a line for each,
+      and one that fails says why on its line, the others taken. Quote each
+      #, which a shell takes for a comment. The page is the topic's file as
+      it is now, or the HTML file you name, opened at the state's address,
       #<section>-<state>, as a reader who follows a link to it sees it; the
       drawing is its stage's, or the element at --on in its section. It is
       shot alone, at real size, once its fonts and transitions are done, at
-      the capture's size, pixel ratio and theme: those its record beside
-      it says, <name>.json, as the project's capture run writes it, else
-      its own size, 1×, light. The PNG goes to --out, else beside the
-      capture as <name>.shot.png; of several states, --out is a folder,
-      each in it as <section>-<state>.png, which two states at one capture
-      need. Prints
+      the capture's size, pixel ratio and theme: those its record beside it
+      says, <name>.json, as the project's capture run writes it, else its
+      own size, 1×, light. The PNG goes to --out, else beside the capture
+      as <name>.shot.png; of several states, --out is a folder, each in it
+      as <section>-<state>.png, which two states at one capture need. Prints
       `<its path> · #<section>-<state> at 981×117, 1×, dark, from <name>.json`.
       Draw an As built of the app from its capture until they match:
         1. take the app's capture of the surface, with its record;
@@ -1343,10 +1342,10 @@ const commandHelps = [
       `done` instead.''',
   ),
   CommandHelp('state', 'drop', 'Drops a block with its last line.', '''
-  $cliName state drop <id> '<last line>'
-      Working alone, with no team: drops the block with its last line,
-      under Done until the owner reads it. A dropped block takes answers
-      until it goes. Prints `<id> · dropped`.'''),
+  $cliName state drop <id> ['<last line>']
+      Working alone, with no team: drops the block. A feature or a fix
+      needs its last line, under Done until the owner reads it, and takes
+      answers until it goes; a fact goes at once. Prints `<id> · dropped`.'''),
   CommandHelp(
     'state',
     'item',

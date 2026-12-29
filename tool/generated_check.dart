@@ -19,8 +19,9 @@ import 'dart:io';
 /// committed or not.
 ///
 /// Run from the repository's root, with the Dart SDK alone:
-/// `dart run tool/generated_check.dart`. It fetches the server's packages
-/// offline first, as a land's check has.
+/// `dart run tool/generated_check.dart`. It takes the server's packages from
+/// this machine, as a land's check has them: the first time, `dart pub get`
+/// in `ruddr_server` fetches them.
 Future<void> main(List<String> arguments) async {
   if (!Directory('ruddr_server').existsSync()) {
     _fail(

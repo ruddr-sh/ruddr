@@ -1,6 +1,7 @@
 /// Writes the `NOTICES` of the server's bundle: the copyright and licence of
 /// everything it holds (S584). ruddr_server/tool/build_bundle.sh runs it, from
-/// the root of the repository, with the Dart SDK alone:
+/// the root of the repository, with the Dart SDK alone, once `dart pub get`
+/// has run in `ruddr_server` and in `ruddr_client`:
 ///
 /// ```sh
 /// dart run tool/notices.dart server --out <file>
@@ -334,6 +335,22 @@ Set<String> androidInputs(String app) {
   }
   return from;
 }
+
+/// Android's web view, which the app keeps a copy of its own of.
+const androidsWebView = 'flutter_inappwebview_android';
+
+/// The copyright that Flutter's own files are headed with.
+const fluttersCopyright =
+    'Copyright 2013 The Flutter Authors. All rights reserved.';
+
+/// The sources of Android's web view, in [root], that are Flutter's
+/// webview_flutter_android's, by the copyright each is headed with.
+List<String> fluttersInAndroidsWebView(String root) => [
+  for (final file in Directory('$root/android/src').listSync(recursive: true))
+    if (file is File && file.path.endsWith('.java'))
+      if (file.readAsStringSync().startsWith('// $fluttersCopyright'))
+        file.path,
+]..sort();
 
 /// What an Apple platform's lock holds: its repository on GitHub, and the
 /// revision taken.

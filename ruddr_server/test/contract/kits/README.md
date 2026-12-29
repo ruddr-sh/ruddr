@@ -241,8 +241,7 @@ recorded.
 ## The live tier
 
 `dart run tool/contract_live.dart claude codex antigravity` (from
-`ruddr_server`,
-with the tests' database up) records the kits afresh from the CLIs on your PATH,
+`ruddr_server`) records the kits afresh from the CLIs on your PATH,
 logged in: on demand, or when the suite's first check says a CLI is newer
 than its kit. It resolves each CLI once, before it records, to its absolute
 path: your PATH's first of its name, a relative folder taken against

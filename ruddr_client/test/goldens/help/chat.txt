@@ -1,7 +1,7 @@
 The owner's housekeeping, only when they ask you for it in your chat,
 as to clean up the team or past chats: each change shows in your chat
 as done on their ask. A chat is a name in your team or `chat:<n>`, as
-`ruddr chat ls` numbers them; none is your own.
+`ruddr chat ls` numbers them; `rename` and `archive` default to yours.
 Usage:
   ruddr chat ls
       Lists the chats Ruddr's list holds, archived ones last, a line each:

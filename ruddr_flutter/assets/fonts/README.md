@@ -47,7 +47,8 @@ goes without its one, ⚡. Naming the system's font first wouldn't do: it holds 
 ✳ ✔ too, which a screen needs from JuliaMono. `tool/signs.dart` takes the signs
 out of each font's character map alone, and keeps each where U+FE0E after it
 asks for it as text. It reads the two fonts as released, and Unicode 17's
-[emoji-data.txt](https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-data.txt):
+[emoji-data.txt](https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-data.txt).
+From `ruddr_flutter`, with the path of each:
 
 ```sh
 dart run tool/signs.dart emoji-data.txt JuliaMono-Regular.ttf JetBrainsMono-Regular.ttf
@@ -62,7 +63,7 @@ from names, extensions and VS Code's languages to marks and colours, comes with
 it: `tool/seti.dart` writes the font, its notice and the map
 (`lib/src/model/seti_map.dart`) from a VS Code install's `resources/app`, the
 font's tables as WOFF packs them, inflated, since Flutter doesn't read WOFF on
-every platform:
+every platform. From `ruddr_flutter`:
 
 ```sh
 dart run tool/seti.dart '<VS Code>/resources/app'

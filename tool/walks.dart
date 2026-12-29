@@ -10,8 +10,8 @@ import 'package:yaml/yaml.dart';
 ///
 ///     dart run tool/walks.dart page --main <ref> <folder> <file>
 ///
-/// It writes the page, in Markdown, to `<file>`. Run from the repository's
-/// root, whose HEAD is what was walked, with the history it shares with
+/// It writes the page, in Markdown, to `<file>`. Run it once `dart pub get
+/// --directory tool` has fetched its packages, from the repository's root, whose HEAD is what was walked, with the history it shares with
 /// `<ref>`, `main`'s newest. `walks.yml` there lists the walks, each a
 /// `system` and a `walk` of a job's matrix, and `<folder>` holds what each
 /// wrote, in a folder of its own, `<system>, <walk>`, with its `report.md`.

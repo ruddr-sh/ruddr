@@ -6,9 +6,8 @@
 //   dart run tool/contract_live.dart <agent>… [--accept] [--keep-raw]
 //       [--hide <text>=<stand-in>]… [--scratch <folder>] [--only <step>]…
 //
-// Run it from ruddr_server, with the tests' database up, on demand or when
-// the suite's first check says an agent's live run is due. For each agent
-// it:
+// Run it from ruddr_server, on demand or when the suite's first check says
+// an agent's live run is due. For each agent it:
 //
 // 1. resolves each agent's CLI once, before any recording, to its absolute
 //    path (Kit.resolve: your PATH's first, a relative folder taken against
