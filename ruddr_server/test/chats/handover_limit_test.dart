@@ -137,6 +137,97 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given Claude on Main, its turn stopped on Main\'s week, resetting Dec 27 at 14:00, with Codex picked to take it over, your message "Go on with Codex." gone, and Codex up at its sign-in,',
+        () {
+          late LimitWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+          late Interruption held;
+          late String codex;
+
+          setUpAll(() async {
+            world = await LimitWorld.start(
+              builder,
+              clock: FakeClock(at),
+              main: [weekWindow(used: 50, resetsAt: mainWeekBack)],
+              models: await listing(handoverModels),
+            );
+            agent = await world.chatOn('Main', 's738-l');
+            await world.limitOf(
+              agent,
+              id: 'limit',
+              at: at,
+              resetsAt: mainWeekBack,
+              rateLimitType: 'seven_day',
+            );
+            held = world.chats.interruptionOf(agent.chatId)!;
+            await world.chats.chats.agents.pickAgent(
+              agent.chatId,
+              NextAgent(agentKind: AgentKind.codex),
+            );
+            await world.chats.chats.agents.sendToChat(
+              agent.chatId,
+              'Go on with Codex.',
+              sendId: 's738-l-send',
+            );
+            await until(
+              () => world.chats.runsFor(agent.chatId).last.contains('codex'),
+              what: 'Codex\'s run',
+            );
+            codex = world.chats.latestTerminalOf(agent.chatId);
+          });
+
+          group('when Codex\'s process ends there, and the week resets,', () {
+            late Interruption? after;
+            late int runsBefore;
+
+            setUpAll(() async {
+              world.chats.chats.terminals.exit(codex);
+              await until(
+                () =>
+                    world.chats.chats.agents.chat(agent.chatId)?.agentKind ==
+                    AgentKind.claude,
+                what: 'the chat back on Claude',
+              );
+              after = world.chats.interruptionOf(agent.chatId);
+              runsBefore = world.chats.runsFor(agent.chatId).length;
+              world.clock.moveTo(
+                mainWeekBack.add(const Duration(minutes: 5)),
+              );
+              await until(
+                () => world.chats.runsFor(agent.chatId).length > runsBefore,
+                what: 'Claude\'s run at its reset',
+              );
+            });
+
+            test(
+              'then that limit holds Claude again, until the same reset, nothing run before it (S738).',
+              () {
+                expect(
+                  [after?.cause, after?.resetsAt, after?.nextTryAt, runsBefore],
+                  [
+                    InterruptionCause.usageLimit,
+                    held.resetsAt,
+                    held.nextTryAt,
+                    2,
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then Claude goes on at the reset, on session "s738-l" (S738).',
+              () {
+                expect(
+                  world.chats.runsFor(agent.chatId).last,
+                  containsAllInOrder(['claude', '--resume', 's738-l']),
+                );
+              },
+            );
+          });
+        },
+      );
     },
   );
 }

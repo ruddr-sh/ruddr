@@ -1165,6 +1165,12 @@ final class AgentRecord {
     };
   }
 
+  /// Its move to another agent whose first message hasn't gone in yet
+  /// (S738; other-agents.md, *A move that fails*): under way, or its next
+  /// agent up, as one that stands at its sign-in. Should that agent end
+  /// before then, the chat is the one's it left again.
+  MoveRec? get stillMoving => moves.where((it) => it.awaitsFirst).lastOrNull;
+
   /// Its open move whose agent asks something as it starts, or whose start
   /// hc told nothing of for as long as one is given, until it reports or
   /// another operation takes over (S604, S677): it's on its way no more, and

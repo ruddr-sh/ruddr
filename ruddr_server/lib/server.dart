@@ -1893,6 +1893,8 @@ Future<Serverpod> _start(
   // A new chat starts on its agent's subscription with room (S203, S319;
   // p1 A).
   agents.startsOn = machine.startsOn;
+  // A chat moves only to an agent that's signed in (S738).
+  agents.loginStatus = accounts.loginStatus;
   // Ruddr types nothing of its own into a chat on one out of room (S219).
   agents.rooms = machine;
   // Before the gateway starts, so its first snapshot's labels count.
