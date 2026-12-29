@@ -3114,24 +3114,28 @@ class CodeRowHold {
 /// stand among others' ([ReviewCode.around]), nor where the code, its rows
 /// and their room over and under them, fits its view whole: every row of a
 /// short file in sight, no landing moves it; but as much as brings its end
-/// over what covers its view's foot, [covered] tall, as the phone's sheet
-/// does (L617).
+/// over what covers its view's foot, [covered] tall as it moves, as the
+/// phone's sheet does (L617).
 class CodeRoomPast extends StatelessWidget {
-  const CodeRoomPast(this.layout, {super.key, this.covered = 0});
+  const CodeRoomPast(this.layout, {super.key, this.covered});
 
   final CodeLayout layout;
-  final double covered;
+  final ValueListenable<double>? covered;
 
   @override
   Widget build(BuildContext context) => SliverLayoutBuilder(
     builder: (context, constraints) {
       final view = constraints.viewportMainAxisExtent;
+      final covered = this.covered;
       return SliverToBoxAdapter(
-        child: SizedBox(
-          height: constraints.precedingScrollExtent <= view
-              ? covered
-              : math.max(0, view - layout.fromLastRow),
-        ),
+        child: switch (constraints.precedingScrollExtent <= view) {
+          true when covered != null => ValueListenableBuilder(
+            valueListenable: covered,
+            builder: (context, covered, _) => SizedBox(height: covered),
+          ),
+          true => const SizedBox.shrink(),
+          false => SizedBox(height: math.max(0, view - layout.fromLastRow)),
+        },
       );
     },
   );
@@ -8996,6 +9000,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     widget.layout.removeListener(_laid);
     widget.scroll.removeListener(viewed);
     widget.sheetTop?.removeListener(_sheetMoved);
+    _covered.dispose();
     _came.dispose();
     super.dispose();
   }
@@ -9007,8 +9012,10 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   /// The line the last pointer on one went down on, by its row's id.
   (int, Object)? _pressed;
 
-  /// How much of its view's foot the sheet covers.
-  var _covered = 0.0;
+  /// How much of its view's foot the sheet covers, which only what stands
+  /// by the sheet hears: the room past its end, and a finger's hold as it
+  /// moves. None of its lines builds as the sheet moves (A600).
+  final _covered = ValueNotifier<double>(0);
 
   /// Whether your hand scrolled it since the sheet's lines are the ones
   /// they are, or since the keyboard came up: it stays where you left it.
@@ -9028,8 +9035,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     final keyboard = View.of(context).viewInsets.bottom > 0;
     if (keyboard && !_keyboardUp) _scrolledOff = false;
     _keyboardUp = keyboard;
-    if (covered == _covered) return;
-    setState(() => _covered = covered);
+    if (covered == _covered.value) return;
+    _covered.value = covered;
     _keepSheetOn();
   }
 
@@ -9058,7 +9065,10 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
         final room = position.viewportDimension;
         if (top < 0 || top >= room) return;
         // Its foot over the sheet's top, never its top over the view's.
-        final by = math.min(top, top + layout.heightAt(at) + _covered - room);
+        final by = math.min(
+          top,
+          top + layout.heightAt(at) + _covered.value - room,
+        );
         if (by <= 0) return;
         position.jumpTo(
           math.min(position.pixels + by, position.maxScrollExtent),
