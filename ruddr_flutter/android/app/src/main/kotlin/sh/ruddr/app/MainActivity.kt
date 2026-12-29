@@ -27,9 +27,11 @@ class MainActivity : FlutterActivity() {
     private var asking: MethodChannel.Result? = null
 
     private var network: NetworkChanges? = null
+    private var scanCamera: ScanCamera? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        scanCamera = ScanCamera(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         val network = NetworkChanges(applicationContext)
         this.network = network
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, NetworkChanges.CHANNEL)
@@ -84,6 +86,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         network?.onCancel(null)
         network = null
+        scanCamera?.close()
+        scanCamera = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

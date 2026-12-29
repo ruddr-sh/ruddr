@@ -172,5 +172,7 @@ flutter {
 }
 
 dependencies {
+    // Observe the camera bound by mobile_scanner, with its CameraX version.
+    implementation("androidx.camera:camera-lifecycle:1.6.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

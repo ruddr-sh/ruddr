@@ -6,7 +6,6 @@ import 'dart:ui' show BoxWidthStyle;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
@@ -15,6 +14,7 @@ import '../shell/message_text.dart' show launchLinkProvider;
 import '../shell/out_of_reach.dart' show PhoneFootAction, PhoneFootWords;
 import '../shell/pair_phone.dart' show keyWords;
 import '../shell/pairing_state.dart' show pairedPcProvider;
+import '../shell/system_settings.dart';
 import '../shell/wifi_relay.dart' show wifiPort;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -32,6 +32,7 @@ import 'app_bar.dart' show PhoneAppBar, ScreenHeading;
 import 'local_network.dart';
 import 'page_screen.dart' show ListScreen;
 import 'phone_page.dart' show PhoneRoute;
+import 'qr_scanner.dart';
 
 // The phone's Pair with your PC (phone.md, *On your own Wi-Fi*; design page
 // 84, its phone's states; A315): what a phone that keeps nothing opens on,
@@ -164,56 +165,6 @@ final class PairingScroll {
 /// Pair with your PC's scroll, the phone's roots' one; each place it shows
 /// with none has its own.
 final pairingScrollProvider = Provider<PairingScroll>((ref) => PairingScroll());
-
-/// The phone's camera, reading QR codes (A315): Scan's view, which the
-/// tests stand a still one in for.
-abstract interface class QrScanner {
-  /// The camera's view, filling its place, telling [onRead] the words of
-  /// each QR it reads, as often as it reads one.
-  Widget view({required ValueChanged<String> onRead});
-}
-
-/// The phone's camera, through mobile_scanner.
-final qrScannerProvider = Provider<QrScanner>((ref) => const CameraScanner());
-
-/// [QrScanner] through mobile_scanner: QR codes alone, the camera's view
-/// covering its place.
-final class CameraScanner implements QrScanner {
-  const CameraScanner();
-
-  @override
-  Widget view({required ValueChanged<String> onRead}) =>
-      _CameraView(onRead: onRead);
-}
-
-class _CameraView extends HookWidget {
-  const _CameraView({required this.onRead});
-
-  final ValueChanged<String> onRead;
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = useMemoized(
-      () => MobileScannerController(formats: const [BarcodeFormat.qrCode]),
-    );
-    useEffect(
-      () =>
-          () => unawaited(controller.dispose()),
-      [controller],
-    );
-    return MobileScanner(
-      controller: controller,
-      onDetect: (capture) {
-        for (final code in capture.barcodes) {
-          if (code.rawValue case final words?) onRead(words);
-        }
-      },
-      // A camera it may not open, or that fails, stays dark: Type it is
-      // under it.
-      errorBuilder: (context, error) => const SizedBox.expand(),
-    );
-  }
-}
 
 /// What a pairing that failed says, by its kind and never in the server's
 /// words (A571): none of the PC's ways in answered, with [noWayIn]'s, its
@@ -540,86 +491,163 @@ class ScanScreen extends HookConsumerWidget {
       }
     }
 
-    final under = switch ((pairing.value, failed.value)) {
-      (final qr?, _) => Text(
-        'Pairing with ${_nameOf(qr)}…',
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: FontSizes.l, color: _words),
-      ),
-      (null, final why?) => Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 8,
-        children: [
-          Glyph(Glyphs.alert, size: 16, color: palette.levelWarn),
-          Flexible(
-            child: Text(
-              why,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: FontSizes.l, color: _words),
-            ),
-          ),
-        ],
-      ),
-      (null, null) => Text(
-        'Point at the code in Pair a phone',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: FontSizes.l,
-          color: _words.withValues(alpha: .86),
-        ),
-      ),
-    };
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ref.watch(qrScannerProvider).view(onRead: read),
-          CustomMultiChildLayout(
-            delegate: _ScanLayout(
-              bar: PhoneAppBar.heightOf(context),
-              // Its longest words' lines, each laid out in whole points.
-              least:
-                  (TextSize.larger(context) ? 5 : 4) *
-                  TextSize.line(context, FontSizes.l).ceilToDouble(),
-            ),
-            children: [
-              // Under the words: it darkens all there is around it.
-              LayoutId(id: _ScanPart.square, child: const ScanSquare()),
-              LayoutId(id: _ScanPart.words, child: under),
-              LayoutId(
-                id: _ScanPart.type,
-                child: _Words(
-                  'Type it instead',
-                  onTap: ref.read(pairScreenProvider.notifier).type,
-                ),
+    return ref
+        .watch(qrScannerProvider)
+        .view(
+          onRead: read,
+          builder: (preview, camera) {
+            final under = switch ((pairing.value, failed.value, camera)) {
+              (final qr?, _, _) => Text(
+                'Pairing with ${_nameOf(qr)}…',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: FontSizes.l, color: _words),
               ),
-            ],
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            // The phone's app bar, its ← and its words in the camera's
-            // white.
-            child: PhoneAppBar(
-              isHead: false,
-              onBack: () => PhoneRoute.of(context).back(),
-              ink: _words,
-              title: const ScreenHeading(
-                child: Text(
-                  'Scan the code on your PC',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    color: _words,
+              (null, final why?, _) => Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  Glyph(Glyphs.alert, size: 16, color: palette.levelWarn),
+                  Flexible(
+                    child: Text(
+                      why,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: FontSizes.l,
+                        color: _words,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              (null, null, _) => CrossFade(
+                child: camera == ScanCamera.ready
+                    ? Text(
+                        'Point at the code in Pair a phone',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: FontSizes.l,
+                          color: _words.withValues(alpha: .86),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            };
+            return ClipRect(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  preview,
+                  if (camera != ScanCamera.ready)
+                    const ColoredBox(color: ScanScreen.ground),
+                  CustomMultiChildLayout(
+                    delegate: _ScanLayout(
+                      bar: PhoneAppBar.heightOf(context),
+                      // Its longest words' lines, each laid out in whole points.
+                      least:
+                          (TextSize.larger(context) ? 5 : 4) *
+                          TextSize.line(context, FontSizes.l).ceilToDouble(),
+                    ),
+                    children: [
+                      // Under the words: it darkens all there is around it.
+                      LayoutId(
+                        id: _ScanPart.square,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            const ScanSquare(),
+                            _CameraNotice(
+                              camera: camera,
+                              openSettings: () => ref.read(
+                                openSettingsProvider,
+                              )(SettingsPart.camera),
+                            ),
+                          ],
+                        ),
+                      ),
+                      LayoutId(id: _ScanPart.words, child: under),
+                      LayoutId(
+                        id: _ScanPart.type,
+                        child: _Words(
+                          'Type it instead',
+                          onTap: ref.read(pairScreenProvider.notifier).type,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    // The phone's app bar, its ← and its words in the camera's
+                    // white.
+                    child: PhoneAppBar(
+                      isHead: false,
+                      onBack: () => PhoneRoute.of(context).back(),
+                      ink: _words,
+                      title: const ScreenHeading(
+                        child: Text(
+                          'Scan the code on your PC',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                            color: _words,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+  }
+}
+
+/// The square tells what keeps it from scanning (A594).
+class _CameraNotice extends StatelessWidget {
+  const _CameraNotice({required this.camera, required this.openSettings});
+
+  final ScanCamera camera;
+  final VoidCallback openSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = switch (camera) {
+      ScanCamera.refused => "Ruddr can't use the camera",
+      ScanCamera.missing => 'This phone has no camera',
+      ScanCamera.busy => 'Another app is using the camera',
+      ScanCamera.failed => "The camera didn't start",
+      ScanCamera.waiting || ScanCamera.ready => null,
+    };
+    return CrossFade(
+      child: KeyedSubtree(
+        key: ValueKey(words),
+        child: words == null
+            ? const SizedBox.shrink()
+            : Center(
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        words,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: FontSizes.l,
+                          color: ScanScreen._words,
+                        ),
+                      ),
+                      if (camera == ScanCamera.refused)
+                        _Words('Open Settings', onTap: openSettings),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
       ),
     );
   }

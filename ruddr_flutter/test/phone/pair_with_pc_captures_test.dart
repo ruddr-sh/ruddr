@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/pairing.dart';
 
 import '../support/app.dart' show deliver;
 import '../support/captures.dart';
@@ -20,13 +19,6 @@ import '../support/system.dart';
 // the drawing's size, for the coordinator to hold to the page. The camera's
 // place is drawn dark. Then A571's: each refusal under its field, and Scan
 // and Type it on the phone's side, over a keyboard whose place is left bare.
-
-/// A phone that keeps nothing, with the shell page's chats at rest for its
-/// Home, on the machine page's PC, whose info names none.
-FakeBackend unpairedPhone() =>
-    FakeBackend(chats: ChatState.atRest, machine: MachineDrawn.pc)
-      ..pairing.value = AppPairing.unpaired
-      ..pairedToken = null;
 
 /// The phone paired on the Wi-Fi with Studio-PC, the shell page's chats at
 /// rest on its Home, none of its ways in answering.

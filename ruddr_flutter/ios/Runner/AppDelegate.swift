@@ -48,6 +48,9 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NetworkChanges") {
       NetworkChanges.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ScanCamera") {
+      ScanCamera.register(with: registrar)
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LocalhostProxy") {
       LocalhostProxy.register(with: registrar)
     }
