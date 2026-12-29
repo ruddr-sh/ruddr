@@ -8,6 +8,8 @@
 # MIN_AVAILABLE_MB, so the Mac's own use comes first; its CPU cap is noted, never enforced; the drive floor is WSL's.
 # Everything else, its settings, profiles, history, ledger, summary and digest, is the same on both.
 # Usage: guarded-test.sh <log-file> <command...>
+#   A run that is `flutter test` itself writes no kernel to the disk after its tree's first; one in a script writes the
+#   app's 150 MB each time (S760).
 # One guard for the machine (L526): a copy started from a worktree hands its run, its words, its environment and its
 # folder as they were, over to the copy at the same path in its repository's main checkout, the one git's common
 # directory sits in, before it reads or writes anything, so every run on the machine waits in one line by one set of
@@ -29,7 +31,7 @@
 #        loop never yields to its own timeout (2026-11-15: four flutter_testers spun a core each for four hours). 0 never.
 #      SAMPLE_SECONDS (default 5) - how often a run checks the machine and takes its measures.
 #      GUARD_CACHE_DAYS (default 3) - after each run, the Flutter test cache files of its working directory that no run
-#        used for this many days are deleted (see below).
+#        wrote for this many days are deleted (see below).
 #      GUARD_TMP_ROOT (default: see "temporary files" below) - parent of the TMPDIR, wherever it is.
 #      GUARD_MEMORY (default /dev/shm) - the folder in memory, a tmpfs, that the runs' temporary files go in on Linux;
 #        one on another filesystem takes none.
@@ -109,8 +111,19 @@
 #     GUARD_DRIVE, at most the drive's free space over its floor. While the drive is under its floor, no run starts
 #     and every run is killed.
 # Flutter keeps one incremental test cache file, about the size of the app's dill, per set of dart-defines under
-# build/test_cache/build and never deletes one; each run rewrites the one of its own defines. A deleted one costs the
-# next run with those defines one full compile.
+# build/test_cache/build and never deletes one; each run rewrites the one of its own defines, but for a run that keeps
+# it in memory, below. A deleted one costs the next run with those defines one full compile.
+# That file, the kernel, stays in memory in a run of `flutter test` whose temporary files do (S760): 150 MB of the app's,
+#   which each run wrote to the disk anew. Flutter takes its build folder from its settings file alone, so the run gets a
+#   settings folder of its own in its TMPDIR's folder, by XDG_CONFIG_HOME: a link to each entry of the one it stands in
+#   for, so git and the rest read what they would, and a copy of Flutter's own settings with that one line more. The
+#   run first copies there the kernel the tree's last run with its defines used, and once it ended by itself, the guard
+#   puts its own in the tree where the tree has none of its defines, or one it is more than a tenth bigger than: so a
+#   tree writes each a few times at most, as its runs reach more of the app, till GUARD_CACHE_DAYS clears it. A kernel
+#   from before an edit serves too, as the compiler compares each source with the one it holds.
+#   GUARD_FLUTTER_SETTINGS tells the run the folder Flutter reads its settings in otherwise, for a test that builds an
+#   app with Flutter and looks for it in build/. A run that isn't `flutter test` in so many words, as `flutter build` or
+#   a script, or that names a device or an integration test, which build an app, writes in the tree as before.
 # A failed run prints a digest of its failures after its summary: each test, its message without the stack, and
 # where the expectation failed.
 # A run in whose cgroup the out-of-memory killer stopped anything fails with 137, whatever its command returned (S398):
@@ -326,7 +339,7 @@ if [[ $os == Darwin ]]; then
   # Whether a folder is in RAM: never here, where /tmp is on disk.
   in_ram() { return 1; }
 
-  # Prints the size of each test cache file in folder $1 that no run used for $2 minutes, deleting it.
+  # Prints the size of each test cache file in folder $1 that no run wrote for $2 minutes, deleting it.
   stale_dills() { find "$1" -maxdepth 1 -type f -name '*.dill' -mmin +$2 -exec stat -f %z {} \; -delete 2>/dev/null; }
 
   # Says how the run is held, with no cgroup on macOS.
@@ -441,7 +454,7 @@ else
   # Whether a folder is in RAM.
   in_ram() { [[ $(stat -f -c %T -- "$1") == tmpfs ]]; }
 
-  # Prints the size of each test cache file in folder $1 that no run used for $2 minutes, deleting it.
+  # Prints the size of each test cache file in folder $1 that no run wrote for $2 minutes, deleting it.
   stale_dills() { find "$1" -maxdepth 1 -type f -name '*.dill' -mmin +$2 -printf '%s\n' -delete 2>/dev/null; }
 
   # Puts the run in a systemd user scope capping its memory and CPUs, or refuses an uncontained run. The scope takes its
@@ -465,7 +478,8 @@ else
   # no guard, never ignored as this shell's background makes them (S538), so a script it runs can take a stop's INT.
   launch() {
     TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
-      env --default-signal=INT,QUIT setsid "${cap[@]}" "$@" >> "$run_out" 2>&1 &
+      env --default-signal=INT,QUIT ${run_settings:+"XDG_CONFIG_HOME=$run_settings" "GUARD_FLUTTER_SETTINGS=$flutter_settings"} \
+      setsid "${cap[@]}" "$@" >> "$run_out" 2>&1 &
   }
 
   # Takes the run's measures from its cgroup: its flutter_testers' memory and count, and what the cgroup holds, in
@@ -624,14 +638,88 @@ drive_short() {
 # What the build and .dart_tool folders of the working directory hold, in MB.
 builds_mb() { du -sm -- "$PWD/build" "$PWD/.dart_tool" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
 
-# Deletes the working directory's test cache files that no run used for cache_days.
+# Deletes the working directory's test cache files that no run wrote for cache_days.
 prune_test_cache() {
   local cache=$PWD/build/test_cache/build stale
   [[ -d $cache ]] || return 0
   stale=$(stale_dills "$cache" $(( cache_days * 1440 )) \
     | awk '{n++; s += $1} END {if (n) printf "%d files, %d MB", n, s / 1048576}')
-  [[ -n $stale ]] && echo "GUARD: deleted the test cache files no run used for ${cache_days} days: ${stale}" | tee -a "$log" >&2
+  [[ -n $stale ]] && echo "GUARD: deleted the test cache files no run wrote for ${cache_days} days: ${stale}" | tee -a "$log" >&2
   return 0
+}
+
+# Whether the run, by its words, is a `flutter test` that builds no app: one that names no device and no integration
+# test.
+tests_flutter() {
+  [[ ${1##*/} == flutter && ${2:-} == test ]] || return 1
+  local word
+  for word in "${@:3}"; do
+    case $word in -d*|--device-id*|*integration_test*) return 1 ;; esac
+  done
+}
+
+# A number for the words of the `flutter test` given that name its kernel: its defines and its flavor, in their order.
+defines_of() {
+  local word defines="" taken=0
+  for word in "${@:3}"; do
+    if (( taken )); then
+      defines="$defines$word|"
+      taken=0
+      continue
+    fi
+    case $word in
+      --dart-define|--dart-define-from-file|--flavor) defines="$defines$word="; taken=1 ;;
+      --dart-define=*|--dart-define-from-file=*|--flavor=*) defines="$defines$word|" ;;
+    esac
+  done
+  printf '%s' "$defines" | cksum | cut -d' ' -f1
+}
+
+# Gives the run a settings folder of its own, $run_tmp/settings, that has Flutter build in memory, in $run_tmp/build, and
+# finds the kernel the tree's last run with its defines used, by $kernels_used (S760). Flutter takes a build folder
+# relative to the project's alone, and adds it to itself for the kernel, <build>/test_cache/<build>/<name>: a step up
+# for each folder of both paths leads to the root from either. test_cache is there before Flutter starts, as the
+# compiler loads the kernel by that path made short, but compares its sources only where it finds it by the path as it
+# is: without the folder, it would run the kernel's old code whatever changed since.
+kernel_to_memory() {
+  local own=${XDG_CONFIG_HOME:-$HOME/.config} folder up
+  flutter_settings=${XDG_CONFIG_HOME:-$HOME/.config/flutter}
+  folder=$(cd "$run_tmp" && pwd -P) && mkdir -p -- "$folder/settings" "$folder/build/test_cache" || return
+  [[ -d $own ]] && find "$own" -mindepth 1 -maxdepth 1 ! -name settings ! -name tool_state \
+    -exec ln -s -t "$folder/settings" -- {} +
+  [[ -f $flutter_settings/tool_state ]] && cp -- "$flutter_settings/tool_state" "$folder/settings/"
+  up=$(printf '%s' "$(pwd -P)$folder/build" | tr -dc / | sed 's|/|../|g')
+  # Flutter's own settings, a JSON object, with the build folder last, so it holds whatever they say.
+  { cat -- "$flutter_settings/settings" 2>/dev/null || echo '{}'; } | awk -v line="\"build-dir\": \"$up${folder#/}/build\"" '
+    { all = all $0 "\n" }
+    END {
+      sub(/[[:space:]]*[}][[:space:]]*$/, "", all)
+      if (all !~ /^[[:space:]]*[{]/) all = "{"
+      print all (all ~ /^[[:space:]]*[{]$/ ? "" : ",") "\n  " line "\n}"
+    }' > "$folder/settings/settings"
+  run_settings=$folder/settings
+  run_build=$folder/build
+  run_defines=$(defines_of "$@")
+  run_kernel=$(awk -v defines="$run_defines" '$1 == defines {print $2}' "$kernels_used" 2>/dev/null)
+  [[ -n $run_kernel && -f $kernels/$run_kernel ]] || run_kernel=""
+}
+
+# Puts the kernel the run made in the tree, where the tree has none of its name or one it is more than a tenth bigger
+# than, and notes it as the one of the run's defines.
+kernel_to_tree() {
+  [[ -n $run_build ]] || return 0
+  local kernel name had
+  kernel=$(find "$run_build" -maxdepth 1 -type f -name '*.dill' -newer "$run_settings/settings" -print -quit)
+  [[ -n $kernel ]] || return 0
+  name=${kernel##*/}
+  had=$(stat -c %s -- "$kernels/$name" 2>/dev/null || echo 0)
+  if (( $(stat -c %s -- "$kernel") * 10 > had * 11 )); then
+    mkdir -p "$kernels" && cp -- "$kernel" "$kernels/$name.$$" && mv -- "$kernels/$name.$$" "$kernels/$name" \
+      || { rm -f -- "$kernels/$name.$$"; return 0; }
+  fi
+  grep -qxF "$run_defines $name" "$kernels_used" 2>/dev/null && return 0
+  { awk -v defines="$run_defines" '$1 != defines' "$kernels_used" 2>/dev/null; echo "$run_defines $name"; } \
+    > "$kernels_used.$$" && mv -- "$kernels_used.$$" "$kernels_used"
 }
 
 # Deletes the folders in memory that a guard killed outright left (S592), in guarded-test-<uid>, the guards' own folder
@@ -886,6 +974,14 @@ waited=$SECONDS
 run_tmp=$(mktemp -d "$tmp_root/guarded-test-run.$$.XXXXXX")
 tmp_on_disk=1
 in_ram "$run_tmp" && tmp_on_disk=0
+# Where Flutter keeps the working directory's kernels, and the run's own settings and build folders in memory (S760).
+# $kernels_used names, for each set of defines the tree's runs had, the kernel they used, a line each.
+kernels=$PWD/build/test_cache/build
+kernels_used=$PWD/build/test_cache/kernels_used
+run_settings=""
+run_build=""
+run_defines=""
+run_kernel=""
 mem_log="${log%.log}.mem.tsv"
 peak_rss=0; low_avail=999999; peak_tmp=0; peak_load=0; peak_run=0; first_cap=$cpu_cap
 peak_disk=0; low_room=999999999; killed=0; killed_for=""; oom_kills=0; cut=0
@@ -911,6 +1007,8 @@ cleanup() {
   trap '' INT TERM
 
   if stop_run; then
+    # A run killed or cut short may have left its kernel half written.
+    (( killed || cut || status > 128 )) || kernel_to_tree
     rm -rf -- "$run_tmp"
   else
     echo "GUARD: could not stop ${scope}; keeping ${run_tmp}" | tee -a "$log" >&2
@@ -953,6 +1051,12 @@ trap 'interrupted=143' TERM
 if [[ ${1:-} == dart && ${2:-} == test ]]; then
   shift 2
   set -- dart --max-polymorphic-checks=1 test "$@"
+fi
+# The run copies the kernel itself, in its cgroup and with its lease renewed: a busy disk can take a minute over it.
+if (( ! tmp_on_disk )) && tests_flutter "$@"; then
+  kernel_to_memory "$@"
+  [[ -n $run_kernel ]] \
+    && set -- /bin/sh -c 'cp -p -- "$1" "$2"; shift 2; exec "$@"' guard-kernel "$kernels/$run_kernel" "$run_build/" "$@"
 fi
 # Git run in a test's temp folder finds no repository around it, as it would
 # under /tmp: the temp root may sit inside this one.
