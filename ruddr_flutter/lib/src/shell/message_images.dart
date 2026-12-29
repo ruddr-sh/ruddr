@@ -15,6 +15,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/coming_picture.dart';
+import '../widgets/lent_keys.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer_images.dart' show pictureBytesOf;
 import 'image_marks.dart';
@@ -397,12 +398,18 @@ class _WholeImageRoute extends PopupRoute<void> {
   /// them ([_keys]).
   var _takesKeys = false;
 
+  /// The keys, lent to it on the desktop by what had them, where no box
+  /// keeps them.
+  late final _lent = LentKeys(within: null);
+
   @override
   TickerFuture didPush() {
     _showing.add(this);
     if (fromBox) {
       FocusManager.instance.addEarlyKeyEventHandler(_keys);
       _takesKeys = true;
+    } else if (!phone) {
+      _lent.borrow();
     }
     return super.didPush();
   }
@@ -423,12 +430,14 @@ class _WholeImageRoute extends PopupRoute<void> {
   @override
   bool didPop(void result) {
     _gone();
+    _lent.giveBack();
     return super.didPop(result);
   }
 
   @override
   void dispose() {
     _gone();
+    _lent.leave();
     super.dispose();
   }
 

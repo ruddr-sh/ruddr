@@ -19,7 +19,7 @@ import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
-import '../widgets/popover.dart' show Popover;
+import '../widgets/lent_keys.dart';
 import '../widgets/key_layout.dart';
 import '../widgets/primary_key.dart';
 import '../widgets/tip.dart' show keyName;
@@ -674,43 +674,16 @@ final _standsFor = {
 
 /// A terminal's keys (terminal.md, *The message box and the keys*): its
 /// [focus], which only [take] lets it have, as a click in it does, so that
-/// a drag, which only selects, never takes it; and [giveBack], which gives
-/// it up. The window going to the background keeps them: the focus comes
-/// back to the terminal with the window; and so does a popover they're lent
-/// to, as it closes ([Popover.givesBackTo]).
+/// a drag, which only selects, never takes it ([TakenFocusNode]); and
+/// [giveBack], which gives it up. The window going to the background keeps
+/// them, and what opens over the window only borrows them ([LentKeys]).
 ({FocusNode focus, VoidCallback take, VoidCallback giveBack})
 useTerminalKeys() {
-  final context = useContext();
-  // Whether a click put your keys in the terminal, until they're given
-  // back: only then can it take the focus.
-  final clicked = useState(false);
-  final focus = useFocusNode(
-    debugLabel: 'Screen',
-    canRequestFocus: clicked.value,
-  );
-  useEffect(() {
-    // Lent to a popover that gives them back as it closes, as Keys' sheet
-    // over the window takes them, they stay the terminal's (A394).
-    void moved() {
-      if (focus.hasFocus || !context.mounted) return;
-      if (Popover.givesBackTo(focus)) return;
-      final life = WidgetsBinding.instance.lifecycleState;
-      if (life == null || life == AppLifecycleState.resumed) {
-        clicked.value = false;
-      }
-    }
-
-    focus.addListener(moved);
-    return () => focus.removeListener(moved);
-  }, [focus]);
+  final focus = useMemoized(() => TakenFocusNode(debugLabel: 'Screen'));
+  useEffect(() => focus.dispose, [focus]);
   return (
     focus: focus,
-    take: () {
-      clicked.value = true;
-      focus
-        ..canRequestFocus = true
-        ..requestFocus();
-    },
+    take: focus.take,
     giveBack: () {
       if (focus.hasFocus) focus.unfocus();
     },
