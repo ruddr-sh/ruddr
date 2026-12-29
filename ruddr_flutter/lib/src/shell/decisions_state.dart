@@ -19,7 +19,8 @@ import '../widgets/held_here.dart';
 import 'chat_find_state.dart' show chatFindProvider;
 import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
 import 'box_lists.dart' show givenPicksProvider;
-import 'composer.dart' show composerDraftsProvider, composerNotSentProvider;
+import 'composer.dart'
+    show boxSendsProvider, composerDraftsProvider, composerNotSentProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'last_acted.dart';
 import 'new_chat.dart';
@@ -3298,6 +3299,9 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
     _clear();
     _saysNoMore();
+    if (giving.note) {
+      ref.read(boxSendsProvider.notifier).sent(decisionDraft(id));
+    }
     // Trimmed as every note is, a picture's space kept (A343), with what
     // you picked in it that its agent takes (S757).
     final kept = trimmedWithChips(

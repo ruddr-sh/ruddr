@@ -1210,6 +1210,7 @@ class _NoteBody extends HookConsumerWidget {
           ),
       ],
       calls: _callsIn(note),
+      sends: sendsFrom(ref, noteBoxOf(page, note)),
       whole: whole,
       onMore: onMore,
       // Open, it stands under a review's lines alone (review-threads/p1 A).

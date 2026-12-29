@@ -2167,6 +2167,7 @@ class _CardBody extends HookConsumerWidget {
       live: risenIn(live, face),
       onAway: (stands) => away.value = stands,
       calls: {...arrivedCalls(items), ...held},
+      sends: (box: threadDraft(thread.id), times: items.sends),
       whole: whole,
       onMore: onMore,
       band: thread.open
@@ -3253,6 +3254,10 @@ class ThreadWhole extends HookConsumerWidget {
                             builder: (_) => FollowsFoot(
                               entries: notes.length + live.length,
                               calls: {...arrivedCalls(items), ...held},
+                              sends: (
+                                box: threadDraft(thread.id),
+                                times: items.sends,
+                              ),
                               padding: const EdgeInsets.fromLTRB(
                                 16,
                                 14,

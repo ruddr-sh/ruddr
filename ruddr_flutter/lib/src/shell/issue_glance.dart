@@ -990,7 +990,7 @@ class IssueClosedBy extends StatelessWidget {
 /// does ([FollowsFoot]); scrolled up, the view stays where you are. It
 /// opens at its top, at [opensAt], one of what the issue says, or at its
 /// foot, [opensAtFoot].
-class IssueTalk extends StatelessWidget {
+class IssueTalk extends ConsumerWidget {
   const IssueTalk({
     super.key,
     required this.project,
@@ -1055,7 +1055,7 @@ class IssueTalk extends StatelessWidget {
   static const commentedLabel = 'commented';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final reply = issue.reply;
     final said = issue.said;
     final shown = this.shown;
@@ -1112,6 +1112,14 @@ class IssueTalk extends StatelessWidget {
     // can hold many comments.
     return FollowsFoot.slivers(
       entries: entries.length,
+      sends: sendsFrom(
+        ref,
+        issueReplyBoxOf(
+          project,
+          ref.watch(projectGitHubProvider(project)),
+          issue.number,
+        ),
+      ),
       calls: {
         for (final comment in issue.comments) issueSaidKeyOf(issue, comment),
       },

@@ -34,7 +34,7 @@ import '../widgets/whole_or_none.dart';
 import '../widgets/whole_pixels.dart';
 import 'bar_panel.dart' show PanelBack;
 import 'copy_button.dart';
-import 'composer.dart' show BoxPlace;
+import 'composer.dart' show BoxPlace, sendsFrom;
 import 'decision_card.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
@@ -437,9 +437,9 @@ class _Decision extends HookConsumerWidget {
     // Your notes count among its thread's as you send them, on their way.
     final goings = readOnly ? const <Going>[] : notesGoing(ref, id, view);
     final entries = view.thread.length + goings.length;
+    final sends = readOnly ? null : sendsFrom(ref, decisionDraft(id));
     final yours = <Object>{
       if (gave.value && answer != null) DecisionEntryKind.answer,
-      for (final going in goings) going.sendId,
     };
     final now = useTime(
       ref.watch(clockProvider),
@@ -606,6 +606,7 @@ class _Decision extends HookConsumerWidget {
                     key: const ValueKey('q'),
                     entries: entries,
                     calls: callsIn(view),
+                    sends: sends,
                     toFoot: ask.toFoot,
                     onToFoot: ask.onToFoot,
                     thread: threadBlock,
@@ -748,6 +749,7 @@ class _Decision extends HookConsumerWidget {
                                 room: room.maxWidth,
                                 entries: entries,
                                 calls: callsIn(view),
+                                sends: sends,
                                 toFoot: ask.toFoot,
                                 onToFoot: ask.onToFoot,
                                 child: thread,
@@ -778,6 +780,7 @@ class _Decision extends HookConsumerWidget {
               FollowsFoot(
                 entries: entries,
                 calls: callsIn(view),
+                sends: sends,
                 toFoot: ask.toFoot,
                 onToFoot: ask.onToFoot,
                 thread: threadBlock,
@@ -807,6 +810,7 @@ class _ThreadColumn extends StatelessWidget {
     required this.room,
     required this.entries,
     required this.calls,
+    required this.sends,
     required this.toFoot,
     required this.onToFoot,
     required this.child,
@@ -820,6 +824,9 @@ class _ThreadColumn extends StatelessWidget {
 
   /// Those of them that call you ([FollowsFoot.calls]).
   final Set<Object> calls;
+
+  /// What you sent from its box ([FollowsFoot.sends]).
+  final BoxSends? sends;
 
   /// The ask that waits to bring its newest reply into sight, and what
   /// serves it ([FollowsFoot.toFoot]).
@@ -845,6 +852,7 @@ class _ThreadColumn extends StatelessWidget {
       child: FollowsFoot(
         entries: entries,
         calls: calls,
+        sends: sends,
         toFoot: toFoot,
         onToFoot: onToFoot,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),

@@ -1840,7 +1840,8 @@ class MarginThreadCard extends HookWidget {
 /// under it, all within [padding], as its page drew its card. Its entries scroll between its head and its box by the chat's
 /// rules ([FollowsFoot]), opening at their foot and following what comes in
 /// there, holding still while you read up, To the latest marking what came
-/// that [calls] counts (threads.md, *One core*; L69; L171). Whole, it takes
+/// that [calls] counts (threads.md, *One core*; L69; L171), and what you
+/// send from its box, which [sends] counts, takes them there. Whole, it takes
 /// the room the margin gives it, and a reply that comes grows it to hold
 /// it, as your click opens it (the owner, 2026-12-02; L310).
 /// Not [whole], it shows its first entry, then its newest reply, at
@@ -1877,6 +1878,7 @@ class ThreadCardBody extends StatelessWidget {
     this.live = const [],
     this.onAway,
     this.calls = const {},
+    this.sends,
     this.whole = true,
     this.onMore,
     this.newest,
@@ -1913,6 +1915,7 @@ class ThreadCardBody extends StatelessWidget {
 
   final ValueChanged<bool>? onAway;
   final Set<Object> calls;
+  final BoxSends? sends;
   final bool whole;
   final VoidCallback? onMore;
   final int? newest;
@@ -2012,6 +2015,7 @@ class ThreadCardBody extends StatelessWidget {
         child: FollowsFoot(
           entries: before.length + entries.length + after.length + live.length,
           calls: calls,
+          sends: sends,
           opensAtFoot: opensAtFoot,
           toFoot: toFoot,
           onToFoot: onToFoot,

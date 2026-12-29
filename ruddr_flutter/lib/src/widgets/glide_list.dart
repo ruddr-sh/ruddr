@@ -413,7 +413,12 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
           },
           null => null,
         },
-        estimationKey: extentOf == null ? null : _motion.items.changes,
+        // The list keeps how tall each child stood by its place, so it reads
+        // them again as one that folded away goes too, which moves up those
+        // under it and is no change of the children's own.
+        estimationKey: extentOf == null
+            ? null
+            : (_motion.items.changes, items.length),
         delayPopulatingCacheArea: !widget.fillsAtOnce,
         delegate: _Rows(
           (context, index) => rowOf(items[index]),
