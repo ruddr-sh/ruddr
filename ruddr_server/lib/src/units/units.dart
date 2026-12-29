@@ -14158,9 +14158,12 @@ final class Units implements OwedLines, TeamUnits {
   String? landFailed(TeamUnit unit) =>
       _landsNow(unit.id!) ? null : _units[unit.id]?.landFailed;
 
-  /// Whether chat [chatId]'s agent rests, as a member's next is handed
-  /// once it does ([_rests]; S157).
-  bool rests(int chatId) => _rests(chatId);
+  /// Whether chat [chatId]'s agent rests, for whoever waits until it does
+  /// (S157): its turn over and nothing waiting on it ([_rests]), or left at rest
+  /// with no process, as Resume all or a restart leaves one (S884;
+  /// [AgentService.asleep]). A unit starts one so left before it's handed to it
+  /// ([_wake]), so that goes by [_rests] alone.
+  bool rests(int chatId) => _rests(chatId) || agents.asleep(chatId);
 
   /// Whether chat [chatId]'s wakes gather now, kept and not yet due: what
   /// comes for it meanwhile goes with them (S157).
