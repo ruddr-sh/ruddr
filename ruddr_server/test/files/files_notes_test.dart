@@ -437,7 +437,7 @@ void main() {
             final again = noted('note-1');
             await pumpEventQueue();
             refuses.completeError(
-              FakeHcError('blocked', 'Waiting for your approval'),
+              FakeHcError('finished', 't1 has finished'),
             );
 
             expect(

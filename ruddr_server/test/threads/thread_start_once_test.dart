@@ -118,7 +118,7 @@ void main() {
               topic: 'Release notes',
               sendId: 'start-3',
             );
-            world.chats.terminals.refuseSend = 'blocked';
+            world.chats.terminals.refuseSend = 'finished';
             final refused = await start().then<Object?>(
               (thread) => thread,
               onError: (Object error) => error,

@@ -5,7 +5,8 @@ default: unknown
 values:
   ### No such agent in the fleet, or no such session in the folder.
   - notFound
-  ### The agent is blocked: hc refuses input until the card is answered.
+  ### The agent is blocked: hc refuses input until the card is answered. A
+  ### message of yours waits for that instead (S755).
   - blocked
   ### The agent's terminal has finished.
   - stopped

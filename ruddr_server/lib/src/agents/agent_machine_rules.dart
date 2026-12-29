@@ -775,11 +775,10 @@ abstract final class _Rules {
           (ask.phase == AskPhase.refused || ask.phase == AskPhase.lost)) {
         // Refused, it waits for the next ready on that terminal (A5).
         s.batch(
-          batch.copyWith(
-            phase: BatchPhase.waiting,
-            ask: null,
-            waitsOn: ask.terminal,
-            waitsAfter: s.record.terminalAt(ask.terminal)?.readies ?? 0,
+          batch.refusedOn(
+            ask.terminal,
+            readies: s.record.terminalAt(ask.terminal)?.readies ?? 0,
+            blocked: false,
           ),
         );
       }
@@ -1578,7 +1577,8 @@ abstract final class _Rules {
   }
 
   /// Held batches go in, one held typing at a time, as it comes to a
-  /// typing stand; one refused at its next ready (A5).
+  /// typing stand; one refused at its next ready (A5); none while it waits
+  /// on you, on an Allow? or a question, but once you answered it (S755).
   static void _held(_Step s) {
     final record = s.record;
     final live = record.liveTerminal;
@@ -1617,6 +1617,7 @@ abstract final class _Rules {
     // A role's and its coordinator's hold it under a failed turn too.
     if (live == null ||
         live.readies == 0 ||
+        live.blockedOnYou ||
         !types ||
         record.holdingCompaction != null ||
         // One held typing at a time: until hc answered the last (S207: a
@@ -1629,20 +1630,21 @@ abstract final class _Rules {
     final yoursAlone = record.openPause?.holdsTheirs ?? false;
     for (final batch in record.batches) {
       if (yoursAlone && !batch.yours) continue;
-      final ready = switch (batch.phase) {
-        BatchPhase.collecting => true,
-        BatchPhase.waiting =>
-          live.address != batch.waitsOn || live.readies > batch.waitsAfter,
-        _ => false,
-      };
-      if (!ready) continue;
+      if (!batch.goesInto(live)) continue;
       final ask = _Commands.typeIn(
         s,
         live.address,
         Typing.held,
         batch: batch.id,
       );
-      s.batch(batch.copyWith(phase: BatchPhase.asked, ask: ask));
+      s.batch(
+        batch.copyWith(
+          phase: BatchPhase.asked,
+          ask: ask,
+          askedAt: live.reports,
+          blocked: false,
+        ),
+      );
       return;
     }
   }

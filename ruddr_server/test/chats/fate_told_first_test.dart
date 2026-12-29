@@ -283,7 +283,7 @@ void main() {
             chat = await world.claudeChat(session: 'told-first-3');
             world.chats.terminals.answeringSend = (_, _) {
               threads.hold(answers: true);
-              throw FakeHcError('blocked', 'Waiting for your approval');
+              throw FakeHcError('finished', 't1 has finished');
             };
             final start = world.threads.begin(
               chat.chatId,
@@ -354,7 +354,7 @@ void main() {
             final chat = await world.claudeChat(session: 'told-first-5');
             world.chats.terminals.answeringSend = (_, _) {
               (++starts < 2 ? firstBack : secondBack).hold(answers: true);
-              throw FakeHcError('blocked', 'Waiting for your approval');
+              throw FakeHcError('finished', 't1 has finished');
             };
             Future<void> start() => expectLater(
               world.threads.begin(

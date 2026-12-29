@@ -1104,16 +1104,20 @@ abstract final class _Commands {
         // (S693): it goes in once the session is in.
         hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
-          when live != null && record.held > 0:
-        // Behind what's held for it, in its line (§22).
+          when live != null && (record.held > 0 || live.blockedOnYou):
+        // Behind what's held for it, in its line (§22); or behind what it
+        // asks you, an Allow? or a question, which hc types nothing over: it
+        // goes in once you answered (S755).
         hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null:
         typeIn(s, live.address, Typing.message);
       // Its first launch's terminal in, before its first report: typed, as
       // before, hc refusing it while it starts, which holds it for its
-      // first ready (S168, held_fix_order_test).
-      case Starting(comingIn: null) when live != null && record.held == 0:
+      // first ready (S168, held_fix_order_test); but at what it asks as it
+      // starts, it's held at once (S755).
+      case Starting(comingIn: null)
+          when live != null && record.held == 0 && !live.blockedOnYou:
         typeIn(s, live.address, Typing.message);
       case Interrupted() || Stopped():
         hold(s, yours: true);
@@ -1131,10 +1135,16 @@ abstract final class _Commands {
 
   /// Types yours, your message or your note, into an agent pausing short of
   /// its mark, which its pause waits for again (§21): the weekly pause's it
-  /// calls off.
+  /// calls off. While it waits on you, or yours from before do, it's held
+  /// for it, which its pause waits for alike (S755).
   static void _intoPause(_Step s) {
     final pause = s.record.openPause!;
-    typeIn(s, s.record.liveTerminal!.address, Typing.message);
+    final live = s.record.liveTerminal!;
+    if (live.blockedOnYou || s.record.heldYours > 0) {
+      hold(s, yours: true);
+    } else {
+      typeIn(s, live.address, Typing.message);
+    }
     if (pause.cause == PauseCause.weekly && pause.goal != PauseGoal.archived) {
       s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));
       s.cause = const Cause(Asker.you, 'a turn called off the weekly pause');
@@ -1156,7 +1166,10 @@ abstract final class _Commands {
     if (_handsOver(s, move.handsOver)) return _handOverFor(s, move);
     if (move.goesIn) {
       if (s.record.openPause case final pause?
-          when !pause.marked && !pause.onItsWay) {
+          when !pause.marked &&
+              !pause.onItsWay &&
+              !(s.record.liveTerminal?.blockedOnYou ?? false) &&
+              s.record.heldYours == 0) {
         _intoPause(s);
         return null;
       }
@@ -1375,8 +1388,11 @@ abstract final class _Commands {
       // (S693), as yours.
       case Starting() || Stopped() when live?.loading ?? false:
         hold(s, yours: false);
+      // One hc says is blocked takes none, whatever of yours waits there
+      // (S755): hc refuses it, and its sender is told.
       case Running() || Compacting() || Interrupted() || Stopped()
-          when live != null && record.held == 0:
+          when live != null &&
+              (record.held == 0 || live.status == AgentState.blocked):
         typeIn(s, live.address, Typing.message);
       // Its first launch's terminal in, before its first report: typed, as
       // yours is (S168, chat_news_test).

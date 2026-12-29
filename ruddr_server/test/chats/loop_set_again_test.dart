@@ -830,7 +830,7 @@ void main() {
               ],
               leftRunning: (terminal) => terminal.wakes.isNotEmpty,
             );
-            world.terminals.refuseSend = 'unavailable';
+            world.terminals.refuseSend = 'finished';
             await expectLater(
               world.agents.sendToChat(
                 paused.chatId,

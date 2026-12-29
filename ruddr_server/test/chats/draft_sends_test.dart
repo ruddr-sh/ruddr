@@ -235,7 +235,7 @@ void main() {
       );
 
       group(
-        'Given an idle Claude chat with the draft "Fix the parser", numbered 1, watched, and your send of it refused as blocked,',
+        'Given an idle Claude chat with the draft "Fix the parser", numbered 1, watched, and your send of it refused, its agent\'s terminal ended,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -247,7 +247,7 @@ void main() {
             await world.agents.setDraft(agent.chatId, 'Fix the parser');
             events = collect(world.streams.watch(agent.chatId));
             await until(() => events.isNotEmpty);
-            world.terminals.refuseSend = 'blocked';
+            world.terminals.refuseSend = 'finished';
             await failureOf(
               () => world.agents.sendToChat(agent.chatId, 'Fix the parser'),
             );

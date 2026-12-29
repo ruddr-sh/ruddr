@@ -292,7 +292,13 @@ abstract final class _Reports {
         at == null ? null : (place: place, at: at),
         line: line,
       ),
-      NotTyped(:final ask, :final waits) => _notTyped(record, t, ask, waits),
+      NotTyped(:final ask, :final waits, :final blocked) => _notTyped(
+        record,
+        t,
+        ask,
+        waits,
+        blocked: blocked,
+      ),
       LeftInBox(:final ask) => _leftInBox(record, t, ask),
       TurnsRead() => _Own.none,
       AsksRead(:final endedAt) => _asksRead(record, t, (
@@ -944,8 +950,9 @@ abstract final class _Reports {
     AgentRecord record,
     TerminalRec t,
     int id,
-    bool waits,
-  ) {
+    bool waits, {
+    required bool blocked,
+  }) {
     final ask =
         _ask(record, t, id) ??
         record.asks
@@ -960,10 +967,17 @@ abstract final class _Reports {
     final compaction = ask.phase != AskPhase.asked
         ? null
         : record.compactions.where((it) => it.open && it.ask == id).firstOrNull;
+    final batch = blocked
+        ? record.batches
+              .where((it) => it.phase == BatchPhase.asked && it.ask == id)
+              .firstOrNull
+        : null;
     return _Own(
-      [ask, ?compaction],
+      [ask, ?compaction, ?batch],
       (_) => [
         _Handle.notTyped(ask),
+        if (batch != null)
+          batch.refusedOn(t.address, readies: t.readies, blocked: true),
         if (compaction != null)
           _Handle.compactBack(compaction, waits ? t.readies : 0),
       ],

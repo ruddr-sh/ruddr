@@ -268,23 +268,42 @@ extension TurnStop on HcGateway {
 /// registry, which a slow or a full disk fails.
 bool mayHaveDone(Object error) => error is HcUnavailableException && error.sent;
 
-/// hc's [error] as the server's own (SPEC §12.1): its kind by hc's, in
-/// hc's words; null for an error that isn't hc's. A chat's terminal's
-/// (AgentService) and a sign-in's (SignIns).
+/// hc's [error] as the server's own (SPEC §12.1): its kind by hc's, in the
+/// server's words where hc's name a terminal of its own, `t7`, or its own
+/// state (S755), else in hc's, as why a program didn't start; null for an
+/// error that isn't hc's. A chat's terminal's (AgentService) and a sign-in's
+/// (SignIns).
 AgentException? agentErrorOf(Object error) => switch (error) {
-  HcException() => AgentException(
-    kind: switch (error.kind) {
-      'blocked' => AgentErrorKind.blocked,
-      'finished' => AgentErrorKind.stopped,
-      'not_found' => AgentErrorKind.notFound,
-      'invalid_params' || 'spawn_failed' => AgentErrorKind.invalid,
-      _ => AgentErrorKind.failed,
-    },
-    message: error.message,
+  HcUnavailableException() when mayHaveDone(error) => AgentException(
+    kind: AgentErrorKind.unavailable,
+    message: 'hc\'s answer was lost, so it may have gone through',
   ),
+  HcException(:final kind, :final message) => switch (kind) {
+    'blocked' => AgentException(
+      kind: AgentErrorKind.blocked,
+      message: 'it waits on you: answer what it asks first',
+    ),
+    'finished' => AgentException(
+      kind: AgentErrorKind.stopped,
+      message: 'its terminal has ended',
+    ),
+    'not_found' => AgentException(
+      kind: AgentErrorKind.notFound,
+      message: 'its terminal is gone',
+    ),
+    'unavailable' => AgentException(
+      kind: AgentErrorKind.failed,
+      message: 'its terminal isn\'t ready yet',
+    ),
+    'invalid_params' || 'spawn_failed' => AgentException(
+      kind: AgentErrorKind.invalid,
+      message: message,
+    ),
+    _ => AgentException(kind: AgentErrorKind.failed, message: message),
+  },
   HcUnavailableException() => AgentException(
     kind: AgentErrorKind.unavailable,
-    message: error.message,
+    message: 'the server can\'t reach hc now',
   ),
   HcProtocolException() => AgentException(
     kind: AgentErrorKind.failed,
