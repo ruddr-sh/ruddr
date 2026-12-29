@@ -73,7 +73,7 @@ class Popover extends StatefulWidget {
     this.overLeft = false,
     this.rises = false,
     this.toEnd = false,
-    this.orAbove = false,
+    this.orAbove = true,
     this.needs,
     this.sheetWidth,
     this.openAtStart = false,
@@ -102,11 +102,13 @@ class Popover extends StatefulWidget {
 
   /// Whether, needing more room than there is under the control, it floats
   /// over it instead, where there is more, as a unit's card over its bar
-  /// near the window's foot (L166): it grows from its foot then. A menu at
-  /// the pointer ([RightClickMenu]) always does, standing at it
-  /// ([FloatBelow.atPointer]; L512). One that types in its control drops
-  /// under it alone, as a model's search does on the desktop (picker.md,
-  /// *Model*), rather than turning over as what it lists narrows.
+  /// near the window's foot (L166): it grows from its foot then. Every one
+  /// does unless it says otherwise, so that it reads whole wherever its
+  /// control stands, as a project's menu from its row at the rail's foot
+  /// (L708). A menu at the pointer ([RightClickMenu]) always does, standing
+  /// at it ([FloatBelow.atPointer]; L512). One that types in its control
+  /// drops under it alone, as a model's search does on the desktop
+  /// (picker.md, *Model*), rather than turning over as what it lists narrows.
   final bool orAbove;
 
   /// The room it takes its side by with [orAbove], as it stands at its

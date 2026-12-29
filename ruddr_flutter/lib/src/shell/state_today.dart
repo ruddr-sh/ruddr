@@ -2456,9 +2456,6 @@ Widget _unitCard({
 }) => Popover(
   hover: hover,
   asks: asks,
-  // Its card grows down with its title, and over it near the window's foot
-  // (L166).
-  orAbove: true,
   anchor: anchor,
   // Its Review closes it as it opens the review (A117).
   panel: (context, close) => _CardCloses(close: close, child: card(unit())),
