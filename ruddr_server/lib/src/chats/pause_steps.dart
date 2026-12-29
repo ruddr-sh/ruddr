@@ -23,6 +23,11 @@ import 'chat_list.dart';
 /// hc where they name each step ([AgentProgram.stepIn]), else from its
 /// screen ([AgentProgram.stepOn]). It keeps no clock: its pause's one
 /// deadline ends its wait (`Pauses`).
+///
+/// Nothing of its step is told before its transcript is followed
+/// ([ChatList.hasTail]; S768): a server that starts again asks its step at
+/// hc's first word, before that, and a screen shows one in a command as it
+/// shows one that thinks.
 final class PauseSteps {
   PauseSteps({required this.agents, required this.list});
 
@@ -31,8 +36,13 @@ final class PauseSteps {
 
   /// Returns once the step chat [chatId]'s agent is on is over, or once its
   /// pause no longer [waits] for it.
-  Future<void> untilOver(int chatId, {required bool Function() waits}) =>
-      _until(chatId, waits: waits, over: () => true);
+  Future<void> untilOver(
+    int chatId, {
+    required bool Function() waits,
+  }) async {
+    await _untilFollowed(chatId, waits: waits);
+    await _until(chatId, waits: waits, over: () => true);
+  }
 
   /// Whether chat [chatId]'s agent's turn can be stopped for it to compact
   /// (S708): told at once in a turn it took a step in, one it runs still
@@ -46,6 +56,7 @@ final class PauseSteps {
     int chatId, {
     required bool Function() waits,
   }) async {
+    await _untilFollowed(chatId, waits: waits);
     await list.readToEnd(chatId);
     if (list.tookStep(chatId)) return true;
     final screen = await _screenFor(chatId);
@@ -57,6 +68,41 @@ final class PauseSteps {
         list.tookStep(chatId) || (agents.recordOf(chatId)?.turnOver ?? true);
     await _until(chatId, waits: waits, over: over);
     return over() || await _inStep(chatId);
+  }
+
+  /// Returns once chat [chatId]'s transcript is followed, what its open turn
+  /// holds read, or once its pause no longer [waits] (S768).
+  Future<void> _untilFollowed(
+    int chatId, {
+    required bool Function() waits,
+  }) async {
+    if (list.hasTail(chatId) || !waits()) return;
+    final done = Completer<void>();
+    void look() {
+      if (!done.isCompleted && (list.hasTail(chatId) || !waits())) {
+        done.complete();
+      }
+    }
+
+    void end() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    final follows = <StreamSubscription<Object?>>[
+      list.tailMoves.listen((moved) {
+        if (moved == chatId) look();
+      }, onDone: end),
+      agents.moved.listen((event) {
+        if (event.chatId == chatId) look();
+      }, onDone: end),
+    ];
+    try {
+      await done.future;
+    } finally {
+      for (final follow in follows) {
+        unawaited(follow.cancel());
+      }
+    }
   }
 
   /// Whether chat [chatId]'s agent took a step in its turn, or runs its

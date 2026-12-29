@@ -85,9 +85,11 @@ final class ResumeWorld {
   /// picks go into its agents as the server types them (Picks), each
   /// taken within it (S506). With [threads], its chats' threads run as
   /// `run` wires them (S94), their lines in its chats' pages. Its pauses
-  /// read the machine's restart from [restart] when given (S700). What went
-  /// into an agent with hc's answer lost is looked for [settleAfter] later
-  /// (S750).
+  /// read the machine's restart from [restart] when given (S700), and are
+  /// made with [pausesAtOnce] before hc first answers, as `run` makes them:
+  /// a pause a server left under way asks its agent's step then (S768). What
+  /// went into an agent with hc's answer lost is looked for [settleAfter]
+  /// later (S750).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -127,6 +129,7 @@ final class ResumeWorld {
     Duration startLimit = const Duration(minutes: 5),
     LateStart? restart,
     Duration settleAfter = const Duration(seconds: 10),
+    bool pausesAtOnce = false,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -149,18 +152,20 @@ final class ResumeWorld {
     });
     final logLines = <String>[];
     // One compactor, the resume's, which your picks wait on too.
-    late final Compactor compactor;
+    Compactor? compactor;
+    Compactor compactorOn(ChatWorld chats) => compactor ??= Compactor(
+      agents: chats.agents,
+      transcripts: chats.transcripts,
+      list: chats.list,
+      log: CompactionLog(withSession: chats.withSession),
+      now: clock.now,
+    );
+    Pauses? pauses;
     AutoResume resumeOn(ChatWorld chats, DecisionService? decisions) =>
         AutoResume(
           agents: chats.agents,
           list: chats.list,
-          compactor: compactor = Compactor(
-            agents: chats.agents,
-            transcripts: chats.transcripts,
-            list: chats.list,
-            log: CompactionLog(withSession: chats.withSession),
-            now: clock.now,
-          ),
+          compactor: compactorOn(chats),
           decisions: decisions,
           loginFiles: loginFiles,
           loginStatus:
@@ -274,6 +279,16 @@ final class ResumeWorld {
           await startThreads(world);
           startResume(world, null);
         },
+        beforeHc: (world) {
+          if (!pausesAtOnce) return;
+          pauses = _pausesOn(
+            world,
+            clock: clock,
+            compactor: compactorOn(world),
+            restart: restart,
+            logLines: logLines,
+          );
+        },
         tailPace: tailPace,
       );
     }
@@ -329,7 +344,7 @@ final class ResumeWorld {
         ? null
         : Picks(
             agents: chats.agents,
-            compactor: compactor,
+            compactor: compactorOn(chats),
             takeWithin: picksWithin,
           );
     return ResumeWorld._(
@@ -341,9 +356,9 @@ final class ResumeWorld {
       calling,
       picks,
       threading,
-      compactor,
+      compactorOn(chats),
       restart,
-    );
+    ).._pauses = pauses;
   }
 
   final Compactor _compactor;
@@ -359,17 +374,31 @@ final class ResumeWorld {
   /// The pauses of its chats (Pauses), as `run` wires them, by its clock:
   /// Pause all, Resume all and one chat's Pause, made at their first use. A
   /// pull's minute ends on its clock once they're started (S699).
-  Pauses get pauses => _pauses ??= Pauses(
+  Pauses get pauses => _pauses ??= _pausesOn(
+    chats,
+    clock: clock,
+    compactor: _compactor,
+    restart: _restart,
+    logLines: logLines,
+  );
+  Pauses? _pauses;
+
+  static Pauses _pausesOn(
+    ChatWorld chats, {
+    required FakeClock clock,
+    required Compactor compactor,
+    required LateStart? restart,
+    required List<String> logLines,
+  }) => Pauses(
     agents: chats.agents,
     list: chats.list,
-    compactor: _compactor,
+    compactor: compactor,
     team: chats.team,
-    restart: _restart,
+    restart: restart,
     now: clock.now,
     timer: clock.timer,
     logLine: logLines.add,
   );
-  Pauses? _pauses;
 
   /// Its chats' threads, with [ResumeWorld.start]'s `threads`.
   final ThreadService? threads;

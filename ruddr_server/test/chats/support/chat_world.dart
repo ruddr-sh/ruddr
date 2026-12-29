@@ -125,7 +125,9 @@ final class ChatWorld {
   /// terminals hc holds as the server starts, as hc sends their records.
   /// [beforeRows]
   /// runs once the agents start, before the rail's rows and their tails, as
-  /// `run` starts the threads there (S94). On [core] and its [terminals],
+  /// `run` starts the threads there (S94); [beforeHc] runs before the agents
+  /// start, whose records take up what a server left them as hc first
+  /// answers, as `run` makes the pauses there (S768). On [core] and its [terminals],
   /// it is a server started again on the hc a first one left; a session
   /// coming in looks at where it runs every [sessionPoll]. The chats not
   /// archived keep their turns, as `run` has them (S151); the warming,
@@ -194,6 +196,7 @@ final class ChatWorld {
     String? artifactPictures,
     List<Map<String, Object?>> hcTerminals = const [],
     Future<void> Function(ChatWorld world)? beforeRows,
+    void Function(ChatWorld world)? beforeHc,
     bool waitsForHc = true,
     Future<void> Function()? warmingPace,
     Compaction? Function(int chatId, DateTime at)? compactionLine,
@@ -354,6 +357,7 @@ final class ChatWorld {
     );
     transcripts.start();
     await projects?.start();
+    beforeHc?.call(world);
     await agents.start();
     // In the background, as `run` has it (S256).
     world.namesSettled = team.settleNames();

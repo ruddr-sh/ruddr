@@ -58,10 +58,42 @@ final class PullWorld {
     return PullWorld._(builder, boots, world);
   }
 
-  /// Stops the server and starts it again on the same core and clock.
-  Future<void> restart() async {
+  /// Stops the server and starts it again on the same core and clock, at
+  /// [at] when given, once each agent of [last] wrote its lines with no
+  /// server there. Its pauses under way ask the step of each agent at hc's
+  /// first word, and its transcripts open once those asks had the time to be
+  /// answered without them, as on a server with many chats (S768).
+  Future<void> restart({
+    DateTime? at,
+    Map<PulledAgent, List<String>> last = const {},
+  }) async {
     await _world.close();
-    await _startAgain();
+    for (final MapEntry(key: agent, value: lines) in last.entries) {
+      await _world.writes(agent.path, lines);
+    }
+    if (at != null) moveTo(at);
+    final opens = Completer<void>();
+    await _startAgain(tailPace: (_) => opens.future);
+    final agents = _world.chats.agents;
+    final live = [
+      for (final agent in agents.agents.values)
+        if (agent.live) agent,
+    ];
+    for (var read = 0; read < 2; read++) {
+      for (final agent in live) {
+        await agents.ask(agent.chatId, const m.TeamMoved());
+        await agents.screen(agent.id);
+      }
+    }
+    opens.complete();
+    for (final agent in live) {
+      await until(
+        () =>
+            _world.chats.list.hasTail(agent.chatId) ||
+            agents.agentOf(agent.chatId)?.live != true,
+        what: 'its transcript open',
+      );
+    }
   }
 
   /// This PC restarts at [at], every terminal gone with it, and its server
@@ -91,6 +123,7 @@ final class PullWorld {
   Future<void> _startAgain({
     bool waitsForHc = true,
     Future<void> Function()? beforePauses,
+    Future<void>? Function(int chatId)? tailPace,
   }) async {
     final restart = _boots.start();
     await restart.begin();
@@ -102,6 +135,8 @@ final class PullWorld {
       restart: restart,
       waitsForHc: waitsForHc,
       keepsReads: true,
+      tailPace: tailPace,
+      pausesAtOnce: true,
     );
     _world.startCompactor();
     if (beforePauses != null) {
