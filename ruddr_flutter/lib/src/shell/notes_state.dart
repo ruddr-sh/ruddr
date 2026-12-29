@@ -229,8 +229,14 @@ class NotesNotifier extends Notifier<Notes> {
   }
 
   /// The server told of a note, its own read's or the answer to a change: one
-  /// it has here now is this project's, and one it has elsewhere no more.
+  /// it has here now is this project's, and one it has elsewhere no more. The
+  /// one open that went goes on as the new one that what you wrote in it is in
+  /// (A635).
   void _told(NotesHere? before, NotesHere now) {
+    if (now.goesOn[_open] case final next?) {
+      if (_added == _open) _added = null;
+      _open = next;
+    }
     bool has(NotesHere? notes, String id) =>
         notes?.told[id]?.project == project;
     _here.removeWhere((id) => !has(now, id));
@@ -342,21 +348,13 @@ class NotesNotifier extends Notifier<Notes> {
     required String text,
     List<YourImage> images = const [],
     KeptBox? box,
-  }) {
-    final note = Note.newOn(project);
-    final words = NoteWordsBox(project, note.id);
-    _sync
-      ..begins(note)
-      ..isFrom(note.id, box?.place);
-    final field = ref
-        .read(composerImagesProvider.notifier)
-        .placeBack(words, text.trim(), images);
-    ref.read(composerDraftsProvider.notifier)
-      ..write(NoteTitleBox(project, note.id), title)
-      ..write(words, field);
-    _sync.goesNow(note.id);
-    return note.id;
-  }
+  }) => _sync.writes(
+    project,
+    title: title,
+    text: text,
+    images: images,
+    from: box?.place,
+  );
 
   /// Opens the note [id], leaving the one open.
   void open(String id) {
@@ -492,7 +490,7 @@ class NotesNotifier extends Notifier<Notes> {
     final images = [
       for (final image in note.images)
         if (image.image case final own?)
-          _goesWhole(image) ? own.withId(null) : own,
+          (_goesWhole(image) ? own.withId(null) : own).placedAs(null),
     ];
     final words = noteWordsOf(note);
     // Its title stands ahead of its text there.

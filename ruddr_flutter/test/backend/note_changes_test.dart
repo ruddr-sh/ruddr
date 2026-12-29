@@ -107,6 +107,27 @@ void main() {
 
       expect(refusal, isA<NoteGone>());
     });
+
+    test('when it went to GitHub as an issue, and its title is written, '
+        'then the app hears that it is an issue now.', () async {
+      api.noteRefusal = wire.AgentException(
+        kind: wire.AgentErrorKind.gone,
+        message: 'note $_id was deleted',
+        issue: 'https://github.com/acme/pebble-sync/issues/9',
+      );
+
+      Object? refusal;
+      try {
+        await backend.setNoteTitle(_id, _pebbleSync, 'Retries');
+      } on NoteGone catch (error) {
+        refusal = error;
+      }
+
+      expect(
+        refusal,
+        isA<NoteGone>().having((gone) => gone.issue, 'issue', isTrue),
+      );
+    });
   });
 
   group(

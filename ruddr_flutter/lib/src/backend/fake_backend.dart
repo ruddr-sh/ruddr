@@ -6842,6 +6842,9 @@ class FakeBackend implements Backend {
   /// The ids of the notes deleted, which a save is refused as gone.
   final _gone = <String>{};
 
+  /// Those of them that went to GitHub as an issue.
+  final _posted = <String>{};
+
   /// Each change of a note's title, words or pictures that the server took,
   /// from any device, as the note stood after it.
   final savedNotes = <Note>[];
@@ -6966,6 +6969,7 @@ class FakeBackend implements Backend {
       );
     } else {
       await deleteNote(note);
+      _posted.add(note);
     }
     return PostedIssue(number: number, url: Uri.parse(url), noteStays: stays);
   });
@@ -7125,7 +7129,9 @@ class FakeBackend implements Backend {
     )
     change,
   ) {
-    if (_gone.contains(id)) throw const NoteGone('That note was deleted.');
+    if (_gone.contains(id)) {
+      throw NoteGone('That note was deleted.', issue: _posted.contains(id));
+    }
     final now = _clock.now();
     final had = _notes.values
         .expand((notes) => notes)

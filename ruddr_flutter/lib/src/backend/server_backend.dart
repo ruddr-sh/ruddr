@@ -695,7 +695,10 @@ final class ServerBackend implements Backend {
       return note;
     } on wire.AgentException catch (error) {
       throw switch (error.kind) {
-        wire.AgentErrorKind.gone => NoteGone(saidOf(error)),
+        wire.AgentErrorKind.gone => NoteGone(
+          saidOf(error),
+          issue: error.issue != null,
+        ),
         final kind => Refused(
           saidOf(error),
           passes: kind != wire.AgentErrorKind.invalid,

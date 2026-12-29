@@ -25,6 +25,7 @@ abstract class AgentException
     required this.message,
     this.says,
     this.at,
+    this.issue,
   });
 
   factory AgentException({
@@ -32,6 +33,7 @@ abstract class AgentException
     required String message,
     String? says,
     DateTime? at,
+    String? issue,
   }) = _AgentExceptionImpl;
 
   factory AgentException.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -44,6 +46,7 @@ abstract class AgentException
       at: jsonSerialization['at'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      issue: jsonSerialization['issue'] as String?,
     );
   }
 
@@ -64,6 +67,10 @@ abstract class AgentException
   /// there by the reader's own clock.
   DateTime? at;
 
+  /// For `gone`, the page of the issue its note went to GitHub as (A635);
+  /// null for one that was deleted.
+  String? issue;
+
   /// Returns a shallow copy of this [AgentException]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -72,6 +79,7 @@ abstract class AgentException
     String? message,
     String? says,
     DateTime? at = const _isc.$UndefinedDateTime(),
+    String? issue,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -81,6 +89,7 @@ abstract class AgentException
       'message': message,
       if (says != null) 'says': says,
       if (at != null) 'at': at?.toJson(),
+      if (issue != null) 'issue': issue,
     };
   }
 
@@ -92,12 +101,13 @@ abstract class AgentException
       'message': message,
       if (says != null) 'says': says,
       if (at != null) 'at': at?.toJson(),
+      if (issue != null) 'issue': issue,
     };
   }
 
   @override
   String toString() {
-    return 'AgentException(kind: $kind, message: $message, says: $says, at: $at)';
+    return 'AgentException(kind: $kind, message: $message, says: $says, at: $at, issue: $issue)';
   }
 }
 
@@ -109,11 +119,13 @@ class _AgentExceptionImpl extends AgentException {
     required String message,
     String? says,
     DateTime? at,
+    String? issue,
   }) : super._(
          kind: kind,
          message: message,
          says: says,
          at: at,
+         issue: issue,
        );
 
   /// Returns a shallow copy of this [AgentException]
@@ -125,12 +137,14 @@ class _AgentExceptionImpl extends AgentException {
     String? message,
     Object? says = _Undefined,
     DateTime? at = const _isc.$UndefinedDateTime(),
+    Object? issue = _Undefined,
   }) {
     return AgentException(
       kind: kind ?? this.kind,
       message: message ?? this.message,
       says: says is String? ? says : this.says,
       at: at is _isc.UndefinedSentinel ? this.at : at,
+      issue: issue is String? ? issue : this.issue,
     );
   }
 }

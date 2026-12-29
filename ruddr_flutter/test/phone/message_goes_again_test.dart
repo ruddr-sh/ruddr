@@ -132,4 +132,50 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given "B it is.", "Then the dark theme." and "And the footer." sent from Search on the phone with the server out of reach, then "Also the" begun in its composer,',
+    () {
+      late CutOff backend;
+      late SendsOnDevice sends;
+
+      setUp(() {
+        backend = CutOff(
+          chats: ChatState.atRest,
+          threads: {_search: ChatState.searchThread},
+          clock: drawingClock(),
+        );
+        sends = SendsOnDevice();
+      });
+
+      Future<void> sendThree(WidgetTester tester) async {
+        await _open(tester, backend, sends);
+        backend.goAway();
+        await send(tester, 'B it is.');
+        await send(tester, 'Then the dark theme.');
+        await send(tester, 'And the footer.');
+        await writeInComposer(tester, 'Also the');
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      testWidgets(
+        'when the app closes, and starts again over a day later with the server back, '
+        'then the composer holds the three in the order they were written, above what was begun.',
+        (tester) async {
+          await sendThree(tester);
+
+          await closeWindow(tester);
+          sends.waitADay();
+          backend.comeBack();
+          await _open(tester, backend, sends);
+          await settle(tester);
+
+          expect(
+            written(tester),
+            'B it is.\n\nThen the dark theme.\n\nAnd the footer.\n\nAlso the',
+          );
+        },
+      );
+    },
+  );
 }

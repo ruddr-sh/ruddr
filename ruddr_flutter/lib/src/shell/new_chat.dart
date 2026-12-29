@@ -32,6 +32,7 @@ import 'phone_line.dart' show PhoneLineOf;
 import 'rail_state.dart';
 import 'roles_view.dart';
 import 'send_to.dart';
+import 'thread_state.dart' show threadProvider;
 import 'time.dart';
 
 /// A chat you opened with +, until its first message starts its agent (the
@@ -62,6 +63,7 @@ class NewChat {
     this.started,
     this.starting,
     this.going,
+    this.after = const [],
     this.sendId,
     this.late = false,
     this.listed = const {},
@@ -145,6 +147,7 @@ class NewChat {
     started: started,
     starting: starting,
     going: going,
+    after: after,
     sendId: sendId,
     late: late,
     listed: listed,
@@ -248,6 +251,10 @@ class NewChat {
   /// will hold it, until its chat takes its place.
   final YourMessage? going;
 
+  /// What you sent after it, in order, on its way under it until its chat
+  /// takes its place (A635).
+  final List<YourMessage> after;
+
   /// The id its start went with, made as its first message went, the same
   /// when it goes again after a drop (S629; A445): by it, the chat the list
   /// brings before the start answers is its own ([broughtFor]).
@@ -299,8 +306,8 @@ class NewChat {
         project?.palette ??
         (inNoProject ? ProjectPalette.noProject : ProjectPalette.teal),
     state: going == null ? AgentState.idle : AgentState.working,
-    latest: going?.lineText ?? 'Not started',
-    latestAt: going?.at ?? wrote ?? at,
+    latest: (after.lastOrNull ?? going)?.lineText ?? 'Not started',
+    latestAt: (after.lastOrNull ?? going)?.at ?? wrote ?? at,
     seed: seed,
     folder: folder,
     kind: going == null ? AgentKind.claude : kind ?? AgentKind.claude,
@@ -346,6 +353,7 @@ class NewChat {
     ChatId? started,
     Object? starting = _same,
     Object? going = _same,
+    List<YourMessage>? after,
     String? sendId,
     bool? late,
     Set<ChatId>? listed,
@@ -376,6 +384,7 @@ class NewChat {
         ? this.starting
         : starting as Future<ChatId>?,
     going: identical(going, _same) ? this.going : going as YourMessage?,
+    after: after ?? this.after,
     sendId: sendId ?? this.sendId,
     late: late ?? this.late,
     listed: listed ?? this.listed,
@@ -404,6 +413,10 @@ class ChatKeys extends Notifier<Map<ChatId, Object>> {
   Map<ChatId, Object> build() => const {};
 
   void keep(ChatId chat, Object key) => state = {...state, chat: key};
+
+  /// The chat that the new chat known by [key] became, once it's known.
+  ChatId? chatOf(Object? key) =>
+      state.entries.where((each) => each.value == key).firstOrNull?.key;
 }
 
 /// Where a new chat you left open starts, handed to the next start (L633):
@@ -425,8 +438,12 @@ NewChat? _newChatOf(
   Object? key,
 ) => switch (read(newChatProvider)) {
   final open? when open.key == key => open,
-  _ => read(newChatDraftsProvider).where((each) => each.key == key).firstOrNull,
+  _ => _keptAs(key, read(newChatDraftsProvider)),
 };
+
+/// The one of [drafts] known by [key], if any.
+NewChat? _keptAs(Object? key, List<NewChat> drafts) =>
+    drafts.where((each) => each.key == key).firstOrNull;
 
 /// What the new chat known by [key] is set to, for its box's draft to keep
 /// (S748); null for any other box, for one let go or starting, and on the
@@ -755,13 +772,9 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   void backTo(NewChat draft, {BoxAim? aim}) {
     final kept = ref.read(newChatDraftsProvider);
     if (kept.any((each) => each.key == draft.key)) return reopen(draft.key);
-    final started = ref
-        .read(chatKeysProvider)
-        .entries
-        .where((each) => each.value == draft.key)
-        .firstOrNull;
-    if (started != null) {
-      return ref.read(openChatIdProvider.notifier).open(started.key);
+    if (ref.read(chatKeysProvider.notifier).chatOf(draft.key)
+        case final started?) {
+      return ref.read(openChatIdProvider.notifier).open(started);
     }
     _show(draft);
     if (aim != null) ref.read(boxAimsProvider.notifier).set(draft.key, aim);
@@ -907,8 +920,10 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
 
   /// Sends [text] from the new chat known by [key], with [images]: the first
   /// message starts the agent with it, and later ones go to that agent once
-  /// it has started. Once its chat has taken its place, which its composer
-  /// shows from the next frame, they go to the chat, which keeps its key.
+  /// it has started, on their way under the first until then
+  /// ([NewChatDrafts._goesAfter]). Once its chat has taken its place, which its
+  /// composer shows from the next frame, they go to the chat, which keeps its
+  /// key.
   Future<void> send(
     Object key,
     String text, {
@@ -917,34 +932,27 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   }) async {
     final draft = state;
     if (draft == null || draft.key != key) {
-      final started = ref
-          .read(chatKeysProvider)
-          .entries
-          .where((kept) => kept.value == key)
-          .firstOrNull;
+      final started = ref.read(chatKeysProvider.notifier).chatOf(key);
       if (started == null) return;
       return ref
           .read(draftSyncProvider)
-          .send(started.key, text, images: images, chips: chips);
+          .send(started, text, images: images, chips: chips);
     }
-    final starting = draft.starting;
-    if (starting != null) {
-      // What's written in its box while it waits stays there, on every
-      // device: of the chat's draft, only its own words go with it (A612).
-      final sync = ref.read(draftSyncProvider);
-      final wrote = sync.asSent(key);
-      final chat = await starting;
-      await sync.send(
-        chat,
-        text,
-        images: images,
-        chips: chips,
-        keepsDraft: true,
+    if (draft.starting != null) {
+      final to = ToStartingChat(
+        newChatIdOf(key) ?? draft.sendId ?? '',
+        shown: _shownOn(ref, draft.kind, text, chips),
       );
-      sync
-        ..wentLate(chat, wrote)
-        ..went(key);
-      return;
+      return ref
+          .read(newChatDraftsProvider.notifier)
+          ._goesAfter(
+            key,
+            ref
+                .read(keptSendsProvider)
+                .made(to, from: key, words: text, images: images, chips: chips),
+            to,
+            wrote: ref.read(draftSyncProvider).asSent(key),
+          );
     }
     // Its draft's own id, by which the server empties its box as it makes its
     // chat, and makes one chat from however many devices (S748).
@@ -974,11 +982,7 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
       going: YourMessage(
         id: 'going:${draft.seed}',
         at: at,
-        text: writtenFor(
-          text,
-          chips,
-          ref.read(agentProvider(draft.kind ?? AgentKind.claude)),
-        ),
+        text: _shownOn(ref, draft.kind, text, chips),
         sending: Sending(
           behind: false,
           images: images,
@@ -1020,10 +1024,31 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
 
   /// The server refused the start [launch]: what it starts with is yours to
   /// change again, open or left, its row showing the words its box takes
-  /// back.
+  /// back, and under them what you sent after them, in order (A635).
   void _refused(Future<ChatId> launch) {
-    if (state case final now? when identical(now.starting, launch)) {
-      state = now.copyWith(starting: null, going: null, late: false);
+    final drafts = ref.read(newChatDraftsProvider);
+    final now = switch (state) {
+      final open? when identical(open.starting, launch) => open,
+      _ => drafts.where((each) => identical(each.starting, launch)).firstOrNull,
+    };
+    if (now == null) return;
+    // The words that come back stand ahead of what the box holds.
+    for (final YourMessage(:text, :sending) in now.after.reversed) {
+      ref
+          .read(composerDraftsProvider.notifier)
+          .restore(
+            now.key,
+            sending?.words ?? text,
+            images: sending?.images ?? const [],
+          );
+    }
+    if (identical(state?.starting, launch)) {
+      state = now.copyWith(
+        starting: null,
+        going: null,
+        after: const [],
+        late: false,
+      );
     }
     ref.read(newChatDraftsProvider.notifier)._failed(launch);
   }
@@ -1032,6 +1057,14 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
   /// was then where the window opened on it (A517).
   void _goesOn(NewChat draft) {
     if (state?.key == draft.key) state = draft;
+  }
+
+  /// [message] goes after its first, where it's the one open whose start is
+  /// [launch].
+  void _follows(Future<ChatId> launch, YourMessage message) {
+    if (state case final now? when identical(now.starting, launch)) {
+      state = now.copyWith(after: [...now.after, message]);
+    }
   }
 
   /// [draft]'s agent started in [chat], as the launch answered or the list
@@ -1143,17 +1176,26 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
 /// as when that answer was lost.
 final _launched = Expando<Completer<ChatId>>('launched');
 
-/// The first message of a new chat drawn from [seed], on [kind]'s agent, on
-/// its way, as [sent] says it.
-YourMessage _firstMessage(
+/// [words], a new chat's, as [kind]'s agent gets them, which their bubble
+/// shows ([writtenFor]).
+String _shownOn(
   Ref ref,
-  String seed,
-  AgentKind kind,
-  KeptSend sent,
-) => YourMessage(
-  id: 'going:$seed',
+  AgentKind? kind,
+  String words,
+  List<MessageChip> chips,
+) =>
+    writtenFor(words, chips, ref.read(agentProvider(kind ?? AgentKind.claude)));
+
+/// A new chat's message on its way, known by [id] and showing [text], as
+/// [sent] says it.
+YourMessage _goingAs(
+  KeptSend sent, {
+  required String id,
+  required String text,
+}) => YourMessage(
+  id: id,
   at: sent.at,
-  text: writtenFor(sent.words, sent.chips, ref.read(agentProvider(kind))),
+  text: text,
   sending: Sending(
     behind: false,
     images: sent.images,
@@ -1290,7 +1332,7 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
   /// way, goes on (A517): its row stands among the chats again, its first
   /// message in it, until its chat takes its place. One the server refuses,
   /// or too old to go, keeps its row, its words back in its box, saying
-  /// why.
+  /// why; never one whose chat the list brought, as the server took it.
   Future<void> goOn(KeptSend kept, ToNewChat to) async {
     final key = PlaceBox(kept.box ?? DraftPlace.newChat(kept.sendId));
     final launched = Completer<ChatId>();
@@ -1316,7 +1358,11 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
       starting: launch,
       sendId: kept.sendId,
       listed: {...?ref.read(chatsProvider).value?.map((each) => each.id)},
-      going: _firstMessage(ref, to.seed, to.kind, kept),
+      going: _goingAs(
+        kept,
+        id: 'going:${to.seed}',
+        text: _shownOn(ref, to.kind, kept.words, kept.chips),
+      ),
       row:
           state.where((each) => each.key == key).firstOrNull?.row ?? _nextRow(),
       wrote: kept.at,
@@ -1331,12 +1377,93 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
       if (!launched.isCompleted) launched.complete(chat);
       open._started(going, chat);
     } on Refused catch (refused, stack) {
-      if (!launched.isCompleted) launched.completeError(refused, stack);
+      if (launched.isCompleted) return;
+      launched.completeError(refused, stack);
       open._refused(launch);
       ref
           .read(composerDraftsProvider.notifier)
           .restore(key, kept.words, images: kept.images, why: refused.reason);
     }
+  }
+
+  /// [kept], which you sent after the first message of the new chat [to]
+  /// names, that the last start left waiting, goes on, once that one does
+  /// ([goOn]). With no start of its on its way, nor its chat known, its words
+  /// are back in its box.
+  Future<void> goAfter(KeptSend kept, ToStartingChat to) => _goesAfter(
+    PlaceBox(DraftPlace.newChat(to.start)),
+    kept,
+    to,
+    wrote: DraftAsSent.kept(kept),
+  );
+
+  /// [kept] goes after the first message of the new chat known by [key], whose
+  /// start is on its way, and shows under it until then (A635). This device
+  /// keeps it as it does any send that waits ([KeepsSends.until]), and once
+  /// its chat is known it's one of that chat's own, sent there in its thread
+  /// ([ThreadNotifier.goOn]). It [wrote] its box's draft so: what's written
+  /// there since stays, on every device (A612). Refused, the start gives its
+  /// words back with its own ([NewChatNotifier._refused]).
+  ///
+  /// Where the list brought the chat first, the server took its start, whose
+  /// answer was lost, as Ruddr closed on it: [kept] goes to that chat.
+  Future<void> _goesAfter(
+    Object key,
+    KeptSend kept,
+    ToStartingChat to, {
+    required DraftAsSent wrote,
+  }) async {
+    final starting = switch (ref.read(newChatProvider)) {
+      final open? when open.key == key => open.starting,
+      _ => _keptAs(key, state)?.starting,
+    };
+    final keeps = ref.read(keptSendsProvider);
+    final chats = ref.read(chatKeysProvider.notifier);
+    var chat = starting == null ? chats.chatOf(key) : null;
+    if (starting != null) {
+      final message = _goingAs(
+        kept,
+        id: 'going:${kept.sendId}',
+        text: to.shown,
+      );
+      state = List.unmodifiable([
+        for (final each in state)
+          identical(each.starting, starting)
+              ? each.copyWith(after: [...each.after, message])
+              : each,
+      ]);
+      ref.read(newChatProvider.notifier)._follows(starting, message);
+      try {
+        chat = (await keeps.until(
+          kept,
+          (_) => starting,
+          from: key,
+          draft: wrote,
+        ))!.made;
+      } on Refused {
+        // Its start gave its words back; with its chat known, that chat's
+        // thread does, too old to go as they are.
+        chat = chats.chatOf(key);
+        if (chat == null) return;
+      }
+    }
+    if (chat == null) {
+      keeps.letGo(kept.sendId);
+      ref
+          .read(composerDraftsProvider.notifier)
+          .restore(key, kept.words, images: kept.images);
+      return;
+    }
+    final its = ToChat(chat, shown: to.shown);
+    final going = kept
+        .wroteAs(wrote.version, writing: wrote.writing)
+        .goingTo(its);
+    // Kept as its chat's from here, until it has it.
+    keeps.keep(going);
+    ref.read(draftSyncProvider).went(key);
+    await ref
+        .read(threadProvider(chat).notifier)
+        .goOn(going, its, waited: false);
   }
 
   /// The one known by [key], left, started in [chat]: its row stands until
@@ -1402,7 +1529,12 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
   void _failed(Future<ChatId> launch) => state = List.unmodifiable([
     for (final each in state)
       identical(each.starting, launch)
-          ? each.copyWith(starting: null, going: null, late: false)
+          ? each.copyWith(
+              starting: null,
+              going: null,
+              after: const [],
+              late: false,
+            )
           : each,
   ]);
 

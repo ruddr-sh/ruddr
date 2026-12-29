@@ -21,6 +21,7 @@ import 'draft_sync.dart' show draftSyncProvider;
 import 'issue_glance.dart' show issueBoxSideProvider;
 import 'kept_boxes.dart';
 import 'kept_sends.dart';
+import 'machine_state.dart' show machineCalledProvider;
 import 'mentions.dart' show mentionMarksProvider;
 import 'new_chat.dart' show newChatDraftsProvider;
 import 'note_boxes.dart' show noteSyncProvider;
@@ -248,6 +249,8 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       ),
       final ToNewChat to =>
         ref.read(newChatDraftsProvider.notifier).goOn(kept, to),
+      final ToStartingChat to =>
+        ref.read(newChatDraftsProvider.notifier).goAfter(kept, to),
       ToFileLines(drawnIn: final chat?) && final to => threadGoesOn(
         ref.container,
         kept,
@@ -264,6 +267,9 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       ),
       final ToFileLines to => alone(to),
       final ToIssue to => _issueNoteGoes(ref, kept, to, from),
+      ToIssueReply() => throw Refused(
+        closedFirst(ref.read(machineCalledProvider)),
+      ),
       final ToNote to => Future.sync(
         () => ref.read(noteSyncProvider.notifier).goOn(kept, to),
       ),
@@ -424,11 +430,16 @@ void _back(Ref ref, KeptSend kept, Object? box, String why) {
     });
   }
   ref.read(mentionMarksProvider).picked(kept.chips);
-  // Words for your agent, never up for Post.
-  if (kept.to is ToIssue) {
-    ref.read(issueBoxSideProvider(box).notifier).choose(ReviewBox.note);
+  // Words for your agent, never up for Post; and your reply, on its own side.
+  final side = switch (kept.to) {
+    ToIssue() => ReviewBox.note,
+    ToIssueReply() => ReviewBox.comment,
+    _ => null,
+  };
+  if (side != null) {
+    ref.read(issueBoxSideProvider(box).notifier).choose(side);
   }
-  drafts.restore(box, kept.words, images: kept.images);
+  drafts.restore(box, kept.words, images: kept.images, at: kept.at);
   drafts.notSent(box, why);
   ref.read(boxesToldProvider.notifier).back();
 }

@@ -1234,13 +1234,7 @@ class DraftSync {
   /// its new chat had once its agent started; none for a new chat.
   ChatId? _chatOf(Object? key) => switch (key) {
     final ChatId chat => chat,
-    _ =>
-      _ref
-          .read(chatKeysProvider)
-          .entries
-          .where((kept) => kept.value == key)
-          .firstOrNull
-          ?.key,
+    _ => _ref.read(chatKeysProvider.notifier).chatOf(key),
   };
 
   /// What [chat]'s composer is known by: the chat's id, or the key its new

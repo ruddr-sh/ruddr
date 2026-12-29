@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart' show Clock;
+import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
@@ -13,11 +14,13 @@ import 'package:ruddr_flutter/src/shell/sends_go_on.dart'
     show sendsGoOnProvider;
 import 'package:ruddr_flutter/src/shell/time.dart' show clockProvider;
 
-import 'app.dart' show drawingClock;
+import 'app.dart' show drawingClock, pumpApp;
 import 'begun.dart' show Device;
+import 'calls.dart' show containerOf;
 import 'cut_off.dart';
 import 'fixtures.dart';
 import 'notes.dart';
+import 'phone.dart' show setWindowSize;
 
 // One note on two of your devices, one of them out of the server's reach
 // (A608): the phone, an app with no window, whose connection goes and comes
@@ -87,9 +90,44 @@ final class NotesApart extends CutOff {
 
   @override
   Future<void> deleteNote(String id) async {
-    await reaches();
+    if (!_goesOnThePc) await reaches();
     return super.deleteNote(id);
   }
+
+  var _goesOnThePc = false;
+
+  /// Deletes [note] on the PC, which reaches the server at once.
+  Future<void> deletesOnThePc(Note note) =>
+      _takesOut(() => deleteNote(note.id));
+
+  /// Posts [note] on the PC as an issue in its project's repository, which it
+  /// has from then on (mechanics), and the server lets go of it at once.
+  Future<void> postsOnThePc(Note note) => _takesOut(() {
+    projects = [
+      for (final project in ProjectState.projects)
+        project.id == note.project
+            ? project.readingGitHub('quay/${project.name}')
+            : project,
+    ];
+    return postIssue(note.id, title: note.title, body: note.text);
+  });
+
+  Future<void> _takesOut(Future<void> Function() act) async {
+    _goesOnThePc = true;
+    try {
+      await act();
+    } finally {
+      _goesOnThePc = false;
+    }
+  }
+
+  /// The title and text of each note kestrel has beside the three it began
+  /// with.
+  Future<List<(String, String)>> newOnes() async => [
+    for (final note in await super.notes(Projects.kestrel.id))
+      if (!NotesState.notes.any((each) => each.id == note.id))
+        (note.title, note.text),
+  ];
 
   @override
   void goAway() {
@@ -223,4 +261,23 @@ Future<void> goes(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(draftPause);
   await tester.pump();
+}
+
+/// Opens Ruddr on [server] in a window of size [window], kestrel's notes read,
+/// and returns its app.
+Future<ProviderContainer> opensOnKestrelsNotes(
+  WidgetTester tester,
+  NotesApart server, {
+  required Size window,
+}) async {
+  setWindowSize(tester, window);
+  await pumpApp(
+    tester,
+    backend: server,
+    overrides: cutOffStart(server, sends: SendsOnDevice()),
+  );
+  final app = containerOf(tester)
+    ..listen(notesProvider(Projects.kestrel.id), (_, _) {});
+  await goes(tester);
+  return app;
 }

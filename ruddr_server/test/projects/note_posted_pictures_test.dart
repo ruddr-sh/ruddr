@@ -122,6 +122,47 @@ void main() {
       });
     });
 
+    group('Given a note "It stays red",', () {
+      const id = '0b7f6a1e-2c3d-4e5f-8a9b-0c1d2e3f4c05';
+
+      setUp(
+        () => projects.save(
+          NoteView(
+            id: id,
+            projectId: projectId,
+            title: 'Retry chip',
+            text: 'It stays red',
+          ),
+        ),
+      );
+
+      /// What your phone hears as it writes in the note then.
+      Future<Object?> phoneWrites() => failureOf(
+        () => projects.setWords(id, projectId, 'It stays red on Mondays'),
+      );
+
+      Matcher goneAs(String? issue) => isA<AgentException>()
+          .having((error) => error.kind, 'kind', AgentErrorKind.gone)
+          .having((error) => error.issue, 'issue', issue);
+
+      test(
+        'when you post it as an issue, and your phone writes in it after, '
+        'then the phone is told that it is gone, and which issue it is.',
+        () async {
+          await projects.postIssue(id, 'Retry chip', 'It stays red');
+
+          expect(await phoneWrites(), goneAs(issue));
+        },
+      );
+
+      test('when you delete it, and your phone writes in it after, '
+          'then the phone is told that it is gone, and of no issue.', () async {
+        await projects.delete(id);
+
+        expect(await phoneWrites(), goneAs(null));
+      });
+    });
+
     group('Given a note whose picture is still on its way,', () {
       const id = '0b7f6a1e-2c3d-4e5f-8a9b-0c1d2e3f4c03';
 

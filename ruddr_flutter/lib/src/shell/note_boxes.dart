@@ -22,6 +22,7 @@ import 'kept_box_draft.dart' show placeFromJson, placeToJson;
 import 'kept_boxes.dart';
 import 'kept_sends.dart';
 import 'mentions.dart' show mentionMarksProvider;
+import 'menu_toast.dart' show menuToastProvider;
 import 'send_to.dart';
 import 'time.dart' show clockProvider;
 
@@ -107,7 +108,11 @@ final class NoteWordsBox extends NoteBox {
 /// Your notes as this device knows them.
 @immutable
 class NotesHere {
-  const NotesHere({this.told = const {}, this.begun = const {}});
+  const NotesHere({
+    this.told = const {},
+    this.begun = const {},
+    this.goesOn = const {},
+  });
 
   /// Each note as the server last told it, by its id.
   final Map<String, Note> told;
@@ -115,6 +120,20 @@ class NotesHere {
   /// Each you began here that the server doesn't have yet, by its id, empty: its
   /// boxes hold it.
   final Map<String, Note> begun;
+
+  /// The new note that what you wrote in each that went elsewhere is in now, by
+  /// that one's id (A635).
+  final Map<String, String> goesOn;
+
+  NotesHere copyWith({
+    Map<String, Note>? told,
+    Map<String, Note>? begun,
+    Map<String, String>? goesOn,
+  }) => NotesHere(
+    told: told ?? this.told,
+    begun: begun ?? this.begun,
+    goesOn: goesOn ?? this.goesOn,
+  );
 }
 
 /// Your notes as the server last told them, whichever project's Notes read
@@ -259,7 +278,7 @@ class NoteSync extends Notifier<NotesHere> {
     }
     if (state.told[id] case final had? when had.rev! > note.rev!) return;
     _projects[id] = note.project;
-    state = NotesHere(
+    state = state.copyWith(
       told: {...state.told, id: note},
       begun: _without(state.begun, id),
     );
@@ -285,7 +304,7 @@ class NoteSync extends Notifier<NotesHere> {
   /// another device. What of it is on its way stays so, and finds it where it
   /// is.
   void went(String id) {
-    state = NotesHere(told: _without(state.told, id), begun: state.begun);
+    state = state.copyWith(told: _without(state.told, id));
     if (_own[id]?.isNotEmpty ?? false) return;
     _forgetBoxes(id);
   }
@@ -426,7 +445,30 @@ class NoteSync extends Notifier<NotesHere> {
   /// [note], a new one of yours, begins, for its boxes to hold.
   void begins(Note note) {
     _projects[note.id] = note.project;
-    state = NotesHere(told: state.told, begun: {...state.begun, note.id: note});
+    state = state.copyWith(begun: {...state.begun, note.id: note});
+  }
+
+  /// A new note of [project]'s begins with [title] and [text], written
+  /// elsewhere, with the [images] its tokens name: its own boxes hold it from
+  /// then on, and save it at once, which empties the box at [from] it was
+  /// written in, if one (A533). Its id.
+  String writes(
+    ProjectId project, {
+    required String title,
+    required String text,
+    List<YourImage> images = const [],
+    DraftPlace? from,
+  }) {
+    final note = Note.newOn(project);
+    begins(note);
+    isFrom(note.id, from);
+    final words = NoteWordsBox(project, note.id);
+    final field = _images.placeBack(words, text.trim(), images);
+    ref.read(composerDraftsProvider.notifier)
+      ..write(NoteTitleBox(project, note.id), title)
+      ..write(words, field);
+    goesNow(note.id);
+    return note.id;
   }
 
   /// The note [id], kept from the box at [from], empties that as the server
@@ -525,13 +567,76 @@ class NoteSync extends Notifier<NotesHere> {
     final known = state.told.containsKey(id);
     _over[id] = false;
     _own.remove(id)?.values.forEach((own) => own.stops());
-    state = NotesHere(
+    state = state.copyWith(
       told: _without(state.told, id),
       begun: _without(state.begun, id),
     );
     _forgetBoxes(id);
     await Future.wait([...?_calls[id]]);
     return known || (_over[id] ?? false);
+  }
+
+  /// The server says that the note [id] is [gone], deleted on another device or
+  /// on GitHub as an issue, as it refuses a change of it, yours if you [wrote]
+  /// it. With any of yours that the server never had, the note comes back as a
+  /// new one of its project's, as it reads here, with each picture this device
+  /// has, and a toast says so (A635); with none, or out of its list here, it
+  /// goes ([letsGo]).
+  void _isGone(String id, NoteGone gone, {required bool wrote}) {
+    if (_over.containsKey(id)) return;
+    final project = _projectOf(id);
+    final yours =
+        !_out.contains(id) &&
+        (wrote || unwritten(id) || (_own[id]?.isNotEmpty ?? false));
+    final (:title, :text, :images) = _whole(id);
+    unawaited(letsGo(id));
+    if (!yours || title.trim().isEmpty && text.isEmpty && images.isEmpty) {
+      return;
+    }
+    final next = writes(project, title: title, text: text, images: images);
+    state = state.copyWith(goesOn: {...state.goesOn, id: next});
+    ref
+        .read(menuToastProvider.notifier)
+        .show(gone.issue ? isIssueNow : wasDeleted);
+  }
+
+  /// What the toast says of a note that went elsewhere, what this device wrote
+  /// in it now in a new one ([_isGone]).
+  static const wasDeleted =
+      'The note was deleted. What you wrote is in a new one.';
+  static const isIssueNow =
+      'The note is an issue now. What you wrote is in a new note.';
+
+  /// The note [id] as it reads here, for another to hold: its title, its words
+  /// with their pictures' tokens, and those pictures, but for each this device
+  /// has no bytes of, and with each on its way that its words don't place, as
+  /// after a restart, after them.
+  ({String title, String text, List<YourImage> images}) _whole(String id) {
+    final box = _wordsOf(id);
+    final drafts = ref.read(composerDraftsProvider);
+    final own = {
+      for (final MapEntry(key: placement, value: mine)
+          in (_own[id] ?? const <String, _Own>{}).entries)
+        if (mine.image.read) placement: mine.image,
+    };
+    final (:text, images: placed) = keptForm(drafts[box] ?? '', [
+      for (final MarkedImage(:mark, :image)
+          in ref.read(composerImagesProvider)[box] ?? const <MarkedImage>[])
+        if ((own[image.placement] ?? image) case final here when here.read)
+          MarkedImage(mark, here),
+    ]);
+    final standing = [for (final each in placed) each.image];
+    for (final image in standing) {
+      own.remove(image.placement);
+    }
+    return (
+      title: drafts[_titleOf(id)] ?? '',
+      text: text,
+      images: [
+        for (final image in standing.followedBy(own.values))
+          (image.refused == null ? image.withId(null) : image).placedAs(null),
+      ],
+    );
   }
 
   /// The server didn't delete the note [id] let go of: it's told of again as
@@ -592,8 +697,7 @@ class NoteSync extends Notifier<NotesHere> {
   void _starts(String id, ProjectId to) {
     _projects[id] = to;
     if (state.begun[id] case final note?) {
-      state = NotesHere(
-        told: state.told,
+      state = state.copyWith(
         begun: {
           ...state.begun,
           id: note.copyWith(project: to),
@@ -725,12 +829,14 @@ class NoteSync extends Notifier<NotesHere> {
   /// Gives [call], a change of the note [id], to the server, once a move of it
   /// under way has ended, and tells its answer, or lets [lands] do so. The first
   /// that gets there empties the box the note was kept [from], if one. A note
-  /// deleted since is let go of.
+  /// that went elsewhere since is let go of, or comes back as a new one with
+  /// what you [wrote] in it ([_isGone]).
   Future<Note> _changes(
     String id,
     Future<Note> Function(DraftPlace? from) call, {
     NoteBox? but,
     void Function(Note note)? lands,
+    bool wrote = true,
   }) async {
     final done = Completer<void>();
     final calls = _calls[id] ??= {};
@@ -745,8 +851,8 @@ class NoteSync extends Notifier<NotesHere> {
       if (from != null) isFrom(id, null);
       lands == null ? tell(note, but: but) : lands(note);
       return note;
-    } on NoteGone {
-      if (ref.mounted) unawaited(letsGo(id));
+    } on NoteGone catch (gone) {
+      if (ref.mounted) _isGone(id, gone, wrote: wrote);
       rethrow;
     } finally {
       calls.remove(done.future);
@@ -889,7 +995,11 @@ class NoteSync extends Notifier<NotesHere> {
     _taking[key] = keeps
         .until<Note>(
           waited ?? keeps.made(ToNoteTake(id, placement)),
-          (_) => _changes(id, (_) => _backend.takeNotePicture(id, placement)),
+          (_) => _changes(
+            id,
+            (_) => _backend.takeNotePicture(id, placement),
+            wrote: false,
+          ),
           waited: waited != null,
         )
         .then<void>(

@@ -122,6 +122,8 @@ final _everyKind = <SendTo>[
     effort: 'high',
     name: 'Search',
   ),
+  const ToStartingChat('w1-6', shown: 'And the harbor.'),
+  const ToIssueReply(ProjectId(5), 6150),
 ];
 
 /// Everything [send] holds, in words.

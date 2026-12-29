@@ -20,6 +20,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/least_height.dart';
@@ -1233,11 +1234,19 @@ class ChatBody extends HookConsumerWidget {
                               width:
                                   Sizes.of(context).threadColumn ??
                                   double.infinity,
-                              child: BubbleView(
-                                chat: null,
-                                bubble: Bubble([going]),
-                                now: ref.watch(clockProvider).now(),
-                                line: WaitLine(label: heldLabel(null)),
+                              // What you sent after it stands under it.
+                              child: GlideColumn(
+                                gap: Sizes.of(context).threadGap,
+                                children: [
+                                  for (final message in [going, ...draft.after])
+                                    BubbleView(
+                                      key: ValueKey(message.id),
+                                      chat: null,
+                                      bubble: Bubble([message]),
+                                      now: ref.watch(clockProvider).now(),
+                                      line: WaitLine(label: heldLabel(null)),
+                                    ),
+                                ],
                               ),
                             ),
                             null => Text(

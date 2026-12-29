@@ -2453,9 +2453,7 @@ class ThreadNotifier extends Notifier<Thread> {
     GoalLine? goal,
     int lead = 0,
   }) async {
-    if (thread == null &&
-        goal == null &&
-        (text.startsWith('/') || text.startsWith('!'))) {
+    if (thread == null && goal == null && _isCommand(text)) {
       return ref
           .read(draftSyncProvider)
           .send(
@@ -2502,6 +2500,10 @@ class ThreadNotifier extends Notifier<Thread> {
       keepsDraft: keepsDraft,
     );
   }
+
+  /// Whether [text] is a command for the agent's screen (/) or its shell (!).
+  static bool _isCommand(String text) =>
+      text.startsWith('/') || text.startsWith('!');
 
   /// Whether a message you send now waits behind the turn its agent is at,
   /// as its machine tells it (chat-list/p2 A; A162), or the one its pause
@@ -2956,8 +2958,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// whose line the thread holds. One the server refuses, or that waited
   /// too long, goes back to its box, with why. One that stood Not sent
   /// stands so again, and one the server may take twice doesn't go: the
-  /// server says what became of it ([_askFate]; A592).
-  Future<void> goOn(KeptSend kept, ToChat to) async {
+  /// server says what became of it ([_askFate]; A592). One that never went, as
+  /// it [waited] for no server but its chat to start (A635), goes as any you
+  /// send; a command, for its agent's screen, shows no more ([send]).
+  Future<void> goOn(KeptSend kept, ToChat to, {bool waited = true}) async {
     final sends = ref.read(keptSendsProvider);
     if (state.items.any(
       (item) => item is YourMessage && item.sendId == kept.sendId,
@@ -2965,7 +2969,7 @@ class ThreadNotifier extends Notifier<Thread> {
       return sends.letGo(kept.sendId);
     }
     final draft = DraftAsSent.kept(kept);
-    if (!to.keepsDraft) {
+    if (waited && !to.keepsDraft) {
       ref
           .read(draftSyncProvider)
           .goesOn(boxOf(chat, thread, ref.read(chatKeysProvider)), draft);
@@ -2990,8 +2994,31 @@ class ThreadNotifier extends Notifier<Thread> {
       _keptHere.add(kept.sendId);
       return _show(message, among: true);
     }
+    if (!waited && thread == null && _isCommand(kept.words)) {
+      final sync = ref.read(draftSyncProvider);
+      final keeps = ref.keepAlive();
+      try {
+        await sends.until(
+          kept,
+          (_) => sync.send(
+            chat,
+            kept.words,
+            images: kept.images,
+            chips: kept.chips,
+            keepsDraft: true,
+            sendId: kept.sendId,
+          ),
+        );
+        sync.wentLate(chat, draft);
+      } on Refused catch (refused) {
+        _giveBack(message, why: refused.reason);
+      } finally {
+        keeps.close();
+      }
+      return;
+    }
     _show(message);
-    if (!ref.read(sendsAgainProvider)) {
+    if (waited && !ref.read(sendsAgainProvider)) {
       _wentBy[kept.sendId] = draft;
       _keptHere.add(kept.sendId);
       _unanswered.add(message.id);
@@ -3005,7 +3032,8 @@ class ThreadNotifier extends Notifier<Thread> {
         chips: kept.chips,
         sendId: kept.sendId,
         keepsDraft: to.keepsDraft,
-        waited: draft,
+        waited: waited ? draft : null,
+        before: waited ? null : draft,
       );
     } on Refused catch (refused) {
       if (ref.mounted) _giveBack(message, why: refused.reason);
@@ -3166,6 +3194,7 @@ class ThreadNotifier extends Notifier<Thread> {
           sending.words ?? message.text,
           images: sending.images,
           why: why,
+          at: message.at,
         );
   }
 

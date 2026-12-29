@@ -51,8 +51,10 @@ sealed class SendTo {
       ToChatOnce._of(json) ??
       ToFileLines._of(json) ??
       ToIssue._of(json) ??
+      ToIssueReply._of(json) ??
       ToNote._of(json) ??
-      ToNewChat._of(json);
+      ToNewChat._of(json) ??
+      ToStartingChat._of(json);
 
   static SendTo? _message(Map<String, Object?> json) => switch (json) {
     {'kind': 'message', 'chat': final int chat, 'shown': final String shown} =>
@@ -634,6 +636,40 @@ enum OnGitHub {
   resolve,
 }
 
+/// Your reply to [project]'s issue [number], which waits for Post there. The
+/// server may join it to that reply twice, so it goes once, and this device
+/// keeps it for its words to be back in their box, should the app close on it
+/// (A635).
+final class ToIssueReply extends SendTo {
+  const ToIssueReply(this.project, this.number);
+
+  final ProjectId project;
+  final int number;
+
+  @override
+  Object get place => ('issue', project, number);
+
+  @override
+  bool get goesByItself => false;
+
+  static ToIssueReply? _of(Map<String, Object?> json) => switch (json) {
+    {
+      'kind': 'issueReply',
+      'project': final int project,
+      'number': final int number,
+    } =>
+      ToIssueReply(ProjectId(project), number),
+    _ => null,
+  };
+
+  @override
+  Map<String, Object?> _toJson() => {
+    'kind': 'issueReply',
+    'project': project.value,
+    'number': number,
+  };
+}
+
 /// Your note on the whole of [project]'s issue [number], or, where it
 /// [asksDraft], what you ask its agent to draft your reply from. Its page
 /// is [on], or opens as the note goes from a glance.
@@ -1129,6 +1165,38 @@ final class ToNewChat extends SendCall<ChatId> {
   };
 }
 
+/// A message after the first in the new chat that [start] starts, the id its
+/// first message goes with: it goes once that chat is there, as one of its own
+/// ([ToChat]; A635). It never went to the server before.
+final class ToStartingChat extends SendTo {
+  const ToStartingChat(this.start, {required this.shown});
+
+  final String start;
+
+  /// As [ToChat.shown].
+  final String shown;
+
+  @override
+  Object get place => ('starting chat', start);
+
+  static ToStartingChat? _of(Map<String, Object?> json) => switch (json) {
+    {
+      'kind': 'startingChat',
+      'start': final String start,
+      'shown': final String shown,
+    } =>
+      ToStartingChat(start, shown: shown),
+    _ => null,
+  };
+
+  @override
+  Map<String, Object?> _toJson() => {
+    'kind': 'startingChat',
+    'start': start,
+    'shown': shown,
+  };
+}
+
 /// A send of yours that waits for the server, as this device keeps it: the
 /// id it goes with, when you sent it, your words as they go, the images
 /// they carry, the chips you picked in them, and where it goes.
@@ -1191,6 +1259,10 @@ final class KeptSend {
   KeptSend standingNotSent() =>
       _as(images: images, draft: draft, writing: writing, notSent: true);
 
+  /// It, going to [to], as a new chat's second message once its chat is known.
+  KeptSend goingTo(SendTo to) =>
+      _as(images: images, draft: draft, writing: writing, to: to);
+
   /// It with [images], its own once the server keeps them.
   KeptSend withImages(List<YourImage> images) =>
       _as(images: images, draft: draft, writing: writing);
@@ -1205,10 +1277,11 @@ final class KeptSend {
     required String? writing,
     List<MessageChip>? chips,
     bool? notSent,
+    SendTo? to,
   }) => KeptSend(
     sendId: sendId,
     at: at,
-    to: to,
+    to: to ?? this.to,
     words: words,
     images: images,
     chips: chips ?? this.chips,

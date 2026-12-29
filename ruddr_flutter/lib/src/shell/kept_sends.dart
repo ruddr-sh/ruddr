@@ -64,7 +64,7 @@ final class KeptSends {
 /// Why what waited for [pc] over a restart is back in its box, where [pc] may
 /// take one twice.
 String closedFirst(String pc) =>
-    "$pc hadn't answered before Ruddr closed, so it may have it";
+    "$pc hadn't answered before Ruddr closed, so it may have it.";
 
 /// The file this device keeps what waits for the server in: there only
 /// while something does. Its folder is in no backup of a phone's.
