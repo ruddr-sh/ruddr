@@ -214,7 +214,7 @@ void main() {
 
       testWidgets(
         'when you open ⋮, '
-        "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal and Pause…, and past a line Archive and Delete… (small-r4/p2 A).",
+        "then its menu holds New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal and Pause…, and past a line Archive and Delete… (small-r4/p2 A).",
         (tester) async {
           await openTheChat(tester, backend);
 
@@ -223,7 +223,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+            "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           );
         },
       );

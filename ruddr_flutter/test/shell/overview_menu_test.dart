@@ -55,7 +55,7 @@ void main() {
 
       testWidgets(
         "when Contagens's row is right-clicked, "
-        "then its chat's menu opens: New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (A257; small-r4/p2 A).",
+        "then its chat's menu opens: New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (A257; small-r4/p2 A).",
         (tester) async {
           await showOverview(tester, backend);
 
@@ -64,7 +64,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+            "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           );
         },
       );
@@ -174,7 +174,7 @@ void main() {
           (
             sheet: true,
             items:
-                "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+                "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           ),
         );
       });

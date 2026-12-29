@@ -98,7 +98,7 @@ void main() {
 
     testWidgets(
       "when you right-click Triage's row, "
-      "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (small-r4/p2 A).",
+      "then its menu holds New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (small-r4/p2 A).",
       (tester) async {
         await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
 
@@ -107,7 +107,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+          "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
         );
       },
     );
@@ -708,7 +708,7 @@ void main() {
 
     testWidgets(
       "when you click ⋯ at its header's end, "
-      "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, a line, Archive and Delete…, with no Pause, which stands by its name (small-r4/p2 A).",
+      "then its menu holds New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, a line, Archive and Delete…, with no Pause, which stands by its name (small-r4/p2 A).",
       (tester) async {
         await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
 
@@ -717,7 +717,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, —, Archive, Delete…",
+          "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, —, Archive, Delete…",
         );
       },
     );
@@ -1819,7 +1819,7 @@ void main() {
 
     testWidgets(
       "when you tap ⋮ in Triage's app bar, "
-      "then its sheet holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete…, as its row's menu does on the desktop (small-r4/p2 A).",
+      "then its sheet holds New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete…, as its row's menu does on the desktop (small-r4/p2 A).",
       (tester) async {
         await showAgentsPageOnPhone(
           tester,
@@ -1835,7 +1835,7 @@ void main() {
           (
             sheet: true,
             items:
-                "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+                "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           ),
         );
       },

@@ -18,10 +18,10 @@ import 'chat_find.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart' show ArchivedChats;
 import 'decisions_state.dart' show sidePanelProvider;
-import 'find_field.dart' show FindKeys;
 import 'found_words.dart' show FoundWords;
 import 'new_chat.dart' show newChatDraftsProvider, newChatProvider;
 import 'open_chat.dart';
+import 'phone_line.dart' show phoneFrameProvider;
 import 'projects_rail.dart' show projectsFound;
 import 'rail.dart' show LensTabs;
 import 'rail_choices.dart';
@@ -29,30 +29,45 @@ import 'rail_state.dart';
 import 'window_keys.dart' show Keys, boxHasCursor;
 
 // The rail's Find (design page 129, state go, rules 5 and 6; L646): the
-// magnifier over the lists, and Ctrl+F with the keys in them, turn the
-// rail's head into its field, the one Home has on the phone ([ListFind]).
-// What it finds shows over the rail's views, which stand under it as you
-// left them, for as it closes. The first one found is ready: Enter opens
-// it, ↑ and ↓ go to another, and Escape or × closes it, the keys and the
-// cursor back where they were.
+// magnifier over the lists, Ctrl+F with the keys in them, and Ctrl+K from
+// anywhere turn the rail's head into its field, the one Home has on the
+// phone ([ListFind]). What it finds shows over the rail's views, which stand
+// under it as you left them, for as it closes. The first one found is
+// ready: Enter opens it, ↑ and ↓ go to another, and Escape or × closes it,
+// the keys and the cursor back where they were.
 
 /// The rail's Find while it's open.
 @immutable
 class RailFind {
-  const RailFind({required this.view, this.back, this.chat, this.project});
+  const RailFind({
+    required this.view,
+    this.back,
+    this.panelWhole = false,
+    this.chat,
+    this.project,
+  });
 
-  /// What it finds in: Chats or Projects, the one the rail shows.
+  /// What it finds in: Chats, from Projects too by Ctrl+K, or Projects.
   final RailView view;
 
   /// What had the keys as it opened, which has them again as it closes.
   final FocusNode? back;
 
+  /// Whether the side panel had the whole window, over the rail, as it
+  /// opened, and has it again as it closes.
+  final bool panelWhole;
+
   /// The one ↑ and ↓ went to; none while the first one found is ready.
   final ChatId? chat;
   final ProjectId? project;
 
-  RailFind _on({ChatId? chat, ProjectId? project}) =>
-      RailFind(view: view, back: back, chat: chat, project: project);
+  RailFind _on({ChatId? chat, ProjectId? project}) => RailFind(
+    view: view,
+    back: back,
+    panelWhole: panelWhole,
+    chat: chat,
+    project: project,
+  );
 }
 
 /// The rail's Find, null while it's closed.
@@ -74,7 +89,8 @@ class RailFindNotifier extends Notifier<RailFind?> {
   RailFind? build() {
     ref
       ..onDispose(keys.dispose)
-      // A chat you open, from its row or anywhere else, closes it.
+      // A chat you open, from its row or anywhere else, closes it, the rail
+      // on Chats where that Find turned it to them.
       ..listen(openChatIdProvider, (_, chat) => _opened(chat != null))
       ..listen(typeInProvider, (_, ask) => _opened(ask != null))
       ..listen(
@@ -99,8 +115,15 @@ class RailFindNotifier extends Notifier<RailFind?> {
   void open(RailView view) {
     final was = state;
     if (was?.view != view) _clear();
+    final panel = ref.read(sidePanelProvider);
+    final whole = panel.open && panel.expanded;
+    if (whole) ref.read(sidePanelProvider.notifier).collapse();
     final has = FocusManager.instance.primaryFocus;
-    state = RailFind(view: view, back: has == keys ? was?.back : has);
+    state = RailFind(
+      view: view,
+      back: has == keys ? was?.back : has,
+      panelWhole: whole || (was?.panelWhole ?? false),
+    );
     keys.requestFocus();
   }
 
@@ -115,6 +138,7 @@ class RailFindNotifier extends Notifier<RailFind?> {
     final was = state;
     if (was == null) return;
     _close();
+    if (was.panelWhole) ref.read(sidePanelProvider.notifier).expand();
     switch (was.back) {
       case final FocusScopeNode _ || null:
         keys.unfocus();
@@ -149,7 +173,10 @@ class RailFindNotifier extends Notifier<RailFind?> {
 
   void _opened(bool any) {
     clicked = false;
-    if (any) _close();
+    final was = state;
+    if (was == null || !any) return;
+    _close();
+    if (was.view == RailView.chats) ref.read(railProvider.notifier).showChats();
   }
 
   void _close() {
@@ -164,21 +191,26 @@ class RailFindNotifier extends Notifier<RailFind?> {
   }
 }
 
-/// Does what Ctrl+F does in the window ([Keys.find]): opens the rail's Find
-/// in the view it shows, once a click in the rail left the keys to it, else
-/// puts the cursor in the Find of the list showing ([FindKeys]).
-void findHere(WidgetRef ref) {
+/// Does what Ctrl+K does in the window ([Keys.findChat]): opens the rail's
+/// Find over your chats, from Projects too. Nothing in a window narrowed to
+/// the phone's frame, which has no rail.
+void findChatHere(WidgetRef ref) {
+  if (ref.read(phoneFrameProvider).stands) return;
+  ref.read(railFindProvider.notifier).open(RailView.chats);
+}
+
+/// Opens the rail's Find in the view it shows, by Ctrl+F once a click in the
+/// rail left the keys to it ([Keys.find]). Whether it did.
+bool findInRail(WidgetRef ref) {
   final find = ref.read(railFindProvider.notifier);
-  if (find.clicked && !boxHasCursor()) {
-    find.open(ref.read(railProvider).view);
-  } else {
-    FindKeys.find();
-  }
+  if (!find.clicked || boxHasCursor()) return false;
+  find.open(ref.read(railProvider).view);
+  return true;
 }
 
 /// The rail's keys: with the focus on something in it, Ctrl+F opens its Find
 /// in the view it shows, and Escape closes it. A click in it tells
-/// [findHere], and takes no focus, which is the box's of what it opens, as a
+/// [findInRail], and takes no focus, which is the box's of what it opens, as a
 /// new chat's; nor does one take the cursor from its Find while that's open.
 class RailKeys extends ConsumerWidget {
   const RailKeys({super.key, required this.child});
@@ -234,6 +266,7 @@ class RailFindGlass extends ConsumerWidget {
       child: IconButtonGhost(
         glyph: Glyphs.search,
         label: chats ? 'Find a chat' : 'Find a project',
+        keys: chats ? Keys.findChat : Keys.find,
         onPressed: () => ref.read(railFindProvider.notifier).open(view),
       ),
     );
@@ -323,11 +356,13 @@ class _RailFindField extends HookConsumerWidget {
             words,
           )
         : const <Project>[];
-    // The cursor is in it as it shows.
+    // The cursor is in it as it shows, once what covered the rail has gone,
+    // as a panel that had the whole window.
+    final uncovered = TickerMode.valuesOf(context).enabled;
     useEffect(() {
-      if (open) finds.keys.requestFocus();
+      if (open && uncovered) finds.keys.requestFocus();
       return null;
-    }, [open]);
+    }, [open, uncovered]);
 
     void step(int by) {
       int next(int at, int of) => (at + by).clamp(0, of - 1);
@@ -384,9 +419,9 @@ T? readyIn<T>(List<T> found, T? picked) =>
     picked != null && found.contains(picked) ? picked : found.firstOrNull;
 
 /// The rail's views, [under], and over them what its Find found in your
-/// chats, as All shows them, while it looks (L646): the one fades into the
-/// other, and the views stand under it as you left them, each list at its
-/// place.
+/// chats, as All shows them, while it looks, or, from Projects, Chats as
+/// soon as Find opens (L646): the one fades into the other, and the views
+/// stand under it as you left them, each list at its place.
 class RailFound extends HookConsumerWidget {
   const RailFound({super.key, required this.under});
 
@@ -398,7 +433,10 @@ class RailFound extends HookConsumerWidget {
       railFindProvider.select((find) => find?.view == RailView.chats),
     );
     final words = ref.watch(chatsFindProvider);
-    final shows = inChats && words.trim().isNotEmpty;
+    final projects = ref.watch(
+      railProvider.select((rail) => rail.view == RailView.projects),
+    );
+    final shows = inChats && (projects || words.trim().isNotEmpty);
     // It goes as it stood.
     final last = useRef('');
     if (shows) last.value = words;

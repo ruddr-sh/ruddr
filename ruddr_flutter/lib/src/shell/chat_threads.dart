@@ -35,6 +35,7 @@ import '../widgets/buttons.dart';
 import '../widgets/control.dart';
 import '../widgets/fold.dart' show RestsOnFoot;
 import '../widgets/follows_foot.dart';
+import '../widgets/found_words.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
@@ -428,6 +429,7 @@ class ChatThreadLine extends HookConsumerWidget {
         constraints: BoxConstraints(maxWidth: room.maxWidth * share),
         child: _LinePill(
           endsWithin: room.maxWidth * share * _LinePill.endsShare,
+          item: line.id,
           thread: thread,
           selected: selected,
           now: now,
@@ -487,6 +489,7 @@ class ChatThreadLine extends HookConsumerWidget {
 class _LinePill extends ConsumerWidget {
   const _LinePill({
     required this.endsWithin,
+    required this.item,
     required this.thread,
     required this.selected,
     required this.now,
@@ -497,6 +500,12 @@ class _LinePill extends ConsumerWidget {
   /// its topic taking the rest: short of that, its time goes.
   final double endsWithin;
   static const endsShare = .64;
+
+  /// The id of the line in its chat's thread.
+  final String item;
+
+  /// What a resolved thread's says before its topic.
+  static const _resolved = 'Resolved · ';
 
   final ChatThread thread;
   final bool selected;
@@ -516,22 +525,26 @@ class _LinePill extends ConsumerWidget {
       children: [
         Glyph(done ? Glyphs.check : Glyphs.thread, size: 14, color: muted),
         Flexible(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                if (done) const TextSpan(text: 'Resolved · '),
-                TextSpan(
-                  text: thread.topic,
-                  style: TextStyle(
-                    fontWeight: done ? FontWeight.w400 : FontWeight.w500,
-                    color: done ? palette.ink3 : palette.ink,
+          child: FoundWords(
+            item: item,
+            skips: done ? _resolved.length : 0,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  if (done) const TextSpan(text: _resolved),
+                  TextSpan(
+                    text: thread.topic,
+                    style: TextStyle(
+                      fontWeight: done ? FontWeight.w400 : FontWeight.w500,
+                      color: done ? palette.ink3 : palette.ink,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
           ),
         ),
         ConstrainedBox(

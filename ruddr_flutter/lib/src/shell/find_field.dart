@@ -40,6 +40,14 @@ abstract final class FindKeys {
     return () => _shown.remove(shown);
   }
 
+  /// Whether the side panel shows a list with a Find of its own.
+  static bool get inPanel => _shown.any(
+    (shown) =>
+        shown.panel &&
+        shown.focus.context != null &&
+        shown.focus.canRequestFocus,
+  );
+
   /// Puts the cursor in the Find of the list showing; whether one shows.
   static bool find() {
     final latest = _shown.reversed.toList();
@@ -78,6 +86,10 @@ class FindField extends HookWidget {
     this.sheet = false,
     this.label,
     this.onClose,
+    this.says,
+    this.asks,
+    this.onEscape,
+    this.onTap,
   }) : onLeave = null,
        leaveLabel = '',
        height = 30;
@@ -101,7 +113,11 @@ class FindField extends HookWidget {
   }) : found = null,
        maxWidth = double.infinity,
        onClose = null,
-       sheet = false;
+       sheet = false,
+       says = null,
+       asks = null,
+       onEscape = null,
+       onTap = null;
 
   /// What it says while empty, as "Find a decision".
   final String hint;
@@ -114,6 +130,22 @@ class FindField extends HookWidget {
 
   /// How many it found, while it looks; nothing shows at null.
   final int? found;
+
+  /// What it says at its end in place of how many it [found], as "6 so far"
+  /// while a chat's Find still reads the chat back (A550); none for none.
+  final String? says;
+
+  /// Counts your asks for it: it opens with the cursor in it, all its words
+  /// selected, and each ask puts it there again, as Ctrl+F does in a chat's;
+  /// null for one that opens with the cursor where it was.
+  final int? asks;
+
+  /// What Escape does in it, in place of clearing its words.
+  final VoidCallback? onEscape;
+
+  /// What a tap on it does, in place of taking the cursor, as in the phone's
+  /// chat at one its Find found: it holds your words, and no ×.
+  final VoidCallback? onTap;
 
   /// How wide it is at the most: [width], or as wide as its place, as
   /// the first row of the side panel's Pages.
@@ -177,12 +209,22 @@ class FindField extends HookWidget {
     final controller = useTextEditingController(text: text);
     final own = useFocusNode(debugLabel: 'Find');
     final focus = focusNode ?? own;
+    final asks = this.asks;
+    useEffect(() {
+      if (asks == null) return null;
+      focus.requestFocus();
+      controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: controller.text.length,
+      );
+      return null;
+    }, [focus, asks]);
     // Ctrl+F reaches it while it shows, the side panel's first; a warm
     // chat's, out of sight, never, nor a sheet's box.
     final warm = WarmScope.of(context) != null;
     final panel = PanelWidths.of(context) != null;
     final onLeave = this.onLeave;
-    final apart = sheet || onLeave != null;
+    final apart = sheet || onLeave != null || onTap != null;
     useEffect(() => warm || apart ? null : FindKeys.join(focus, panel: panel), [
       focus,
       warm,
@@ -225,16 +267,17 @@ class FindField extends HookWidget {
       label: onClose == null ? clearLabel : closeLabel,
       onPressed: onClose ?? clear,
     );
-    return Focus(
+    final onEscape = this.onEscape;
+    final field = Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onKeyEvent: (node, event) {
         if (event is KeyUpEvent ||
             event.logicalKey != LogicalKeyboardKey.escape ||
-            onClose == null && controller.text.isEmpty) {
+            onEscape == null && onClose == null && controller.text.isEmpty) {
           return KeyEventResult.ignored;
         }
-        (onClose ?? clear)();
+        (onEscape ?? onClose ?? clear)();
         return KeyEventResult.handled;
       },
       // Its tip names Ctrl+F, which puts the cursor in it (navigation.md,
@@ -280,13 +323,26 @@ class FindField extends HookWidget {
                     palette: palette,
                     controller: controller,
                     focus: focus,
-                    written: written,
+                    written: written && onTap == null,
                     clear: x,
                   ),
                 ),
               ),
             ),
     );
+    return onTap == null
+        ? field
+        : Semantics(
+            button: true,
+            label: '$hint, $text',
+            excludeSemantics: true,
+            onTap: onTap,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: ExcludeFocus(child: IgnorePointer(child: field)),
+            ),
+          );
   }
 
   /// It in place of what it searches ([FindField.inPlace]): Escape and ×
@@ -340,8 +396,14 @@ class FindField extends HookWidget {
     required bool written,
     required Widget clear,
   }) {
+    final says =
+        this.says ??
+        switch (found) {
+          final found? => '$found found',
+          null => null,
+        };
     final counts =
-        found != null && width >= _countFrom * TextSize.times(context, 11);
+        says != null && width >= _countFrom * TextSize.times(context, 11);
     final clears = (written || onClose != null) && width >= _clearFrom;
     return Padding(
       // × stands as far from the end as from the top and the foot.
@@ -368,10 +430,10 @@ class FindField extends HookWidget {
               ),
             ),
           ),
-          if (found case final found? when counts) ...[
+          if (counts) ...[
             const SizedBox(width: 8),
             Text(
-              '$found found',
+              says,
               style: TextStyle(
                 fontFamily: Fonts.mono,
                 fontSize: 11,

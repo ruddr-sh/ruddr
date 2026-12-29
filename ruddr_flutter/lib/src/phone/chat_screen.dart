@@ -7,6 +7,7 @@ import '../shell/agent_card.dart';
 import '../shell/chat_area.dart';
 import '../shell/chat_name.dart';
 import '../shell/chat_doors.dart';
+import '../shell/chat_find_view.dart';
 import '../shell/chat_draws.dart';
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart';
@@ -112,6 +113,9 @@ class ChatScreen extends HookConsumerWidget {
     final stateOpen = ref.watch(
       openStateProvider.select((open) => open == chat),
     );
+    // At one its Find found, its head is Find's alone, with no doors nor
+    // state under it (A550; design page 129's `#phone-at`).
+    final found = useFoundInChat(ref, chat);
     final doors = draft == null
         ? chatDoorsOf(ref, chat, phone: true)
         : const <Widget>[];
@@ -142,7 +146,10 @@ class ChatScreen extends HookConsumerWidget {
     // A chat with neither a team nor a door has no doors row, and one on a
     // single line none either.
     final doorsRow =
-        !oneLine && draft == null && (members.isNotEmpty || doors.isNotEmpty);
+        !oneLine &&
+        !found &&
+        draft == null &&
+        (members.isNotEmpty || doors.isNotEmpty);
     final doorsHeight = doorsRow ? DoorsRow.height : 0.0;
     // On a single line, its title with its doors after it, their icons; its
     // title stands in it with none, so that it stays itself as its first
@@ -150,9 +157,10 @@ class ChatScreen extends HookConsumerWidget {
     Widget onTheLine(Widget name) => oneLine
         ? NameAndDoors(gap: 2, phone: true, name: name, doors: doors)
         : name;
+    void back() => PhoneRoute.of(context).back();
     final appBar = PhoneAppBar(
       isHead: false,
-      onBack: () => PhoneRoute.of(context).back(),
+      onBack: back,
       // With its state open, it closes that first.
       stays: stateOpen,
       actions: [
@@ -239,94 +247,108 @@ class ChatScreen extends HookConsumerWidget {
     // steps lay it out again, and build none of it (A178).
     final screen = OverKeyboard(
       least:
-          (full ? 0 : PhoneAppBar.heightOf(context) + StateStrip.height) +
+          (full
+              ? 0
+              : PhoneAppBar.heightOf(context) +
+                    (found ? 0 : StateStrip.height)) +
           doorsHeight,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Its state full screen, the app bar slides up out of sight, the
-          // strip with it, and the state glides up to the screen's top;
-          // they slide back down as the state comes back (motion.md, *The
-          // state and the team strip*; L148).
-          ScreenHead(
-            shown: !full,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Fold(
-                  slides: true,
-                  child: full ? null : OwnLayer(child: appBar),
-                ),
-                // Its doors in a row of their own: the team's faces at its
-                // start, which open its team as a sheet, and Pages, Decisions and
-                // Threads at its end, their icons (L436). It opens as a chat
-                // gains its first door and
-                // folds away as it loses its last, the thread gliding under it
-                // (motion.md). On a single line, as the phone turns sideways, it
-                // goes at once, as its doors move up onto the line, and comes
-                // back at once as it turns upright.
-                if (!oneLine)
+          if (found) ...[
+            FoundInChatBar(
+              chat: chat,
+              builder: (words, steps) =>
+                  PhoneAppBar(onBack: back, title: words, actions: steps),
+            ),
+            const ScreenHeadRule(),
+          ] else ...[
+            // Its state full screen, the app bar slides up out of sight, the
+            // strip with it, and the state glides up to the screen's top;
+            // they slide back down as the state comes back (motion.md, *The
+            // state and the team strip*; L148).
+            ScreenHead(
+              shown: !full,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Fold(
-                    child: !doorsRow
-                        ? null
-                        : DoorsRow(team: team, doors: doors),
+                    slides: true,
+                    child: full ? null : OwnLayer(child: appBar),
                   ),
-                // A new chat's project chip, the app's own at the phone's size, in
-                // a row of its own 10 px under its name, over the thread's top
-                // border (design page 21, New chat; L128), which folds away as its
-                // chat starts (motion.md), its project under its name then.
-                Fold(
-                  child: draft == null
-                      ? null
-                      : Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            ChatBody.phoneSide,
-                            10,
-                            ChatBody.phoneSide,
-                            12,
-                          ),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: NewChatProjectChip(
-                              draft: draft,
-                              large: true,
+                  // Its doors in a row of their own: the team's faces at its
+                  // start, which open its team as a sheet, and Pages, Decisions and
+                  // Threads at its end, their icons (L436). It opens as a chat
+                  // gains its first door and
+                  // folds away as it loses its last, the thread gliding under it
+                  // (motion.md). On a single line, as the phone turns sideways, it
+                  // goes at once, as its doors move up onto the line, and comes
+                  // back at once as it turns upright.
+                  if (!oneLine)
+                    Fold(
+                      child: !doorsRow
+                          ? null
+                          : DoorsRow(team: team, doors: doors),
+                    ),
+                  // A new chat's project chip, the app's own at the phone's size, in
+                  // a row of its own 10 px under its name, over the thread's top
+                  // border (design page 21, New chat; L128), which folds away as its
+                  // chat starts (motion.md), its project under its name then.
+                  Fold(
+                    child: draft == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              ChatBody.phoneSide,
+                              10,
+                              ChatBody.phoneSide,
+                              12,
+                            ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: NewChatProjectChip(
+                                draft: draft,
+                                large: true,
+                              ),
                             ),
                           ),
+                  ),
+                ],
+              ),
+            ),
+            // The chat's state under the app bar, which draws the thread's top
+            // border, or that border alone (the quiet page's phone, Chat).
+            // While it's open, Back closes it, as Back closes what's over a
+            // screen, and the next Back leaves the chat; full screen, Back
+            // first brings it back under the app bar, its strip with it.
+            if (draft == null)
+              PopScope(
+                canPop: !stateOpen,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (didPop) return;
+                  if (full) {
+                    ref.read(fullStateProvider.notifier).leave();
+                  } else {
+                    ref.read(openStateProvider.notifier).close();
+                  }
+                },
+                child: Fold(
+                  slides: true,
+                  child: full
+                      ? null
+                      : StateStrip(
+                          chat: chat,
+                          team: inTeam,
+                          rule: const ScreenHeadRule(),
                         ),
                 ),
-              ],
-            ),
-          ),
-          // The chat's state under the app bar, which draws the thread's top
-          // border, or that border alone (the quiet page's phone, Chat).
-          // While it's open, Back closes it, as Back closes what's over a
-          // screen, and the next Back leaves the chat; full screen, Back
-          // first brings it back under the app bar, its strip with it.
-          if (draft == null)
-            PopScope(
-              canPop: !stateOpen,
-              onPopInvokedWithResult: (didPop, _) {
-                if (didPop) return;
-                if (full) {
-                  ref.read(fullStateProvider.notifier).leave();
-                } else {
-                  ref.read(openStateProvider.notifier).close();
-                }
-              },
-              child: Fold(
-                slides: true,
-                child: full
-                    ? null
-                    : StateStrip(
-                        chat: chat,
-                        team: inTeam,
-                        rule: const ScreenHeadRule(),
-                      ),
-              ),
-            )
-          else
-            const ScreenHeadRule(),
+              )
+            else
+              const ScreenHeadRule(),
+          ],
+          // The same thread whichever head stands over it.
           Expanded(
+            key: const ValueKey(ChatBody),
             child: OwnLayer(
               child: ChatBody(known: known, chat: chat, draft: draft),
             ),

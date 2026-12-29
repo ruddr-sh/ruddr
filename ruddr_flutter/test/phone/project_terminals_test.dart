@@ -159,7 +159,7 @@ void main() {
             (
               sheet: true,
               items:
-                  "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+                  "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
             ),
           );
         },

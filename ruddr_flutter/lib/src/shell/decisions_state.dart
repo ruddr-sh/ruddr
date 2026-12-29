@@ -16,10 +16,12 @@ import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/shortcuts.dart' show MessageChip, trimmedWithChips;
 import '../widgets/held_here.dart';
+import 'chat_find_state.dart' show chatFindProvider;
 import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
 import 'box_lists.dart' show givenPicksProvider;
 import 'composer.dart' show composerDraftsProvider, composerNotSentProvider;
 import 'composer_images.dart' show composerImagesProvider;
+import 'last_acted.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'pages_elsewhere.dart'
@@ -198,9 +200,16 @@ enum PanelKind {
 
   /// What a chat's agent does by itself (S682; routines.md, *In its chat*):
   /// its door, the clock, stands after the others.
-  routines('Routines');
+  routines('Routines'),
+
+  /// What was said in a chat (A550; design page 129): from Ctrl+F or the
+  /// chat's menu, over what the panel holds, with no door.
+  find('Find');
 
   const PanelKind(this.label);
+
+  /// Those with a door in the chat's header, in their order.
+  static const doors = [pages, decisions, threads, code, terminals, routines];
 
   /// Its name, as its door and the panel's head say it.
   final String label;
@@ -425,6 +434,34 @@ class CodeHeld {
   );
 }
 
+/// A chat's Find as its panel holds it (A550), over what it showed, which it
+/// gives back as Find closes: the chat it looks through, [of]; whether the
+/// chat shows at one it found, as a tap on it on the phone has it, its head
+/// keeping the words there ([inChat]); and whether the panel had the window
+/// before ([wasExpanded]), docked by Find for the chat to show beside it.
+@immutable
+class FindHeld {
+  const FindHeld(this.of, {this.inChat = false, this.wasExpanded = false});
+
+  final ChatId of;
+  final bool inChat;
+  final bool wasExpanded;
+
+  /// It with the chat at one it found, or its list again.
+  FindHeld showing({required bool inChat}) =>
+      FindHeld(of, inChat: inChat, wasExpanded: wasExpanded);
+
+  @override
+  bool operator ==(Object other) =>
+      other is FindHeld &&
+      other.of == of &&
+      other.inChat == inChat &&
+      other.wasExpanded == wasExpanded;
+
+  @override
+  int get hashCode => Object.hash(of, inChat, wasExpanded);
+}
+
 /// Where a page in the panel stands (A54): its state, by its address, as
 /// `#d-card`, or empty at its start; how far down it is; and whether its
 /// list shows over it.
@@ -485,6 +522,7 @@ class SidePanel {
     this.code = const CodeHeld(),
     this.terminalsOf,
     this.routines,
+    this.find,
   });
 
   /// The decision it holds, or null while it holds none.
@@ -586,6 +624,11 @@ class SidePanel {
   /// list, or its only one (routines.md, *In its chat*). Null for no chat.
   final ({ChatId of, String? name})? routines;
 
+  /// The chat's Find, over all else it holds, which it leaves as it is
+  /// (A550); null while it's closed. What else the panel goes to show closes
+  /// it.
+  final FindHeld? find;
+
   /// The review on its way, while Code shows, a chat's or a PR's, which no
   /// chat holds ([ReviewAsked.chat]).
   ReviewAsked? get reviewAsked =>
@@ -671,17 +714,19 @@ class SidePanel {
     if (hasCode) PanelKind.code,
     if (hasTerminals) PanelKind.terminals,
     if (hasRoutines) PanelKind.routines,
+    if (find != null) PanelKind.find,
   };
 
   /// Whether it is open: it holds a decision, a chat's decisions, a page, a
-  /// web page, a chat's pages, a chat's threads, what Code holds, or a
-  /// chat's terminals or routines.
+  /// web page, a chat's pages, a chat's threads, what Code holds, a chat's
+  /// terminals or routines, or its Find.
   bool get open => held.isNotEmpty;
 
-  /// The kind that shows: the one gone to, while it has something, else
-  /// another that has: Pages, Decisions, Threads, Code, Terminals, then
-  /// Routines.
+  /// The kind that shows: Find while it holds it; else the one gone to,
+  /// while it has something, else another that has: Pages, Decisions,
+  /// Threads, Code, Terminals, then Routines.
   PanelKind get shows => switch (kind) {
+    _ when find != null => PanelKind.find,
     PanelKind.pages when hasPages => PanelKind.pages,
     PanelKind.decisions when hasDecisions => PanelKind.decisions,
     PanelKind.threads when hasThreads => PanelKind.threads,
@@ -706,6 +751,15 @@ class SidePanel {
   /// The chat whose routines show, while Routines does.
   ChatId? get routinesShown =>
       shows == PanelKind.routines ? routines?.of : null;
+
+  /// The chat whose Find shows.
+  ChatId? get findShown => find?.of;
+
+  /// It as it was before the chat's Find opened over it.
+  SidePanel get underFind => switch (find) {
+    final find? => _finding(null, expanded: find.wasExpanded),
+    null => this,
+  };
 
   /// The page on screen, while Pages shows it rather than a site.
   PageId? get pageShown =>
@@ -763,7 +817,7 @@ class SidePanel {
       final name? => (PlaceKind.routine, name),
       null => null,
     },
-    PanelKind.threads || PanelKind.terminals => null,
+    PanelKind.threads || PanelKind.terminals || PanelKind.find => null,
   };
 
   /// The place it shows: [thingShown], or a chat's list, its threads or its
@@ -778,6 +832,7 @@ class SidePanel {
               PanelKind.code => (PlaceKind.code, code.of),
               PanelKind.terminals => (PlaceKind.terminals, terminalsOf),
               PanelKind.routines => (PlaceKind.routines, routines?.of),
+              PanelKind.find => (PlaceKind.find, findShown),
             };
 
   /// It as Back leaves it: what shows gone ([_left]), and [from], the place
@@ -850,6 +905,7 @@ class SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    find: find,
   );
 
   @override
@@ -876,7 +932,8 @@ class SidePanel {
       setEquals(other.threadsOpen, threadsOpen) &&
       other.code == code &&
       other.terminalsOf == terminalsOf &&
-      other.routines == routines;
+      other.routines == routines &&
+      other.find == find;
 
   @override
   int get hashCode => Object.hash(
@@ -903,6 +960,7 @@ class SidePanel {
       code,
       terminalsOf,
       routines,
+      find,
     ),
   );
 }
@@ -1162,6 +1220,7 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
           (of: chat, name: name),
           kind: panel.kind,
           expanded: panel.expanded,
+          find: panel.find,
         ),
       );
     }
@@ -1541,6 +1600,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// resolved, else to its list; within it, or with the panel closed, to
   /// its list.
   void door(ChatId chat, PanelKind kind) {
+    ref.read(actedInPanelProvider.notifier).acted(inPanel: true);
     final shown = state;
     final within = shown.open && shown.shows == kind;
     final kept =
@@ -1560,6 +1620,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           PanelKind.code => shown.hasCode,
           PanelKind.terminals => shown.terminalsOf == chat,
           PanelKind.routines => shown.routines?.of == chat,
+          PanelKind.find => false,
         };
     if (kept) return choose(kind);
     switch (kind) {
@@ -1575,6 +1636,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         showTerminals(chat);
       case PanelKind.routines:
         showRoutines(chat);
+      case PanelKind.find:
+        openFind(chat);
     }
   }
 
@@ -1594,6 +1657,85 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       _opens((PlaceKind.routine, name), (PlaceKind.routines, of));
       _panel = state._routining(of, name, stays: true);
     }
+  }
+
+  /// Opens [chat]'s Find over what the panel holds, docked so that the chat
+  /// shows beside it, the cursor in its words, all of them selected; one open
+  /// already takes the cursor again (A550). On the phone it's a screen of its
+  /// own, over the chat.
+  void openFind(ChatId chat) {
+    ref.opening(
+      () => _panel = switch (state.find) {
+        FindHeld(:final of) when of == chat => state._finding(
+          state.find!.showing(inChat: false),
+          expanded: state.expanded,
+        ),
+        _ => state._finding(
+          FindHeld(chat, wasExpanded: state.expanded),
+          expanded: false,
+        ),
+      },
+    );
+    ref.read(actedInPanelProvider.notifier).acted(inPanel: false);
+    ref.read(chatFindProvider(chat).notifier).ask();
+  }
+
+  /// Shows the chat of the Find the panel holds, at the [at]th it found: the
+  /// panel docked beside it, or, on the phone, the chat over Find's screen
+  /// ([FindHeld.inChat]), for Back to go back to its list.
+  void goToFound(int at) {
+    final find = state.find;
+    if (find == null) return;
+    if (ref.read(phoneFrameProvider).stands) {
+      ref.opening(
+        () => _panel = state._finding(
+          find.showing(inChat: true),
+          expanded: false,
+        ),
+      );
+    } else if (state.expanded) {
+      _panel = state._finding(find, expanded: false);
+    }
+    ref.read(chatFindProvider(find.of).notifier).go(at);
+  }
+
+  /// Goes to the one Find found [by] after the one you're on, or before it,
+  /// as ↓ and ↑ do ([goToFound]).
+  void stepFound(int by) {
+    final find = state.find;
+    if (find == null) return;
+    final at = ref.read(chatFindProvider(find.of).notifier).stepped(by);
+    if (at != null) goToFound(at);
+  }
+
+  /// Leaves you at the one you're on, or the newest found, as Enter does:
+  /// the keys in the chat's box, and Find open beside it.
+  void stayAtFound() {
+    final find = state.find;
+    if (find == null) return;
+    if (ref.read(chatFindProvider(find.of)).on == null) stepFound(1);
+    if (ref.read(chatFindProvider(find.of)).on == null) return;
+    ref.read(chatFindProvider(find.of).notifier).stay();
+    ref.read(typeInProvider.notifier).ask(find.of);
+  }
+
+  /// Back to the list of Find from the chat at one it found, on the phone,
+  /// the cursor in its words.
+  void backToFound() {
+    final find = state.find;
+    if (find == null || !find.inChat) return;
+    ref.backOnPhone();
+    ref.read(chatFindProvider(find.of).notifier).ask();
+  }
+
+  /// Closes Find, the panel giving back what it held under it: the chat goes
+  /// back to where you were reading when [back], as Escape has it, and stays
+  /// where it is otherwise.
+  void closeFind({bool back = false}) {
+    final find = state.find;
+    if (find == null) return;
+    if (back) ref.read(chatFindProvider(find.of).notifier).goBack();
+    _panel = state.underFind;
   }
 
   /// Shows [chat]'s terminals under Terminals, the tab you left showing
@@ -1864,7 +2006,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     if (shown.shows == PanelKind.threads && shown.threadShows is! ThreadList) {
       return showThreads(const ThreadList());
     }
-    if (!ref.backOnPhone()) _back();
+    if (ref.backOnPhone()) return;
+    // Find gives back what it stands over.
+    if (shown.shows == PanelKind.find) return closeFind(back: true);
+    _back();
   }
 
   /// What a bar's ‹ does: [leave], once the panel is back to its width
@@ -1906,6 +2051,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           case ThreadList():
             collapseOr(close);
         }
+      // Find gives back what it stands over, the chat where you were
+      // reading.
+      case PanelKind.find:
+        collapseOr(() => closeFind(back: true));
       // A routine goes back to the list it was opened from as wide as it is.
       case PanelKind.routines
           when shown.thingShown != null &&
@@ -2031,8 +2180,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   void choose(PanelKind kind) =>
       ref.opening(() => _panel = state._showing(kind: kind));
 
-  /// Closes the panel, docked again for the next one it shows.
+  /// Closes the panel, docked again for the next one it shows; Find alone
+  /// while it shows, the chat staying where it took you ([closeFind]).
   void close() {
+    if (state.find != null) return closeFind();
     _closeReviewCard();
     _panel = const SidePanel();
   }
@@ -2249,7 +2400,7 @@ extension _Changes on SidePanel {
       kind: kind,
       expanded: expanded,
     ),
-    PanelKind.threads || PanelKind.terminals => this,
+    PanelKind.threads || PanelKind.terminals || PanelKind.find => this,
   };
 
   /// It showing [page] under Pages, at what [shows] names, in place of the
@@ -2410,8 +2561,36 @@ extension _Changes on SidePanel {
       code: code ?? this.code,
       terminalsOf: terminalsOf,
       routines: routines,
+      find: kind == null ? find : null,
     );
   }
+
+  /// It with [find] over what it holds, or with none.
+  SidePanel _finding(FindHeld? find, {required bool expanded}) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: page,
+    version: version,
+    agentPage: agentPage,
+    kind: kind,
+    pageShows: pageShows,
+    pageGoes: pageGoes,
+    pageThreads: pageThreads,
+    pagesOf: pagesOf,
+    webPage: webPage,
+    webFrom: webFrom,
+    spot: spot,
+    decisionsOf: decisionsOf,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
+    threadsOpen: threadsOpen,
+    code: code,
+    terminalsOf: terminalsOf,
+    routines: routines,
+    find: find,
+  );
 
   /// It showing chat [chat]'s terminals under Terminals, docked beside the
   /// chat, the rest as it was.
@@ -2449,12 +2628,13 @@ extension _Changes on SidePanel {
 
   /// It without its chat's routines, the rest as it was.
   SidePanel _withoutRoutines() =>
-      _holdingRoutines(null, kind: kind, expanded: expanded);
+      _holdingRoutines(null, kind: kind, expanded: expanded, find: find);
 
   SidePanel _holdingRoutines(
     ({ChatId of, String? name})? routines, {
     required PanelKind kind,
     required bool expanded,
+    FindHeld? find,
   }) => SidePanel(
     decision: decision,
     expanded: expanded,
@@ -2477,6 +2657,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    find: find,
   );
 
   /// It without its chat's terminals, the rest as it was.
@@ -2501,6 +2682,7 @@ extension _Changes on SidePanel {
     threadShows: threadShows,
     code: code,
     routines: routines,
+    find: find,
   );
 
   /// It listing [chat]'s pages under Pages, in place of the page it held,

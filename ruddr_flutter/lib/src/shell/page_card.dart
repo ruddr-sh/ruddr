@@ -13,6 +13,7 @@ import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/found_words.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_line.dart';
@@ -60,6 +61,9 @@ class PageCardView extends ConsumerWidget {
     required this.now,
     this.ringed = false,
   });
+
+  /// What its head says before its page's topic.
+  static const _topicIs = 'topic: ';
 
   final PageCard card;
 
@@ -216,19 +220,23 @@ class PageCardView extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: WholeLine(
-                            child: Text(
-                              // A review's head and commits (A101), as its bar
-                              // says them given the window.
-                              switch (review) {
-                                final review? => reviewHeadOf(review),
-                                null when page.review => '',
-                                null =>
-                                  'topic: ${page.topicLabel} · '
-                                      'v${page.latestVersion}',
-                              },
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: meta,
+                            child: FoundWords(
+                              item: card.id,
+                              skips: page.review ? 0 : _topicIs.length,
+                              child: Text(
+                                // A review's head and commits (A101), as its bar
+                                // says them given the window.
+                                switch (review) {
+                                  final review? => reviewHeadOf(review),
+                                  null when page.review => '',
+                                  null =>
+                                    '$_topicIs${page.topicLabel} · '
+                                        'v${page.latestVersion}',
+                                },
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: meta,
+                              ),
                             ),
                           ),
                         ),
@@ -248,36 +256,39 @@ class PageCardView extends ConsumerWidget {
                           color: palette.ink3,
                         ),
                         Expanded(
-                          child: Text.rich(
-                            // A review's PR title, or its branch against its
-                            // base.
-                            TextSpan(
-                              children: switch (review) {
-                                Review(:final title?) => gitHubTitleSpans(
-                                  title,
-                                  palette: palette,
-                                  fontSize: FontSizes.s,
-                                ),
-                                final review? => [
-                                  TextSpan(
-                                    text:
-                                        '${review.branch} against '
-                                        '${review.baseBranch}',
+                          child: FoundWords(
+                            item: card.id,
+                            child: Text.rich(
+                              // A review's PR title, or its branch against its
+                              // base.
+                              TextSpan(
+                                children: switch (review) {
+                                  Review(:final title?) => gitHubTitleSpans(
+                                    title,
+                                    palette: palette,
+                                    fontSize: FontSizes.s,
                                   ),
-                                ],
-                                null when page.review => [
-                                  TextSpan(text: page.topicLabel),
-                                ],
-                                null => [TextSpan(text: page.file)],
-                              },
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: Fonts.mono,
-                              fontSize: FontSizes.s,
-                              height: 1.35,
-                              color: palette.ink,
+                                  final review? => [
+                                    TextSpan(
+                                      text:
+                                          '${review.branch} against '
+                                          '${review.baseBranch}',
+                                    ),
+                                  ],
+                                  null when page.review => [
+                                    TextSpan(text: page.topicLabel),
+                                  ],
+                                  null => [TextSpan(text: page.file)],
+                                },
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: Fonts.mono,
+                                fontSize: FontSizes.s,
+                                height: 1.35,
+                                color: palette.ink,
+                              ),
                             ),
                           ),
                         ),

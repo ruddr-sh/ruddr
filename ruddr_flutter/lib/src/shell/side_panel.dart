@@ -29,6 +29,7 @@ import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'on_its_way.dart' show FacePlace, ViewReading, WaitsFor;
 import 'chat_area.dart';
+import 'chat_find_view.dart';
 import 'chat_pages.dart';
 import 'chat_terminals.dart' show TerminalTabs, TerminalsShows;
 import 'routines.dart' show RoutinesShows;
@@ -38,6 +39,7 @@ import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'keys_place.dart';
+import 'last_acted.dart';
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
@@ -1803,76 +1805,88 @@ class SidePanelView extends HookConsumerWidget {
               )
             : null,
       ),
-      // Over what it covers, it takes every tap.
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _PanelHead(shown: shown, owner: owner),
-            Expanded(
-              // Each kind's content the same widget whatever the panel
-              // shows, which takes its own part of it, so that it builds
-              // only as that part changes, never as another kind's does or
-              // as the kind on show turns (A280).
-              child: _PanelShown(
-                shown: shown,
-                owner: owner,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Each kind keeps its own fade, whichever came first.
-                    if (shown.hasPages)
-                      _KindShows(
-                        key: const ValueKey(PanelKind.pages),
-                        on: kind == PanelKind.pages,
-                        fadesIn: held.length > 1,
-                        child: const _PagesShows(),
-                      ),
-                    if (shown.hasDecisions)
-                      _KindShows(
-                        key: const ValueKey(PanelKind.decisions),
-                        on: kind == PanelKind.decisions,
-                        fadesIn: held.length > 1,
-                        child: const _DecisionsShows(),
-                      ),
-                    if (shown.hasThreads)
-                      _KindShows(
-                        key: const ValueKey(PanelKind.threads),
-                        on: kind == PanelKind.threads,
-                        fadesIn: held.length > 1,
-                        child: const _ThreadsShows(),
-                      ),
-                    if (shown.hasCode)
-                      _KindShows(
-                        key: const ValueKey(PanelKind.code),
-                        on: kind == PanelKind.code,
-                        fadesIn: held.length > 1,
-                        child: const _CodeShows(),
-                      ),
-                    // A chat's terminals of yours (A257): only the one that
-                    // shows is watched, as you looking at it, and none
-                    // while the panel slides out or stands in a chat kept
-                    // warm.
-                    if (shown.hasTerminals)
-                      _KindShows(
-                        key: const ValueKey(PanelKind.terminals),
-                        on: kind == PanelKind.terminals,
-                        fadesIn: held.length > 1,
-                        child: const _TerminalsShows(),
-                      ),
-                    if (shown.hasRoutines)
-                      _KindShows(
-                        key: const ValueKey(PanelKind.routines),
-                        on: kind == PanelKind.routines,
-                        fadesIn: held.length > 1,
-                        child: const _RoutinesShows(),
-                      ),
-                  ],
+      // Over what it covers, it takes every tap. A chat's Find in it is the
+      // chat's own, for Ctrl+F.
+      child: ActsHere(
+        inPanel: shown.find == null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _PanelHead(shown: shown, owner: owner),
+              Expanded(
+                // Each kind's content the same widget whatever the panel
+                // shows, which takes its own part of it, so that it builds
+                // only as that part changes, never as another kind's does or
+                // as the kind on show turns (A280).
+                child: _PanelShown(
+                  shown: shown,
+                  owner: owner,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Each kind keeps its own fade, whichever came first.
+                      if (shown.hasPages)
+                        _KindShows(
+                          key: const ValueKey(PanelKind.pages),
+                          on: kind == PanelKind.pages,
+                          fadesIn: held.length > 1,
+                          child: const _PagesShows(),
+                        ),
+                      if (shown.hasDecisions)
+                        _KindShows(
+                          key: const ValueKey(PanelKind.decisions),
+                          on: kind == PanelKind.decisions,
+                          fadesIn: held.length > 1,
+                          child: const _DecisionsShows(),
+                        ),
+                      if (shown.hasThreads)
+                        _KindShows(
+                          key: const ValueKey(PanelKind.threads),
+                          on: kind == PanelKind.threads,
+                          fadesIn: held.length > 1,
+                          child: const _ThreadsShows(),
+                        ),
+                      if (shown.hasCode)
+                        _KindShows(
+                          key: const ValueKey(PanelKind.code),
+                          on: kind == PanelKind.code,
+                          fadesIn: held.length > 1,
+                          child: const _CodeShows(),
+                        ),
+                      // A chat's terminals of yours (A257): only the one that
+                      // shows is watched, as you looking at it, and none
+                      // while the panel slides out or stands in a chat kept
+                      // warm.
+                      if (shown.hasTerminals)
+                        _KindShows(
+                          key: const ValueKey(PanelKind.terminals),
+                          on: kind == PanelKind.terminals,
+                          fadesIn: held.length > 1,
+                          child: const _TerminalsShows(),
+                        ),
+                      if (shown.hasRoutines)
+                        _KindShows(
+                          key: const ValueKey(PanelKind.routines),
+                          on: kind == PanelKind.routines,
+                          fadesIn: held.length > 1,
+                          child: const _RoutinesShows(),
+                        ),
+                      // The chat's Find, over all else the panel holds (A550).
+                      if (shown.find != null)
+                        _KindShows(
+                          key: const ValueKey(PanelKind.find),
+                          on: kind == PanelKind.find,
+                          fadesIn: held.length > 1,
+                          child: const _FindShows(),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2340,6 +2354,19 @@ class _RoutinesShows extends StatelessWidget {
   }
 }
 
+/// A chat's Find in the panel (A550), as its part of what the panel shows
+/// names its chat.
+class _FindShows extends StatelessWidget {
+  const _FindShows();
+
+  @override
+  Widget build(BuildContext context) =>
+      switch (_PanelShown.of(context, PanelKind.find).shown.findShown) {
+        final chat? => ChatFindView(chat: chat),
+        null => const SizedBox.shrink(),
+      };
+}
+
 /// What a panel's view shows, [shown], belonging to [owner], for each of
 /// its kinds' content to take its own part of ([of]): each builds again
 /// only as its own part changes, never as another kind's does, nor as the
@@ -2387,6 +2414,7 @@ class _PanelShown extends InheritedModel<PanelKind> {
     PanelKind.code => (shown.code, shown.whole),
     PanelKind.terminals => shown.terminalsOf,
     PanelKind.routines => shown.routines,
+    PanelKind.find => shown.findShown,
   };
 
   @override
@@ -2442,7 +2470,7 @@ class _PanelHead extends ConsumerWidget {
       )) {
         (final review?, _) => ref.watch(_pageFromProvider(review)),
         (_, final chat?) => ref.watch(_chatFromProvider(chat)),
-        _ => switch (shown.routinesShown) {
+        _ => switch (shown.routinesShown ?? shown.findShown) {
           final chat? => ref.watch(_chatFromProvider(chat)),
           null => '',
         },

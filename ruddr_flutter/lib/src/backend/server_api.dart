@@ -338,6 +338,10 @@ abstract interface class ServerApi {
   /// `chat.map(chatId)`: its stretches and its days (S119).
   Future<wire.ChatMap> chatMap(int chatId);
 
+  /// `chat.find(chatId, words)`: what was said in it that holds them, as the
+  /// server reads it back (S758).
+  Stream<wire.ChatFound> findInChat(int chatId, String words);
+
   /// `chat.links(chatId)`: its artifacts and links.
   Future<wire.ChatLinks> chatLinks(int chatId);
 
@@ -2440,6 +2444,10 @@ class ClientApi implements ServerApi {
 
   @override
   Future<wire.ChatMap> chatMap(int chatId) => client.chat.map(chatId);
+
+  @override
+  Stream<wire.ChatFound> findInChat(int chatId, String words) =>
+      client.chat.find(chatId, words);
 
   @override
   Future<wire.ChatLinks> chatLinks(int chatId) => client.chat.links(chatId);

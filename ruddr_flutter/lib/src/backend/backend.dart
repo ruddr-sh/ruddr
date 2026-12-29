@@ -21,6 +21,7 @@ import '../model/feedback.dart';
 import '../model/files.dart';
 import '../model/found.dart';
 import '../model/issues.dart';
+import '../model/chat_find.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/links.dart';
@@ -617,6 +618,12 @@ abstract interface class Backend {
   /// thread's scrollbar measures the whole chat; empty from a server that
   /// has none for it. The chat's stream brings what changes in it.
   Future<ChatMap> chatMap(ChatId chat);
+
+  /// What was said in [chat] that holds [words], as you typed them (S758's
+  /// chat.find; [FindWords]): the newest first, as the server reads its
+  /// transcripts back. It ends as nobody listens, and as a device asks for
+  /// other words.
+  Stream<ChatFound> findInChat(ChatId chat, String words);
 
   /// Stages [text], the words of [chat]'s box, with what else it holds, as
   /// [setDraft] takes it, on top of its staged messages, and clears its

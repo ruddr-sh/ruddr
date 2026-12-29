@@ -59,6 +59,7 @@ List<String> phoneStack(WidgetTester tester) => [
         PlaceKind.pages => 'PagesScreen',
         PlaceKind.decisions => 'DecisionsScreen',
         PlaceKind.threads => 'ThreadsScreen',
+        PlaceKind.find => 'FindScreen',
         PlaceKind.code => 'ChatCodeScreen',
         PlaceKind.page => 'PageScreen',
         PlaceKind.site => 'LivePageScreen',

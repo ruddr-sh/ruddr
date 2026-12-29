@@ -16,6 +16,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
+import '../widgets/found_words.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
@@ -321,13 +322,16 @@ class DecisionCardView extends ConsumerWidget {
                     onTap: open,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                      child: MessageLine(
-                        view.question,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          height: 1.35,
-                          color: palette.ink,
+                      child: FoundWords(
+                        item: card.id,
+                        child: MessageLine(
+                          view.question,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1.35,
+                            color: palette.ink,
+                          ),
                         ),
                       ),
                     ),

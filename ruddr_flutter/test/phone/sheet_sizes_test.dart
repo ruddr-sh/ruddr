@@ -128,6 +128,7 @@ void main() {
 
           const labels = [
             'Rename',
+            'Find in this chat',
             'Start fresh',
             'Pause…',
             'Archive',

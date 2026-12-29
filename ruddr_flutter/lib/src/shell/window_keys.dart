@@ -11,26 +11,30 @@ import '../widgets/sign_key.dart';
 import '../widgets/tip.dart' show keyName;
 import '../backend/backend.dart' show chatsProvider;
 import 'chat_doors.dart';
+import 'chat_find_view.dart' show ChatFindField;
 import 'chat_menu.dart' show chatActionsProvider, renameAskProvider;
 import 'chat_threads.dart' show threadRenameAskProvider;
 import 'chats_opened.dart';
 import 'project_rename.dart' show projectRenameAskProvider;
-import 'rail_find.dart' show findHere;
+import 'rail_find.dart' show findChatHere, findInRail;
 import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
 import 'keys_sheet.dart' show KeysDoor, keysAsksProvider;
+import 'last_acted.dart' show actedInPanelProvider;
 import 'live_pages.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
 import 'news.dart' show chatsOnScreenProvider;
 import 'open_chat.dart' show openScreenProvider;
 import 'page_acts.dart' show pageActionsProvider;
+import 'phone_line.dart' show phoneFrameProvider, phoneTopProvider;
 import 'page_pane.dart' show askAgentKeyProvider;
 import 'page_web.dart';
 import 'pages_state.dart' show agentPageProvider, pageNotesToSendProvider;
 import 'quick_note.dart';
 import 'theme_choice.dart';
+import 'trail.dart' show PlaceKind;
 import 'web_page_pane.dart';
 
 // The window's keys on the desktop (navigation.md, *Doors, menus and keys*,
@@ -46,8 +50,14 @@ abstract final class Keys {
   /// New chat, as Chats' + makes one.
   static SingleActivator get newChat => primaryKey(LogicalKeyboardKey.keyN);
 
-  /// The cursor in the Find of the list showing ([FindKeys]).
+  /// The rail's Find once you clicked in it, what was said in the chat
+  /// showing (A550), or the cursor in the Find of the list you last acted in
+  /// ([FindKeys]; [findHere]).
   static SingleActivator get find => primaryKey(LogicalKeyboardKey.keyF);
+
+  /// A chat by its name, from anywhere (small-r7/p2; L646): the rail's Find
+  /// over your chats. A review's own while the keys are in it ([goTo]).
+  static SingleActivator get findChat => primaryKey(LogicalKeyboardKey.keyK);
 
   /// The rename field of what's open: a thread open in the panel, else the
   /// project whose Overview shows, else the chat.
@@ -167,6 +177,7 @@ abstract final class Keys {
   static List<KeyLine> get lines => [
     KeyLine(KeysPlace.anywhere, 'New chat', [newChat]),
     KeyLine(KeysPlace.anywhere, 'Find in the list', [find]),
+    KeyLine(KeysPlace.anywhere, 'Find a chat', [findChat]),
     KeyLine(KeysPlace.anywhere, 'The chat you had open before', [olderChat]),
     KeyLine(KeysPlace.anywhere, 'Back the other way', [newerChat]),
     KeyLine(KeysPlace.anywhere, 'A note', [newNote]),
@@ -178,6 +189,7 @@ abstract final class Keys {
       threads,
       code,
     ]),
+    KeyLine(KeysPlace.chat, ChatFindField.hint, [find]),
     KeyLine(KeysPlace.chat, 'Rename it', [rename]),
     KeyLine(KeysPlace.chat, 'Its terminal', [terminal]),
     KeyLine(KeysPlace.chat, 'A new terminal', [newTerminal]),
@@ -268,6 +280,8 @@ void windowKey(WidgetRef ref, SiteKey key) {
       ref.read(quickNoteAskProvider.notifier).ask();
     case SiteKey.newChat:
       ref.read(newChatProvider.notifier).open();
+    case SiteKey.findChat:
+      findChatHere(ref);
     case SiteKey.terminal:
       terminalKeyHere(ref);
     case SiteKey.newTerminal:
@@ -423,6 +437,28 @@ void openDoor(WidgetRef ref, PanelKind kind) {
   }
 }
 
+/// Does what Ctrl+F does in the window ([Keys.find]; A550; design page 129):
+/// opens the rail's Find once you clicked in the rail ([findInRail]), else the
+/// Find of the chat it shows, over what its panel held; but where you last
+/// acted in the panel, or it has the window, and it shows a list with a Find
+/// of its own, puts the cursor in that one, as in any other list
+/// ([actedInPanelProvider]; doors/p1 A).
+void findHere(WidgetRef ref) {
+  if (findInRail(ref)) return;
+  final panel = ref.read(sidePanelProvider);
+  if (ref.read(panelOwnerProvider) case final ChatId chat
+      when ref.read(openScreenProvider) != chat &&
+          (panel.findShown == chat ||
+              !FindKeys.inPanel ||
+              !(panel.whole || ref.read(actedInPanelProvider))) &&
+          (!ref.read(phoneFrameProvider).stands ||
+              ref.read(phoneTopProvider).place.$1 == PlaceKind.chat)) {
+    ref.read(sidePanelProvider.notifier).openFind(chat);
+    return;
+  }
+  FindKeys.find();
+}
+
 /// Whether the window's keys work where [context] is ([WindowKeys]): on the
 /// desktop in either frame, a window narrowed to the phone's included, and
 /// on an Android screen as big as a desktop's window; not in the phone's
@@ -459,6 +495,7 @@ class WindowKeys extends ConsumerWidget {
       bindings: {
         Keys.newChat: () => windowKey(ref, SiteKey.newChat),
         Keys.find: () => findHere(ref),
+        Keys.findChat: () => windowKey(ref, SiteKey.findChat),
         Keys.rename: () => windowKey(ref, SiteKey.rename),
         Keys.pages: () => windowKey(ref, SiteKey.pages),
         Keys.decisions: () => windowKey(ref, SiteKey.decisions),

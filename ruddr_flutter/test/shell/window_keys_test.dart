@@ -10,12 +10,15 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show PageKey, SiteKey;
 import 'package:ruddr_flutter/src/shell/quick_note.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart' show Rail;
 import 'package:ruddr_flutter/src/shell/screen_view.dart' show ScreenView;
 
 import '../support/app.dart';
+import '../support/chat_find.dart' show chatFindCursor, openChatFind;
 import '../support/chat_terminals.dart' show tabsRead;
 import '../support/decision_fixtures.dart';
 import '../support/keys.dart';
+import '../support/list_find.dart' as list_find show findHasKeys;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show setWindowSize;
@@ -143,17 +146,20 @@ void main() {
         expect(inChatArea('New chat'), findsOneWidget);
       });
 
-      testWidgets('when its Pages are open and Ctrl+F pressed in its composer, '
-          'then the Find of its pages holds the keys.', (tester) async {
-        await openDesignPages(tester, withAllDoors());
-        await goThrough(tester, PanelKind.pages);
-        await clickComposer(tester);
+      testWidgets(
+        'when its Pages are opened and Ctrl+F pressed in its composer, '
+        'then the Find of its pages holds the keys.',
+        (tester) async {
+          await openDesignPages(tester, withAllDoors());
+          await clickComposer(tester);
+          await goThrough(tester, PanelKind.pages);
 
-        await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
-        await tester.pump();
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await tester.pump();
 
-        expect(findHasKeys(tester), isTrue);
-      });
+          expect(findHasKeys(tester), isTrue);
+        },
+      );
 
       testWidgets(
         "when All is clicked in the rail, its Pages opened by Ctrl+1 and Ctrl+F pressed, "
@@ -184,12 +190,12 @@ void main() {
       });
 
       testWidgets(
-        'when its Decisions are open and Ctrl+F pressed in its composer, '
+        'when its Decisions are opened and Ctrl+F pressed in its composer, '
         'then the Find of its decisions holds the keys.',
         (tester) async {
           await openDesignPages(tester, withAllDoors());
-          await goThrough(tester, PanelKind.decisions);
           await clickComposer(tester);
+          await goThrough(tester, PanelKind.decisions);
 
           await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
           await tester.pump();
@@ -199,14 +205,15 @@ void main() {
       );
 
       testWidgets('when Ctrl+F is pressed in its composer, its panel closed, '
-          'then the composer keeps the keys.', (tester) async {
+          "then the chat's own Find holds the keys (small-r7/p2 A).", (
+        tester,
+      ) async {
         await openDesignPages(tester, withAllDoors());
         await clickComposer(tester);
 
-        await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
-        await tester.pump();
+        await openChatFind(tester);
 
-        expect(composerHasKeys(tester), isTrue);
+        expect(chatFindCursor(tester).keys, isTrue);
       });
 
       testWidgets('when F2 is pressed in its composer, '
@@ -582,6 +589,20 @@ void main() {
         await letPageSettle(tester);
 
         expect(inChatArea('New chat'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when Ctrl+K is pressed in the page, as its script hands it on, '
+      "then the rail's Find opens with the keys (small-r7/p2 A).",
+      (tester) async {
+        final web = await openDesignPages(tester, withAllDoors());
+        await openPageIn(tester);
+
+        web.shown.tell(const PageKey(SiteKey.findChat));
+        await letPageSettle(tester);
+
+        expect(list_find.findHasKeys(tester, find.byType(Rail)), isTrue);
       },
     );
 

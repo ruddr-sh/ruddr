@@ -45,6 +45,7 @@ import 'empty_states.dart';
 import 'first_minutes.dart';
 import 'input_while_shown.dart';
 import 'kept_views.dart';
+import 'last_acted.dart';
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'new_chat_face.dart';
@@ -229,23 +230,26 @@ class ChatArea extends HookConsumerWidget {
     // Projects builds neither anew (A181). Its other pages go as they
     // leave, which saves what a page left unsaved and reads it afresh as
     // it comes back.
-    return KeptSwitcher(
-      known: view is _ChatOrScreen ? view.known : null,
-      keeps:
-          (view is _ChatOrScreen && view.draft == null) ||
-          (view is ProjectPageView && view.page == ProjectPage.overview),
-      rise: rise.value,
-      atOnce: atOnce,
-      modelOf: (known) => switch (known is ChatId
-          ? known
-          : keys.entries
-                .where((each) => each.value == known)
-                .firstOrNull
-                ?.key) {
-        final chat? => ref.read(chatModelsProvider)[chat],
-        null => null,
-      },
-      child: view,
+    return ActsHere(
+      inPanel: false,
+      child: KeptSwitcher(
+        known: view is _ChatOrScreen ? view.known : null,
+        keeps:
+            (view is _ChatOrScreen && view.draft == null) ||
+            (view is ProjectPageView && view.page == ProjectPage.overview),
+        rise: rise.value,
+        atOnce: atOnce,
+        modelOf: (known) => switch (known is ChatId
+            ? known
+            : keys.entries
+                  .where((each) => each.value == known)
+                  .firstOrNull
+                  ?.key) {
+          final chat? => ref.read(chatModelsProvider)[chat],
+          null => null,
+        },
+        child: view,
+      ),
     );
   }
 }

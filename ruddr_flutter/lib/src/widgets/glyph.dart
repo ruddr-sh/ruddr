@@ -421,6 +421,16 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#w-up`: a step up, as to the one before of what a Find found.
+  static const chevronUp = GlyphData([
+    PathMark(
+      'M4 10l4-4 4 4',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-chevdd`: a jump down, as to the thread's latest, where one chevron
   /// would read as a step.
   static const chevronsDown = GlyphData([

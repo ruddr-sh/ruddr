@@ -40,6 +40,7 @@ import 'call_toast.dart';
 import 'attention.dart' show stopRefusalsProvider;
 import 'chat_acts.dart';
 import 'chat_draws.dart';
+import 'chat_find_view.dart' show ChatFindField;
 import 'chat_list.dart';
 import 'chat_models.dart' show chatModelsProvider;
 import 'chat_threads.dart' show newThreadAskProvider;
@@ -1091,6 +1092,16 @@ class ChatMenuPanel extends HookConsumerWidget {
             rename.ask(chat.id);
           }),
         ),
+      // What was said in it (A550), its key beside it on the desktop.
+      MenuItem(
+        glyph: Glyphs.search,
+        label: ChatFindField.hint,
+        keys: Keys.find,
+        onTap: then(() {
+          opening.open(chat.id);
+          ref.read(sidePanelProvider.notifier).openFind(chat.id);
+        }),
+      ),
       MenuItem(
         glyph: Glyphs.fresh,
         label: 'Start fresh',

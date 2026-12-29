@@ -185,6 +185,9 @@ String? _panel(ProviderContainer window, {required bool threads}) {
     SidePanel(codeShown: final chat?) => '${_of(_chat(window, chat))} Code',
     SidePanel(routines: (:final of, :final name), routinesShown: != null) =>
       name ?? '${_of(_chat(window, of))} routines',
+    // The chat at one its Find found shows as itself (A550).
+    SidePanel(find: FindHeld(inChat: true)) => null,
+    SidePanel(findShown: final chat?) => '${_of(_chat(window, chat))} Find',
     _ => panel.shows.name,
   };
 }

@@ -16,8 +16,8 @@ import '../support/threads.dart' show restOn;
 // A chat's menu is six rows (small-r4/p2 A; agents.md, *A chat's menu*;
 // design page 118's `#menu` and `#phone`): New, a row of a thread's, a
 // page's and a terminal's buttons, each named with its key in its tip, a
-// thumb's size on the phone; a line; Rename, but for a member, Start
-// fresh, Agent's terminal while its agent has one, and Pause…, or Resume,
+// thumb's size on the phone; a line; Rename, but for a member, Find in this
+// chat (small-r7/p2 A), Start fresh, Agent's terminal while its agent has one, and Pause…, or Resume,
 // where nothing beside it pauses, the right-click and the phone's ⋮; a
 // line; Archive and Delete…. The lines stand in from its sides on the
 // phone too.
@@ -78,7 +78,7 @@ void main() {
 
     testWidgets(
       "when its head's ⋯ is clicked, "
-      "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, a line, Archive and Delete…, with no Pause, which stands by its name (small-r4/p2 A).",
+      "then its menu holds New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, a line, Archive and Delete…, with no Pause, which stands by its name (small-r4/p2 A).",
       (tester) async {
         await showOnDesktop(tester, backend, ShortMenuPage.coordinator.id);
 
@@ -86,14 +86,14 @@ void main() {
 
         expect(
           menuOf(tester),
-          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, —, Archive, Delete…",
+          "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, —, Archive, Delete…",
         );
       },
     );
 
     testWidgets(
       "when its row is right-clicked, "
-      "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (small-r4/p2 A).",
+      "then its menu holds New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (small-r4/p2 A).",
       (tester) async {
         await showOnDesktop(tester, backend, ShortMenuPage.coordinator.id);
 
@@ -101,14 +101,14 @@ void main() {
 
         expect(
           menuOf(tester),
-          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+          "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
         );
       },
     );
 
     testWidgets(
       "when Marketing's row, a chat alone, is right-clicked, "
-      "then its menu holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (small-r4/p2 A).",
+      "then its menu holds New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (small-r4/p2 A).",
       (tester) async {
         await showOnDesktop(tester, backend, ShortMenuPage.coordinator.id);
 
@@ -116,7 +116,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+          "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
         );
       },
     );
@@ -131,7 +131,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New: New thread · New page · New terminal, —, Rename, Start fresh, Resume, —, Archive, Delete…',
+          'New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Resume, —, Archive, Delete…',
         );
       },
     );
@@ -147,7 +147,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          "New: New thread · New page · New terminal, —, Start fresh, Agent's terminal, —, Archive, Delete…",
+          "New: New thread · New page · New terminal, —, Find in this chat, Start fresh, Agent's terminal, —, Archive, Delete…",
         );
       },
     );
@@ -224,7 +224,7 @@ void main() {
 
     testWidgets(
       'when ⋮ is tapped, '
-      "then its sheet holds New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete…, as its row's menu does on the desktop (small-r4/p2 A).",
+      "then its sheet holds New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete…, as its row's menu does on the desktop (small-r4/p2 A).",
       (tester) async {
         await showOnPhone(tester, backend, ShortMenuPage.coordinator.id);
 
@@ -235,7 +235,7 @@ void main() {
           (
             sheet: true,
             items:
-                "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+                "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           ),
         );
       },
@@ -310,7 +310,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          "New: New thread · New page · New terminal, —, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+          "New: New thread · New page · New terminal, —, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
         );
       },
     );
@@ -331,7 +331,7 @@ void main() {
 
       expect(
         menuOf(tester),
-        'New: New thread · New page · New terminal, —, Rename, Start fresh, Resume, —, Archive, Delete…',
+        'New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Resume, —, Archive, Delete…',
       );
     },
   );
