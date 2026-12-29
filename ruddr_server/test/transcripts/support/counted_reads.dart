@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -106,7 +107,30 @@ final class _CountedFile implements File {
   Future<DateTime> lastModified() => _file.lastModified();
 
   @override
+  DateTime lastModifiedSync() => _file.lastModifiedSync();
+
+  @override
+  int lengthSync() => _file.lengthSync();
+
+  @override
   Future<FileStat> stat() => _file.stat();
+
+  @override
+  FileStat statSync() => _file.statSync();
+
+  /// What a scenario writes in it: no read.
+  @override
+  Future<File> writeAsString(
+    String contents, {
+    FileMode mode = FileMode.write,
+    Encoding encoding = utf8,
+    bool flush = false,
+  }) => _file.writeAsString(
+    contents,
+    mode: mode,
+    encoding: encoding,
+    flush: flush,
+  );
 
   /// Its changes, as a tail follows them: no read either.
   @override

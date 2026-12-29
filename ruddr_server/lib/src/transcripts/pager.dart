@@ -487,8 +487,10 @@ final class TranscriptPager {
   /// Its [ledger], its record of the commands its agent left running
   /// (S336), marks its records and polls, and tells which of its calls
   /// stand. Its look-ahead comes from a [pass], when given, the lines it
-  /// read before, and the lines it reads go into it (S475). [adapter], its
-  /// agent's, reads its lines.
+  /// read before, and the lines it reads go into it (S475). One whose lines
+  /// that pass holds from a read before it ([HeldLines]) is read from those,
+  /// in the same windows, none of its file read. [adapter], its agent's,
+  /// reads its lines.
   Future<int> _readBackwards(
     TranscriptFile file,
     TranscriptAdapter adapter, {
@@ -509,6 +511,24 @@ final class TranscriptPager {
     NoteRead? notedAt,
   }) async {
     final source = File(file.path);
+    final held = pass?._heldFor(file, end);
+    if (held != null) {
+      return _backwards(
+        file,
+        adapter,
+        _HeldSource(held, pass!),
+        stop: end ?? file.to!,
+        movedPast: movedPast,
+        enough: enough,
+        onChunk: onChunk,
+        newestAt: newestAt,
+        firstWindow: firstWindow,
+        ledger: ledger,
+        pass: pass,
+        drawnAt: drawnAt,
+        notedAt: notedAt,
+      );
+    }
     if (!await source.exists()) return 0;
     // Where its whole lines end, asked before its length is read, which is
     // then at least that long (S194).
@@ -522,128 +542,149 @@ final class TranscriptPager {
       final last = _min(file.to ?? length, length);
       var stop = end ?? wholeTo ?? last;
       if (stop > last) stop = last;
-      // What ends its calls after what the reading reaches next: in the
-      // look-ahead, past a span's end too, where its turn's end can be;
-      // then in each newer chunk as the reading goes back. A transcript
-      // the chat moved past ran its calls to their ends.
-      final calls = pass?._callsOf(file.path) ?? RunningCalls();
-      if (movedPast) calls.movedPast();
-      final aheadTo = _min(length, stop + lookAhead);
-      final ahead = pass == null
-          ? _wholeIn(await _read(raf, stop, aheadTo))
-          : await pass._ahead(raf, file.path, stop, aheadTo);
-      if (ahead != null) {
-        final read = [
-          for (final line in ahead) inTranscript(adapter.parse(line), file.key),
-        ];
-        for (final entry in read) {
-          calls.takeNewer(entry);
-        }
-        // What it read there is newer than the page, and draws nothing.
-        adapter.settle(const []);
-      }
-      // A window's size, from [firstWindow], each twice the last, up to
-      // [window]; the window grows past it while it holds no whole line.
-      var base = _min(firstWindow ?? window, window);
-      var size = base;
-      while (stop > file.from && !enough()) {
-        final start = _max(file.from, stop - size);
-        // One byte before the window too: when it is a newline, the window
-        // starts at a line's start, and its first line is whole.
-        final from = start > 0 ? start - 1 : 0;
-        final bytes = await _read(raf, from, stop);
-        var first = 0;
-        if (start > 0) {
-          // [stop] is a line's end, so the bytes end in a newline. When that
-          // is their only one, the window holds the end of one line.
-          final newline = bytes.indexOf(0x0a);
-          if (newline < 0 || newline == bytes.length - 1) {
-            if (size < maxWindow) {
-              size = _min(size * 2, maxWindow);
-              continue;
-            }
-            // Without a budget it always finds the start.
-            final lineStart = (await _lineStart(raf, from))!;
-            final stub = chatItem(
-              id: '${file.key}@$lineStart',
-              kind: ChatItemKind.tooLarge,
-              at: newestAt() ?? (await source.lastModified()).toUtc(),
-            );
-            drawnAt?.call(file.key, lineStart, [stub]);
-            onChunk([stub], stop - lineStart, null);
-            pass?._window(stop - lineStart, null);
-            stop = lineStart;
-            // Too long for any look-ahead: none holds it.
-            pass?._restart(file.path, stop);
-            size = base;
-            continue;
-          }
-          first = newline + 1;
-        }
-        var lines = _linesAt(bytes, first, bytes.length);
-        if (pass != null) {
-          // Held before they're parsed, so each is parsed once: the pages
-          // after it read them in their look-ahead.
-          final held = [...lines];
-          pass._took(from, from + first, held);
-          lines = held;
-        }
-        // Each line's entry, where it starts, and whether [file] draws it.
-        final read = [
-          for (final (:offset, end: _, :text) in lines)
-            if (adapter.parse(text) case final entry)
-              (
-                entry: withWholeAt(
-                  placedAt(entry, file.key, from + offset),
-                  file.key,
-                  from + offset,
-                ),
-                at: from + offset,
-                drawn: file.takes(from + offset, entry),
-              ),
-        ];
-        pass?._letGo(lookAhead);
-        // What its lines tell of the context, drawn or not, as a page's own
-        // read before it would find it.
-        pass?._window(
-          bytes.length - first,
-          _windowContext([for (final (:entry, at: _, drawn: _) in read) entry]),
-        );
-        // Newest first, each line's ends taken before what it draws: a
-        // line that ends its turn ends the calls it draws too.
-        final drawn = <List<ChatItem>>[];
-        for (final (:entry, :at, drawn: draws) in read.reversed) {
-          calls.takeNewer(entry);
-          if (notedAt != null) {
-            noteLinesOf(entry).forEach(notedAt);
-          }
-          if (draws && entry is ItemEntry) {
-            final items = [
-              ?_drawn(entry, calls, ledger),
-              for (final item in entry.after)
-                calls.of(ledger?.mark(item) ?? item),
-            ];
-            drawnAt?.call(file.key, at, items);
-            drawn.add(items);
-          }
-        }
-        final entries = [
-          for (final (:entry, at: _, :drawn) in read)
-            if (drawn) entry,
-        ];
-        onChunk(
-          adapter.settle([for (final items in drawn.reversed) ...items]),
-          bytes.length - first,
-          _windowContext(entries),
-        );
-        stop = from + first;
-        base = _min(base * 2, window);
-        size = base;
-      }
-      return stop;
+      return await _backwards(
+        file,
+        adapter,
+        _FileSource(raf, file.path, length, pass),
+        stop: stop,
+        movedPast: movedPast,
+        enough: enough,
+        onChunk: onChunk,
+        newestAt: newestAt,
+        firstWindow: firstWindow,
+        ledger: ledger,
+        pass: pass,
+        drawnAt: drawnAt,
+        notedAt: notedAt,
+      );
     } finally {
       await raf.close();
     }
+  }
+
+  /// [_readBackwards] from [stop], a line's end, its lines [source]'s.
+  Future<int> _backwards(
+    TranscriptFile file,
+    TranscriptAdapter adapter,
+    _LineSource source, {
+    required int stop,
+    required bool movedPast,
+    required bool Function() enough,
+    required void Function(
+      List<ChatItem> items,
+      int bytes,
+      _WindowContext? context,
+    )
+    onChunk,
+    required DateTime? Function() newestAt,
+    int? firstWindow,
+    CommandLedger? ledger,
+    PagesPass? pass,
+    LineDrawn? drawnAt,
+    NoteRead? notedAt,
+  }) async {
+    // What ends its calls after what the reading reaches next: in the
+    // look-ahead, past a span's end too, where its turn's end can be;
+    // then in each newer chunk as the reading goes back. A transcript
+    // the chat moved past ran its calls to their ends.
+    final calls = pass?._callsOf(file.path) ?? RunningCalls();
+    if (movedPast) calls.movedPast();
+    final ahead = await source.ahead(stop, lookAhead);
+    if (ahead != null) {
+      final read = [
+        for (final line in ahead)
+          inTranscript(source.read(line, adapter), file.key),
+      ];
+      for (final entry in read) {
+        calls.takeNewer(entry);
+      }
+      // What it read there is newer than the page, and draws nothing.
+      adapter.settle(const []);
+    }
+    // A window's size, from [firstWindow], each twice the last, up to
+    // [window]; the window grows past it while it holds no whole line.
+    var base = _min(firstWindow ?? window, window);
+    var size = base;
+    while (stop > file.from && !enough()) {
+      final start = _max(file.from, stop - size);
+      final read = await source.window(start, stop);
+      if (read == null) {
+        if (size < maxWindow) {
+          size = _min(size * 2, maxWindow);
+          continue;
+        }
+        final lineStart = await source.lineStart(start - 1);
+        final stub = chatItem(
+          id: '${file.key}@$lineStart',
+          kind: ChatItemKind.tooLarge,
+          at: newestAt() ?? (await File(file.path).lastModified()).toUtc(),
+        );
+        drawnAt?.call(file.key, lineStart, [stub]);
+        onChunk([stub], stop - lineStart, null);
+        pass?._window(stop - lineStart, null);
+        source.tooLong(lineStart, stop);
+        stop = lineStart;
+        size = base;
+        continue;
+      }
+      final (:first, :lines) = read;
+      // Held before they're parsed, so each is parsed once: the pages
+      // after it read them in their look-ahead.
+      final taken = source.took(first, lines);
+      // Each line's entry, where it starts, and whether [file] draws it.
+      final entries = [
+        for (final line in taken)
+          if (source.read(line, adapter) case final entry)
+            (
+              entry: withWholeAt(
+                placedAt(entry, file.key, line.start),
+                file.key,
+                line.start,
+              ),
+              at: line.start,
+              drawn: file.takes(line.start, entry),
+            ),
+      ];
+      source.parsed(first, stop, taken, lookAhead);
+      // What its lines tell of the context, drawn or not, as a page's own
+      // read before it would find it.
+      pass?._window(
+        stop - first,
+        _windowContext([
+          for (final (:entry, at: _, drawn: _) in entries) entry,
+        ]),
+      );
+      // Newest first, each line's ends taken before what it draws: a
+      // line that ends its turn ends the calls it draws too.
+      final drawn = <List<ChatItem>>[];
+      for (final (:entry, :at, drawn: draws) in entries.reversed) {
+        calls.takeNewer(entry);
+        if (notedAt != null) {
+          noteLinesOf(entry).forEach(notedAt);
+        }
+        if (draws && entry is ItemEntry) {
+          final items = [
+            ?_drawn(entry, calls, ledger),
+            for (final item in entry.after)
+              calls.of(ledger?.mark(item) ?? item),
+          ];
+          drawnAt?.call(file.key, at, items);
+          drawn.add(items);
+        }
+      }
+      onChunk(
+        adapter.settle([for (final items in drawn.reversed) ...items]),
+        stop - first,
+        _windowContext([
+          for (final (:entry, at: _, :drawn) in entries)
+            if (drawn) entry,
+        ]),
+      );
+      stop = first;
+      base = _min(base * 2, window);
+      size = base;
+    }
+    return stop;
   }
 
   /// [entry]'s item as a page draws it, as its [ledger] marks it (S336),
@@ -716,10 +757,41 @@ final class TranscriptPager {
 /// lines between them left out, as a page of a chat's pieces reads them
 /// (S727): each stretch's calls are drawn as every line read after them
 /// leaves them, as on a page read whole, however far below an end is.
+///
+/// Given [held], by their paths, the lines of transcripts a read before it
+/// held (S803), a transcript they hold is read from them; one they don't
+/// yet is read from its file, and they take what it reads.
 final class PagesPass {
-  PagesPass() : _calls = null;
+  PagesPass({this.held = const {}}) : _calls = null;
 
-  PagesPass.ofOnePage() : _calls = {};
+  PagesPass.ofOnePage() : _calls = {}, held = const {};
+
+  /// The lines held of each transcript, by its path; none for most reads.
+  final Map<String, HeldLines> held;
+
+  /// The held line being read, which [_parse] gives the entry of.
+  _Line? _reading;
+
+  /// What's held of [file], when that is every line it reads from [end],
+  /// its own end with none, back to where it starts; else null.
+  HeldLines? _heldFor(TranscriptFile file, int? end) {
+    final held = this.held[file.path];
+    final stop = end ?? file.to;
+    return held != null && stop != null && held._holds(file, stop)
+        ? held
+        : null;
+  }
+
+  /// [line], a held one, as [adapter] reads it, parsed once: by its text
+  /// the first time, which it then lets go of.
+  TranscriptEntry _readHeld(TranscriptAdapter adapter, _Line line) {
+    _reading = line;
+    try {
+      return adapter.parse(line.text ?? '');
+    } finally {
+      _reading = null;
+    }
+  }
 
   /// What the lines read so far leave each transcript's calls, by its path;
   /// null where each page reads its own, as it would alone.
@@ -744,7 +816,7 @@ final class PagesPass {
 
   /// The lines it holds, oldest first, each with where it starts and where
   /// it ends, just past its newline.
-  final _lines = ListQueue<({int start, int end, String text})>();
+  final _lines = ListQueue<_Line>();
 
   /// Each held line's entry, parsed once, by its text, as a line always
   /// gives the same entry (TranscriptAdapter.parse), and how many of the
@@ -814,7 +886,7 @@ final class PagesPass {
   /// The whole lines from [stop], where a page's read of [path] starts, to
   /// [to], its look-ahead's end, past [stop] at most by the pager's
   /// `lookAhead`, oldest first; null when it holds none.
-  Future<Iterable<String>?> _ahead(
+  Future<Iterable<_Line>?> _ahead(
     RandomAccessFile raf,
     String path,
     int stop,
@@ -825,43 +897,48 @@ final class PagesPass {
     } else if (stop < _from) {
       // What lies between, whole lines, the read starting further back.
       final bytes = await _read(raf, stop, _from);
-      _took(stop, stop, [..._linesAt(bytes, 0, bytes.length)]);
+      _took(stop, [..._linesFrom(bytes, 0, stop)]);
       _letGo(to - stop);
     }
     if (_to < to && _bare < to) {
       final bytes = await _read(raf, _to, to);
       final whole = bytes.lastIndexOf(0x0a) + 1;
-      for (final (:offset, :end, :text) in _linesAt(bytes, 0, whole)) {
-        _hold((start: _to + offset, end: _to + end, text: text));
-      }
+      _linesFrom(Uint8List.sublistView(bytes, 0, whole), 0, _to).forEach(_hold);
       _to += whole;
       _bare = to;
     }
     if (_lines.isEmpty) return null;
-    return [for (final line in _lines) line.text];
+    return [..._lines];
   }
 
-  /// Takes [lines], a window's, read from [from], the first starting at or
-  /// after [stop], where the read stands now, and the last ending at or
-  /// before where it stood, before they're parsed.
-  void _took(
-    int from,
-    int stop,
-    List<({int offset, int end, String text})> lines,
-  ) {
-    for (final (:offset, :end, :text) in lines.reversed) {
-      _hold((start: from + offset, end: from + end, text: text), first: true);
+  /// Takes [lines], a window's, the first starting at or after [stop],
+  /// where the read stands now, and the last ending at or before where it
+  /// stood, before they're parsed.
+  void _took(int stop, List<_Line> lines) {
+    for (final line in lines.reversed) {
+      _hold(line, first: true);
     }
     _from = stop;
   }
 
+  /// Gives the lines held of the transcript at [path] the [lines] read from
+  /// its file, from [first] to [stop], each parsed.
+  void _keep(String path, int first, int stop, List<_Line> lines) =>
+      held[path]?._takeOlder(first, stop, [
+        for (final line in lines)
+          switch (_entries[line.text]?.entry) {
+            final entry? => _Line.parsed(line.start, line.end, entry),
+            null => line,
+          },
+      ]);
+
   /// Lets go, once a window's lines are parsed, of each line no look-ahead
   /// from where the read stands on can reach.
   void _letGo(int lookAhead) {
-    ({int start, int end, String text})? gone;
+    _Line? gone;
     while (_lines.isNotEmpty && _lines.last.end > _from + lookAhead) {
       gone = _lines.removeLast();
-      _release(gone.text);
+      _count(gone.text!, -1);
     }
     if (gone != null) {
       // The oldest it let go of: what it holds ends before it, and no
@@ -879,16 +956,14 @@ final class PagesPass {
     _entries.clear();
   }
 
-  void _hold(({int start, int end, String text}) line, {bool first = false}) {
+  void _hold(_Line line, {bool first = false}) {
     if (first) {
       _lines.addFirst(line);
     } else {
       _lines.addLast(line);
     }
-    _count(line.text, 1);
+    _count(line.text!, 1);
   }
-
-  void _release(String text) => _count(text, -1);
 
   /// Counts [by] more lines of [text] held.
   void _count(String text, int by) {
@@ -903,6 +978,12 @@ final class PagesPass {
 
   /// [line]'s entry by [inner], parsed once while it's held.
   TranscriptEntry _parse(TranscriptAdapter inner, String line) {
+    if (_reading case final reading?) {
+      if (reading.entry case final entry?) return entry;
+      final entry = reading.entry = inner.parse(line);
+      reading.text = null;
+      return entry;
+    }
     final held = _entries[line];
     if (held == null) return inner.parse(line);
     if (held.entry case final entry?) return entry;
@@ -937,6 +1018,294 @@ final class _PassParsed implements TranscriptAdapter {
 
   @override
   List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
+}
+
+/// A whole line of a transcript as a page reads it: where it starts, where
+/// it ends, just past its newline, and its text, or its [entry] once it's
+/// parsed and held without its text ([HeldLines]).
+final class _Line {
+  _Line(this.start, this.end, String this.text);
+
+  _Line.parsed(this.start, this.end, TranscriptEntry this.entry);
+
+  /// One longer than a page reads ([TranscriptPager.maxWindow]).
+  _Line.tooLong(this.start, this.end);
+
+  final int start;
+  final int end;
+  String? text;
+  TranscriptEntry? entry;
+}
+
+/// Where [TranscriptPager._backwards] reads a transcript's lines from: its
+/// file, or what a read before held of them.
+abstract interface class _LineSource {
+  /// The whole lines from [stop], a line's end, to [lookAhead] bytes on,
+  /// oldest first; null for none.
+  Future<Iterable<_Line>?> ahead(int stop, int lookAhead);
+
+  /// The whole lines of the window from [start] to [stop], a line's end,
+  /// oldest first, and where the first starts, blank lines before it aside;
+  /// null when it holds the end of one line alone.
+  Future<({int first, Iterable<_Line> lines})?> window(int start, int stop);
+
+  /// The start of the line that holds the byte at [offset], one longer than
+  /// any window.
+  Future<int> lineStart(int offset);
+
+  /// Takes the line from [start] to [end], longer than any window, as read.
+  void tooLong(int start, int end);
+
+  /// Takes a window's [lines], from [first] on, before they're parsed, and
+  /// gives them to parse.
+  Iterable<_Line> took(int first, Iterable<_Line> lines);
+
+  /// [line] as [adapter] reads it.
+  TranscriptEntry read(_Line line, TranscriptAdapter adapter);
+
+  /// Takes the [lines] it gave of the window from [first] to [stop] as
+  /// parsed.
+  void parsed(int first, int stop, Iterable<_Line> lines, int lookAhead);
+}
+
+/// The transcript at [path], open as [raf], [length] bytes long, its lines
+/// going through [pass] when given.
+final class _FileSource implements _LineSource {
+  _FileSource(this.raf, this.path, this.length, this.pass);
+
+  final RandomAccessFile raf;
+  final String path;
+  final int length;
+  final PagesPass? pass;
+
+  @override
+  Future<Iterable<_Line>?> ahead(int stop, int lookAhead) async {
+    final to = _min(length, stop + lookAhead);
+    if (pass case final pass?) return pass._ahead(raf, path, stop, to);
+    final bytes = await _read(raf, stop, to);
+    final end = bytes.lastIndexOf(0x0a);
+    return end < 0
+        ? null
+        : _linesFrom(Uint8List.sublistView(bytes, 0, end + 1), 0, stop);
+  }
+
+  @override
+  Future<({int first, Iterable<_Line> lines})?> window(
+    int start,
+    int stop,
+  ) async {
+    // One byte before the window too: when it is a newline, the window
+    // starts at a line's start, and its first line is whole.
+    final from = start > 0 ? start - 1 : 0;
+    final bytes = await _read(raf, from, stop);
+    var first = 0;
+    if (start > 0) {
+      // [stop] is a line's end, so the bytes end in a newline. When that
+      // is their only one, the window holds the end of one line.
+      final newline = bytes.indexOf(0x0a);
+      if (newline < 0 || newline == bytes.length - 1) return null;
+      first = newline + 1;
+    }
+    return (first: from + first, lines: _linesFrom(bytes, first, from));
+  }
+
+  // Without a budget it always finds the start.
+  @override
+  Future<int> lineStart(int offset) async =>
+      (await TranscriptPager._lineStart(raf, offset))!;
+
+  @override
+  void tooLong(int start, int end) => pass
+    // Too long for any look-ahead: none holds it.
+    ?.._restart(path, start)
+    ..held[path]?._takeOlder(start, end, [_Line.tooLong(start, end)]);
+
+  @override
+  Iterable<_Line> took(int first, Iterable<_Line> lines) {
+    final pass = this.pass;
+    if (pass == null) return lines;
+    final taken = [...lines];
+    pass._took(first, taken);
+    return taken;
+  }
+
+  @override
+  TranscriptEntry read(_Line line, TranscriptAdapter adapter) =>
+      adapter.parse(line.text!);
+
+  @override
+  void parsed(int first, int stop, Iterable<_Line> lines, int lookAhead) => pass
+    ?.._keep(path, first, stop, lines as List<_Line>)
+    .._letGo(lookAhead);
+}
+
+/// The lines of a transcript a read before [held], read through [pass].
+final class _HeldSource implements _LineSource {
+  _HeldSource(this.held, this.pass);
+
+  final HeldLines held;
+  final PagesPass pass;
+
+  @override
+  Future<Iterable<_Line>?> ahead(int stop, int lookAhead) async {
+    final lines = held._between(stop, _min(held._to, stop + lookAhead));
+    return lines.isEmpty ? null : lines;
+  }
+
+  @override
+  Future<({int first, Iterable<_Line> lines})?> window(
+    int start,
+    int stop,
+  ) async {
+    final first = start > 0 ? held._firstWholeAfter(start - 1) : 0;
+    if (first >= stop) return null;
+    return (first: first, lines: held._between(first, stop));
+  }
+
+  @override
+  Future<int> lineStart(int offset) async => held._lineStart(offset);
+
+  @override
+  void tooLong(int start, int end) {}
+
+  @override
+  Iterable<_Line> took(int first, Iterable<_Line> lines) => lines;
+
+  @override
+  TranscriptEntry read(_Line line, TranscriptAdapter adapter) =>
+      pass._readHeld(adapter, line);
+
+  @override
+  void parsed(int first, int stop, Iterable<_Line> lines, int lookAhead) {}
+}
+
+/// What a chat's map hasn't cut yet of one of its transcripts, as its reads
+/// hold it from one to the next (S803): every line from where the map is
+/// cut to where the transcript's whole lines end, each read from the file
+/// once and parsed once, then held as its entry, without its text. A line
+/// its agent writes costs the map's next read that line, however much it
+/// holds uncut, where each read before went back to the cut.
+///
+/// The pages it gives are those the file would: the same windows, by where
+/// its lines start and end, read by the same pager ([TranscriptPager]).
+/// What tells how a line draws beside its transcript, as the chats' threads
+/// and names, is asked at each read, as a page asks it: an entry holds what
+/// its line says alone (TranscriptAdapter.parse).
+final class HeldLines {
+  HeldLines({required this.agent, required int end, required this.writing})
+    : _from = end,
+      _to = end;
+
+  /// The agent that wrote it, as [TranscriptFile.agent] names it: another's
+  /// adapter would read its lines otherwise.
+  final AgentKind? agent;
+
+  /// Which writing of the file its lines are of (FileTail.linesOf): one
+  /// written anew holds others.
+  final int writing;
+
+  /// Where its lines start and end, each a line's end: every line of the
+  /// file between them, blank ones aside, is in [_lines].
+  int _from;
+  int _to;
+
+  /// Oldest first.
+  var _lines = <_Line>[];
+
+  /// Whether its lines hold what [file] reads back from [stop].
+  bool _holds(TranscriptFile file, int stop) =>
+      file.agent == agent && _from <= file.from && stop <= _to;
+
+  /// Whether it holds every line from [from] on, to where its last ends.
+  bool reaches(int from) => _from <= from && from <= _to;
+
+  /// Lets go of the lines before [from], where the map is cut now.
+  void letGoTo(int from) {
+    if (from <= _from) return;
+    _lines = _lines.sublist(_at(from));
+    _from = from;
+  }
+
+  /// Reads on the file at [path], from where its lines end to [end], where
+  /// its whole lines do now, a MB at a time, and more while that holds no
+  /// whole line.
+  Future<void> readTo(String path, int end) async {
+    if (end <= _to) return;
+    const window = 1024 * 1024;
+    final raf = await File(path).open();
+    try {
+      var size = window;
+      while (_to < end) {
+        final to = _min(end, _to + size);
+        final bytes = await _read(raf, _to, to);
+        final whole = bytes.lastIndexOf(0x0a) + 1;
+        if (whole > 0) {
+          _lines.addAll(
+            _linesFrom(Uint8List.sublistView(bytes, 0, whole), 0, _to),
+          );
+          _to += whole;
+          size = window;
+        } else if (_to + bytes.length < to || to == end) {
+          // Its file is shorter than it was, or written anew: the next read
+          // finds it so.
+          return;
+        } else {
+          size *= 2;
+        }
+      }
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// Takes those of [lines], read back from the file, from [first] to
+  /// [stop], that come before its own; none when some between aren't read.
+  void _takeOlder(int first, int stop, List<_Line> lines) {
+    if (stop < _from || first >= _from) return;
+    _lines = [
+      ...lines.takeWhile((line) => line.end <= _from),
+      ..._lines,
+    ];
+    _from = first;
+  }
+
+  /// The first of [_lines] that starts at [offset] or after.
+  int _at(int offset) {
+    var (low, high) = (0, _lines.length);
+    while (low < high) {
+      final middle = (low + high) >> 1;
+      if (_lines[middle].start < offset) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low;
+  }
+
+  /// Its lines that start at [from] or after, and end at [to] or before.
+  List<_Line> _between(int from, int to) {
+    final first = _at(from);
+    var last = first;
+    while (last < _lines.length && _lines[last].end <= to) {
+      last++;
+    }
+    return _lines.sublist(first, last);
+  }
+
+  /// Just past the first newline at [offset] or after, as a window that
+  /// starts there finds it.
+  int _firstWholeAfter(int offset) {
+    if (offset < _from) return _from;
+    final next = _at(offset + 1);
+    // The line that holds the byte at [offset]; else that byte is a blank
+    // line's newline.
+    if (next > 0 && _lines[next - 1].end > offset) return _lines[next - 1].end;
+    return offset + 1;
+  }
+
+  /// The start of the line that holds the byte at [offset].
+  int _lineStart(int offset) => _lines[_at(offset + 1) - 1].start;
 }
 
 /// The bytes a reader may still read, shared by the reads it bounds,
@@ -1088,13 +1457,6 @@ Stream<({int offset, String? text})> linesFrom(
   }
 }
 
-/// The whole lines of [bytes], read from a line's start, up to their last
-/// newline; null when they hold none.
-Iterable<String>? _wholeIn(Uint8List bytes) {
-  final end = bytes.lastIndexOf(0x0a);
-  return end < 0 ? null : linesIn(bytes, 0, end + 1);
-}
-
 Future<Uint8List> _read(RandomAccessFile raf, int start, int end) async {
   if (end <= start) return Uint8List(0);
   await raf.setPosition(start);
@@ -1115,6 +1477,13 @@ Iterable<String> linesIn(Uint8List bytes, int from, int to) sync* {
     start = i + 1;
   }
 }
+
+/// The whole lines of [bytes] from [first] on, which end just past a
+/// newline, the bytes read from [from] in their file.
+Iterable<_Line> _linesFrom(Uint8List bytes, int first, int from) =>
+    _linesAt(bytes, first, bytes.length).map(
+      (line) => _Line(from + line.offset, from + line.end, line.text),
+    );
 
 /// [linesIn], each with where it starts in [bytes] and where it ends, just
 /// past its newline.
