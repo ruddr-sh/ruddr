@@ -961,6 +961,8 @@ final class StateService implements OwedQuestions {
         'stay unmarked till the next start: $error',
       );
       return false;
+    } finally {
+      _held.remove(row.id);
     }
   }
 
@@ -2258,6 +2260,7 @@ final class StateService implements OwedQuestions {
         _rows.remove(row.id);
         _threads.remove(row.id);
         _toldWaits.remove(row.id);
+        _held.remove(row.id);
         _neverGiven.removeWhere((question) => question.$1 == row.id);
       }
       final chats = <String>{};
@@ -2892,6 +2895,7 @@ final class StateService implements OwedQuestions {
     _rows.remove(row.id);
     _threads.remove(row.id);
     _toldWaits.remove(row.id);
+    _held.remove(row.id);
     _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
     await _readsDone(row);
     await _removeFolder(row.folder);
@@ -2917,13 +2921,19 @@ final class StateService implements OwedQuestions {
   /// else its newest. [whole], as the State panel opens it ([blockOf]):
   /// every line, the newest first, and its thread. Only the versions it
   /// shows are read, from its folder, each once (S193), and of those since
-  /// you read it a few, whatever their number ([_readIn]; S352).
+  /// you read it a few, whatever their number ([_readIn]; S352); and held
+  /// for the next view of it ([_heldOf]; S820), but [whole], which may hold
+  /// thousands.
   Future<StateBlockView> _viewOf(_Shown shown, {bool whole = false}) async {
     final row = shown.row;
-    final versions = await _versionsOf(row);
-    final read = <int, Future<_LineIn>>{};
-    Future<_LineIn> lineOf(int version) =>
-        read[version] ??= _lineIn(row, version);
+    final held = _heldOf(row);
+    final versions = await _versionsHeld(row);
+    final read = whole ? <int, Future<_LineIn>>{} : held.lines;
+    Future<_LineIn> lineOf(int version) => _once(
+      read,
+      version,
+      () => _lineIn(row, version, record: whole ? null : _recordHeld),
+    );
     final kind = row.block == headline ? StateItemKind.headline : row.kind;
     final released =
         kind == StateItemKind.fact &&
@@ -3088,7 +3098,7 @@ final class StateService implements OwedQuestions {
         if (version > row.readVersion) version,
     ];
     Future<bool> byMark(int at) async =>
-        !(await _recordOf(row.folder, after[at])).at.isAfter(mark);
+        !(await _recordHeld(row, after[at])).at.isAfter(mark);
     // None up to the mark when the first after the one kept is past it.
     if (after.isEmpty || !await byMark(0)) return row.readVersion;
     var low = 0;
@@ -3120,6 +3130,61 @@ final class StateService implements OwedQuestions {
     return place < 0 ? at : place + 1;
   }
 
+  /// What the views of each block read of its folder, by its row's id
+  /// (S820).
+  final _held = <int, _HeldVersions>{};
+
+  /// What the views of [row] read of its folder so far: a version is
+  /// written once, so that stands till the row points at another. The one
+  /// write that goes over a version's record lets go of it ([_markOwed]).
+  _HeldVersions _heldOf(StateBlock row) {
+    final held = _held[row.id!];
+    if (held != null &&
+        held.folder == row.folder &&
+        held.latest == row.latestVersion) {
+      return held;
+    }
+    final now = _HeldVersions(row.folder, row.latestVersion);
+    // A view as the row stood before, read later, holds nothing.
+    return identical(_rows[row.id], row) ? _held[row.id!] = now : now;
+  }
+
+  /// [_versionsOf], held once the newest is among them: a unit's version is
+  /// put in place after its row points at it.
+  Future<List<int>> _versionsHeld(StateBlock row) async {
+    final held = _heldOf(row);
+    if (held.versions case final versions?) return versions;
+    final versions = await _versionsOf(row);
+    if (versions.lastOrNull == row.latestVersion) held.versions = versions;
+    return versions;
+  }
+
+  /// Version [version]'s record of [row], held as its views' other reads
+  /// are.
+  Future<_Version> _recordHeld(StateBlock row, int version) => _once(
+    _heldOf(row).records,
+    version,
+    () => _recordOf(row.folder, version),
+  );
+
+  /// What [held] holds of [version], read by [read] when it's the first
+  /// asked for; one that can't be read is read again the next time.
+  static Future<T> _once<T>(
+    Map<int, Future<T>> held,
+    int version,
+    Future<T> Function() read,
+  ) {
+    if (held[version] case final reading?) return reading;
+    final reading = held[version] = read();
+    reading.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(held[version], reading)) held.remove(version);
+      },
+    );
+    return reading;
+  }
+
   /// The numbers of [row]'s versions, the oldest first, up to the one it
   /// points at.
   Future<List<int>> _versionsOf(StateBlock row) async => [
@@ -3132,23 +3197,29 @@ final class StateService implements OwedQuestions {
   /// none for a blank one, nor for one that repeats its source's last
   /// (S331), which no frame or view shows, each with the newest version
   /// before it that shows one and the newest that's news, when its record
-  /// names them (`lineAt`, `newsAt`).
-  Future<_LineIn> _lineIn(StateBlock row, int version) async {
-    final record = await _recordOf(row.folder, version);
+  /// names them (`lineAt`, `newsAt`). Its record is read through [record],
+  /// when given.
+  Future<_LineIn> _lineIn(
+    StateBlock row,
+    int version, {
+    Future<_Version> Function(StateBlock row, int version)? record,
+  }) async {
+    final kept =
+        await (record?.call(row, version) ?? _recordOf(row.folder, version));
     final quiet = (
       line: null,
-      lineAt: record.lineAt,
-      newsAt: record.newsAt,
+      lineAt: kept.lineAt,
+      newsAt: kept.newsAt,
     );
-    if (record.repeats) return quiet;
+    if (kept.repeats) return quiet;
     final text = _lineOf(await _markdownOf(row, version));
     if (text.isEmpty) return quiet;
     return (
       line: StateLine(
         version: version,
         text: text,
-        at: record.at,
-        unit: record.unit,
+        at: kept.at,
+        unit: kept.unit,
       ),
       lineAt: null,
       newsAt: version,
@@ -3478,6 +3549,19 @@ typedef _Version = ({
 /// it whose line shows, [lineAt], and the newest that's news, itself or
 /// one before it, [newsAt]; one with a line is its own news.
 typedef _LineIn = ({StateLine? line, int? lineAt, int? newsAt});
+
+/// What a block's views read of its [folder] while its newest version is
+/// [latest] ([StateService._heldOf]; S820): its versions' numbers, and of
+/// each version a view needed, its record and its line.
+final class _HeldVersions {
+  _HeldVersions(this.folder, this.latest);
+
+  final String folder;
+  final int latest;
+  List<int>? versions;
+  final records = <int, Future<_Version>>{};
+  final lines = <int, Future<_LineIn>>{};
+}
 
 /// What a version whose line shows none names (S331): the newest version
 /// before it whose line shows, [lineAt], and the newest that's news,

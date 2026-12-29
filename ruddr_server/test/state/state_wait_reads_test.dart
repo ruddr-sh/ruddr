@@ -121,7 +121,8 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose feature batch waits on sync/p1,',
+        'Given a coordinator whose feature batch waits on sync/p1, '
+        'and its block status, "Checking",',
         () {
           late StateWorld world;
           late Teammate chat;
@@ -147,45 +148,59 @@ void main() {
               waits: 'sync/p1',
               markdown: 'Server half built',
             );
+            await world.state.set(
+              chat.token,
+              'status',
+              title: 'Status',
+              markdown: 'Checking',
+            );
           });
 
           group(
             'when the server restarts, the state starting before the decisions, '
             'and its state is read before the decisions, '
-            'and again once they are, while the telling of batch\'s wait waits at batch\'s folder, '
-            'and that telling goes on,',
+            'and again once they are, while a write of status "Checked" holds the telling of batch\'s wait, '
+            'and that write goes on,',
             () {
               late ({ChatState state, int told}) before;
               late ({ChatState state, int told}) during;
               final batchTold = <({int told, String? wait})>[];
 
               setUpAll(() async {
-                final batch = world.folderOf(chat, 'batch');
-                var holding = false;
-                final held = HeldFolders((path) => holding && path == batch);
-                addTearDown(held.open);
-                await held.run(
-                  () => world.restart(
-                    beforeDecisions: () async {
-                      before = await world.state.stateOf(chat.chatId);
-                      final subscription = world.state.changes.listen((change) {
-                        if (change.event.block case final block?
-                            when change.chatId == chat.chatId &&
-                                block.block == 'batch') {
-                          batchTold.add((
-                            told: change.told,
-                            wait: block.waits?.decision,
-                          ));
-                        }
-                      });
-                      addTearDown(subscription.cancel);
-                      holding = true;
-                    },
-                  ),
+                final status = world.folderOf(chat, 'status');
+                final held = HeldFolders(
+                  (path) =>
+                      path == status && File('$status/v2.md').existsSync(),
                 );
-                await held.reached;
+                addTearDown(held.open);
+                late Future<String> writing;
+                await world.restart(
+                  beforeDecisions: () async {
+                    before = await world.state.stateOf(chat.chatId);
+                    final subscription = world.state.changes.listen((change) {
+                      if (change.event.block case final block?
+                          when change.chatId == chat.chatId &&
+                              block.block == 'batch') {
+                        batchTold.add((
+                          told: change.told,
+                          wait: block.waits?.decision,
+                        ));
+                      }
+                    });
+                    addTearDown(subscription.cancel);
+                    writing = held.run(
+                      () => world.state.set(
+                        chat.token,
+                        'status',
+                        markdown: 'Checked',
+                      ),
+                    );
+                    await held.reached;
+                  },
+                );
                 during = await world.state.stateOf(chat.chatId);
                 held.open();
+                await writing;
                 await until(
                   () => batchTold.isNotEmpty,
                   what: 'batch\'s wait told',
@@ -214,11 +229,10 @@ void main() {
                 () {
                   expect(
                     [
-                      for (final (:told, :wait) in batchTold) [told, wait],
+                      for (final (:told, :wait) in batchTold)
+                        (told > during.told, wait),
                     ],
-                    [
-                      [before.told + 1, 'sync/p1'],
-                    ],
+                    [(true, 'sync/p1')],
                   );
                 },
               );

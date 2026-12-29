@@ -143,6 +143,10 @@ final class ChatModels {
   /// one, its own since it started.
   final String _markKey;
 
+  /// The digests of what it sends of what the server keeps, which the marks
+  /// of every device's stream share (S820).
+  final _digests = KeptDigests(sent: cut);
+
   /// Counts the reads that complete, so that a device's stream tells
   /// none older than what it told.
   var _seq = 0;
@@ -386,7 +390,12 @@ final class ChatModels {
               holdsNone: holdsNone,
               marks: holds == null
                   ? null
-                  : MarkMaker(key: _markKey, view: view, cards: cards),
+                  : MarkMaker(
+                      key: _markKey,
+                      view: view,
+                      cards: cards,
+                      digests: _digests,
+                    ),
             )..begin(
               ready: opening.elapsed,
               holds: {
@@ -478,13 +487,12 @@ final class ChatModels {
         for (final client in streams) {
           client.catchUp(chatId, read);
         }
-        return _modelOf(chatId, read, _Told()).copyWith(
-          follows: [
+        return _modelOf(chatId, read, _Told())
+          ..follows = [
             for (final part in ChatModelPart.values)
               if (part != ChatModelPart.unknown) part,
-          ],
-          answerKey: _answerKeyOf(read),
-        );
+          ]
+          ..answerKey = _answerKeyOf(read);
       }
     }
     return _ModelReads(
@@ -509,12 +517,14 @@ final class ChatModels {
 
   /// Chat [chatId]'s model of [turn], its turn as read, its draft and the
   /// threads where its agent answered you as they stand, none of its other
-  /// parts in yet, and [told] what it holds.
+  /// parts in yet, and [told] what it holds. With [held], its app holds the
+  /// turn, which isn't sent, and stays as it was read.
   ChatModel _modelOf(
     int chatId,
     _Seen<({ChatTurn turn, int? serial, int told})> turn,
-    _Told told,
-  ) {
+    _Told told, {
+    bool held = false,
+  }) {
     told
       ..serial = turn.value.serial
       ..top = _Told.topOf(turn.value.turn)
@@ -532,7 +542,7 @@ final class ChatModels {
     if (goals != null) unawaited(goals.readNow(chatId));
     return ChatModel(
       chatId: chatId,
-      turn: turn.value.turn,
+      turn: held ? turn.value.turn : _sent(turn.value.turn),
       decisions: const [],
       pages: const [],
       draft: draft ?? ChatDraft(text: '', at: serverNow().toUtc(), version: 0),
@@ -776,6 +786,11 @@ final class ChatModels {
   // What each device's stream reads as it builds a model, and as its
   // chats move.
 
+  /// A turn of the loop, before each build and each few maps (S820): what's
+  /// held is read with none, so that chat after chat would be told in one
+  /// go, and an ask, or an agent's line, wait for them all.
+  static Future<void> _givesWay() => Future<void>.delayed(Duration.zero);
+
   /// [read], a model's [part], timed on [clock] when given (S342).
   static Future<T> _timed<T>(
     _BuildClock? clock,
@@ -811,10 +826,12 @@ final class ChatModels {
     );
   }
 
-  /// Chat [chatId]'s turn whole as a model sends it: as the transcripts
-  /// keep it, its items cut, then the messages queued now, as a chat's
-  /// stream's resync brought them: a session coming in, its agent's own
-  /// queue, and what the server holds for it (§8.5, §9.4, §21).
+  /// Chat [chatId]'s turn whole, as the transcripts keep it, then the
+  /// messages queued now, as a chat's stream's resync brought them: a
+  /// session coming in, its agent's own queue, and what the server holds
+  /// for it (§8.5, §9.4, §21). Its items are cut as it's sent alone
+  /// ([_sent]), so that one its app holds as it stands costs a comparison
+  /// (S820).
   Future<_Seen<({ChatTurn turn, int? serial, int told})>> _turnOf(
     int chatId,
   ) async {
@@ -837,7 +854,7 @@ final class ChatModels {
     return _Seen((
       turn: turn.copyWith(
         items: [
-          for (final item in turn.items) cut(item),
+          ...turn.items,
           ...(_stampers[chatId]?.take(queued) ?? queued),
         ],
       ),
@@ -845,6 +862,10 @@ final class ChatModels {
       told: read.value.told,
     ), read.seq);
   }
+
+  /// [turn], as [_turnOf] reads it, as it's sent: its items cut (S154).
+  static ChatTurn _sent(ChatTurn turn) =>
+      turn.copyWith(items: [for (final item in turn.items) cut(item)]);
 
   /// Chat [chatId]'s turn once it's kept whole (S519): as the server
   /// starts, it's kept with its newest page alone first, its pages older
@@ -1468,7 +1489,7 @@ final class _Client {
     _builds = models.list.startReads.alike(
       device: app,
       atOnce: models.buildsAtOnce,
-      pace: models.buildPace,
+      pace: models.buildPace ?? ChatModels._givesWay,
     );
     _began = true;
     models._clients.add(this);
@@ -1617,6 +1638,7 @@ final class _Client {
     final _Records? standing;
     final ChatModel model;
     final List<ChatModelPart> asHeld;
+    final ChatTurn turn;
     try {
       standing = await _standing(chatId, chat, reads, compares);
       (:model, :asHeld) = await reads.sent(
@@ -1624,6 +1646,7 @@ final class _Client {
         mapWaits: () => _awaited.isNotEmpty,
         markOf: (fact) => _markOf(chatId, fact),
       );
+      turn = (await reads.turn).value.turn;
     } on Object catch (error) {
       _fail(chatId, chat, error);
       return;
@@ -1649,8 +1672,8 @@ final class _Client {
       );
     } else {
       if (marks case final marks?) {
-        final (:turn, :foot) = chat.turnRead ?? marks.turn(chatId, model.turn);
-        chat.sent = (turn: turn, foot: foot, records: {});
+        final read = chat.turnRead ?? marks.turn(chatId, turn);
+        chat.sent = (turn: read.turn, foot: read.foot, records: {});
       }
       _add(
         ChatModelEvent(
@@ -2250,14 +2273,32 @@ final class _Client {
   void _awaitsNoMore(int chatId, {bool gone = false}) {
     if (gone) _heldMaps.remove(chatId);
     if (!_awaited.remove(chatId) || _awaited.isNotEmpty) return;
-    final held = {..._heldMaps};
+    final held = [
+      for (final MapEntry(key: chatId, value: map) in _heldMaps.entries)
+        if ((told[chatId], map) case (final chat?, final map?))
+          (chatId, chat, map),
+    ];
     _heldMaps.clear();
-    for (final MapEntry(key: chatId, value: map) in held.entries) {
-      if ((told[chatId], map) case (final chat?, final map?)) {
-        _tellPart(chatId, chat, map);
+    unawaited(_tellHeld(held));
+  }
+
+  /// Tells each of [maps] to the chat its stream held it for, a few at a
+  /// time, giving way between (S820): each is encoded as it goes. One whose
+  /// chat went meanwhile goes nowhere, though it came back.
+  Future<void> _tellHeld(List<(int, _Told, _Part)> maps) async {
+    final since = Stopwatch()..start();
+    for (final (chatId, chat, map) in maps) {
+      if (since.elapsed >= _slice) {
+        await ChatModels._givesWay();
+        since.reset();
       }
+      if (_ended) return;
+      if (identical(told[chatId], chat)) _tellPart(chatId, chat, map);
     }
   }
+
+  /// How long the maps held go one after another before others go first.
+  static const _slice = Duration(milliseconds: 8);
 
   /// Whether every part of chat [chatId]'s model is in, its map read though
   /// it's held ([_heldMaps]).
@@ -2469,7 +2510,7 @@ final class _Client {
           ChatModelEvent(
             kind: ChatModelEventKind.turn,
             chatId: chatId,
-            turn: turn,
+            turn: ChatModels._sent(turn),
             follows: chat.following,
           ),
         );
@@ -3412,7 +3453,7 @@ final class _ModelReads {
     required bool Function() mapWaits,
     required ChatMark? Function(_Fact fact) markOf,
   }) async {
-    var model = models._modelOf(chatId, await turn, told);
+    final model = models._modelOf(chatId, await turn, told, held: held);
     if (!held) told.follows.add(ChatModelPart.records);
     final asHeld = <ChatModelPart>[];
     for (final MapEntry(key: part, value: read) in parts.entries) {
@@ -3432,12 +3473,12 @@ final class _ModelReads {
         asHeld.add(part);
       } else if (fact != null && !waits) {
         told.takes(fact, mark: mark);
-        model = _fold(model, fact);
+        _fold(model, fact);
       } else {
         told.follows.add(part);
       }
     }
-    return (model: model.copyWith(follows: told.following), asHeld: asHeld);
+    return (model: model..follows = told.following, asHeld: asHeld);
   }
 
   /// The model with every part in, none on its way, its records read once
@@ -3449,7 +3490,7 @@ final class _ModelReads {
     bool holdsNone = false,
   }) async {
     final turn = await this.turn;
-    var model = models._modelOf(chatId, turn, told);
+    final model = models._modelOf(chatId, turn, told);
     final reading = models._recordsOf(
       chatId,
       told,
@@ -3459,43 +3500,43 @@ final class _ModelReads {
     for (final read in parts.values) {
       final fact = await read.read;
       told.takes(fact);
-      model = _fold(model, fact);
+      _fold(model, fact);
     }
     final records = await reading;
-    return model.copyWith(
-      decisions: [
+    return model
+      ..decisions = [
         for (final (_, decision) in records.decisions)
           if (decision.value case final held?)
             cards ? RecordCards.decision(held) : held,
-      ],
-      pages: [
+      ]
+      ..pages = [
         for (final (pageId, page) in records.pages)
           if (page.value case final held?
               when told.holdsPage(pageId) &&
                   ChatModels.shows(held, holdsNone: holdsNone))
             cards ? RecordCards.page(held) : held,
-      ],
-      follows: const [],
-    );
+      ]
+      ..follows = const [];
   }
 
-  /// [model] with [fact], one of its parts as read, which [told] took.
-  static ChatModel _fold(ChatModel model, _Fact fact) => switch (fact) {
-    _Part(kind: _Kind.map, :final value) => model.copyWith(
-      map: value! as ChatMap,
-    ),
-    _Part(kind: _Kind.threads, :final value) => model.copyWith(
-      threads: value! as List<ChatThread>,
-    ),
-    _Part(kind: _Kind.screen, :final value) => model.copyWith(
-      screenText: value as String?,
-    ),
-    _Part(kind: _Kind.history, :final value) => model.copyWith(
-      historyExpiresAt: value as DateTime?,
-    ),
-    _StateRead(:final state) => model.copyWith(state: state),
-    _ => throw StateError('not a part of a model: $fact'),
-  };
+  /// Puts [fact], one of its parts as read, which [told] took, in [model].
+  /// Its own `copyWith` would copy each item of its turn for each.
+  static void _fold(ChatModel model, _Fact fact) {
+    switch (fact) {
+      case _Part(kind: _Kind.map, :final value):
+        model.map = value! as ChatMap;
+      case _Part(kind: _Kind.threads, :final value):
+        model.threads = value! as List<ChatThread>;
+      case _Part(kind: _Kind.screen, :final value):
+        model.screenText = value as String?;
+      case _Part(kind: _Kind.history, :final value):
+        model.historyExpiresAt = value as DateTime?;
+      case _StateRead(:final state):
+        model.state = state;
+      default:
+        throw StateError('not a part of a model: $fact');
+    }
+  }
 
   /// The build of [model], as [sent] gave it, once every part is in, its
   /// [records] too, on [clock]: what it holds counted as its reads gave it.

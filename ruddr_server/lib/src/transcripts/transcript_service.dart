@@ -451,6 +451,7 @@ final class TranscriptService {
       await tail.close();
     }
     _tails.clear();
+    await _keeper.close();
   }
 
   /// The chat's transcripts, oldest first; the last is its newest.
@@ -1380,8 +1381,13 @@ final class TranscriptService {
     List<ChatItem> items,
     List<ChatItem> recorded,
     OpenRun? run,
+  ) => _mergedStamped(RunStamper(run).stampAll(items), recorded);
+
+  /// [_stampedMerge] of items [stamped] already.
+  static List<ChatItem> _mergedStamped(
+    List<ChatItem> stamped,
+    List<ChatItem> recorded,
   ) {
-    final stamped = RunStamper(run).stampAll(items);
     if (recorded.isEmpty) return stamped;
     final placed = {
       for (final item in stamped)
@@ -2976,13 +2982,13 @@ final class TranscriptService {
     final lead = kept.cursor == null
         ? withRun(LeadReader(items, createdAt: chat.createdAt).atStart(), noRun)
         : kept.lead;
+    final stamped = RunStamper(
+      kept.cursor == null ? noRun : runOfLead(lead),
+    ).stampAll(read);
+    kept.keepsAs(read, stamped);
     return (
       page: ChatPage(
-        items: _stampedMerge(
-          read,
-          recorded,
-          kept.cursor == null ? noRun : runOfLead(lead),
-        ),
+        items: _mergedStamped(stamped, recorded),
         lead: lead,
         before: kept.cursor,
       ),
@@ -3240,12 +3246,14 @@ final class TranscriptService {
       lines: await _recordedLinesOf(chatId),
       keeps: false,
     );
+    Future<void>? written;
     await _inMapReads(chatId, () async {
       if (_closing || !identical(_maps[chatId], old)) return;
       _maps[chatId] = recut;
       _leadless.remove(chatId);
-      await _keeper.keep(chatId, recut);
+      written = _keeper.keep(chatId, recut);
     });
+    await written;
   }
 
   /// Chat [chatId]'s pages past [from], each of its transcripts [rows], as
@@ -3488,6 +3496,8 @@ final class TranscriptService {
     final cut = growing ? const <_MapPage>[] : pages.sublist(uncut);
     var left = unheld;
     if (cut.isNotEmpty) {
+      // What's written of it stands until it is.
+      if (keeps) await _keeper.written(chatId);
       left = _cut(
         kept,
         cut,
@@ -3502,7 +3512,9 @@ final class TranscriptService {
       }
       kept.leftOut = _leftOutUpTo(chatId, kept.cutTo);
       kept.runs = _runsInto(kept, lines);
-      if (keeps) await _keeper.keep(chatId, kept);
+      // Its read is answered first, and only its next cut waits for the
+      // write (S820): one of some megabytes takes seconds on a busy loop.
+      if (keeps) unawaited(_keeper.keep(chatId, kept));
     }
     final waiting = _waiting(
       kept,
@@ -3520,13 +3532,7 @@ final class TranscriptService {
       first: 0,
       stretches: stretches,
       days: [
-        for (final day in kept.days)
-          MapDay(
-            day: day.day,
-            stretch: day.stretch,
-            itemId: day.itemId,
-            at: day.at,
-          ),
+        ..._daysOf(kept),
         for (final (index, (_, days)) in waiting.indexed)
           for (final day in days)
             MapDay(
@@ -3572,6 +3578,22 @@ final class TranscriptService {
       kept.told.add(at(index));
     }
     return [...kept.told, if (newest >= 0) at(newest)];
+  }
+
+  /// Where [kept]'s days start as its chat's map tells them, the oldest
+  /// first, each made once ([KeptMap.toldDays]).
+  static List<MapDay> _daysOf(KeptMap kept) {
+    for (final day in kept.days.skip(kept.toldDays.length)) {
+      kept.toldDays.add(
+        MapDay(
+          day: day.day,
+          stretch: day.stretch,
+          itemId: day.itemId,
+          at: day.at,
+        ),
+      );
+    }
+    return kept.toldDays;
   }
 
   /// The cursor of [kept]'s stretch [index], whose page ends at its top
@@ -6244,6 +6266,18 @@ final class _NewestPage {
     }
     if (to > holdsTo) holdsTo = to;
     return settled;
+  }
+
+  /// Keeps each of [read], items it holds, as [stamped], the same with its
+  /// place in its run (S238), so that the next read of it gives the same
+  /// one, never a copy (S820). A place that moved is stamped anew.
+  void keepsAs(List<ChatItem> read, List<ChatItem> stamped) {
+    for (final (index, item) in read.indexed) {
+      if (identical(item, stamped[index])) continue;
+      if (_at[item.id] case final at? when identical(items[at], item)) {
+        items[at] = stamped[index];
+      }
+    }
   }
 
   /// Takes what it holds besides its newest page (S519): its [lead] as

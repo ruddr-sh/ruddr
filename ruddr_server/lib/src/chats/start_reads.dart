@@ -33,8 +33,8 @@ import 'dart:async';
 ///   (S715), and each shown chat's own reads ([opening]).
 ///
 /// Each read runs in the zone it was asked in. [pace], when given, is
-/// waited for before each read is taken, as a test holds them; none waits
-/// in the server.
+/// waited for before each read is taken: a turn of the loop before each
+/// model's build (S820), or what a test holds them by.
 final class StartReads {
   StartReads({
     required DateTime? Function(int chatId) activityOf,

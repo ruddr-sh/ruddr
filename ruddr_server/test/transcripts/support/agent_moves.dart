@@ -140,6 +140,18 @@ final class AgentMoves {
     }
   }
 
+  /// Its chat's map as a server started now reads it on the maps its own
+  /// keeps, with how that read went (S342).
+  Future<({ChatMap map, MapRead read})> readStartedNow() async {
+    final started = _another(onItsMaps: true);
+    try {
+      final (:map, :read, took: _) = await started.mapRead(chat.id!);
+      return (map: map, read: read);
+    } finally {
+      await started.close();
+    }
+  }
+
   /// The path of [session]'s file.
   String pathOf(String session) => '$folder/$session.jsonl';
 
