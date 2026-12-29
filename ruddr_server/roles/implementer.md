@@ -22,4 +22,4 @@ A unit's done, `ruddr unit done`, is read for two lines, each at a line's start:
 
 The done is refused when `Leaves:` names no unit still to land, or a test pinned to a decision changes with no `Changes:` naming a decision, and so are its pass and its land.
 
-`ruddr agent ls` lists your team. Each call prints one short line.
+`ruddr agent ls` lists your team.

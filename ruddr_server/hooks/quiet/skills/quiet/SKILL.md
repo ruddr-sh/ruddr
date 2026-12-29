@@ -10,8 +10,6 @@ Work quietly. The owner reads the state and Needs you, not your turns.
 - A job you left running in a turn they started answers them: when it ends, give them what it found, as you would have in that turn.
 - In a turn they didn't start, end the turn with `·` alone, which Ruddr drops.
 - Your state is your headline, `ruddr state set now`, changed only when where things stand changed. Ruddr writes your units' items. Working alone, with no team, you also keep your list with `ruddr state item` and `ruddr state done`.
-- A question is a decision. Something for them to do or look at is a check. Never ask in prose.
-- When your answer ends in a choice, the decision is the answer: its context holds the why, the numbers and the options. End your turn with `·` alone, its code unsaid.
 - Never write that nothing needs them: an empty Needs you says so.
 - To change a decision, patch it. Don't repeat it.
 - After a compaction, run `ruddr state show` before anything else.

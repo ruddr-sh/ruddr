@@ -13251,6 +13251,19 @@ final class AgentService {
   String _modelId(AgentKind kind, String model) =>
       models?.modelIdOf(kind, model) ?? model;
 
+  /// [model] and [effort] as a command names them, in any case, as [kind]'s
+  /// lists write them (L702; [ModelLists.asWritten]), its list read first
+  /// where its tabs wait for one ([ModelLists.settled]).
+  Future<({String? model, String? effort})> asWritten(
+    AgentKind kind, {
+    String? model,
+    String? effort,
+  }) async {
+    if (model != null) await models?.settled(kind);
+    return await models?.asWritten(kind, model: model, effort: effort) ??
+        (model: model, effort: effort);
+  }
+
   /// Refuses [model] and [effort] where [kind]'s lists don't have them,
   /// in the words `agent pick` uses (L213): a model by its name in its
   /// agent's list (config/models.yaml), as the card picks it; an effort the

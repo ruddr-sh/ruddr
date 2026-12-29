@@ -11,8 +11,8 @@ Example:
 Content:
 
 ```markdown
-- feat: Orders the chat list by when a chat last had something for you.
-- fix: Fixes ...
+- feat: The chat list follows when a chat last had something for you.
+- fix: Find says when it finds nothing.
 ```
 
 The files stay here until the install that brings them collects them into `CHANGELOG.md` (see [Collecting](#collecting)). What people outside get is a release, with lines of its own (see [Cutting a release](#cutting-a-release)).
@@ -26,7 +26,7 @@ The main reason is to keep a message for the owner apart from the commits, since
 As the unit is done, run from the repository root:
 
 ```bash
-dart run tool/changelog.dart add --unit L82 --entry 'feat: Adds X' --entry 'fix: Fixes Y'
+dart run tool/changelog.dart add --unit L82 --entry 'feat: A chat can be pinned.' --entry 'fix: Find says when it finds nothing.'
 ```
 
 The script creates the file with the current UTC timestamp. Running it again for the same unit appends to the existing file. Without `--entry` in a terminal, it asks for the entries instead, and for the unit without `--unit`. Put the file in the unit's patch, with the rest of its changes; the coordinator lands it with them.
@@ -38,13 +38,13 @@ Creating the file by hand is also fine, as long as it follows the rules below.
 When what changed shows on one system alone, whatever file holds it, say so with `--only`:
 
 ```bash
-dart run tool/changelog.dart add --unit L82 --only phone --entry 'fix: Fixes Y on the phone.'
+dart run tool/changelog.dart add --unit L82 --only phone --entry 'fix: A long name wraps on the phone.'
 ```
 
 It takes `phone`, `desktop` (Windows, Mac and Linux), `windows`, `mac` or `linux`, marks each entry it adds, and that entry shows there alone. In the file, the mark is a comment at the entry's end, on its last line when it's wrapped:
 
 ```markdown
-- fix: Fixes Y on the phone. <!-- on phone -->
+- fix: A long name wraps on the phone. <!-- on phone -->
 ```
 
 By hand, a Mac's is `<!-- on macOS -->`; the rest are as in the command. `check` refuses any other.
@@ -55,25 +55,25 @@ An entry with no mark shows where its commit's files say: on one system when all
 
 - One entry per line, as a list item: `- <type>: <Description>`.
 - `<type>` is one of `feat`, `fix`, `perf`, `refactor`, `docs` or `chore`. The other commit types (`build`, `ci`, `revert`, `style` and `test`) are always internal and are rejected.
-- The description starts with an uppercase letter. Prefix breaking changes with `BREAKING.`, e.g. `- feat: BREAKING. Removes ...`.
+- The description starts with an uppercase letter. Prefix breaking changes with `BREAKING.`, e.g. `- feat: BREAKING. The server needs macOS 14.`.
 - Indented lines continue the previous entry.
 
 To check the files, run `dart run tool/changelog.dart check`; every unit's validation runs it.
 
 ### Writing style
 
-- Be objective: state what changed and its effect for the owner or an agent, in a single sentence ending with a period. Avoid subjective or promotional wording (e.g. "great", "amazing", "much better") and implementation details that neither sees.
-- Start with a verb in the present tense, third person: "Adds", "Fixes", "Removes", "Allows", "Prevents", "Improves". Not "Add", "Added" or "Adding".
+- Say what is so now, for the person who uses Ruddr or an agent that does, in a single sentence ending with a period. Avoid subjective or promotional wording (e.g. "great", "amazing", "much better") and implementation details that neither sees.
+- Put the thing first, in the present tense: "Find says when it finds nothing." An entry needn't begin with "Adds" or "Fixes", as its type says so.
 - Describe one change per entry. Split unrelated changes into separate entries.
 - Wrap code identifiers, commands, files and options in backticks, e.g. `ruddr decision open`, `RUDDR_TOKEN`, `--blocking`.
 
 For example:
 
 ```markdown
-- feat: Orders the chat list by when a chat last had something for you, so a working agent's lines move no row.
-- fix: Keeps the window active when a page takes a click.
-- perf: Steps working avatars 20 times a second, and holds them still while the window isn't focused.
-- feat: Lets an agent take back a page or a question it opened by mistake, with `ruddr page drop` and `ruddr decision withdraw`.
+- feat: The chat list follows when a chat last had something for you, so a working agent's lines move no row.
+- fix: The window stays active when a page takes a click.
+- perf: Working avatars stand still while the window isn't focused.
+- feat: An agent takes back a page or a question it opened by mistake, with `ruddr page drop` and `ruddr decision withdraw`.
 ```
 
 ### Noticed and internal changes
@@ -118,7 +118,7 @@ Every install is a version (changelog/p4 D). Before an install builds, the pendi
 dart run tool/changelog.dart collect
 ```
 
-It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. Once a release is cut, it counts towards the next one instead: the number semver gives every change since the last release, and which install since then it is, so `1.1.0-14` is the fourteenth. The count goes on as the number rises, `1.0.1-3` then `1.1.0-4`. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, its heading followed by the commit it is installed from as a comment of its first 8 characters, `<!-- at 1a2b3c4d -->`, HEAD's unless `--at <commit>` names another (L309: the last release is the newest version, which names the commit it was installed from), each entry on one line, its mark kept, naming its file as a comment, `- fix: Fixes Y. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number as `0.2.0+1212`. The build number counts the commits in the history of the commit it is installed from, raised by `tool/build_offset`'s number when that commit's tree holds the file. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
+It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. Once a release is cut, it counts towards the next one instead: the number semver gives every change since the last release, and which install since then it is, so `1.1.0-14` is the fourteenth. The count goes on as the number rises, `1.0.1-3` then `1.1.0-4`. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, its heading followed by the commit it is installed from as a comment of its first 8 characters, `<!-- at 1a2b3c4d -->`, HEAD's unless `--at <commit>` names another (L309: the last release is the newest version, which names the commit it was installed from), each entry on one line, its mark kept, naming its file as a comment, `- fix: Find says when it finds nothing. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number as `0.2.0+1212`. The build number counts the commits in the history of the commit it is installed from, raised by `tool/build_offset`'s number when that commit's tree holds the file. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
 
 The install runs it through `release`, in the tree at the commit it builds (L334):
 

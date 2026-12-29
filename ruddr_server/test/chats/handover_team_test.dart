@@ -103,6 +103,55 @@ void main() {
       );
 
       group(
+        'Given a coordinator on Claude, and its member implementer on Claude, idle after its task on session "l702-m1", on a server that writes Codex\'s terra and high,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+          late AgentView member;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await teamRoles(),
+              models: await listing(handoverModels),
+            );
+            coordinator = await claudeIn(
+              world,
+              session: 'l702-m1-lead',
+              state: 'idle',
+            );
+            member = await memberIn(
+              world,
+              coordinator,
+              role: 'implementer',
+              task: 'Fix the parser',
+              session: 'l702-m1',
+            );
+          });
+
+          test(
+            'when its coordinator picks Codex for it with `ruddr agent pick implementer --agent codex --model Terra --effort High`, '
+            'then its line says it moves to Codex · terra · high, as the lists write them (L702).',
+            () async {
+              final line = await world.team.pickAgent(
+                tokenOf(world.core, coordinator.chatId),
+                'implementer',
+                'codex',
+                model: 'Terra',
+                effort: 'High',
+              );
+
+              expect(
+                line,
+                'implementer moves to Codex · terra · high with its next '
+                'message, chat ${member.chatId}',
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a coordinator on Claude, and its member implementer on Claude, idle after its task on session "s650-m2", with Codex picked for it by its coordinator,',
         () {
           late PauseWorld world;

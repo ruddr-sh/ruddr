@@ -210,7 +210,7 @@ void main() {
             failure,
             agentError(
               AgentErrorKind.invalid,
-              'pipe in the task: agent start implementer <<\'MD\' … MD',
+              'give the task: agent start implementer <<\'MD\'',
             ),
           );
         },

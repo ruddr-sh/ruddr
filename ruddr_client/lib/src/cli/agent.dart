@@ -20,6 +20,7 @@ final class AgentCommand extends RuddrFamily {
           'codex': CliOption.flag,
           'stop': CliOption.flag,
         },
+        text: true,
         validate: (raw, args) {
           // The old start grammar chooses bring-in when --session occurs
           // anywhere after the role, including as an option's value.
@@ -31,6 +32,8 @@ final class AgentCommand extends RuddrFamily {
                   // A session comes in on its own model and effort.
                   args.value('model') == null &&
                   args.value('effort') == null &&
+                  // Nor with a first message.
+                  args.value('file') == null &&
                   !(args.flag('codex') && args.value('agent') != null),
             );
           } else {
@@ -69,7 +72,7 @@ final class AgentCommand extends RuddrFamily {
           args[0],
           args.value('name'),
           args.value('worktree'),
-          await context.piped(),
+          await context.textOf(args),
           model: args.value('model'),
           effort: args.value('effort'),
         );

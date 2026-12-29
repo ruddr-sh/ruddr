@@ -379,9 +379,9 @@ const commandHelps = [
     '''
   $cliName agent pick <name> <model> [<effort>]
       Has a member of yours run on the model, by its name in its agent's
-      list, such as sol or opus, at the effort, or at its own effort when
-      you leave it out, at none for a model that takes none, such as
-      "Haiku 4.5", as the owner's pick on its card does: an idle one
+      list, in any case, such as sol or opus, at the effort, or at its own
+      effort when you leave it out, at none for a model that takes none, such
+      as "Haiku 4.5", as the owner's pick on its card does: an idle one
       switches at once, compacted first, a working one at its turn's end,
       a paused one at its resume, and every resume keeps it. A model or
       effort its agent's lists don't have is refused with the lists:
@@ -731,11 +731,13 @@ const commandHelps = [
     'Prints your unit, its findings first, else your next.',
     '''
   $cliName unit next
-      Prints your unit: the one you work on, its findings first, else your
-      next, which you start; for a reviewer, the one to review, its
-      worktree made at the coordinator's HEAD with its patch applied, and
-      its round; then your queue after it. After a compaction, the same
-      call brings it back.''',
+      Prints your unit: the one you work on, else your next, which you
+      start; for a reviewer, the one to review. Your queue after it comes
+      first, then its findings, or for a reviewer its worktree, made at
+      the coordinator's HEAD with its patch applied, and its note, then
+      its brief. Where you start fresh or are compacted before your next,
+      it says to end your turn, and the unit comes as a line. After a
+      compaction, the same call brings it back.''',
   ),
   CommandHelp(
     'unit',

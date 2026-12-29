@@ -150,11 +150,13 @@ Usage:
       and reviewer, its patch or its report, its steps and its brief. Each
       step has its note's first line; with --notes, the whole of it.
   ruddr unit next
-      Prints your unit: the one you work on, its findings first, else your
-      next, which you start; for a reviewer, the one to review, its
-      worktree made at the coordinator's HEAD with its patch applied, and
-      its round; then your queue after it. After a compaction, the same
-      call brings it back.
+      Prints your unit: the one you work on, else your next, which you
+      start; for a reviewer, the one to review. Your queue after it comes
+      first, then its findings, or for a reviewer its worktree, made at
+      the coordinator's HEAD with its patch applied, and its note, then
+      its brief. Where you start fresh or are compacted before your next,
+      it says to end your turn, and the unit comes as a line. After a
+      compaction, the same call brings it back.
   ruddr unit done <unit> --patch <file> [--report <file>] <<'MD'
   ruddr unit done <unit> --report <file> <<'MD'
       Hands your unit on with its patch and the note you give, its flags

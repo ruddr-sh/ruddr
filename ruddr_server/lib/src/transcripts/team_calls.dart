@@ -33,18 +33,35 @@ int? chatNumberOf(String? name) => switch (_chatNumber.firstMatch(name ?? '')) {
 /// shell passes on as it is, as `astra`, `claude-opus-5-5` or `xhigh`.
 const _runsOnWord = '[A-Za-z0-9._-]+';
 
+/// The file `--file` names (L702), a path a shell passes on as it is.
+const _file = '[A-Za-z0-9._/-]+';
+
+/// A flag of `agent start` with its value.
+const _startFlag =
+    'name $_name|worktree [^ ]+|model $_runsOnWord|effort $_runsOnWord';
+
 final _start = RegExp(
-  '^$teamCommand agent start ($_name)'
-  '((?: --(?:name $_name|worktree [^ ]+|model $_runsOnWord|effort $_runsOnWord))*) '
+  '^$teamCommand agent start ($_name)((?: --(?:$_startFlag))*) '
   '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\3\$',
+);
+
+/// A start whose task is in a file.
+final _startFrom = RegExp(
+  '^$teamCommand agent start ($_name)'
+  '((?: --(?:$_startFlag|file $_file))+)\$',
 );
 final _send = RegExp(
   '^$teamCommand agent send ($_sendTo) '
   '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\2\$',
 );
+
+/// A send whose message is in a file, as Codex's agents send every one.
+final _sendFrom = RegExp(
+  '^$teamCommand agent send ($_sendTo) --file $_file\$',
+);
 final _worktree = RegExp('^$teamCommand worktree add ([^ ]+)\$');
 final _fresh = RegExp('^$teamCommand agent fresh ($_name)\$');
-final _flag = RegExp(' --(name|worktree|model|effort) ([^ ]+)');
+final _flag = RegExp(' --(name|worktree|model|effort|file) ([^ ]+)');
 final _trailing = RegExp(r'\n+$');
 
 /// What a shell does more with than pass on: it splits, quotes, expands
@@ -75,9 +92,10 @@ bool mayWrite(String line) =>
 ///
 /// - `ruddr agent start <role> [--name <name>] [--worktree <branch>]`,
 ///   with `[--model <model>] [--effort <effort>] <<'MD'` after (L351),
-///   then the task and `MD`;
+///   then the task and `MD`, or `--file <file>` for the task (L702), whose
+///   words the call doesn't say: a line with no text;
 /// - `ruddr agent send <name> <<'MD'`, or `chat:<n>` for the name, then
-///   the message and `MD`;
+///   the message and `MD`, or `--file <file>`, with no text likewise;
 /// - `ruddr worktree add <branch>`;
 /// - `ruddr agent fresh <name>` (S178).
 ///
@@ -94,6 +112,15 @@ TeamCall? teamCallOf(String command) {
     if (_fresh.firstMatch(first) case final fresh?) {
       return (kind: ChatItemKind.freshAgent, toName: fresh[1], text: '');
     }
+    if (_sendFrom.firstMatch(first) case final send?) {
+      return (kind: ChatItemKind.toAgent, toName: send[1], text: '');
+    }
+    if (_startFrom.firstMatch(first) case final start?) {
+      final flags = _flagsIn(start[2]!);
+      return flags == null || !flags.containsKey('file')
+          ? null
+          : _startOf(start[1]!, flags, '');
+    }
     final worktree = _worktree.firstMatch(first);
     if (worktree == null || !_isBranchWord(worktree[1]!)) return null;
     return (kind: ChatItemKind.madeWorktree, toName: null, text: worktree[1]!);
@@ -108,21 +135,30 @@ TeamCall? teamCallOf(String command) {
   if (send != null) {
     return (kind: ChatItemKind.toAgent, toName: send[1], text: text);
   }
+  final flags = _flagsIn(start![2]!);
+  return flags == null ? null : _startOf(start[1]!, flags, text);
+}
+
+/// The flags of a start, each once, as the CLI takes them; null for one
+/// given twice, or a branch a shell would change.
+Map<String, String>? _flagsIn(String words) {
   final flags = <String, String>{};
-  for (final flag in _flag.allMatches(start![2]!)) {
-    // Each flag once, as the CLI takes them.
+  for (final flag in _flag.allMatches(words)) {
     if (flags.containsKey(flag[1])) return null;
     flags[flag[1]!] = flag[2]!;
   }
   if (flags['worktree'] case final branch? when !_isBranchWord(branch)) {
     return null;
   }
-  return (
-    kind: ChatItemKind.startedAgent,
-    toName: flags['name'] ?? start[1],
-    text: text,
-  );
+  return flags;
 }
+
+/// The line of a start in [role] with [flags], its task [text].
+TeamCall _startOf(String role, Map<String, String> flags, String text) => (
+  kind: ChatItemKind.startedAgent,
+  toName: flags['name'] ?? role,
+  text: text,
+);
 
 /// The one line `ruddr agent start` prints (§20): the member's name, then
 /// its chat, which the start's team line takes ([printedChatOf]).

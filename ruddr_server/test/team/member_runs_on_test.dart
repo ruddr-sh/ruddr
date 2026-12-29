@@ -78,6 +78,32 @@ codex:
           );
 
           test(
+            'when it starts a reviewer with --model Terra and --effort XHigh, '
+            'then its first launch runs on gpt-6.1-terra at xhigh, as the list writes them (L702).',
+            () async {
+              await world.team.start(
+                coordinator.token,
+                role: 'reviewer',
+                task: 'Review the parser',
+                model: 'Terra',
+                effort: 'XHigh',
+              );
+
+              final member = memberNamed(world, coordinator.chatId, 'reviewer');
+              final argv = (runOf(world.core, member.id!)['argv'] as List)
+                  .cast<String>();
+              final choices = LaunchRecipe.choicesIn(AgentKind.codex, argv);
+              expect(
+                (choices.model, choices.effort),
+                (
+                  'gpt-6.1-terra',
+                  'xhigh',
+                ),
+              );
+            },
+          );
+
+          test(
             'when it starts a reviewer with neither, '
             'then its first launch runs on its role\'s gpt-6-luna at low.',
             () async {

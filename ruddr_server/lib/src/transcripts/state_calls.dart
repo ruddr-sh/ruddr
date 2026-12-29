@@ -33,6 +33,15 @@ final _piped = RegExp(
   '<<([\'"]?)([A-Za-z_][A-Za-z0-9_]*)\\4\$',
 );
 
+/// A call that names the file its text is in: `set` or `item`, its block and
+/// its flags, `--file` among them (L702).
+final _fromFile = RegExp(
+  '^$teamCommand state (set|item) ($_block)(.* --file .+)\$',
+);
+
+/// `--file` with one word, at its place.
+final _fileFlag = RegExp(' --file (?:$_word)(?= --|\$)');
+
 /// One flag of a set, at its place: `--title` with one word, or `--who`
 /// with the names up to the next flag, none included.
 final _setFlag = RegExp(' --(?:(title) ($_word)|(who)((?: $_name)*))');
@@ -68,7 +77,8 @@ final _trailing = RegExp(r'\n+$');
 ///   or `ruddr state item <id>` with its flags (`--feature` or `--fix`
 ///   with its title, `--who`, `--waits`), then the
 ///   block's new line, its detail and `MD`: an update, with the first
-///   line, trimmed;
+///   line, trimmed; with `--file <file>` for the here-document (L702), an
+///   update with no line, which the call doesn't say;
 /// - `ruddr state next <id> --feature '<title>' '<line>'` (or `--fix`),
 ///   `ruddr state fact <id> '<label>' '<value>'` and
 ///   `ruddr state flag <id> '<title>' '<line>'`: an update, with that
@@ -103,12 +113,20 @@ StateCall? stateCallOf(String command) {
   );
 }
 
-/// The state line of a call on one line: a drop or a done, an item up
-/// next, a fact or a flag; null for none, or for a line a shell would
+/// The state line of a call on one line: a set or an item whose text is in a
+/// file, a drop or a done, an item up next, a fact or a flag; null for none, or for a line a shell would
 /// change, or a blank one.
 StateCall? _oneLineCall(String call) {
   if (_dropAlone.firstMatch(call) case final drop?) {
     return (kind: ChatItemKind.stateDropped, block: drop[1]!, line: null);
+  }
+  if (_fromFile.firstMatch(call) case final from?) {
+    final file = _fileFlag.firstMatch(from[3]!);
+    if (file == null) return null;
+    final flags = from[3]!.replaceRange(file.start, file.end, '');
+    return _takesFlags(flags, from[1] == 'set' ? _setFlag : _itemFlag)
+        ? (kind: ChatItemKind.stateUpdated, block: from[2]!, line: null)
+        : null;
   }
   if (_drop.firstMatch(call) case final drop?) {
     final line = _lineOf(drop[3]!);

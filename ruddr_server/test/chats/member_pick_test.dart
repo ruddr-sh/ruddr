@@ -215,6 +215,79 @@ void main() {
       );
 
       group(
+        'Given a coordinator on Claude and its member implementer, at work on Claude\'s Haiku · low, on a server that writes Claude\'s models Haiku and Opus and its efforts low, high and max,',
+        () {
+          late PauseWorld world;
+          late AgentView coordinator;
+          late AgentView member;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              roles: await teamRoles(),
+              models: await listing(listed),
+              picking: picking,
+            );
+            coordinator = await claudeIn(
+              world,
+              session: 'l702-case-lead',
+              state: 'idle',
+            );
+            member = await memberIn(
+              world,
+              coordinator,
+              role: 'implementer',
+              task: 'Fix the parser',
+              session: 'l702-case-member',
+            );
+            await statusLine(
+              world,
+              member,
+              model: 'claude-haiku-5-5',
+              effort: 'low',
+            );
+            await world.status(member.id, 'working');
+          });
+
+          group(
+            'when its coordinator picks for it with `ruddr agent pick implementer opus HIGH`,',
+            () {
+              late String line;
+              late ChatListRow? row;
+
+              setUpAll(() async {
+                line = await world.team.pick(
+                  tokenOf(world.core, coordinator.chatId),
+                  'implementer',
+                  'opus',
+                  effort: 'HIGH',
+                );
+                row = world.list.rowOf(member.chatId);
+              });
+
+              test(
+                'then its line says the implementer runs on Opus · high from its next idle moment, as the lists write them (L702).',
+                () {
+                  expect(
+                    line,
+                    'implementer runs on Opus · high from its next idle '
+                    'moment, chat ${member.chatId}',
+                  );
+                },
+              );
+
+              test('then its row carries Opus · high waiting.', () {
+                expect(
+                  (row?.pick?.model, row?.pick?.effort),
+                  ('Opus', 'high'),
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a coordinator on Claude and its member implementer on Claude, idle, another coordinator and its member reviewer on Claude, and a chat of its own on Claude, on a server listing Claude\'s Haiku and Opus at low, high and max,',
         () {
           late PauseWorld world;
