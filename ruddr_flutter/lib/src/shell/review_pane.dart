@@ -2363,7 +2363,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     ),
                   Button(
                     label: switch ((comment, waits)) {
-                      (false, _) => addNoteLabel,
+                      (false, _) => CardFoot.addNoteLabel,
                       (true, false) => CardFoot.startLabel,
                       (true, true) => CardFoot.addLabel,
                     },
@@ -3160,7 +3160,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// What a new note's card's buttons say (review.md, *Round 6*'s *A
   /// note's card*).
   static const cancelLabel = 'Cancel';
-  static const addNoteLabel = 'Add note';
   static const singleLabel = 'Add single comment';
 
   /// The text of the new note's lines on the new side, as they read where

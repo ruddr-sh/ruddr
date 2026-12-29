@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewLineRow, notedGround;
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
 import '../support/buttons.dart' show groundUnder;
 import '../support/pages.dart';
@@ -376,6 +377,73 @@ void main() {
           [0, isEmpty, isEmpty, isEmpty],
         );
       });
+    },
+  );
+
+  group(
+    "Given PR #212's review given the window, your note on the picker's lines 42 to 43 holding the comment its agent drafted for GitHub,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+          github: PullReview.githubOf(threads: const []),
+        ),
+      );
+
+      testWidgets(
+        'when its thread is opened whole, '
+        'then its box says that what you write there is a note for Design pages (L729).',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewOnFile(tester, 'picker.dart');
+
+          await openWhole(tester, n1Card);
+
+          expect(
+            find.descendant(
+              of: n1Card,
+              matching: find.text('Write a note for Design pages'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets('when "Say why, too." is written in its box, '
+          "then the box's button says Add note (L729).", (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewOnFile(tester, 'picker.dart');
+        await openWhole(tester, n1Card);
+
+        await tester.enterText(
+          find.descendant(of: n1Card, matching: find.byType(EditableText)),
+          'Say why, too.',
+        );
+        await letFootOpen(tester);
+
+        expect(tester.widget<Button>(lastInFoot(n1Card)).label, 'Add note');
+      });
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43 opened whole, its box on Note, "
+    'when "I will take a look." is written in its box, '
+    "then the box's button says Add note (L729).",
+    (tester) async {
+      await startWithReview(tester, PullReview.backend());
+      await openReviewOnFile(tester, 'picker.dart');
+      await openGitHubThread(tester);
+
+      await tester.enterText(
+        find.descendant(of: gitHubCard, matching: find.byType(EditableText)),
+        'I will take a look.',
+      );
+      await letFootOpen(tester);
+
+      expect(tester.widget<Button>(lastInFoot(gitHubCard)).label, 'Add note');
     },
   );
 

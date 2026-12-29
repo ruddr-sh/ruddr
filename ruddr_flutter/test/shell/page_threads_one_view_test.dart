@@ -174,7 +174,7 @@ const wholeOnPage =
 const wholeOnFile =
     'Which chats wait on you? / 1 reply · 14:59 / On “socket_path.dart 1” / Design pages · 14:01 / It does now. / Reply in Which chats wait on you?… / Design pages / answers, as it works here';
 const wholeOnReview =
-    'On “picker.dart 42” · 14:00 / Which chats wait on you? / Design pages · 14:20 / It does now. / Reply…';
+    'On “picker.dart 42” · 14:00 / Which chats wait on you? / Design pages · 14:20 / It does now. / Write a note for Design pages';
 
 /// What [place] says as it lists the page's threads: its [head]'s title and
 /// count, its filters, and its lines under Open, then under Resolved.

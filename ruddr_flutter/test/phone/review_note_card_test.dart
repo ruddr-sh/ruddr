@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show BoxSwitch, CardFoot, PreviewToggle;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show LinePaint;
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
 import '../shell/review_notes_test.dart' show line44;
 import '../support/pages.dart';
@@ -190,8 +191,8 @@ void main() {
 
   testWidgets(
     "Given PR #212's review open on the phone, and tvaldez's thread on GitHub on the picker's lines 42 to 43 open on the sheet, its box on Note, "
-    'when "I will take a look." is written and Reply tapped, '
-    'then the reply goes, and the keyboard goes down with it, as Send took it down.',
+    'when "I will take a look." is written and Add note tapped, '
+    'then the note goes, and the keyboard goes down with it, as Send took it down.',
     (tester) async {
       final backend = PullReview.backend();
       await openReviewOnPhone(tester, backend);
@@ -202,7 +203,7 @@ void main() {
       );
       await letFootOpen(tester);
 
-      await tester.tap(inSheetThread(find.text(CardFoot.replyLabel)));
+      await tester.tap(inSheetThread(find.text(CardFoot.addNoteLabel)));
       await letPageSettle(tester);
 
       expect(
@@ -215,6 +216,52 @@ void main() {
           false,
         ],
       );
+    },
+  );
+
+  group(
+    "Given PR #212's review open on the phone, your note on the picker's lines 42 to 43 holding the comment its agent drafted for GitHub,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+          github: PullReview.githubOf(threads: const []),
+        ),
+      );
+
+      testWidgets(
+        "when its list's Threads and the thread's row are tapped, "
+        "then the sheet's box says that what you write there is a note for Design pages (L729).",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+          expect(
+            inReviewSheet(find.text('Write a note for Design pages')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets('when "Say why, too." is written in its box on the sheet, '
+          "then the box's button says Add note (L729).", (tester) async {
+        await openReviewOnPhone(tester, backend);
+        await openSheetOn(tester, 'Lines 42–43  picker.dart');
+
+        await tester.enterText(
+          inReviewSheet(find.byType(EditableText)),
+          'Say why, too.',
+        );
+        await letFootOpen(tester);
+
+        expect(
+          tester.widget<Button>(lastInFoot(reviewSheet)).label,
+          'Add note',
+        );
+      });
     },
   );
 }

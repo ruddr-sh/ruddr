@@ -1411,10 +1411,10 @@ class CardFoot extends StatelessWidget {
   static const picturesLabel = 'Add pictures or files';
   static const suggestionLabel = 'Suggest a change to these lines';
 
-  /// What a thread's box's last button says: on Note, and on Comment, as
-  /// a new card's on Comment does too, while no review waits and once one
-  /// does (S516).
-  static const replyLabel = 'Reply';
+  /// What a review's box's last button says, a thread's as a new card's:
+  /// on Note, whose words go to its agent and never to GitHub (L729), and
+  /// on Comment, while no review waits and once one does (S516).
+  static const addNoteLabel = 'Add note';
   static const startLabel = 'Start a review';
   static const addLabel = 'Add review comment';
 

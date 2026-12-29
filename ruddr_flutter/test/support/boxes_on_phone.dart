@@ -308,11 +308,11 @@ Future<PhoneBox> openFileThread(WidgetTester tester) async {
   return _sends(anySheet, resolves: true);
 }
 
-/// The thread's box in the review's sheet, with its Reply and its Resolve.
+/// The thread's box in the review's sheet, with its Add note and its Resolve.
 PhoneBox get _reviewReply => (
   field: inReviewSheet(find.byType(EditableText)),
   beside: {
-    'Reply': inReviewSheet(find.text(CardFoot.replyLabel)),
+    'Add note': inReviewSheet(find.text(CardFoot.addNoteLabel)),
     'Resolve': inReviewSheet(findTip('Resolve')),
   },
 );

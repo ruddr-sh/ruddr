@@ -79,7 +79,7 @@ Future<void> sendInReviews(WidgetTester tester, int long) => sendOverKeyboard(
   tester,
   long,
   thread: reviewSheet,
-  send: inReviewSheet(find.text(CardFoot.replyLabel)),
+  send: inReviewSheet(find.text(CardFoot.addNoteLabel)),
 );
 
 /// The same, in the box of the review's thread on GitHub.

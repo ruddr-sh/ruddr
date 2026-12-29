@@ -612,7 +612,7 @@ void main() {
   group("Given a review's thread open in its sheet on the phone,", () {
     testWidgets(
       'when you write ten lines in its box on a phone 412 wide and 915 tall, over a keyboard 300 px tall and then with it down, '
-      'then its box, its Reply and its Resolve stay whole in sight.',
+      'then its box, its Add note and its Resolve stay whole in sight.',
       (tester) async {
         final box = await openReviewThread(tester);
 
@@ -629,7 +629,7 @@ void main() {
 
     testWidgets(
       'when you write ten lines in its box on a phone 360 wide and 640 tall, over a keyboard 260 px tall and then with it down, '
-      'then its box, its Reply and its Resolve stay whole in sight.',
+      'then its box, its Add note and its Resolve stay whole in sight.',
       (tester) async {
         final box = await openReviewThread(tester);
 
@@ -646,7 +646,7 @@ void main() {
 
     testWidgets(
       'when you write ten lines in its box on a phone on its side, 915 wide and 412 tall, over a keyboard 200 px tall and then with it down, '
-      'then its box, its Reply and its Resolve stay whole in sight.',
+      'then its box, its Add note and its Resolve stay whole in sight.',
       (tester) async {
         final box = await openReviewThread(tester);
 
@@ -663,7 +663,7 @@ void main() {
 
     testWidgets(
       'when you turn the phone on its side as you write ten lines in its box, with its keyboard up and as that goes and comes back, '
-      'then its box, its Reply and its Resolve stay whole in sight.',
+      'then its box, its Add note and its Resolve stay whole in sight.',
       (tester) async {
         final box = await openReviewThread(tester);
 
@@ -677,7 +677,7 @@ void main() {
   group("Given a thread from GitHub open in a review's sheet on the phone,", () {
     testWidgets(
       'when you write ten lines in its box on a phone 412 wide and 915 tall, over a keyboard 300 px tall and then with it down, '
-      'then its box, its Reply and its Resolve stay whole in sight.',
+      'then its box, its Add note and its Resolve stay whole in sight.',
       (tester) async {
         final box = await openGitHubThread(tester);
 
@@ -694,7 +694,7 @@ void main() {
 
     testWidgets(
       'when you write ten lines in its box on a phone 360 wide and 640 tall, over a keyboard 260 px tall and then with it down, '
-      'then its box, its Reply and its Resolve stay whole in sight.',
+      'then its box, its Add note and its Resolve stay whole in sight.',
       (tester) async {
         final box = await openGitHubThread(tester);
 
@@ -711,7 +711,7 @@ void main() {
 
     testWidgets(
       'when you write ten lines in its box on a phone on its side, 915 wide and 412 tall, over a keyboard 200 px tall and then with it down, '
-      'then its box, its Reply and its Resolve stay whole in sight.',
+      'then its box, its Add note and its Resolve stay whole in sight.',
       (tester) async {
         final box = await openGitHubThread(tester);
 
@@ -728,7 +728,7 @@ void main() {
 
     testWidgets(
       'when you turn the phone on its side as you write ten lines in its box, with its keyboard up and as that goes and comes back, '
-      'then its box, its Reply and its Resolve stay whole in sight.',
+      'then its box, its Add note and its Resolve stay whole in sight.',
       (tester) async {
         final box = await openGitHubThread(tester);
 
