@@ -10,6 +10,8 @@
 //   dart run tool/live/record_token.dart refused|taken
 import 'dart:io';
 
+import 'package:ruddr_server/src/starts/starts.dart';
+
 import '../../test/contract/support/kit.dart';
 import '../contract_live.dart' show hidesOf;
 import 'accounts.dart';
@@ -59,5 +61,8 @@ Future<void> main(List<String> args) async {
     stdout.writeln('$path recorded by Claude $installed');
   } finally {
     await scratch.delete(recursive: true);
+    // It asks git through the server's spawner, which stays up for the next
+    // run, and would keep this process open once it's done (S546).
+    await Starts.here.close();
   }
 }

@@ -23,6 +23,8 @@ const minTouch = 48.0;
 ///   of two as near, the smaller.
 /// - A control has none of it if a touch at its centre wouldn't reach it, as
 ///   when something is drawn over it or it is cut off.
+/// - A touch on what stands over the controls, as the menu of the words you
+///   hold, stays there ([TouchTarget.over]).
 /// - A control's touch ends at the edges of the scrolling region it is in,
 ///   which cut off what it draws.
 /// - What takes a touch near what it draws, as the phone's scroll thumb does
@@ -57,7 +59,7 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     this.near,
     this.apart = false,
     required Widget super.child,
-  });
+  }) : over = false;
 
   /// A control that takes only what it draws, so that a touch on it stays
   /// its own, though it falls in the touch of a control beside it: the
@@ -67,7 +69,20 @@ class TouchTarget extends SingleChildRenderObjectWidget {
       least = 0,
       reach = EdgeInsets.zero,
       near = null,
-      apart = false;
+      apart = false,
+      over = false;
+
+  /// What stands over the screen's controls and isn't one, as the menu of
+  /// the words you hold: a touch on what it draws stays there, though it falls
+  /// in the touch of a control beside it or under it, and it takes none
+  /// beyond that, however large the box it's laid out in.
+  const TouchTarget.over({super.key, required Widget super.child})
+    : active = true,
+      least = 0,
+      reach = EdgeInsets.zero,
+      near = null,
+      apart = false,
+      over = true;
 
   /// Whether it is a control now. One that does nothing at all, such as a
   /// run whose lines pass by, takes no touch beyond what it draws, so the
@@ -93,6 +108,9 @@ class TouchTarget extends SingleChildRenderObjectWidget {
   /// as the × of a search beside its field. A button's [Control] is.
   final bool apart;
 
+  /// Whether it stands over the controls ([TouchTarget.over]).
+  final bool over;
+
   @override
   RenderObject createRenderObject(BuildContext context) => RenderTouchTarget(
     phone: FormFactor.of(context) == FormFactor.phone,
@@ -101,6 +119,7 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     reach: reach,
     near: near,
     apart: apart,
+    over: over,
   );
 
   @override
@@ -113,7 +132,8 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     ..least = least
     ..reach = reach
     ..near = near
-    ..apart = apart;
+    ..apart = apart
+    ..over = over;
 }
 
 /// The render object of [TouchTargets].
@@ -171,7 +191,7 @@ class RenderTouchTargets extends RenderProxyBox {
     final around = <(double, double, RenderTouchTarget)>[];
     final transforms = <RenderTouchTarget, Matrix4>{};
     for (final target in _targets) {
-      if (!target.active || !target.hasSize) continue;
+      if (!target.active || target.over || !target.hasSize) continue;
       // On the desktop, a click goes only where it falls, but near Send.
       if (!enabled && target.near == null) continue;
       final transform = target.getTransformTo(this);
@@ -336,6 +356,7 @@ class RenderTouchTarget extends RenderProxyBox {
     this._reach = EdgeInsets.zero,
     this.near,
     this._apart = false,
+    this.over = false,
   });
 
   /// [TouchTarget.least].
@@ -358,6 +379,9 @@ class RenderTouchTarget extends RenderProxyBox {
 
   /// [TouchTarget.near].
   double? near;
+
+  /// [TouchTarget.over].
+  bool over;
 
   /// [TouchTarget.apart].
   bool _apart;

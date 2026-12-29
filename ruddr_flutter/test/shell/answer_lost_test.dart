@@ -2416,7 +2416,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at the app's build, refusing your words on the review as it moved on, "
     "when the pencil on your review's head is clicked and its words saved as The pick reads well., "
-    'then its box holds them again, with Not sent: the review moved on under them, the edit sent once.',
+    'then its box holds them again, with Not saved: the review moved on under them, the edit sent once.',
     (tester) async {
       final backend = PullReview.backend(
         thread: [PullReview.summaryAsked, PullReview.summaryDrafted],
@@ -2435,7 +2435,7 @@ void main() {
         (
           words: tester.widget<EditableText>(yourReviewBox).controller.text,
           why: yourReviewCard(
-            find.text('Not sent: the review moved on'),
+            find.text('Not saved: the review moved on'),
           ).evaluate().length,
           sent: backend.noteSendIds.length,
         ),
@@ -2447,7 +2447,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at build 1290, before the app's 1300, and the server's answer to the next edit lost past the app's wait, "
     "when the pencil on your review's head is clicked and its words saved as The pick reads well., "
-    "then its box holds them again, with Not sent: the server didn't take it under them, the edit sent once.",
+    "then its box holds them again, with Not saved: the server didn't take it under them, the edit sent once.",
     (tester) async {
       final backend = PullReview.backend(
         thread: [PullReview.summaryAsked, PullReview.summaryDrafted],
@@ -2469,7 +2469,7 @@ void main() {
           lost: reported is TimeoutException,
           words: tester.widget<EditableText>(yourReviewBox).controller.text,
           why: yourReviewCard(
-            find.text("Not sent: the server didn't take it"),
+            find.text("Not saved: the server didn't take it"),
           ).evaluate().length,
           sent: backend.noteSendIds.length,
         ),

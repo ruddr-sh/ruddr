@@ -2125,6 +2125,7 @@ class _Tab extends ConsumerWidget {
       ),
     );
     return Semantics(
+      container: true,
       button: true,
       selected: current,
       label: page.label,
