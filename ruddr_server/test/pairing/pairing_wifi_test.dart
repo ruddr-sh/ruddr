@@ -228,11 +228,13 @@ void main() {
 
             expect(
               failure,
-              isA<AgentException>().having(
-                (error) => error.message,
-                'message',
-                contains('try again in a minute'),
-              ),
+              isA<AgentException>()
+                  .having((error) => error.kind, 'kind', AgentErrorKind.heldOff)
+                  .having(
+                    (error) => error.message,
+                    'message',
+                    contains('try again in a minute'),
+                  ),
             );
           },
         );

@@ -44,6 +44,10 @@ enum AgentErrorKind implements _is.SerializableModel {
   /// What the call names was deleted, never to come back, as a note's id
   /// (SPEC §19).
   gone,
+
+  /// Too many of these came wrong from this source: none is taken from it
+  /// for a while, a right one neither, as a pairing's codes (SPEC §15).
+  heldOff,
   unknown;
 
   static AgentErrorKind fromJson(String name) {
@@ -66,6 +70,8 @@ enum AgentErrorKind implements _is.SerializableModel {
         return AgentErrorKind.unauthorized;
       case 'gone':
         return AgentErrorKind.gone;
+      case 'heldOff':
+        return AgentErrorKind.heldOff;
       case 'unknown':
         return AgentErrorKind.unknown;
       default:

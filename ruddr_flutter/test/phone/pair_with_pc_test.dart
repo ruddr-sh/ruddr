@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
@@ -38,6 +40,23 @@ Finder onTypeIt(String text) => find.descendant(
   of: find.byType(TypeItScreen),
   matching: find.textContaining(text),
 );
+
+/// [words] under Type it's field labelled [label], in that field's own
+/// place.
+Finder under(String label, String words) => find.descendant(
+  of: find.ancestor(of: find.text(label), matching: find.byType(Column)).first,
+  matching: find.text(words),
+);
+
+/// What Scan says under its square, or beside it: none once Scan is gone.
+String linesOnScan(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: find.byType(ScanScreen), matching: find.byType(Text)),
+  ))
+    if (text.data != 'Scan the code on your PC' &&
+        text.data != 'Type it instead')
+      text.data,
+].join('\n');
 
 /// Type it's Pair.
 Button pairButton(WidgetTester tester) => tester.widget<Button>(
@@ -276,22 +295,197 @@ void main() {
   );
 
   testWidgets(
-    'Given a phone that keeps nothing, and Studio-PC refusing its code as ended, '
+    'Given a phone that keeps nothing, and Studio-PC taking no such code, '
     'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
-    "then the line under the square gives the PC's words (A315, 1).",
+    "then the line under the square says the code is wrong, used or older than 5 minutes, in Ruddr's words (A571).",
     (tester) async {
       final scanner = StillScanner();
       await showPairingPhone(
         tester,
-        phoneKeepingNothing()
-          ..codeRefusal = 'That code ended: scan the new one',
+        phoneKeepingNothing()..claimFails = CodeRefused.new,
         scanner: scanner,
       );
 
       await tapAndSlide(tester, find.text('Scan the code'));
       await cameraReads(tester, scanner, studioQr().payload);
 
-      expect(onScan('That code ended: scan the new one'), findsOneWidget);
+      expect(
+        onScan(
+          "That code doesn't pair: it's wrong, already used, or older than 5 minutes.",
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a phone that keeps nothing, held off by Studio-PC after too many wrong codes, '
+    'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
+    'then the line under the square says to wait a minute (A571).',
+    (tester) async {
+      final scanner = StillScanner();
+      await showPairingPhone(
+        tester,
+        phoneKeepingNothing()..claimFails = HeldOff.new,
+        scanner: scanner,
+      );
+
+      await tapAndSlide(tester, find.text('Scan the code'));
+      await cameraReads(tester, scanner, studioQr().payload);
+
+      expect(
+        onScan(
+          'Too many wrong codes. Wait a minute, then use the one your computer shows.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  group('Given a phone that keeps nothing, on Scan, held off by Studio-PC,', () {
+    testWidgets(
+      'when the minute is over and the camera reads the same code, which Studio-PC took untried, '
+      'then it pairs by it, its toast saying Paired with Studio-PC (A571).',
+      (tester) async {
+        final backend = phoneKeepingNothing()..claimFails = HeldOff.new;
+        final scanner = StillScanner();
+        await showPairingPhone(tester, backend, scanner: scanner);
+        await tapAndSlide(tester, find.text('Scan the code'));
+        await cameraReads(tester, scanner, studioQr().payload);
+
+        backend.claimFails = null;
+        await tester.pump(const Duration(minutes: 1));
+        await cameraReads(tester, scanner, studioQr().payload);
+
+        expect(onToast('Paired with Studio-PC'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when the camera goes on reading the same code within the minute, '
+      'then it claims with it no more, still saying to wait (A571).',
+      (tester) async {
+        final backend = phoneKeepingNothing()..claimFails = HeldOff.new;
+        final scanner = StillScanner();
+        await showPairingPhone(tester, backend, scanner: scanner);
+        await tapAndSlide(tester, find.text('Scan the code'));
+        await cameraReads(tester, scanner, studioQr().payload);
+
+        await tester.pump(const Duration(seconds: 50));
+        await cameraReads(tester, scanner, studioQr().payload);
+
+        expect(
+          (backend.pairedOnWiFi.length, linesOnScan(tester)),
+          (1, heldOffWords),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its next code is refused as wrong, and the camera reads that one again past the minute, '
+      'then it claims with each code once (A571).',
+      (tester) async {
+        final backend = phoneKeepingNothing()..claimFails = HeldOff.new;
+        final scanner = StillScanner();
+        await showPairingPhone(tester, backend, scanner: scanner);
+        await tapAndSlide(tester, find.text('Scan the code'));
+        await cameraReads(tester, scanner, studioQr().payload);
+
+        backend.claimFails = CodeRefused.new;
+        await cameraReads(tester, scanner, studioQr(code: 'M7TQ38').payload);
+        await tester.pump(const Duration(minutes: 1));
+        await cameraReads(tester, scanner, studioQr(code: 'M7TQ38').payload);
+
+        expect(
+          [for (final qr in backend.pairedOnWiFi) qr.code],
+          ['KTF4QX', 'M7TQ38'],
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    'Given a phone that keeps nothing, its claim breaking off once Studio-PC answered, '
+    'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
+    "then the line under the square says the pairing didn't finish, never that Studio-PC isn't there (A571).",
+    (tester) async {
+      final scanner = StillScanner();
+      await showPairingPhone(
+        tester,
+        phoneKeepingNothing()..claimFails = ClaimBroke.new,
+        scanner: scanner,
+      );
+
+      await tapAndSlide(tester, find.text('Scan the code'));
+      await cameraReads(tester, scanner, studioQr().payload);
+
+      expect(
+        onScan(
+          "Your computer answered, but the pairing didn't finish. Open Pair a phone there again.",
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a phone that keeps nothing, whose keychain can't keep a pairing, "
+    'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
+    "then the line under the square says this phone couldn't keep it (A571).",
+    (tester) async {
+      final scanner = StillScanner();
+      await showPairingPhone(
+        tester,
+        phoneKeepingNothing()..claimFails = PairingNotKept.new,
+        scanner: scanner,
+      );
+
+      await tapAndSlide(tester, find.text('Scan the code'));
+      await cameraReads(tester, scanner, studioQr().payload);
+
+      expect(
+        onScan(
+          "This phone couldn't keep the pairing. Open Pair a phone on your computer again.",
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a phone that keeps nothing, on Scan, a wrong code of Studio-PC\'s refused, '
+    'when the camera reads its right code, held as it claims, and Studio-PC then pairs it, '
+    'then the line says Pairing with Studio-PC… until Scan is gone, never the refusal again (A571).',
+    (tester) async {
+      final claim = Completer<void>();
+      final backend = phoneKeepingNothing()..claimFails = CodeRefused.new;
+      final scanner = StillScanner();
+      await showPairingPhone(tester, backend, scanner: scanner);
+      await tapAndSlide(tester, find.text('Scan the code'));
+      await cameraReads(tester, scanner, studioQr().payload);
+      final refused = linesOnScan(tester);
+
+      backend
+        ..claimFails = null
+        ..claiming = claim.future;
+      scanner.shows(studioQr(code: 'M7TQ38').payload);
+      await tester.pump();
+      final claiming = linesOnScan(tester);
+      claim.complete();
+      final leaving = await eachFrame(
+        tester,
+        motionLimit,
+        () => linesOnScan(tester),
+      );
+
+      expect(
+        [
+          refused,
+          claiming,
+          ...leaving.toSet().difference({claiming}),
+        ],
+        [codeRefusedWords, 'Pairing with Studio-PC…', ''],
+      );
     },
   );
 
@@ -446,16 +640,384 @@ void main() {
       },
     );
 
-    testWidgets('when 192.168.1.23 is typed, with no port, '
-        'then it reads no key (A315, 3).', (tester) async {
+    testWidgets(
+      'when 192.168.1.23, with no port, and KTF 4QX are typed and Pair is tapped, '
+      "then it pairs at 192.168.1.23 on Ruddr's own port, 8744 (A571).",
+      (tester) async {
+        final backend = phoneKeepingNothing();
+        await showPairingPhone(tester, backend, scanner: StillScanner());
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1.23');
+        await typeIn(tester, 'Code', 'KTF 4QX');
+        await tapAndSlide(tester, find.text('Pair'));
+
+        expect(backend.pairedOnWiFi, [
+          const PairingQr(
+            addresses: ['192.168.1.23'],
+            port: 8744,
+            code: 'KTF4QX',
+            key: FakeBackend.phoneKey,
+            name: '',
+          ),
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1.2 is typed, and a 3 after it before typing rests, '
+      'then it reads the key at 192.168.1.23 alone (A571).',
+      (tester) async {
+        final backend = phoneKeepingNothing();
+        await showPairingPhone(tester, backend, scanner: StillScanner());
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await tester.enterText(typedField('Address'), '192.168.1.2');
+        await tester.pump(addressRests - const Duration(milliseconds: 1));
+        await typeIn(tester, 'Address', '192.168.1.23');
+
+        expect(backend.keysRead, ['192.168.1.23:8744']);
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1.23 is typed and Code is tapped before typing rests, '
+      'then it has read the key there at once (A571).',
+      (tester) async {
+        final backend = phoneKeepingNothing();
+        await showPairingPhone(tester, backend, scanner: StillScanner());
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await tester.enterText(typedField('Address'), '192.168.1.23');
+        await tester.pump();
+        await tester.tap(typedField('Code'));
+        await deliver(tester);
+
+        expect(backend.keysRead, ['192.168.1.23:8744']);
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1 is typed and typing rests, '
+      "then nothing says it isn't an address while you're in its field (A571).",
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing(),
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1');
+
+        expect(onTypeIt("isn't an address"), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1 is typed and Code is tapped, '
+      "then under Address, in its hint's place, it says that isn't an address, such as 192.168.1.23 (A571).",
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing(),
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1');
+        await tapAndSlide(tester, typedField('Code'));
+
+        expect(
+          (
+            said: under(
+              'Address',
+              "That isn't an address, such as 192.168.1.23.",
+            ).evaluate().length,
+            hint: onTypeIt('As your PC shows it').evaluate().length,
+          ),
+          (said: 1, hint: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1.256, a number past 255 in it, is typed and Code is tapped, '
+      "then under Address it says that isn't an address (A571).",
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing(),
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1.256');
+        await tapAndSlide(tester, typedField('Code'));
+
+        expect(under('Address', notAnAddressWords), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1.23:99999, a port past the last, is typed and Code is tapped, '
+      "then under Address it says that isn't an address (A571).",
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing(),
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1.23:99999');
+        await tapAndSlide(tester, typedField('Code'));
+
+        expect(under('Address', notAnAddressWords), findsOneWidget);
+      },
+    );
+
+    testWidgets('when Studio-PC.local, a name, is typed, '
+        "then it reads the key at that name, on Ruddr's own port (A571).", (
+      tester,
+    ) async {
       final backend = phoneKeepingNothing();
       await showPairingPhone(tester, backend, scanner: StillScanner());
       await tapAndSlide(tester, find.text('Type it instead'));
 
-      await typeIn(tester, 'Address', '192.168.1.23');
+      await typeIn(tester, 'Address', 'Studio-PC.local');
 
-      expect(backend.keysRead, isEmpty);
+      expect(backend.keysRead, ['studio-pc.local:8744']);
     });
+
+    testWidgets(
+      'when 192.168.1 is typed, Code is tapped, and Address is mended to 192.168.1.23, '
+      "then the words that it isn't an address are gone, its hint back (A571).",
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing(),
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1');
+        await tapAndSlide(tester, typedField('Code'));
+        await typeIn(tester, 'Address', '192.168.1.23');
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            said: onTypeIt("isn't an address").evaluate().length,
+            hint: under(
+              'Address',
+              "As your PC shows it under Can't scan?",
+            ).evaluate().length,
+          ),
+          (said: 0, hint: 1),
+        );
+      },
+    );
+
+    testWidgets('when Address is tapped, then Code, nothing typed, '
+        "then nothing says it isn't an address (A571).", (tester) async {
+      await showPairingPhone(
+        tester,
+        phoneKeepingNothing(),
+        scanner: StillScanner(),
+      );
+      await tapAndSlide(tester, find.text('Type it instead'));
+
+      await tapAndSlide(tester, typedField('Address'));
+      await tapAndSlide(tester, typedField('Code'));
+
+      expect(onTypeIt("isn't an address"), findsNothing);
+    });
+
+    testWidgets('when 192.168.1 is typed and Back is tapped, '
+        "then nothing says it isn't an address as Type it leaves (A571).", (
+      tester,
+    ) async {
+      await showPairingPhone(
+        tester,
+        phoneKeepingNothing(),
+        scanner: StillScanner(),
+      );
+      await tapAndSlide(tester, find.text('Type it instead'));
+
+      await typeIn(tester, 'Address', '192.168.1');
+      await tester.tap(find.bySemanticsLabel('Back'));
+      final leaving = await eachFrame(
+        tester,
+        motionLimit,
+        () => onTypeIt("isn't an address").evaluate().length,
+      );
+
+      expect(leaving.toSet(), {0});
+    });
+
+    testWidgets(
+      'when 192.168.1.23 is typed and Back is tapped before typing rests, '
+      'then it reads no key (A571).',
+      (tester) async {
+        final backend = phoneKeepingNothing();
+        await showPairingPhone(tester, backend, scanner: StillScanner());
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await tester.enterText(typedField('Address'), '192.168.1.23');
+        await tester.pump();
+        await tapAndSlide(tester, find.bySemanticsLabel('Back'));
+        await tester.pump(addressRests);
+
+        expect(backend.keysRead, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1.23 and KTF 4QX are typed, Pair is tapped, and the PC takes no such code, '
+      'then under Code it says the code is wrong, used or older than 5 minutes (A571).',
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing()..claimFails = CodeRefused.new,
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1.23');
+        await typeIn(tester, 'Code', 'KTF 4QX');
+        await tapAndSlide(tester, find.text('Pair'));
+
+        expect(under('Code', codeRefusedWords), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1.23 and KTF 4QX are typed, Pair is tapped, and the PC holds the phone off, '
+      'then under Code it says to wait a minute (A571).',
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing()..claimFails = HeldOff.new,
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1.23');
+        await typeIn(tester, 'Code', 'KTF 4QX');
+        await tapAndSlide(tester, find.text('Pair'));
+
+        expect(under('Code', heldOffWords), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when 192.168.1.23 and KTF 4QX are typed, Pair is tapped, and the PC's claim breaks off, "
+      "then the key's box says the pairing didn't finish, and Pair is on again (A571).",
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing()..claimFails = ClaimBroke.new,
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+
+        await typeIn(tester, 'Address', '192.168.1.23');
+        await typeIn(tester, 'Code', 'KTF 4QX');
+        await tapAndSlide(tester, find.text('Pair'));
+
+        expect(
+          (
+            said: onTypeIt(claimBrokeWords).evaluate().length,
+            underAField: [
+              ...under('Address', claimBrokeWords).evaluate(),
+              ...under('Code', claimBrokeWords).evaluate(),
+            ].length,
+            pairs: pairButton(tester).onPressed != null,
+          ),
+          (said: 1, underAField: 0, pairs: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Pair is tapped again after its code was refused, and its claim is held, '
+      'then the refusal is gone while it claims (A571).',
+      (tester) async {
+        final claim = Completer<void>();
+        addTearDown(claim.complete);
+        final backend = phoneKeepingNothing()..claimFails = CodeRefused.new;
+        await showPairingPhone(tester, backend, scanner: StillScanner());
+        await tapAndSlide(tester, find.text('Type it instead'));
+        await typeIn(tester, 'Address', '192.168.1.23');
+        await typeIn(tester, 'Code', 'KTF 4QX');
+        await tapAndSlide(tester, find.text('Pair'));
+        final refused = onTypeIt(codeRefusedWords).evaluate().length;
+
+        backend
+          ..claimFails = null
+          ..claiming = claim.future;
+        await tapAndSlide(tester, find.text('Pair'));
+
+        expect((refused, onTypeIt(codeRefusedWords).evaluate().length), (1, 0));
+      },
+    );
+
+    testWidgets(
+      'when the PC refuses the code typed, '
+      'then its words open under Code a step at each frame, what is under them gliding aside (motion.md, What arrives opens in place).',
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing()..claimFails = CodeRefused.new,
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+        await typeIn(tester, 'Address', '192.168.1.23');
+        await typeIn(tester, 'Code', 'KTF 4QX');
+
+        await tester.tap(find.text('Pair'));
+        await tester.pump();
+        final keyAt = await eachFrame(
+          tester,
+          motionLimit,
+          () => tester.getTopLeft(onTypeIt('Its key is')).dy,
+        );
+
+        expect(keyAt, stepsEachFrameTo(keyAt.last));
+      },
+    );
+
+    testWidgets(
+      'when 192.168.1 is typed and Code is tapped, '
+      "then the words that it isn't an address fade in a step at each frame with nothing under them moving (motion.md, The rule).",
+      (tester) async {
+        await showPairingPhone(
+          tester,
+          phoneKeepingNothing(),
+          scanner: StillScanner(),
+        );
+        await tapAndSlide(tester, find.text('Type it instead'));
+        await typeIn(tester, 'Address', '192.168.1');
+        final codeStood = tester.getTopLeft(find.text('Code')).dy;
+
+        await tester.tap(typedField('Code'));
+        await tester.pump();
+        final frames = await eachFrame(
+          tester,
+          motionLimit,
+          () => (
+            opacityOf(tester, onTypeIt("isn't an address")),
+            tester.getTopLeft(find.text('Code')).dy,
+          ),
+        );
+
+        expect([
+          for (final (opacity, _) in frames) opacity,
+        ], stepsEachFrameTo(1));
+        expect({for (final (_, code) in frames) code}, {codeStood});
+      },
+    );
 
     testWidgets('when 192.168.1.23:8744 and KTF 4QX are typed, '
         'then Pair is on.', (tester) async {
@@ -552,7 +1114,7 @@ void main() {
 
     testWidgets(
       'when 192.168.1.23:8744 is typed and nothing answers there, '
-      'then the key\'s box says nothing answers at 192.168.1.23:8744 (A315, 1).',
+      'then under Address it says nothing answers at 192.168.1.23:8744 (A571).',
       (tester) async {
         await showPairingPhone(
           tester,
@@ -564,7 +1126,7 @@ void main() {
         await typeIn(tester, 'Address', '192.168.1.23:8744');
 
         expect(
-          onTypeIt('Nothing answers at 192.168.1.23:8744'),
+          under('Address', 'Nothing answers at 192.168.1.23:8744'),
           findsOneWidget,
         );
       },

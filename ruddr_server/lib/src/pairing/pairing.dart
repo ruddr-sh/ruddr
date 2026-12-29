@@ -264,7 +264,7 @@ final class Pairing {
   ///
   /// Throws [AgentException] `unauthorized` when the open claim is held,
   /// or the code pairs nothing: wrong, used, replaced or past its time;
-  /// and while [source] is held off.
+  /// and `heldOff` while [source] is held off.
   Future<String> claim(
     DevicePlatform platform, {
     String? code,
@@ -384,7 +384,7 @@ final class Pairing {
     if (until == null) return;
     if (now.isBefore(until)) {
       throw AgentException(
-        kind: AgentErrorKind.unauthorized,
+        kind: AgentErrorKind.heldOff,
         message:
             'too many wrong codes: try again in a minute, with the code '
             'this PC shows',

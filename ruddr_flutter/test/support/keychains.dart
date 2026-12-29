@@ -69,6 +69,7 @@ final class SlowKeychain implements TokenKeep {
 
   @override
   Future<void> writePaired(String token, PairedPc pc) async {
+    _opens();
     if (holdingWrites) {
       final release = Completer<void>();
       heldWrites.add(release);
