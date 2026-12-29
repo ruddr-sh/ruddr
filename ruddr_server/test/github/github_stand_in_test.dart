@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -254,7 +255,7 @@ void main() {
       });
       final through = 'http://127.0.0.1:${proxy.port}';
 
-      final read = await Process.run(
+      final read = await Process.start(
         Platform.resolvedExecutable,
         [
           '--packages=${Directory.current.path}/.dart_tool/package_config.json',
@@ -268,10 +269,17 @@ void main() {
         },
         includeParentEnvironment: false,
       );
+      addTearDown(() async {
+        read.kill();
+        await read.exitCode;
+      });
+      // What it says alone, never its end: the spawner it asks gh through stays
+      // up for the next run, and keeps it open (S867).
+      final login = await read.stdout.transform(utf8.decoder).first;
 
       expect(
         (
-          login: read.stdout,
+          login: login,
           asked: standIn.asked.join(', '),
           proxied: proxied.join(', '),
         ),
