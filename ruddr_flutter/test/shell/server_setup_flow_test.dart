@@ -506,8 +506,8 @@ void main() {
   );
 
   testWidgets(
-    'Given the Linux app carrying the server b7, its number 7, its server running b5, its number 5, and an install.sh that runs past the update\'s 60 s, '
-    "when the window starts, 60 s pass, and install.sh is then stopped, saying it didn't end in 60 s, "
+    'Given the Linux app carrying the server b7, its number 7, its server running b5, its number 5, and an install.sh that runs past the 6 minutes it has, '
+    "when the window starts, 6 minutes pass, and install.sh is then stopped, saying it didn't end in 360 s, "
     "then the foot says Couldn't update the server, in those words.",
     (tester) async {
       final setup = FakeServerSetup(hasUnit: true)..held = Completer();
@@ -525,15 +525,15 @@ void main() {
         backend,
         overrides: linuxCarrying('b7', number: 7, setup: setup),
       );
-      await tester.pump(const Duration(seconds: 60));
+      await tester.pump(const Duration(minutes: 6));
       setup.held!.completeError(
-        const SetupFailed("install.sh didn't end in 60 s"),
+        const SetupFailed("install.sh didn't end in 360 s"),
       );
       await deliver(tester);
 
       expect(
         footSays(tester),
-        "Couldn't update the server · install.sh didn't end in 60 s",
+        "Couldn't update the server · install.sh didn't end in 360 s",
       );
     },
   );

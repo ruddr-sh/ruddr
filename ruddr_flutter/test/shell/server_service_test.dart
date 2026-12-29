@@ -39,7 +39,8 @@ Future<int> asked(String folder, String words) async => [
 ].length;
 
 /// A Mac in [folder], whose launchd prints [job] of the server's, none when
-/// it has none, and whose [apps] answer for its login item.
+/// it has none, whose [apps] answer for its login item, and whose home is
+/// [folder] itself.
 Future<MacServerService> launchdIn(
   String folder, {
   required KeptApps apps,
@@ -54,7 +55,11 @@ case \$1 in
 esac
 ''', runnable: true);
   await write('$folder/asked', '');
-  return MacServerService(apps: apps, launchctl: '$folder/launchctl');
+  return MacServerService(
+    apps: apps,
+    launchctl: '$folder/launchctl',
+    environment: {'HOME': folder},
+  );
 }
 
 void main() {
@@ -125,7 +130,7 @@ void main() {
   });
 
   test(
-    "Given a Linux PC whose server is stopped for an install.sh that staged the next in build.new a moment ago, "
+    "Given a Linux PC whose server is stopped for an install.sh from before S814 that staged the next in build.new a moment ago, "
     'when the app has it started, '
     'then it is left to the install.',
     () async {
@@ -140,7 +145,51 @@ void main() {
   );
 
   test(
-    "Given a Linux PC whose stopped server's old parts an install.sh set aside in build.old, "
+    "Given a Linux PC whose server stands stopped since an install.sh was cut short a moment ago in its swap, some parts in build.new still, the old ones in build.old, and that install.sh there to take them up, "
+    'when the app has it started, '
+    'then systemd starts the unit once.',
+    () async {
+      final service = await systemdIn(folder, state: 'inactive');
+      await Directory('$folder/ruddr/build.new').create();
+      await Directory('$folder/ruddr/build.old').create();
+      await write('$folder/ruddr/install.sh', '#!/bin/sh\n');
+
+      final stands = await service.startEnded();
+
+      expect(stands, ServerStands.starts);
+      expect(await asked(folder, '--user start'), 1);
+    },
+  );
+
+  test(
+    "Given a Linux PC whose server is stopped by an install.sh at work, its old parts in build.old and the folder locked, "
+    'when the app has it started, '
+    'then it is left to the install.',
+    () async {
+      final service = await systemdIn(folder, state: 'inactive');
+      await Directory('$folder/ruddr/build.old').create();
+      await write('$folder/ruddr/install.sh', '#!/bin/sh\n');
+      final install = await Process.start('flock', [
+        '$folder/ruddr',
+        'sh',
+        '-c',
+        'echo locked; read -r ended',
+      ]);
+      addTearDown(() async {
+        install.stdin.writeln();
+        await install.exitCode.timeout(const Duration(seconds: 10));
+      });
+      await install.stdout.first.timeout(const Duration(seconds: 10));
+
+      final stands = await service.startEnded();
+
+      expect(stands, ServerStands.runs);
+      expect(await asked(folder, '--user start'), 0);
+    },
+  );
+
+  test(
+    "Given a Linux PC whose stopped server's old parts an install.sh from before S814 set aside in build.old, with none there to take them up, "
     'when the app has it started, '
     'then nothing starts a set that may be half new.',
     () async {
@@ -198,6 +247,37 @@ void main() {
     expect(stands, ServerStands.starts);
     expect(await asked(folder, 'kickstart gui/'), 1);
   });
+
+  group(
+    "Given a Mac whose server ended, having said that there's no room,",
+    () {
+      late MacServerService service;
+
+      setUp(() async {
+        await write(
+          '$folder/Library/Application Support/Ruddr/not-started',
+          "there's no room\n",
+        );
+        service = await launchdIn(
+          folder,
+          apps: KeptApps()..item = 'on',
+          job: '\tstate = not running\n\truns = 1\n\tlast exit code = 0\n',
+        );
+      });
+
+      test("when the app asks why it couldn't start, "
+          'then it has what the server said.', () async {
+        expect(await service.whyNotStarted(), "there's no room");
+      });
+
+      test('when the app has it started, '
+          'then what it said before is gone.', () async {
+        await service.startEnded();
+
+        expect(await service.whyNotStarted(), isNull);
+      });
+    },
+  );
 
   test(
     "Given a Mac whose server ended, a byte that's no UTF-8 in the environment launchd tells of its job, "

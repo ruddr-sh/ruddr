@@ -1,0 +1,483 @@
+import 'dart:io';
+
+import 'package:ruddr_client/local_server.dart' show whyNotStartedIn;
+import 'package:ruddr_server/src/backups/way_back.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
+import 'package:test/test.dart';
+
+import 'support/backup_world.dart'
+    show integrityOf, makeDatabase, rowsOf, scratchFolder, writeFiles;
+
+/// Your data's copy from before a migration, which the server keeps while the
+/// update isn't done ([WayBack]; S814): on scratch databases, their
+/// migrations empty but for their names.
+void main() {
+  group(
+    'Given data of migration 2, a note "atlas" in it, a copy from before the last update, and a server with migration 3 too,',
+    () {
+      late String folder;
+      late WayBack wayBack;
+
+      setUpAll(() async {
+        folder = await _data(version: '2', notes: ['atlas']);
+        await writeFiles(folder, {'ruddr.db.before-update': 'the last one'});
+        wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+      });
+
+      group('when it keeps the data before it migrates it,', () {
+        late String? failed;
+
+        setUpAll(() async {
+          failed = await wayBack.keep();
+        });
+
+        test('then a whole copy of it is there, readable by you alone.', () {
+          final copy = '$folder/ruddr.db.way-back';
+
+          expect(failed, isNull);
+          expect(rowsOf(copy, 'note', 'text'), ['atlas']);
+          expect(integrityOf(copy), ['ok']);
+          expect(FileStat.statSync(copy).modeString(), 'rw-------');
+        });
+
+        test('then it is the only copy, and the data is there as it was.', () {
+          expect(_namesIn(folder), ['ruddr.db', 'ruddr.db.way-back']);
+          expect(rowsOf('$folder/ruddr.db', 'note', 'text'), ['atlas']);
+        });
+      });
+    },
+  );
+
+  test(
+    'Given data of migration 2, and a server whose last migration is 2, '
+    'when it keeps the data before it starts, '
+    'then it makes no copy.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      final wayBack = await _serverWith(['1', '2'], folder: folder);
+
+      final failed = await wayBack.keep();
+
+      expect(failed, isNull);
+      expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  test(
+    'Given data of migration 2, and a server whose migration 3 was discarded, its folder left empty, '
+    'when it keeps the data before it starts, '
+    'then it makes no copy, as Serverpod applies none.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      final wayBack = await _serverWith(
+        ['1', '2'],
+        discarded: ['3'],
+        folder: folder,
+      );
+
+      final failed = await wayBack.keep();
+
+      expect(failed, isNull);
+      expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  test(
+    'Given data that a newer server brought to migration 3, and a server whose last migration is 2, '
+    'when it keeps the data before it starts, '
+    'then it makes no copy.',
+    () async {
+      final folder = await _data(version: '3', notes: ['atlas']);
+      final wayBack = await _serverWith(['1', '2'], folder: folder);
+
+      final failed = await wayBack.keep();
+
+      expect(failed, isNull);
+      expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  test(
+    'Given a data folder with no database yet, and a server with migration 1, '
+    'when it keeps the data before it starts, '
+    'then it makes no copy.',
+    () async {
+      final folder = await scratchFolder('way-back');
+      final wayBack = await _serverWith(['1'], folder: folder);
+
+      final failed = await wayBack.keep();
+
+      expect(failed, isNull);
+      expect(_namesIn(folder), isEmpty);
+    },
+  );
+
+  test(
+    'Given data that an update which isn\'t done brought from migration 2 to 3, its copy from before that there, and a server with migration 4 too, '
+    'when it keeps the data before it migrates it, '
+    'then the copy stays the one of migration 2.',
+    () async {
+      final folder = await _data(version: '3', notes: ['atlas, migrated']);
+      _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+      final wayBack = await _serverWith(['1', '2', '3', '4'], folder: folder);
+
+      final failed = await wayBack.keep();
+
+      expect(failed, isNull);
+      expect(rowsOf('$folder/ruddr.db.way-back', 'note', 'text'), ['atlas']);
+    },
+  );
+
+  test(
+    'Given data of migration 2 that a failed migration left as it was, a note "harbor" added since its copy was made, and a server with migration 3 too, '
+    'when it keeps the data before it migrates it, '
+    'then the copy holds that note too.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas', 'harbor']);
+      _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+      final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+      final failed = await wayBack.keep();
+
+      expect(failed, isNull);
+      expect(rowsOf('$folder/ruddr.db.way-back', 'note', 'text'), [
+        'atlas',
+        'harbor',
+      ]);
+    },
+  );
+
+  test(
+    'Given data of migration 2 on a disk with 1 byte free, a copy of 7 bytes from before the last update, and a server with migration 3 too, '
+    'when it keeps the data before it migrates it, '
+    'then it says that there\'s no room, and changes nothing.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      await writeFiles(folder, {'ruddr.db.before-update': 'the one'});
+      final wayBack = await _serverWith(
+        ['1', '2', '3'],
+        folder: folder,
+        free: 1,
+      );
+
+      final failed = await wayBack.keep();
+
+      expect(
+        failed,
+        'there\'s no room for the copy of your data that an update keeps: it '
+        'takes 1 MB, and 0 MB are free',
+      );
+      expect(_namesIn(folder), ['ruddr.db', 'ruddr.db.before-update']);
+    },
+  );
+
+  test(
+    'Given data of migration 2 on a full disk, a copy as large from before the last update, and a server with migration 3 too, '
+    'when it looks for the room to copy the data, '
+    'then there is, as the copy there goes first.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      await File(
+        '$folder/ruddr.db',
+      ).copy('$folder/ruddr.db.before-update');
+      final wayBack = await _serverWith(
+        ['1', '2', '3'],
+        folder: folder,
+        free: 0,
+      );
+
+      final none = await wayBack.room();
+
+      expect(none, isNull);
+    },
+  );
+
+  test(
+    'Given a database SQLite can\'t read, and a server with migration 1, '
+    'when it keeps the data before it migrates it, '
+    'then it says that the copy failed, and leaves none.',
+    () async {
+      final folder = await scratchFolder('way-back');
+      await writeFiles(folder, {'ruddr.db': 'no database at all'});
+      final wayBack = await _serverWith(['1'], folder: folder);
+
+      final failed = await wayBack.keep();
+
+      expect(failed, startsWith('copying the database failed: '));
+      expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  group(
+    'Given data an update brought to migration 3, its copy from before that there, and its server, which answers,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await _data(version: '3', notes: ['atlas']);
+        _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+        await _answersOnPortIn(folder);
+      });
+
+      test(
+        'when it asks itself, as the Mac app\'s does with no install.sh, '
+        'then the copy is the one from before the last update.',
+        () async {
+          final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+          await wayBack.answered();
+
+          expect(_namesIn(folder), [
+            'port',
+            'ruddr.db',
+            'ruddr.db.before-update',
+          ]);
+        },
+      );
+
+      test('when it asks itself as an install.sh waits for it, '
+          'then it says so there, and leaves the copy to it.', () async {
+        await Directory('$folder/build.old').create();
+        final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+        await wayBack.answered();
+
+        expect(_namesIn(folder), [
+          'build.old',
+          'build.old/.answered',
+          'port',
+          'ruddr.db',
+          'ruddr.db.way-back',
+        ]);
+      });
+
+      test(
+        'when it asks itself where one before it said that it couldn\'t start, '
+        'then that is no longer said.',
+        () async {
+          await writeFiles(folder, {'not-started': 'your data didn\'t move\n'});
+          final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+          await wayBack.answered();
+
+          expect(whyNotStartedIn(folder), isNull);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given data an update brought to migration 3, its copy from before that there, an install.sh waiting, and its server, whose port could not be written, '
+    'when it asks itself until it stops, '
+    'then nothing says that it answers, so the server before it can come back.',
+    () async {
+      final folder = await _data(version: '3', notes: ['atlas']);
+      _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+      await Directory('$folder/build.old').create();
+      final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+      final asks = wayBack.answered();
+      wayBack.close();
+      await asks;
+
+      expect(_namesIn(folder), ['build.old', 'ruddr.db', 'ruddr.db.way-back']);
+    },
+  );
+
+  test(
+    'Given data of migration 2 whose copy was made, a note "half" added to it since by a migration that failed, '
+    'when the server puts the copy back, '
+    'then the data is as it was, with no copy beside it.',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas', 'half']);
+      _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+      final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+
+      await wayBack.putBack();
+
+      expect(rowsOf('$folder/ruddr.db', 'note', 'text'), ['atlas']);
+      expect(_namesIn(folder), ['ruddr.db']);
+    },
+  );
+
+  group('Given a server that can\'t start, as there\'s no room,', () {
+    late String folder;
+    late WayBack wayBack;
+
+    setUp(() async {
+      folder = await _data(version: '2', notes: ['atlas']);
+      wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+    });
+
+    test(
+      'when it ends with no install.sh that put it in, as the Mac app\'s does, '
+      'then it ends well, having said why in the data folder.',
+      () async {
+        final status = await wayBack.ends('there\'s no room');
+
+        expect(
+          (status, whyNotStartedIn(folder)),
+          (0, 'there\'s no room'),
+        );
+      },
+    );
+
+    test('when it ends as an install.sh waits for it, '
+        'then it fails, having said why for that to say.', () async {
+      await Directory('$folder/build.old').create();
+
+      final status = await wayBack.ends('there\'s no room');
+
+      expect((status, whyNotStartedIn(folder)), (1, 'there\'s no room'));
+    });
+  });
+
+  group(
+    'Given a server that answers as Ruddr\'s, its port in its data folder,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await scratchFolder('way-back');
+        await _answersOnPortIn(folder);
+      });
+
+      test('when install.sh asks whether it answers, '
+          'then it does.', () async {
+        expect(await answersIn(folder), isTrue);
+      });
+
+      test(
+        'when the install.sh that put it in asks before it said that it answers, '
+        'then it doesn\'t yet.',
+        () async {
+          await Directory('$folder/build.old').create();
+
+          expect(await answersIn(folder), isFalse);
+        },
+      );
+
+      test(
+        'when the install.sh that put it in asks once it said that it answers, '
+        'then it does.',
+        () async {
+          await writeFiles(folder, {'build.old/.answered': ''});
+
+          expect(await answersIn(folder), isTrue);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a data folder whose server is stopped, its last port there, '
+    'when install.sh asks whether it answers, '
+    'then it doesn\'t.',
+    () async {
+      final folder = await scratchFolder('way-back');
+      final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      await writeFiles(folder, {'port': '${closed.port}\n'});
+      await closed.close();
+
+      final answers = await answersIn(folder);
+
+      expect(answers, isFalse);
+    },
+  );
+
+  test(
+    'Given this server\'s own code, '
+    'when its start is read, '
+    'then the update that put it in is told as done past the whole start, and nothing is awaited after.',
+    () {
+      final code = File('lib/server.dart').readAsStringSync();
+      final [before, after] = RegExp(
+        r'^Future<Serverpod> run\(.*?^}$',
+        multiLine: true,
+        dotAll: true,
+      ).stringMatch(code)!.split('_updateDone(');
+
+      expect(before, contains('await _start('));
+      expect(after, isNot(contains('await')));
+      expect('.answered()'.allMatches(code), hasLength(1));
+    },
+  );
+}
+
+/// A data folder whose database, of migration [version], holds [notes].
+Future<String> _data({
+  required String version,
+  required List<String> notes,
+}) async {
+  final folder = await scratchFolder('way-back');
+  _makeData('$folder/ruddr.db', version: version, notes: notes);
+  return folder;
+}
+
+/// Makes the database [path], of migration [version], with [notes].
+void _makeData(
+  String path, {
+  required String version,
+  required List<String> notes,
+}) {
+  makeDatabase(path, notes);
+  final db = sqlite3.open(path);
+  try {
+    db.execute('CREATE TABLE serverpod_migrations (module TEXT, version TEXT)');
+    db.execute('INSERT INTO serverpod_migrations VALUES (?, ?), (?, ?)', [
+      'serverpod',
+      '9',
+      'ruddr',
+      version,
+    ]);
+  } finally {
+    db.close();
+  }
+}
+
+/// A server that answers as Ruddr's until the test ends, its port in the data
+/// folder [folder].
+Future<void> _answersOnPortIn(String folder) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  server.listen((request) async {
+    request.response
+      ..headers.contentType = ContentType.json
+      ..write('"ruddr"');
+    await request.response.close();
+  });
+  await writeFiles(folder, {'port': '${server.port}\n'});
+}
+
+/// The way back of a server with [migrations], and with the empty folders of
+/// those [discarded], on the data in [folder], whose disk has [free] bytes
+/// free.
+Future<WayBack> _serverWith(
+  List<String> migrations, {
+  required String folder,
+  List<String> discarded = const [],
+  int free = 1000000000,
+}) async {
+  final server = await scratchFolder('server');
+  await writeFiles(server, {
+    for (final migration in migrations)
+      'migrations/$migration/migration.sql': '',
+  });
+  for (final migration in discarded) {
+    await Directory('$server/migrations/$migration').create(recursive: true);
+  }
+  return WayBack(
+    database: '$folder/ruddr.db',
+    server: Directory(server),
+    freeOn: (_) async => free,
+  );
+}
+
+/// The files in [folder] by their path there, its folders too, sorted, but
+/// for SQLite's own beside a database.
+List<String> _namesIn(String folder) => [
+  for (final entity in Directory(folder).listSync(recursive: true))
+    if (entity.path.substring(folder.length + 1) case final name
+        when !name.endsWith('-wal') && !name.endsWith('-shm'))
+      name,
+]..sort();

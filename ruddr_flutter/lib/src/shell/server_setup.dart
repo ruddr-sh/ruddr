@@ -16,6 +16,12 @@ const serverUnit = 'ruddr-server.service';
 /// How long the app gives systemd to say whether it has the server's unit.
 const unitAskWithin = Duration(seconds: 30);
 
+/// How long the app gives install.sh to put the server in: past the 2
+/// minutes it waits at most for the new one to answer, the 2 for the one
+/// before it once it took that back (S814), and what systemd gives a server
+/// to stop.
+const installWithin = Duration(minutes: 6);
+
 /// Where the app sets up its server: on Linux in place
 /// ([LinuxServerSetup]), from Windows inside WSL ([WslServerSetup]); a test
 /// answers one of its own.
@@ -30,8 +36,8 @@ abstract interface class ServerSetup {
   /// terminal, so it asks nothing, and returns once it ended well. One that
   /// fails throws [SetupFailed], in install.sh's own words
   /// ([installWordsOf]); one still running [within] is stopped and throws
-  /// [SetupFailed], and the next install takes up what it left, as
-  /// install.sh does an install cut short.
+  /// [SetupFailed], and the server's next start or the next install takes up
+  /// what it left, as install.sh does an install cut short.
   Future<void> install({String? distro, required Duration within});
 }
 

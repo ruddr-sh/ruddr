@@ -17,6 +17,13 @@ class FakeServerService implements ServerService {
   /// How many times the switch's place was opened.
   var opened = 0;
 
+  /// Why the server couldn't start, as it says from each start on; none for
+  /// one that hasn't said.
+  String? why;
+
+  @override
+  Future<String?> whyNotStarted() async => why;
+
   @override
   Future<ServerStands> startEnded({String? distro}) async {
     asks.add(distro);

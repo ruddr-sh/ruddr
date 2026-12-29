@@ -732,14 +732,14 @@ final class DiskService {
   /// as `df -P -k` gives them ([mainDiskIn]): `/`'s, or on a Mac its data
   /// volume's, which holds the home (S144, S271); null where it can't be
   /// read.
-  static Future<MainDisk?> mainDisk() async {
-    final volume = Platform.isMacOS ? '/System/Volumes/Data' : '/';
+  static Future<MainDisk?> mainDisk() =>
+      diskOf(Platform.isMacOS ? '/System/Volumes/Data' : '/');
+
+  /// The disk [path] is on, as [mainDisk] reads the main one's; null where
+  /// it can't be read.
+  static Future<MainDisk?> diskOf(String path) async {
     try {
-      final result = await Starts.here.run('df', [
-        '-P',
-        '-k',
-        volume,
-      ]);
+      final result = await Starts.here.run('df', ['-P', '-k', path]);
       if (result.exitCode != 0) return null;
       return mainDiskIn('${result.stdout}');
     } on ProcessException {
