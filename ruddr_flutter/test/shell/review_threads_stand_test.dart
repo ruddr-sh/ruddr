@@ -214,7 +214,10 @@ void main() {
               ),
               words: wordsIn(tester, card42, exchange),
               more: inCard(card42, find.text('2 more')).evaluate().length,
-              box: inCard(card42, find.text('Reply…')).evaluate().length,
+              box: inCard(
+                card42,
+                find.text('Write a note for Design pages'),
+              ).evaluate().length,
             ),
             (
               between: true,
@@ -237,7 +240,10 @@ void main() {
           expect(
             (
               words: wordsIn(tester, card12, [ReviewPage.removedNote]),
-              box: inCard(card12, find.text('Reply…')).evaluate().length,
+              box: inCard(
+                card12,
+                find.text('Write a note for Design pages'),
+              ).evaluate().length,
             ),
             (words: ReviewPage.removedNote.words!, box: 1),
           );
@@ -457,6 +463,25 @@ void main() {
           );
         },
       );
+
+      testWidgets('when the thread on line 11 is clicked, '
+          'then its box says that writing there opens the note again (L729).', (
+        tester,
+      ) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(line11Thread);
+        await letPageSettle(tester);
+
+        expect(
+          inCard(
+            noteCardOf(ReviewPage.line11Note.id!),
+            find.text('Write here and the note opens again'),
+          ),
+          findsOneWidget,
+        );
+      });
 
       testWidgets(
         'when the thread on line 11 is clicked, and its head then, '
@@ -1002,7 +1027,9 @@ void main() {
       ) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await tester.tap(inCard(card42, find.text('Reply…')));
+        await tester.tap(
+          inCard(card42, find.text('Write a note for Design pages')),
+        );
         await letPageSettle(tester);
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);

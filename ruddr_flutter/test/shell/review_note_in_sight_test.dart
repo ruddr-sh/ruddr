@@ -254,7 +254,7 @@ void main() {
 
   testWidgets(
     'Given the review of helpers.dart, sixty lines long, given the window, your note on its last line, its card half under the pill, '
-    'when its Reply is clicked, '
+    'when its box is clicked, '
     'then its card stands whole over the pill, its line above it.',
     (tester) async {
       await openAtFoot(tester, reviewOfLines(60, notes: [noteOnLine(60)]));
@@ -267,7 +267,9 @@ void main() {
       );
       await letPageSettle(tester);
 
-      await tester.tap(inCard(card, find.text('Reply…')));
+      await tester.tap(
+        inCard(card, find.text('Write a note for Design pages')),
+      );
       await letPageSettle(tester);
 
       expect(standsOf(tester, card, 'line60'), (

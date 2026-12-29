@@ -10,7 +10,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show NoteCard, NoteFold, ThreadDraft;
+    show CardFoot, NoteCard, NoteFold, ThreadDraft;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
@@ -68,7 +68,7 @@ Future<void> clickCard(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
-/// Writes [words] in the open card's box, clicks Reply in the foot that
+/// Writes [words] in the open card's box, clicks Add note in the foot that
 /// opens under them, and waits out what that moves.
 Future<void> answerInCard(WidgetTester tester, String words) async {
   await tester.enterText(
@@ -76,7 +76,9 @@ Future<void> answerInCard(WidgetTester tester, String words) async {
     words,
   );
   await letFootOpen(tester);
-  await tester.tap(find.descendant(of: card, matching: find.text('Reply')));
+  await tester.tap(
+    find.descendant(of: card, matching: find.text(CardFoot.addNoteLabel)),
+  );
   await letPageSettle(tester);
 }
 

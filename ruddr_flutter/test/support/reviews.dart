@@ -1396,7 +1396,7 @@ Finder footRoomIn(Finder card) =>
     find.ancestor(of: footIn(card), matching: find.byType(Fold)).first;
 
 /// The last of the buttons in the foot of the box in [card], what Enter
-/// gives: Add note, Reply, Start a review or Add review comment, as the
+/// gives: Add note, Start a review or Add review comment, as the
 /// box stands.
 Finder lastInFoot(Finder card) =>
     find.descendant(of: footIn(card), matching: find.byType(Button)).last;

@@ -1171,12 +1171,12 @@ class _Dropped extends HookConsumerWidget {
 /// thread's one draft.
 ///
 /// It's the one composer, its card's (review.md, *Round 6*'s *A note's
-/// card*): at rest one row, Reply…; once you're in it, its foot opens
-/// under its words ([CardFoot]), with the clip, the suggestion where its
-/// lines on the new side take one ([SuggestedLines]), and its buttons:
-/// Draft comment where it drafts, then Reply, or on Comment Start a
-/// review, Add review comment once a review waits. Its placeholder says
-/// where its words go, and no words stand under it. Preview on its card's
+/// card*): at rest one row, saying in a review whom its words are for, and
+/// Reply… on a page; once you're in it, its foot opens under its words
+/// ([CardFoot]), with the clip, the suggestion where its lines on the new
+/// side take one ([SuggestedLines]), and its buttons: Draft comment where
+/// it drafts, then Add note, or on Comment Start a review, Add review
+/// comment once a review waits. No words stand under it. Preview on its card's
 /// head shows its words as the thread will draw them ([BoxPreview]).
 class _NoteField extends ConsumerWidget {
   const _NoteField({
@@ -1345,9 +1345,13 @@ class _NoteField extends ConsumerWidget {
         send: composes ? BoxSend.none : BoxSend.whileWritten,
         growsUp: false,
         typeIn: ask,
-        hint: switch ((github, comments)) {
-          (_?, true) => 'Write a reply for GitHub',
-          (_?, false) => 'Write a note for ${agent ?? 'its agent'}',
+        hint: switch (comments) {
+          true => 'Write a reply for GitHub',
+          // In a review, whose threads GitHub's stand among, it says whom
+          // its words are for (L729), but in a note resolved, where what
+          // they do matters more.
+          _ when github != null || composes && open =>
+            'Write a note for ${agent ?? 'its agent'}',
           _ when open => 'Reply…',
           _ => 'Write here and the note opens again',
         },
@@ -1372,7 +1376,7 @@ class _NoteField extends ConsumerWidget {
                   Button(
                     label: comments
                         ? (waits ? CardFoot.addLabel : CardFoot.startLabel)
-                        : CardFoot.replyLabel,
+                        : CardFoot.addNoteLabel,
                     look: ButtonLook.ink,
                     small: true,
                     onPressed: tools.written ? () => tools.send(send) : null,

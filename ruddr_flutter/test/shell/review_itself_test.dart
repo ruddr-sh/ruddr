@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show CardFoot, NoteCard;
 
 import '../support/app.dart' show inChatArea;
 import '../support/big_review.dart' show scrollReviewList;
@@ -388,7 +388,10 @@ void main() {
           );
           await letFootOpen(tester);
           await tester.tap(
-            find.descendant(of: cardAlone, matching: find.text('Reply')),
+            find.descendant(
+              of: cardAlone,
+              matching: find.text(CardFoot.addNoteLabel),
+            ),
           );
           await letPageSettle(tester);
 
