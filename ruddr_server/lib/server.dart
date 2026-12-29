@@ -141,6 +141,7 @@ import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/kept_scans.dart';
 import 'src/transcripts/last_words.dart';
+import 'src/transcripts/session_files.dart';
 import 'src/transcripts/session_titles.dart';
 import 'src/transcripts/said_files.dart';
 import 'src/transcripts/transcript_service.dart';
@@ -441,6 +442,26 @@ Future<Serverpod> _start(
     environment: environment,
     log: (message) => stderr.writeln('hc: $message'),
   );
+  // The titles the agents keep beside their sessions (S197), Codex's
+  // index, read once for every session and followed from here, for the
+  // rail's rows and Bring in.
+  final titles = SessionTitles.inHomes(
+    thisMachine.homes,
+    log: (message) => stderr.writeln('titles: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Session titles', titles.close);
+  // Where the agents keep their sessions, and which file each is in now
+  // (S778), whatever its agent named at its start.
+  final outside = OutsideSessions.ofHomes(
+    thisMachine.homes,
+    system: system,
+    paths: thisMachine.paths,
+    titles: titles,
+  );
+  final sessionFiles = SessionFiles(
+    outside: outside,
+    log: (message) => stderr.writeln('sessions: $message'),
+  );
   // With the sessions each SessionStart hook tells on its terminals as
   // they came, stamped as the server takes them (S268), those told while
   // it was away at its first snapshot.
@@ -459,6 +480,7 @@ Future<Serverpod> _start(
       loginsOf: logins.of,
       homes: thisMachine.homes,
     ),
+    files: sessionFiles,
   );
   final gateway = serverGateway.gateway;
   final core = RuddrServices.core = CoreStart(
@@ -617,14 +639,6 @@ Future<Serverpod> _start(
     reads: modelReads,
     log: (message) => stderr.writeln('models: $message'),
   );
-  // The titles the agents keep beside their sessions (S197), Codex's
-  // index, read once for every session and followed from here, for the
-  // rail's rows and Bring in.
-  final titles = SessionTitles.inHomes(
-    thisMachine.homes,
-    log: (message) => stderr.writeln('titles: $message'),
-  );
-  pod.experimental.shutdownTasks.addTask('Session titles', titles.close);
   // Every launch goes through your login shell, in its form, bash's, zsh's
   // or fish's (S267): an agent's, a land's, and each read run as a launch
   // runs it. An agent's is given full paths besides: the server's address,
@@ -719,12 +733,7 @@ Future<Serverpod> _start(
     homes: thisMachine.homes,
     // Where the agents keep their sessions: read only, to bring a session
     // in (SPEC §8.5); each agent's whose home was found.
-    outside: OutsideSessions.ofHomes(
-      thisMachine.homes,
-      system: system,
-      paths: thisMachine.paths,
-      titles: titles,
-    ),
+    outside: outside,
     onWsl: wslDistro != null,
     launchPaths: launchPaths,
     // What a chat's terminal left running ends with it (S628), read of
@@ -733,6 +742,7 @@ Future<Serverpod> _start(
     processes: processes,
     log: (message) => stderr.writeln('agents: $message'),
   )..features = features;
+  serverGateway.sessionStarts.unread = agents.restsUnread;
   // The windows each agent's settings save for its models (S596), which
   // each running chat's record types into its session at its rest.
   agents.settings = settings;
@@ -1174,6 +1184,7 @@ Future<Serverpod> _start(
   final statusLines = RuddrServices.statusLines = StatusLines(
     labelsOf: (terminal) => gateway.terminals[terminal]?.labels,
     label: gateway.label,
+    named: serverGateway.sessionStarts.named,
   );
   // What it knows of a terminal goes with the terminal.
   final linesGone = statusLines.follow(gateway.changes);
@@ -1189,6 +1200,7 @@ Future<Serverpod> _start(
     withSession: sessionsOf('transcripts'),
     chatOf: agents.chat,
     addressOf: agents.addressOf,
+    files: sessionFiles,
     senderChat: agents.chatAt,
     teamTarget: team.lineTarget,
     compactionLine: compactions.lineAt,

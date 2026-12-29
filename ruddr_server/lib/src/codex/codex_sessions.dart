@@ -45,6 +45,15 @@ final class CodexSessions extends SessionStore {
   Future<File?> transcriptOf(String folder, String session) =>
       _rolloutOf(session);
 
+  /// Its rollout: packed beside where it was, `….jsonl.zst`, once Codex
+  /// hasn't written it in days, until it's resumed (docs/probes/s390-probe.md,
+  /// row 35).
+  @override
+  Future<File?> fileOf(String session, {required String told}) async {
+    final packed = File('$told.zst');
+    return await packed.exists() ? packed : _rolloutOf(session);
+  }
+
   /// Its rollout's `session_meta`.
   @override
   Future<String?> folderOf(String session) async {

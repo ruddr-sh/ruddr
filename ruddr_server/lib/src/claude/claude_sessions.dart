@@ -84,15 +84,35 @@ final class ClaudeSessions extends SessionStore {
   Future<File?> transcriptOf(String folder, String session) async =>
       File('$home/projects/${projectOf(folder)}/$session.jsonl');
 
+  /// [session]'s transcripts, in whichever of `projects/`'s directories.
+  Stream<File> _filesOf(String session) async* {
+    final projects = Directory('$home/projects');
+    if (!await projects.exists()) return;
+    await for (final entry in projects.list(followLinks: false)) {
+      final file = File('${entry.path}/$session.jsonl');
+      if (entry is Directory && await file.exists()) yield file;
+    }
+  }
+
+  /// In whichever of `projects/`'s directories holds it: the one written
+  /// last, of two.
+  @override
+  Future<File?> fileOf(String session, {required String told}) async {
+    ({File file, DateTime at})? newest;
+    await for (final file in _filesOf(session)) {
+      final at = await file.lastModified();
+      if (newest == null || at.isAfter(newest.at)) {
+        newest = (file: file, at: at);
+      }
+    }
+    return newest?.file;
+  }
+
   /// The first `cwd` in [session]'s transcript, whichever of `projects/`'s
   /// directories holds it.
   @override
   Future<String?> folderOf(String session) async {
-    final projects = Directory('$home/projects');
-    if (!await projects.exists()) return null;
-    await for (final entry in projects.list(followLinks: false)) {
-      final file = File('${entry.path}/$session.jsonl');
-      if (entry is! Directory || !await file.exists()) continue;
+    await for (final file in _filesOf(session)) {
       await for (final line in OutsideSessions.headOf(file)) {
         if (jsonObject(line)?['cwd'] case final String cwd) return cwd;
       }

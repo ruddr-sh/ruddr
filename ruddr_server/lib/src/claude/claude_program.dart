@@ -182,6 +182,9 @@ final class ClaudeProgram extends AgentProgram {
   @override
   LineTokens? tokensOf(String line) => claudeTokens(line);
 
+  @override
+  bool get statusLineNamesTranscript => true;
+
   /// Its `goal_status` lines, its turns, and its loops' calls, results
   /// and firings (S531; L182, L461).
   @override

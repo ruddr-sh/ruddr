@@ -292,6 +292,10 @@ abstract base class AgentProgram {
   /// (ChatList).
   bool get transcriptEndsEveryCall => true;
 
+  /// Whether its status line names the file its session's transcript is in
+  /// now (S778; SessionStarts.named), as Claude's does.
+  bool get statusLineNamesTranscript => false;
+
   /// Whether its transcript tells when each call ended, as every agent's
   /// does but Grok's, whose store keeps its calls without their results
   /// (grok/p2 B): there, the newest call with nothing after it is the one

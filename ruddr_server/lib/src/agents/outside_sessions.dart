@@ -294,6 +294,23 @@ final class OutsideSessions {
     }
   }
 
+  /// The file [kind] keeps [session]'s transcript in now, whichever folder
+  /// it's in, where it was named at [told] (S778; SessionStore.fileOf): a
+  /// transcript its agent packed away as that packed file. Null for none,
+  /// and for an agent with no home here.
+  Future<String?> fileOf(
+    AgentKind kind,
+    String session, {
+    required String told,
+  }) async {
+    if (!sessionIdPattern.hasMatch(session)) return null;
+    try {
+      return (await storeOf(kind)?.fileOf(session, told: told))?.path;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   /// The folder [session] of [kind] ran in, as its own transcript names
   /// it (S54; SessionStore.folderOf): for Claude, the first `cwd` in its
   /// transcript, whichever of `projects/`'s directories holds it; for
@@ -705,6 +722,10 @@ abstract base class SessionStore {
   /// [session]'s transcript, where it is when [folder] is its folder;
   /// null when none can be.
   Future<File?> transcriptOf(String folder, String session);
+
+  /// The file [session]'s transcript is in now, whichever folder that is,
+  /// where its agent named it at [told] before (S778); null for none.
+  Future<File?> fileOf(String session, {required String told}) async => null;
 
   /// The folder [session] ran in, as its own transcript names it (S54);
   /// null for none.

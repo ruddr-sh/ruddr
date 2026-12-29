@@ -28,6 +28,10 @@ import 'machine_service.dart';
 ///   Claude draws its line at once on `/model` and `/effort`: a model that
 ///   takes no effort names none ([noEffort], S324), whose empty label hc
 ///   takes away. One hc refused goes again at the next line.
+/// - **The file its session is in** (S778), its `transcript_path`, goes to
+///   what follows its sessions ([named]; SessionStarts.named): Claude says
+///   there where it is now, at each line, as its hook at a resume from
+///   another folder, or a worktree it enters, doesn't.
 ///
 /// Of a terminal it has had no line from, as after the server's restart,
 /// it knows what its labels say: the windows its `ruddr.limits` holds,
@@ -36,6 +40,7 @@ final class StatusLines {
   StatusLines({
     required this.labelsOf,
     required this.label,
+    this.named,
     DateTime Function()? now,
   }) : _now = now ?? serverNow;
 
@@ -46,6 +51,11 @@ final class StatusLines {
   /// throws as hc refuses.
   final Future<void> Function(String terminal, Map<String, String> labels)
   label;
+
+  /// Hears the file [path] that the line of terminal `terminal` names as its
+  /// `session`'s; none hears without it.
+  final Future<void> Function(String terminal, String session, String path)?
+  named;
 
   final DateTime Function() _now;
 
@@ -101,6 +111,12 @@ final class StatusLines {
       return;
     }
     if (json is! Map<String, Object?>) return;
+    if (json case {
+      'session_id': final String session,
+      'transcript_path': final String path,
+    }) {
+      await named?.call(terminal, session, path);
+    }
     var line = _lines[terminal];
     if (line == null || line.started != started) {
       line = _lines[terminal] = _Line.of(

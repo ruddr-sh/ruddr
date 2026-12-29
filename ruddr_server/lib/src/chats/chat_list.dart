@@ -1949,6 +1949,17 @@ final class ChatList {
     if (!_tailMoves.isClosed) _tailMoves.add(chatId);
   }
 
+  /// Proves chat [chatId]'s record's open asks as [_proveBack] does, once its
+  /// tail follows its session in the file it's in now (S778).
+  Future<void> _proveMoved(int chatId) async {
+    final tail = _tails[chatId];
+    await tail?.ready;
+    if (tail == null || _closed) return;
+    if (agents.proofFrom(chatId) case final from?) {
+      await _proveBack(chatId, tail, from);
+    }
+  }
+
   /// Proves chat [chatId]'s record's open asks against its transcript's
   /// lines past [from] that came before [tail] started (S207, S674):
   /// the messages its agent took or queued, the server's typed notes among
@@ -2226,7 +2237,7 @@ final class ChatList {
           answeredAt: answers ? at : null,
         );
         _setRunning(chatId);
-      case TailSwitched(:final key, :final fromEnd):
+      case TailSwitched(:final key, :final fromEnd, :final moved):
         // Its first transcript named, as its terminal names it late: the
         // server follows it from here (S301; [caughtUp]).
         _tellTailMoved(chatId);
@@ -2258,6 +2269,10 @@ final class ChatList {
         if (agents.chat(chatId) case final chat? when fromEnd) {
           unawaited(_summarize(chat, unlessUnchanged: true));
         }
+        // Its record's open asks proved against the lines there that no
+        // tail told, where its session's file wasn't the one named before
+        // (S778), as at the tail's start (S207).
+        if (moved) unawaited(_proveMoved(chatId));
       case TailContext(:final reading, :final place):
         final context = _context[chatId] ??= _Context();
         if (_takes(chatId, SummaryPart.line, place, reading.at)) {

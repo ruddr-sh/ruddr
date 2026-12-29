@@ -31,6 +31,8 @@ import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/chat_work.dart';
 import 'package:ruddr_server/src/transcripts/kept_scans.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/session_files.dart';
+import 'package:ruddr_server/src/transcripts/session_starts.dart';
 import 'package:ruddr_server/src/transcripts/session_titles.dart';
 import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
@@ -67,6 +69,7 @@ final class ChatWorld {
     Future<void>? Function(int chatId)? tailPace,
     int? startReadsAtOnce,
     Future<void> Function()? startPace,
+    this.starts,
   }) : streams = ChatStreams(
          agents: agents,
          transcripts: transcripts,
@@ -301,9 +304,21 @@ final class ChatWorld {
             log: logged,
           )
         : null;
+    // The file each session is in, where its agents' homes are given
+    // (S778), as `run` finds it.
+    final files = outside == null
+        ? null
+        : SessionFiles(outside: outside, log: logged);
+    final starts = files == null
+        ? null
+        : (SessionStarts(gateway: gateway, now: now, files: files, log: logged)
+            ..unread = agents.restsUnread
+            ..start());
+    if (starts != null) addTearDown(starts.close);
     final transcripts = TranscriptService(
       gateway: gateway,
       withSession: withSession,
+      files: files,
       chatOf: agents.chat,
       addressOf: agents.addressOf,
       senderChat: agents.chatAt,
@@ -354,6 +369,7 @@ final class ChatWorld {
       tailPace: tailPace,
       startReadsAtOnce: startReadsAtOnce,
       startPace: startPace,
+      starts: starts,
     );
     transcripts.start();
     await projects?.start();
@@ -387,6 +403,10 @@ final class ChatWorld {
 
   /// The projects its chats join, when it was started with them.
   final ProjectService? projects;
+
+  /// The sessions its agents' hooks tell, each in the file it's in (S778),
+  /// where its agents' homes are given.
+  final SessionStarts? starts;
 
   /// Where its transcripts' scans are kept, when it keeps them (S354).
   final KeptScans? scans;

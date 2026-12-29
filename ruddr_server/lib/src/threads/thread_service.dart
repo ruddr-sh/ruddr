@@ -96,6 +96,11 @@ final class ThreadService implements ThreadIndex {
   /// Each chat's threads' spans.
   final _spans = <int, List<ThreadSpan>>{};
 
+  /// Where each chat's transcripts went since the server started, by the file
+  /// each left ([transcriptMoved]): what was read or told of one before it
+  /// moved is said of the file it's in now ([_pathNow]).
+  final _moved = <int, Map<String, String>>{};
+
   /// The words of its message each thread started on (S409), by its row's
   /// id, as its file keeps them: none for one started from a whole
   /// message or from nothing.
@@ -166,12 +171,34 @@ final class ThreadService implements ThreadIndex {
     if (!_read.isCompleted) _read.complete();
     transcripts.threads = this;
     agents.threads = this;
+    await _squareSpans();
     _tail = list.tailEvents.listen(_onTail);
     for (final chatId in {for (final row in rows) row.chatId}) {
       _tellRow(chatId);
     }
     // The runs whose lines, or end, came while the server was away.
     _settleOpen();
+  }
+
+  /// Has each span name the file its transcript is in, as its row says it: a
+  /// session may have been found in another file before the threads heard of
+  /// any (S778), as hc's first snapshot comes while they start, or as a server
+  /// stopped between the two. A session's file is named by its id. What moves
+  /// from here on, they hear ([transcriptMoved]).
+  Future<void> _squareSpans() async {
+    final paths = await transcripts.pathsOf({..._spans.keys});
+    for (final MapEntry(key: chatId, value: spans) in _spans.entries) {
+      final its = paths[chatId] ?? const <String, String>{};
+      for (final from in {for (final span in spans) span.path}) {
+        if (its.containsValue(from)) continue;
+        for (final MapEntry(key: session, value: to) in its.entries) {
+          if (from.contains(session)) {
+            transcriptMoved(chatId, from: from, to: to);
+          }
+        }
+      }
+    }
+    await _writes.idle;
   }
 
   /// Forgets the threads of [chatIds], deleted (S101; agents.md, Delete):
@@ -200,6 +227,7 @@ final class ThreadService implements ThreadIndex {
     _threads.removeWhere((_, thread) => ids.contains(thread.chatId));
     _ids.removeWhere((key, _) => ids.contains(key.chatId));
     _spans.removeWhere((chatId, _) => ids.contains(chatId));
+    _moved.removeWhere((chatId, _) => ids.contains(chatId));
     if (folders.isNotEmpty && !_gone.isClosed) _gone.add(folders);
   }
 
@@ -994,7 +1022,7 @@ final class ThreadService implements ThreadIndex {
           ThreadSpan(
             threadId: threadId,
             chatId: told.chatId,
-            path: path,
+            path: _pathNow(told.chatId, path),
             start: start,
             end: end,
             at: at,
@@ -1041,17 +1069,30 @@ final class ThreadService implements ThreadIndex {
     });
   }
 
-  /// [span] as it's kept now, by its thread and where it starts; null for
-  /// none.
-  ThreadSpan? _keptOf(ThreadSpan span) =>
-      (_spans[span.chatId] ?? const <ThreadSpan>[])
-          .where(
-            (each) =>
-                each.threadId == span.threadId &&
-                each.path == span.path &&
-                each.start == span.start,
-          )
-          .firstOrNull;
+  /// [span] as it's kept now, by its thread and where it starts, in the file
+  /// its transcript is in now ([_pathNow]); null for none.
+  ThreadSpan? _keptOf(ThreadSpan span) {
+    final path = _pathNow(span.chatId, span.path);
+    return (_spans[span.chatId] ?? const <ThreadSpan>[])
+        .where(
+          (each) =>
+              each.threadId == span.threadId &&
+              each.path == path &&
+              each.start == span.start,
+        )
+        .firstOrNull;
+  }
+
+  /// The file that chat [chatId]'s transcript once at [path] is in now, as
+  /// the threads were told it moved: [path] itself for one that didn't.
+  String _pathNow(int chatId, String path) {
+    final moved = _moved[chatId] ?? const {};
+    var now = path;
+    for (var to = moved[now]; to != null; to = moved[now]) {
+      now = to;
+    }
+    return now;
+  }
 
   /// [words], the agent's in threads of chat [chatId], as the tail told
   /// them, in their order: each thread's latest taken ([_agentWords]) in the
@@ -1064,12 +1105,13 @@ final class ThreadService implements ThreadIndex {
     for (final (:threadId, :at, :place) in latest.values) {
       final row = _threads[threadId];
       if (row == null || row.chatId != chatId) continue;
+      final path = _pathNow(chatId, place.path);
       final turn = (_spans[chatId] ?? const <ThreadSpan>[])
           .where(
             (span) =>
                 span.threadId == threadId &&
                 span.kind == ThreadSpanKind.turn &&
-                span.path == place.path &&
+                span.path == path &&
                 span.start <= place.offset,
           )
           .fold<ThreadSpan?>(
@@ -1214,16 +1256,17 @@ final class ThreadService implements ThreadIndex {
   Future<bool> _settled(ThreadSpan span) async {
     final before = _threads[span.threadId];
     if (before == null) return true;
-    final answered = _keptOf(span)?.answered ?? span.answered;
+    final its = _keptOf(span) ?? span;
+    final answered = its.answered;
     final run = await transcripts.runOf(
-      span.chatId,
-      span.path,
-      span.start,
-      threadId: span.threadId,
+      its.chatId,
+      its.path,
+      its.start,
+      threadId: its.threadId,
     );
     if (run == null) return true;
     final answersNoOne = answered && run.whole && run.words == null;
-    final heard = answersNoOne ? await _heardBesides(before, span) : null;
+    final heard = answersNoOne ? await _heardBesides(before, its) : null;
     return _write(() async {
       final row = _threads[span.threadId];
       if (row == null) return true;
@@ -1634,6 +1677,54 @@ final class ThreadService implements ThreadIndex {
     );
     spans.add(span);
   }
+
+  /// Its spans go to the file it's in now, each kept once, with what the tail
+  /// told of it in either: known there first, then written, as any span is
+  /// (S781). What the tail tells later still, from the file it's about to
+  /// leave, and what a run read on from there finds ([_settled]), is of the
+  /// same spans, where they are now ([_pathNow]).
+  @override
+  void transcriptMoved(
+    int chatId, {
+    required String from,
+    required String to,
+  }) => _inTurn(() async {
+    // Back in a file it once left, it's there again.
+    (_moved[chatId] ??= {})
+      ..remove(to)
+      ..[from] = to;
+    final its = [
+      for (final span in _spans[chatId] ?? const <ThreadSpan>[])
+        if (span.path == from) span,
+    ];
+    if (its.isEmpty) return;
+    for (final span in its) {
+      final there = _keptOf(span.copyWith(path: to));
+      span
+        ..path = to
+        ..end ??= there?.end
+        ..answered = span.answered || (there?.answered ?? false);
+      _knowSpan(span);
+    }
+    await withSession(
+      (session) => session.db.transaction((tx) async {
+        await ThreadSpan.db.deleteWhere(
+          session,
+          where: (t) => t.chatId.equals(chatId) & t.path.equals(from),
+          transaction: tx,
+          noReturn: true,
+        );
+        await ThreadSpan.db.upsert(
+          session,
+          [for (final span in its) span.copyWith(id: null)],
+          conflictColumns: (t) => [t.threadId, t.path, t.start],
+          updateColumns: (t) => [t.end, t.kind, t.answered],
+          transaction: tx,
+          noReturn: true,
+        );
+      }),
+    );
+  });
 
   /// Writes [span], new or changed, by its thread and where it starts.
   Future<void> _storeSpan(ThreadSpan span) => withSession(

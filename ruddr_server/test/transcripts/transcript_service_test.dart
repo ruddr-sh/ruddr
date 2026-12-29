@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
@@ -9,9 +10,13 @@ import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:ruddr_server/src/transcripts/session_files.dart';
+import 'package:ruddr_server/src/transcripts/thread_routing.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart'
+    show claudePrompt, claudeReply, claudeTurnEnd;
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -64,11 +69,15 @@ void main() {
           }),
       };
 
-      /// A service following [core], with [chats] as this server's chats.
+      /// A service following [core], with [chats] as this server's chats and
+      /// [threads] as their threads; with [home], each session's file is the
+      /// one Claude keeps it in there (S778).
       Future<TranscriptService> started(
         FakeHcCore core,
         List<Chat> chats, {
         TranscriptPager Function(TranscriptAdapter adapter)? pager,
+        ThreadIndex? threads,
+        String? home,
       }) async {
         final gateway = HcGateway(
           socketPath: core.socketPath,
@@ -84,7 +93,12 @@ void main() {
           chatOf: (id) => byId[id],
           addressOf: (id) => byId.containsKey(id) ? addresses[id] : null,
           pager: pager,
-        );
+          files: home == null
+              ? null
+              : SessionFiles(
+                  outside: OutsideSessions(homes: {AgentKind.claude: home}),
+                ),
+        )..threads = threads;
         service.start();
         gateway.start();
         addTearDown(() async {
@@ -98,6 +112,110 @@ void main() {
       List<(String, String, String)> rowsOf(List<ChatTranscript> rows) => [
         for (final row in rows) (row.sessionId, row.path, row.source),
       ];
+
+      test(
+        'Given a chat\'s row that names its session\'s file in the folder "work", and its terminal, labelled with that file in a worktree\'s folder while no server ran, '
+        'when a service follows hc, '
+        'then the chat\'s threads are told that it moved there.',
+        () async {
+          const before = '/work/s-1.jsonl';
+          const after = '/work-worktree/s-1.jsonl';
+          final core = await FakeHcCore.start();
+          addTearDown(core.stop);
+          final chat = await chatIn('t1');
+          await ChatTranscript.db.insertRow(
+            sessionBuilder.build(),
+            ChatTranscript(
+              chatId: chat.id!,
+              sessionId: 's-1',
+              path: before,
+              source: 'startup',
+              at: DateTime.utc(2026, 12, 25, 14),
+            ),
+          );
+          core.terminals = [
+            terminalRecord(
+              't1',
+              labels: labelsOf(chat, [
+                (
+                  id: 's-1',
+                  path: after,
+                  source: 'startup',
+                  at: DateTime.utc(2026, 12, 25, 14).millisecondsSinceEpoch,
+                ),
+              ]),
+            ),
+          ];
+          final threads = _MovesHeard();
+          final service = await started(core, [chat], threads: threads);
+          await until(
+            () async =>
+                (await service.transcriptsOf(chat.id!)).single.path == after,
+            what: 'its row on the file there',
+          );
+
+          expect(threads.moves, [
+            (chatId: chat.id!, from: before, to: after),
+          ]);
+        },
+      );
+
+      test(
+        'Given a chat\'s rows of two sessions, both files taken from the folder "work" to a worktree\'s since, its agent on the second, '
+        'when its page is read, '
+        'then it shows what was said in both.',
+        () async {
+          const earlier = '11111111-7794-4111-8111-111111111111';
+          const newest = '11111111-7795-4111-8111-111111111111';
+          final home = (await scratchFolder()).path;
+          final at = DateTime.utc(2026, 12, 25, 14);
+          Future<void> said(String session, String words, String answer) async {
+            final file = File('$home/projects/-work-worktree/$session.jsonl');
+            await file.parent.create(recursive: true);
+            await writeLines(file.path, [
+              claudePrompt('$session-asked', words, at),
+              claudeReply('$session-answer', answer, at, tokens: 20000),
+              claudeTurnEnd('$session-end', at),
+            ]);
+          }
+
+          await said(earlier, 'Shall the notes list the fixes?', 'Yes.');
+          await said(newest, 'And the docs?', 'Those too.');
+          final core = await FakeHcCore.start();
+          addTearDown(core.stop);
+          final chat = await chatIn('t1');
+          for (final (index, session) in [earlier, newest].indexed) {
+            await ChatTranscript.db.insertRow(
+              sessionBuilder.build(),
+              ChatTranscript(
+                chatId: chat.id!,
+                sessionId: session,
+                path: '$home/projects/-work/$session.jsonl',
+                source: index == 0 ? 'startup' : 'clear',
+                at: at.add(Duration(hours: index)),
+              ),
+            );
+          }
+          final service = await started(core, [chat], home: home);
+
+          final page = await service.page(chat.id!);
+
+          expect(
+            [
+              for (final item in page.items)
+                if (item.kind == ChatItemKind.userText ||
+                    item.kind == ChatItemKind.assistantText)
+                  item.text,
+            ],
+            [
+              'Shall the notes list the fixes?',
+              'Yes.',
+              'And the docs?',
+              'Those too.',
+            ],
+          );
+        },
+      );
 
       group(
         'Given a service synced with a chat whose Claude terminal labelled its startup session,',
@@ -851,4 +969,23 @@ void main() {
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
+}
+
+/// Chats' threads with no line in any transcript, which note each move of a
+/// transcript they're told.
+final class _MovesHeard implements ThreadIndex {
+  final moves = <({int chatId, String from, String to})>[];
+
+  @override
+  TaggedThread? taggedOf(int chatId, int number) => null;
+
+  @override
+  List<ThreadSpan> spansOf(int chatId) => const [];
+
+  @override
+  void transcriptMoved(
+    int chatId, {
+    required String from,
+    required String to,
+  }) => moves.add((chatId: chatId, from: from, to: to));
 }

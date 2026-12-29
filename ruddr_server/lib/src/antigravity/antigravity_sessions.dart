@@ -78,6 +78,11 @@ final class AntigravitySessions extends SessionStore {
     return await file.exists() ? file : null;
   }
 
+  /// Its brain's, the one place it's kept.
+  @override
+  Future<File?> fileOf(String session, {required String told}) =>
+      transcriptOf('', session);
+
   /// The first folder its summary names it was started in.
   @override
   Future<String?> folderOf(String session) async {

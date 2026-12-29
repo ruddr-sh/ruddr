@@ -371,6 +371,10 @@ final class ResumeWorld {
     addTearDown(_compactor.close);
   }
 
+  /// Has chat [chatId]'s agent compact at its next rest, as its coordinator
+  /// asks it (S165; Compactor.compactMember).
+  Future<void> compactMember(int chatId) => _compactor.compactMember(chatId);
+
   /// The pauses of its chats (Pauses), as `run` wires them, by its clock:
   /// Pause all, Resume all and one chat's Pause, made at their first use. A
   /// pull's minute ends on its clock once they're started (S699).

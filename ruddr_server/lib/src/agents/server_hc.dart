@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hc_client/hc_client.dart';
 
 import '../generated/protocol.dart';
+import '../transcripts/session_files.dart';
 import '../transcripts/session_starts.dart';
 import 'terminal_leftovers.dart';
 
@@ -45,8 +46,9 @@ final class ServerGateway {
   /// [backoff]'s `min`, doubled up to its `max`, and subscribing again
   /// after [heartbeatTimeout] with nothing from hc, else the package's;
   /// its sessions stamped by [now], each transcript where
-  /// [keptTranscriptOf] keeps it (SessionStarts). [log] tells what the
-  /// gateway says, and [sessionsLog] what its sessions' writes do.
+  /// [keptTranscriptOf] keeps it, in the file [files] finds it in (S778;
+  /// SessionStarts). [log] tells what the gateway says, and [sessionsLog]
+  /// what its sessions' writes do.
   factory ServerGateway.follow(
     String socketPath, {
     ({Duration min, Duration max})? backoff,
@@ -55,6 +57,7 @@ final class ServerGateway {
     void Function(String message)? log,
     void Function(String message)? sessionsLog,
     String Function(HcTerminal terminal, String path)? keptTranscriptOf,
+    SessionFiles? files,
   }) {
     final gateway = switch ((backoff, heartbeatTimeout)) {
       (null, null) => HcGateway(
@@ -93,6 +96,7 @@ final class ServerGateway {
       now: now,
       log: sessionsLog,
       keptPathOf: keptTranscriptOf,
+      files: files,
     )..start();
     return ServerGateway._(gateway, sessionStarts);
   }

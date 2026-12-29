@@ -386,6 +386,7 @@ final class TailSwitched extends TailEvent {
     required this.key,
     required this.path,
     required this.fromEnd,
+    this.moved = false,
   });
 
   final String key;
@@ -395,6 +396,11 @@ final class TailSwitched extends TailEvent {
   /// after the first: what it held before is no line the tail tells
   /// (S474). A session's first is read from its start.
   final bool fromEnd;
+
+  /// Whether it's the session the tail was on, its transcript in another
+  /// file now (S778): one line may stand there that no tail told, where it
+  /// was named in a file that wasn't there.
+  final bool moved;
 }
 
 /// Whether Ruddr typed the message whose enqueue recorded [words] at [at],
@@ -774,12 +780,20 @@ final class ChatTail {
   /// queued in the new transcript come as new items. The tail's first
   /// transcript is read from its start, unless it is [resumed].
   /// Switches run one at a time, in the order asked.
+  ///
+  /// The session it's on, its transcript in another file now (S778), as one
+  /// Claude takes along into a worktree, goes on there from the last line it
+  /// read. One it read nothing of, named in a file that wasn't there, is
+  /// read as a first one is.
   Future<void> switchTo({
     required String key,
     required String path,
     bool resumed = false,
   }) => _switching = _switching.then((_) async {
     if (_closed || path == _path) return;
+    await _ready;
+    final moved = key == _key && _path != null;
+    final read = moved ? readTo : 0;
     await _stopFile();
     if (_closed) return;
     if (queued.isNotEmpty) {
@@ -798,7 +812,9 @@ final class ChatTail {
     _follow(
       key,
       path,
-      fromStart: _path == null && !resumed,
+      fromStart: (_path == null || (moved && read == 0)) && !resumed,
+      from: read,
+      moved: moved,
       announce: true,
     );
     await _ready;
@@ -829,16 +845,20 @@ final class ChatTail {
   }
 
   /// Follows [path], rebuilding its queue and its turn first unless it reads
-  /// it [fromStart]. With [announce], a switch from another transcript: told
-  /// once it follows [path] and where it starts there is fixed, so whatever
-  /// its telling sets going finds it there, a reread then holding what
-  /// came before that start and the tail what comes after it (S493), and
-  /// before anything it reads there (S427); its rebuilt queue then comes as
-  /// items, as the watchers had the old transcript's.
+  /// it [fromStart]: from its end, or, for one that [moved] (S778), [from]
+  /// where it had read to, in a file that holds as much. With [announce], a
+  /// switch from another transcript: told once it follows [path] and where
+  /// it starts there is fixed, so whatever its telling sets going finds it
+  /// there, a reread then holding what came before that start and the tail
+  /// what comes after it (S493), and before anything it reads there (S427);
+  /// its rebuilt queue then comes as items, as the watchers had the old
+  /// transcript's.
   void _follow(
     String key,
     String path, {
     bool fromStart = false,
+    int from = 0,
+    bool moved = false,
     bool announce = false,
   }) {
     _key = key;
@@ -862,8 +882,14 @@ final class ChatTail {
       _begin(
         path,
         fromStart: fromStart,
+        from: from,
         switched: announce
-            ? TailSwitched(key: key, path: path, fromEnd: !fromStart)
+            ? TailSwitched(
+                key: key,
+                path: path,
+                fromEnd: !fromStart,
+                moved: moved,
+              )
             : null,
       ),
     );
@@ -874,12 +900,14 @@ final class ChatTail {
   Future<void> _begin(
     String path, {
     required bool fromStart,
+    int from = 0,
     TailSwitched? switched,
   }) async {
     var start = 0;
     try {
       try {
         if (!fromStart) start = await _startOffset(path);
+        if (from > 0 && from < start) start = from;
       } finally {
         // Told once its start is fixed, found or not: a line written there
         // from then on is past it, for the tail to tell (S493).

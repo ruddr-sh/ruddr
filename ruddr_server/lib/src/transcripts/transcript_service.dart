@@ -31,6 +31,7 @@ import '../keyed_reads.dart';
 import 'lost_connection_lines.dart';
 import 'page_lead.dart';
 import 'pager.dart';
+import 'session_files.dart';
 import 'summary.dart' show summaryScan;
 import 'tail_view.dart';
 import 'team_calls.dart';
@@ -139,6 +140,7 @@ final class TranscriptService {
     this.typedByRuddr,
     this.withSendId,
     this.scans,
+    this.files,
     ChatLinkReader? links,
     ChatWorkReader? work,
     ChatTokensReader? tokens,
@@ -157,6 +159,11 @@ final class TranscriptService {
 
   final HcGateway gateway;
   final WithSession withSession;
+
+  /// Which file each session's transcript is in (S778), for a chat whose
+  /// terminal is gone, or about to start: a live one's labels name it
+  /// (SessionStarts). None takes each where its row names it.
+  final SessionFiles? files;
 
   /// Where each transcript's scan of the commands its agent left running
   /// and the skills it holds is kept as it moves, and found again at a
@@ -302,6 +309,9 @@ final class TranscriptService {
   /// Each chat's map reads under way, one at a time.
   final _mapping = <int, Future<void>>{};
   final _rows = <int, Map<String, ChatTranscript>>{};
+
+  /// Each chat's rows being read ([_load]), by its chat.
+  final _loads = <int, Future<Map<String, ChatTranscript>>>{};
   final _pending = <int, Future<void>>{};
   final _tails = <int, Set<ChatTail>>{};
 
@@ -374,6 +384,20 @@ final class TranscriptService {
     await _pending[chatId];
     final rows = await _load(chatId);
     return rows.values.toList()..sort(_order);
+  }
+
+  /// The file each transcript of [chatIds] is in now, by its chat and its
+  /// session, each looked for where its row's isn't there ([_standing]): what
+  /// the threads square their lines with as they start (S778). One a row
+  /// names after that, [threads] hears.
+  Future<Map<int, Map<String, String>>> pathsOf(Set<int> chatIds) async {
+    final rows = await Future.wait([
+      for (final chatId in chatIds) transcriptsOf(chatId),
+    ]);
+    return {
+      for (final (index, chatId) in chatIds.indexed)
+        chatId: {for (final row in rows[index]) row.sessionId: row.path},
+    };
   }
 
   /// The chat's transcripts as its pages, its map and its fill show them
@@ -778,7 +802,7 @@ final class TranscriptService {
         ? null
         : newestOf(await transcriptsOf(chatId), chat.agentKind);
     if (newest == null) return null;
-    final path = newest.path;
+    final path = (await _standing(chatId, newest, chat!.agentKind)).path;
     try {
       return (path: path, offset: await File(path).length());
     } on FileSystemException {
@@ -4693,6 +4717,7 @@ final class TranscriptService {
       case HcAdded(:final terminal):
         _reconcile(terminal);
       case HcChanged(:final before, :final terminal):
+        _threadsMove(before, terminal);
         _reconcile(terminal);
         final was = chatIdOf(before);
         final now = chatIdOf(terminal);
@@ -4715,6 +4740,23 @@ final class TranscriptService {
         final chatId = chatIdOf(terminal);
         if (chatId != null) _retarget(chatId, gateway.terminals);
     }
+  }
+
+  /// The session [terminal] runs has its transcript in another file than its
+  /// label named [before] (S778): its chat's threads' lines are there too,
+  /// ahead of any its tail tells from there.
+  void _threadsMove(HcTerminal before, HcTerminal terminal) {
+    final chatId = chatIdOf(terminal);
+    final from = before.labels['ruddr.transcript'];
+    final to = terminal.labels['ruddr.transcript'];
+    if (chatId == null ||
+        from == null ||
+        to == null ||
+        from == to ||
+        before.labels['ruddr.session'] != terminal.labels['ruddr.session']) {
+      return;
+    }
+    threads?.transcriptMoved(chatId, from: from, to: to);
   }
 
   /// After a snapshot, moves each live tail to its agent's transcript now,
@@ -4824,6 +4866,23 @@ final class TranscriptService {
     final rows = await _load(chatId);
     for (final session in sessions) {
       final row = rows[session.sessionId];
+      if (row != null &&
+          row.at == session.at &&
+          row.source == session.source &&
+          row.path == session.path) {
+        continue;
+      }
+      // Where its file is (S778): the labels of a terminal that's gone name
+      // it still where it was told.
+      final path =
+          await files?.of(
+            row?.writtenBy(agent) ?? agent,
+            session.sessionId,
+            session.path,
+            found: row?.path,
+            awaited: true,
+          ) ??
+          session.path;
       if (row == null) {
         rows[session.sessionId] = await withSession(
           (db) => ChatTranscript.db.insertRow(
@@ -4831,7 +4890,7 @@ final class TranscriptService {
             ChatTranscript(
               chatId: chatId,
               sessionId: session.sessionId,
-              path: session.path,
+              path: path,
               source: session.source,
               at: session.at,
               agent: agent,
@@ -4840,11 +4899,11 @@ final class TranscriptService {
         );
       } else if (row.at != session.at ||
           row.source != session.source ||
-          row.path != session.path) {
+          row.path != path) {
         final updated = row.copyWith(
           at: session.at,
           source: session.source,
-          path: session.path,
+          path: path,
         );
         await withSession(
           (db) => ChatTranscript.db.updateRow(
@@ -4854,20 +4913,66 @@ final class TranscriptService {
           ),
         );
         rows[session.sessionId] = updated;
+        if (path != row.path) {
+          threads?.transcriptMoved(chatId, from: row.path, to: path);
+        }
       }
     }
   }
 
-  Future<Map<String, ChatTranscript>> _load(int chatId) async {
-    final cached = _rows[chatId];
-    if (cached != null) return cached;
-    final rows = await withSession(
-      (db) => ChatTranscript.db.find(
+  /// Chat [chatId]'s rows, read once: every reader waits for that read, and
+  /// for where the file of each is ([_standing]).
+  Future<Map<String, ChatTranscript>> _load(int chatId) async =>
+      _rows[chatId] ??
+      await (_loads[chatId] ??= _readRows(chatId).whenComplete(() {
+        _loads.remove(chatId);
+      }));
+
+  Future<Map<String, ChatTranscript>> _readRows(int chatId) async {
+    final rows = {
+      for (final row in await withSession(
+        (db) => ChatTranscript.db.find(
+          db,
+          where: (t) => t.chatId.equals(chatId),
+        ),
+      ))
+        row.sessionId: row,
+    };
+    // Each session's, its earlier ones' too, taken elsewhere while no server
+    // heard it, or before one looked for it: its pages and its threads read
+    // them all.
+    if (chatOf(chatId) case final chat?) {
+      for (final row in rows.values.toList()) {
+        rows[row.sessionId] = await _standing(chatId, row, chat.agentKind);
+      }
+    }
+    return _rows[chatId] = rows;
+  }
+
+  /// Chat [chatId]'s transcript [row] with the file it's in now ([files];
+  /// S778): its row names that one from now on, and its threads' lines too.
+  Future<ChatTranscript> _standing(
+    int chatId,
+    ChatTranscript row,
+    AgentKind agent,
+  ) async {
+    final path = await files?.of(
+      row.writtenBy(agent),
+      row.sessionId,
+      row.path,
+    );
+    if (path == null || path == row.path) return row;
+    final moved = row.copyWith(path: path);
+    await withSession(
+      (db) => ChatTranscript.db.updateRow(
         db,
-        where: (t) => t.chatId.equals(chatId),
+        moved,
+        columns: (t) => [t.path],
       ),
     );
-    return _rows[chatId] ??= {for (final row in rows) row.sessionId: row};
+    threads?.transcriptMoved(chatId, from: row.path, to: path);
+    _rows[chatId]?[row.sessionId] = moved;
+    return moved;
   }
 
   static int _order(ChatTranscript a, ChatTranscript b) {

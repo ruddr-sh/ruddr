@@ -58,7 +58,8 @@ import '../transcripts/sent_form.dart';
 import '../transcripts/thread_routing.dart' show ThreadIndex, markedWithThread;
 import '../transcripts/transcript_order.dart';
 import '../transcripts/transcript_place.dart';
-import '../transcripts/transcript_service.dart' show transcriptsIn;
+import '../transcripts/transcript_service.dart'
+    show labelledSessions, transcriptsIn;
 import 'agent_programs.dart';
 import 'rules_folder.dart';
 import 'agent_machine.dart' as m;
@@ -15868,7 +15869,8 @@ final class AgentService {
         _keepWorked(terminal);
         _lookAtTrust(terminal);
         _reportTerminal(terminal);
-      case HcChanged(:final terminal, :final type):
+      case HcChanged(:final before, :final terminal, :final type):
+        _tellMoved(before, terminal);
         // Its chat's no more, and ended since: hc lets it go (S753).
         if (chatIdOf(terminal) case final chatId? when !terminal.live) {
           _removeOthersOf(chatId);
@@ -15888,6 +15890,48 @@ final class AgentService {
         _reportTerminal(terminal, removed: true);
         _endsItsOwn.remove(terminal.address);
     }
+  }
+
+  /// Tells [terminal]'s record each of its sessions whose transcript is in
+  /// another file than its label named [before] (S778; SessionStarts), ahead
+  /// of any line read there.
+  void _tellMoved(HcTerminal before, HcTerminal terminal) {
+    if (identical(before.labels, terminal.labels)) return;
+    final was = {
+      for (final session in labelledSessions(before.labels))
+        session.sessionId: session.path,
+    };
+    for (final (:sessionId, :path, source: _, at: _) in labelledSessions(
+      terminal.labels,
+    )) {
+      if (was[sessionId] case final from? when from != path) {
+        _report(
+          chatIdOf(terminal),
+          m.TranscriptMoved(terminal.address, from: from, to: path),
+        );
+      }
+    }
+  }
+
+  /// Tells [terminal]'s record that its agent rests, as hc says, with its
+  /// session's transcript nowhere to be read (S778; SessionStarts.unread):
+  /// hc's word ends its turns ([m.RestedUnread]), once its record is square
+  /// with hc after a snapshot.
+  Future<void> restsUnread(HcTerminal terminal) async {
+    if (resyncing) {
+      try {
+        await resynced.first;
+      } on StateError {
+        return;
+      }
+    }
+    _report(
+      chatIdOf(terminal),
+      m.RestedUnread(
+        terminal.address,
+        at: statusSince(terminal) ?? _now().toUtc(),
+      ),
+    );
   }
 
   /// hc's words on each terminal while its turn last worked, as its agent
