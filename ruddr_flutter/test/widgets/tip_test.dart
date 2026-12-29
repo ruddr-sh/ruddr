@@ -253,6 +253,260 @@ void main() {
     },
   );
 
+  group(
+    'Given Find under its tip, Find a chat, in whose place Close opens under its own, Close Find, as Find is clicked, '
+    'and the pointer resting on Find, on the desktop,',
+    () {
+      Future<TestGesture> onFind(WidgetTester tester) async {
+        setWindowSize(tester, const Size(1280, 800));
+        final finding = ValueNotifier(false);
+        addTearDown(finding.dispose);
+        await pumpOnGround(
+          tester,
+          placed(
+            ValueListenableBuilder(
+              valueListenable: finding,
+              builder: (context, open, _) => open
+                  ? const Tip(
+                      key: ValueKey('close'),
+                      tip: 'Close Find',
+                      child: Text('Close'),
+                    )
+                  : Tip(
+                      key: const ValueKey('find'),
+                      tip: 'Find a chat',
+                      child: GestureDetector(
+                        onTap: () => finding.value = true,
+                        child: const Text('Find'),
+                      ),
+                    ),
+            ),
+          ),
+        );
+        final mouse = await mouseIn(tester);
+        await mouse.moveTo(tester.getCenter(find.text('Find')));
+        await settle(tester);
+        return mouse;
+      }
+
+      testWidgets('when Find is clicked and the mouse kept still, '
+          'then no tip shows (L653).', (tester) async {
+        final mouse = await onFind(tester);
+
+        await mouse.down(tester.getCenter(find.text('Find')));
+        await mouse.up();
+        await settle(tester);
+
+        expect(
+          (
+            close: find.text('Close').evaluate().length,
+            tips: shownTip.evaluate().length,
+          ),
+          (close: 1, tips: 0),
+        );
+      });
+
+      testWidgets('when Find is clicked, then the mouse moves by a pixel, '
+          'then the tip reads Close Find (L653).', (tester) async {
+        final mouse = await onFind(tester);
+
+        await mouse.down(tester.getCenter(find.text('Find')));
+        await mouse.up();
+        await settle(tester);
+        await mouse.moveBy(const Offset(1, 0));
+        await settle(tester);
+
+        expect(tipReads('Close Find'), findsOneWidget);
+      });
+
+      testWidgets(
+        'when Find is clicked, then Close is, the mouse kept still, then it moves by a pixel, '
+        'then no tip shows, as over any control just clicked (L653).',
+        (tester) async {
+          final mouse = await onFind(tester);
+          final rest = tester.getCenter(find.text('Find'));
+
+          await mouse.down(rest);
+          await mouse.up();
+          await settle(tester);
+          await mouse.down(rest);
+          await mouse.up();
+          await settle(tester);
+          await mouse.moveBy(const Offset(1, 0));
+          await settle(tester);
+
+          expect(shownTip, findsNothing);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given First over Second in a scrolling list, 40 px tall each, each under its own tip, First's and Second's, "
+    "and the pointer resting on First, its tip showing, on the desktop,",
+    () {
+      Future<TestGesture> onFirst(WidgetTester tester) async {
+        setWindowSize(tester, const Size(1280, 800));
+        final scroll = WheelGlideController();
+        addTearDown(scroll.dispose);
+        await pumpOnGround(
+          tester,
+          placed(
+            SizedBox(
+              width: 360,
+              height: 200,
+              child: GlideScrollView(
+                controller: scroll,
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Tip(
+                      tip: "First's",
+                      child: SizedBox(height: 40, child: Text('First')),
+                    ),
+                    Tip(
+                      tip: "Second's",
+                      child: SizedBox(height: 40, child: Text('Second')),
+                    ),
+                    SizedBox(height: 400),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final mouse = await mouseIn(tester);
+        await mouse.moveTo(tester.getCenter(find.text('First')));
+        await settle(tester);
+        return mouse;
+      }
+
+      testWidgets(
+        'when the wheel scrolls Second under the pointer, the mouse kept still, '
+        'then no tip shows (L653).',
+        (tester) async {
+          await onFirst(tester);
+          final rested = tipReads("First's").evaluate().length;
+
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: tester.getCenter(find.text('First')),
+              scrollDelta: const Offset(0, 40),
+            ),
+          );
+          await settle(tester);
+
+          expect(
+            (rested: rested, after: shownTip.evaluate().length),
+            (rested: 1, after: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the wheel scrolls Second under the pointer, then the mouse moves by a pixel, '
+        "then the tip reads Second's (L653).",
+        (tester) async {
+          final mouse = await onFirst(tester);
+
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: tester.getCenter(find.text('First')),
+              scrollDelta: const Offset(0, 40),
+            ),
+          );
+          await settle(tester);
+          await mouse.moveBy(const Offset(1, 0));
+          await settle(tester);
+
+          expect(tipReads("Second's"), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Search under its tip, Search's, and the pointer resting on the page 200 px under it, on the desktop,",
+    () {
+      Future<({TestGesture mouse, ValueNotifier<double> top})> underSearch(
+        WidgetTester tester,
+      ) async {
+        setWindowSize(tester, const Size(1280, 800));
+        final top = ValueNotifier<double>(0);
+        addTearDown(top.dispose);
+        await pumpOnGround(
+          tester,
+          placed(
+            SizedBox(
+              width: 360,
+              height: 400,
+              child: Stack(
+                children: [
+                  ValueListenableBuilder(
+                    valueListenable: top,
+                    builder: (context, top, _) => AnimatedPositioned(
+                      duration: motionLimit ~/ 4,
+                      top: top,
+                      child: const Tip(tip: "Search's", child: Text('Search')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        final mouse = await mouseIn(tester);
+        await mouse.moveTo(
+          tester.getCenter(find.text('Search')).translate(0, 200),
+        );
+        await settle(tester);
+        return (mouse: mouse, top: top);
+      }
+
+      testWidgets('when Search glides under it, the mouse kept still, '
+          'then no tip shows (L653).', (tester) async {
+        final (mouse: _, :top) = await underSearch(tester);
+
+        top.value = 200;
+        await settle(tester);
+
+        expect(shownTip, findsNothing);
+      });
+
+      testWidgets(
+        'when Search glides under it, then the mouse moves by a pixel, '
+        "then the tip reads Search's (L653).",
+        (tester) async {
+          final (:mouse, :top) = await underSearch(tester);
+
+          top.value = 200;
+          await settle(tester);
+          await mouse.moveBy(const Offset(1, 0));
+          await settle(tester);
+
+          expect(tipReads("Search's"), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when Search glides under it and on past it, then the mouse moves by a pixel, '
+        'then no tip shows (L653).',
+        (tester) async {
+          final (:mouse, :top) = await underSearch(tester);
+
+          top.value = 200;
+          await settle(tester);
+          top.value = 300;
+          await settle(tester);
+          await mouse.moveBy(const Offset(1, 0));
+          await settle(tester);
+
+          expect(shownTip, findsNothing);
+        },
+      );
+    },
+  );
+
   testWidgets(
     'Given Search under its tip, Compacts in 12 min, on the desktop, its tip showing, '
     'when its tip comes to say Compacts in 11 min, '
