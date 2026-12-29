@@ -116,7 +116,7 @@ final class HistoryFace {
 /// the rest of that wait, as the part it opens at reads on, says nothing
 /// more, rather than a second face at its top.
 HistoryFace useHistoryFace({
-  required Chat? chat,
+  required ChatId? chat,
   required HistoryWait? wait,
   required Object? failed,
   required VoidCallback again,

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentState;
 import 'package:ruddr_flutter/src/shell/live_line.dart' show LiveLine;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart';
@@ -18,6 +17,7 @@ import '../support/long_turn.dart';
 import '../support/motion.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/threads.dart' show historyFaceAtTop;
+import '../support/wait_faces.dart' show agentFaceWorks, agentFacesIn;
 import 'chat_fill_test.dart' show holdRead;
 import 'opens_as_it_stands_test.dart' show holdModelRead;
 import 'opens_from_memory_test.dart' show startOnSearch;
@@ -36,8 +36,7 @@ Finder get historyFace => find.descendant(
 );
 
 /// The agent's face where the open chat's history will stand.
-Finder get historyFaceAvatar =>
-    find.descendant(of: historyFace, matching: find.byType(ChatAvatar));
+Finder get historyFaceAvatar => agentFacesIn(historyFace);
 
 /// [words] under the face where the open chat's history will stand.
 Finder historyFaceSays(String words) =>
@@ -107,7 +106,7 @@ void main() {
           expect(
             (
               says: historyFaceSays('Reading the history…').evaluate().length,
-              working: tester.widget<ChatAvatar>(historyFaceAvatar).moving,
+              working: agentFaceWorks(tester, historyFace),
               across: (face.dx - thread.center.dx).abs() < 1,
               middleHalf:
                   face.dy > thread.top + thread.height / 4 &&
@@ -197,7 +196,7 @@ void main() {
           expect(
             (
               says: historyFaceSays('Waiting for the server').evaluate().length,
-              working: tester.widget<ChatAvatar>(historyFaceAvatar).moving,
+              working: agentFaceWorks(tester, historyFace),
             ),
             (says: 1, working: false),
           );
@@ -227,7 +226,7 @@ void main() {
               why: historyFaceSays(
                 "The server didn't answer in 20 s",
               ).evaluate().length,
-              working: tester.widget<ChatAvatar>(historyFaceAvatar).moving,
+              working: agentFaceWorks(tester, historyFace),
               reported: reported is TimeoutException,
             ),
             (says: 1, why: 1, working: false, reported: true),
@@ -284,7 +283,7 @@ void main() {
             (
               reported: reported is TimeoutException,
               says: historyFaceSays('Reading the history…').evaluate().length,
-              working: tester.widget<ChatAvatar>(historyFaceAvatar).moving,
+              working: agentFaceWorks(tester, historyFace),
             ),
             (reported: true, says: 1, working: true),
           );
@@ -573,7 +572,7 @@ void main() {
               why: historyFaceSays(
                 "The server didn't answer in 20 s",
               ).evaluate().length,
-              working: tester.widget<ChatAvatar>(historyFaceAvatar).moving,
+              working: agentFaceWorks(tester, historyFace),
             ),
             (says: 1, why: 1, working: false),
           );

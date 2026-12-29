@@ -7,7 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
-import '../model/chat.dart' show Chat, ChatId;
+import '../model/chat.dart' show ChatId;
 import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
 import '../model/pull_request.dart';
@@ -26,6 +26,7 @@ import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf, spanWidthOf;
 import '../widgets/whole_pixels.dart' show PixelBorder;
 import 'ask_agent.dart' show FirstNoteOn, StartIssueButton;
+import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart' show PageList, PageNoteShows, PageShows;
@@ -347,9 +348,6 @@ class IssueView extends HookConsumerWidget {
             again: () => ref.invalidate(issueReadProvider(key)),
           );
     final rows = useMemoized(GlideRows.new);
-    void openChat(Chat chat) =>
-        ref.read(openChatIdProvider.notifier).open(chat.id);
-
     void openGitHub() => unawaited(
       ref.read(launchLinkProvider)(
         Uri.parse(issue!.url),
@@ -468,7 +466,7 @@ class IssueView extends HookConsumerWidget {
                   onAsked: () => first.value = null,
                   onFirstNote: firstNote,
                   onNoted: (note) => showThreads(PageNoteShows(note)),
-                  onChat: openChat,
+                  onChat: ref.read(openChatIdProvider.notifier).open,
                 )
               : IssueBox(
                   project: project.id,
@@ -528,12 +526,9 @@ class IssueView extends HookConsumerWidget {
           start: switch (issue) {
             null => null,
             IssueGlance(:final chat?) => switch (ref.watch(
-              chatsProvider.select(
-                (chats) =>
-                    chats.value?.where((each) => each.id == chat).firstOrNull,
-              ),
+              drawnOf(chat, (_) => true),
             )) {
-              final Chat chat => IssueChatButton(chat: chat),
+              _? => IssueChatButton(chat: chat),
               null => null,
             },
             final issue => StartIssueButton(
@@ -560,31 +555,43 @@ class IssueView extends HookConsumerWidget {
 }
 
 /// The chat that works on an issue, in its head in Start's place, by its
-/// face and name, a click opening it (design page 106's `.sbtn`).
-class IssueChatButton extends ConsumerWidget {
+/// face and name, a click opening it (design page 106's `.sbtn`). It reads
+/// them itself, so that no other news of the chat builds the issue (A547).
+class IssueChatButton extends HookConsumerWidget {
   const IssueChatButton({super.key, required this.chat});
 
-  final Chat chat;
+  final ChatId chat;
 
   /// How wide it stands at most, its name cut there.
   static const width = 200.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: width),
-    child: Button(
-      label: chat.name,
-      face: Avatar(
-        seed: chat.avatarSeed,
-        colors: AvatarPalettes.of(chat.palette),
-        size: 16,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final draws = useDrawn(
+      ref,
+      drawnOf(
+        chat,
+        (chat) =>
+            (name: chat.name, seed: chat.avatarSeed, palette: chat.palette),
       ),
-      look: ButtonLook.edged,
-      small: true,
-      cuts: true,
-      onPressed: () => ref.read(openChatIdProvider.notifier).open(chat.id),
-    ),
-  );
+    );
+    if (draws == null) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: width),
+      child: Button(
+        label: draws.name,
+        face: Avatar(
+          seed: draws.seed,
+          colors: AvatarPalettes.of(draws.palette),
+          size: 16,
+        ),
+        look: ButtonLook.edged,
+        small: true,
+        cuts: true,
+        onPressed: () => ref.read(openChatIdProvider.notifier).open(chat),
+      ),
+    );
+  }
 }
 
 /// An issue's head in its list's place (design page 106's `.chat-h`), as

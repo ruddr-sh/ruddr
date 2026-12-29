@@ -922,7 +922,6 @@ class ChatThreads extends ConsumerWidget {
     );
     final read =
         modeled && !ref.watch(partComingProvider((chat, ModelPart.threads)));
-    final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     return MentionsFor(
       chat: chat,
       child: ReadSelection(
@@ -943,7 +942,7 @@ class ChatThreads extends ConsumerWidget {
               Expanded(
                 child: WaitsFor(
                   wait: read ? null : const ViewReading('Reading the threads'),
-                  chat: row,
+                  chat: chat,
                   builder: (_) => _ThreadCards(
                     chat: chat,
                     threads: listed,
@@ -2312,7 +2311,6 @@ useThreadNotes(
     });
     return () => gone = true;
   }, [more, items.pages]);
-  final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
   final now = useTime(ref.watch(clockProvider), (now) {
     DateTime? soonest;
     for (final item in items.items) {
@@ -2329,13 +2327,15 @@ useThreadNotes(
   // it*, 6): while its agent works on that turn, nothing underway. Away
   // from the foot, it stands as it stood there, and says what the agent
   // does now: nothing once that turn is over.
-  final step = row?.step;
-  final turn =
-      row != null &&
-      row.atWork &&
-      row.underway == null &&
-      step != null &&
-      step.thread == thread;
+  final works = ref.watch(
+    drawnOf(
+      chat,
+      (chat) =>
+          chat.atWork && chat.underway == null && chat.step?.thread == thread,
+    ),
+  );
+  final listed = works != null;
+  final turn = works ?? false;
   final working = useRef(turn);
   if (!away) working.value = turn;
   final liveClicks = useValueNotifier(0);
@@ -2387,13 +2387,13 @@ useThreadNotes(
           chat: chat,
           thread: thread,
           bubble: bubble,
-          face: row,
+          face: chat,
           now: now,
           arrivals: items.arrived,
           drawnAs: items.fromQueue,
           unread: bubble.blocks.any((block) => unread.contains(block.id)),
         ),
-        (final Run run, final first?) when row != null => OwnRoom(
+        (final Run run, final first?) when listed => OwnRoom(
           key: ValueKey(first.id),
           child: InfoRun(
             run: run,
@@ -2417,7 +2417,7 @@ useThreadNotes(
   ];
   final live = [
     if (liveRun >= 0) ?note(shown[liveRun], live: true),
-    if (nowAt >= 0 && row != null)
+    if (nowAt >= 0 && listed)
       LiveLine(
         key: const ValueKey(LiveLine),
         chat: chat,
@@ -2464,9 +2464,8 @@ HistoryFace useThreadFace(
   bool middle = true,
 }) {
   final items = ref.watch(chatThreadItemsProvider((chat, thread)));
-  final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
   return useHistoryFace(
-    chat: row,
+    chat: chat,
     // It reads back until it reaches its start, between its pages too.
     wait: historyWaitOf(items, readsOlder: !items.atStart),
     failed: items.failed,
@@ -2666,7 +2665,6 @@ class ReplyCard extends HookConsumerWidget {
       titleFocus.addListener(selectAll);
       return () => titleFocus.removeListener(selectAll);
     }, [titleFocus]);
-    final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final now = ref.watch(clockProvider).now();
     // The chat's message, as the thread's own are drawn, or, on words in it,
     // those words alone, quoted under the head (thread-words/p1 B).
@@ -2680,7 +2678,7 @@ class ReplyCard extends HookConsumerWidget {
           chat: chat,
           thread: null,
           bubble: Bubble([shown]),
-          face: row,
+          face: chat,
           now: now,
         ),
       _ => null,
@@ -3137,7 +3135,6 @@ class ThreadWhole extends HookConsumerWidget {
       gap: _gap,
     );
     final face = useThreadFace(ref, chat, thread.id, [...notes, ...live]);
-    final row = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     // Read once it shows its agent's words up to its latest drawn, never
     // before you could see them, nor while they wait below what you read,
     // nor while you're away or it's off show (A450).
@@ -3229,7 +3226,7 @@ class ThreadWhole extends HookConsumerWidget {
                         Positioned.fill(
                           child: WaitsFor(
                             wait: face.middle,
-                            chat: row,
+                            chat: chat,
                             rises: true,
                             builder: (_) => FollowsFoot(
                               entries: notes.length + live.length,

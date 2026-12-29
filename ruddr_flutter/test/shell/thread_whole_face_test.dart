@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadWhole;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show FaceLeaves, OnItsWayFace, onItsWayAfter;
@@ -9,6 +8,7 @@ import '../support/app.dart';
 import '../support/motion.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
+import '../support/wait_faces.dart' show agentFaceWorks, agentFacesIn;
 
 // A thread given the whole panel takes its messages in as a chat takes its
 // history (design page 57; L324): with none of them yet, its agent's face
@@ -62,20 +62,11 @@ void main() {
           await tester.pump(const Duration(milliseconds: 600));
 
           final whole = tester.getRect(find.byType(ThreadWhole));
-          final face = tester.getCenter(
-            find.descendant(of: wholeFace, matching: find.byType(ChatAvatar)),
-          );
+          final face = tester.getCenter(agentFacesIn(wholeFace));
           expect(
             (
               says: wholeFaceSays('Reading the history…').evaluate().length,
-              working: tester
-                  .widget<ChatAvatar>(
-                    find.descendant(
-                      of: wholeFace,
-                      matching: find.byType(ChatAvatar),
-                    ),
-                  )
-                  .moving,
+              working: agentFaceWorks(tester, wholeFace),
               across: (face.dx - whole.center.dx).abs() < 1,
               middleHalf:
                   face.dy > whole.top + whole.height / 4 &&

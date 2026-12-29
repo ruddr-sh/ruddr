@@ -678,12 +678,8 @@ class _RestLines extends HookConsumerWidget {
       return null;
     }, [read.lines.length, read.reading, whole]);
     final failed = read.failed;
-    // Its agent's face, while one stands for what's on its way.
-    final agent = read.reading || failed != null || read.lines.isEmpty
-        ? ref.watch(drawnChatOf(chat)).chats.firstOrNull
-        : null;
     final face = useHistoryFace(
-      chat: agent,
+      chat: chat,
       wait: whole && read.reading && near.value ? HistoryWait.reading : null,
       failed: null,
       again: readOn,
@@ -711,11 +707,11 @@ class _RestLines extends HookConsumerWidget {
                     failed,
                     again: readOn,
                   ),
-                  chat: agent,
+                  chat: chat,
                 ),
               ),
             if (!whole && !read.whole && read.lines.isEmpty && failed == null)
-              OnItsWayLine(what: 'Reading the history', chat: agent),
+              OnItsWayLine(what: 'Reading the history', chat: chat),
             if (face.top case final top?)
               Padding(padding: const EdgeInsets.only(bottom: 5), child: top),
             GlideColumn(

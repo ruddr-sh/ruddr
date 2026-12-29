@@ -22,6 +22,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/primary_key.dart';
 import 'chat_avatar.dart';
+import 'chat_draws.dart' show drawnOf;
 import 'chat_threads.dart';
 import 'decision_thread.dart' show CardOn;
 import 'decisions_state.dart' show agentNameProvider;
@@ -514,20 +515,18 @@ class AnswersLine extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final id = chat;
-    final row = id == null
-        ? null
-        : ref.watch(drawnChatOf(id)).chats.firstOrNull;
+    final name = ref.watch(drawnOf(id, (chat) => chat.name));
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final onPick = this.onPick;
     final words = Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
       children: [
-        if (row != null) ...[
-          ChatAvatar(chat: row, size: 16, dot: false),
+        if (id != null && name != null) ...[
+          FaceOf(chat: id, size: 16),
           Flexible(
             child: Text(
-              row.name,
+              name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -555,15 +554,15 @@ class AnswersLine extends ConsumerWidget {
     );
     if (onPick == null) {
       return Semantics(
-        label: row == null ? null : '${row.name} answers',
+        label: name == null ? null : '$name answers',
         child: words,
       );
     }
     return Semantics(
       button: true,
-      label: row == null
+      label: name == null
           ? 'Pick the chat that answers'
-          : '${row.name} answers: pick another',
+          : '$name answers: pick another',
       excludeSemantics: true,
       child: Popover(
         anchor: (context, toggle) => GestureDetector(

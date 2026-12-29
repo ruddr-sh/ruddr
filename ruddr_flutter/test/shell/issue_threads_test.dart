@@ -394,8 +394,7 @@ void main() {
                   matching: find.byType(IssueChatButton),
                 ),
               )
-              .chat
-              .id,
+              .chat,
           start: find.byType(StartIssueButton).evaluate().length,
         ),
         (chat: HarborAsk.releaseNotes.id, start: 0),

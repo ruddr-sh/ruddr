@@ -230,7 +230,8 @@ class GitHubThreadFold extends ConsumerWidget {
     final note = thread.note;
     final row = ref.watch(agentPageProvider(page));
     final open = reviewThreadOpen(thread);
-    final chat = ref.watch(drawnChatOf(row?.chat)).chats.firstOrNull;
+    // Whether the window has its chat, whose face reads the rest.
+    final listed = ref.watch(drawnOf(row?.chat, (_) => true)) ?? false;
     final people = <String, ReviewGitHubComment>{
       for (final comment in github.comments) comment.who.toLowerCase(): comment,
     }.values.take(3);
@@ -288,13 +289,7 @@ class GitHubThreadFold extends ConsumerWidget {
                             url: comment.avatarUrl,
                             size: 16,
                           ),
-                        if (answered && chat != null)
-                          Avatar(
-                            seed: chat.avatarSeed,
-                            colors: AvatarPalettes.of(chat.palette),
-                            size: 16,
-                            ring: palette.page,
-                          ),
+                        if (answered && listed) NoteFace(chat: row?.chat),
                       ],
                     ),
                     Text(
@@ -698,7 +693,6 @@ List<Widget> _hereOnlyOf(
           threadBoxOf(page, thread),
           const [],
           chat: chat,
-          face: ref.watch(drawnChatOf(chat)).chats.firstOrNull,
           now: ref.watch(clockProvider).now(),
         )
       : _usePageEntries(
@@ -995,7 +989,6 @@ class PendingReply extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
-    final face = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     final login = ref.watch(
       reviewShownProvider(page).select((review) => review.value?.github?.login),
@@ -1009,7 +1002,6 @@ class PendingReply extends HookConsumerWidget {
       at: draft.at,
       words: draft.words ?? '',
       chat: chat,
-      face: face,
       avatar: !draft.byYou
           ? null
           : switch (login) {
@@ -1040,7 +1032,7 @@ class PendingReply extends HookConsumerWidget {
 
 /// A reply of yours waiting for Post, drawn as its thread's comments are
 /// ([ThreadNote]; page 88's `#card-pending`; gh-reply/p1 A): its [words]
-/// at [at], by [name], [avatar] leading them in [face]'s place, Pending
+/// at [at], by [name], [avatar] leading them in [chat]'s agent's place, Pending
 /// after the name, and Edit and Delete at its line's end, [onEdit] and
 /// [onDelete]: a GitHub thread's in your review ([PendingReply]). An
 /// issue's waits on the card your review waits on (`IssueReplyCard`).
@@ -1051,7 +1043,6 @@ class PendingReplyNote extends StatelessWidget {
     required this.at,
     required this.words,
     this.chat,
-    this.face,
     this.avatar,
     required this.name,
     required this.now,
@@ -1063,7 +1054,6 @@ class PendingReplyNote extends StatelessWidget {
   final DateTime at;
   final String words;
   final ChatId? chat;
-  final Chat? face;
   final Widget? avatar;
   final String name;
   final DateTime now;
@@ -1074,7 +1064,7 @@ class PendingReplyNote extends StatelessWidget {
   Widget build(BuildContext context) => ThreadNote(
     chat: chat,
     bubble: Bubble([AgentMessage(id: id, at: at, text: words)]),
-    face: face,
+    face: chat,
     avatar: avatar,
     name: name,
     mark: const DraftChip.pending(),

@@ -20,9 +20,9 @@ import 'time.dart';
 
 /// What a view draws of chat [id], as [draws] reads it of the chat the window
 /// has, told only once that changes; null while the window has no such chat,
-/// or it says none.
+/// as for no [id], or it says none.
 ProviderListenable<T?> drawnOf<T extends Object>(
-  ChatId id,
+  ChatId? id,
   T? Function(Chat chat) draws,
 ) => chatsProvider.select(
   (chats) => switch (chats.value?.where((chat) => chat.id == id).firstOrNull) {
@@ -231,7 +231,7 @@ class ChatQuiet extends Notifier<bool> {
 }
 
 /// [builder]'s view of chat [chat] whole, for one that draws nearly all of it,
-/// as its state does: built again as the chat draws otherwise
+/// as its agent's screen does: built again as the chat draws otherwise
 /// ([Chat.drawsAs]), and alone. It stands as it was once its chat is gone from
 /// the window, or as it folds away ([useChat]).
 class OfChat extends HookConsumerWidget {

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -16,6 +15,7 @@ import '../support/motion.dart';
 import '../support/thread_fixtures.dart';
 import '../support/thread_pages.dart';
 import '../support/threads.dart';
+import '../support/wait_faces.dart' show agentFaceWorks;
 
 /// Your messages to Search, `Message 1` to `Message 60`, a minute apart: a
 /// newest page of 40 and one before it.
@@ -207,11 +207,7 @@ void main() {
               .descendant(of: face, matching: find.text('Reading the history…'))
               .evaluate()
               .length,
-          working: tester
-              .widget<ChatAvatar>(
-                find.descendant(of: face, matching: find.byType(ChatAvatar)),
-              )
-              .moving,
+          working: agentFaceWorks(tester, face),
           seconds: _secondsToTry(tester),
         ),
         (says: 1, working: true, seconds: null),

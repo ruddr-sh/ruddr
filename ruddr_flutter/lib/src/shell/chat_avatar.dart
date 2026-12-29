@@ -15,6 +15,7 @@ import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
+import 'chat_draws.dart';
 import 'news.dart';
 import 'team.dart';
 import 'time.dart';
@@ -162,6 +163,42 @@ ChatFaceDraws chatFaceOf(Chat chat) => (
   rests: chat.restsPaused && !chat.works,
   pickWaits: chat.pickWaits,
 );
+
+/// Chat [chat]'s avatar with no dot, beside what names it or where what it
+/// writes will come: handed the chat's id, it reads what it draws of it, so
+/// that what holds it builds for none of the chat's news (A547). While the
+/// window has no such chat, it's [orElse].
+class FaceOf extends HookConsumerWidget {
+  const FaceOf({
+    super.key,
+    required this.chat,
+    required this.size,
+    this.ring,
+    this.moving,
+    this.orElse = const SizedBox.shrink(),
+  });
+
+  final ChatId chat;
+  final double size;
+
+  /// As [ChatAvatar]'s.
+  final Color? ring;
+  final bool? moving;
+  final Widget orElse;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      switch (useDrawn(ref, drawnOf(chat, chatFaceOf))) {
+        final draws? => ChatFace(
+          draws,
+          size: size,
+          quiet: ref.watch(chatQuietProvider(chat)),
+          moving: moving,
+          ring: ring,
+        ),
+        null => orElse,
+      };
+}
 
 /// A chat's avatar as [ChatAvatar] says it, from [draws] alone, with the
 /// [mark] and the [quiet] it has now.

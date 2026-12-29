@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
 import 'package:ruddr_flutter/src/model/work.dart';
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart'
     show ChatPagesList, pagesStyleProvider;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
@@ -36,6 +35,7 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
+import '../support/wait_faces.dart' show agentFaceWorks, agentsIn;
 import '../support/work_fixtures.dart';
 import 'new_project_test.dart' show risesOver, stillIn;
 import 'projects_rail_test.dart' show projectView;
@@ -799,20 +799,10 @@ void main() {
                   )
                   .evaluate()
                   .length,
-              whose: tester
-                  .widgetList<ChatAvatar>(
-                    find.descendant(
-                      of: face,
-                      matching: find.byType(ChatAvatar),
-                    ),
-                  )
-                  .map(
-                    (avatar) =>
-                        '${avatar.chat.name}${avatar.moving ?? false ? ', working' : ''}',
-                  )
-                  .join('; '),
+              whose: agentsIn(tester, face).join('; '),
+              working: agentFaceWorks(tester, face),
             ),
-            (says: 1, whose: 'Brief, working'),
+            (says: 1, whose: 'Brief', working: true),
           );
         },
       );
@@ -887,20 +877,13 @@ void main() {
                 .descendant(of: face, matching: find.text('Reading the page…'))
                 .evaluate()
                 .length,
-            whose: tester
-                .widgetList<ChatAvatar>(
-                  find.descendant(of: face, matching: find.byType(ChatAvatar)),
-                )
-                .map(
-                  (avatar) =>
-                      '${avatar.chat.name}${avatar.moving ?? false ? ', working' : ''}',
-                )
-                .join('; '),
+            whose: agentsIn(tester, face).join('; '),
+            working: agentFaceWorks(tester, face),
           );
           // Lets its load end, so that the test leaves no load waiting.
           await tester.pump(const Duration(seconds: 2));
 
-          expect(shown, (says: 1, whose: 'Design pages, working'));
+          expect(shown, (says: 1, whose: 'Design pages', working: true));
         },
       );
 

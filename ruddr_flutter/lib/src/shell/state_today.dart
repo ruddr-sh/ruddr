@@ -35,6 +35,7 @@ import '../widgets/whole_pixels.dart';
 import 'bar_panel.dart' show PanelBack;
 import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
+import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'state_panel.dart' show ItemHistory, StateMarker;
 import 'time.dart';
 import '../widgets/unselected.dart';
@@ -200,17 +201,13 @@ class TodayAndNext extends HookConsumerWidget {
   const TodayAndNext({
     super.key,
     required this.chat,
-    required this.members,
     required this.state,
     required this.onOpen,
   });
 
-  /// The coordinator's chat.
+  /// The coordinator's chat, whose team's members have a lane each after its
+  /// own, in its order.
   final ChatId chat;
-
-  /// Its team's members, a lane each after the coordinator's, in its
-  /// order.
-  final List<Member> members;
   final StateView state;
 
   /// Opens a unit as the state's item, or on the phone reads it as its
@@ -397,9 +394,14 @@ class TodayAndNext extends HookConsumerWidget {
     };
     // Each lane's head reads its agent's chat itself, so that another
     // chat's change builds none of Today and Next (A244).
+    final members = useDrawn(
+      ref,
+      drawnOf(chat, (chat) => _Listed(chat.members)),
+    );
     final lanes = [
       (name: _coordinator, chat: chat),
-      for (final member in members) (name: member.name, chat: member.chat),
+      for (final member in members?.items ?? const <Member>[])
+        (name: member.name, chat: member.chat),
     ];
     // The land being checked's units, ringed on the coordinator's lane
     // (state-r3/p2 A).

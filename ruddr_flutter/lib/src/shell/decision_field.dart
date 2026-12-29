@@ -6,7 +6,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/acts.dart' show Acts;
 import '../backend/backend.dart';
-import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../theme/form_factor.dart';
@@ -24,6 +23,7 @@ import '../widgets/pointer_gate.dart';
 import '../widgets/popover.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
+import 'chat_draws.dart' show drawnOf;
 import 'composer.dart';
 import 'decision_thread.dart' show awayFromNotes;
 import 'decisions_state.dart';
@@ -333,15 +333,15 @@ class DecisionFoot extends HookConsumerWidget {
             decision,
           )
         : null;
-    // Its chat as it's drawn, so that the foot builds nothing as it's only
-    // seen (A280).
-    final agentChat = ref.watch(drawnChatOf(decision.chat)).chats.firstOrNull;
+    // Whether its agent is away alone, so that nothing else of its chat
+    // builds the foot (A280).
+    final away = ref.watch(drawnOf(decision.chat, awayFromNotes)) ?? false;
     return whoWaitsFor(
       decision,
       chat,
       agent: agent,
       queued: newestQueued(decision, page, view)
-          ? queuedFor(agentChat, agent)
+          ? queuedFor(agent, away: away)
           : null,
       late: late,
     );
@@ -592,13 +592,11 @@ String whoWaitsFor(
 };
 
 /// What the foot says while the newest of your notes and answers on a
-/// decision is on its way to its agent, [agent], called [name], which
-/// wasn't given it yet (L96): that it waits for it to be back while it is
-/// away ([awayFromNotes]), else that it is Queued for it.
-String queuedFor(Chat? agent, String name) => switch (agent) {
-  final agent? when awayFromNotes(agent) => 'Queued till $name is back',
-  _ => 'Queued for $name',
-};
+/// decision is on its way to its agent, called [name], which wasn't given it
+/// yet (L96): that it waits for it to be back while it is [away]
+/// ([awayFromNotes]), else that it is Queued for it.
+String queuedFor(String name, {required bool away}) =>
+    away ? 'Queued till $name is back' : 'Queued for $name';
 
 /// Gives [focus] the keys when decision [id]'s field is asked for them, as a
 /// check's card's Note asks: as what calls it shows, or later while it does.

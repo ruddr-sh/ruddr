@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/page.dart' show PageId;
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show FaceOf;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/files_state.dart'
@@ -22,6 +22,7 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/wait_faces.dart' show agentFacesIn;
 import '../support/work_fixtures.dart';
 import 'files_test.dart' show showKestrelFiles;
 
@@ -51,12 +52,8 @@ Future<void> chooseReview(WidgetTester tester, PageId review) async {
 Finder get reviewFace => inReview(find.byType(OnItsWayFace));
 
 /// Whose chat's face [face] is.
-ChatId faceChatOf(WidgetTester tester, Finder face) => tester
-    .widget<ChatAvatar>(
-      find.descendant(of: face, matching: find.byType(ChatAvatar)),
-    )
-    .chat
-    .id;
+ChatId faceChatOf(WidgetTester tester, Finder face) =>
+    tester.widget<FaceOf>(agentFacesIn(face)).chat;
 
 /// The faces standing in the page's place.
 Finder get pageFace => find.descendant(

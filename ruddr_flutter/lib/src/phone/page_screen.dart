@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
+import '../shell/chat_draws.dart' show drawnOf;
 import '../shell/chat_pages.dart';
 import '../shell/decisions_state.dart';
 import '../shell/find_field.dart';
@@ -338,17 +339,12 @@ class ReviewOnItsWayScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final row = ref.watch(
-      chatsProvider.select(
-        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
-      ),
-    );
     return ListScreen(
-      title: row?.name ?? '',
+      title: ref.watch(drawnOf(chat, (chat) => chat.name)) ?? '',
       detail: null,
       child: WaitsFor(
         wait: const ViewReading('Reading the review'),
-        chat: row,
+        chat: chat,
         builder: (_) => const SizedBox(),
       ),
     );

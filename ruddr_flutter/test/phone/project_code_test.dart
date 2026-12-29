@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 import 'package:ruddr_flutter/src/phone/page_screen.dart'
     show ReviewOnItsWayScreen;
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
@@ -26,6 +25,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/wait_faces.dart' show agentsIn;
 import '../support/work_fixtures.dart';
 import 'projects_test.dart' show screenTitle, viewNames;
 
@@ -270,12 +270,7 @@ void main() {
                 )
                 .evaluate()
                 .length,
-            whose: tester
-                .widgetList<ChatAvatar>(
-                  find.descendant(of: face, matching: find.byType(ChatAvatar)),
-                )
-                .map((avatar) => avatar.chat.name)
-                .join(', '),
+            whose: agentsIn(tester, face).join(', '),
           ),
           (says: 1, whose: 'Brief'),
         );
@@ -340,12 +335,7 @@ void main() {
               .descendant(of: face, matching: find.text('Reading the review…'))
               .evaluate()
               .length,
-          whose: tester
-              .widgetList<ChatAvatar>(
-                find.descendant(of: face, matching: find.byType(ChatAvatar)),
-              )
-              .map((avatar) => avatar.chat.name)
-              .join(', '),
+          whose: agentsIn(tester, face).join(', '),
         ),
         (says: 1, whose: 'Design pages'),
       );

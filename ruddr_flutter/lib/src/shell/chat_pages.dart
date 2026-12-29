@@ -1490,7 +1490,7 @@ class ChatPagesList extends HookConsumerWidget {
                       wait: linksRead
                           ? null
                           : const ViewReading('Reading the links'),
-                      chat: ofChat,
+                      chat: chat,
                       room: const EdgeInsets.symmetric(vertical: 12),
                       builder: (_) =>
                           GlideColumn(children: linkedIn(look, width)),
@@ -1551,7 +1551,7 @@ class ChatPagesList extends HookConsumerWidget {
               key: const ValueKey('none'),
               child: WaitsFor(
                 wait: wait ?? const ViewReading('Reading the pages'),
-                chat: ofChat,
+                chat: chat,
                 builder: (_) => const SizedBox(),
               ),
             ),

@@ -489,7 +489,7 @@ void main() {
           final stands = tester.getRect(avatarOf(face));
           expect(
             (
-              chat: tester.widget<WaitFace>(avatarOf(face)).chat?.id,
+              chat: tester.widget<WaitFace>(avatarOf(face)).chat,
               across: (stands.center.dx - place.center.dx).abs() < 1,
               middle:
                   stands.top > place.top + place.height / 4 &&
