@@ -30,6 +30,7 @@ import '../widgets/glyph.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/least_height.dart' show FootRoom, GiveWay, RenderLeastHeight;
 import '../widgets/own_menu.dart';
+import '../widgets/sentence_input.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/thread_keyboard.dart';
@@ -2663,6 +2664,7 @@ class MessageBox extends HookConsumerWidget {
               child: LabeledField(
                 label: label ?? (typing ? hint : null),
                 child: TextField(
+                  textCapitalization: sentenceCapitalization,
                   controller: controller,
                   focusNode: focus,
                   autofocus: autofocus,
