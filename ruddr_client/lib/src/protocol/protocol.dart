@@ -1695,6 +1695,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_it7kkm31.ChatFoundMark>>,
           _isc.getType<List<_id8excqf.ChatListRow>>,
           _isc.getType<List<_id8excqf.ChatListRow>?>,
+          _isc.getType<List<_i4bf1f4d.AgentDescriptor>>,
+          _isc.getType<List<_i4bf1f4d.AgentDescriptor>?>,
           _isc.getType<List<_i6x84fa7.TeamMember>>,
           _isc.getType<List<_i6x84fa7.TeamMember>?>,
           _isc.getType<List<_i2wdaqwy.AnsweredThread>>,
@@ -5097,6 +5099,20 @@ class Protocol extends _isc.SerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_id8excqf.ChatListRow>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i4bf1f4d.AgentDescriptor>) {
+      return (data as List)
+              .map((e) => deserialize<_i4bf1f4d.AgentDescriptor>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i4bf1f4d.AgentDescriptor>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i4bf1f4d.AgentDescriptor>(e))
                     .toList()
               : null)
           as T;

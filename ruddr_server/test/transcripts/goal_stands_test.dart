@@ -4,7 +4,9 @@ import 'package:ruddr_server/src/transcripts/goal_book.dart';
 import 'package:ruddr_server/src/transcripts/goal_reader.dart';
 import 'package:test/test.dart';
 
-import '../chats/support/compaction_world.dart' show claudePrompt;
+import '../chats/support/compaction_world.dart'
+    show claudePrompt, codexCommandOutput, codexTurnAborted, codexTurnEnd;
+import '../codex/support/codex_goals.dart';
 import '../grok/support/grok_lines.dart'
     show grokLoopCall, grokLoopFired, grokUser;
 import 'support/fixtures.dart';
@@ -18,7 +20,8 @@ import 'support/goal_lines.dart';
 /// and ScheduleWakeup calls, their results and their firings, each next
 /// firing told, and a `/clear`'s carry; Grok's from your `/goal`, its
 /// agent's goal calls and its store's goal, and its loops from the
-/// commands its agent runs (L182, L461, S530). Codex's are S534's.
+/// commands its agent runs (L182, L461, S530). Codex's goal is its row's in its
+/// own database, its lines saying who paused or cleared it (S534).
 void main() {
   /// When your goal of [activeAtEndOf]'s scenarios was set.
   final at = DateTime.utc(2026, 12, 19, 14, 30);
@@ -781,6 +784,563 @@ void main() {
         'then it is "/loop reply with the word tick", its words alone.',
         () {
           expect(loopCommandOf(every(null)), '/loop reply with the word tick');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Codex 0.180\'s recording of a goal, and no database of its goals,',
+    () {
+      test(
+        'when it is read through the goal you set at 05:13:11, '
+        'then its goal stands working since then, with no time or tokens yet, taking Pause and Clear.',
+        () async {
+          final goal = (await standOf(
+            AgentKind.codex,
+            linesThrough('codex/goal_turns.jsonl', 'thread_goal_updated'),
+          )).goal;
+
+          expect(
+            goal?.toJson(),
+            ChatGoal(
+              objective:
+                  'Create a file named seven.txt containing the word met.',
+              state: ChatGoalState.working,
+              since: DateTime.utc(2026, 12, 26, 5, 13, 11),
+              workedMs: 0,
+              tokens: 0,
+              actions: [GoalAction.pause, GoalAction.clear],
+            ).toJson(),
+          );
+        },
+      );
+
+      test(
+        'when it is read through your pause, '
+        'then its goal stands paused by you, taking Resume and Clear.',
+        () async {
+          final goal = (await standOf(
+            AgentKind.codex,
+            linesThrough(
+              'codex/goal_turns.jsonl',
+              'thread_goal_updated',
+              nth: 2,
+            ),
+          )).goal;
+
+          expect(
+            [goal?.state, goal?.pausedBy, ...?goal?.actions],
+            [
+              ChatGoalState.paused,
+              GoalActor.you,
+              GoalAction.resume,
+              GoalAction.clear,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when it is read through its agent\'s answer that the goal is met, '
+        'then no goal stands.',
+        () async {
+          final stand = await standOf(
+            AgentKind.codex,
+            linesThrough('codex/goal_turns.jsonl', 'Goal achieved'),
+          );
+
+          expect(stand.goal, isNull);
+        },
+      );
+
+      test(
+        'when it is read through its agent\'s answer that the goal is blocked, '
+        'then its goal stands blocked, taking Resume and Clear.',
+        () async {
+          final goal = (await standOf(
+            AgentKind.codex,
+            linesThrough(
+              'codex/goal_resumed.jsonl',
+              r'\"status\":\"blocked\"',
+            ),
+          )).goal;
+
+          expect(
+            [goal?.state, ...?goal?.actions],
+            [ChatGoalState.blocked, GoalAction.resume, GoalAction.clear],
+          );
+        },
+      );
+
+      test(
+        'when it is read through your clear, '
+        'then no goal stands.',
+        () async {
+          final stand = await standOf(
+            AgentKind.codex,
+            linesThrough('codex/goal_replaced.jsonl', 'User cleared the goal'),
+          );
+
+          expect(stand.goal, isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex session whose lines tell its goal "The build is green", set at 14:30 and paused by you at 14:40,',
+    () {
+      late CodexGoals goals;
+      late List<String> lines;
+
+      setUp(() async {
+        goals = await CodexGoals.start();
+        lines = [
+          codexGoalUpdated(
+            at,
+            objective: 'The build is green',
+            status: 'active',
+          ),
+          codexGoalUpdated(
+            at.add(const Duration(minutes: 10)),
+            objective: 'The build is green',
+            status: 'paused',
+            setAt: at,
+            tokens: 41200,
+            seconds: 180,
+          ),
+        ];
+      });
+
+      /// The goal of [session] as [lines] and its row now tell it (mechanics
+      /// only).
+      Future<ChatGoal?> goalOf(String session, List<String> lines) async {
+        final folder = (await scratchFolder()).path;
+        final path = '$folder/transcript.jsonl';
+        await writeLines(path, lines);
+        final stand = await ChatGoalReader(directory: '$folder/goals').read(
+          1,
+          AgentKind.codex,
+          [path],
+          held: (program) => program.goalHeldIn(goals.home, session),
+        );
+        return stand.goal;
+      }
+
+      test(
+        'when its row says it is paused, '
+        'then it stands paused by you, since 14:30, with its time and its tokens.',
+        () async {
+          goals.put(
+            's1',
+            objective: 'The build is green',
+            status: 'paused',
+            setAt: at,
+            tokens: 41200,
+            seconds: 180,
+          );
+
+          expect(
+            (await goalOf('s1', lines))?.toJson(),
+            ChatGoal(
+              objective: 'The build is green',
+              state: ChatGoalState.paused,
+              since: at,
+              pausedBy: GoalActor.you,
+              workedMs: 180000,
+              tokens: 41200,
+              actions: [GoalAction.resume, GoalAction.clear],
+            ).toJson(),
+          );
+        },
+      );
+
+      test(
+        'when its row says it is active, its count moved on since, '
+        'then it stands working, with its row\'s time and tokens, taking Pause and Clear.',
+        () async {
+          goals.put(
+            's1',
+            objective: 'The build is green',
+            status: 'active',
+            setAt: at,
+            tokens: 52000,
+            seconds: 240,
+          );
+          final goal = await goalOf('s1', lines);
+
+          expect(
+            [
+              goal?.state,
+              goal?.pausedBy,
+              goal?.workedMs,
+              goal?.tokens,
+              ...?goal?.actions,
+            ],
+            [
+              ChatGoalState.working,
+              null,
+              240000,
+              52000,
+              GoalAction.pause,
+              GoalAction.clear,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when its row says it is blocked, '
+        'then it stands blocked, taking Resume and Clear.',
+        () async {
+          goals.put(
+            's1',
+            objective: 'The build is green',
+            status: 'blocked',
+            setAt: at,
+          );
+          final goal = await goalOf('s1', lines);
+
+          expect(
+            [goal?.state, ...?goal?.actions],
+            [ChatGoalState.blocked, GoalAction.resume, GoalAction.clear],
+          );
+        },
+      );
+
+      test(
+        'when its row says its account ran out of usage, '
+        'then it stands blocked, taking Resume and Clear.',
+        () async {
+          goals.put(
+            's1',
+            objective: 'The build is green',
+            status: 'usage_limited',
+            setAt: at,
+          );
+          final goal = await goalOf('s1', lines);
+
+          expect(
+            [goal?.state, ...?goal?.actions],
+            [ChatGoalState.blocked, GoalAction.resume, GoalAction.clear],
+          );
+        },
+      );
+
+      test(
+        'when its row says it went over its budget, 12,508 of 4,000 tokens, '
+        'then it stands over its budget, with both, taking Clear alone.',
+        () async {
+          goals.put(
+            's1',
+            objective: 'The build is green',
+            status: 'budget_limited',
+            setAt: at,
+            tokens: 12508,
+            budget: 4000,
+          );
+          final goal = await goalOf('s1', lines);
+
+          expect(
+            [goal?.state, goal?.tokens, goal?.budget, ...?goal?.actions],
+            [ChatGoalState.overBudget, 12508, 4000, GoalAction.clear],
+          );
+        },
+      );
+
+      test(
+        'when its row says it is complete, '
+        'then no goal stands.',
+        () async {
+          goals.put(
+            's1',
+            objective: 'The build is green',
+            status: 'complete',
+            setAt: at,
+          );
+
+          expect(await goalOf('s1', lines), isNull);
+        },
+      );
+
+      test(
+        'when it has no row any more, another session\'s still there, '
+        'then no goal stands.',
+        () async {
+          goals.put(
+            's2',
+            objective: 'Another',
+            status: 'active',
+            setAt: at,
+          );
+
+          expect(await goalOf('s1', lines), isNull);
+        },
+      );
+
+      test(
+        'when its lines tell your clear at 14:50, before Codex took its row out, '
+        'then no goal stands.',
+        () async {
+          goals.put(
+            's1',
+            objective: 'The build is green',
+            status: 'paused',
+            setAt: at,
+          );
+
+          expect(
+            await goalOf('s1', [
+              ...lines,
+              codexGoalNoteLine(
+                'n1',
+                'User cleared the goal.',
+                at.add(const Duration(minutes: 20)),
+              ),
+            ]),
+            isNull,
+          );
+        },
+      );
+
+      test(
+        'when its lines tell your clear at 14:50, and its row a goal set 18 ms after, "The docs are up", '
+        'then that goal stands working.',
+        () async {
+          final cleared = at.add(const Duration(minutes: 20));
+          goals.put(
+            's1',
+            objective: 'The docs are up',
+            status: 'active',
+            setAt: cleared.add(const Duration(milliseconds: 18)),
+          );
+          final goal = await goalOf('s1', [
+            ...lines,
+            codexGoalNoteLine('n1', 'User cleared the goal.', cleared),
+          ]);
+
+          expect(
+            (goal?.objective, goal?.state),
+            ('The docs are up', ChatGoalState.working),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Codex session whose goal "The build is green" was set at 14:30, in a turn that began then,',
+    () {
+      /// When its agent met it: 14:33:20.
+      final metAt = at.add(const Duration(minutes: 3, seconds: 20));
+
+      /// When that turn ended: 14:33:40.
+      final ended = at.add(const Duration(minutes: 3, seconds: 40));
+      late CodexGoals goals;
+      late String folder;
+
+      setUp(() async {
+        goals = await CodexGoals.start();
+        folder = (await scratchFolder()).path;
+      });
+
+      /// Has its row say it was met at 14:33:20, after [seconds] and 41,200
+      /// tokens (mechanics only).
+      void rowMet({required int seconds, DateTime? changedAt}) => goals.put(
+        's1',
+        objective: 'The build is green',
+        status: 'complete',
+        setAt: at.add(const Duration(milliseconds: 412)),
+        changedAt: changedAt ?? metAt,
+        tokens: 41200,
+        seconds: seconds,
+      );
+
+      /// The goal met that no line of [lines] says so of, with when its own
+      /// line closes it, as they and its row tell it to a server that starts
+      /// (mechanics only).
+      Future<(String, DateTime)?> unsaid(List<String> lines) async {
+        final path = '$folder/transcript.jsonl';
+        await writeLines(path, [
+          codexTurnStarts(at),
+          codexGoalUpdated(
+            at,
+            objective: 'The build is green',
+            status: 'active',
+          ),
+          ...lines,
+        ]);
+        final stand = await ChatGoalReader(directory: '$folder/goals').read(
+          1,
+          AgentKind.codex,
+          [path],
+          held: (program) => program.goalHeldIn(goals.home, 's1'),
+        );
+        return switch (stand.met) {
+          final met? => (met.goal.objective, met.closesAt),
+          null => null,
+        };
+      }
+
+      test(
+        'when its agent met it at 14:33:20 with nothing printed, and the turn ended at 14:33:40, '
+        'then its line closes it at the turn\'s end.',
+        () async {
+          rowMet(seconds: 200);
+
+          expect(
+            await unsaid([codexTurnEnd(ended)]),
+            ('The build is green', ended),
+          );
+        },
+      );
+
+      test(
+        'when its agent met it at 14:33:20 with nothing printed, and you stopped the turn at 14:33:40, '
+        'then its line closes it there.',
+        () async {
+          rowMet(seconds: 200);
+
+          expect(
+            await unsaid([codexTurnAborted(ended)]),
+            ('The build is green', ended),
+          );
+        },
+      );
+
+      test(
+        'when its agent met it at 14:33:20, its script printing its tool\'s answer, and the turn ended, '
+        'then no line is owed: that one says so.',
+        () async {
+          rowMet(seconds: 200);
+
+          expect(
+            await unsaid([
+              codexCommandOutput(
+                'call-1',
+                codexGoalMetAnswer(
+                  'The build is green',
+                  setAt: at,
+                  metAt: metAt,
+                  seconds: 200,
+                  tokens: 41200,
+                ),
+                metAt,
+              ),
+              codexTurnEnd(ended),
+            ]),
+            isNull,
+          );
+        },
+      );
+
+      test(
+        'when its agent met it within a second, its script printing its tool\'s answer, which then notes nothing achieved, and the turn ended, '
+        'then its line closes it at the turn\'s end.',
+        () async {
+          rowMet(seconds: 0);
+
+          expect(
+            await unsaid([
+              codexCommandOutput(
+                'call-1',
+                codexGoalMetAnswer(
+                  'The build is green',
+                  setAt: at,
+                  metAt: metAt,
+                  seconds: 0,
+                  tokens: 41200,
+                ),
+                metAt,
+              ),
+              codexTurnEnd(ended),
+            ]),
+            ('The build is green', ended),
+          );
+        },
+      );
+
+      test(
+        'when a turn of yours went by at 14:50, after the one that met it with nothing printed, before the server read either, '
+        'then its line closes it as it was met, at 14:33:20.',
+        () async {
+          final yours = at.add(const Duration(minutes: 20));
+          rowMet(seconds: 200);
+
+          expect(
+            await unsaid([
+              codexTurnEnd(ended),
+              codexTurnStarts(yours),
+              codexTurnEnd(yours.add(const Duration(minutes: 1))),
+            ]),
+            ('The build is green', metAt),
+          );
+        },
+      );
+
+      test(
+        'when its script printed that it was met, you resumed it at 14:50, and its agent met it again by 14:51 with nothing printed, '
+        'then its line closes it at that turn\'s end.',
+        () async {
+          final resumed = at.add(const Duration(minutes: 20));
+          final again = at.add(const Duration(minutes: 21));
+          rowMet(
+            seconds: 240,
+            changedAt: again.subtract(const Duration(seconds: 5)),
+          );
+
+          expect(
+            await unsaid([
+              codexCommandOutput(
+                'call-1',
+                codexGoalMetAnswer(
+                  'The build is green',
+                  setAt: at,
+                  metAt: metAt,
+                  seconds: 200,
+                  tokens: 41200,
+                ),
+                metAt,
+              ),
+              codexTurnEnd(ended),
+              codexGoalUpdated(
+                resumed,
+                objective: 'The build is green',
+                status: 'active',
+                setAt: at,
+                tokens: 41200,
+                seconds: 200,
+              ),
+              codexTurnStarts(resumed),
+              codexTurnEnd(again),
+            ]),
+            ('The build is green', again),
+          );
+        },
+      );
+
+      test(
+        'when the server starts again after its script printed that it was met, and the turn ends then, '
+        'then no line is owed still.',
+        () async {
+          final printed = [
+            codexCommandOutput(
+              'call-1',
+              codexGoalMetAnswer(
+                'The build is green',
+                setAt: at,
+                metAt: metAt,
+                seconds: 200,
+                tokens: 41200,
+              ),
+              metAt,
+            ),
+          ];
+          rowMet(seconds: 200);
+          await unsaid(printed);
+
+          expect(await unsaid([...printed, codexTurnEnd(ended)]), isNull);
         },
       );
     },

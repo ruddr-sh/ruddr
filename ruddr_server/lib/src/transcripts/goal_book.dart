@@ -8,8 +8,25 @@ import 'adapter.dart' show chatItem;
 // its program's to read (AgentProgram.goalFactsOf), and a [GoalBook]
 // takes them in order, whichever agent wrote them.
 
-/// A chat's goal and its loop as they stand: each null for none.
-typedef GoalStand = ({ChatGoal? goal, ChatLoop? loop});
+/// A chat's goal and its loop as they stand: each null for none. Where its
+/// agent's own store tells its goal (S534), [heldAt] is when that store last
+/// changed it, as it was read, null for none it holds; and [met] is the goal
+/// the store holds met that no line of its transcript says so of
+/// ([GoalBook.standOver]).
+typedef GoalStand = ({
+  ChatGoal? goal,
+  ChatLoop? loop,
+  DateTime? heldAt,
+  UnsaidMet? met,
+});
+
+/// A [goal] met that no line of its agent's transcript says so of (S534), with
+/// when the line that closes it in the thread stands, [closesAt], and whether
+/// a turn went by [since].
+typedef UnsaidMet = ({GoalStands goal, DateTime closesAt, bool since});
+
+/// Neither a goal nor a loop.
+const GoalStand noGoalStand = (goal: null, loop: null, heldAt: null, met: null);
 
 /// What one line of an agent's transcript tells of its goal or its loop
 /// (S531), at [at], when its line was written.
@@ -49,22 +66,42 @@ final class GoalCleared extends GoalFact {
 }
 
 /// The goal as its agent holds it whole (S530): Grok's, as its store
-/// holds it. A null [state] is none: met, cleared, or never set.
+/// holds it, and Codex's, as its line, its tools or its row does (S534). A
+/// null [state] is none: met, cleared, or never set.
 final class GoalStands extends GoalFact {
   const GoalStands(
     super.at, {
     required this.objective,
     required this.state,
+    this.since,
     this.pausedBy,
     this.workedMs,
     this.tokens,
+    this.budget,
+    this.outOfUsage = false,
+    this.met = false,
+    this.drawn = false,
   });
 
   final String objective;
   final ChatGoalState? state;
+
+  /// Whether it's none as it was met (S534).
+  final bool met;
+
+  /// Whether its line draws that it was met, in the thread (S534).
+  final bool drawn;
+
+  /// Whether its account's limit stopped it, as Codex says (S534): nobody
+  /// paused it, so it goes on as its chat does, once that limit is over.
+  final bool outOfUsage;
+
+  /// When it was set, where its agent says; null where it doesn't.
+  final DateTime? since;
   final GoalActor? pausedBy;
   final int? workedMs;
   final int? tokens;
+  final int? budget;
 }
 
 /// The goal, active as its agent's process ended, was paused by that end
@@ -74,6 +111,15 @@ final class GoalStands extends GoalFact {
 /// .endedBefore). A resume puts it back as it ran.
 final class GoalPausedAtEnd extends GoalFact {
   const GoalPausedAtEnd(super.at);
+}
+
+/// A turn of an agent whose own store tells its goal began, or [ended]
+/// (S534): once the turn that met a goal is over, any line that says so has
+/// come.
+final class StoredTurn extends GoalFact {
+  const StoredTurn(super.at, {this.ended = false});
+
+  final bool ended;
 }
 
 /// A turn began: a message that went in, a firing, a goal turn.
@@ -264,7 +310,8 @@ final class _Loop {
 /// order (S531): one fold for every agent, each fact as its line tells it.
 ///
 /// A goal is set by its [GoalSet] and stands until it's met or cleared;
-/// Grok's whole goal ([GoalStands]) stands for it at each change.
+/// Grok's whole goal ([GoalStands]) stands for it at each change, and
+/// Codex's, over which its own store's is read ([standOver]; S534).
 /// Claude's checks count, and its goal waits for your message once a turn
 /// ends without its check, until a turn begins (L182).
 ///
@@ -290,9 +337,21 @@ final class GoalBook {
   /// since, with no turn begun after: Claude's waits for your message.
   var _waiting = false;
 
+  /// When a goal was last cleared; null for never, and once one was set
+  /// since.
+  DateTime? _clearedAt;
+
   /// Whether its agent's process's end paused the goal, active until then
   /// (S541; [GoalPausedAtEnd]), and nothing changed it since.
   var _endedActive = false;
+
+  /// The latest turn of an agent whose own store tells its goal, [ended] null
+  /// while it goes on ([StoredTurn]); null before its first.
+  ({DateTime began, DateTime? ended})? _turn;
+
+  /// When the goal was set that a line of its transcript said met last (S534;
+  /// [GoalStands.drawn]); null once one stands again.
+  DateTime? _saidMet;
 
   /// Claude's calls that set or stop a loop, whose result hasn't come, by
   /// their ids.
@@ -318,6 +377,71 @@ final class GoalBook {
       final goal => goal,
     },
     loop: _loops.lastOrNull?.stand,
+    heldAt: null,
+    met: null,
+  );
+
+  /// As [stand], with its goal as its agent's own store holds it now, [held],
+  /// where it could be read (S534; AgentProgram.goalHeldIn): the lines say
+  /// who paused it. A goal those lines say you cleared is none, though the
+  /// store holds it still: Codex writes your clear before it takes it out.
+  ///
+  /// One that store holds met is none, and tells so itself where no line does,
+  /// once the turn that met it is over ([GoalStand]'s `met`): Codex's script
+  /// prints its goal tool's answer or not.
+  GoalStand standOver(GoalStands? held) {
+    if (held == null) return stand;
+    final state = held.state;
+    final cleared = _clearedAt;
+    final since = held.since;
+    if (state == null ||
+        cleared != null && since != null && !since.isAfter(cleared)) {
+      return (
+        goal: null,
+        loop: stand.loop,
+        heldAt: null,
+        met: _metUnsaid(held),
+      );
+    }
+    final told = _goal;
+    return (
+      goal: ChatGoal(
+        objective: held.objective,
+        state: state,
+        since: since,
+        pausedBy:
+            state == ChatGoalState.paused && told?.objective == held.objective
+            ? told?.pausedBy
+            : null,
+        workedMs: held.workedMs,
+        tokens: held.tokens,
+        budget: held.budget,
+      ),
+      loop: stand.loop,
+      heldAt: held.at,
+      met: null,
+    );
+  }
+
+  /// [held], met, and unsaid by the turn that met it, which its line closes:
+  /// at that turn's end, or as it was met where another turn went by since.
+  /// Null while that turn goes on, where a line of it said so, and for one that
+  /// isn't met.
+  UnsaidMet? _metUnsaid(GoalStands held) => switch (_turn) {
+    (:final began, :final ended?)
+        when held.met && _secondOf(held.since) != _saidMet =>
+      (
+        goal: held,
+        closesAt: began.isAfter(held.at) ? held.at : ended,
+        since: began.isAfter(held.at),
+      ),
+    _ => null,
+  };
+
+  /// [at] to the second, as Codex's lines tell when a goal was set.
+  static DateTime? _secondOf(DateTime? at) => at?.copyWith(
+    millisecond: 0,
+    microsecond: 0,
   );
 
   /// The newest loop standing that a resume drops, which it sets again
@@ -354,6 +478,7 @@ final class GoalBook {
         );
         _waiting = false;
         _endedActive = false;
+        _clearedAt = null;
       case GoalChecked(:final reason):
         if (_goal case final goal?) {
           _goal = goal.copyWith(
@@ -367,6 +492,7 @@ final class GoalBook {
         _goal = null;
         _waiting = false;
         _endedActive = false;
+        if (fact is GoalCleared) _clearedAt = fact.at;
       case GoalStands():
         _stands(fact);
       case GoalPausedAtEnd():
@@ -374,6 +500,11 @@ final class GoalBook {
         if (_goal case final goal? when goal.state == ChatGoalState.paused) {
           _goal = goal.copyWith(pausedBy: null);
         }
+      case StoredTurn(:final at, :final ended):
+        _turn = (
+          began: ended ? _turn?.began ?? at : at,
+          ended: ended ? at : null,
+        );
       case TurnBegins():
         _waiting = false;
         _typed = null;
@@ -394,7 +525,7 @@ final class GoalBook {
     }
   }
 
-  /// Grok's goal whole: none, or the one it holds, kept as it stood where
+  /// The goal whole: none, or the one its agent holds, kept as it stood where
   /// it's the same goal, its pause's actor too. A pause its process's end
   /// made, told before its goal's line or after it ([GoalPausedAtEnd]),
   /// has no actor: it stands while the same goal stays paused.
@@ -403,25 +534,31 @@ final class GoalBook {
     if (state == null) {
       _goal = null;
       _endedActive = false;
+      if (fact.drawn) _saidMet = _secondOf(fact.since);
       return;
     }
+    _saidMet = null;
     final before = _goal;
     final same = before != null && before.objective == fact.objective;
     if (!same || state != ChatGoalState.paused) _endedActive = false;
+    _clearedAt = null;
     _goal = ChatGoal(
       objective: fact.objective,
       state: state,
       // A line that tells no time, as Grok's goal's, tells none.
-      since: same
-          ? before.since
-          : fact.at.millisecondsSinceEpoch == 0
-          ? null
-          : fact.at,
+      since:
+          fact.since ??
+          (same
+              ? before.since
+              : fact.at.millisecondsSinceEpoch == 0
+              ? null
+              : fact.at),
       pausedBy: state == ChatGoalState.paused && !_endedActive
           ? fact.pausedBy ?? (same ? before.pausedBy : null)
           : null,
       workedMs: fact.workedMs,
       tokens: fact.tokens,
+      budget: fact.budget,
     );
   }
 
@@ -549,7 +686,14 @@ final class GoalBook {
   Map<String, Object?> toJson() => {
     'goal': ?_goal?.toJson(),
     if (_waiting) 'waiting': true,
+    'clearedAt': ?_clearedAt?.toIso8601String(),
     if (_endedActive) 'endedActive': true,
+    if (_turn case final turn?)
+      'turn': {
+        'began': turn.began.toIso8601String(),
+        'ended': ?turn.ended?.toIso8601String(),
+      },
+    'saidMet': ?_saidMet?.toIso8601String(),
     if (_asked.isNotEmpty)
       'asked': {
         for (final MapEntry(key: call, value: asked) in _asked.entries)
@@ -581,7 +725,25 @@ final class GoalBook {
       }
       book
         .._waiting = json['waiting'] == true
+        .._clearedAt = switch (json['clearedAt']) {
+          final String at => DateTime.parse(at),
+          _ => null,
+        }
         .._endedActive = json['endedActive'] == true
+        .._turn = switch (json['turn']) {
+          {'began': final String began} && final Map<String, Object?> turn => (
+            began: DateTime.parse(began),
+            ended: switch (turn['ended']) {
+              final String ended => DateTime.parse(ended),
+              _ => null,
+            },
+          ),
+          _ => null,
+        }
+        .._saidMet = switch (json['saidMet']) {
+          final String at => DateTime.parse(at),
+          _ => null,
+        }
         .._woke = json['woke'] == true
         .._typed = json['typed'] as String?;
       if (json['asked'] case final Map<String, Object?> asked) {
@@ -631,6 +793,11 @@ String loopCommandOf(ChatLoop loop) {
 /// The command a resume types to put its goal back going (S541): Grok's,
 /// which its goal's step resumed proves typed (S529, D2).
 const goalResumeCommand = '/goal resume';
+
+/// The command the strip's Clear types, which a goal's step cleared proves
+/// typed (S529, D2). Codex writes the same step by itself as you set a goal
+/// over another: only this command's own line carries its send's id (S534).
+const goalClearCommand = '/goal clear';
 
 /// What you typed, [text], as its agent's own line draws it once it goes
 /// in (S531; S530's probe): `/goal` and its objective, as its words, the
@@ -732,6 +899,16 @@ ChatItem goalNotice({
     _ => _wordsOf(line),
   },
 ).copyWith(goalLine: line);
+
+/// What the line of goal [met], met by its agent, tells: its time and its
+/// tokens (S534).
+GoalLine goalMetLine(GoalStands met) => GoalLine(
+  step: GoalStep.met,
+  loop: false,
+  by: GoalActor.agent,
+  durationMs: met.workedMs,
+  tokens: met.tokens,
+);
 
 /// What a goal's or a loop's line with no words of its agent's reads, as
 /// an app from before S531 draws it.

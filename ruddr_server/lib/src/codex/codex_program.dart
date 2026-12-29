@@ -19,10 +19,12 @@ import '../shell_word.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
+import '../transcripts/goal_book.dart' show GoalFact, GoalStands;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
 import 'codex_adapter.dart';
 import 'codex_box.dart';
+import 'codex_goals.dart';
 import 'codex_slash_commands.dart';
 import 'codex_hooks.dart';
 import 'codex_homes.dart';
@@ -204,6 +206,47 @@ final class CodexProgram extends AgentProgram {
   LineTokens? tokensOf(String line) => codexTokens(line);
 
   @override
+  List<GoalFact> goalFactsOf(String line) => codexGoalFacts(line);
+
+  /// 1 since its lines are read for its goal: before S534 they told none.
+  @override
+  int get goalFactsRule => 1;
+
+  @override
+  bool get keepsGoals => true;
+
+  /// Where one of its account's models has its persistent mode, a new
+  /// session's `/goal` opens that mode's menu, and its goal's words go in as a
+  /// message (openai/codex #67314, seen on 0.180). A list never read tells
+  /// neither.
+  @override
+  bool setsGoals(List<ReadModel>? models) =>
+      models != null &&
+      !models.any((model) => model.efforts.contains('persistent'));
+
+  @override
+  bool get goalsByModels => true;
+
+  @override
+  bool get stopPausesGoal => true;
+
+  @override
+  GoalStands? goalHeldIn(String home, String session) =>
+      codexGoalHeld(home, session);
+
+  @override
+  Set<String> get goalWords => codexGoalWords;
+
+  /// Past its budget it only clears: resumed, it stops there again.
+  @override
+  List<GoalAction> goalActionsOf(ChatGoalState state) => switch (state) {
+    ChatGoalState.working => const [GoalAction.pause, GoalAction.clear],
+    ChatGoalState.paused ||
+    ChatGoalState.blocked => const [GoalAction.resume, GoalAction.clear],
+    _ => const [GoalAction.clear],
+  };
+
+  @override
   ChoicesReader choicesReader() => CodexChoices();
 
   /// Its thread is named as its first turn begins.
@@ -347,6 +390,16 @@ final class CodexProgram extends AgentProgram {
 
   @override
   bool Function(String screen) get panelOn => codexPanelOn;
+
+  @override
+  List<String>? ownAnswer(
+    String screen, {
+    bool resumesGoal = false,
+    bool setsGoal = false,
+  }) => codexGoalAnswer(screen, resumes: resumesGoal, replaces: setsGoal);
+
+  @override
+  bool asksOnResume(ChatGoalState state) => codexAsksToResume(state);
 
   /// Its `/model` saves the pick as your default (probed; other-agents.md,
   /// *A chat's model becomes your default*); its launch flags don't.

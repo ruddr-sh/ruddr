@@ -237,6 +237,10 @@ abstract final class RuddrServices {
 
   static set models(ModelLists? models) => _models = models;
 
+  /// What the card lists, or null before `run` set it up: an agent is
+  /// described without it too, as its models never read (S534).
+  static ModelLists? get modelsIfSet => _models;
+
   static MemberAnswers? _memberAnswers;
 
   /// A coordinator's answers to its members' asks (S55). Throws

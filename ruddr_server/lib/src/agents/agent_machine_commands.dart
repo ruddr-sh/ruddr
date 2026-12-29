@@ -685,6 +685,7 @@ abstract final class _Commands {
         goal: why == PauseCause.archive ? PauseGoal.archived : PauseGoal.paused,
         phase: silent && !session ? PausePhase.ended : PausePhase.open,
         hurriedAt: now ? live.reports : null,
+        goalGoing: now && s.world.goalGoing,
         at: s.now,
         pulledIn: s.place(),
         by: by,
@@ -714,7 +715,10 @@ abstract final class _Commands {
   /// reading as done. One that waits on you stops as it stands (S751).
   static void _hurry(_Step s, PauseRec pause) {
     final live = s.record.liveTerminal!;
-    final hurried = pause.copyWith(hurriedAt: live.reports);
+    final hurried = pause.copyWith(
+      hurriedAt: live.reports,
+      goalGoing: pause.goalGoing || s.world.goalGoing,
+    );
     switch (pause.step) {
       case PauseStep.turnEnd
           when !s.record.compactsAtRest && !standsOnYou(live):

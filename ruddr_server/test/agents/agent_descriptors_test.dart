@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/codex/codex_program.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -10,6 +11,55 @@ import '../support/sessions.dart';
 /// (S386), and whether it compacts when idle (L238), which the app reads
 /// once as it starts (A147).
 void main() {
+  group(
+    'Given Codex, whose goal its models\' persistent mode takes from it,',
+    () {
+      const luna = (
+        id: 'gpt-6-luna',
+        name: 'GPT-6-Luna',
+        efforts: ['low', 'high'],
+      );
+      const astra = (
+        id: 'gpt-6.3-astra',
+        name: 'GPT-6.3-Astra',
+        efforts: ['low', 'high', 'persistent'],
+      );
+
+      test(
+        'when it is described on an account that lists no model with that mode, '
+        'then it keeps a goal.',
+        () {
+          final described = const CodexProgram().descriptorFor(const [luna]);
+
+          expect(described.can, contains(AgentCan.goals));
+        },
+      );
+
+      test(
+        'when it is described on an account that lists one with that mode, '
+        'then it keeps none.',
+        () {
+          final described = const CodexProgram().descriptorFor(const [
+            luna,
+            astra,
+          ]);
+
+          expect(described.can, isNot(contains(AgentCan.goals)));
+        },
+      );
+
+      test(
+        'when it is described with its account\'s models never read, '
+        'then it keeps none.',
+        () {
+          final described = const CodexProgram().descriptorFor(null);
+
+          expect(described.can, isNot(contains(AgentCan.goals)));
+        },
+      );
+    },
+  );
+
   withServerpod('The agents\' descriptors', (sessionBuilder, endpoints) {
     group('Given the server, when the app reads the agents\' descriptors,', () {
       late List<AgentDescriptor> descriptors;

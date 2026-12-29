@@ -159,6 +159,37 @@ void main() {
     },
   );
 
+  test('Given Codex\'s goal from the server, blocked, '
+      'when the app reads it, '
+      'then it holds it blocked.', () {
+    final goal = chatGoalOf(
+      wire.ChatGoal(objective: 'Ship', state: wire.ChatGoalState.blocked),
+    );
+
+    expect(goal?.state, GoalState.blocked);
+  });
+
+  test(
+    'Given Codex\'s goal from the server, 12,508 tokens in on a budget of 4,000, '
+    'when the app reads it, '
+    'then it holds it over its budget, with both.',
+    () {
+      final goal = chatGoalOf(
+        wire.ChatGoal(
+          objective: 'Ship',
+          state: wire.ChatGoalState.overBudget,
+          tokens: 12508,
+          budget: 4000,
+        ),
+      );
+
+      expect(
+        (goal?.state, goal?.tokens, goal?.budget),
+        (GoalState.overBudget, 12508, 4000),
+      );
+    },
+  );
+
   test('Given your message from the server that set a loop every 5 minutes, '
       'when the app reads it, '
       'then it holds your message, its loop every 5 minutes.', () {
@@ -218,6 +249,40 @@ void main() {
             'everySeconds': null,
           },
         ],
+      );
+    },
+  );
+
+  test(
+    'Given the line from the server of a goal the strip\'s Clear cleared, sent as clear-1, '
+    'when the app reads it, '
+    'then it holds a goal\'s clear by you, sent as clear-1.',
+    () {
+      final item = itemOf(
+        wire.ChatItem(
+          id: 'clear',
+          kind: wire.ChatItemKind.notice,
+          at: DateTime.utc(2026, 12, 26, 14, 30),
+          text: 'Goal cleared',
+          queued: false,
+          held: false,
+          running: false,
+          truncated: false,
+          goalLine: wire.GoalLine(
+            step: wire.GoalStep.cleared,
+            loop: false,
+            by: wire.GoalActor.you,
+          ),
+          sendId: 'clear-1',
+        ),
+      );
+
+      expect(
+        switch (item) {
+          Notice(:final goal, :final sendId) => (goal?.step, goal?.by, sendId),
+          _ => null,
+        },
+        (GoalStep.cleared, GoalActor.you, 'clear-1'),
       );
     },
   );

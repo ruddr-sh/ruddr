@@ -19,7 +19,9 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// send of the same id again as the first was answered, typing nothing.
 /// Its fate is the server's to say (S307): saved once the server took it,
 /// typed once its own line proved it, refused, with why, canceled, or
-/// none once it was left in its agent's box (S335). Kept a day. So is
+/// none once it was left in its agent's box (S335). Kept a day, but for
+/// one its chat's thread draws by, a clear of its goal among them (S534),
+/// kept as long as its chat. So is
 /// Ruddr's own `/loop` that sets a loop again on a resume, by an id of
 /// the server's, its line drawn by it (S532; [setsLoopAgain]).
 abstract class SentMessage

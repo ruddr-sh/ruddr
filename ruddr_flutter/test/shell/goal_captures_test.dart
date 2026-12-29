@@ -586,6 +586,240 @@ void main() {
   );
 
   testWidgets(
+    "Given Search's goal as Codex holds it, 3 minutes and 41,000 tokens in, in the light theme, "
+    "when Search's box is captured, "
+    "then the capture is as wide as the box, at the window's zoom.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+
+      final size = await captureStrip(
+        tester,
+        'goal-strip-codex-working.light',
+        goal: const ChatGoal(
+          objective: _importer,
+          state: GoalState.working,
+          workedMs: 180000,
+          tokens: 41000,
+          actions: [GoalAction.pause, GoalAction.clear],
+        ),
+      );
+
+      expect(
+        size.width,
+        closeTo(
+          tester.getSize(find.byType(MessageBox)).width *
+              Zoom.factorOf(tester.element(find.byType(MessageBox))),
+          1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's goal as Codex holds it, 3 minutes and 41,000 tokens in, in the dark theme, "
+    "when Search's box is captured, "
+    "then the capture is as wide as the box, at the window's zoom.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+
+      final size = await captureStrip(
+        tester,
+        'goal-strip-codex-working.dark',
+        goal: const ChatGoal(
+          objective: _importer,
+          state: GoalState.working,
+          workedMs: 180000,
+          tokens: 41000,
+          actions: [GoalAction.pause, GoalAction.clear],
+        ),
+      );
+
+      expect(
+        size.width,
+        closeTo(
+          tester.getSize(find.byType(MessageBox)).width *
+              Zoom.factorOf(tester.element(find.byType(MessageBox))),
+          1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's goal as Codex holds it, paused by you, in the light theme, "
+    "when Search's box is captured, "
+    "then the capture is as wide as the box, at the window's zoom.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+
+      final size = await captureStrip(
+        tester,
+        'goal-strip-codex-paused.light',
+        goal: const ChatGoal(
+          objective: _importer,
+          state: GoalState.paused,
+          pausedBy: GoalActor.you,
+          actions: [GoalAction.resume, GoalAction.clear],
+        ),
+      );
+
+      expect(
+        size.width,
+        closeTo(
+          tester.getSize(find.byType(MessageBox)).width *
+              Zoom.factorOf(tester.element(find.byType(MessageBox))),
+          1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's goal as Codex holds it, paused by you, in the dark theme, "
+    "when Search's box is captured, "
+    "then the capture is as wide as the box, at the window's zoom.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+
+      final size = await captureStrip(
+        tester,
+        'goal-strip-codex-paused.dark',
+        goal: const ChatGoal(
+          objective: _importer,
+          state: GoalState.paused,
+          pausedBy: GoalActor.you,
+          actions: [GoalAction.resume, GoalAction.clear],
+        ),
+      );
+
+      expect(
+        size.width,
+        closeTo(
+          tester.getSize(find.byType(MessageBox)).width *
+              Zoom.factorOf(tester.element(find.byType(MessageBox))),
+          1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's goal as Codex holds it, its agent blocked, in the light theme, "
+    "when Search's box is captured, "
+    "then the capture is as wide as the box, at the window's zoom.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+
+      final size = await captureStrip(
+        tester,
+        'goal-strip-codex-blocked.light',
+        goal: const ChatGoal(
+          objective: _importer,
+          state: GoalState.blocked,
+          actions: [GoalAction.resume, GoalAction.clear],
+        ),
+      );
+
+      expect(
+        size.width,
+        closeTo(
+          tester.getSize(find.byType(MessageBox)).width *
+              Zoom.factorOf(tester.element(find.byType(MessageBox))),
+          1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's goal as Codex holds it, its agent blocked, in the dark theme, "
+    "when Search's box is captured, "
+    "then the capture is as wide as the box, at the window's zoom.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+
+      final size = await captureStrip(
+        tester,
+        'goal-strip-codex-blocked.dark',
+        goal: const ChatGoal(
+          objective: _importer,
+          state: GoalState.blocked,
+          actions: [GoalAction.resume, GoalAction.clear],
+        ),
+      );
+
+      expect(
+        size.width,
+        closeTo(
+          tester.getSize(find.byType(MessageBox)).width *
+              Zoom.factorOf(tester.element(find.byType(MessageBox))),
+          1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's goal as Codex holds it, 12,508 tokens in on a budget of 4,000, in the light theme, "
+    "when Search's box is captured, "
+    "then the capture is as wide as the box, at the window's zoom.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+
+      final size = await captureStrip(
+        tester,
+        'goal-strip-codex-over-budget.light',
+        goal: const ChatGoal(
+          objective: _importer,
+          state: GoalState.overBudget,
+          tokens: 12508,
+          budget: 4000,
+          actions: [GoalAction.clear],
+        ),
+      );
+
+      expect(
+        size.width,
+        closeTo(
+          tester.getSize(find.byType(MessageBox)).width *
+              Zoom.factorOf(tester.element(find.byType(MessageBox))),
+          1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's goal as Codex holds it, 12,508 tokens in on a budget of 4,000, in the dark theme, "
+    "when Search's box is captured, "
+    "then the capture is as wide as the box, at the window's zoom.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+
+      final size = await captureStrip(
+        tester,
+        'goal-strip-codex-over-budget.dark',
+        goal: const ChatGoal(
+          objective: _importer,
+          state: GoalState.overBudget,
+          tokens: 12508,
+          budget: 4000,
+          actions: [GoalAction.clear],
+        ),
+      );
+
+      expect(
+        size.width,
+        closeTo(
+          tester.getSize(find.byType(MessageBox)).width *
+              Zoom.factorOf(tester.element(find.byType(MessageBox))),
+          1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
     "Given Search's goal as Grok holds it, paused by you, in the light theme, "
     "when Search's box is captured, "
     "then the capture is as wide as the box, at the window's zoom.",

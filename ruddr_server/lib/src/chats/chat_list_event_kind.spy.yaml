@@ -7,4 +7,8 @@ values:
   - added
   - changed
   - removed
+  ### What an agent can do changed, as its list of models did (S534): each
+  ### agent's descriptor, as `agents.descriptors` reads it. An app from
+  ### before it takes none, and reads them as it next connects.
+  - agents
   - unknown

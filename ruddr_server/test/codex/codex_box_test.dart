@@ -2,9 +2,11 @@ import 'package:ruddr_server/src/codex/codex_box.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/agent_boxes.dart';
+import '../contract/support/kit.dart';
 
 /// Codex's input box as hc reads its screen (S752's probe of 0.180.0): what a
-/// command Codex doesn't know leaves in it.
+/// command Codex doesn't know leaves in it; and the questions of its goal's it
+/// asks over it, each with Ruddr's answer (S534's probe).
 void main() {
   test(
     'Given Codex\'s screen with its hint alone in its box, '
@@ -270,6 +272,87 @@ void main() {
   ← for agents · ? for shortcuts''';
 
       expect(codexPanelOn(screen), isFalse);
+    },
+  );
+
+  test(
+    'Given Codex 0.180\'s recorded "Resume paused goal?", '
+    'when its answer is read, '
+    'then it is 2, Leave paused.',
+    () {
+      final screen = Kit.named('codex').json('screens/goal_resume.json');
+
+      expect(codexGoalAnswer(screen['text']! as String), ['2']);
+    },
+  );
+
+  test(
+    'Given Codex 0.180\'s recorded "Resume paused goal?", '
+    'when its answer is read for a goal Ruddr puts back going, '
+    'then it is 1, Resume goal.',
+    () {
+      final screen = Kit.named('codex').json('screens/goal_resume.json');
+
+      expect(
+        codexGoalAnswer(screen['text']! as String, resumes: true),
+        ['1'],
+      );
+    },
+  );
+
+  test(
+    'Given Codex 0.180\'s recorded "Replace goal?", '
+    'when its answer is read for a goal Ruddr set, '
+    'then it is 1, Replace current goal.',
+    () {
+      final screen = Kit.named('codex').json('screens/goal_replace.json');
+
+      expect(
+        codexGoalAnswer(screen['text']! as String, replaces: true),
+        ['1'],
+      );
+    },
+  );
+
+  test(
+    'Given Codex 0.180\'s recorded "Replace goal?", '
+    'when its answer is read for a goal you set in its terminal, '
+    'then there is none.',
+    () {
+      final screen = Kit.named('codex').json('screens/goal_replace.json');
+
+      expect(codexGoalAnswer(screen['text']! as String), isNull);
+    },
+  );
+
+  test(
+    'Given a message in Codex\'s thread that quotes "Resume paused goal?" and its choices, its box empty under it, '
+    'when its answer is read, '
+    'then there is none.',
+    () {
+      const screen = '''
+• Codex asks:
+
+  Resume paused goal?
+
+  1. Resume goal   Mark it active and continue when idle
+  2. Leave paused  Keep it paused; use /goal resume later
+
+› Ask Codex to do anything
+
+  GPT-6 Luna low · Context 0% used
+  ← for agents · ? for shortcuts''';
+
+      expect(codexGoalAnswer(screen), isNull);
+    },
+  );
+
+  test(
+    'Given Codex\'s status panel open, '
+    'when its answer is read, '
+    'then there is none.',
+    () {
+      expect(codexGoalAnswer(codexPanel), isNull);
     },
   );
 }

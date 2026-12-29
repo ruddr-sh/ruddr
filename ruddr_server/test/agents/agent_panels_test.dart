@@ -11,8 +11,9 @@ import 'support/fake_terminals.dart';
 
 /// The looks at a panel open in an agent's terminal (S775; AgentPanels),
 /// against a core of the test's own: hc tells nothing of one, so a look that
-/// tells nothing must never be the last. panel_open_test.dart has what a chat
-/// shows of it.
+/// tells nothing must never be the last. A question Ruddr has the answer to, a
+/// look answers, once (S534). panel_open_test.dart has what a chat shows of it,
+/// and goal_questions_test.dart Codex's own questions.
 void main() {
   late FakeHcCore core;
   late FakeTerminals terminals;
@@ -102,6 +103,147 @@ void main() {
             (unread, stoodWhileUnreadable, panels.since(agent)),
             (1, true, null),
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent whose terminal asks "Go on?", which Ruddr answers with 2,',
+    () {
+      late AgentPanels panels;
+      late String agent;
+
+      setUp(() async {
+        final started = await gateway.run(
+          argv: ['codex'],
+          labels: const {'app': 'ruddr'},
+        );
+        agent = started.address;
+        panels = AgentPanels(
+          gateway,
+          panelOn: (_) =>
+              (screen) => screen != 'its box',
+          answerOn: (_, screen) => screen == 'Go on?' ? ['2'] : null,
+          onChange: (_) {},
+          drawnWithin: const Duration(milliseconds: 400),
+          drawnEvery: const Duration(milliseconds: 5),
+        );
+        addTearDown(panels.close);
+        terminals.screens[agent] = 'Go on?';
+      });
+
+      /// Has the question go [reads] reads of its screen after its answer
+      /// (mechanics only).
+      void goesAfter(int reads) {
+        var left = reads;
+        terminals.onKeys = (terminal, _) {
+          terminals.onRead = (_) {
+            if (left-- == 0) terminals.screens[terminal] = 'its box';
+          };
+        };
+      }
+
+      test(
+        'when it is looked at, the question gone 3 reads after its answer, '
+        'then it is answered once, and stands clear.',
+        () async {
+          goesAfter(3);
+
+          final found = await panels.look(agent);
+
+          expect(
+            [found, terminals.pressed],
+            [
+              PanelLook.clear,
+              ['$agent 2'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when two look at it at once, '
+        'then it is answered once.',
+        () async {
+          goesAfter(1);
+
+          await Future.wait([panels.look(agent), panels.look(agent)]);
+
+          expect(terminals.pressed, ['$agent 2']);
+        },
+      );
+
+      test(
+        'when it is looked at, and the question stays through its answer, '
+        'then a panel stands there.',
+        () async {
+          final found = await panels.look(agent);
+
+          expect(found, PanelLook.stands);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent at its box, about to ask "Go on?", which Ruddr answers with 2,',
+    () {
+      late AgentPanels panels;
+      late String agent;
+
+      setUp(() async {
+        final started = await gateway.run(
+          argv: ['codex'],
+          labels: const {'app': 'ruddr'},
+        );
+        agent = started.address;
+        panels = AgentPanels(
+          gateway,
+          panelOn: (_) =>
+              (screen) => screen != 'its box',
+          answerOn: (_, screen) => screen == 'Go on?' ? ['2'] : null,
+          onChange: (_) {},
+          drawnWithin: const Duration(milliseconds: 400),
+          drawnEvery: const Duration(milliseconds: 5),
+        );
+        addTearDown(panels.close);
+        terminals.screens[agent] = 'its box';
+        terminals.onKeys = (terminal, _) =>
+            terminals.screens[terminal] = 'its box';
+      });
+
+      test(
+        'when it is expected to, looked at, and asks 4 reads later, '
+        'then the look tells it clear only once it is answered.',
+        () async {
+          var reads = 0;
+          terminals.onRead = (terminal) {
+            if (++reads == 4) terminals.screens[terminal] = 'Go on?';
+          };
+          panels.expect(agent);
+
+          final found = await panels.look(agent);
+
+          expect(
+            [found, terminals.pressed],
+            [
+              PanelLook.clear,
+              ['$agent 2'],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when it is expected to and never asks, '
+        'then a look tells it clear in the end, with nothing pressed.',
+        () async {
+          panels.expect(agent);
+
+          final found = await panels.look(agent);
+
+          expect([found, ...terminals.pressed], [PanelLook.clear]);
         },
       );
     },

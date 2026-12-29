@@ -20,7 +20,7 @@ import 'chat_links.dart';
 import 'chat_map.dart';
 import 'chat_tokens.dart';
 import 'chat_work.dart';
-import 'goal_book.dart' show GoalStand;
+import 'goal_book.dart' show GoalStand, noGoalStand;
 import 'goal_reader.dart';
 import 'chat_tail.dart';
 import 'file_tail.dart';
@@ -140,6 +140,7 @@ final class TranscriptService {
     this.images,
     this.typedByRuddr,
     this.withSendId,
+    this.homes = const {},
     this.scans,
     this.files,
     ChatLinkReader? links,
@@ -165,6 +166,10 @@ final class TranscriptService {
   /// terminal is gone, or about to start: a live one's labels name it
   /// (SessionStarts). None takes each where its row names it.
   final SessionFiles? files;
+
+  /// Each agent's own home, by its kind, where one that keeps its goal in a
+  /// store of its own has it (S534; AgentProgram.goalHeldIn).
+  final Map<AgentKind, String> homes;
 
   /// Where each transcript's scan of the commands its agent left running
   /// and the skills it holds is kept as it moves, and found again at a
@@ -619,16 +624,21 @@ final class TranscriptService {
   /// Chat [chatId]'s goal and loop as they stand (S531; goals.md), read
   /// from all its transcripts, what each told kept, across restarts too,
   /// and only what was added read again: as its newest transcript tells
-  /// them. None for a chat this server doesn't have.
+  /// them, and its goal as its agent's own store holds it now, where it has
+  /// one (S534). None for a chat this server doesn't have.
   Future<GoalStand> goals(int chatId) async {
     final chat = chatOf(chatId);
-    if (chat == null) return (goal: null, loop: null);
+    if (chat == null) return noGoalStand;
     final transcripts = await transcriptsOf(chatId);
     return _goals.read(
       chatId,
       chat.agentKind,
       [for (final transcript in transcripts) transcript.path],
       agents: _agentsOf(chat, transcripts),
+      held: (program) => switch (homes[program.kind]) {
+        final home? => program.goalHeldIn(home, transcripts.last.sessionId),
+        null => null,
+      },
     );
   }
 

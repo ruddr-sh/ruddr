@@ -6,7 +6,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
-import '../transcripts/goal_book.dart' show goalNotice;
+import '../transcripts/goal_book.dart' show goalClearCommand, goalNotice;
 import '../transcripts/transcript_place.dart';
 import 'agent_service.dart' show WithSession;
 
@@ -109,6 +109,14 @@ final class SendOnce {
   /// as its chat, as a loop set again is.
   static const goalAgain = 'goal-again-';
 
+  /// What a send that clears its chat's goal gives its agent
+  /// ([SentMessage.given]). Its line's id tells it from the clear Codex
+  /// writes itself (S534; [goalClearCommand]), so its record is kept as long
+  /// as its chat.
+  static final _givesClear = jsonEncode(
+    const SendGiven(text: goalClearCommand).toJson(),
+  );
+
   final _retypes = StreamController<int>.broadcast(sync: true);
   final _typings =
       StreamController<({int chatId, String item, String sendId})>.broadcast(
@@ -143,8 +151,8 @@ final class SendOnce {
   /// never handed on, which the next start types ([unsent]), one the
   /// server holds for its agent, and one handed on that no line proves
   /// yet; and one that stops its chat's loop (S531), or sets it again
-  /// (S532), or that no line draws (S752), as long as its chat, which its
-  /// line draws by. Then reads those
+  /// (S532), or clears its goal (S534), or that no line draws (S752), as
+  /// long as its chat, which its line draws by. Then reads those
   /// kept: the items their lines became, and the sends to type again.
   Future<void> start() async {
     final before = now().toUtc().subtract(keep);
@@ -159,6 +167,7 @@ final class SendOnce {
               t.setsLoopAgain.equals(false) &
               t.unseenAt.equals(null) &
               t.sendId.notLike('$goalAgain%') &
+              t.given.notEquals(_givesClear) &
               (t.typedItem.notEquals(null) |
                   t.refused.notEquals(null) |
                   t.canceled.equals(true)),

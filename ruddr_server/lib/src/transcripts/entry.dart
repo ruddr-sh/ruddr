@@ -97,6 +97,7 @@ final class ItemEntry extends TranscriptEntry {
     this.pollsSession,
     this.pollsCell,
     this.parentLine,
+    this.endsCall,
   });
 
   final ChatItem item;
@@ -105,6 +106,12 @@ final class ItemEntry extends TranscriptEntry {
   /// parent (S549): Claude's informational line's `parentUuid`, which a
   /// usage limit's API error line is the parent of; null for any other.
   final String? parentLine;
+
+  /// The transient call its line ends as it draws [item], as an output that
+  /// tells something of its own, Codex's of the call that met its goal
+  /// (S534): every reader takes that call's end as an output's that draws
+  /// nothing.
+  final CallEnded? endsCall;
 
   /// The session whose command its line's record ends, as Codex's
   /// CommandExecution names its `process_id` (S58): one a call left
@@ -208,6 +215,7 @@ final class ItemEntry extends TranscriptEntry {
     pollsSession: pollsSession,
     pollsCell: pollsCell,
     parentLine: parentLine,
+    endsCall: endsCall,
   );
 
   /// This entry, drawing [after] after its item.
@@ -231,6 +239,7 @@ final class ItemEntry extends TranscriptEntry {
     pollsSession: pollsSession,
     pollsCell: pollsCell,
     parentLine: parentLine,
+    endsCall: endsCall,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -255,6 +264,7 @@ final class ItemEntry extends TranscriptEntry {
     pollsSession: pollsSession,
     pollsCell: pollsCell,
     parentLine: parentLine,
+    endsCall: endsCall,
   );
 
   /// The other Claude session a message from it, or a message to it,
@@ -438,13 +448,15 @@ DateTime? writtenAt(TranscriptEntry entry) => switch (entry) {
 
 /// The calls [entry]'s line ends, by their ids (S279): each result it
 /// draws, its item's or one after it, answers its call ([ChatItem.
-/// toolCallId]); a [CallEnded] ends its transient call. Its turn's end,
+/// toolCallId]); a [CallEnded] ends its transient call, on a line that
+/// draws an item too ([ItemEntry.endsCall]). Its turn's end,
 /// which ends every call its turn left running, is [turnEndIn]'s.
 List<String> callEndsIn(TranscriptEntry entry) => switch (entry) {
   CallEnded(:final callId) => [callId],
-  ItemEntry(:final item, :final after) => [
+  ItemEntry(:final item, :final after, :final endsCall) => [
     for (final each in [item, ...after])
       if (each.kind == ChatItemKind.toolResult) ?each.toolCallId,
+    ?endsCall?.callId,
   ],
   _ => const [],
 };

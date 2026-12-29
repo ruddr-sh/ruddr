@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/agents.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/goal_box.dart';
@@ -26,6 +27,29 @@ FakeBackend searchWith(List<ThreadItem> after, {List<Chat>? chats}) =>
         ChatState.search.id: [...ChatState.searchThread, ...after],
       },
     );
+
+/// The agents of a server whose Codex keeps a goal, as its account lists no
+/// model with a persistent mode (S534).
+final codexKeepingGoals = _codexWith(goals: true);
+
+/// The agents of a server whose Codex keeps a goal on [accounts] alone, of its
+/// Main and its other subscriptions, by their names (S534).
+Agents codexKeepingGoalsOn(Set<String> accounts) =>
+    _codexWith(goals: accounts.contains('Main'), goalsOn: accounts);
+
+Agents _codexWith({required bool goals, Set<String>? goalsOn}) => Agents([
+  FakeAgents.claude,
+  AgentDescriptor(
+    kind: FakeAgents.codex.kind,
+    name: FakeAgents.codex.name,
+    program: FakeAgents.codex.program,
+    mark: FakeAgents.codex.mark,
+    can: {...FakeAgents.codex.can, if (goals) AgentCan.goals},
+    goalsOn: goalsOn,
+    skillMark: FakeAgents.codex.skillMark,
+    commandMark: FakeAgents.codex.commandMark,
+  ),
+]);
 
 /// Search as Codex's chat rather than Claude's.
 final searchOnCodex = Chat(

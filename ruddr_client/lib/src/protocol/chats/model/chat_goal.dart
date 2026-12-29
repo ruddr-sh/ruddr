@@ -18,8 +18,8 @@ import '../../transcripts/goal_actor.dart' as _it6lkwh2;
 
 /// A chat's goal as it stands (S531; goals.md, It stands on the box's
 /// head), read from what its agent writes: Claude's last `goal_status`
-/// line, Grok's goal as its session's store holds it. None once it's met
-/// or cleared.
+/// line, Grok's goal as its session's store holds it, Codex's as its
+/// thread's row does (S534). None once it's met or cleared.
 abstract class ChatGoal
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ChatGoal._({
@@ -31,6 +31,7 @@ abstract class ChatGoal
     this.pausedBy,
     this.workedMs,
     this.tokens,
+    this.budget,
     this.actions,
   });
 
@@ -43,6 +44,7 @@ abstract class ChatGoal
     _it6lkwh2.GoalActor? pausedBy,
     int? workedMs,
     int? tokens,
+    int? budget,
     List<_ianq3yqc.GoalAction>? actions,
   }) = _ChatGoalImpl;
 
@@ -64,6 +66,7 @@ abstract class ChatGoal
             ),
       workedMs: jsonSerialization['workedMs'] as int?,
       tokens: jsonSerialization['tokens'] as int?,
+      budget: jsonSerialization['budget'] as int?,
       actions: jsonSerialization['actions'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_ianq3yqc.GoalAction>>(
@@ -91,15 +94,21 @@ abstract class ChatGoal
   _it6lkwh2.GoalActor? pausedBy;
 
   /// The time its agent has worked toward it, in milliseconds, and the
-  /// tokens it took, as Grok's goal counts them. Null where its agent
-  /// counts none.
+  /// tokens it took, as Grok's and Codex's goals count them. Null where
+  /// its agent counts none.
   int? workedMs;
 
   int? tokens;
 
+  /// The tokens it may take, where it was given a budget, as Codex's may
+  /// be (S534), against which its [tokens] stand once it went over; null
+  /// for none.
+  int? budget;
+
   /// What it takes from the strip as it stands, its agent's: Claude's
   /// clear; Grok's pause while it works, resume while it's paused, and
-  /// no clear, which 2.0.25 refuses. Null from a server before S531.
+  /// no clear, which 2.0.25 refuses; Codex's each of them, but no resume
+  /// past its budget (S534). Null from a server before S531.
   List<_ianq3yqc.GoalAction>? actions;
 
   /// Returns a shallow copy of this [ChatGoal]
@@ -114,6 +123,7 @@ abstract class ChatGoal
     _it6lkwh2.GoalActor? pausedBy,
     int? workedMs,
     int? tokens,
+    int? budget,
     List<_ianq3yqc.GoalAction>? actions =
         const _isc.$UndefinedList<_ianq3yqc.GoalAction>(),
   });
@@ -129,6 +139,7 @@ abstract class ChatGoal
       if (pausedBy != null) 'pausedBy': pausedBy?.toJson(),
       if (workedMs != null) 'workedMs': workedMs,
       if (tokens != null) 'tokens': tokens,
+      if (budget != null) 'budget': budget,
       if (actions != null)
         'actions': actions?.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -146,6 +157,7 @@ abstract class ChatGoal
       if (pausedBy != null) 'pausedBy': pausedBy?.toJson(),
       if (workedMs != null) 'workedMs': workedMs,
       if (tokens != null) 'tokens': tokens,
+      if (budget != null) 'budget': budget,
       if (actions != null)
         'actions': actions?.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -169,6 +181,7 @@ class _ChatGoalImpl extends ChatGoal {
     _it6lkwh2.GoalActor? pausedBy,
     int? workedMs,
     int? tokens,
+    int? budget,
     List<_ianq3yqc.GoalAction>? actions,
   }) : super._(
          objective: objective,
@@ -179,6 +192,7 @@ class _ChatGoalImpl extends ChatGoal {
          pausedBy: pausedBy,
          workedMs: workedMs,
          tokens: tokens,
+         budget: budget,
          actions: actions,
        );
 
@@ -195,6 +209,7 @@ class _ChatGoalImpl extends ChatGoal {
     Object? pausedBy = _Undefined,
     Object? workedMs = _Undefined,
     Object? tokens = _Undefined,
+    Object? budget = _Undefined,
     List<_ianq3yqc.GoalAction>? actions =
         const _isc.$UndefinedList<_ianq3yqc.GoalAction>(),
   }) {
@@ -207,6 +222,7 @@ class _ChatGoalImpl extends ChatGoal {
       pausedBy: pausedBy is _it6lkwh2.GoalActor? ? pausedBy : this.pausedBy,
       workedMs: workedMs is int? ? workedMs : this.workedMs,
       tokens: tokens is int? ? tokens : this.tokens,
+      budget: budget is int? ? budget : this.budget,
       actions: actions is _isc.UndefinedSentinel
           ? this.actions?.map((e0) => e0).toList()
           : actions,

@@ -9,3 +9,6 @@ fields:
   row: ChatListRow?
   ### removed: the chat that left.
   chatId: int?
+  ### agents: each agent as its descriptor says it now, all of them, in the
+  ### registry's order (S534).
+  agents: List<AgentDescriptor>?

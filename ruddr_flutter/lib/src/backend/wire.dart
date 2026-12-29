@@ -2866,6 +2866,10 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
           can: Set.unmodifiable({
             for (final can in descriptor.can) ?agentCanOf(can),
           }),
+          goalsOn: switch (descriptor.goalsOn) {
+            final accounts? => Set.unmodifiable(accounts),
+            null => null,
+          },
           compactsWhenIdle: descriptor.compactsWhenIdle,
           skillMark: descriptor.skillMark,
           commandMark: descriptor.commandMark,
@@ -3317,8 +3321,10 @@ ThreadItem? itemOf(wire.ChatItem item) {
       callId: item.toolCallId,
       // Ruddr's resume, as the server labels it (S146; A165).
       resume: item.ruddrResume ?? false,
-      // A goal's or a loop's step, as the server labels it (S531).
+      // A goal's or a loop's step, as the server labels it (S531), with the
+      // id of the send whose command its line is (S534).
       goal: goalLineOf(item.goalLine),
+      sendId: item.sendId,
     ),
     wire.ChatItemKind.tooLarge => TooLarge(
       id: id,
@@ -3981,6 +3987,8 @@ ChatGoal? chatGoalOf(wire.ChatGoal? goal) => switch (goal) {
       wire.ChatGoalState.waiting => GoalState.waiting,
       wire.ChatGoalState.working => GoalState.working,
       wire.ChatGoalState.paused => GoalState.paused,
+      wire.ChatGoalState.blocked => GoalState.blocked,
+      wire.ChatGoalState.overBudget => GoalState.overBudget,
       wire.ChatGoalState.unknown => null,
     },
     since: goal.since,
@@ -3989,6 +3997,7 @@ ChatGoal? chatGoalOf(wire.ChatGoal? goal) => switch (goal) {
     pausedBy: goalActorOf(goal.pausedBy),
     workedMs: goal.workedMs,
     tokens: goal.tokens,
+    budget: goal.budget,
     actions: List.unmodifiable([
       for (final action in goal.actions ?? const <wire.GoalAction>[])
         ?switch (action) {

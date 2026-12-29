@@ -54,7 +54,7 @@ String? _whereOf(FoundAgent agent) {
     // Its agent's own desktop app: FoundPlace.desktop, or the place its
     // program names its app by from before S180 (AgentProgram.appPlace),
     // each by its agent's name, as its descriptor gives it.
-    _ => '${programOf(agent.kind)?.descriptor.name ?? agent.kind.name} Desktop',
+    _ => '${programOf(agent.kind)?.name ?? agent.kind.name} Desktop',
   };
 }
 

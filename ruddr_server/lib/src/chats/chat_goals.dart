@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../generated/protocol.dart' show ChatGoal, ChatGoalState;
 import '../transcripts/chat_tail.dart' show TailEvent, TailWrote;
 import '../transcripts/goal_book.dart';
+import 'met_goals.dart';
 
 /// Each chat's goal and its loop as they stand (S531; goals.md, It stands
 /// on the box's head), as its model carries them: read from what its agent
@@ -10,13 +12,38 @@ import '../transcripts/goal_book.dart';
 /// transcript's tail reads on ([follow]), a read at a time for each chat,
 /// one asked meanwhile read once it's done. Each change is told on
 /// [moved].
+///
+/// A goal its agent's own store tells changes there with no line to say so
+/// (S534), as Codex's at its budget: while one goes on, it's read again as that
+/// store changes it ([heldAt], looked at each [every]).
 final class ChatGoals {
-  ChatGoals({required this.read, void Function(String message)? log})
-    : _log = log ?? ((_) {});
+  ChatGoals({
+    required this.read,
+    this.heldAt,
+    this.met,
+    this.every = const Duration(seconds: 2),
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
 
   /// Chat [chatId]'s goal and loop as its transcripts tell them
   /// (TranscriptService.goals).
   final Future<GoalStand> Function(int chatId) read;
+
+  /// When chat [chatId]'s goal last changed in its agent's own store
+  /// (AgentService.goalHeldAt), null for none that stands there.
+  final DateTime? Function(int chatId)? heldAt;
+
+  /// Takes each goal met that no line of its chat's says so of; none without
+  /// it.
+  final MetGoals? met;
+
+  /// How often a goal that goes on in its agent's own store is looked at.
+  final Duration every;
+
+  /// The chats whose goal goes on in their agent's own store, each with when
+  /// that store last changed it, as read.
+  final _goesOn = <int, DateTime>{};
+  Timer? _looks;
 
   final void Function(String message) _log;
 
@@ -55,7 +82,11 @@ final class ChatGoals {
       try {
         do {
           _again.remove(chatId);
-          _take(chatId, await read(chatId));
+          final stand = await read(chatId);
+          _take(chatId, stand);
+          if (stand.met case final unsaid? when !_closed) {
+            await met?.take(chatId, unsaid);
+          }
         } while (_again.contains(chatId) && !_closed);
       } on Object catch (error) {
         _log('could not read chat $chatId\'s goal: $error');
@@ -71,8 +102,33 @@ final class ChatGoals {
     if (_closed) return;
     final before = _stands[chatId];
     _stands[chatId] = stand;
+    _look(chatId, stand);
     if (_same(before, stand)) return;
     _moved.add(chatId);
+  }
+
+  /// Has chat [chatId]'s goal looked at in its agent's own store from here on
+  /// while it goes on there, as [stand] has it.
+  void _look(int chatId, GoalStand stand) {
+    if (stand case (
+      goal: ChatGoal(state: ChatGoalState.working),
+      heldAt: final at?,
+      loop: _,
+      met: _,
+    ) when heldAt != null) {
+      _goesOn[chatId] = at;
+      _looks ??= Timer.periodic(every, (_) => _lookAgain());
+    } else if (_goesOn.remove(chatId) != null && _goesOn.isEmpty) {
+      _looks?.cancel();
+      _looks = null;
+    }
+  }
+
+  /// Reads again each goal its agent's own store changed since it was read.
+  void _lookAgain() {
+    for (final MapEntry(key: chatId, value: at) in [..._goesOn.entries]) {
+      if (heldAt!(chatId) != at) unawaited(readNow(chatId));
+    }
   }
 
   static bool _same(GoalStand? a, GoalStand b) =>
@@ -81,6 +137,7 @@ final class ChatGoals {
 
   Future<void> close() async {
     _closed = true;
+    _looks?.cancel();
     await _following?.cancel();
     await Future.wait([..._reads.values]);
     await _moved.close();

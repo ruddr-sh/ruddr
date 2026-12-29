@@ -171,6 +171,7 @@ import 'chats/drafts_event_kind.dart' as _ifae4h55;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
 import 'chats/limit_wait.dart' as _ilux1cnk;
+import 'chats/met_goal.dart' as _iff9ewbf;
 import 'chats/model/chat_decision.dart' as _i2qdaurv;
 import 'chats/model/chat_decision_move.dart' as _i9c939uf;
 import 'chats/model/chat_goal.dart' as _i6is0m13;
@@ -637,6 +638,7 @@ export 'chats/drafts_event_kind.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
 export 'chats/limit_wait.dart';
+export 'chats/met_goal.dart';
 export 'chats/model/chat_decision.dart';
 export 'chats/model/chat_decision_move.dart';
 export 'chats/model/chat_goal.dart';
@@ -1115,6 +1117,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iqz4l3vb.Interruption>,
           _is.getType<_i5jtqp51.InterruptionCause>,
           _is.getType<_ilux1cnk.LimitWait>,
+          _is.getType<_iff9ewbf.MetGoal>,
           _is.getType<_i2qdaurv.ChatDecision>,
           _is.getType<_i9c939uf.ChatDecisionMove>,
           _is.getType<_i6is0m13.ChatGoal>,
@@ -1580,6 +1583,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iqz4l3vb.Interruption?>,
           _is.getType<_i5jtqp51.InterruptionCause?>,
           _is.getType<_ilux1cnk.LimitWait?>,
+          _is.getType<_iff9ewbf.MetGoal?>,
           _is.getType<_i2qdaurv.ChatDecision?>,
           _is.getType<_i9c939uf.ChatDecisionMove?>,
           _is.getType<_i6is0m13.ChatGoal?>,
@@ -1975,6 +1979,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_it7kkm31.ChatFoundMark>>,
           _is.getType<List<_id8excqf.ChatListRow>>,
           _is.getType<List<_id8excqf.ChatListRow>?>,
+          _is.getType<List<_i4bf1f4d.AgentDescriptor>>,
+          _is.getType<List<_i4bf1f4d.AgentDescriptor>?>,
           _is.getType<List<_i6x84fa7.TeamMember>>,
           _is.getType<List<_i6x84fa7.TeamMember>?>,
           _is.getType<List<_i2wdaqwy.AnsweredThread>>,
@@ -2287,6 +2293,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'Interruption',
           'InterruptionCause',
           'LimitWait',
+          'MetGoal',
           'ChatDecision',
           'ChatDecisionMove',
           'ChatGoal',
@@ -6401,6 +6408,83 @@ class Protocol extends _is.DatabaseSerializationManager
             _isp.IndexElementDefinition(
               type: _isp.IndexElementDefinitionType.column,
               definition: 'item',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'met_goal',
+      dartName: 'MetGoal',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'metAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'durationMs',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tokens',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'met_goal_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'met_goal_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'metAt',
             ),
           ],
           type: 'btree',
@@ -10963,6 +11047,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ilux1cnk.LimitWait) {
       return _ilux1cnk.LimitWait.fromJson(data) as T;
     }
+    if (t == _iff9ewbf.MetGoal) {
+      return _iff9ewbf.MetGoal.fromJson(data) as T;
+    }
     if (t == _i2qdaurv.ChatDecision) {
       return _i2qdaurv.ChatDecision.fromJson(data) as T;
     }
@@ -12397,6 +12484,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ilux1cnk.LimitWait?>()) {
       return (data != null ? _ilux1cnk.LimitWait.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iff9ewbf.MetGoal?>()) {
+      return (data != null ? _iff9ewbf.MetGoal.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i2qdaurv.ChatDecision?>()) {
       return (data != null ? _i2qdaurv.ChatDecision.fromJson(data) : null) as T;
@@ -13916,6 +14006,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i4bf1f4d.AgentDescriptor>) {
+      return (data as List)
+              .map((e) => deserialize<_i4bf1f4d.AgentDescriptor>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i4bf1f4d.AgentDescriptor>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i4bf1f4d.AgentDescriptor>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i6x84fa7.TeamMember>) {
       return (data as List)
               .map((e) => deserialize<_i6x84fa7.TeamMember>(e))
@@ -15339,6 +15443,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
       _ilux1cnk.LimitWait => 'LimitWait',
+      _iff9ewbf.MetGoal => 'MetGoal',
       _i2qdaurv.ChatDecision => 'ChatDecision',
       _i9c939uf.ChatDecisionMove => 'ChatDecisionMove',
       _i6is0m13.ChatGoal => 'ChatGoal',
@@ -15933,6 +16038,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'InterruptionCause';
       case _ilux1cnk.LimitWait():
         return 'LimitWait';
+      case _iff9ewbf.MetGoal():
+        return 'MetGoal';
       case _i2qdaurv.ChatDecision():
         return 'ChatDecision';
       case _i9c939uf.ChatDecisionMove():
@@ -16995,6 +17102,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'LimitWait') {
       return deserialize<_ilux1cnk.LimitWait>(data['data']);
+    }
+    if (dataClassName == 'MetGoal') {
+      return deserialize<_iff9ewbf.MetGoal>(data['data']);
     }
     if (dataClassName == 'ChatDecision') {
       return deserialize<_i2qdaurv.ChatDecision>(data['data']);
@@ -18130,6 +18240,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _i3s4ensb.ChatRowRead.t;
       case _iyntk669.Compaction:
         return _iyntk669.Compaction.t;
+      case _iff9ewbf.MetGoal:
+        return _iff9ewbf.MetGoal.t;
       case _i4jwxyjx.PauseAllChoice:
         return _i4jwxyjx.PauseAllChoice.t;
       case _ismbzuvx.Decision:

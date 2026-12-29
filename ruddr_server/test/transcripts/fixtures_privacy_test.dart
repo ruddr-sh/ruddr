@@ -40,8 +40,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are ninety of them.', () {
-      expect(fixtures.length, 90);
+        'then there are ninety-three of them.', () {
+      expect(fixtures.length, 93);
     });
 
     test(
@@ -247,6 +247,16 @@ void main() {
           'payload.goal.tokenBudget',
           'payload.goal.tokensUsed',
           'payload.goal.timeUsedSeconds',
+          'payload.goal.createdAt',
+          'payload.goal.updatedAt',
+          // The notes Codex keeps of its goal (S534), which the rule of its
+          // response messages, below, holds to those alone.
+          'payload.id',
+          'payload.role',
+          'payload.content',
+          'payload.content[]',
+          'payload.content[].type',
+          'payload.content[].text',
           'payload.turn_attribution.turn_trigger',
           // Why a turn ended short (S146).
           'payload.error.codex_error_info.*',
@@ -426,12 +436,25 @@ void main() {
 
     test(
       'when Codex\'s session, turn context and response messages are read, '
-      'then they hold their type only.',
+      "then they hold their type only, but for the notes Codex keeps of its goal.",
       () {
+        /// Whether [payload] is a note Codex keeps of its goal, in its own
+        /// words and the goal's (S534).
+        bool notesGoal(Map<Object?, Object?> payload) => switch (payload) {
+          {
+            'type': 'message',
+            'role': 'user',
+            'content': [{'text': final String text}],
+          } =>
+            text.startsWith('<codex_internal_context source="goal">') ||
+                text.startsWith('<codex_internal_context source="user_goal">'),
+          _ => false,
+        };
+
         expect(
           breaking((line) {
             final payload = line['payload'];
-            if (payload is! Map) return false;
+            if (payload is! Map || notesGoal(payload)) return false;
             final cut =
                 const {
                   'session_meta',

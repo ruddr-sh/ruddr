@@ -5,6 +5,8 @@ import 'dart:io';
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../machine/provider_accounts.dart';
+import '../machine/subscriptions.dart';
+import '../serial.dart';
 import 'agent_programs.dart';
 import 'agent_versions.dart';
 import 'model_part.dart';
@@ -20,6 +22,10 @@ import 'model_part.dart';
 /// that fails keeps it, and is logged. A talk is the agent's program run
 /// once for its answer, failed once [wait] has passed, then told to end and
 /// stopped if it doesn't ([talkWith]).
+///
+/// That list is its Main's. An agent whose goal its account's models may take
+/// (AgentProgram.goalsByModels; S534) has its other accounts' lists read too,
+/// each on its own login ([followAccounts]).
 final class ModelReads {
   /// Asks each agent through [programs], the command line of its CLI, as
   /// the machine runs it, before its part's flags; its own folder in
@@ -62,12 +68,46 @@ final class ModelReads {
   /// agent: it starts once that one ends.
   final _next = <AgentKind, Future<List<ReadModel>?>>{};
 
+  /// The accounts besides each agent's Main, once followed
+  /// ([followAccounts]), and how one's models are asked on its login file.
+  ({Subscriptions subscriptions, ReadOnLogin read})? _accounts;
+
+  /// The last list of each account besides its agent's Main, by its agent and
+  /// its subscription's id.
+  Map<(AgentKind, int), List<ReadModel>> get _onAccounts =>
+      _accountLists ??= _loadAccounts();
+  Map<(AgentKind, int), List<ReadModel>>? _accountLists;
+
+  /// The accounts besides Main asked since their agent's version last moved.
+  final _asked = <(AgentKind, int)>{};
+
+  /// The writes of [keptAt], one at a time.
+  final _keeping = Serial('models kept');
+
   Future<Directory>? _folder;
   var _closed = false;
 
-  /// [kind]'s models as its agent last listed them; null while it never
-  /// did.
-  List<ReadModel>? of(AgentKind kind) => _kept[kind];
+  /// [kind]'s models as its agent last listed them on [subscription], by its
+  /// id, null for its Main; null while it never did.
+  List<ReadModel>? of(AgentKind kind, {int? subscription}) =>
+      switch (subscription) {
+        null => _kept[kind],
+        final id => _onAccounts[(kind, id)],
+      };
+
+  /// The names of the accounts whose chats' `/goal` sets [program]'s agent a
+  /// goal, as each one's models have it (S534; AgentProgram.setsGoals), its
+  /// Main first; null for an agent whose goal none of them takes.
+  List<String>? goalsOn(AgentProgram program) => program.goalsByModels
+      ? [
+          if (program.setsGoals(of(program.kind))) Subscriptions.main,
+          for (final account
+              in _accounts?.subscriptions.of(program.kind) ??
+                  const <AgentSubscription>[])
+            if (program.setsGoals(of(program.kind, subscription: account.id)))
+              account.name,
+        ]
+      : null;
 
   /// Each agent whose list a read changed, as it keeps it, told before the
   /// read returns: what names a model against its list, as a chat's row
@@ -102,7 +142,50 @@ final class ModelReads {
   /// version, at the server's start, and again each time it moves, in the
   /// background: the versions' reads go on. Returns how to stop.
   void Function() follow(AgentVersions versions) =>
-      versions.whenFound((kind) async => unawaited(read(kind)));
+      versions.whenFound((kind) async {
+        unawaited(read(kind));
+        _asked.removeWhere((asked) => asked.$1 == kind);
+        unawaited(_readAccounts(kind));
+      });
+
+  /// Reads the models of each account of [subscriptions] whose agent's goal
+  /// they may take, through [read], as its agent's version moves ([follow]),
+  /// and of each one added since as it's added (S534). Returns how to stop.
+  Future<void> Function() followAccounts(
+    Subscriptions subscriptions, {
+    required ReadOnLogin read,
+  }) {
+    _accounts = (subscriptions: subscriptions, read: read);
+    return subscriptions.changes.listen((_) {
+      for (final program in agentPrograms) {
+        unawaited(_readAccounts(program.kind));
+      }
+    }).cancel;
+  }
+
+  /// Asks each account of [kind]'s besides its Main that wasn't asked yet for
+  /// its models, one after another. One that fails keeps its last list, and is
+  /// asked again as its version moves.
+  Future<void> _readAccounts(AgentKind kind) async {
+    final accounts = _accounts;
+    if (accounts == null || !(programOf(kind)?.goalsByModels ?? false)) return;
+    for (final account in accounts.subscriptions.of(kind)) {
+      final id = account.id!;
+      final login = account.loginFile;
+      if (login == null || _closed || !_asked.add((kind, id))) continue;
+      try {
+        final models = await accounts.read(kind, login);
+        final changed = !_same(_onAccounts[(kind, id)], models);
+        _onAccounts[(kind, id)] = models;
+        await _keep();
+        if (changed && !_changes.isClosed) _changes.add(kind);
+      } on AccountException catch (error) {
+        _log('an account\'s models: ${error.message}');
+      } on FileSystemException catch (error) {
+        _log('an account\'s models: ${error.message}');
+      }
+    }
+  }
 
   /// Ends the reads under way and removes the reads' folder; a read after
   /// it reads nothing.
@@ -180,28 +263,56 @@ final class ModelReads {
     }
   }
 
+  /// The other accounts' lists [keptAt] keeps, as [_load] reads the Mains'.
+  Map<(AgentKind, int), List<ReadModel>> _loadAccounts() {
+    final path = keptAt;
+    if (path == null) return {};
+    final file = File(path);
+    if (!file.existsSync()) return {};
+    try {
+      return keptAccountModelsOf(file.readAsStringSync());
+    } on Object catch (error) {
+      _log('no accounts\' models kept: $path: $error');
+      return {};
+    }
+  }
+
   /// Writes the lists kept to [keptAt], whole, through a file beside it,
   /// so a read of it never finds half.
-  Future<void> _keep() async {
+  Future<void> _keep() => _keeping.run(() async {
     final path = keptAt;
     if (path == null) return;
     final beside = File('$path.new');
     await beside.parent.create(recursive: true);
-    await beside.writeAsString(keptModelsText(_kept));
+    await beside.writeAsString(keptModelsText(_kept, onAccounts: _onAccounts));
     await beside.rename(path);
-  }
+  });
 }
 
+/// Asks [kind]'s agent for its models on the account of [login], its login file
+/// (ProviderAccounts.modelsOn).
+typedef ReadOnLogin =
+    Future<List<ReadModel>> Function(AgentKind kind, String login);
+
 /// [lists] as [ModelReads.keptAt] keeps them: JSON, per agent by its name,
-/// each model's id, name and efforts, in order.
-String keptModelsText(Map<AgentKind, List<ReadModel>> lists) =>
-    const JsonEncoder.withIndent('  ').convert({
-      for (final MapEntry(key: kind, value: models) in lists.entries)
-        kind.name: [
-          for (final (:id, :name, :efforts) in models)
-            {'id': id, 'name': name, 'efforts': efforts},
-        ],
-    });
+/// each model's id, name and efforts, in order; and those [onAccounts], each
+/// by its agent's name and its subscription's id, `codex@3`, which a server
+/// from before S534 leaves.
+String keptModelsText(
+  Map<AgentKind, List<ReadModel>> lists, {
+  Map<(AgentKind, int), List<ReadModel>> onAccounts = const {},
+}) {
+  List<Object?> written(List<ReadModel> models) => [
+    for (final (:id, :name, :efforts) in models)
+      {'id': id, 'name': name, 'efforts': efforts},
+  ];
+  return const JsonEncoder.withIndent('  ').convert({
+    for (final MapEntry(key: kind, value: models) in lists.entries)
+      kind.name: written(models),
+    for (final MapEntry(key: (kind, id), value: models) in onAccounts.entries)
+      '${kind.name}@$id': written(models),
+  });
+}
 
 /// The lists [text] keeps ([keptModelsText]); an agent or a model it can't
 /// read left out.
@@ -211,18 +322,31 @@ Map<AgentKind, List<ReadModel>> keptModelsOf(String text) => {
   if (jsonDecode(text) case final Map<String, Object?> kept)
     for (final MapEntry(:key, :value) in kept.entries)
       if (programNamed(key)?.kind case final kind?)
-        if (value is List)
-          kind: [
-            for (final model in value)
-              if (model case {
-                'id': final String id,
-                'name': final String name,
-                'efforts': final List<Object?> efforts,
-              })
-                (
-                  id: id,
-                  name: name,
-                  efforts: efforts.whereType<String>().toList(),
-                ),
-          ],
+        if (value is List) kind: _modelsIn(value),
 };
+
+/// The lists of the accounts besides each agent's Main [text] keeps
+/// ([keptModelsText]), by their agent and their subscription's id.
+///
+/// Throws [FormatException] for a text that isn't JSON.
+Map<(AgentKind, int), List<ReadModel>> keptAccountModelsOf(String text) => {
+  if (jsonDecode(text) case final Map<String, Object?> kept)
+    for (final MapEntry(:key, :value) in kept.entries)
+      if (key.split('@') case [final name, final account])
+        if ((programNamed(name)?.kind, int.tryParse(account)) case (
+          final kind?,
+          final id?,
+        ))
+          if (value is List) (kind, id): _modelsIn(value),
+};
+
+/// The models of a kept list, [value]; one it can't read left out.
+List<ReadModel> _modelsIn(List<Object?> value) => [
+  for (final model in value)
+    if (model case {
+      'id': final String id,
+      'name': final String name,
+      'efforts': final List<Object?> efforts,
+    })
+      (id: id, name: name, efforts: efforts.whereType<String>().toList()),
+];

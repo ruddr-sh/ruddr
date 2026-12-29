@@ -581,7 +581,7 @@ void main() {
           for (final program in agentPrograms)
             (
               program.kind,
-              program.descriptor.can.contains(AgentCan.skillsOff),
+              program.descriptorFor(null).can.contains(AgentCan.skillsOff),
             ),
         ],
         [

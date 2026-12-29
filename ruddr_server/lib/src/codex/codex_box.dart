@@ -49,6 +49,49 @@ bool codexPanelOn(String screen) {
   );
 }
 
+/// The choice Ruddr makes at a question Codex asks of its goal, by its [title]
+/// (S534; goals.md, *A resume brings each back as it ran*): a goal paused stays
+/// so, as nobody asked for it to go on, unless Ruddr [resumes] it, as one its
+/// account's limit stopped, once that's over; and the goal Ruddr just set
+/// ([replaces]) takes the place of the one that stood. Null for any other line,
+/// and for a goal you set in its terminal.
+String? _goalAnswer(
+  String title, {
+  required bool resumes,
+  required bool replaces,
+}) => switch (title) {
+  'Resume paused goal?' => resumes ? 'Resume goal' : 'Leave paused',
+  'Replace goal?' when replaces => 'Replace current goal',
+  _ => null,
+};
+
+/// A choice of a menu of Codex's: its number, which picks it, and its words.
+final _numbered = RegExp(r'^(?:› )?(\d)\. (.*)$');
+
+/// The keys that answer the question of its goal's Codex asks on [screen]
+/// ([_goalAnswer]); null when it asks none Ruddr answers (0.180's screens). The
+/// goal's own words stand between its title and its choices.
+List<String>? codexGoalAnswer(
+  String screen, {
+  bool resumes = false,
+  bool replaces = false,
+}) {
+  if (!codexPanelOn(screen)) return null;
+  String? answerTo(String line) =>
+      _goalAnswer(line, resumes: resumes, replaces: replaces);
+  final lines = [for (final line in screen.split('\n')) line.trim()];
+  final asked = lines.lastIndexWhere((line) => answerTo(line) != null);
+  if (asked < 0) return null;
+  final answer = answerTo(lines[asked])!;
+  for (final line in lines.skip(asked + 1)) {
+    if (_numbered.firstMatch(line) case final choice?
+        when choice[2]!.startsWith(answer)) {
+      return [choice[1]!];
+    }
+  }
+  return null;
+}
+
 /// The last of [lines], three at most, with no blank one among them: where a
 /// menu or a panel of Codex's names its keys, on two of them in a narrow
 /// terminal, or under a wide list as `/resume`'s.

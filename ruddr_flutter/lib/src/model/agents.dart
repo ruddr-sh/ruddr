@@ -59,8 +59,9 @@ enum AgentCan {
   launchSavesDefault,
 
   /// It keeps a goal it works toward until it's met, which the box's ◎
-  /// sets (S531; goals.md, *The box's ◎ sets one*): Claude's and Grok's;
-  /// Codex's with S534.
+  /// sets (S531; goals.md, *The box's ◎ sets one*): Claude's and Grok's,
+  /// and Codex's on an account whose models leave it one (S534;
+  /// [AgentDescriptor.canOn]).
   goals,
 
   /// It runs your words again at an interval, or at its own pace, until
@@ -93,6 +94,7 @@ class AgentDescriptor {
     required this.program,
     required this.mark,
     this.can = const {},
+    this.goalsOn,
     this.compactsWhenIdle = false,
     this.skillMark,
     this.commandMark,
@@ -107,6 +109,7 @@ class AgentDescriptor {
       program = 'Agent',
       mark = '',
       can = const {},
+      goalsOn = null,
       compactsWhenIdle = false,
       skillMark = null,
       commandMark = null,
@@ -126,6 +129,23 @@ class AgentDescriptor {
 
   /// What it can do of what an agent may lack ([AgentCan]).
   final Set<AgentCan> can;
+
+  /// The accounts, by their names, whose chats' goal it sets, for an agent
+  /// whose goal an account's models may take (S534), as Codex; null for any
+  /// other, and from a server before S534.
+  final Set<String>? goalsOn;
+
+  /// What it can do on [account], one of its subscriptions by its name: what
+  /// it [can] on its Main, but for its goal, set there or not ([goalsOn]). On
+  /// none known, as on its Main.
+  Set<AgentCan> canOn(String? account) => switch (goalsOn) {
+    final accounts? when account != null => {
+      for (final each in can)
+        if (each != AgentCan.goals) each,
+      if (accounts.contains(account)) AgentCan.goals,
+    },
+    _ => can,
+  };
 
   /// Whether the idle rule compacts it when its chat doesn't say (SPEC §22;
   /// L238).
@@ -150,6 +170,7 @@ class AgentDescriptor {
       other.program == program &&
       other.mark == mark &&
       setEquals(other.can, can) &&
+      setEquals(other.goalsOn, goalsOn) &&
       other.compactsWhenIdle == compactsWhenIdle &&
       other.skillMark == skillMark &&
       other.commandMark == commandMark &&
@@ -162,6 +183,7 @@ class AgentDescriptor {
     program,
     mark,
     Object.hashAllUnordered(can),
+    Object.hashAllUnordered(goalsOn ?? const {}),
     compactsWhenIdle,
     skillMark,
     commandMark,

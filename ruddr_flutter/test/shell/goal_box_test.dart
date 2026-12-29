@@ -400,7 +400,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Search at rest, whose agent is Codex, which keeps neither a goal nor a loop until S534, '
+    'Given Search at rest, whose agent is Codex, which keeps neither a goal nor a loop on this account, '
     'when Search opens, '
     'then its box shows no ◎.',
     (tester) async {
@@ -414,6 +414,92 @@ void main() {
           ],
         ),
       );
+
+      expect(goalButton, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Given Search open at rest, whose agent is Codex, which keeps no goal on this account, '
+    'when its account lists its models anew and Codex keeps one, '
+    'then its box shows its ◎.',
+    (tester) async {
+      final backend = searchWith(
+        const [],
+        chats: [
+          for (final chat in ChatState.atRest)
+            chat.id == ChatState.search.id ? searchOnCodex : chat,
+        ],
+      );
+      await openSearch(tester, backend);
+
+      backend.describe(codexKeepingGoals);
+      await settle(tester);
+
+      expect(goalButton, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given Search open at rest, whose agent is Codex, which keeps a goal on this account, '
+    'when its account lists its models anew and Codex keeps none, '
+    "then its box's ◎ goes.",
+    (tester) async {
+      final backend = searchWith(
+        const [],
+        chats: [
+          for (final chat in ChatState.atRest)
+            chat.id == ChatState.search.id ? searchOnCodex : chat,
+        ],
+      )..describe(codexKeepingGoals);
+      await openSearch(tester, backend);
+
+      backend.describe(FakeAgents.all);
+      await settle(tester);
+
+      expect(goalButton, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Given Search at rest on Second, whose agent is Codex, which keeps a goal on Second and none on Main, '
+    'when Search opens, '
+    'then its box shows its ◎.',
+    (tester) async {
+      await openSearch(
+        tester,
+        searchWith(
+          const [],
+          chats: [
+            for (final chat in ChatState.atRest)
+              chat.id == ChatState.search.id
+                  ? searchOnCodex.copyWith(subscription: 'Second')
+                  : chat,
+          ],
+        )..describe(codexKeepingGoalsOn(const {'Second'})),
+      );
+
+      expect(goalButton, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given Search open at rest on Main, whose agent is Codex, which keeps a goal on Main and none on Second, '
+    'when Search moves to Second, '
+    "then its box's ◎ goes.",
+    (tester) async {
+      List<Chat> on(String account) => [
+        for (final chat in ChatState.atRest)
+          chat.id == ChatState.search.id
+              ? searchOnCodex.copyWith(subscription: account)
+              : chat,
+      ];
+      final backend = searchWith(const [], chats: on('Main'))
+        ..describe(codexKeepingGoalsOn(const {'Main'}));
+      await openSearch(tester, backend);
+
+      backend.chats = on('Second');
+      await settle(tester);
 
       expect(goalButton, findsNothing);
     },

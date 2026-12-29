@@ -1523,7 +1523,12 @@ abstract final class _Rules {
           when pause.hurriedAt != null &&
               live.lastWorking > pause.hurriedAt! &&
               live.named:
-        s.pause(pause.copyWith(hurriedAt: live.reports));
+        s.pause(
+          pause.copyWith(
+            hurriedAt: live.reports,
+            goalGoing: pause.goalGoing || s.world.goalGoing,
+          ),
+        );
         s.effect(Interrupt(live.address));
       case PauseStep.turnEnd:
         // A compaction under way's end, and a start's first report, come
@@ -1628,6 +1633,7 @@ abstract final class _Rules {
               cutIn: s.place(),
               given: given,
               by: s.now.add(given),
+              goalGoing: pause.goalGoing || s.world.goalGoing,
             ),
           );
           s.effect(CutTurn(pause.attempt, live.address));

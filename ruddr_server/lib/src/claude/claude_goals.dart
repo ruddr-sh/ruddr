@@ -88,7 +88,7 @@ TranscriptEntry claudeGoalEntry(
           step: GoalStep.cleared,
           loop: false,
           by: GoalActor.you,
-          typedAs: '/goal clear',
+          typedAs: goalClearCommand,
         ),
       ),
     );

@@ -407,7 +407,7 @@ class EndpointAgents extends _isc.EndpointRef {
   /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
   /// kind, its name, its mark and what it can do of what an agent may
   /// lack, in the registry's order, which the app reads once as it starts
-  /// (A147).
+  /// (A147), and `chats.watchList` tells again as they change (S534).
   _ida.Future<List<_is5jeps0.AgentDescriptor>> descriptors() =>
       caller.callServerEndpoint<List<_is5jeps0.AgentDescriptor>>(
         'agents',

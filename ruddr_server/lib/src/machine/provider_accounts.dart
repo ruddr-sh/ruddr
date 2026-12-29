@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../agents/agent_programs.dart';
 import '../agents/credential_files.dart';
+import '../agents/model_part.dart' show ReadModel;
 import '../generated/protocol.dart';
 import '../process_end.dart';
 import '../server_clock.dart';
@@ -234,6 +235,7 @@ final class ProviderAccounts implements AccountReads {
     Map<AgentKind, List<String>> checks = const {},
     this.logins = const {},
     this.signedIns = const {},
+    this.models = const {},
     this.logouts = const {},
     this.tokenLogins = const {},
     this.credentials,
@@ -280,6 +282,10 @@ final class ProviderAccounts implements AccountReads {
   /// The command line that reads whether each agent's own login is in
   /// (S580; AccountPart.signedInFlags), by its kind; none reads none.
   final Map<AgentKind, List<String>> signedIns;
+
+  /// The command that lists each agent's models on a login ([modelsOn]), by its
+  /// kind; none lists none.
+  final Map<AgentKind, List<String>> models;
 
   /// The command line that signs one of each agent's subscriptions out as
   /// it's removed (S411; AgentProgram.signOutFlags), by its kind, as
@@ -486,6 +492,30 @@ final class ProviderAccounts implements AccountReads {
       return null;
     }
     return _onLogin(command, program, file, named);
+  }
+
+  /// The models [vendor]'s agent lists on the login file [file], one of its
+  /// subscriptions' (S534; AgentProgram.models), as its account's read runs
+  /// there ([readLogin]).
+  ///
+  /// Throws [AccountException] when it fails or answers no list, and for an
+  /// agent with no such login or list.
+  Future<List<ReadModel>> modelsOn(AgentKind vendor, String file) async {
+    final command = models[vendor];
+    final program = programOf(vendor);
+    final part = program?.models;
+    if (command == null ||
+        program == null ||
+        part == null ||
+        !program.credentialIsFile) {
+      throw AccountException('$vendor lists no models on a login');
+    }
+    return _onLogin(
+      command,
+      program,
+      file,
+      (talk) => part.read(talk, home: homes[vendor]),
+    );
   }
 
   /// Whether [vendor]'s own login, the one it keeps for itself, is in now

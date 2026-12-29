@@ -1,7 +1,7 @@
 {"timestamp":"2026-11-20T13:39:22.304Z","type":"session_meta"}
 {"timestamp":"2026-11-20T13:39:22.304Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:39:22.304Z","type":"response_item","payload":{"type":"message"}}
-{"timestamp":"2026-11-20T13:39:22.324Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"write the file notes.txt in this folder with exactly three lines: one, two, three","status":"active","tokensUsed":0,"timeUsedSeconds":0}}}
+{"timestamp":"2026-11-20T13:39:22.324Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"write the file notes.txt in this folder with exactly three lines: one, two, three","status":"active","tokensUsed":0,"timeUsedSeconds":0,"createdAt":1795181962,"updatedAt":1795181962}}}
 {"timestamp":"2026-11-20T13:39:22.331Z","type":"event_msg","payload":{"type":"task_started","turn_attribution":{"turn_trigger":"goal"}}}
 {"timestamp":"2026-11-20T13:39:25.688Z","type":"response_item","payload":{"type":"additional_tools"}}
 {"timestamp":"2026-11-20T13:39:25.688Z","type":"response_item","payload":{"type":"message"}}
@@ -34,7 +34,7 @@
 {"timestamp":"2026-11-20T13:39:55.231Z","type":"response_item","payload":{"type":"message"}}
 {"timestamp":"2026-11-20T13:39:55.240Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:39:55.240Z","type":"response_item","payload":{"type":"message"}}
-{"timestamp":"2026-11-20T13:39:55.247Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"active","tokensUsed":0,"timeUsedSeconds":0}}}
+{"timestamp":"2026-11-20T13:39:55.247Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"active","tokensUsed":0,"timeUsedSeconds":0,"createdAt":1795181995,"updatedAt":1795181995}}}
 {"timestamp":"2026-11-20T13:39:55.260Z","type":"event_msg","payload":{"type":"task_started","turn_attribution":{"turn_trigger":"goal"}}}
 {"timestamp":"2026-11-20T13:39:55.301Z","type":"response_item","payload":{"type":"message"}}
 {"timestamp":"2026-11-20T13:39:55.303Z","type":"world_state"}
@@ -47,7 +47,7 @@
 {"timestamp":"2026-11-20T13:39:57.709Z","type":"token_usage_record"}
 {"timestamp":"2026-11-20T13:40:04.492Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:40:04.493Z","type":"response_item","payload":{"type":"message"}}
-{"timestamp":"2026-11-20T13:40:04.498Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"paused","tokensUsed":3073,"timeUsedSeconds":9}}}
+{"timestamp":"2026-11-20T13:40:04.498Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"paused","tokensUsed":3073,"timeUsedSeconds":9,"createdAt":1795181995,"updatedAt":1795182004}}}
 {"timestamp":"2026-11-20T13:40:17.788Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-0d170265-1fa0-4c71-93e3-d41f41e7acc5","process_id":"2499","command":["/bin/bash","-lc","sleep 20"],"aggregated_output":""}}}
 {"timestamp":"2026-11-20T13:40:17.793Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_f34023171d2b4763959e8d69e4611933","output":[{"type":"input_text","text":"Script completed\nWall time 20.1 seconds\nOutput:\n"},{"type":"input_text","text":"{\"chunk_id\":\"8b3af7\",\"wall_time_seconds\":19.895377556,\"exit_code\":0,\"original_token_count\":0,\"output\":\"\"}"}]}}
 {"timestamp":"2026-11-20T13:40:17.795Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":17964},"model_context_window":258400}}}
@@ -65,7 +65,7 @@
 {"timestamp":"2026-11-20T13:41:26.362Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:42:14.757Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:42:14.757Z","type":"response_item","payload":{"type":"message"}}
-{"timestamp":"2026-11-20T13:42:14.764Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"active","tokensUsed":3073,"timeUsedSeconds":9}}}
+{"timestamp":"2026-11-20T13:42:14.764Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"active","tokensUsed":3073,"timeUsedSeconds":9,"createdAt":1795181995,"updatedAt":1795182134}}}
 {"timestamp":"2026-11-20T13:42:14.770Z","type":"event_msg","payload":{"type":"task_started","turn_attribution":{"turn_trigger":"goal"}}}
 {"timestamp":"2026-11-20T13:42:15.170Z","type":"turn_context"}
 {"timestamp":"2026-11-20T13:42:15.175Z","type":"response_item","payload":{"type":"function_call_output","output":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done"}}
@@ -81,17 +81,17 @@
 {"timestamp":"2026-11-20T13:42:21.439Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:42:21.439Z","type":"response_item","payload":{"type":"message"}}
 {"timestamp":"2026-11-20T13:42:21.444Z","type":"response_item","payload":{"type":"message"}}
-{"timestamp":"2026-11-20T13:42:21.448Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"paused","tokensUsed":4596,"timeUsedSeconds":15}}}
+{"timestamp":"2026-11-20T13:42:21.448Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"paused","tokensUsed":4596,"timeUsedSeconds":15,"createdAt":1795181995,"updatedAt":1795182141}}}
 {"timestamp":"2026-11-20T13:42:21.449Z","type":"event_msg","payload":{"type":"turn_aborted","duration_ms":6679}}
 {"timestamp":"2026-11-20T13:42:38.503Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-92e3467e-6a1d-43c1-b9f2-0c9d865f9795","process_id":"5994","command":["/bin/bash","-lc","sleep 20"],"aggregated_output":""}}}
 {"timestamp":"2026-11-20T13:43:21.846Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:43:21.846Z","type":"response_item","payload":{"type":"message"}}
-{"timestamp":"2026-11-20T13:43:21.852Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 5` two separate times, then reply with the word done","status":"paused","tokensUsed":4596,"timeUsedSeconds":15}}}
+{"timestamp":"2026-11-20T13:43:21.852Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 5` two separate times, then reply with the word done","status":"paused","tokensUsed":4596,"timeUsedSeconds":15,"createdAt":1795181995,"updatedAt":1795182201}}}
 {"timestamp":"2026-11-20T13:43:50.636Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:43:50.636Z","type":"response_item","payload":{"type":"message"}}
 {"timestamp":"2026-11-20T13:43:50.643Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:43:50.644Z","type":"response_item","payload":{"type":"message"}}
-{"timestamp":"2026-11-20T13:43:50.649Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"reply with the word ready","status":"active","tokensUsed":0,"timeUsedSeconds":0}}}
+{"timestamp":"2026-11-20T13:43:50.649Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"reply with the word ready","status":"active","tokensUsed":0,"timeUsedSeconds":0,"createdAt":1795182230,"updatedAt":1795182230}}}
 {"timestamp":"2026-11-20T13:43:50.656Z","type":"event_msg","payload":{"type":"task_started","turn_attribution":{"turn_trigger":"goal"}}}
 {"timestamp":"2026-11-20T13:43:50.669Z","type":"turn_context"}
 {"timestamp":"2026-11-20T13:43:50.675Z","type":"response_item","payload":{"type":"function_call_output","output":"reply with the word ready"}}
@@ -149,7 +149,7 @@
 {"timestamp":"2026-11-20T13:45:22.781Z","type":"response_item","payload":{"type":"message"}}
 {"timestamp":"2026-11-20T13:45:38.909Z","type":"event_msg","payload":{"type":"thread_settings_applied"}}
 {"timestamp":"2026-11-20T13:45:38.909Z","type":"response_item","payload":{"type":"message"}}
-{"timestamp":"2026-11-20T13:45:38.917Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"active","tokensUsed":0,"timeUsedSeconds":0}}}
+{"timestamp":"2026-11-20T13:45:38.917Z","type":"event_msg","payload":{"type":"thread_goal_updated","goal":{"objective":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done","status":"active","tokensUsed":0,"timeUsedSeconds":0,"createdAt":1795182338,"updatedAt":1795182338}}}
 {"timestamp":"2026-11-20T13:45:38.928Z","type":"event_msg","payload":{"type":"task_started","turn_attribution":{"turn_trigger":"goal"}}}
 {"timestamp":"2026-11-20T13:45:38.951Z","type":"turn_context"}
 {"timestamp":"2026-11-20T13:45:38.957Z","type":"response_item","payload":{"type":"function_call_output","output":"run the shell command `sleep 20` three separate times, one call after another, then reply with the word done"}}

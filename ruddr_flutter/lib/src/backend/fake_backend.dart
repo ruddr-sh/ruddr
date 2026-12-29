@@ -4829,10 +4829,19 @@ class FakeBackend implements Backend {
 
   /// The agents its server's registry describes (A147): Claude and Codex,
   /// unless a test describes others. Read at once, as the window starts.
-  final Agents described;
+  Agents described;
 
   @override
   Future<Agents> agents() => SynchronousFuture(described);
+
+  @override
+  final ValueNotifier<int> agentsMoved = ValueNotifier(0);
+
+  /// The server describes its agents anew, [described] from then on (S534).
+  void describe(Agents described) {
+    this.described = described;
+    agentsMoved.value++;
+  }
 
   /// Each pick asked for, as asked.
   final picks = <(ChatId, RunsOn)>[];

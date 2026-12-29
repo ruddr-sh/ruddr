@@ -4,6 +4,7 @@ import '../codex/codex_program.dart';
 import '../generated/protocol.dart';
 import '../grok/grok_program.dart';
 import 'agent_program.dart';
+import 'model_reads.dart';
 
 export 'agent_program.dart';
 
@@ -42,6 +43,16 @@ String get agentNames {
       ? names.join()
       : '${names.take(names.length - 1).join(', ')} or ${names.last}';
 }
+
+/// Each agent's descriptor, in the registry's order, its account's models as
+/// [reads] last had them (`agents.descriptors`; S534).
+List<AgentDescriptor> descriptorsOf(ModelReads? reads) => [
+  for (final program in agentPrograms)
+    program.descriptorFor(
+      reads?.of(program.kind),
+      goalsOn: reads?.goalsOn(program),
+    ),
+];
 
 /// Whether [kind]'s agent can do [what], of what an agent may lack, as its
 /// program says; never for a kind the server doesn't know.

@@ -95,8 +95,10 @@ enum AgentCan implements _is.SerializableModel {
   launchSavesDefault,
 
   /// It keeps a goal it works toward until it's met (S531; goals.md),
-  /// set from the box's ◎ as its `/goal`: Claude's and Grok's. What its
-  /// goal takes as it stands is the goal's own (ChatGoal.actions).
+  /// set from the box's ◎ as its `/goal`: Claude's and Grok's, and Codex's
+  /// where none of its account's models has its persistent mode, which
+  /// takes a goal's place there (S534). What its goal takes as it stands is
+  /// the goal's own (ChatGoal.actions).
   goals,
 
   /// It keeps a loop that runs a prompt again, on an interval or at its

@@ -1079,12 +1079,15 @@ abstract final class _Reports {
               .where((it) => it.phase == BatchPhase.asked && it.ask == id)
               .firstOrNull
         : null;
+    // A goal's resume its session had no goal for owes none any more (S534).
+    final owed = ask.what == Typing.goal && !waits && t.owesGoal ? t : null;
     return _Own(
-      [ask, ?compaction, ?batch],
+      [ask, ?compaction, ?batch, ?owed],
       (_) => [
         _Handle.notTyped(ask),
         if (batch != null)
           batch.refusedOn(t.address, readies: t.readies, blocked: true),
+        ?owed?.copyWith(owesGoal: false),
         if (compaction != null)
           _Handle.compactBack(compaction, waits ? t.readies : 0),
       ],
@@ -1183,7 +1186,7 @@ abstract final class _Reports {
             cameInAt: _cameInAt(record, move),
             awayFrom: record.latestTerminal?.awayFromNext,
             owesLoop: _owesLoop(record, launch),
-            owesGoal: _owesGoal(record, launch),
+            owesGoal: _owesGoal(record, launch, o),
             owesLine: _owesLine(record, launch),
             holdsFrom: _holdsFrom(record, launch, o.now),
             turnedBefore: _turnedBefore(record, launch),
@@ -1216,7 +1219,7 @@ abstract final class _Reports {
           cameInAt: _cameInAt(record, move),
           awayFrom: record.latestTerminal?.awayFromNext,
           owesLoop: _owesLoop(record, launch),
-          owesGoal: _owesGoal(record, launch),
+          owesGoal: _owesGoal(record, launch, o),
           owesLine: _owesLine(record, launch),
           holdsFrom: _holdsFrom(record, launch, o.now),
           turnedBefore: _turnedBefore(record, launch),
@@ -1352,11 +1355,22 @@ abstract final class _Reports {
   /// (AgentProgram.endPausesGoal), Grok's. Whether its goal stood active as
   /// a process of it ended, and wasn't put back going since, is its
   /// transcript's to tell, as it's typed (AgentService), which the record
-  /// doesn't hold.
-  static bool _owesGoal(AgentRecord record, LaunchRec launch) =>
+  /// doesn't hold. So for any agent after a pause that stopped its turn with
+  /// its goal under way ([PauseRec.goalGoing]; S534), until it's back going, and
+  /// where its account's limit stopped its goal ([_Opens.goalOutOfUsage]).
+  static bool _owesGoal(AgentRecord record, LaunchRec launch, _Opens opens) =>
       launch.kind == LaunchKind.resume &&
       launch.session &&
-      (programOf(record.kind)?.endPausesGoal ?? false);
+      (opens.goalOutOfUsage ||
+          (programOf(record.kind)?.endPausesGoal ?? false) ||
+          switch (record.latestTerminal) {
+            final before? =>
+              before.owesGoal ||
+                  record.pauses.any(
+                    (it) => it.goalGoing && it.took == before.id,
+                  ),
+            null => false,
+          });
 
   /// Whether [launch] is the first, whose answer was lost and whose wait
   /// for its terminal ran out, the latest attempt still: its chat ended
@@ -1423,7 +1437,7 @@ abstract final class _Reports {
         // A launch's own process: no one asked its end.
         own: !killed,
         owesLoop: _owesLoop(record, it),
-        owesGoal: _owesGoal(record, it),
+        owesGoal: _owesGoal(record, it, o),
         owesLine: _owesLine(record, it),
         loads: record.bringsIn(it),
         cameInAt: record.latestTerminal?.cameInAt,
@@ -1586,6 +1600,10 @@ final class _Opens {
 
   /// The model its session runs on now, by its id (S596).
   String? get model => _step.world.model;
+
+  /// Whether its session's goal stands stopped by its account's limit
+  /// ([AgentWorld.goalOutOfUsage]).
+  bool get goalOutOfUsage => _step.world.goalOutOfUsage;
 
   /// The step's time.
   DateTime get now => _step.now;
