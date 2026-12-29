@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_panel.dart' show wordsIn;
+import '../support/descendant.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
@@ -60,7 +61,7 @@ Future<void> dragTheThumb(
 /// while nothing stands there, as while the thread is out of sight.
 String standing(WidgetTester tester) {
   final thread = tester.renderObject<RenderBox>(find.byType(ThreadView));
-  final view = find.descendant(
+  final view = descendant(
     of: find.byType(ThreadView),
     matching: find.byType(CustomScrollView),
   );
@@ -80,7 +81,7 @@ String standing(WidgetTester tester) {
   if (under.isEmpty) return '';
   return wordsIn(
     tester,
-    find.byElementPredicate((each) => each == under.first.$2),
+    itself(under.first.$2),
   ).firstWhere((words) => words.contains(', message '), orElse: () => '?');
 }
 

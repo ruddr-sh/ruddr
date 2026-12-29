@@ -285,7 +285,7 @@ esac
   });
 
   test(
-    'Given the app\'s test files test/shell/a_test.dart, which runs till it\'s ended its first run, noting the INT it takes, and test/app_test.dart, test/licences_test.dart and eight of test/model\'s, which pass, and a Flutter that runs each as it says, '
+    'Given the app\'s test files test/shell/a_test.dart, which runs till it\'s ended its first run, noting the INT it takes, and test/app_test.dart, test/licences_test.dart and twenty-two of test/model\'s, which pass, and a Flutter that runs each as it says, '
     'when the app\'s job runs them in one process, as two batches, and its process group is sent an INT as test/shell/a_test.dart runs, '
     'then a_test.dart took it, and the job fails with 130, saying batch_000 stopped, and starts no other batch (S538).',
     () async {
@@ -293,7 +293,7 @@ esac
         'test/app_test.dart': passes,
         'test/licences_test.dart': passes,
         'test/shell/a_test.dart': runsTillEndedItsFirstRun,
-        for (var n = 0; n < 8; n++) 'test/model/m${n}_test.dart': passes,
+        for (var n = 0; n < 22; n++) 'test/model/m${n}_test.dart': passes,
       });
       final job = await Process.start(
         'setsid',
@@ -324,14 +324,14 @@ esac
   );
 
   test(
-    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and nine of test/model\'s, which pass, '
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart and twenty-three of test/model\'s, which pass, '
     'when the app\'s job runs them in one process, as two batches, and its process group is sent an INT as the process takes the second, batch_001, '
     'then the job fails with 130, saying batch_001 stopped, and never starts it, as its flutter test wouldn\'t get the INT.',
     () async {
       final suite = await appSuite({
         'test/app_test.dart': passes,
         'test/licences_test.dart': passes,
-        for (var n = 0; n < 9; n++) 'test/model/m${n}_test.dart': passes,
+        for (var n = 0; n < 23; n++) 'test/model/m${n}_test.dart': passes,
       });
       // The process takes a batch by moving its list.
       writeExecutable('${suite.bin}/mv', r'''#!/bin/bash
@@ -354,6 +354,128 @@ esac
       expect(
         [ran.exitCode, ran.stderr, suite.runs().length],
         [130, contains('app.sh: stopped in batch_001'), 1],
+      );
+    },
+  );
+
+  group(
+    'Given the app\'s test files test/app_test.dart, test/licences_test.dart, test/model/m_test.dart and test/shell/a_test.dart, which pass,',
+    () {
+      late AppSuite suite;
+
+      setUp(() async {
+        suite = await appSuite({
+          'test/app_test.dart': passes,
+          'test/licences_test.dart': passes,
+          'test/model/m_test.dart': passes,
+          'test/shell/a_test.dart': passes,
+        });
+      });
+
+      group('when the app\'s job runs them in two processes,', () {
+        late ProcessResult ran;
+
+        setUp(() async {
+          ran = await Process.run(
+            '${suite.repository}/tool/ci/app.sh',
+            ['1', '1'],
+            workingDirectory: suite.repository,
+            environment: {...suite.environment, 'RUDDR_TEST_JOBS': '2'},
+          );
+        });
+
+        test(
+          'then it compiles them once, for both, and passes (A581).',
+          () {
+            expect(
+              [suite.compiles(), suite.runs().length, ran.exitCode],
+              [1, 2, 0],
+            );
+          },
+        );
+
+        test(
+          'then neither process keeps what started each callback (A581).',
+          () {
+            expect(suite.keptChains(), [false, false]);
+          },
+        );
+      });
+
+      test(
+        'when the app\'s job is given test/shell/a_test.dart, as a land\'s rerun of one that failed, '
+        'then its run keeps what started each callback, so its failure says its whole way (A581).',
+        () async {
+          await Process.run(
+            '${suite.repository}/tool/ci/app.sh',
+            ['1', '1', 'test/shell/a_test.dart'],
+            workingDirectory: suite.repository,
+            environment: suite.environment,
+          );
+
+          expect(suite.keptChains(), [true]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given the app\'s test files test/app_test.dart and test/licences_test.dart, which pass, and a Flutter 3.47.3, which the app\'s tests were never proven on, '
+    'when the app\'s job runs them, '
+    'then it fails, saying the Flutters it runs them on and which this is, and runs none (A581).',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
+      }, flutter: '3.47.3');
+
+      final ran = await Process.run(
+        '${suite.repository}/tool/ci/app.sh',
+        ['1', '1'],
+        workingDirectory: suite.repository,
+        environment: suite.environment,
+      );
+
+      expect(
+        [ran.exitCode, ran.stderr, suite.runs()],
+        [
+          1,
+          contains(
+            'it runs the tests on Flutter 3.44.4 and 3.50.4, and this is 3.47.3',
+          ),
+          isEmpty,
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given the app\'s test files test/app_test.dart and test/licences_test.dart, which pass, and test/shell/a_test.dart, which doesn\'t compile, '
+    'when the app\'s job runs them, '
+    'then it fails, with the compiler\'s word on a_test.dart, and runs none (A581).',
+    () async {
+      final suite = await appSuite({
+        'test/app_test.dart': passes,
+        'test/licences_test.dart': passes,
+        'test/shell/a_test.dart': doesNotCompile,
+      });
+
+      final ran = await Process.run(
+        '${suite.repository}/tool/ci/app.sh',
+        ['1', '1'],
+        workingDirectory: suite.repository,
+        environment: suite.environment,
+      );
+
+      expect(
+        [ran.exitCode, ran.stderr, suite.runs()],
+        [
+          1,
+          contains(
+            '${suite.repository}/ruddr_flutter/test/shell/a_test.dart:1:1: $compilerSays',
+          ),
+          isEmpty,
+        ],
       );
     },
   );

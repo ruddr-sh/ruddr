@@ -62,7 +62,7 @@ Finder optionOf(String label) => inPanel(find.bySemanticsLabel(label));
 
 /// [words] in the option [label].
 Finder inOption(String label, String words) =>
-    find.descendant(of: optionOf(label), matching: find.text(words));
+    descendant(of: optionOf(label), matching: find.text(words));
 
 /// How much shows of the fold around what [finder] finds, as it opens or
 /// folds.
@@ -80,10 +80,10 @@ double foldShownAcross(WidgetTester tester, Finder finder) =>
 /// [Control] that hides), as a message's Copy on the phone until a tap
 /// marks it.
 List<String> wordsIn(WidgetTester tester, Finder finder) => [
-  for (final element
-      in find
-          .descendant(of: finder, matching: find.byType(RichText))
-          .evaluate())
+  for (final element in descendant(
+    of: finder,
+    matching: find.byType(RichText),
+  ).evaluate())
     if (_drawn(element))
       if ((element.widget as RichText).text.toPlainText() case final words
           when words.isNotEmpty)
@@ -184,7 +184,7 @@ Finder get footSend => inFoot(find.byType(SendButton));
 /// it's faded, as with nothing to send.
 ({Color? ground, bool off}) sendFaceOf(WidgetTester tester) {
   Finder drawn(Type type) =>
-      find.descendant(of: footSend, matching: find.byType(type)).first;
+      descendant(of: footSend, matching: find.byType(type)).first;
   final ground = tester.widget<DecoratedBox>(drawn(DecoratedBox)).decoration;
   return (
     ground: (ground as BoxDecoration).color,
@@ -243,7 +243,7 @@ Future<void> clickInHistory(WidgetTester tester, String words) async {
 /// aside.
 List<String> historyLines(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(
+    descendant(
       of: inHistory(find.byType(GlideColumn)),
       matching: find.byType(Text),
     ),

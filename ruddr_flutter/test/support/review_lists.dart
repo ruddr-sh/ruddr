@@ -31,11 +31,11 @@ import 'reviews.dart';
 ({String words, int filled}) progressShown(WidgetTester tester) {
   final progress = inReviewList(find.byType(ReviewProgress));
   final words = tester.widget<Text>(
-    find.descendant(of: progress, matching: find.byType(Text)),
+    descendant(of: progress, matching: find.byType(Text)),
   );
-  final bar = find.descendant(of: progress, matching: find.byType(ShareBar));
-  final fill = find.descendant(
-    of: find.descendant(of: bar, matching: find.byType(FractionallySizedBox)),
+  final bar = descendant(of: progress, matching: find.byType(ShareBar));
+  final fill = descendant(
+    of: descendant(of: bar, matching: find.byType(FractionallySizedBox)),
     matching: find.byType(DecoratedBox),
   );
   return (
@@ -48,8 +48,10 @@ import 'reviews.dart';
 /// Every text of [row]'s, in its order, but the empty ones and a file's
 /// folder, which its width cuts, as [reviewListed] reads them.
 List<String> _textsIn(WidgetTester tester, Finder row, {Type? but}) => [
-  for (final element
-      in find.descendant(of: row, matching: find.byType(Text)).evaluate())
+  for (final element in descendant(
+    of: row,
+    matching: find.byType(Text),
+  ).evaluate())
     if (!isCutAway(element) && !_isIn(element, but))
       if (switch (element.widget as Text) {
             final text =>
@@ -93,22 +95,18 @@ List<String> listRowOf(WidgetTester tester, String name) => _textsIn(
 List<String> treeShown(WidgetTester tester) {
   final rows = inReviewList(find.byType(PathTreeRow));
   final shown = [
-    for (var at = 0; at < rows.evaluate().length; at++)
-      (
-        name: find
-            .descendant(of: rows.at(at), matching: find.byType(Text))
-            .evaluate()
-            .first,
-        start:
-            find
-                .descendant(of: rows.at(at), matching: find.byType(FileMark))
-                .evaluate()
-                .firstOrNull ??
-            find
-                .descendant(of: rows.at(at), matching: find.byType(Text))
-                .evaluate()
-                .first,
-      ),
+    for (final row in rows.evaluate().map(itself))
+      if (descendant(of: row, matching: find.byType(Text)).evaluate().first
+          case final name)
+        (
+          name: name,
+          start:
+              descendant(
+                of: row,
+                matching: find.byType(FileMark),
+              ).evaluate().firstOrNull ??
+              name,
+        ),
   ];
   if (shown.isEmpty) return const [];
   double leftOf(Element element) =>
@@ -129,11 +127,8 @@ List<String> treeShown(WidgetTester tester) {
 List<String> treeLinesShown(WidgetTester tester) {
   final rows = inReviewList(find.byType(PathTreeRow));
   return [
-    for (var at = 0; at < rows.evaluate().length; at++)
-      [
-        _textsIn(tester, rows.at(at)).first,
-        ...linesDrawnIn(tester, rows.at(at)),
-      ].join(' '),
+    for (final row in rows.evaluate().map(itself))
+      [_textsIn(tester, row).first, ...linesDrawnIn(tester, row)].join(' '),
   ];
 }
 
@@ -153,7 +148,7 @@ Finder treeRowOf(String name) => find
 /// is.
 String markShown(WidgetTester tester, String name) => checkShownIn(
   tester,
-  find.descendant(of: treeRowOf(name), matching: find.byType(ReviewFileMark)),
+  descendant(of: treeRowOf(name), matching: find.byType(ReviewFileMark)),
 );
 
 /// History in the code's place, and what [finder] finds in it.
@@ -167,7 +162,7 @@ Finder inHistory(Finder finder) =>
 /// `flag`, or `replaced`, then each of its texts but the empty ones, as
 /// `[left, fix, Keep the picked model once, c2c2c2c, …, 2]`.
 List<List<String>> _lineIn(WidgetTester tester, Finder within) {
-  final rows = find.descendant(
+  final rows = descendant(
     of: within,
     matching: find.byWidgetPredicate(
       (widget) =>
@@ -176,15 +171,15 @@ List<List<String>> _lineIn(WidgetTester tester, Finder within) {
     ),
   );
   return [
-    for (var at = 0; at < rows.evaluate().length; at++)
+    for (final row in rows.evaluate())
       [
-        switch (tester.widget<HistoryRow>(rows.at(at)).mark) {
+        switch ((row.widget as HistoryRow).mark) {
           final HistoryMark mark => mark.kind.name,
           _ => 'replaced',
         },
-        ..._textsIn(tester, rows.at(at), but: FactsFlow),
+        ..._textsIn(tester, itself(row), but: FactsFlow),
         // The open one's facts, on the lines they take.
-        ..._factLinesIn(tester, rows.at(at)),
+        ..._factLinesIn(tester, itself(row)),
       ],
   ];
 }
@@ -259,7 +254,7 @@ List<String> historyCodeShown(WidgetTester tester) =>
 
 /// The line row of History's code reading [text], in one row or wrapped
 /// into several, as [codeLine] finds the review's; the phone's too.
-Finder historyLine(String text) => find.descendant(
+Finder historyLine(String text) => descendant(
   of: historyCode,
   matching: find.byWidgetPredicate(
     (widget) => switch (widget) {
@@ -291,7 +286,7 @@ double historyOpenAtRest(WidgetTester tester, String path) {
 /// none for no face.
 ChatId? historyHeadFace(WidgetTester tester) => tester
     .widgetList<ChatAvatar>(
-      find.descendant(of: historyHead, matching: find.byType(ChatAvatar)),
+      descendant(of: historyHead, matching: find.byType(ChatAvatar)),
     )
     .singleOrNull
     ?.chat
@@ -313,7 +308,7 @@ List<String> historyFilesShown(WidgetTester tester) {
           widget.properties.label != null,
     ),
   );
-  final down = [for (var at = 0; at < rows.evaluate().length; at++) rows.at(at)]
+  final down = [...rows.evaluate().map(itself)]
     ..sort((a, b) => tester.getRect(a).top.compareTo(tester.getRect(b).top));
   return [
     for (final row in down)
@@ -358,18 +353,15 @@ Future<void> openHistoryOnPhone(
 /// their order: `on` or `off`, then each of its texts, as
 /// `on All changes 3`.
 List<String> historyRadiosShown(WidgetTester tester) {
-  final radios = find.descendant(
+  final radios = descendant(
     of: inReviewList(find.byType(HistoryRadios)),
     matching: find.byType(ListButton),
   );
   return [
-    for (var at = 0; at < radios.evaluate().length; at++)
+    for (final radio in radios.evaluate())
       [
-        if (tester.widget<ListButton>(radios.at(at)).selected ?? false)
-          'on'
-        else
-          'off',
-        ..._textsIn(tester, radios.at(at)),
+        if ((radio.widget as ListButton).selected ?? false) 'on' else 'off',
+        ..._textsIn(tester, itself(radio)),
       ].join(' '),
   ];
 }
@@ -393,27 +385,23 @@ Future<void> reviewCommitOf(WidgetTester tester, String words) async {
 /// The mark of the review's file row reading [name] ([ReviewFileMark]),
 /// its dot or its green check, which a click marks or takes back (A363).
 Finder fileMarkOf(String name) =>
-    find.descendant(of: treeRowOf(name), matching: find.byType(ReviewFileMark));
+    descendant(of: treeRowOf(name), matching: find.byType(ReviewFileMark));
 
 /// The end of the review's folder row reading [name] ([ReviewFolderEnd]).
-Finder folderEndOf(String name) => find.descendant(
-  of: treeRowOf(name),
-  matching: find.byType(ReviewFolderEnd),
-);
+Finder folderEndOf(String name) =>
+    descendant(of: treeRowOf(name), matching: find.byType(ReviewFolderEnd));
 
 /// The check at the end of the review's folder row reading [name], its
 /// ring's or, the folder marked, its green check, which a click marks or
 /// takes back (A363).
-Finder folderCheckOf(String name) => find
-    .descendant(
-      of: folderEndOf(name),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is ReviewRingCheck ||
-            (widget is Glyph && widget.data == Glyphs.check),
-      ),
-    )
-    .first;
+Finder folderCheckOf(String name) => descendant(
+  of: folderEndOf(name),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is ReviewRingCheck ||
+        (widget is Glyph && widget.data == Glyphs.check),
+  ),
+).first;
 
 /// What the end of the review's folder row reading [name] draws whole
 /// beside its words (A363): `check in its ring`, its ring's, or `green
@@ -435,17 +423,14 @@ String folderCheckShown(WidgetTester tester, String name) {
   }
 
   return [
-    for (final element
-        in find
-            .descendant(
-              of: end,
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is ReviewRingCheck ||
-                    (widget is Glyph && widget.data == Glyphs.check),
-              ),
-            )
-            .evaluate())
+    for (final element in descendant(
+      of: end,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is ReviewRingCheck ||
+            (widget is Glyph && widget.data == Glyphs.check),
+      ),
+    ).evaluate())
       if (whole(element))
         switch (element.widget) {
           ReviewRingCheck() => 'check in its ring',
@@ -475,6 +460,5 @@ List<String> filesSelected(WidgetTester tester) => [
 /// The words of the one tip [within] finds, whose control the pointer
 /// rests on to show it ([Tip]), as a mark of the review's tree names what
 /// a click on it does (A363).
-String? tipOf(WidgetTester tester, Finder within) => tester
-    .widget<Tip>(find.descendant(of: within, matching: find.byType(Tip)))
-    .tip;
+String? tipOf(WidgetTester tester, Finder within) =>
+    tester.widget<Tip>(descendant(of: within, matching: find.byType(Tip))).tip;

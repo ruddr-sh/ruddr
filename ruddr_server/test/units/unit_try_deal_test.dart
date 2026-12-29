@@ -22,13 +22,13 @@ void main() {
     'A member\'s try, dealt as it\'s asked',
     (sessionBuilder, _) {
       group(
-        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 78 on 39, '
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 192 on 2, '
         'and whose tries run by Ruddr\'s own try.yml, 60 machines at most,',
         () {
           late TryTeam team;
 
           setUp(() async {
-            team = await _team(sessionBuilder, machines: 60);
+            team = await _team(sessionBuilder, machines: 60, appFiles: 192);
           });
 
           test(
@@ -49,11 +49,11 @@ void main() {
           );
 
           test(
-            'when a try of forty of the app\'s files is asked for, '
-            'then its commit has 20 machines run two each, each file once.',
+            'when a try of the app\'s 192 files is asked for, '
+            'then its commit has 2 machines run 96 each, as a check has them, each file once.',
             () async {
               final files = [
-                for (var n = 10; n < 50; n++) 'test/shell/a${n}_test.dart',
+                for (var n = 10; n < 202; n++) 'test/shell/a${n}_test.dart',
               ];
 
               final branch = await _asked(team, 'lands', [
@@ -63,7 +63,7 @@ void main() {
               final dealt = _filesOf((await _dealOf(team, branch)).jobs);
               expect(
                 [for (final each in dealt.values) each.length],
-                List.filled(20, 2),
+                List.filled(2, 96),
               );
               expect([
                 for (final each in dealt.values) ...each,
@@ -223,14 +223,14 @@ void main() {
       );
 
       group(
-        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 78 on 39, '
-        'and whose tries run by Ruddr\'s own try.yml, GitHub running 40 machines at once for it, '
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 1,152 on 12, '
+        'and whose tries run by Ruddr\'s own try.yml, GitHub running 12 machines at once for it, '
         'and a try of the server\'s folder on 4 of them,',
         () {
           late TryTeam team;
 
           setUpAll(() async {
-            team = await _team(sessionBuilder, machines: 40);
+            team = await _team(sessionBuilder, machines: 12, appFiles: 1152);
             await _asked(team, 'lands', ['ruddr_server/test/chats']);
           });
 
@@ -247,15 +247,15 @@ void main() {
               );
             });
 
-            test('then its commit has the 36 free run it (S742).', () {
-              expect(dealt, hasLength(36));
+            test('then its commit has the 8 free run it (S742).', () {
+              expect(dealt, hasLength(8));
             });
 
             test('then each of its files is run once.', () {
               expect(
                 [for (final each in dealt.values) ...each],
                 unorderedEquals([
-                  for (var n = 10; n < 88; n++) 'test/shell/a${n}_test.dart',
+                  for (var n = 10; n < 1162; n++) 'test/shell/a${n}_test.dart',
                 ]),
               );
             });
@@ -264,7 +264,7 @@ void main() {
               expect(
                 printed,
                 contains(
-                  ' · on GitHub · takes 36 machines in place of 39 · ',
+                  ' · on GitHub · takes 8 machines in place of 12 · ',
                 ),
               );
             });
@@ -273,9 +273,9 @@ void main() {
       );
 
       group(
-        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 78 on 39, '
-        'and whose tries run by Ruddr\'s own try.yml, GitHub running 40 machines at once for it, '
-        'and a try of 56 of the app\'s files on 28 of them, and one of all 78 after it,',
+        'Given a project whose checks run ruddr_server/test/chats\' 16 test files on 4 machines and ruddr_flutter/test/shell\'s 1,824 on 19, '
+        'and whose tries run by Ruddr\'s own try.yml, GitHub running 20 machines at once for it, '
+        'and a try of 1,344 of the app\'s files on 14 of them, and one of all 1,824 after it,',
         () {
           late TryTeam team;
           late String running;
@@ -283,9 +283,9 @@ void main() {
           late String large;
 
           setUp(() async {
-            team = await _team(sessionBuilder, machines: 40);
+            team = await _team(sessionBuilder, machines: 20, appFiles: 1824);
             running = await _asked(team, 'lands', [
-              for (var n = 10; n < 66; n++)
+              for (var n = 10; n < 1354; n++)
                 'ruddr_flutter/test/shell/a${n}_test.dart',
             ]);
             folder = await team.folder('lands-2');
@@ -297,7 +297,7 @@ void main() {
           });
 
           test(
-            'when its member asks for the one of 78 again, '
+            'when its member asks for the one of 1,824 again, '
             'then it\'s told how many machines it goes once are free, a third of its own, and how many are (S742).',
             () async {
               final printed = await team.world.tries.ask(
@@ -309,7 +309,7 @@ void main() {
               expect(
                 printed,
                 contains(
-                  ' · asked for already · waits for room, next in line · goes once 13 machines are free, 12 now · takes up to 39 machines · ',
+                  ' · asked for already · waits for room, next in line · goes once 7 machines are free, 6 now · takes up to 19 machines · ',
                 ),
               );
             },
@@ -317,7 +317,7 @@ void main() {
 
           test(
             'when a try of one server file is asked for, '
-            'then it goes past the one of 78, which still waits.',
+            'then it goes past the one of 1,824, which still waits.',
             () async {
               final small = await _asked(team, 'lands-3', [
                 'ruddr_server/test/chats/s10_test.dart',
@@ -334,20 +334,20 @@ void main() {
           );
 
           test(
-            'when a minute passes with one of the 28 machines done, '
-            'then the one of 78 goes on the 13 free (S742).',
+            'when a minute passes with one of the 14 machines done, '
+            'then the one of 1,824 goes on the 7 free (S742).',
             () async {
               await team.runs(
                 running,
                 run: '81',
                 jobs: {
                   'app 1': 'pass',
-                  for (var at = 2; at <= 28; at++) 'app $at': 'running',
+                  for (var at = 2; at <= 14; at++) 'app $at': 'running',
                 },
               );
               await team.aMinutePasses();
 
-              expect((await _dealOf(team, large)).jobs, hasLength(13));
+              expect((await _dealOf(team, large)).jobs, hasLength(7));
             },
           );
         },
@@ -355,13 +355,14 @@ void main() {
 
       test(
         'Given a project for which GitHub runs 20 machines at once, whose lands hold 16 of them, '
-        'and whose checks run ruddr_flutter/test/shell\'s 78 test files on 39 machines, '
+        'and whose checks run ruddr_flutter/test/shell\'s 1,152 test files on 12 machines, '
         'when a try of that folder and a server file is asked for, '
         'then it goes on the 12 kept for tries, one of them the server\'s, each file once.',
         () async {
           final team = await _team(
             sessionBuilder,
             machines: 20,
+            appFiles: 1152,
             passed: {
               'S80': {'s80.txt': 'S80\n'},
             },
@@ -383,14 +384,14 @@ void main() {
             for (var place = 1; place <= 11; place++) 'app-$place',
           ]);
           expect(dealt['server-1'], ['test/chats/s10_test.dart']);
-          expect({for (final each in dealt.values) ...each}, hasLength(79));
+          expect({for (final each in dealt.values) ...each}, hasLength(1153));
         },
       );
 
       test(
         'Given a member\'s folder with 700 new test files of the app\'s, whose names come to over the 65,536 characters GitHub keeps of a message, '
         'when a try of their folder is asked for, '
-        'then its commit names the folder and the 36 machines they take, for the workflow\'s first job to deal.',
+        'then its commit names the folder and the 8 machines they take, for the workflow\'s first job to deal.',
         () async {
           final team = await _team(sessionBuilder, machines: 60);
           final files = [
@@ -412,7 +413,7 @@ void main() {
           expect(
             await _messageOf(team, _branchOf(printed)),
             'try: server-implementer-${numberIn(printed)}\n\n'
-            'machines 36\n'
+            'machines 8\n'
             'ruddr_flutter/test/shell/long',
           );
         },
@@ -489,11 +490,12 @@ const _workflow = '.github/workflows/try.yml';
 
 /// A team whose tries run by this repository's own `try.yml`, GitHub running
 /// [machines] at once for it, main holding how a check deals its server
-/// part's 16 test files, `s10` to `s25`, and its app part's 78, `a10` to
-/// `a87`, and them, and [passed] passed.
+/// part's 16 test files, `s10` to `s25`, and its app part's [appFiles], from
+/// `a10`, and them, and [passed] passed.
 Future<TryTeam> _team(
   TestSessionBuilder sessionBuilder, {
   required int machines,
+  int appFiles = 1,
   Map<String, Map<String, String>> passed = const {},
 }) => TryTeam.start(
   sessionBuilder,
@@ -503,7 +505,7 @@ Future<TryTeam> _team(
     ...twoPartsChecks(serverNeeds: 'hc', appNeeds: 'chromium'),
     for (var n = 10; n < 26; n++)
       'ruddr_server/test/chats/s${n}_test.dart': testPasses,
-    for (var n = 10; n < 88; n++)
+    for (var n = 10; n < 10 + appFiles; n++)
       'ruddr_flutter/test/shell/a${n}_test.dart': testPasses,
   },
   passed: passed,

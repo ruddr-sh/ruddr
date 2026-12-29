@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import 'fixtures.dart';
 import 'kept_chats.dart' show FilledChats;
+import 'descendant.dart';
 import 'threads.dart' show historyFaceAtTop;
 
 // A chat's history in S598's shape (docs/probes/s598-history-by-sight.md),
@@ -74,12 +75,10 @@ void fillAboveTurn(FakeBackend backend, ChatId chat, {required int pieces}) {
 /// The open chat's thread's scroll.
 ScrollPosition threadScrollIn(WidgetTester tester) => tester
     .state<ScrollableState>(
-      find
-          .descendant(
-            of: find.byType(ThreadView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
+      descendant(
+        of: find.byType(ThreadView),
+        matching: find.byType(Scrollable),
+      ).first,
     )
     .position;
 
@@ -87,22 +86,17 @@ ScrollPosition threadScrollIn(WidgetTester tester) => tester
 /// its view, whole or in part, as [stepsTurns] numbers them.
 Set<int> turnsInSight(WidgetTester tester) {
   final view = tester.getRect(
-    find
-        .descendant(
-          of: find.byType(ThreadView),
-          matching: find.byType(Scrollable),
-        )
-        .first,
+    descendant(
+      of: find.byType(ThreadView),
+      matching: find.byType(Scrollable),
+    ).first,
   );
   final said = RegExp(r'^(?:Question (\d+)\?|Answer (\d+)\.)$');
   return {
-    for (final element
-        in find
-            .descendant(
-              of: find.byType(ThreadView),
-              matching: find.textContaining(said, findRichText: true),
-            )
-            .evaluate())
+    for (final element in descendant(
+      of: find.byType(ThreadView),
+      matching: find.textContaining(said, findRichText: true),
+    ).evaluate())
       if (element.renderObject case final RenderBox box
           when (box.localToGlobal(Offset.zero) & box.size).overlaps(view))
         if (said.firstMatch(switch (element.widget) {
@@ -119,13 +113,10 @@ Set<int> turnsInSight(WidgetTester tester) {
 /// for older history, or leaves from there.
 ({bool stands, bool leaves}) faceAtTop() => (
   stands: historyFaceAtTop.evaluate().isNotEmpty,
-  leaves: find
-      .descendant(
-        of: find.byType(ThreadView),
-        matching: find.byType(FaceLeaves),
-      )
-      .evaluate()
-      .isNotEmpty,
+  leaves: descendant(
+    of: find.byType(ThreadView),
+    matching: find.byType(FaceLeaves),
+  ).evaluate().isNotEmpty,
 );
 
 /// [chat]'s thread on a server before S598, pages of fifty items: your

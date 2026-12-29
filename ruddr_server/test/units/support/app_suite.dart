@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/units/ci_jobs.dart';
@@ -29,23 +30,37 @@ const runsTillEndedItsFirstRun = "// fake: runs till it's ended its first run";
 /// does, with 79 ([appSuite]).
 const runsOnAMacAlone = '// fake: runs on a Mac alone';
 
+/// A test file of the app's that doesn't compile, as [compilerSays] says
+/// ([appSuite]).
+const doesNotCompile = "// fake: doesn't compile";
+
+/// What [appSuite]'s compiler says of a file that [doesNotCompile].
+const compilerSays = 'Error: The buoy is out.';
+
+/// The version [appSuite]'s Flutter says it is, unless a test gives another:
+/// one tool/ci/app_program.py runs the tests on.
+const provenFlutter = '3.44.4';
+
 /// A repository like this one for the app's tests as tool/ci/app.sh runs
-/// them (S538; mechanics only): this checkout's app.sh, seconds.py,
-/// fetch.sh and page.sh in its tool/ci; its ruddr_client; and its app,
-/// ruddr_flutter, holding [tests], each a path from the app's folder to its
-/// text, one of
-/// [passes], [drawsACapture], [failsItsFirstRunOnce] and
-/// [runsTillEndedItsFirstRun], and every other folder app.sh lists, empty. A
-/// test's file may hold more lines after its first, such as an import. On
+/// them (S538; mechanics only): this checkout's app.sh, app_program.py,
+/// seconds.py, fetch.sh and page.sh in its tool/ci; its ruddr_client; and
+/// its app, ruddr_flutter, holding [tests], each a path from the app's
+/// folder to its text, one of [passes], [drawsACapture],
+/// [failsItsFirstRunOnce], [runsTillEndedItsFirstRun] and
+/// [doesNotCompile], and every other folder app.sh lists, empty. A test's
+/// file may hold more lines after its first, such as an import. On
 /// [AppSuite.environment]'s PATH, in [AppSuite.bin], a dart whose every call
-/// passes and a flutter that stands in for Flutter's, each call but a test
-/// noted in [AppSuite.fetches]:
-/// `pub get` passes, and `test` runs the files it's given, each as its
-/// text says, writing what flutter test's expanded reporter writes, its
-/// test lines naming their file by its path from where it runs but in a
-/// run of one file, and its json report where `--file-reporter json:`
-/// says. It lives under no hyphen, as app.sh needs.
-Future<AppSuite> appSuite(Map<String, String> tests) async {
+/// passes and a flutter that stands in for Flutter's [flutter], each call
+/// but a test noted in [AppSuite.fetches]: `pub get` passes, and `test`
+/// makes the app's assets and has no test to run. Its compiler notes each
+/// time it compiles the tests ([AppSuite.compiles]), and its tester runs the
+/// files it's given, each as its text says, writing what package:test's
+/// expanded reporter writes, its test lines naming their file but in a run
+/// of one file, and its json report where `--file-reporter=json:` says.
+Future<AppSuite> appSuite(
+  Map<String, String> tests, {
+  String flutter = provenFlutter,
+}) async {
   final repository = await gitRepository(name: 'atlas');
   final fakes = '${Directory(repository).parent.path}/fakes';
   await Directory(fakes).create();
@@ -53,6 +68,7 @@ Future<AppSuite> appSuite(Map<String, String> tests) async {
   for (final script in [
     'tool/ci/seconds.py',
     'tool/ci/app.sh',
+    'tool/ci/app_program.py',
     'tool/ci/fetch.sh',
     'tool/ci/page.sh',
   ]) {
@@ -82,6 +98,27 @@ Future<AppSuite> appSuite(Map<String, String> tests) async {
     '#!/bin/sh\necho "\${PWD##*/}: dart \$*" >> "\$FAKES/fetches"\n',
   );
   writeExecutable('$bin/flutter', _flutter);
+  writeExecutable('$bin/cache/dart-sdk/bin/dartaotruntime', _compiler);
+  writeExecutable(
+    '$bin/cache/artifacts/engine/linux-x64/flutter_tester',
+    _tester,
+  );
+  await File('$bin/cache/flutter.version.json').writeAsString(
+    jsonEncode({
+      'frameworkVersion': flutter,
+      for (final said in [
+        'channel',
+        'repositoryUrl',
+        'frameworkRevision',
+        'engineRevision',
+        'dartSdkVersion',
+      ])
+        said: said,
+    }),
+  );
+  await File(
+    '${Directory(bin).parent.path}/packages/flutter_tools/.dart_tool/package_config.json',
+  ).create(recursive: true).then((file) => file.writeAsString(_config));
   return AppSuite._(
     repository,
     fakes,
@@ -120,11 +157,27 @@ final class AppSuite {
   /// lists them, from the app's folder.
   final String filesLine;
 
-  /// The files of each run of its flutter test, apart by a space, a run a
-  /// line, as each started.
+  /// The files of each run of its tester, by their paths from the app's
+  /// folder, apart by a space, a run a line, as each started.
   List<String> runs() {
     final file = File('$_fakes/runs');
     return file.existsSync() ? file.readAsLinesSync() : const [];
+  }
+
+  /// How many times its test files were compiled.
+  int compiles() {
+    final file = File('$_fakes/compiles');
+    return file.existsSync() ? file.readAsLinesSync().length : 0;
+  }
+
+  /// Whether each run of its tester, in the order of [runs], kept what
+  /// started each callback, for the stacks of what fails.
+  List<bool> keptChains() {
+    final file = File('$_fakes/chains');
+    return [
+      if (file.existsSync())
+        for (final line in file.readAsLinesSync()) line == 'kept',
+    ];
   }
 
   /// Each call of its dart and flutter but a test, `<folder>: <call>`, by
@@ -148,29 +201,74 @@ final class AppSuite {
 const _config = '{"configVersion":2,"packages":[]}\n';
 
 const _flutter = r'''#!/usr/bin/env bash
-# flutter, as tool/ci/app.sh runs it (S538): `pub get` passes, noted in
-# $FAKES/fetches; `test` runs the files it's given, each as its `// fake:`
-# line says, from the folder it runs in, noting them, a run a line, in
-# $FAKES/runs.
+# flutter, as tool/ci/app.sh and app_program.py run it (S538): `pub get`
+# passes, noted in $FAKES/fetches; `test`, given a file with no test, makes
+# the assets the app's tests read.
 set -u
 if [ "${1:-}" != test ]; then
   echo "${PWD##*/}: flutter $*" >> "$FAKES/fetches"
   exit 0
 fi
-shift
-report=/dev/null
+mkdir -p build/unit_test_assets
+echo 'No tests ran.'
+exit 79
+''';
+
+const _compiler = r'''#!/usr/bin/env bash
+# Flutter's compiler, as app_program.py starts it (A581): it answers each
+# source it's told to compile as compiled, noting the program's, the child
+# its tests are in, in $FAKES/compiles, and leaves the folder the tests'
+# captures go in, as CAPTURES_DIR defines it, beside what it compiled. One
+# that imports a file whose text says it doesn't compile has one error.
+set -u
+dill=
 captures=
-files=()
 while [ $# -gt 0 ]; do
   case $1 in
-    --file-reporter) report=${2#json:}; shift 2 ;;
-    -j) shift 2 ;;
-    --dart-define=CAPTURES_DIR=*) captures=${1#--dart-define=CAPTURES_DIR=}; shift ;;
-    -*) shift ;;
-    *) files+=("$1"); shift ;;
+    --output-dill) dill=$2; shift 2 ;;
+    -DCAPTURES_DIR=*) captures=${1#-DCAPTURES_DIR=}; shift ;;
+    *) shift ;;
+  esac
+done
+while read -r told source; do
+  [ "$told" = compile ] || exit 0
+  case $source in */child.dart) echo "$source" >> "$FAKES/compiles" ;; esac
+  broken=$(sed -n "s#^import 'file://\\([^']*\\)'.*#\\1#p" "${source#file://}" |
+    xargs -r grep -l "^// fake: doesn't compile" | head -n 1)
+  if [ -n "$broken" ]; then
+    printf 'result key\n%s:1:1: %s\nkey\nkey %s 1\n' \
+      "$broken" 'Error: The buoy is out.' "$dill"
+    continue
+  fi
+  echo compiled > "$dill"
+  printf '%s' "$captures" > "${dill%/*}/captures"
+  printf 'result key\nkey\n+%s\nkey %s 0\n' "$source" "$dill"
+done
+''';
+
+const _tester = r'''#!/usr/bin/env bash
+# Flutter's tester, as app_program.py starts it (S538; A581): it runs the
+# files package:test is given in $APP_PROGRAM_RUN, each as its `// fake:`
+# line says, noting them, by their paths from the folder it runs in, a run a
+# line, in $FAKES/runs.
+set -u
+program=${!#}
+captures=$(cat "${program%/*}/captures")
+report=/dev/null
+chains=dropped
+files=()
+mapfile -t given < <(python3 -c 'import json, os
+print("\n".join(json.loads(os.environ["APP_PROGRAM_RUN"])))')
+for each in "${given[@]}"; do
+  case $each in
+    --file-reporter=json:*) report=${each#--file-reporter=json:} ;;
+    --chain-stack-traces) chains=kept ;;
+    -*) ;;
+    *) files+=("${each#"$PWD/"}") ;;
   esac
 done
 echo "${files[*]}" >> "$FAKES/runs"
+echo "$chains" >> "$FAKES/chains"
 : > "$report"
 json() { printf '%s\n' "$1" >> "$report"; }
 json '{"protocolVersion":"0.1.1","runnerVersion":null,"pid":'"$$"',"type":"start","time":0}'

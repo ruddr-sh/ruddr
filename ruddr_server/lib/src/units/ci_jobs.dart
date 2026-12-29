@@ -5,25 +5,21 @@
 // tool/ci_parts.dart reads their reads by. It imports nothing beyond the SDK,
 // so that job, which every other waits for, starts at once.
 import 'dart:io';
-import 'dart:math';
 
-/// The fewest machines the app's tests take, whatever else a change touches
-/// (S734): beside the server's they had 29 to 31, on which a process took
-/// two batches, and compiled the app for each.
-const ciAppMachines = 39;
-
-/// How many of the app's test files a machine runs with the app compiled
-/// once a process: the 4 processes tool/ci/app.sh runs on GitHub's public
-/// runner, each a batch of the 10 files it holds at most (its `most`).
-const ciAppFilesAMachine = 4 * 10;
+/// How many of the app's test files a machine runs: the 4 processes
+/// tool/ci/app.sh runs on GitHub's public runner, each a batch of the 24
+/// files a tester holds at most (its `most`). They share one program, so a
+/// machine compiles the app once, however many files it has: the fewer the
+/// machines, the less of them goes to compiling (A581).
+const ciAppFilesAMachine = 4 * 24;
 
 /// The CI's jobs, by their names in the workflow, each with the parts whose
 /// change starts it, and how many machines it takes then (L516); null for
 /// the app's tests, whose files say how many ([ciJobsFor]). All of them
-/// take 50 of the 60 the organization's plan, GitHub's Team, runs at once
-/// (L541, S796), and the programs job, which starts beside the project job and
-/// ends in the others' first minutes, one more (S735); the project job and
-/// the last, checks, run without them, before the others and after them.
+/// take fewer than the 60 the organization's plan, GitHub's Team, runs at
+/// once (L541, S796), beside the programs job, which starts with the project
+/// job and ends in the others' first minutes (S735); the project job and the
+/// last, checks, run without them, before the others and after them.
 ///
 /// How many a job takes is said here alone, and read off the lands: each of
 /// the server's jobs, hc's and the units' says in its summary, on its run's
@@ -42,8 +38,8 @@ const ciJobs = <({String name, List<String> parts, int? machines})>[
 /// How many machines each of [ciJobs] takes, by its name, in their order,
 /// for the parts [touched] gives ([ciPartsTouched]) of [root]'s repository:
 /// its own, once one of its parts is touched, else 0. The app's tests take
-/// [ciAppMachines], and more once its files need them for each process to
-/// take one batch, so that it compiles the app once (S734).
+/// as many as their files need, [ciAppFilesAMachine] each, whatever else is
+/// touched (S734, A581).
 ///
 /// Throws [FileSystemException] when the app's tests can't be listed.
 Map<String, int> ciJobsFor(String root, List<(String, bool)> touched) {
@@ -52,10 +48,8 @@ Map<String, int> ciJobsFor(String root, List<(String, bool)> touched) {
       if (touches) name,
   };
   bool started(List<String> each) => each.any(parts.contains);
-  int byFiles(String part) => max(
-    ciAppMachines,
-    (ciPartFilesIn(root, part).length / ciAppFilesAMachine).ceil(),
-  );
+  int byFiles(String part) =>
+      (ciPartFilesIn(root, part).length / ciAppFilesAMachine).ceil();
   return {
     for (final job in ciJobs)
       job.name: !started(job.parts) ? 0 : job.machines ?? byFiles(job.name),

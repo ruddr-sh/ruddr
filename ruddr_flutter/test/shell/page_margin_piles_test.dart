@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
+import '../support/heads.dart' show rectOf;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -116,12 +117,23 @@ List<Finder> get allCards => [
 
 /// Whether a pointer at [at] reaches what [card] finds, past every clip and
 /// over every card drawn over it.
-bool reaches(WidgetTester tester, Finder card, Offset at) {
-  final target = tester.renderObject(card);
-  return tester
-      .hitTestOnBinding(at)
-      .path
-      .any((entry) => entry.target == target);
+bool reaches(WidgetTester tester, Finder card, Offset at) =>
+    _reached(tester, tester.element(card), at);
+
+bool _reached(WidgetTester tester, Element card, Offset at) => tester
+    .hitTestOnBinding(at)
+    .path
+    .any((entry) => entry.target == card.renderObject);
+
+/// The rows a pointer reaches [card] at, of its top, its middle and its foot,
+/// across its middle. The card is looked up by who asks, once: these are read
+/// for each of thirty cards in each frame of a glide (A581).
+List<bool> _rowsReached(WidgetTester tester, Element card) {
+  final rect = rectOf(card);
+  return [
+    for (final y in [rect.top + 1, rect.center.dy, rect.bottom - 1])
+      _reached(tester, card, Offset(rect.center.dx, y)),
+  ];
 }
 
 /// How each card shows, by its finder's description: the rows a pointer
@@ -130,15 +142,8 @@ bool reaches(WidgetTester tester, Finder card, Offset at) {
 /// none.
 Map<String, List<bool>> rowsShown(WidgetTester tester) => {
   for (final card in allCards)
-    if (card.evaluate().isNotEmpty)
-      card.describeMatch(Plurality.one): [
-        for (final y in [
-          tester.getRect(card).top + 1,
-          tester.getRect(card).center.dy,
-          tester.getRect(card).bottom - 1,
-        ])
-          reaches(tester, card, Offset(tester.getRect(card).center.dx, y)),
-      ],
+    if (card.evaluate() case final found when found.isNotEmpty)
+      card.describeMatch(Plurality.one): _rowsReached(tester, found.single),
 };
 
 /// The cards that show cut: reached at some of their rows and not others.
@@ -148,34 +153,30 @@ List<String> cutCards(WidgetTester tester) => [
 ];
 
 /// Whether [card] shows whole, reached at its top, middle and foot.
-bool showsWhole(WidgetTester tester, Finder card) {
-  final rect = tester.getRect(card);
-  return [
-    rect.top + 1,
-    rect.center.dy,
-    rect.bottom - 1,
-  ].every((y) => reaches(tester, card, Offset(rect.center.dx, y)));
-}
+bool showsWhole(WidgetTester tester, Finder card) =>
+    !_rowsReached(tester, tester.element(card)).contains(false);
 
 /// The cards out of sight past a pile's far edge: above the highest card that
 /// shows whole, for the top's pile, or below the lowest, for the foot's.
 int outOfSight(WidgetTester tester, {required bool above}) {
+  final cards = [
+    for (final card in allCards.map(tester.element))
+      (rect: rectOf(card), rows: _rowsReached(tester, card)),
+  ];
   final shown = [
-    for (final card in allCards)
-      if (showsWhole(tester, card)) tester.getRect(card),
+    for (final card in cards)
+      if (!card.rows.contains(false)) card.rect,
   ];
   final edge = above
       ? shown.map((rect) => rect.top).reduce(math.min)
       : shown.map((rect) => rect.bottom).reduce(math.max);
-  return allCards.where((card) {
-    final rect = tester.getRect(card);
-    final unseen = ![
-      rect.top + 1,
-      rect.center.dy,
-      rect.bottom - 1,
-    ].any((y) => reaches(tester, card, Offset(rect.center.dx, y)));
-    return unseen && (above ? rect.bottom <= edge : rect.top >= edge);
-  }).length;
+  return cards
+      .where(
+        (card) =>
+            !card.rows.contains(true) &&
+            (above ? card.rect.bottom <= edge : card.rect.top >= edge),
+      )
+      .length;
 }
 
 /// The pile rows' words, as many cards more as each says.

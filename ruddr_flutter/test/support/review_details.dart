@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
-import 'package:ruddr_flutter/src/widgets/flash.dart';
 
 import 'code_cursor.dart' show flashPaintedBy, lineGroundsIn;
 import 'descendant.dart';
@@ -74,7 +73,7 @@ double? _flashOver(WidgetTester tester, Finder line) {
 /// The one piece that draws the one line [line] finds.
 RenderCodeLine _pieceOf(WidgetTester tester, Finder line) =>
     tester.renderObject<RenderCodeLine>(
-      find.descendant(of: line, matching: find.byType(LinePaint)),
+      descendant(of: line, matching: find.byType(LinePaint)),
     );
 
 /// What each of the code's lines reading [texts] draws behind its words over
@@ -115,10 +114,7 @@ Finder peekAction(String label) =>
 /// The peek's head: what it shows, and of what, as its words read.
 String peekHeadOf(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(
-      of: inPeek(find.byType(Row)).first,
-      matching: find.byType(Text),
-    ),
+    descendant(of: inPeek(find.byType(Row)).first, matching: find.byType(Text)),
   ))
     ?text.data,
 ].join(' ');
@@ -146,7 +142,7 @@ Future<void> tapPeekWord(WidgetTester tester, int number, String word) async {
     ),
   );
   final paragraph = tester.renderObject<RenderParagraph>(
-    find.descendant(of: line, matching: find.byType(RichText)).last,
+    descendant(of: line, matching: find.byType(RichText)).last,
   );
   final start = paragraph.text.toPlainText().indexOf(word);
   final box = paragraph

@@ -175,7 +175,7 @@ Finder get reviewCode => inReview(
 /// what [finder] finds in it.
 Finder get threadAlone => inReview(find.bySemanticsLabel('The thread'));
 Finder inThreadAlone(Finder finder) =>
-    find.descendant(of: threadAlone, matching: finder);
+    descendant(of: threadAlone, matching: finder);
 
 /// The Threads key in the review's list, whatever it counts (A151).
 Finder get threadsKey => inReviewList(find.textContaining(RegExp('^Threads')));
@@ -199,12 +199,12 @@ bool inThreadOf(WidgetTester tester, String note) =>
 /// folds entries under it, else on its head's words; and waits out what
 /// that moves.
 Future<void> openWhole(WidgetTester tester, Finder card) async {
-  final more = find.descendant(of: card, matching: find.byType(MoreRow));
-  final head = find.descendant(of: card, matching: find.byType(CardHead));
+  final more = descendant(of: card, matching: find.byType(MoreRow));
+  final head = descendant(of: card, matching: find.byType(CardHead));
   await tester.tap(
     more.evaluate().isNotEmpty
         ? more
-        : find.descendant(of: head, matching: find.byType(RichText)).first,
+        : descendant(of: head, matching: find.byType(RichText)).first,
   );
   await letPageSettle(tester);
 }
@@ -214,15 +214,13 @@ Finder get reviewCodeView => _viewOf(reviewCode);
 
 /// The view of the code [code] finds, the review's or Files', where its
 /// rows show.
-Finder _viewOf(Finder code) => find
-    .descendant(
-      of: code,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is Scrollable && widget.axisDirection == AxisDirection.down,
-      ),
-    )
-    .first;
+Finder _viewOf(Finder code) => descendant(
+  of: code,
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is Scrollable && widget.axisDirection == AxisDirection.down,
+  ),
+).first;
 
 /// The scroll of the review's code, down its lines.
 ScrollPosition codeScrollOf(WidgetTester tester) =>
@@ -235,13 +233,11 @@ ScrollPosition codeScrollIn(WidgetTester tester, Finder code) =>
 /// The layout of the code [code] finds, where its rows stand and how tall.
 CodeLayout codeLayoutIn(WidgetTester tester, Finder code) => tester
     .widget<CodeRowBox>(
-      find
-          .descendant(
-            of: code,
-            matching: find.byType(CodeRowBox, skipOffstage: false),
-            skipOffstage: false,
-          )
-          .first,
+      descendant(
+        of: code,
+        matching: find.byType(CodeRowBox, skipOffstage: false),
+        skipOffstage: false,
+      ).first,
     )
     .layout;
 
@@ -273,14 +269,11 @@ int codeWindowLines(WidgetTester tester, Finder code) =>
 /// not, and how many of its lines its view and the list's cache past it at
 /// either end hold.
 ({int built, int holds}) codeRowsBuilt(WidgetTester tester) => (
-  built: find
-      .descendant(
-        of: reviewCode,
-        matching: find.byType(CodeRowBox, skipOffstage: false),
-        skipOffstage: false,
-      )
-      .evaluate()
-      .length,
+  built: descendant(
+    of: reviewCode,
+    matching: find.byType(CodeRowBox, skipOffstage: false),
+    skipOffstage: false,
+  ).evaluate().length,
   holds:
       ((codeScrollOf(tester).viewportDimension +
                   2 * RenderAbstractViewport.defaultCacheExtent) /
@@ -346,14 +339,11 @@ Matcher _framesOfARowAt(double stood, {bool? first, required bool last}) =>
 double codeBlankIn(WidgetTester tester) {
   final view = tester.getRect(reviewCodeView);
   var blank = 0.0;
-  for (final row
-      in find
-          .descendant(
-            of: reviewCode,
-            matching: find.byType(CodeRowBox, skipOffstage: false),
-            skipOffstage: false,
-          )
-          .evaluate()) {
+  for (final row in descendant(
+    of: reviewCode,
+    matching: find.byType(CodeRowBox, skipOffstage: false),
+    skipOffstage: false,
+  ).evaluate()) {
     final box = row.renderObject! as RenderBox;
     final shown = (box.localToGlobal(Offset.zero) & box.size).intersect(view);
     if (shown.height <= 0 || shown.width <= 0) continue;
@@ -463,8 +453,8 @@ Future<void> readCodeInToFoot(WidgetTester tester, Finder code) async {
 /// among others', with no such room, as History's.
 double codeFootIn(WidgetTester tester, Finder code) {
   final scroll = codeScrollIn(tester, code);
-  final room = find.descendant(
-    of: find.descendant(
+  final room = descendant(
+    of: descendant(
       of: code,
       matching: find.byType(CodeRoomPast, skipOffstage: false),
       skipOffstage: false,
@@ -501,21 +491,20 @@ bool isCutAway(Element text) {
 /// pointer's, and the divider its change folds into, which stands over the
 /// line as a row of its own ([ReviewRemovedRow]).
 String _textsOf(WidgetTester tester, Finder finder) {
-  final plus = find
-      .descendant(
-        of: find.descendant(
-          of: finder,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is NotePlus || widget is ReviewRemovedRow,
-          ),
-        ),
-        matching: find.byType(Text),
-      )
-      .evaluate()
-      .toSet();
+  final plus = descendant(
+    of: descendant(
+      of: finder,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is NotePlus || widget is ReviewRemovedRow,
+      ),
+    ),
+    matching: find.byType(Text),
+  ).evaluate().toSet();
   return [
-    for (final element
-        in find.descendant(of: finder, matching: find.byType(Text)).evaluate())
+    for (final element in descendant(
+      of: finder,
+      matching: find.byType(Text),
+    ).evaluate())
       if (!plus.contains(element))
         switch (element.widget) {
           final Text text =>
@@ -534,7 +523,7 @@ List<String> codeShown(WidgetTester tester) => codeShownIn(tester, reviewCode);
 
 /// What [codeShown] reads, in the code [code] finds.
 List<String> codeShownIn(WidgetTester tester, Finder code) {
-  final rows = find.descendant(
+  final rows = descendant(
     of: code,
     matching: find.byWidgetPredicate(
       (widget) =>
@@ -545,10 +534,7 @@ List<String> codeShownIn(WidgetTester tester, Finder code) {
           widget is ReviewHeadRow,
     ),
   );
-  return [
-    for (var at = 0; at < rows.evaluate().length; at++)
-      _rowTextsOf(tester, rows.at(at)),
-  ];
+  return [for (final row in rows.evaluate()) _rowTextsOf(tester, itself(row))];
 }
 
 /// Every text of the row [row] finds, joined by spaces, but the empty
@@ -560,16 +546,16 @@ String _rowTextsOf(WidgetTester tester, Finder row) {
   // it says as its lines are read, as said.
   if (tester.widget(row)
       case ReviewFoldRow(fold: final CodeFold fold, :final symbol, :final scope)
-      when find
-          .descendant(of: row, matching: find.byType(OnItsWayLine))
-          .evaluate()
-          .isEmpty) {
+      when descendant(
+        of: row,
+        matching: find.byType(OnItsWayLine),
+      ).evaluate().isEmpty) {
     return [
       '${withThousands(fold.lines)} ${fold.lines == 1 ? 'line' : 'lines'}',
       ?(scope?.trim() ?? symbol),
     ].join(' ');
   }
-  final drawn = find.descendant(of: row, matching: find.byType(LinePaint));
+  final drawn = descendant(of: row, matching: find.byType(LinePaint));
   if (drawn.evaluate().isEmpty) return _textsOf(tester, row);
   final line = tester.renderObject<RenderCodeLine>(drawn);
   return [
@@ -623,13 +609,12 @@ List<({String text, Rect room, double end})> codeRowsIn(
   Finder code,
   Finder line,
 ) {
-  final rows = find.descendant(
-    of: find.descendant(of: line, matching: find.byType(LinePaint)),
+  final rows = descendant(
+    of: descendant(of: line, matching: find.byType(LinePaint)),
     matching: find.byType(RichText),
   );
   return [
-    for (var at = 0; at < rows.evaluate().length; at++)
-      _codeRowOf(tester, code, rows.at(at)),
+    for (final row in rows.evaluate()) _codeRowOf(tester, code, itself(row)),
   ];
 }
 
@@ -670,14 +655,14 @@ Finder codeLineAt(String path, int number, {Finder? code}) => descendant(
 /// The + in the gutter of the code's line reading [text], as it stands
 /// under the pointer (A358), and every + the code shows.
 Finder notePlusOn(String text) =>
-    find.descendant(of: codeLine(text), matching: find.byType(NotePlus));
+    descendant(of: codeLine(text), matching: find.byType(NotePlus));
 Finder get notePluses => inReviewCode(find.byType(NotePlus));
 
 /// How far the code's one + stands grown now, from 1 at rest to
 /// [NotePlus.raised] under the pointer.
 double notePlusScale(WidgetTester tester) => tester
     .widget<ScaleTransition>(
-      find.descendant(of: notePluses, matching: find.byType(ScaleTransition)),
+      descendant(of: notePluses, matching: find.byType(ScaleTransition)),
     )
     .scale
     .value;
@@ -736,10 +721,7 @@ ReviewLineRow lineRowOf(WidgetTester tester, String text) =>
   WidgetTester tester,
   String text,
 ) {
-  final line = find.descendant(
-    of: codeLine(text),
-    matching: find.byType(LinePaint),
-  );
+  final line = descendant(of: codeLine(text), matching: find.byType(LinePaint));
   final height = tester.renderObject<RenderBox>(line).size.height;
   final drawn = _accentDrawnBy(tester, line);
   final (:edge, :halo) = _ringOf(drawn);
@@ -826,7 +808,7 @@ List<(String, String)> sameChangesSaid(WidgetTester tester) => [
 Finder get reviewPill => inReview(find.byType(ReviewPill));
 String pillOf(WidgetTester tester) => tester
     .widget<Text>(
-      find.descendant(
+      descendant(
         of: reviewPill,
         matching: find.byWidgetPredicate(
           (widget) => widget is Text && widget.textSpan != null,
@@ -838,7 +820,7 @@ String pillOf(WidgetTester tester) => tester
 
 /// The change's box on the line reading [text], its change's first
 /// changed line, or its first added line once it's accepted (A150).
-Finder boxOn(String text) => find.descendant(
+Finder boxOn(String text) => descendant(
   of: codeLine(text),
   matching: find.bySemanticsLabel(RegExp(r'^(Mark reviewed|Reviewed)$')),
 );
@@ -856,7 +838,7 @@ String checkShownIn(WidgetTester tester, Finder mark) {
   final palette = Palette.of(tester.element(mark));
   return [
     for (final fade in tester.widgetList<Opacity>(
-      find.descendant(of: mark, matching: find.byType(Opacity)),
+      descendant(of: mark, matching: find.byType(Opacity)),
     ))
       if (fade.opacity == 1)
         switch (fade.child) {
@@ -883,7 +865,7 @@ String checkShownIn(WidgetTester tester, Finder mark) {
 double checkFillIn(WidgetTester tester, Finder mark) {
   final palette = Palette.of(tester.element(mark));
   for (final fade in tester.widgetList<Opacity>(
-    find.descendant(of: mark, matching: find.byType(Opacity)),
+    descendant(of: mark, matching: find.byType(Opacity)),
   )) {
     if (fade.child case final Glyph glyph
         when glyph.data == Glyphs.check && glyph.color == palette.positive) {
@@ -897,7 +879,7 @@ double checkFillIn(WidgetTester tester, Finder mark) {
 /// ([RenderCodeLine]); none for none.
 Color? groundOn(WidgetTester tester, String text) => tester
     .renderObject<RenderCodeLine>(
-      find.descendant(of: codeLine(text), matching: find.byType(LinePaint)),
+      descendant(of: codeLine(text), matching: find.byType(LinePaint)),
     )
     .groundShown;
 
@@ -907,7 +889,7 @@ Color? groundOn(WidgetTester tester, String text) => tester
 /// stands out from its ground there.
 double inkStartOn(WidgetTester tester, PaintedWindow painted, String text) {
   final row = tester.getRect(
-    find.descendant(of: codeLine(text), matching: find.byType(RichText)).first,
+    descendant(of: codeLine(text), matching: find.byType(RichText)).first,
   );
   final y = row.center.dy;
   final ground = painted.at(Offset(row.left + .5, y));
@@ -928,7 +910,7 @@ double lineOpacityOf(WidgetTester tester, String text) =>
 double lineOpacityIn(WidgetTester tester, Finder code, String text) {
   var opacity = 1.0;
   tester
-      .element(find.descendant(of: code, matching: lineTextReading(text)))
+      .element(descendant(of: code, matching: lineTextReading(text)))
       .visitAncestorElements((ancestor) {
         final widget = ancestor.widget;
         if (widget is Opacity) opacity *= widget.opacity;
@@ -982,15 +964,14 @@ Color? colourOf(WidgetTester tester, Finder line, String word) {
 /// doesn't count, and the + a line under the pointer shows in its gutter
 /// ([NotePlus]) aside (A388).
 Map<String, String> inksByLineIn(WidgetTester tester, Finder code) {
-  final rows = find.descendant(
+  final rows = descendant(
     of: code,
     matching: find.byWidgetPredicate(
       (widget) => widget is ReviewLineRow || widget is ReviewPhoneLine,
     ),
   );
   final inked = <String, String>{};
-  for (var at = 0; at < rows.evaluate().length; at++) {
-    final row = rows.at(at);
+  for (final row in rows.evaluate().map(itself)) {
     final line = switch (tester.widget(row)) {
       ReviewLineRow(:final row) || ReviewPhoneLine(:final row) => row.line,
       _ => throw StateError('no line'),
@@ -1000,13 +981,10 @@ Map<String, String> inksByLineIn(WidgetTester tester, Finder code) {
       ReviewLineKind.removed => '${line.oldLine} −',
       ReviewLineKind.context => '${line.newLine}',
     };
-    final plus = find
-        .descendant(
-          of: find.descendant(of: row, matching: find.byType(NotePlus)),
-          matching: find.byType(RichText),
-        )
-        .evaluate()
-        .toSet();
+    final plus = descendant(
+      of: descendant(of: row, matching: find.byType(NotePlus)),
+      matching: find.byType(RichText),
+    ).evaluate().toSet();
     final runs = <(String, String)>[];
     void walk(InlineSpan span, Color? around) {
       if (span is! TextSpan) return;
@@ -1025,10 +1003,10 @@ Map<String, String> inksByLineIn(WidgetTester tester, Finder code) {
       }
     }
 
-    for (final text
-        in find
-            .descendant(of: row, matching: find.byType(RichText))
-            .evaluate()) {
+    for (final text in descendant(
+      of: row,
+      matching: find.byType(RichText),
+    ).evaluate()) {
       if (!plus.contains(text)) walk((text.widget as RichText).text, null);
     }
     inked[where] = [for (final (text, ink) in runs) '$text $ink'].join(' · ');
@@ -1136,7 +1114,7 @@ Future<TestGesture> restOnWord(
 Finder get theDefinition => inReviewCode(find.byType(ReviewPeek));
 List<String> definitionLines(WidgetTester tester) => [
   for (final line in tester.widgetList<ReviewPeekLine>(
-    find.descendant(of: theDefinition, matching: find.byType(ReviewPeekLine)),
+    descendant(of: theDefinition, matching: find.byType(ReviewPeekLine)),
   ))
     '${line.defined ? '@' : ''}${line.number} ${line.text.trim()}',
 ];
@@ -1146,8 +1124,8 @@ Finder get theHover => find.byType(ReviewHover);
 
 /// The still bars [within] holds where its lines or words will come, as a
 /// popup that opens at once shows them while they're on their way.
-Finder barsIn(Finder within) => find.descendant(
-  of: find.descendant(of: within, matching: find.byType(StillBars)),
+Finder barsIn(Finder within) => descendant(
+  of: descendant(of: within, matching: find.byType(StillBars)),
   matching: find.byType(DecoratedBox),
 );
 
@@ -1162,7 +1140,7 @@ double hoverOpacityOf(WidgetTester tester) => tester
 /// The bar's Since your review, with how many changes the commits since
 /// touched (A154), not History's radio of that name.
 Finder get sinceLens => inReview(
-  find.descendant(
+  descendant(
     of: find.byType(PageBar),
     matching: find.bySemanticsLabel(RegExp('^Since your review')),
   ),
@@ -1313,7 +1291,7 @@ Future<void> putUnderTheBar(WidgetTester tester, String text) async {
 
 /// The ink of the glyph of the one button [button] finds, at rest.
 Color? glyphInkOf(WidgetTester tester, Finder button) => tester
-    .widget<Glyph>(find.descendant(of: button, matching: find.byType(Glyph)))
+    .widget<Glyph>(descendant(of: button, matching: find.byType(Glyph)))
     .color;
 
 /// The folds that stand in the review's code, the desktop's or the
@@ -1327,19 +1305,15 @@ Finder get foldsStanding => inReview(
 /// What the fold [fold] finds reads as where a pointer reaches it, in
 /// the code's type: the line that opens the scope it hides, or how many
 /// lines it folds; none for none.
-String? foldReadsAs(WidgetTester tester, Finder fold) => find
-    .descendant(
-      of: fold,
-      matching: find.byWidgetPredicate(
-        (widget) => widget is Text && widget.style?.fontFamily == Fonts.code,
-      ),
-    )
-    .evaluate()
-    .map((element) => (element.widget as Text).data)
-    .singleOrNull;
+String? foldReadsAs(WidgetTester tester, Finder fold) => descendant(
+  of: fold,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Text && widget.style?.fontFamily == Fonts.code,
+  ),
+).evaluate().map((element) => (element.widget as Text).data).singleOrNull;
 
 /// The buttons of the fold [fold] finds, each as screen readers find it.
-Finder foldButtonsIn(Finder fold) => find.descendant(
+Finder foldButtonsIn(Finder fold) => descendant(
   of: fold,
   matching: find.byWidgetPredicate(
     (widget) => widget is Semantics && (widget.properties.button ?? false),
@@ -1347,7 +1321,7 @@ Finder foldButtonsIn(Finder fold) => find.descendant(
 );
 
 /// The chevron of the fold [fold] finds.
-Finder foldChevronIn(Finder fold) => find.descendant(
+Finder foldChevronIn(Finder fold) => descendant(
   of: fold,
   matching: find.byWidgetPredicate(
     (widget) => widget is Glyph && widget.data == Glyphs.chevronRight,
@@ -1357,7 +1331,7 @@ Finder foldChevronIn(Finder fold) => find.descendant(
 /// What the folds standing in the review's code draw: each of their words,
 /// their buttons' and the name after them.
 Finder get foldWords =>
-    find.descendant(of: foldsStanding, matching: find.byType(RichText));
+    descendant(of: foldsStanding, matching: find.byType(RichText));
 
 /// How many pairs of the folds in the review's code draw their words over
 /// each other in the frame that shows: rows that cross, each drawn
@@ -1365,8 +1339,8 @@ Finder get foldWords =>
 int foldsOverEachOther(WidgetTester tester) {
   final drawn = <Rect>[];
   for (final element in foldsStanding.evaluate()) {
-    final fold = find.byElementPredicate((each) => each == element);
-    final words = find.descendant(of: fold, matching: find.byType(RichText));
+    final fold = itself(element);
+    final words = descendant(of: fold, matching: find.byType(RichText));
     if (words.evaluate().isEmpty || drawnOpacityOf(tester, fold) == 0) {
       continue;
     }
@@ -1388,7 +1362,7 @@ Finder inPhoneCode(Finder finder) =>
     descendant(of: phoneCode, matching: finder);
 
 /// The change's box on the phone's line reading [text], its change's first.
-Finder phoneBoxOn(String text) => find.descendant(
+Finder phoneBoxOn(String text) => descendant(
   of: phoneLine(text),
   matching: find.bySemanticsLabel(RegExp(r'^(Mark reviewed|Reviewed)$')),
 );
@@ -1413,7 +1387,7 @@ Finder inReviewSheet(Finder finder) =>
 /// 6*'s *A note's card*), and the room it opens in by as you come into the
 /// box.
 Finder footIn(Finder card) =>
-    find.descendant(of: card, matching: find.byType(CardFoot));
+    descendant(of: card, matching: find.byType(CardFoot));
 Finder footRoomIn(Finder card) =>
     find.ancestor(of: footIn(card), matching: find.byType(Fold)).first;
 
@@ -1421,7 +1395,7 @@ Finder footRoomIn(Finder card) =>
 /// gives: Add note, Start a review or Add review comment, as the
 /// box stands.
 Finder lastInFoot(Finder card) =>
-    find.descendant(of: footIn(card), matching: find.byType(Button)).last;
+    descendant(of: footIn(card), matching: find.byType(Button)).last;
 
 /// Waits out a box's foot opening in as you come into it, and then the
 /// card that holds it growing to take it, which follows the foot as it

@@ -540,7 +540,7 @@ projects:
   );
 
   group(
-    'Given a repository whose CI filters give the parts generated, at ruddr_server/lib/src/generated/, wire, at ruddr_client/lib/src/protocol/, client, at ruddr_client/, server, at ruddr_server/ and ruddr_client/, units, at ruddr_server/lib/src/units/, and app, at ruddr_flutter/,',
+    'Given a repository whose CI filters give the parts generated, at ruddr_server/lib/src/generated/, wire, at ruddr_client/lib/src/protocol/, client, at ruddr_client/, server, at ruddr_server/ and ruddr_client/, units, at ruddr_server/lib/src/units/, and app, at ruddr_flutter/, whose tests are 97 files,',
     () {
       late String repository;
 
@@ -552,6 +552,9 @@ projects:
           branch: 'main',
           at: '2026-12-22T09:00:00Z',
           files: {
+            'tool/ci/app.sh': 'package=ruddr_flutter\ntests="test/shell"\n',
+            for (var n = 1; n <= 97; n++)
+              'ruddr_flutter/test/shell/a${n}_test.dart': '',
             ciPartsFile:
                 'generated ruddr_server/lib/src/generated/\n'
                 'wire ruddr_client/lib/src/protocol/\n'
@@ -572,7 +575,7 @@ projects:
 
       test(
         'when a change edits ruddr_flutter/lib/main.dart alone, and its jobs are dealt, '
-        'then analysis takes 1 machine and the app\'s tests 39 (L516, S734).',
+        'then analysis takes 1 machine and the app\'s tests 2, 96 files a machine at most (L516, A581).',
         () async {
           await commitChanges(
             repository,
@@ -590,7 +593,7 @@ projects:
             'server': 0,
             'hc': 0,
             'units': 0,
-            'app': 39,
+            'app': 2,
           });
         },
       );
@@ -626,7 +629,7 @@ projects:
 
       test(
         'when a change edits ruddr_flutter/lib/main.dart and ruddr_server/lib/src/chats/chat_list.dart, and its jobs are dealt, '
-        'then analysis takes 1 machine, the server\'s tests 4, those that start hc\'s core 1 and the app\'s the 39 they have alone (L516, S639, S734, S796).',
+        'then analysis takes 1 machine, the server\'s tests 4, those that start hc\'s core 1 and the app\'s the 2 they have alone (L516, S639, S734, S796).',
         () async {
           await commitChanges(
             repository,
@@ -648,14 +651,14 @@ projects:
             'server': 4,
             'hc': 1,
             'units': 0,
-            'app': 39,
+            'app': 2,
           });
         },
       );
 
       test(
         'when a change edits a file of each part, and its jobs are dealt, '
-        'then analysis, the client and the tests that start hc\'s core take 1 machine each, the server\'s tests 4, the units\' 4, and the app\'s the 39 they have alone, all within the 60 GitHub runs at once (L516, L541, S639, S734, S796).',
+        'then analysis, the client and the tests that start hc\'s core take 1 machine each, the server\'s tests 4, the units\' 4, and the app\'s the 2 they have alone (L516, L541, S639, S734, S796).',
         () async {
           await commitChanges(
             repository,
@@ -678,13 +681,8 @@ projects:
             'server': 4,
             'hc': 1,
             'units': 4,
-            'app': 39,
+            'app': 2,
           });
-          // With the programs job, still building as these start (S735).
-          expect(
-            jobs.values.fold(1, (sum, each) => sum + each),
-            lessThanOrEqualTo(60),
-          );
         },
       );
 
@@ -715,7 +713,7 @@ projects:
 
       test(
         'when its parts are told as a run by hand takes them, '
-        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking their 39 (L516, S639, S734).',
+        'then the tool prints each part touched, then each job\'s machines and its matrix\'s shards, the app\'s tests taking their 2 (L516, S639, S734).',
         () async {
           final lines = ciTouchedLines(
             repository,
@@ -739,8 +737,8 @@ projects:
             'hc_shards=[1]',
             'units_jobs=4',
             'units_shards=[1,2,3,4]',
-            'app_jobs=39',
-            'app_shards=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39]',
+            'app_jobs=2',
+            'app_shards=[1,2]',
           ]);
         },
       );
@@ -748,7 +746,7 @@ projects:
   );
 
   group(
-    'Given a repository whose app has 1,560 test files, as many as 39 machines run with each of their 4 processes taking one batch of 10,',
+    'Given a repository whose app has 192 test files, as many as 2 machines run with each of their 4 processes taking one batch of 24,',
     () {
       late String repository;
 
@@ -770,7 +768,7 @@ projects:
           'tool/ci/app.sh',
           'package=ruddr_flutter\ntests="test/shell"\n',
         );
-        for (var n = 1; n <= 1560; n++) {
+        for (var n = 1; n <= 192; n++) {
           await writeIn(
             repository,
             'ruddr_flutter/test/shell/a${n}_test.dart',
@@ -780,19 +778,19 @@ projects:
       });
 
       test('when its jobs are dealt, '
-          'then the app\'s tests take 39 machines (S734).', () async {
-        expect(await appsMachines(), 39);
+          'then the app\'s tests take 2 machines (A581).', () async {
+        expect(await appsMachines(), 2);
       });
 
       test('when one more test file is added, and its jobs are dealt, '
-          'then the app\'s tests take 40 machines (S734).', () async {
+          'then the app\'s tests take 3 machines (S734).', () async {
         await writeIn(
           repository,
           'ruddr_flutter/test/shell/new_test.dart',
           '',
         );
 
-        expect(await appsMachines(), 40);
+        expect(await appsMachines(), 3);
       });
     },
   );
@@ -802,12 +800,14 @@ projects:
     'when the machines a change to every part gives the app\'s tests are each dealt their files for 4 processes,',
     () {
       late List<String> files;
+      late Map<String, int> jobs;
       late List<List<String>> dealt;
 
       setUpAll(() async {
         final root = Directory.current.parent.path;
         files = ciPartFilesIn(root, 'app');
-        final machines = ciJobsFor(root, await ciPartsTouched(root))['app']!;
+        jobs = ciJobsFor(root, await ciPartsTouched(root));
+        final machines = jobs['app']!;
         // The most files app.sh gives a batch, by its own word.
         final most = RegExp(
           r'^most=(\d+)$',
@@ -833,7 +833,7 @@ projects:
       );
 
       test(
-        'then no machine has more than 4 batches, one a process, so each compiles the app once (S734).',
+        'then no machine has more than 4 batches, one a process (S734).',
         () {
           expect(
             [
@@ -841,6 +841,16 @@ projects:
                 {for (final line in machine) line.split(' ').first}.length,
             ],
             everyElement(lessThanOrEqualTo(4)),
+          );
+        },
+      );
+
+      test(
+        'then every job\'s machines, and the one that builds the programs, are within the 60 GitHub runs at once (L541, S735).',
+        () {
+          expect(
+            jobs.values.fold(1, (sum, each) => sum + each),
+            lessThanOrEqualTo(60),
           );
         },
       );

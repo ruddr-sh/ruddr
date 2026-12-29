@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart' show mouseIn;
 import '../support/captures.dart' show desktopDrawing;
+import '../support/heads.dart' show rectOf;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -606,44 +607,42 @@ double tabsFoot(WidgetTester tester) =>
 final _rows = inMargin(find.textContaining(RegExp(r'^\d+ more$')));
 
 /// The counts the piles' rows that show say, top down: "3, 1" for two.
-String countsShown(WidgetTester tester) {
-  final shown = [
-    for (final element in _rows.hitTestable().evaluate())
-      (
-        top: tester.getRect(find.byElementPredicate((e) => e == element)).top,
-        count: (element.widget as Text).data!.split(' ').first,
-      ),
-  ]..sort((a, b) => a.top.compareTo(b.top));
-  return [for (final row in shown) row.count].join(', ');
-}
+String countsShown(WidgetTester tester) =>
+    [for (final row in _rowsShown(tester)) row.count].join(', ');
 
 /// The top pile's row at its far end, over its cards, while it shows.
 Finder get farRow => _rows.hitTestable().first;
 
 /// How many the top pile's far row says, while it shows; none once it
 /// counts none.
-int? farCount(WidgetTester tester) => switch (_rowsShown(tester)) {
-  [final far, ...] when far.top < _topShown(tester) => far.count,
+int? farCount(WidgetTester tester) =>
+    _farOf(_rowsShown(tester), _topOf(tester, shownOf(tester, 14)));
+
+/// Of [rows], what the one over the highest card says: that card's top is
+/// at [top].
+int? _farOf(List<({double top, int count})> rows, double top) => switch (rows) {
+  [final far, ...] when far.top < top => far.count,
   _ => null,
 };
 
-/// How many the top pile's near row says, under its cards, while it shows.
-int nearCount(WidgetTester tester) => switch (_rowsShown(tester)) {
-  [..., final near] when near.top > _topShown(tester) => near.count,
+/// Of [rows], what the one under the highest card says: that card's top is
+/// at [top].
+int _nearOf(List<({double top, int count})> rows, double top) => switch (rows) {
+  [..., final near] when near.top > top => near.count,
   _ => 0,
 };
 
 List<({double top, int count})> _rowsShown(WidgetTester tester) => [
   for (final element in _rows.hitTestable().evaluate())
     (
-      top: tester.getRect(find.byElementPredicate((e) => e == element)).top,
+      top: rectOf(element).top,
       count: int.parse((element.widget as Text).data!.split(' ').first),
     ),
 ]..sort((a, b) => a.top.compareTo(b.top));
 
-double _topShown(WidgetTester tester) => [
-  for (final index in shownOf(tester, 14))
-    tester.getRect(elsewhereCard(index)).top,
+/// Where the highest of the cards of [shown] stands, by their index.
+double _topOf(WidgetTester tester, List<int> shown) => [
+  for (final index in shown) tester.getRect(elsewhereCard(index)).top,
 ].fold(double.infinity, (low, top) => top < low ? top : low);
 
 /// The notes on Try it, of the first [count], whose cards show whole, by
@@ -662,15 +661,15 @@ List<int> shownOf(WidgetTester tester, int count) => [
   WidgetTester tester,
 ) {
   final shown = shownOf(tester, 14);
-  final far = farCount(tester);
-  final near = nearCount(tester);
+  final top = _topOf(tester, shown);
+  final rows = _rowsShown(tester);
+  final far = _farOf(rows, top);
+  final near = _nearOf(rows, top);
   return (
     shown: shown,
     far: far,
     near: near,
     total: shown.length + (far ?? 0) + near,
-    under: shown.any(
-      (index) => tester.getRect(elsewhereCard(index)).top < tabsFoot(tester),
-    ),
+    under: top < tabsFoot(tester),
   );
 }

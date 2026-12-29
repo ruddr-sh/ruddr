@@ -346,17 +346,17 @@ List<String> filesRows(WidgetTester tester) => [
 List<String> filesLines(WidgetTester tester) {
   final rows = find.byType(FilesRow);
   return [
-    for (var at = 0; at < rows.evaluate().length; at++)
+    for (final row in rows.evaluate())
       [
-        tester.widget<FilesRow>(rows.at(at)).label,
-        ...linesDrawnIn(tester, rows.at(at)),
+        (row.widget as FilesRow).label,
+        ...linesDrawnIn(tester, itself(row)),
       ].join(' '),
   ];
 }
 
 /// The worktree's picker's chip, and the items its menu lists, each its
 /// name and its branch.
-Finder get worktreeChip => find.descendant(
+Finder get worktreeChip => descendant(
   of: find.byType(WorktreePicker),
   matching: find.byType(HeaderChip),
 );
@@ -369,10 +369,7 @@ List<String> menuItems(WidgetTester tester) => [
 /// moves.
 Future<void> findInFiles(WidgetTester tester, String words) async {
   await tester.enterText(
-    find.descendant(
-      of: find.byType(FindField),
-      matching: find.byType(EditableText),
-    ),
+    descendant(of: find.byType(FindField), matching: find.byType(EditableText)),
     words,
   );
   await tester.pump(filesFindPause);
@@ -437,4 +434,4 @@ Finder get newNoteCard => find.byType(NewFileNote);
 
 /// The new note's box.
 Finder get newNoteBox =>
-    find.descendant(of: newNoteCard, matching: find.byType(EditableText)).last;
+    descendant(of: newNoteCard, matching: find.byType(EditableText)).last;

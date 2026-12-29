@@ -12,27 +12,29 @@
 # each from the app's folder, or under it by its absolute path, as a land's
 # rerun gives them: its failing files, then those no run passed whole.
 #
-# A job runs its files in processes, each a flutter test
-# --experimental-faster-testing (A307): a batch of files compiled once, each
-# file then run in an engine spawned in the same process, its JIT already
-# warm, where flutter test -j compiles, starts and warms an engine for each
-# file. A process's engines share its UI thread, so the processes are what
-# runs at once, and each runs one file at a time (-j 1, which flutter test
-# says it ignores there, and still hands to package:test as its
-# concurrency): more at once only stretch each test's time, past the 30 s
-# timeout at seven. On 104 of the app's files at 4 CPUs, it took 38% less
-# CPU and 20% less time than flutter test -j 4; on 118 at 2 CPUs, 21% less
-# CPU than -j 2 and 25% more time, its 2 processes using 1.1 of the CPUs on
-# a machine loaded past its cores; the same tests passing in both.
+# A job compiles its files once, as one program, and runs them in
+# processes that share it (A581; tool/ci/app_program.py): each takes a batch
+# of files and runs it in one tester, each file in an engine spawned in the
+# same process, its JIT already warm, where flutter test -j compiles, starts
+# and warms an engine for each file. A process's engines share its UI
+# thread, so the processes are what runs at once, and each runs one file at
+# a time: more at once only stretch each test's time, past the 30 s timeout
+# at seven. Until A581 each batch was a flutter test
+# --experimental-faster-testing (A307), which compiled the app again, in a
+# copy of its folder.
 #
-# A process holds about 3.5 GB at its peak: the tool and its compiler hold
-# 1.8 of it for the whole call, and the tester keeps about 75 MB more for
-# each file it has run, so a batch holds 10 files at most, a flutter test of
-# its own. A job runs a process for each of the runner's cores, as many as
-# its memory holds at 3.5 GB each, or RUDDR_TEST_JOBS when set: 2 on a
-# private repository's runner (2 CPUs, 8 GB), 4 on a public one's (4 CPUs,
-# 16 GB); never more than its files (S538). Each process takes the next
-# batch as it ends one, so a slow batch holds up one process only.
+# A tester keeps about 110 MB more for each file it has run, from the 740 MB
+# it starts at, so a batch holds 24 files at most, a tester of its own: about
+# 3.4 GB. A job runs a process for each of the runner's cores, as many as its
+# memory holds at 3.5 GB each, or RUDDR_TEST_JOBS when set: 2 on a private
+# repository's runner (2 CPUs, 8 GB), 4 on a public one's (4 CPUs, 16 GB);
+# never more than its files (S538). Each process takes the next batch as it
+# ends one, so a slow batch holds up one process only.
+#
+# A failure's stack stops at the first await it crosses in a job's own run,
+# as keeping what started each callback takes 5 to 10% of the tests' CPU
+# (A581). A run of files it's given keeps it, as a land's rerun of those that
+# failed, so a failure's second run says its whole way.
 #
 # The deal (tool/ci/seconds.py deal) reads each file's seconds from the
 # table RUDDR_TESTS_SECONDS names, as an app job on GitHub restores the one
@@ -52,7 +54,7 @@
 # (.github/actions/setup), so a fetch that fails is the setup's, which a
 # land runs again. A job one of whose files starts Chromium, or imports
 # from the app's folder a file that does, checks it shows a page
-# (tool/ci/page.sh) as its first batches compile (L547), on a land's
+# (tool/ci/page.sh) as its files compile (L547), on a land's
 # machine as on a GitHub runner, its words kept apart from theirs and said
 # once it ended, and ends only once the check has. That check starts the
 # job's first Chromium, which on a machine still compiling took past a
@@ -72,23 +74,21 @@
 # A land runs it as the app part's tests (S538; SPEC §19), and reads its
 # output and its report as it reads flutter test's:
 #
-# - Each line a batch says comes after its name, `[batch_007] `, its copy's
-#   folder read as the app's own, so a failing test is named by its file
-#   there.
+# - Each line a batch says comes after its name, `[batch_007] `.
 # - With RUDDR_TESTS_REPORT set, it writes there the json report of its
 #   files as one run of flutter test's: a start that counts them all, then
 #   each batch's events as the batch ends, their ids past those of the
 #   batches before it, so a land reads which files passed whole even of a
 #   job it stopped.
 # - An INT or a TERM to its process group, as a land's stop sends once its
-#   output names a failing test, reaches each batch's flutter test, which
-#   ends then; no batch starts after it, and a batch it ended is said
-#   stopped, never passed, as its flutter test exits 0 on it. The job then
-#   fails, with 130.
+#   output names a failing test, reaches each batch's tester, which ends
+#   then; no batch starts after it, and a batch it ended is said
+#   stopped, never passed. The job then fails, with 130, as one stopped as it
+#   compiles does.
 #
 # A batch whose files each run on another system alone (@TestOn), as a
-# Mac's, runs no test here, which flutter test ends with 79, as dart test
-# does: it fails nothing, as such a file fails nothing among others (L563).
+# Mac's, runs no test here, which its run ends with 79, as dart test does:
+# it fails nothing, as such a file fails nothing among others (L563).
 # A job none of whose batches ran a test ends with 79 itself, so its caller
 # reads that none ran.
 set -euo pipefail
@@ -110,7 +110,7 @@ if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then
 fi
 captures=()
 if [ -n "${RUDDR_CAPTURES_DIR:-}" ]; then
-  captures=("--dart-define=CAPTURES_DIR=$(realpath -m -- "$RUDDR_CAPTURES_DIR")")
+  captures=("CAPTURES_DIR=$(realpath -m -- "$RUDDR_CAPTURES_DIR")")
 fi
 # The table the job's files are dealt by, and where each file's seconds go
 # as its batch ends, by their paths whole too (A469).
@@ -129,20 +129,9 @@ processes=${RUDDR_TEST_JOBS:-$((cores < fits ? cores : fits))}
 if [ "$processes" -lt 1 ]; then
   processes=1
 fi
-most=10
+most=24
 cd "$(dirname "$0")/../.."
 root=$PWD
-# Flutter 3.44's faster testing makes an import prefix of each test's
-# absolute path and keeps its hyphens, which no Dart name takes
-# (flutter/flutter#161083), so a checkout under a hyphen fails to compile.
-# Goes once the app's Flutter has the fix.
-case $root in
-  *-*)
-    echo "app.sh: $root has a hyphen, which Flutter 3.44's faster" \
-      "testing can't compile (flutter/flutter#161083)" >&2
-    exit 1
-    ;;
-esac
 case " ${RUDDR_FETCHED:-} " in
   *" $package "*) ;;
   *) tool/ci/fetch.sh "$package" ;;
@@ -170,10 +159,9 @@ else
   )
 fi
 work=$(mktemp -d)
-copies=()
 stopped=0
 # What its batches write goes once they've ended, as after a stop.
-trap 'wait; rm -rf "$work" "${copies[@]}"' EXIT
+trap 'wait; rm -rf "$work"' EXIT
 trap 'stopped=1' INT TERM
 # The job's files, each after its batch's number, the costliest batch
 # first (A469; tool/ci/seconds.py deal), through a file, whose pipe fails
@@ -188,8 +176,7 @@ if [ "${#files[@]}" = 0 ]; then
   echo "app.sh: job $shard of $total has no files" >&2
   exit 1
 fi
-# No more processes than files, as each makes a copy of the app's folder,
-# a land's run again of one file too.
+# No more processes than files, as a land's run again of one file.
 if [ "$processes" -gt "${#files[@]}" ]; then
   processes=${#files[@]}
 fi
@@ -289,57 +276,34 @@ if [ -n "$page" ]; then
     sed 's#.*/##' > "$work/after_page"
 fi
 
-# Flutter 3.44's faster testing reads the project's package_config.json
-# against the project's folder rather than its own (flutter/flutter#190784),
-# so each relative root, the app's and each path dependency's, lands two
-# folders up: a copy's roots are made absolute, which read the same from
-# anywhere. Goes once the app's Flutter has the fix.
-absolute_roots() {
-  python3 - "$1/.dart_tool/package_config.json" << 'PY'
-import json
-import pathlib
-import sys
-from urllib.parse import urljoin
-
-path = pathlib.Path(sys.argv[1]).absolute()
-config = json.loads(path.read_text())
-for package in config['packages']:
-    root = package['rootUri']
-    if ':' not in root:
-        package['rootUri'] = urljoin(path.as_uri(), root.rstrip('/') + '/')
-path.write_text(json.dumps(config, indent=2) + '\n')
-PY
-}
-
-# Passes batch $1's output on as it comes, each line after the batch's name,
-# its copy's folder $2 read as the app's own, its INT ignored, so what the
-# batch says as a stop ends it still comes.
+# Passes batch $1's output on as it comes, each line after the batch's
+# name, its INT ignored, so what the batch says as a stop ends it still
+# comes.
 relay() {
   (
     trap '' INT
-    exec sed -u "s#$2/#$root/$package/#g; s/^/[$1] /"
+    exec sed -u "s/^/[$1] /"
   )
 }
 
-# Adds batch $1's json report, of its copy's folder $2, to the job's, one
-# batch at a time: its events but its start, its count and its end, each
-# id moved past those of the batches before it, by its number, and its
-# copy's folder read as the app's own; a line its run's end cut short is
-# left out.
+# Adds batch $1's json report to the job's, one batch at a time: its events
+# but its start, its count and its end, each id moved past those of the
+# batches before it, by its number; a line its run's end cut short is left
+# out.
 merge() {
   [ -s "$work/$1.json" ] || return 0
-  flock "$work/report.lock" python3 - "$work/$1.json" "$report" "$2" \
-    "$root/$package" "$((10#${1#batch_} * 1000000))" << 'PY'
+  flock "$work/report.lock" python3 - "$work/$1.json" "$report" \
+    "$((10#${1#batch_} * 1000000))" << 'PY'
 import json
 import sys
 
-source, target, copy, own, base = sys.argv[1:6]
+source, target, base = sys.argv[1:4]
 base = int(base)
 kept = []
 with open(source, encoding='utf-8') as lines:
     for line in lines:
         try:
-            event = json.loads(line.replace(copy + '/', own + '/'))
+            event = json.loads(line)
         except ValueError:
             continue
         if event.get('type') in ('start', 'allSuites', 'done'):
@@ -360,12 +324,6 @@ with open(target, 'a', encoding='utf-8') as out:
 PY
 }
 
-# Each process takes the batch no other has, by renaming it, until none is
-# left or a stop came, in a copy of the app's folder of its own, beside the
-# original, as its tests read the repository's other folders: faster
-# testing writes its program to the project's build/isolate_spawning_tester,
-# a folder no two processes can share. A stop's INT or TERM ends the batch
-# going, as its flutter test takes it too, and starts no other.
 # The next batch process $1 takes, by renaming it, its path on stdout: the
 # first one left, but none that holds a file that starts Chromium while the
 # page check goes on, as that check is what starts the job's first
@@ -388,8 +346,11 @@ take_batch() {
   return $((waiting ? 2 : 1))
 }
 
+# Each process takes the batch no other has, by renaming it, until none is
+# left or a stop came. A stop's INT or TERM ends the batch going, as its
+# tester takes it too, and starts no other.
 run_batches() {
-  local process=$1 folder=$2 status=0 stop=0 batch name part started ended
+  local process=$1 status=0 stop=0 batch name part started ended
   local reporter taken ran
   trap 'stop=1' INT TERM
   while [ "$stop" = 0 ] && [ ! -e "$work/page.failed" ]; do
@@ -406,20 +367,19 @@ run_batches() {
     mapfile -t part < "$batch.$process"
     reporter=()
     if [ -n "$report" ] || [ -n "$took" ]; then
-      reporter=(--file-reporter "json:$work/$name.json")
+      reporter=(--report "$work/$name.json")
     fi
     started=$SECONDS
-    # Its flutter test's pid, given before it starts, for a failed page
-    # check to end it by; none starts once the check failed, nor once a stop
-    # came as the batch was taken, which its flutter test wouldn't have got.
+    # Its run's pid, given before it starts, for a failed page check to end
+    # it by; none starts once the check failed, nor once a stop came as the
+    # batch was taken, which its run wouldn't have got.
     ran=0
     (
-      cd "$folder" &&
-        echo "$BASHPID" > "$work/$name.pid" &&
+      echo "$BASHPID" > "$work/$name.pid" &&
         [ "$stop" = 0 ] && [ ! -e "$work/page.failed" ] &&
-        exec flutter test --no-pub --experimental-faster-testing -j 1 \
-          "${captures[@]}" "${reporter[@]}" "${part[@]}"
-    ) 2>&1 | relay "$name" "$folder" || ran=$?
+        exec python3 "$root/tool/ci/app_program.py" run "$work/program" \
+          "${chains[@]}" "${reporter[@]}" "${part[@]}"
+    ) 2>&1 | relay "$name" || ran=$?
     case $ran in
       0) ended=passed ;;
       79) ended=none ;;
@@ -430,10 +390,10 @@ run_batches() {
       ended=stopped
     fi
     if [ -n "$report" ]; then
-      merge "$name" "$folder"
+      merge "$name"
     fi
     if [ -n "$took" ] && [ -s "$work/$name.json" ]; then
-      python3 "$root/tool/ci/seconds.py" took "$work/$name.json" "$folder" |
+      python3 "$root/tool/ci/seconds.py" took "$work/$name.json" "$PWD" |
         flock "$took" tee -a "$took" > /dev/null ||
         echo "app.sh: $name's seconds weren't kept" >&2
     fi
@@ -462,15 +422,28 @@ ended() {
   done
 }
 
+# Its files as one program, which every process runs (A581): a stop ends the
+# compiler too, and no batch starts after it.
+chains=()
+if [ "${#given[@]}" != 0 ]; then
+  chains=(--chains)
+fi
+compiled=0
+started=$SECONDS
+python3 "$root/tool/ci/app_program.py" compile "$work/program" \
+  "$work/files" "${captures[@]}" || compiled=$?
+if [ "$stopped" = 0 ]; then
+  if [ "$compiled" != 0 ]; then
+    echo "app.sh: its files don't compile" >&2
+    exit 1
+  fi
+  echo "app.sh: its files compiled in $((SECONDS - started)) s"
+fi
+
 pids=()
 for ((process = 1; process <= processes; process++)); do
   [ "$stopped" = 0 ] && [ ! -e "$work/page.failed" ] || break
-  # A folder of its own, never one that was there.
-  folder=$(mktemp -d "$root/ruddr_flutter_XXXXXX")
-  copies+=("$folder")
-  tar -cf - --exclude=./build . | tar -xf - -C "$folder"
-  absolute_roots "$folder"
-  run_batches "$process" "$folder" &
+  run_batches "$process" &
   pids+=($!)
 done
 status=0
