@@ -77,6 +77,138 @@ void main() {
       );
     });
 
+    test("when words quote a compiler's -I flag with a folder in it, "
+        "then the folder's path is read.", () {
+      expect(
+        homeFolderIn('gcc -I/home/you/include -c a.c', homes),
+        '/home/you/include',
+      );
+    });
+
+    test("when words quote a compiler's -isystem flag with a folder in it, "
+        "then the folder's path is read.", () {
+      expect(
+        homeFolderIn('"-isystem/home/you/sdk/include",', homes),
+        '/home/you/sdk/include',
+      );
+    });
+
+    test("when words quote a linker's -L flag, passed on after a comma, "
+        "then its folder's path is read.", () {
+      expect(
+        homeFolderIn('cc a.o -Wl,-L/home/you/lib -lz', homes),
+        '/home/you/lib',
+      );
+    });
+
+    test('when words quote --sysroot= with a folder in it, '
+        "then the folder's path is read.", () {
+      expect(
+        homeFolderIn('clang --sysroot=/home/you/sdk a.c', homes),
+        '/home/you/sdk',
+      );
+    });
+
+    test('when words quote a list of folders, one in it after a colon, '
+        'then its path is read.', () {
+      expect(
+        homeFolderIn('PATH is /usr/bin:/home/you/bin', homes),
+        '/home/you/bin',
+      );
+    });
+
+    test('when words quote a flag with one after a comma, '
+        'then its path is read.', () {
+      expect(
+        homeFolderIn('cc a.o -Wl,-rpath,/home/you/lib', homes),
+        '/home/you/lib',
+      );
+    });
+
+    test('when words quote a line that a diff removed, a file in it, '
+        'then its path is read.', () {
+      expect(
+        homeFolderIn('@@ -1 +1 @@\n-/home/you/a.log\n+a.log', homes),
+        '/home/you/a.log',
+      );
+    });
+
+    test('when words name a folder inside one whose name ends in a dash, '
+        'then none is read.', () {
+      expect(homeFolderIn('It is in /srv/old-/home/you/a', homes), isNull);
+    });
+
+    test('when words link to a file in it by its computer, '
+        'then its path is read.', () {
+      expect(
+        homeFolderIn('[log](file://localhost/home/you/a.log)', homes),
+        '/home/you/a.log',
+      );
+    });
+
+    test(r'when words name a file in it under \\wsl.localhost, '
+        "then its path is read whole, WSL's name too.", () {
+      expect(
+        homeFolderIn(r'It is in \\wsl.localhost\Ubuntu\home\you\a.txt.', homes),
+        r'\\wsl.localhost\Ubuntu\home\you\a.txt',
+      );
+    });
+
+    test(r'when words name a file in it under \\wsl$, '
+        "then its path is read whole, WSL's name too.", () {
+      expect(
+        homeFolderIn(r'It is in \\wsl$\Ubuntu-24.04\home\you\a.txt', homes),
+        r'\\wsl$\Ubuntu-24.04\home\you\a.txt',
+      );
+    });
+
+    test(
+      r"when words quote a program's text under \\wsl.localhost, its backslashes doubled, "
+      'then its path is read whole.',
+      () {
+        expect(
+          homeFolderIn(
+            r'{"path": "\\\\wsl.localhost\\Ubuntu\\home\\you\\a.txt"}',
+            homes,
+          ),
+          r'\\\\wsl.localhost\\Ubuntu\\home\\you\\a.txt',
+        );
+      },
+    );
+
+    test('when words link to a file in it as Windows reaches WSL, '
+        'then its path is read.', () {
+      expect(
+        homeFolderIn('file://wsl.localhost/Ubuntu/home/you/a.txt', homes),
+        '//wsl.localhost/Ubuntu/home/you/a.txt',
+      );
+    });
+
+    test(
+      "when words name other folders of WSL's and another computer's that hold its name, "
+      'then none is read.',
+      () {
+        expect(
+          homeFolderIn(
+            r'See \\wsl$\Ubuntu\home\younger\a, \\wsl$\Ubuntu\backup\home\you and \\nas\old\home\you.',
+            homes,
+          ),
+          isNull,
+        );
+      },
+    );
+
+    test('when words name folders with a hyphen that hold its name, '
+        'then none is read.', () {
+      expect(
+        homeFolderIn(
+          'See /srv/old-disk/home/you, /srv/-disk/home/you and old-I/home/you.',
+          homes,
+        ),
+        isNull,
+      );
+    });
+
     test('when words name ~/code, '
         'then none is read, as it names nobody.', () {
       expect(homeFolderIn('It is in ~/code/harbor.', homes), isNull);
@@ -115,6 +247,14 @@ void main() {
         expect(
           homeFolderIn(r'It is in C:\Users\you two\logs\a.txt.', homes),
           r'C:\Users\you two\logs\a.txt',
+        );
+      });
+
+      test("when words quote a compiler's -I flag with a folder there, "
+          "then the folder's path is read.", () {
+        expect(
+          homeFolderIn(r'cl "-IC:\Users\you two\include" a.c', homes),
+          r'C:\Users\you two\include',
         );
       });
 
