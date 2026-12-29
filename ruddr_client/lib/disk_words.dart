@@ -11,7 +11,7 @@ library;
 enum DiskTroubleKind { low, full, refuses }
 
 /// Why your PC's disk kept nothing, as a call refused for it says, after
-/// the app's "Not sent: "; [full] or not.
+/// the app's "Not sent · "; [full] or not.
 String diskRefusal({required bool full}) =>
     full ? 'your PC\'s disk is full' : 'your PC\'s disk takes no writes';
 

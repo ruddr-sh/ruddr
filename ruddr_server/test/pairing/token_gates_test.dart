@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:ruddr_server/src/agents/owner_voice.dart';
+import 'package:ruddr_server/src/refusals.dart' show yourPc;
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
@@ -652,7 +653,7 @@ void main() {
 
           expect(
             answer,
-            'refused: savings are read on this machine, or with a token',
+            'refused: savings can be read only on $yourPc, or with a token',
           );
         },
       );

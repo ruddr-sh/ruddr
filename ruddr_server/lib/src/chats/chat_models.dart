@@ -6,6 +6,7 @@ import '../agents/agent_service.dart';
 import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../state/state_service.dart';
@@ -439,9 +440,10 @@ final class ChatModels {
       );
     }
     return item ??
-        (throw AgentException(
-          kind: AgentErrorKind.notFound,
-          message: 'chat $chatId\'s line there holds that item no longer',
+        (throw refusal(
+          AgentErrorKind.notFound,
+          'chat $chatId\'s line there holds that item no longer',
+          says: 'This is no longer in the chat.',
         ));
   }
 

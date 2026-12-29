@@ -284,7 +284,7 @@ void main() {
 
         expect(
           refused is Refused ? refused.reason : refused,
-          'Codex has no week left',
+          'Codex has no week left.',
         );
       },
     );

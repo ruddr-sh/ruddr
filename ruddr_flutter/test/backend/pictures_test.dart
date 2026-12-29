@@ -446,8 +446,8 @@ void main() {
               },
           ],
           [
-            ("belt.png isn't a picture", false),
-            ("belt.png isn't a picture", false),
+            ("belt.png isn't a picture.", false),
+            ("belt.png isn't a picture.", false),
           ],
         );
       });

@@ -535,7 +535,7 @@ void main() {
       await tester.pump();
 
       expect(
-        find.textContaining('Not sent: no folder at ', findRichText: true),
+        find.textContaining('Not sent · no folder at ', findRichText: true),
         findsOneWidget,
       );
       expect(backend.launched, isEmpty);

@@ -194,10 +194,16 @@ Future<Object?> failureOf(Future<void> Function() call) async {
   return null;
 }
 
-/// An [AgentException] of [kind] saying [message].
-Matcher agentError(AgentErrorKind kind, String message) => isA<AgentException>()
-    .having((error) => error.kind, 'kind', kind)
-    .having((error) => error.message, 'message', message);
+/// An [AgentException] of [kind] saying [message] to an agent, and, given,
+/// [says] to you.
+Matcher agentError(AgentErrorKind kind, String message, {String? says}) {
+  final error = isA<AgentException>()
+      .having((error) => error.kind, 'kind', kind)
+      .having((error) => error.message, 'message', message);
+  return says == null
+      ? error
+      : error.having((error) => error.says, 'says', says);
+}
 
 /// A git repository named [name], with one commit on main, in a scratch
 /// folder of its own, so the worktrees made beside it go with it; its refs

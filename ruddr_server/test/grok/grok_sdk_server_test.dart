@@ -67,7 +67,7 @@ void main() {
 
         test('then the machine lacked the SDK meanwhile.', () {
           expect(missedBefore, [
-            'Grok\'s chats can\'t be read yet: Cursor\'s SDK, which reads them, is on its way from npm.',
+            'Grok\'s chats can\'t be read yet: Ruddr is downloading a part it needs.',
           ]);
         });
 
@@ -126,7 +126,7 @@ void main() {
         ]);
         await until(
           () =>
-              machine.missing.lastOrNull?.singleOrNull?.contains('503') ??
+              machine.missing.lastOrNull?.singleOrNull?.contains('failed') ??
               false,
           what: 'the machine to say why the SDK didn\'t come',
         );

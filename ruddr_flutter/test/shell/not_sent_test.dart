@@ -131,7 +131,7 @@ void main() {
       (
         written: composer.written(tester),
         why: composer
-            .notSentUnderBox('still starting… nothing was typed')
+            .notSentUnderBox('Still starting… nothing was typed.')
             .evaluate()
             .length,
       ),

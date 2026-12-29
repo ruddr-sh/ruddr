@@ -1023,7 +1023,7 @@ void main() {
       await clickInSheet(tester, 'Docs pass');
 
       expect(
-        inAskSheet(find.text('Not sent: Release notes holds it')),
+        inAskSheet(find.text('Not sent · Release notes holds it')),
         findsOneWidget,
       );
     },

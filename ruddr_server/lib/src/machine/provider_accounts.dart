@@ -7,6 +7,7 @@ import '../agents/credential_files.dart';
 import '../agents/model_part.dart' show ReadModel;
 import '../generated/protocol.dart';
 import '../process_end.dart';
+import '../refusals.dart';
 import '../server_clock.dart';
 import 'login_shell.dart';
 import 'usage_reading.dart';
@@ -617,7 +618,7 @@ final class ProviderAccounts implements AccountReads {
     final part = program?.account;
     final name = program?.name ?? 'its agent';
     if (command == null || part == null) {
-      throw AccountException('there\'s no $name on this machine');
+      throw AccountException('$name isn\'t on $yourPc');
     }
     final resets = part.resets;
     if (resets == null) {

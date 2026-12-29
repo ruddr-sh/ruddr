@@ -234,7 +234,7 @@ void main() {
             (
               box: boxWords(tester),
               why: onDecision(
-                find.text('Not sent: shell/p13 is withdrawn'),
+                find.text('Not sent · shell/p13 is withdrawn'),
               ).evaluate().length,
             ),
             (box: 'As today.', why: 1),

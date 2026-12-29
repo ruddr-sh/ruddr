@@ -652,7 +652,7 @@ void main() {
             (sdk.gap?.what, sdk.gap?.words),
             (
               'cursor-sdk',
-              'Grok\'s chats can\'t be read yet: Cursor\'s SDK, which reads them, is on its way from npm.',
+              'Grok\'s chats can\'t be read yet: Ruddr is downloading a part it needs.',
             ),
           );
         });
@@ -681,7 +681,7 @@ void main() {
             (sdk.gap?.what, sdk.gap?.words),
             (
               'cursor-sdk',
-              'Grok\'s chats can\'t be read: Cursor\'s SDK, which reads them, didn\'t come from npm: ${registry.authority} answered 503 for zod. Ruddr tries again automatically, and as soon as a Grok chat is read.',
+              'Grok\'s chats can\'t be read yet: the download of a part Ruddr needs failed. Ruddr tries again automatically.',
             ),
           );
         },

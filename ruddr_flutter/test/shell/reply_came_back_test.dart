@@ -23,7 +23,7 @@ import 'reply_card_test.dart' show replyBoxFocused, replyInThreadFrom;
 
 /// Why the server refuses, and what the box says of it.
 const archived = 'the chat is archived';
-const notSent = 'Not sent: $archived';
+const notSent = 'Not sent · $archived';
 
 const title = 'The page first';
 const words = 'Which come first?';

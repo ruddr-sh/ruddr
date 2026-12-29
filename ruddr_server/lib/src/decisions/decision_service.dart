@@ -81,6 +81,7 @@ import 'ref_follow.dart';
 import 'thread_file.dart';
 import '../keyed_reads.dart';
 import '../sent_in.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import '../starts/starts.dart';
 import '../timing/call_timing.dart';
@@ -3045,9 +3046,13 @@ final class DecisionService {
     final row = _unsettled(found);
     final waiting = _waitingAnswerIn(row, thread);
     if (waiting == null && _turnIn(row, thread).answered != null) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '${_idOf(row)} is answered: it takes another answer once its agent '
         'replies',
+        says:
+            "It's already answered. It takes another answer once its agent "
+            'replies.',
       );
     }
     final chosen = await _chosenOf(
@@ -3148,8 +3153,10 @@ final class DecisionService {
       throw _notFound('${_idOf(row)} has no note or answer $note');
     }
     if (!pages._questionWaits(row, _numberOf(note))) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '${_idOf(row)} $note went to its agent: only one that waits is deleted',
+        says: _sentUndeletable,
       );
     }
     await _takeBack(row, yours);
@@ -3196,9 +3203,11 @@ final class DecisionService {
         throw _notFound('${_idOf(row)} has no note $note');
       }
       if (!pages._questionWaits(row, _numberOf(note))) {
-        throw _invalid(
+        throw refusal(
+          AgentErrorKind.invalid,
           '${_idOf(row)} $note went to its agent: only one that waits is '
           'edited',
+          says: _sentUneditable,
         );
       }
       final added = await _addWithImages(row, images, {
@@ -5295,6 +5304,23 @@ final class DecisionService {
       'goes on with $option',
     _ => _openedState(row),
   };
+
+  /// Refuses what the server reads through `gh`, which it runs without, as
+  /// [message] says it to an agent.
+  static AgentException _noGitHub(String message) => refusal(
+    AgentErrorKind.invalid,
+    message,
+    says:
+        'Ruddr reads GitHub through its gh program. Install gh on $yourPc, '
+        'then run `gh auth login`.',
+  );
+
+  /// What you read when a note, a reply or an answer of yours has gone to its
+  /// agent by the time you delete it, or edit it.
+  static const _sentUndeletable =
+      "It was already sent, so it can't be deleted.";
+  static const _sentUneditable =
+      "It was already sent, so it can't be edited. Reply instead.";
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import '../services.dart';
 import '../pairing/pairing.dart' show Pairing;
 import 'core_start.dart';
@@ -39,9 +40,10 @@ class MachineEndpoint extends Endpoint {
         try {
           await RuddrServices.core.start();
         } on CoreStartException catch (error) {
-          throw AgentException(
-            kind: AgentErrorKind.unavailable,
-            message: error.message,
+          throw refusal(
+            AgentErrorKind.unavailable,
+            error.message,
+            says: error.says,
           );
         }
       });
@@ -108,9 +110,7 @@ class MachineEndpoint extends Endpoint {
     if (await RuddrServices.pairingIfSet?.fromPhone(session) ?? false) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
-        message:
-            'that\'s for Ruddr on your computer: a phone adds nothing to it, '
-            'and signs no agent in',
+        message: 'programs are added, and agents signed in, on $yourPc itself',
       );
     }
   }

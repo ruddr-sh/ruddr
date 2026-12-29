@@ -2330,9 +2330,10 @@ final class _RuddrPod extends Serverpod {
   }
 }
 
-/// The generated endpoints, each call timed (S155; [timeCalls]), and
-/// refused in words where your PC's disk takes no writes (S749;
-/// [refuseOnDisk]).
+/// The generated endpoints, each call timed (S155; [timeCalls]), refused in
+/// words where your PC's disk takes no writes (S749; [refuseOnDisk]), and each
+/// refusal said in words for you, its cause logged where they leave it out
+/// (S839; [sayRefusals]).
 final class _TimedEndpoints extends Endpoints {
   _TimedEndpoints(this.times, this.loop, this.disk);
 
@@ -2344,6 +2345,7 @@ final class _TimedEndpoints extends Endpoints {
   void initializeEndpoints(Server server) {
     super.initializeEndpoints(server);
     PictureBytesEndpoint.addTo(this, server);
+    sayRefusals(this, log: (line) => stderr.writeln('calls: $line'));
     refuseOnDisk(this, disk, chatOf: chatOfCall);
     timeCalls(this, times, loop: loop);
   }

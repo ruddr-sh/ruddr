@@ -104,8 +104,8 @@ void main() {
               lines.where((line) => line.startsWith('missing\tcodex\t')),
               [
                 'missing\tcodex\t${Tool.named('codex').off}\t${Tool.named('codex').off}: '
-                    'there\'s no codex on your login shell\'s PATH or in the '
-                    'usual places. Install it, or name it in settings.yaml.',
+                    'codex isn\'t installed. Install it, or give its place in '
+                    'settings.yaml.',
               ],
             );
           },

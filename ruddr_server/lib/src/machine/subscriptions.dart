@@ -631,12 +631,12 @@ final class Subscriptions {
   }) async {
     final program = programOf(kind);
     if (program == null || !program.credentialIsFile) {
-      throw _invalid('${_nameOf(kind)}\'s subscriptions aren\'t login files');
+      throw _invalid('${_nameOf(kind)}\'s subscriptions aren\'t sign-in files');
     }
     final named = name.trim();
     if (named.isEmpty) throw _invalid('a subscription needs a name');
     if (loginFile.trim().isEmpty) {
-      throw _invalid('a subscription needs its login file');
+      throw _invalid('a subscription needs its sign-in file');
     }
     return _serial.run(() async {
       if (taken(kind, named)) {

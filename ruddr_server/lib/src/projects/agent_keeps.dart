@@ -3,6 +3,7 @@ import 'dart:io';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../machine/folder_paths.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import 'folder_moves.dart';
 import 'repositories.dart';
@@ -199,11 +200,11 @@ abstract base class FolderKeeps {
     await file.writeAsString(text, flush: true);
     final chmod = await Process.run('chmod', ['600', file.path]);
     if (chmod.exitCode != 0) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message:
-            'could not make ${file.path} its user\'s alone: '
-            '${chmod.stderr}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'could not make ${file.path} its user\'s alone: '
+        '${chmod.stderr}',
+        says: 'One of its agents\' own files couldn\'t be written.',
       );
     }
   }

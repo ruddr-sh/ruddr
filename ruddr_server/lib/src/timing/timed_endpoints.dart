@@ -1,6 +1,8 @@
 import 'package:serverpod/serverpod.dart';
 
+import '../generated/protocol.dart' show AgentErrorKind, AgentException;
 import '../machine/disk_writes.dart';
+import '../refusals.dart' show noLongerThere;
 import 'call_time.dart';
 import 'call_times.dart';
 import 'call_timing.dart';
@@ -85,6 +87,68 @@ void refuseOnDisk(
     }
   };
 });
+
+/// Answers each refusal of a call of yours, or of a stream of yours, in words
+/// for you (S839), the one place for all of them: one for what isn't there,
+/// with none of its own, says [noLongerThere]. An app shows those of a server
+/// from before by their message, which this one's `no chat 8` isn't fit for.
+///
+/// A call's whose words leave its cause out has it logged; a stream's is in
+/// its session's log. An agent's call, one with a `token`, needs neither:
+/// what it's answered holds the cause.
+void sayRefusals(
+  EndpointDispatch endpoints, {
+  required void Function(String message) log,
+}) {
+  _wrapCalls(endpoints, (endpoint, name, method) {
+    if (method.params.containsKey('token')) return method.call;
+    return (session, params) async {
+      try {
+        return await method.call(session, params);
+      } on AgentException catch (error, trace) {
+        final said = _said(error);
+        if (said.says != null) {
+          log('$endpoint.$name refused (${error.kind.name}): ${error.message}');
+        }
+        Error.throwWithStackTrace(said, trace);
+      }
+    };
+  });
+  for (final connector in endpoints.connectors.values) {
+    final methods = connector.methodConnectors;
+    for (final MapEntry(key: name, value: method) in methods.entries.toList()) {
+      if (method is! MethodStreamConnector) continue;
+      if (method.params.containsKey('token')) continue;
+      methods[name] = MethodStreamConnector(
+        name: method.name,
+        params: method.params,
+        returnType: method.returnType,
+        streamParams: method.streamParams,
+        call: (session, params, streams) =>
+            switch (method.call(session, params, streams)) {
+              final Stream<dynamic> events => events.handleError(
+                (Object error, StackTrace trace) => Error.throwWithStackTrace(
+                  _said(error as AgentException),
+                  trace,
+                ),
+                test: (error) => error is AgentException,
+              ),
+              final other => other,
+            },
+      );
+    }
+  }
+}
+
+/// [refused], with words for you where it's for what isn't there and has none.
+AgentException _said(AgentException refused) => switch (refused) {
+  AgentException(
+    says: null,
+    kind: AgentErrorKind.notFound || AgentErrorKind.gone,
+  ) =>
+    refused.copyWith(says: noLongerThere),
+  _ => refused,
+};
 
 /// Puts in place of each call of [endpoints]', but a stream's, what [around]
 /// makes of it.

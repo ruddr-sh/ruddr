@@ -447,7 +447,7 @@ void main() {
           Refused(:final reason, :final passes) => (reason, passes),
           _ => error,
         },
-        ('no project 3', false),
+        ('No project 3.', false),
       );
     },
   );
@@ -477,7 +477,7 @@ void main() {
           Refused(:final reason, :final passes) => (reason, passes),
           _ => error,
         },
-        ('hc is unavailable', true),
+        ('hc is unavailable.', true),
       );
     },
   );

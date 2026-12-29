@@ -239,11 +239,17 @@ void main() {
               await expectLater(
                 world.pages.edit(pageId, 'n1', 'Far fewer?'),
                 throwsA(
-                  isA<AgentException>().having(
-                    (error) => error.kind,
-                    'kind',
-                    AgentErrorKind.invalid,
-                  ),
+                  isA<AgentException>()
+                      .having(
+                        (error) => error.kind,
+                        'kind',
+                        AgentErrorKind.invalid,
+                      )
+                      .having(
+                        (error) => error.says,
+                        'says',
+                        "It was already sent, so it can't be edited. Reply instead.",
+                      ),
                 ),
               );
             },
@@ -262,11 +268,17 @@ void main() {
                   text: 'An overlay, then?',
                 ),
                 throwsA(
-                  isA<AgentException>().having(
-                    (error) => error.kind,
-                    'kind',
-                    AgentErrorKind.invalid,
-                  ),
+                  isA<AgentException>()
+                      .having(
+                        (error) => error.kind,
+                        'kind',
+                        AgentErrorKind.invalid,
+                      )
+                      .having(
+                        (error) => error.says,
+                        'says',
+                        "It was already sent, so it can't be edited. Reply instead.",
+                      ),
                 ),
               );
             },

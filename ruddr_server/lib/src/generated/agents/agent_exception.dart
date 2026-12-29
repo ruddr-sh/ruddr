@@ -13,7 +13,8 @@
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_error_kind.dart' as _ij0rwqty;
 
-/// An agents call that failed, and why.
+/// An agents call that failed, and why, for its two readers (S839;
+/// `lib/src/refusals.dart`).
 abstract class AgentException
     implements
         _is.SerializableException,
@@ -22,11 +23,15 @@ abstract class AgentException
   AgentException._({
     required this.kind,
     required this.message,
+    this.says,
+    this.at,
   });
 
   factory AgentException({
     required _ij0rwqty.AgentErrorKind kind,
     required String message,
+    String? says,
+    DateTime? at,
   }) = _AgentExceptionImpl;
 
   factory AgentException.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -35,12 +40,29 @@ abstract class AgentException
         (jsonSerialization['kind'] as String),
       ),
       message: jsonSerialization['message'] as String,
+      says: jsonSerialization['says'] as String?,
+      at: jsonSerialization['at'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
 
   _ij0rwqty.AgentErrorKind kind;
 
+  /// For an agent, `ruddr` and the log: names the chat, the state and the
+  /// cause as they are.
   String message;
+
+  /// For a person, as the app shows it, where [message] isn't fit for one: it
+  /// names a chat or a project by number, a path of Ruddr's, a state's inner
+  /// name, or another program's words. What happened, then what to do, in a
+  /// sentence or two. None where [message] serves both, and from a server
+  /// before S839: the app shows [message] then, as a sentence.
+  String? says;
+
+  /// The time that [says] holds a place for, as `{at}`: the app writes it
+  /// there by the reader's own clock.
+  DateTime? at;
 
   /// Returns a shallow copy of this [AgentException]
   /// with some or all fields replaced by the given arguments.
@@ -48,6 +70,8 @@ abstract class AgentException
   AgentException copyWith({
     _ij0rwqty.AgentErrorKind? kind,
     String? message,
+    String? says,
+    DateTime? at = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -55,6 +79,8 @@ abstract class AgentException
       '__className__': 'AgentException',
       'kind': kind.toJson(),
       'message': message,
+      if (says != null) 'says': says,
+      if (at != null) 'at': at?.toJson(),
     };
   }
 
@@ -64,22 +90,30 @@ abstract class AgentException
       '__className__': 'AgentException',
       'kind': kind.toJson(),
       'message': message,
+      if (says != null) 'says': says,
+      if (at != null) 'at': at?.toJson(),
     };
   }
 
   @override
   String toString() {
-    return 'AgentException(kind: $kind, message: $message)';
+    return 'AgentException(kind: $kind, message: $message, says: $says, at: $at)';
   }
 }
+
+class _Undefined {}
 
 class _AgentExceptionImpl extends AgentException {
   _AgentExceptionImpl({
     required _ij0rwqty.AgentErrorKind kind,
     required String message,
+    String? says,
+    DateTime? at,
   }) : super._(
          kind: kind,
          message: message,
+         says: says,
+         at: at,
        );
 
   /// Returns a shallow copy of this [AgentException]
@@ -89,10 +123,14 @@ class _AgentExceptionImpl extends AgentException {
   AgentException copyWith({
     _ij0rwqty.AgentErrorKind? kind,
     String? message,
+    Object? says = _Undefined,
+    DateTime? at = const _is.$UndefinedDateTime(),
   }) {
     return AgentException(
       kind: kind ?? this.kind,
       message: message ?? this.message,
+      says: says is String? ? says : this.says,
+      at: at is _is.UndefinedSentinel ? this.at : at,
     );
   }
 }

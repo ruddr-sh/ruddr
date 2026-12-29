@@ -60,7 +60,7 @@ if [ -d "$service_dir" ] && [ ! -L "$service_dir" ]; then
 fi
 rm -f "$HOME/.local/bin/ruddr" "$HOME/.local/bin/.ruddr.new"
 if [ -e "$service_dir/ruddr.db" ]; then
-  printf '%s\n' "ruddr-server is removed; its database stays at $service_dir/ruddr.db"
+  printf '%s\n' "Ruddr's server is removed. Your data stays in $service_dir."
 else
-  printf '%s\n' "ruddr-server is removed"
+  printf '%s\n' "Ruddr's server is removed."
 fi

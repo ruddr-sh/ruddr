@@ -820,7 +820,7 @@ class _NotResumed extends ConsumerWidget {
     words: switch (ref.watch(
       stopRefusalsProvider.select((refused) => refused[stop]),
     )) {
-      final reason? => 'Not resumed: $reason',
+      final reason? => 'Not resumed · $reason',
       null => null,
     },
   );

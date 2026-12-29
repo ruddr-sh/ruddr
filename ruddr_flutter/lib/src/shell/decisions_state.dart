@@ -3506,7 +3506,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       // lost its answer stays on its way, saying so past its wait (A425's
       // answer 2).
       if (ref.mounted && !went) {
-        _refused(decision, back(), "the server didn't take it", past: past);
+        _refused(decision, back(), "The server didn't take it.", past: past);
       }
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -3606,7 +3606,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       // tells whether it waits with them: nothing went. One that went and
       // lost its answer stays on its way, saying so past its wait.
       if (ref.mounted && !went) {
-        _refused(check, null, "the server didn't take it");
+        _refused(check, null, "The server didn't take it.");
       }
       FlutterError.reportError(
         FlutterErrorDetails(

@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/pairing.dart';
+import 'package:ruddr_server/src/refusals.dart' show yourPc;
 import 'package:ruddr_server/src/serial.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -58,9 +59,9 @@ void main() {
       onError: (Object error) => (error as AgentException).message,
     );
 
-    const held =
-        'another app holds this server\'s first pairing: in your own '
-        'terminal, run `ruddr pairing reset`';
+    final held =
+        'another app is paired with $yourPc. To replace it, run '
+        '`ruddr pairing reset` in a terminal';
 
     setUp(() => said = []);
 

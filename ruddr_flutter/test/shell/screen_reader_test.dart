@@ -386,7 +386,10 @@ void main() {
         .where((node) => node.flagsCollection.isLiveRegion)
         .map((node) => node.label);
 
-    expect(spoken, containsOnce('Not sent: still starting… nothing was typed'));
+    expect(
+      spoken,
+      containsOnce('Not sent · Still starting… nothing was typed.'),
+    );
   });
 
   testWidgets('Given Design pages has decision P8 waiting on you, '

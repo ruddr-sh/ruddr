@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/refusals.dart' show yourPc;
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
@@ -124,6 +125,9 @@ void main() {
               AgentErrorKind.invalid,
               'a folder on this machine looks like ~/shop or '
               r'/Users/you/shop, not C:\Users\you\shop',
+              says:
+                  'A folder on $yourPc looks like ~/shop or '
+                  r'/Users/you/shop, not C:\Users\you\shop.',
             ),
           ),
         );

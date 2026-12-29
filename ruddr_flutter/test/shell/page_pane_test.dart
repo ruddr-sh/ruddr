@@ -559,7 +559,7 @@ void main() {
       expect(
         find.descendant(
           of: newNoteCard,
-          matching: find.text('Not sent: the page moved to another chat'),
+          matching: find.text('Not sent · the page moved to another chat'),
         ),
         findsOneWidget,
       );

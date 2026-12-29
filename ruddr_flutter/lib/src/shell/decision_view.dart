@@ -2116,7 +2116,7 @@ class _PassedBand extends ConsumerWidget {
     final words = switch (passed.refusal) {
       // Refused once it passed on (A425's answer 1): it says so where you
       // are, and takes you back with a click.
-      final reason? => "$code wasn't answered: $reason",
+      final reason? => "$code wasn't answered · $reason",
       null when passed.onPage =>
         '$code answered with ${passed.answer}. Next here, '
             '${left == 1 ? 'the one left' : '1 of the $left left'}.',

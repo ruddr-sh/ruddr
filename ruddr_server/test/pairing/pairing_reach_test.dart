@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
+import 'package:ruddr_server/src/refusals.dart' show yourPc;
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart' show untilDone;
@@ -99,8 +100,7 @@ void main() {
 
           expect(
             refusal,
-            'an app pairs with no code on this machine alone: pair with the '
-            'code a paired app shows',
+            'enter the code $yourPc shows',
           );
         },
       );
@@ -133,7 +133,7 @@ void main() {
 
           expect(
             refusal,
-            'a reset is yours, from this machine\'s terminal or a paired app',
+            'only a terminal on $yourPc or a paired app can reset pairing',
           );
         },
       );
@@ -156,7 +156,10 @@ void main() {
             () => keyless(tailnet.port).ruddr.savings(7),
           );
 
-          expect(refusal, 'savings are read on this machine, or with a token');
+          expect(
+            refusal,
+            'savings can be read only on $yourPc, or with a token',
+          );
         },
       );
 
@@ -168,7 +171,10 @@ void main() {
             () => keyless(forwarded.port).ruddr.savings(7),
           );
 
-          expect(refusal, 'savings are read on this machine, or with a token');
+          expect(
+            refusal,
+            'savings can be read only on $yourPc, or with a token',
+          );
         },
       );
     },

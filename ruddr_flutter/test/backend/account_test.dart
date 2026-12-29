@@ -329,7 +329,7 @@ void main() {
     expect(switch (failure) {
       Refused(:final reason) => reason,
       _ => failure,
-    }, "Ruddr's cloud can't be reached: try again");
+    }, "Ruddr's cloud can't be reached: try again.");
   });
 
   test('Given a server signing in, '

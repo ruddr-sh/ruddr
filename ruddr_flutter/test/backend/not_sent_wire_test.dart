@@ -36,7 +36,7 @@ void main() {
       'then it says why, and which send of yours it is.', () {
     final message = itemOf(_kept(notSent: 'its agent ended'))! as YourMessage;
 
-    expect((message.notSent, message.sendId), ('its agent ended', 'send-3'));
+    expect((message.notSent, message.sendId), ('Its agent ended.', 'send-3'));
   });
 
   test('Given a message of yours that waits, from a server before S766, '
@@ -112,7 +112,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'its chat is archived',
+          'Its chat is archived.',
         ),
       );
     });
@@ -151,7 +151,7 @@ void main() {
             isA<Refused>().having(
               (refused) => refused.reason,
               'reason',
-              'message held:3 is going in already',
+              'Message held:3 is going in already.',
             ),
           ),
         );

@@ -142,7 +142,7 @@ void main() {
     );
     final refused = await failed.timeout(const Duration(seconds: 5));
 
-    expect(reasonOf(refused), "GitHub can't read #7 now: Not Found");
+    expect(reasonOf(refused), "GitHub can't read #7 now: Not Found.");
   });
 
   test('Given harbor on the server, '
@@ -293,7 +293,7 @@ void main() {
 
     expect(
       reasonOf(refused),
-      "GitHub didn't take your reply: Validation Failed. It stays your draft",
+      "GitHub didn't take your reply: Validation Failed. It stays your draft.",
     );
   });
 }

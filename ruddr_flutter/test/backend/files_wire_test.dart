@@ -697,7 +697,7 @@ void main() {
 
       expect(
         (refused as Refused).reason,
-        'no chat wrote in $review: name the chat that answers your note',
+        'No chat wrote in $review: name the chat that answers your note.',
       );
     });
   });

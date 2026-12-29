@@ -266,7 +266,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'hc is unavailable',
+          'hc is unavailable.',
         ),
       ),
     );

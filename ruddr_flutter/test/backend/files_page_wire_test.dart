@@ -80,25 +80,28 @@ void main() {
         );
       });
 
-      test('when a file it hasn\'t is read for its page, '
-          'then the read is refused in its words (A269; S433).', () async {
-        final read = backend.filesPageFile(
-          const ProjectId(3),
-          kestrel,
-          'docs/ice.png',
-        );
+      test(
+        'when a file it hasn\'t is read for its page, '
+        'then the read is refused, as it\'s no longer there (A269; S433).',
+        () async {
+          final read = backend.filesPageFile(
+            const ProjectId(3),
+            kestrel,
+            'docs/ice.png',
+          );
 
-        await expectLater(
-          read,
-          throwsA(
-            isA<Refused>().having(
-              (refused) => refused.reason,
-              'reason',
-              'no docs/ice.png in $kestrel',
+          await expectLater(
+            read,
+            throwsA(
+              isA<Refused>().having(
+                (refused) => refused.reason,
+                'reason',
+                'It\'s no longer there.',
+              ),
             ),
-          ),
-        );
-      });
+          );
+        },
+      );
     },
   );
 
@@ -220,7 +223,7 @@ void main() {
           isA<Refused>().having(
             (refused) => refused.reason,
             'reason',
-            'docs/notes.md has no text to save',
+            'docs/notes.md has no text to save.',
           ),
         ),
       );

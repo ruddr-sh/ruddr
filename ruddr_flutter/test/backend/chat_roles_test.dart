@@ -52,7 +52,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'chat 3 has ended: a role is for a chat that runs or is paused',
+          'Chat 3 has ended: a role is for a chat that runs or is paused.',
         ),
       ),
     );

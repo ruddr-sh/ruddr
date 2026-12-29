@@ -323,7 +323,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'decisions-page/n1 went to its agent',
+          'decisions-page/n1 went to its agent.',
         ),
       );
     });
@@ -339,7 +339,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'shell/p8/n1 went to its agent',
+          'shell/p8/n1 went to its agent.',
         ),
       );
     });

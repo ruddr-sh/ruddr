@@ -9,6 +9,7 @@ import '../agents/launch_recipe.dart';
 import '../agents/live_terminal.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import 'login_folders.dart';
 import 'login_shell.dart';
 import 'provider_accounts.dart' show LoginStatus;
@@ -474,7 +475,7 @@ final class SignIns {
       );
     }
     if (!_here(kind)) {
-      throw _invalid('${program.name} isn\'t on this machine: add it first');
+      throw _invalid('${program.name} isn\'t on $yourPc: add it first');
     }
     final ways = program.signInWays;
     final picked = ways.where((each) => each.id == way).firstOrNull;
@@ -558,11 +559,12 @@ final class SignIns {
         await Link('${bin.path}/$name').create(opener);
       }
     } on FileSystemException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message:
-            '${program.name}\'s sign-in folder couldn\'t be made: '
-            '${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        '${program.name}\'s sign-in folder couldn\'t be made: '
+        '${error.message}',
+        says:
+            'Ruddr couldn\'t make a folder for ${program.name}\'s sign-in. Try again.',
       );
     } on AgentException {
       await _drop(signIn.folder!);
@@ -840,17 +842,12 @@ final class SignIns {
       Uri.tryParse(address)?.isScheme('http') == true;
 
   /// The refusal of an own sign-in of [program]'s that [what], in words
-  /// that name the command to run in a terminal of yours.
-  static AgentException _noPage(AgentProgram program, String what) {
-    final how = program.loginHow;
-    return AgentException(
-      kind: AgentErrorKind.unavailable,
-      message:
-          '${program.name}\'s sign-in $what: '
-          '${how.substring(0, 1).toLowerCase()}${how.substring(1)} of yours, '
-          'and Ruddr sees once it\'s in',
-    );
-  }
+  /// that name the command to run in a terminal.
+  static AgentException _noPage(AgentProgram program, String what) => refusal(
+    AgentErrorKind.unavailable,
+    '${program.name}\'s sign-in $what',
+    says: '${program.name}\'s sign-in didn\'t open. ${program.loginHow}.',
+  );
 
   void _changed() {
     try {
@@ -889,11 +886,12 @@ final class SignIns {
       try {
         folder = await folders.make(kind);
       } on FileSystemException catch (error) {
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message:
-              '${program.name}\'s login folder couldn\'t be made: '
-              '${error.message}',
+        throw refusal(
+          AgentErrorKind.failed,
+          '${program.name}\'s sign-in folder couldn\'t be made: '
+          '${error.message}',
+          says:
+              'Ruddr couldn\'t make a folder for ${program.name}\'s sign-in. Try again.',
         );
       }
       final file = program.loginFileIn(folder)!;

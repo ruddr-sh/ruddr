@@ -157,7 +157,7 @@ void main() {
             );
 
             test(
-              'then its chat shows Ruddr\'s line "Claude Code 2.1.330", with why: it ended before it was ready, with exit code 1.',
+              'then its chat shows Ruddr\'s line "Claude Code 2.1.330", with why: its agent didn\'t start.',
               () {
                 expect(
                   [
@@ -170,7 +170,7 @@ void main() {
                     (
                       ChatItemKind.newVersion,
                       'Claude Code 2.1.330',
-                      'it ended before it was ready, with exit code 1',
+                      'Its agent didn\'t start.',
                     ),
                   ],
                 );
@@ -184,7 +184,7 @@ void main() {
 
                 expect(
                   (row.newVersion, row.moveFailure),
-                  ('2.1.330', 'it ended before it was ready, with exit code 1'),
+                  ('2.1.330', 'Its agent didn\'t start.'),
                 );
               },
             );
@@ -252,12 +252,12 @@ void main() {
             );
 
             test(
-              'then its chat shows Ruddr\'s line "Claude Code 2.1.330", with why: it ended before it was ready, with exit code 1.',
+              'then its chat shows Ruddr\'s line "Claude Code 2.1.330", with why: its agent didn\'t start.',
               () {
                 expect(lines, [
                   (
                     'Claude Code 2.1.330',
-                    'it ended before it was ready, with exit code 1',
+                    'Its agent didn\'t start.',
                   ),
                 ]);
               },
@@ -331,12 +331,12 @@ void main() {
             );
 
             test(
-              'then its chat shows Ruddr\'s line "Claude Code 2.1.330", with why: it ended before it was ready, with exit code 1.',
+              'then its chat shows Ruddr\'s line "Claude Code 2.1.330", with why: its agent didn\'t start.',
               () {
                 expect(lines, [
                   (
                     'Claude Code 2.1.330',
-                    'it ended before it was ready, with exit code 1',
+                    'Its agent didn\'t start.',
                   ),
                 ]);
               },

@@ -149,7 +149,7 @@ void main() {
               textIn(tester, panelFields.first),
               ...boxSays(tester, panelFields.last),
             ],
-            [0, title, firstWords, 'Not sent: the chat is archived'],
+            [0, title, firstWords, 'Not sent · the chat is archived'],
           );
         },
       );
@@ -304,7 +304,7 @@ void main() {
               (threads: 1, lines: 1),
               (threads: 0, lines: 0),
               firstWords,
-              'Not sent: $refusedByTerminal',
+              'Not sent · $refusedByTerminal',
             ],
           );
         },
@@ -334,7 +334,7 @@ void main() {
                 ids: backend.noteSendIds.toSet().length,
               ),
             ],
-            [0, firstWords, 'Not sent: $hcUnreached', (sent: 2, ids: 1)],
+            [0, firstWords, 'Not sent · $hcUnreached', (sent: 2, ids: 1)],
           );
         },
       );
@@ -375,7 +375,7 @@ void main() {
               (threads: 1, lines: 1),
               (threads: 0, lines: 0),
               firstWords,
-              'Not sent: $hcUnreached',
+              'Not sent · $hcUnreached',
             ],
           );
         },
@@ -402,7 +402,7 @@ void main() {
               ...boxSays(tester, panelFields.last),
               backend.noteSendIds.length,
             ],
-            [0, firstWords, 'Not sent: $hcUnreached', 1],
+            [0, firstWords, 'Not sent · $hcUnreached', 1],
           );
         },
       );
@@ -443,7 +443,7 @@ void main() {
               (threads: 1, lines: 1),
               (threads: 0, lines: 0),
               firstWords,
-              'Not sent: $hcUnreached',
+              'Not sent · $hcUnreached',
             ],
           );
         },

@@ -778,11 +778,17 @@ void main() {
               await expectLater(
                 world.pages.delete(pageId, 'n1'),
                 throwsA(
-                  isA<AgentException>().having(
-                    (error) => error.kind,
-                    'kind',
-                    AgentErrorKind.invalid,
-                  ),
+                  isA<AgentException>()
+                      .having(
+                        (error) => error.kind,
+                        'kind',
+                        AgentErrorKind.invalid,
+                      )
+                      .having(
+                        (error) => error.says,
+                        'says',
+                        "It was already sent, so it can't be deleted.",
+                      ),
                 ),
               );
             },
@@ -881,11 +887,17 @@ void main() {
               await expectLater(
                 world.decisions.delete(questionId, 'n1'),
                 throwsA(
-                  isA<AgentException>().having(
-                    (error) => error.kind,
-                    'kind',
-                    AgentErrorKind.invalid,
-                  ),
+                  isA<AgentException>()
+                      .having(
+                        (error) => error.kind,
+                        'kind',
+                        AgentErrorKind.invalid,
+                      )
+                      .having(
+                        (error) => error.says,
+                        'says',
+                        "It was already sent, so it can't be deleted.",
+                      ),
                 ),
               );
             },

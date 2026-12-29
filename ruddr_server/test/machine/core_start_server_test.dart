@@ -273,12 +273,11 @@ void main() {
           expect(read.coreAnswers, isFalse);
         });
 
-        test('then the app reads why, as its log says it.', () {
+        test('then the app reads that hc didn\'t start, and what to do.', () {
           expect(
             read.coreFailure,
-            'start-core.sh: no systemd user manager answers here, so hc '
-            'can\'t give its core a unit of its own, and the core would end '
-            'with whatever started it: nothing started',
+            'hc didn\'t start. Try again, or run `hc server start` in a '
+            'terminal.',
           );
         });
       });

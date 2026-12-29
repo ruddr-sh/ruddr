@@ -267,9 +267,11 @@ final class _IssueGlances {
             '${key.repository} has no issue #${key.number}',
           );
         }
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message: 'GitHub can\'t read #${key.number} now: ${error.message}',
+        throw refusal(
+          AgentErrorKind.failed,
+          'GitHub can\'t read #${key.number} now: ${error.message}',
+          says: error.says,
+          at: error.until,
         );
       }
       return _read[key]!;
@@ -456,11 +458,12 @@ final class _IssueGlances {
                 'next Post looks for it first',
           );
         }
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message:
-              'GitHub didn\'t take your reply: ${error.message}. It stays '
-              'your draft',
+        throw refusal(
+          AgentErrorKind.failed,
+          'GitHub didn\'t take your reply: ${error.message}. It stays '
+          'your draft',
+          says: '${error.says} Your reply stays a draft.',
+          at: error.until,
         );
       }
       await _dropReply(key);
@@ -885,7 +888,7 @@ final class _IssueGlances {
   Future<String> _repositoryOf(int projectId, {String? named}) async {
     await _decisions._read.future;
     if (_decisions.github == null) {
-      throw DecisionService._invalid(
+      throw DecisionService._noGitHub(
         'the server reads no GitHub: an issue needs gh',
       );
     }
@@ -905,9 +908,11 @@ final class _IssueGlances {
     try {
       return await call();
     } on GitHubException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: 'GitHub can\'t $what now: ${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'GitHub can\'t $what now: ${error.message}',
+        says: error.says,
+        at: error.until,
       );
     }
   }

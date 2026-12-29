@@ -10,6 +10,7 @@ import '../agents/agent_views.dart' show chatIdOf;
 import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
 import '../process_end.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../starts/starts.dart';
@@ -246,9 +247,10 @@ final class MachineService implements SubscriptionRooms {
       try {
         await ThisMachine.writeSetting(file, 'name', named);
       } on MachineException catch (error) {
-        throw AgentException(
-          kind: AgentErrorKind.unavailable,
-          message: 'the name isn\'t kept: $error',
+        throw refusal(
+          AgentErrorKind.unavailable,
+          'the name isn\'t kept: $error',
+          says: 'The name couldn\'t be saved. Try again.',
         );
       }
     }
@@ -666,8 +668,8 @@ $out.Flush()
   /// ([windowsDrive], `/mnt/c` by default), with Windows' own PowerShell
   /// there ([WslDistro.powershellOn]).
   ///
-  /// Where it can't run, it says why ([WindowsLoop.unavailable]), logged
-  /// too: with no folder for drive C:, no PowerShell in it, or its script
+  /// Where it can't run, it says so ([WindowsLoop.unavailable]), and why is
+  /// logged: with no folder for drive C:, no PowerShell in it, or its script
   /// not written or named; and it's looked for again the same way as the
   /// machine bar's start asks ([WindowsLoop.findAgain]; S287).
   static Future<WindowsLoop> defaultLoop({
@@ -677,8 +679,8 @@ $out.Flush()
     Future<String?> Function(String path) windowsPath = _windowsPathOf,
     void Function(String message)? log,
   }) async {
-    WindowsLoop unavailable(String why) {
-      log?.call('the PowerShell loop can\'t run: $why');
+    WindowsLoop unavailable(String why, {String? cause}) {
+      log?.call('the PowerShell loop can\'t run: ${cause ?? why}');
       return WindowsLoop.unavailable(
         why,
         findAgain: () => defaultLoop(
@@ -694,15 +696,20 @@ $out.Flush()
     final drive = await windowsDrive();
     if (drive == null) {
       return unavailable(
-        'WSL names no folder for Windows\' drive C:, so Windows\' figures '
-        'can\'t be read.',
+        'Windows\' figures aren\'t available: WSL can\'t reach drive C:.',
+        cause:
+            'WSL names no folder for Windows\' drive C:, so Windows\' figures '
+            'can\'t be read.',
       );
     }
     final powershell = WslDistro.powershellOn(drive);
     if (!File(powershell).existsSync()) {
       return unavailable(
-        'Windows\' PowerShell isn\'t at $powershell, where WSL puts '
-        'Windows\' drive C:, so Windows\' figures can\'t be read.',
+        'Windows\' figures aren\'t available: WSL can\'t reach Windows\' '
+        'PowerShell.',
+        cause:
+            'Windows\' PowerShell isn\'t at $powershell, where WSL puts '
+            'Windows\' drive C:, so Windows\' figures can\'t be read.',
       );
     }
     final file = File('$folder/$scriptName');
@@ -717,14 +724,18 @@ $out.Flush()
       named = await windowsPath(file.path);
     } on FileSystemException catch (error) {
       return unavailable(
-        'The script that reads Windows\' figures, ${file.path}, can\'t be '
-        'written: ${error.osError?.message ?? error.message}.',
+        'Windows\' figures aren\'t available: Ruddr couldn\'t start what reads '
+        'them.',
+        cause:
+            'its script, ${file.path}, can\'t be written: '
+            '${error.osError?.message ?? error.message}',
       );
     }
     if (named == null) {
       return unavailable(
-        'The script that reads Windows\' figures, ${file.path}, has no '
-        'name in Windows, so Windows\' figures can\'t be read.',
+        'Windows\' figures aren\'t available: Ruddr couldn\'t start what reads '
+        'them.',
+        cause: 'its script, ${file.path}, has no name in Windows',
       );
     }
     return WindowsLoop(commandFor(powershell, named), folder: drive);
@@ -1175,7 +1186,7 @@ $out.Flush()
     if (reader == null) {
       throw AgentException(
         kind: AgentErrorKind.unavailable,
-        message: 'there\'s no $name on this machine',
+        message: '$name isn\'t on $yourPc',
       );
     }
     if (!agentCan(vendor, AgentCan.resets)) {
@@ -1191,9 +1202,10 @@ $out.Flush()
       // None when its read again failed, which the reset logged.
       if (reading != null) _accountRead(vendor, reading);
     } on AccountException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.unavailable,
-        message: '$name\'s account couldn\'t be reset: ${error.message}',
+      throw refusal(
+        AgentErrorKind.unavailable,
+        '$name\'s account couldn\'t be reset: ${error.message}',
+        says: '$name didn\'t answer. Try again.',
       );
     }
     await _tick();

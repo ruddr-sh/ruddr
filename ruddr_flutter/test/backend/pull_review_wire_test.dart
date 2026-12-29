@@ -358,7 +358,7 @@ void main() {
           isA<Refused>().having(
             (refused) => refused.reason,
             'reason',
-            'your pending comments moved on GitHub: Post sent nothing',
+            'Your pending comments moved on GitHub: Post sent nothing.',
           ),
         ),
       );

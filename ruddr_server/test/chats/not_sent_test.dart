@@ -450,7 +450,7 @@ void main() {
       test(
         'Given a Claude chat that ended, which you start afresh, and your message "Fix the parser." waiting for it, '
         'when hc refuses the start, '
-        'then it\'s Not sent, with hc\'s reason.',
+        'then it\'s Not sent, as it didn\'t start.',
         () async {
           final world = await PauseWorld.start(builder);
           final agent = await claudeIn(
@@ -481,8 +481,67 @@ void main() {
           await notSentIn(world, agent.chatId);
 
           expect(shownIn(world, agent.chatId), [
-            ('Fix the parser.', 'no such folder'),
+            (
+              'Fix the parser.',
+              'It didn\'t start. Check that its program runs in a terminal.',
+            ),
           ]);
+        },
+      );
+
+      test(
+        'Given a Claude chat that ended, which you start afresh, and a planner\'s message "Look at the parser." waiting for it, '
+        'when hc refuses the start, as there\'s no such folder, '
+        'then the planner is owed one line saying its own didn\'t go in, in hc\'s words.',
+        () async {
+          final world = await PauseWorld.start(builder);
+          final planner = await world.launch();
+          await world.status(planner.id, 'idle');
+          final agent = await claudeIn(
+            world,
+            session: 's839-planner',
+            state: 'idle',
+          );
+          await world.agents.rename(agent.chatId, 'reviewer');
+          await world.agents.stop(agent.id);
+          final refusing = Completer<void>();
+          final answer = world.core.onCall;
+          world.core.onCall = (method, params) async {
+            if (method != 'terminal.run') return answer(method, params);
+            await untilDone(refusing.future, 'the planner\'s message held');
+            throw FakeHcError('spawn_failed', 'no such folder');
+          };
+          unawaited(
+            world.agents
+                .startFresh(agent.chatId)
+                .then<void>((_) {}, onError: (Object _) {}),
+          );
+          await until(
+            () => world.runsOf(agent.chatId).length == 2,
+            what: 'its fresh start asked of hc',
+          );
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Look at the parser.',
+            caller: planner.id,
+          );
+          final told = NotSentLines(world.agents).owed.first;
+
+          refusing.complete();
+          await untilDone(told, 'the planner owed a line');
+
+          expect(
+            [
+              for (final owed in NotSentLines(
+                world.agents,
+              ).owedTo(planner.chatId))
+                owed.line,
+            ],
+            [
+              'your message to reviewer didn\'t go in, no such folder: '
+                  '"Look at the parser."',
+            ],
+          );
         },
       );
 
@@ -862,14 +921,19 @@ void main() {
           late String sendId;
           late ChatImages images;
 
-          /// Until it's Not sent for hc's own reason, "no such folder"
+          /// Until it's Not sent since hc didn't start it
           /// (mechanics only).
           Future<void> refusedAgain() => until(
-            () => shownIn(
-              world,
-              agent.chatId,
-            ).any((shown) => shown.$2 == 'no such folder'),
-            what: 'hc\'s reason',
+            () =>
+                shownIn(
+                  world,
+                  agent.chatId,
+                ).any(
+                  (shown) =>
+                      shown.$2 ==
+                      'It didn\'t start. Check that its program runs in a terminal.',
+                ),
+            what: 'its agent not started',
           );
 
           setUp(() async {
@@ -957,7 +1021,7 @@ void main() {
 
           test(
             'when you send it again, and hc refuses to start its agent, '
-            'then it\'s Not sent still, with hc\'s reason.',
+            'then it\'s Not sent still, as it didn\'t start.',
             () async {
               final answer = world.core.onCall;
               world.core.onCall = (method, params) => method == 'terminal.run'
@@ -969,7 +1033,10 @@ void main() {
               await refusedAgain();
 
               expect(shownIn(world, agent.chatId), [
-                (item.text!, 'no such folder'),
+                (
+                  item.text!,
+                  'It didn\'t start. Check that its program runs in a terminal.',
+                ),
               ]);
             },
           );
@@ -1001,7 +1068,12 @@ void main() {
                 ],
                 [
                   runs,
-                  [(item.text!, 'no such folder')],
+                  [
+                    (
+                      item.text!,
+                      'It didn\'t start. Check that its program runs in a terminal.',
+                    ),
+                  ],
                 ],
               );
             },
@@ -1036,7 +1108,12 @@ void main() {
                 ],
                 [
                   runs,
-                  [(item.text!, 'no such folder')],
+                  [
+                    (
+                      item.text!,
+                      'It didn\'t start. Check that its program runs in a terminal.',
+                    ),
+                  ],
                 ],
               );
             },
@@ -1095,7 +1172,7 @@ void main() {
 
             test(
               'and you send it again, which hc refuses to type, '
-              'then it\'s Not sent still, with hc\'s reason and its picture.',
+              'then it\'s Not sent still, as its terminal didn\'t answer, with its picture.',
               () async {
                 refusesTyping();
                 await world.agents
@@ -1104,7 +1181,12 @@ void main() {
                 final standing = await standingIn(world);
 
                 expect(standing, [
-                  [(item.text!, 'no room')],
+                  [
+                    (
+                      item.text!,
+                      'Its agent\'s terminal didn\'t answer. Try again.',
+                    ),
+                  ],
                   greaterThan(0),
                 ]);
               },
@@ -1170,18 +1252,23 @@ void main() {
 
             test(
               'and the server stops as you send it again, before it\'s typed, and starts again, hc refusing to type it, and the app sends it again by itself, '
-              'then hc isn\'t asked again, and it\'s Not sent still, with hc\'s reason and its picture.',
+              'then hc isn\'t asked again, and it\'s Not sent still, as its terminal didn\'t answer, with its picture.',
               () async {
                 await stopsBeforeTyped();
                 final answer = world.core.onCall;
                 refusesTyping();
                 final after = await restarted(builder, world, images: images);
                 await until(
-                  () => shownIn(
-                    after,
-                    agent.chatId,
-                  ).any((shown) => shown.$2 == 'no room'),
-                  what: 'hc\'s reason',
+                  () =>
+                      shownIn(
+                        after,
+                        agent.chatId,
+                      ).any(
+                        (shown) =>
+                            shown.$2 ==
+                            'Its agent\'s terminal didn\'t answer. Try again.',
+                      ),
+                  what: 'its terminal not answering',
                 );
                 after.core.onCall = answer;
                 await after.agents.sendToChat(
@@ -1196,7 +1283,12 @@ void main() {
                   [after.typedInto(back.id), ...standing],
                   [
                     ['Go on.', startsWith('Use /test on')],
-                    [(item.text!, 'no room')],
+                    [
+                      (
+                        item.text!,
+                        'Its agent\'s terminal didn\'t answer. Try again.',
+                      ),
+                    ],
                     greaterThan(0),
                   ],
                 );

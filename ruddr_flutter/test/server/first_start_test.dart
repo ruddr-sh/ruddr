@@ -238,8 +238,8 @@ void main() {
 
       expect(firstSays(tester), [
         'Which agent do you use?',
-        "Codex couldn't be installed: Codex's maker gives no installer Ruddr "
-            'runs on Linux: install it in a terminal of yours',
+        "Codex couldn't be installed · Codex's maker gives no installer Ruddr "
+            'runs on Linux: install it in a terminal of yours.',
         ...programs,
         'Try again',
       ]);
@@ -251,7 +251,7 @@ void main() {
   testWidgets(
     "Given Windows' first start on a computer with no hc and no agent, Codex's installer failing as curl does with no network, curl: (6) Could not resolve host: chatgpt.com, "
     'when Codex is picked, '
-    "then it says Codex couldn't be installed, in its installer's last words, with Try again.",
+    "then it says Codex couldn't be installed, as its installer failed, and what to do, with Try again.",
     (tester) async {
       final world = (await tester.runAsync(FirstStart.make))!;
       addTearDown(world.stop);
@@ -271,8 +271,8 @@ void main() {
 
       expect(firstSays(tester), [
         'Which agent do you use?',
-        "Codex couldn't be installed: "
-            'curl: (6) Could not resolve host: chatgpt.com',
+        "Codex couldn't be installed · Its installer failed. Install it in a "
+            'terminal, and Ruddr finds it.',
         ...programs,
         'Try again',
       ]);
@@ -314,7 +314,7 @@ void main() {
   testWidgets(
     "Given Windows' first start on a computer with no hc and no agent, Codex's installer failing as curl does with no network, curl: (6) Could not resolve host: chatgpt.com, "
     'when Codex is picked, its installer fails, and Try again is clicked, its installer failing again, '
-    "then it says Codex couldn't be installed, in its installer's last words, with Try again.",
+    "then it says Codex couldn't be installed, as its installer failed, and what to do, with Try again.",
     (tester) async {
       final world = (await tester.runAsync(FirstStart.make))!;
       addTearDown(world.stop);
@@ -340,8 +340,8 @@ void main() {
 
       expect(firstSays(tester), [
         'Which agent do you use?',
-        "Codex couldn't be installed: "
-            'curl: (6) Could not resolve host: chatgpt.com',
+        "Codex couldn't be installed · Its installer failed. Install it in a "
+            'terminal, and Ruddr finds it.',
         ...programs,
         'Try again',
       ]);

@@ -23,6 +23,7 @@ import '../pages/page_pictures.dart' show pageFilePartOf;
 import '../pages/save_lines.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
+import '../refusals.dart';
 import '../reviews/review_blame.dart';
 import '../reviews/review_generated.dart';
 import '../reviews/review_git.dart';
@@ -353,8 +354,10 @@ final class FilesService {
         (isFolder ? folders : files).add(name);
       }
     } on FileSystemException catch (error) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '$path is no folder here: ${error.osError?.message ?? error.message}',
+        says: 'There is no folder at $path.',
       );
     }
     final prefix = shown == '~' ? '~/' : shown;
@@ -1084,7 +1087,11 @@ final class FilesService {
         more: more,
       );
     } on ReviewGitException catch (error) {
-      throw _invalid('$top can\'t be searched: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        '$top can\'t be searched: $error',
+        says: 'The files couldn\'t be searched. Try again.',
+      );
     }
   }
 
@@ -1865,30 +1872,39 @@ final class FilesService {
       throw _invalid('$path is no file of $top');
     }
     if (toWrite && _reports.contains(top)) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '$path is a report as its unit handed it in: Files reads it, and '
         'leaves it as it is',
+        says:
+            'This report is as its unit handed it in, so it can\'t be edited here.',
       );
     }
     final kept = _keepTree(top);
     if (await _isRuddrs(root, real)) {
       if (!toWrite || kept.holds(path)) return real;
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '$path is one Ruddr keeps in $top, which git ignores: Files reads '
         'it, and leaves it as it is',
+        says: 'This file is Ruddr\'s own, so it can\'t be edited here.',
       );
     }
     if (kept.plain) {
       // A folder in no repository leaves out its dot-folders alone (S212).
       if (_underDotFolder(path)) {
-        throw _invalid(
+        throw refusal(
+          AgentErrorKind.invalid,
           '$path is under a dot-folder of $top, which is in no repository: '
           'Files reads the files outside those',
+          says: 'Files doesn\'t show hidden folders.',
         );
       }
     } else if (!kept.holds(path) && await _git.ignores(top, path)) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '$path is a file git ignores in $top: Files reads those it doesn\'t',
+        says: 'Files doesn\'t show what git ignores.',
       );
     }
     return real;
@@ -1977,8 +1993,10 @@ final class FilesService {
         ...listed.skip(1).toList()..sort((a, b) => a.path.compareTo(b.path)),
       ];
     } on ReviewGitException catch (error) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '${project.folder}\'s worktrees can\'t be listed: $error',
+        says: 'The project\'s worktrees couldn\'t be listed. Try again.',
       );
     }
   }
@@ -2029,9 +2047,12 @@ final class FilesService {
       if (worktree != folder &&
           await Repositories.realPath(worktree) !=
               await Repositories.realPath(folder)) {
-        throw _invalid(
+        throw refusal(
+          AgentErrorKind.invalid,
           '$worktree isn\'t $folder, which is in no repository: '
           'Files reads that folder alone',
+          says:
+              'Files shows this project\'s own folder alone, as it\'s in no repository.',
         );
       }
       _plain.add(folder);
@@ -2062,8 +2083,10 @@ final class FilesService {
     for (final each in listed) {
       if (await Repositories.realPath(each.path) == real) return each.path;
     }
-    throw _invalid(
+    throw refusal(
+      AgentErrorKind.invalid,
       '$worktree is no worktree of ${project.folder}\'s repository',
+      says: 'This folder is no longer one of the project\'s worktrees.',
     );
   }
 
@@ -2074,7 +2097,11 @@ final class FilesService {
     try {
       return await _git.filesOf(top);
     } on ReviewGitException catch (error) {
-      throw _invalid('$top\'s files can\'t be listed: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        '$top\'s files can\'t be listed: $error',
+        says: 'The files couldn\'t be listed. Try again.',
+      );
     }
   }
 
@@ -2098,7 +2125,11 @@ final class FilesService {
         ).list(followLinks: false).toList();
       } on FileSystemException catch (error) {
         if (folder.isEmpty) {
-          throw _invalid('$top\'s files can\'t be listed: ${error.message}');
+          throw refusal(
+            AgentErrorKind.invalid,
+            '$top\'s files can\'t be listed: ${error.message}',
+            says: 'The files couldn\'t be listed. Try again.',
+          );
         }
         // It went meanwhile, or can't be read.
         return false;

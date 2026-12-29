@@ -363,8 +363,10 @@ final class _IssueLists {
     final links = await _linksOf(projectId);
     final key = (issue.row.repository, number);
     if (_live(links[key]) case final held? when held.chatId != chatId) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '#$number was started in chat ${held.chatId}: Undo it there first',
+        says: 'An agent works on this in another chat. Undo it there first.',
       );
     }
     final kept = links[key]?.chatId == chatId
@@ -492,14 +494,18 @@ final class _IssueLists {
     }
     final issue = await _issueOf(projectId, number);
     if (held != null) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '#$number was started in chat ${held.chatId}: Undo it there first',
+        says: 'An agent works on this in another chat. Undo it there first.',
       );
     }
     final folder = await _decisions.projects?.folderOf(projectId);
     if (folder == null) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'project $projectId has no folder to start a coordinator in',
+        says: 'This project has no folder, so no coordinator can start in it.',
       );
     }
     final pages = _reviews._issuePages;
@@ -694,8 +700,11 @@ final class _IssueLists {
       await _turns.run(copy.repository, () => _read(copy));
     } on GitHubException catch (error) {
       if (!_PullLanes._lasting(error)) return;
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'GitHub can\'t read project $projectId\'s issues: ${error.message}',
+        says: error.says,
+        at: error.until,
       );
     }
   }
@@ -1519,7 +1528,7 @@ final class _IssueLists {
   Future<String> _repositoryOf(int projectId) async {
     await _decisions._read.future;
     if (_decisions.github == null) {
-      throw DecisionService._invalid(
+      throw DecisionService._noGitHub(
         'the server reads no GitHub: a project\'s issues need gh',
       );
     }

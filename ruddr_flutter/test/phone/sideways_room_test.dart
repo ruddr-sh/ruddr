@@ -439,7 +439,7 @@ void main() {
             .getRect(
               find.descendant(
                 of: screen,
-                matching: find.text('Not sent: $why'),
+                matching: find.text('Not sent · $why'),
               ),
             )
             .bottom,

@@ -34,7 +34,7 @@ import 'review_notes_test.dart' show ctrlClick, line44;
 ) => (
   posted: backend.reviewLineComments.length,
   box: tester.widget<EditableText>(newNoteBox).controller.text,
-  why: switch (inNewNote(find.textContaining('Not sent: ')).evaluate()) {
+  why: switch (inNewNote(find.textContaining('Not sent · ')).evaluate()) {
     final said when said.isEmpty => null,
     final said => (said.single.widget as Text).data,
   },
@@ -107,7 +107,7 @@ void main() {
           expect(leftOf(tester, backend), (
             posted: 0,
             box: 'Keep it once.',
-            why: "Not sent: Studio-PC can't be reached",
+            why: "Not sent · Studio-PC can't be reached",
           ));
         },
       );
@@ -185,7 +185,7 @@ void main() {
       expect(leftOf(tester, backend), (
         posted: 0,
         box: 'Keep it once.',
-        why: "Not sent: Studio-PC can't be reached",
+        why: "Not sent · Studio-PC can't be reached",
       ));
     },
   );
@@ -215,7 +215,7 @@ void main() {
       expect(leftOf(tester, backend), (
         posted: 0,
         box: 'Keep it once.',
-        why: "Not sent: Studio-PC can't be reached",
+        why: "Not sent · Studio-PC can't be reached",
       ));
     },
   );
@@ -246,7 +246,8 @@ void main() {
           expect(leftOf(tester, backend), (
             posted: 1,
             box: 'Keep it once.',
-            why: "Not sent: Studio-PC didn't answer, so it may have posted it",
+            why:
+                "Not sent · Studio-PC didn't answer, so it may have posted it.",
           ));
         },
       );
@@ -357,7 +358,7 @@ void main() {
       expect(leftOf(tester, backend), (
         posted: 0,
         box: 'Keep it once.',
-        why: "Not sent: it wasn't posted before Ruddr closed",
+        why: "Not sent · It wasn't posted before Ruddr closed.",
       ));
     },
   );
@@ -401,7 +402,7 @@ void main() {
             posted: 1,
             box: 'Keep it once.',
             why:
-                "Not sent: GitHub hadn't answered before Ruddr closed, so it may have taken it",
+                "Not sent · GitHub hadn't answered before Ruddr closed, so it may have taken it.",
           ));
         },
       );

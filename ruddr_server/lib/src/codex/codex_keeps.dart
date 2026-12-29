@@ -7,6 +7,7 @@ import '../agents/launch_recipe.dart' show tomlString;
 import '../generated/protocol.dart';
 import '../projects/agent_keeps.dart';
 import '../projects/folder_moves.dart';
+import '../refusals.dart';
 import '../transcripts/packed_transcript.dart';
 import 'codex_sessions.dart';
 
@@ -212,9 +213,11 @@ final class CodexKeeps extends FolderKeeps {
         continue;
       }
     }
-    throw AgentException(
-      kind: AgentErrorKind.failed,
-      message: '$config has no place for the trust of $path',
+    throw refusal(
+      AgentErrorKind.failed,
+      '$config has no place for the trust of $path',
+      says:
+          'Codex\'s config.toml couldn\'t be changed, so the project keeps its name.',
     );
   }
 
@@ -232,9 +235,11 @@ final class CodexKeeps extends FolderKeeps {
     try {
       read = TomlDocument.parse(text).toMap();
     } on TomlException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: '$config isn\'t TOML as it is now: $error',
+      throw refusal(
+        AgentErrorKind.failed,
+        '$config isn\'t TOML as it is now: $error',
+        says:
+            'Codex\'s config.toml has a mistake in it, so the project keeps its name.',
       );
     }
     return switch (read['projects']) {

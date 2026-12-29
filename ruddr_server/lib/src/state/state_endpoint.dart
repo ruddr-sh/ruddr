@@ -1,6 +1,7 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import '../services.dart';
 
 /// The chats' state (quiet.md, The state; design page 8; SPEC §20): the
@@ -194,9 +195,10 @@ class StateEndpoint extends Endpoint {
     session,
     () async =>
         await RuddrServices.state.blockOf(chatId, block) ??
-        (throw AgentException(
-          kind: AgentErrorKind.notFound,
-          message: 'chat $chatId has no block $block',
+        (throw refusal(
+          AgentErrorKind.notFound,
+          'chat $chatId has no block $block',
+          says: 'This is no longer in its state.',
         )),
   );
 

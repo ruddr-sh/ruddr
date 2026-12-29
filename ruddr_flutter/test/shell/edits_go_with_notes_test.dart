@@ -132,7 +132,7 @@ void main() {
 
         expect(tester.takeException(), isA<Refused>());
         expect(heldIn(tester, editBox), 'Only who opened it.');
-        expect(find.text('Not kept: connection changed'), findsOneWidget);
+        expect(find.text('Not kept · connection changed'), findsOneWidget);
         expect(backend.notesSent, isEmpty);
       });
 

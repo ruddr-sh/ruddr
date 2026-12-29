@@ -207,7 +207,7 @@ void main() {
             [
               [
                 'Setting up Ruddr',
-                "WSL couldn't start: The distribution is being updated.",
+                "WSL couldn't start · The distribution is being updated.",
                 'Try again',
               ],
               isNull,
@@ -829,7 +829,7 @@ void main() {
 
           expect(firstSays(tester), [
             'Which agent do you use?',
-            "Codex couldn't be installed: npm ERR! code ETIMEDOUT",
+            "Codex couldn't be installed · npm ERR! code ETIMEDOUT.",
             ...programs,
             'Try again',
           ]);
@@ -921,7 +921,7 @@ void main() {
 
           expect(firstSays(tester), [
             'Which agent do you use?',
-            "Codex couldn't be installed: npm ERR! code ETIMEDOUT",
+            "Codex couldn't be installed · npm ERR! code ETIMEDOUT.",
             ...programs,
             'Try again',
           ]);
@@ -946,7 +946,7 @@ void main() {
 
           expect(firstSays(tester), [
             'Which agent do you use?',
-            "Codex couldn't be installed: There's no room left in WSL.",
+            "Codex couldn't be installed · There's no room left in WSL.",
             ...programs,
             'Try again',
           ]);
@@ -1614,7 +1614,7 @@ void main() {
   );
 
   group(
-    "Given Windows' first start, its server answering with hc's install failed, There's no curl on PATH., every agent missing,",
+    "Given Windows' first start, its server answering with hc's install failed, as its installer did, every agent missing,",
     () {
       late FakeBackend backend;
 
@@ -1623,12 +1623,17 @@ void main() {
       /// What the server reads of this machine: hc's install failed.
       Machine hcFailed() => readingWith(
         missing: [hcGap, ...everyAgentMissing],
-        adding: const MachineAdding('hc', failed: "There's no curl on PATH."),
+        adding: const MachineAdding(
+          'hc',
+          failed:
+              'Its installer failed. Install it in a terminal, and Ruddr finds '
+              'it.',
+        ),
       );
 
       testWidgets(
         'when it shows, '
-        "then it says hc couldn't be installed, in its installer's words, with Try again.",
+        "then it says hc couldn't be installed, and what to do, with Try again.",
         (tester) async {
           await startFirst(tester, backend);
 
@@ -1637,7 +1642,8 @@ void main() {
 
           expect(firstSays(tester), [
             'Setting up Ruddr',
-            "hc couldn't be installed: There's no curl on PATH.",
+            "hc couldn't be installed · Its installer failed. Install it in a "
+                'terminal, and Ruddr finds it.',
             'Try again',
           ]);
         },
@@ -1699,7 +1705,9 @@ void main() {
 
       setUp(() {
         backend = notAnsweringYet()
-          ..coreStartRefused = 'hc server start ended with 1';
+          ..coreStartRefused =
+              "hc didn't start. Try again, or run `hc server start` in a "
+              'terminal.';
       });
 
       testWidgets(
@@ -1726,29 +1734,28 @@ void main() {
         variant: windows,
       );
 
-      testWidgets(
-        'when Try again is clicked, '
-        "then it says hc's core couldn't start, in the server's words, with Try again.",
-        (tester) async {
-          await startFirst(tester, backend);
-          await answerWith(
-            tester,
-            backend,
-            readingWith(missing: everyAgentMissing, coreAnswers: false),
-          );
-          await letItMove(tester);
+      testWidgets('when Try again is clicked, '
+          "then it says so in the server's words alone, with Try again.", (
+        tester,
+      ) async {
+        await startFirst(tester, backend);
+        await answerWith(
+          tester,
+          backend,
+          readingWith(missing: everyAgentMissing, coreAnswers: false),
+        );
+        await letItMove(tester);
 
-          await tester.tap(firstButton('Try again'));
-          await letItMove(tester);
+        await tester.tap(firstButton('Try again'));
+        await letItMove(tester);
 
-          expect(firstSays(tester), [
-            'Setting up Ruddr',
-            "hc's core couldn't start: hc server start ended with 1",
-            'Try again',
-          ]);
-        },
-        variant: windows,
-      );
+        expect(firstSays(tester), [
+          'Setting up Ruddr',
+          "hc didn't start. Try again, or run `hc server start` in a "
+              'terminal.',
+          'Try again',
+        ]);
+      }, variant: windows);
 
       testWidgets('when Try again is clicked, then Try again again, '
           'then the server is asked twice to start its core.', (tester) async {
@@ -1807,7 +1814,7 @@ void main() {
 
     testWidgets(
       "when hc is in and its core didn't start, as no systemd user manager answers, "
-      "then it says hc's core couldn't start and why, with Try again, before any was clicked.",
+      "then it says why, with Try again, before any was clicked.",
       (tester) async {
         await addsHc(tester);
 
@@ -1818,7 +1825,7 @@ void main() {
           [
             [
               'Setting up Ruddr',
-              "hc's core couldn't start: no systemd user manager answers",
+              "No systemd user manager answers.",
               'Try again',
             ],
             0,
@@ -1845,7 +1852,7 @@ void main() {
 
     testWidgets(
       "when hc is in and its core didn't start, as no systemd user manager answers, and Try again fails as hc server start ended with 1, "
-      "then it says hc's core couldn't start as hc server start ended with 1, with Try again.",
+      "then it says that hc server start ended with 1, with Try again.",
       (tester) async {
         backend.coreStartRefused = 'hc server start ended with 1';
         await addsHc(tester);
@@ -1856,7 +1863,7 @@ void main() {
 
         expect(firstSays(tester), [
           'Setting up Ruddr',
-          "hc's core couldn't start: hc server start ended with 1",
+          "hc server start ended with 1.",
           'Try again',
         ]);
       },
@@ -1957,7 +1964,7 @@ void main() {
 
           expect(firstSays(tester), [
             'Setting up Ruddr',
-            "Ruddr's server couldn't be installed: curl: (6) Could not resolve host",
+            "Ruddr's server couldn't be installed · curl: (6) Could not resolve host.",
             'Try again',
           ]);
         },

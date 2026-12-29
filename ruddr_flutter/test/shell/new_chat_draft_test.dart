@@ -552,7 +552,7 @@ void main() {
           await settle(tester);
           final putBack = boxWords(tester);
           final notSent = find
-              .text("Not sent: couldn't start the agent")
+              .text("Not sent · couldn't start the agent")
               .evaluate()
               .length;
           await showChatIn(tester, ChatState.search.id);

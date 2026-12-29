@@ -782,6 +782,22 @@ void main() {
 
         test(
           'when you rename it to ruddlet, '
+          'then you read that a folder of that name is there, and to pick another.',
+          () async {
+            final error = await refusalOf(
+              () => world.renames.rename(world.projectId, 'ruddlet'),
+            );
+
+            expect(
+              error?.says,
+              'There\'s a folder named ruddlet there already. Pick another '
+              'name.',
+            );
+          },
+        );
+
+        test(
+          'when you rename it to ruddlet, '
           'then it\'s refused as taken, nothing moved and its agent running.',
           () async {
             expect(await refusedRenaming('ruddlet'), (

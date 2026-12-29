@@ -41,9 +41,9 @@ abstract class MachineAdding
   /// own program, such as `claude` or `agy`.
   String what;
 
-  /// Why it didn't go in, in its installer's own last words, or why no
-  /// installer ran; null while it's under way. `machine.add` of [what]
-  /// tries again.
+  /// That it didn't go in, and what to do then, its installer's own last words
+  /// in the server's log (S839); null while it's under way. `machine.add` of
+  /// [what] tries again.
   String? failed;
 
   /// Which try of [what] it is, in the server's run, from 1, under way

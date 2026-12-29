@@ -479,10 +479,7 @@ class FakeApi implements ServerApi {
   Future<wire.ChatItem> message(int chatId, String itemId) async {
     calls.add(['message', chatId, itemId]);
     return messages[(chatId, itemId)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: 'no message $itemId in chat $chatId',
-        ));
+        (throw _notThere('no message $itemId in chat $chatId'));
   }
 
   /// Each state block whole, by its chat and its id, which [stateBlock]
@@ -650,13 +647,17 @@ class FakeApi implements ServerApi {
     return (bytes: Uint8List.sublistView(bytes), whole: null);
   }
 
+  /// Refuses what the server hasn't, as [message] names it, as the server
+  /// answers every call of yours: with its words for you beside it (S839).
+  static wire.AgentException _notThere(String message) => wire.AgentException(
+    kind: wire.AgentErrorKind.notFound,
+    message: message,
+    says: 'It\'s no longer there.',
+  );
+
   ByteData _read(List<Object?> call, ByteData? bytes, String none) {
     calls.add(call);
-    return bytes ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: none,
-        ));
+    return bytes ?? (throw _notThere(none));
   }
 
   /// Each page's notes' images the server serves, by the page and their
@@ -1911,10 +1912,7 @@ class FakeApi implements ServerApi {
   Future<ByteData> capture(int decisionId, String name) async {
     calls.add(['capture', decisionId, name]);
     return captureFiles[(decisionId, name)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: 'no capture $name',
-        ));
+        (throw _notThere('no capture $name'));
   }
 
   /// What [note] and [answerDecision] answer when set, as the server
@@ -2104,10 +2102,7 @@ class FakeApi implements ServerApi {
   Future<ByteData> pageFile(int pageId, int version, String path) async {
     calls.add(['pageFile', pageId, version, path]);
     return pageFiles[(pageId, version, path)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: 'v$version keeps no file $path',
-        ));
+        (throw _notThere('v$version keeps no file $path'));
   }
 
   /// Each file's part [pageFilePart] and [filesPageFilePart] give, by its
@@ -3852,10 +3847,7 @@ class FakeApi implements ServerApi {
   Future<String> filesPage(int projectId, String worktree, String path) async {
     calls.add(['filesPage', projectId, worktree, path]);
     return filesPages[(projectId, worktree, path)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: 'no $path in $worktree',
-        ));
+        (throw _notThere('no $path in $worktree'));
   }
 
   @override
@@ -3866,10 +3858,7 @@ class FakeApi implements ServerApi {
   ) async {
     calls.add(['filesPageFile', projectId, worktree, path]);
     return filesPageFiles[(projectId, worktree, path)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: 'no $path in $worktree',
-        ));
+        (throw _notThere('no $path in $worktree'));
   }
 
   /// What [filesSave] answers, unless it throws [filesSaveRefusal].

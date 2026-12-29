@@ -471,7 +471,7 @@ void main() {
           });
 
           test('then the reset unpairs your app.', () {
-            expect(reset, startsWith('reset · 1 paired app unpaired'));
+            expect(reset, startsWith('1 app unpaired.'));
           });
 
           test('then the open claim gives your app a new token.', () {

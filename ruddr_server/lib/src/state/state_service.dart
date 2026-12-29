@@ -19,6 +19,7 @@ import '../decisions/owed_lines.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
+import '../refusals.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../sent_in.dart';
@@ -1344,7 +1345,11 @@ final class StateService implements OwedQuestions {
       await _read.future;
       final row =
           _rowOf(chatId, block) ??
-          (throw _notFound("no block $block in chat $chatId's state"));
+          (throw refusal(
+            AgentErrorKind.notFound,
+            "no block $block in chat $chatId's state",
+            says: 'This is no longer in its state.',
+          ));
       final thread = _threads[row.id] ?? const <StateEntry>[];
       if (sentIn(thread, sendId, (entry) => entry.sendId) case final sent?) {
         return sent;
@@ -2173,7 +2178,11 @@ final class StateService implements OwedQuestions {
     while (true) {
       final row =
           _rowOf(chatId, block) ??
-          (throw _notFound("no item $block in chat $chatId's state"));
+          (throw refusal(
+            AgentErrorKind.notFound,
+            "no item $block in chat $chatId's state",
+            says: 'This is no longer in its state.',
+          ));
       if (version < 1 || version > row.latestVersion) {
         throw _notFound('$block has no v$version');
       }

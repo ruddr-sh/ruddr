@@ -810,8 +810,8 @@ void main() {
           'then gh is missing, as settings.yaml names a path where no program is.',
           () {
             expect(_wordsOf(machine.missing, 'gh'), [
-              'Reviews of pull requests can\'t read GitHub: settings.yaml '
-                  'names /nowhere/gh for gh, which isn\'t a program here.',
+              'Reviews of pull requests can\'t read GitHub: there is no program '
+                  'at /nowhere/gh, which settings.yaml gives for gh.',
             ]);
           },
         );
@@ -855,19 +855,20 @@ void main() {
           'then orca is missing, with what that turns off and why.',
           () {
             expect(_wordsOf(machine.missing, 'orca'), [
-              'Bring in lists no Orca worktrees: there\'s no orca on your '
-                  'login shell\'s PATH or in the usual places. Install it, or '
-                  'name it in settings.yaml.',
+              'Bring in lists no Orca worktrees: orca isn\'t installed. '
+                  'Install it, or give its place in settings.yaml.',
             ]);
           },
         );
 
         test('then the log names orca missing once.', () {
-          expect(logged.where((line) => line.contains('no orca')), [
-            'Bring in lists no Orca worktrees: there\'s no orca on your '
-                'login shell\'s PATH or in the usual places. Install it, or '
-                'name it in settings.yaml.',
-          ]);
+          expect(
+            logged.where((line) => line.contains('orca isn\'t installed')),
+            [
+              'Bring in lists no Orca worktrees: orca isn\'t installed. '
+                  'Install it, or give its place in settings.yaml.',
+            ],
+          );
         });
       });
     },
@@ -891,7 +892,7 @@ void main() {
 
       test(
         'when the machine is found, '
-        'then its settings are missing, as the file can\'t be read, and nothing in it counts.',
+        'then its settings are missing, naming the line of the mistake, and Ruddr ignores the file.',
         () async {
           final machine = await _find(
             folder,
@@ -904,10 +905,7 @@ void main() {
           );
 
           expect(_wordsOf(machine.missing, 'settings'), [
-            allOf(
-              startsWith('$folder/settings.yaml can\'t be read ('),
-              endsWith('), so nothing in it counts.'),
-            ),
+            'settings.yaml has a mistake on line 2, so Ruddr ignores it.',
           ]);
         },
       );
@@ -1137,8 +1135,8 @@ void main() {
           'then the login shell is missing, as it didn\'t answer within the second.',
           () {
             expect(_wordsOf(machine.missing, 'shell'), [
-              'Your login shell, /bin/bash, didn\'t answer within 1 s, so '
-                  'tools are looked for in the usual places alone.',
+              'Ruddr couldn\'t read your shell\'s settings, so it may miss some '
+                  'programs.',
             ]);
           },
         );
@@ -1197,8 +1195,8 @@ void main() {
           'then the login shell is missing, as it didn\'t answer within the second.',
           () {
             expect(_wordsOf(machine.missing, 'shell'), [
-              'Your login shell, /bin/bash, didn\'t answer within 1 s, so '
-                  'tools are looked for in the usual places alone.',
+              'Ruddr couldn\'t read your shell\'s settings, so it may miss some '
+                  'programs.',
             ]);
           },
         );

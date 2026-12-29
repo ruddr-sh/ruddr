@@ -202,9 +202,12 @@ final class _IssuePages {
         sendId,
       );
       if (sent != null) return PageService._entryOf(sent);
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'chat $holder answers on #$number: your note goes to it as any note '
         'on its page does',
+        says:
+            'Another chat answers on #$number already. Your note goes to it, as any note on its page does.',
       );
     }
     _reviews._gives._checkChat(projectId, chatId, 'an issue');

@@ -406,7 +406,7 @@ void main() {
           said: find
               .descendant(
                 of: anySheet,
-                matching: find.text('Not sent: the chat is archived'),
+                matching: find.text('Not sent · the chat is archived'),
               )
               .evaluate()
               .length,

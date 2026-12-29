@@ -263,7 +263,7 @@ void main() {
       isA<Refused>().having(
         (refused) => refused.reason,
         'reason',
-        'nothing waits there any more',
+        'Nothing waits there any more.',
       ),
     );
   });

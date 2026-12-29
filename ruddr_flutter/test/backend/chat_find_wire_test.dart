@@ -186,7 +186,7 @@ void main() {
 
       expect(
         errors.single,
-        isA<Refused>().having((it) => it.reason, 'reason', 'no chat 2'),
+        isA<Refused>().having((it) => it.reason, 'reason', 'No chat 2.'),
       );
     });
 

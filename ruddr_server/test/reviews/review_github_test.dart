@@ -1414,6 +1414,17 @@ void main() {
             },
           );
 
+          test(
+            'then you read that the lines under a comment have changed, and that nothing was posted.',
+            () {
+              expect(
+                (failure as AgentException).says,
+                'The lines under a comment have changed. Write it again or '
+                'discard it. Nothing was posted.',
+              );
+            },
+          );
+
           test('then GitHub got no write.', () {
             expect(pull.github.writes, isEmpty);
           });

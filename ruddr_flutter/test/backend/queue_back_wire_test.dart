@@ -98,7 +98,7 @@ void main() {
         isA<Refused>().having(
           (it) => it.reason,
           'reason',
-          'a dialog is open in t8: Up would move its choice',
+          'A dialog is open in t8: Up would move its choice.',
         ),
       ),
     );

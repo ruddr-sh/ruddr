@@ -11,6 +11,7 @@ import '../agents/send_once.dart';
 import '../decisions/thread_file.dart';
 import '../generated/protocol.dart';
 import '../kept_then_told.dart';
+import '../refusals.dart';
 import '../server_clock.dart';
 import 'box_drafts.dart';
 import 'chat_images.dart';
@@ -392,9 +393,10 @@ final class PlaceDrafts {
   /// Throws [AgentException] `notFound`.
   Future<ByteData> image(String id) async => switch (images) {
     final store? => store.readIn(ImageFolder.drafts, id),
-    null => throw AgentException(
-      kind: AgentErrorKind.notFound,
-      message: 'the server keeps no picture $id',
+    null => throw refusal(
+      AgentErrorKind.notFound,
+      'the server keeps no picture $id',
+      says: 'This picture is no longer there.',
     ),
   };
 

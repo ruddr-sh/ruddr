@@ -48,7 +48,7 @@ void main() {
       );
       await pumpEventQueue();
 
-      expect(changes.last.ended, 'The server said: hc is not running');
+      expect(changes.last.ended, 'hc is not running.');
     });
   });
 }

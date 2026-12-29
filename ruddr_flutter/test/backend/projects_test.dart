@@ -505,7 +505,7 @@ void main() {
           isA<Refused>().having(
             (refused) => refused.reason,
             'reason',
-            'GitHub refused it: issues are off',
+            'GitHub refused it: issues are off.',
           ),
         ),
       );

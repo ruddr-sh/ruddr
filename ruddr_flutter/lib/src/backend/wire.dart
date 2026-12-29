@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 
 import 'package:ruddr_client/cli_answer.dart' show cliRefusalOf, worktreePathOf;
 import 'package:ruddr_client/note_words.dart' show placementsFor;
+import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
@@ -46,6 +47,7 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/unposted.dart';
 import '../model/work.dart';
+import '../shell/time.dart' show hourLabel;
 
 import 'backend.dart' show Refused;
 
@@ -3275,7 +3277,10 @@ ThreadItem? itemOf(wire.ChatItem item) {
       },
       // Why one it kept never went in, and what you picked in it (S766),
       // none from a server before it.
-      notSent: item.notSent,
+      notSent: switch (item.notSent) {
+        final why? => sentenceOf(why),
+        null => null,
+      },
       chips: messageChipsOf(item.chips),
       sendId: item.sendId,
       // The goal or the loop it set (S531), none from a server before it.
@@ -4576,19 +4581,28 @@ DraftsTold? draftsToldOf(wire.DraftsEvent event) => switch (event) {
 };
 
 /// [error], the server's refusal of a call, as the window shows it: in its
-/// own words, and passing when it can't reach hc now, which trying again
-/// may change (loading.md).
+/// words for you ([saidOf]), and passing when it can't reach hc now, which
+/// trying again may change (loading.md).
 Refused refusedOf(wire.AgentException error) => Refused(
-  error.message,
+  saidOf(error),
   passes: error.kind == wire.AgentErrorKind.unavailable,
 );
 
+/// What [error], the server's refusal, says to you (S839): its words for a
+/// person, the time they tell by your own clock; else its one text, as a
+/// sentence, which is all a server from before has.
+String saidOf(wire.AgentException error) => switch (error) {
+  wire.AgentException(:final says?, :final at) =>
+    at == null ? says : says.replaceAll('{at}', hourLabel(at)),
+  _ => sentenceOf(error.message),
+};
+
 /// What the thread's last line says of [error], the server's answer that
-/// ended a chat's stream: what the server said, in the window's words where
-/// it has them.
+/// ended a chat's stream: in the window's words where it has them, else in the
+/// server's for you ([saidOf]).
 String refusalOf(wire.AgentException error) => switch (error.kind) {
   wire.AgentErrorKind.notFound => 'The server has no such chat',
-  _ => 'The server said: ${error.message}',
+  _ => saidOf(error),
 };
 
 /// [view] as the app shows it: null for a kind of call the app doesn't

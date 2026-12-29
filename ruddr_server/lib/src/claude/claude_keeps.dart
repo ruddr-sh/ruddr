@@ -4,6 +4,7 @@ import 'dart:io';
 import '../generated/protocol.dart';
 import '../projects/agent_keeps.dart';
 import '../projects/folder_moves.dart';
+import '../refusals.dart';
 import 'claude_sessions.dart';
 
 /// The folder `CLAUDE_CONFIG_DIR` names in [environment], one exported
@@ -119,11 +120,12 @@ final class ClaudeKeeps extends FolderKeeps {
         if (type != FileSystemEntityType.directory) continue;
         final target = '$base/$value';
         if (!await freeFor(target, source)) {
-          throw AgentException(
-            kind: AgentErrorKind.invalid,
-            message:
-                'nothing moved: $target, Claude\'s folder for a path under '
-                '$to, is there already',
+          throw refusal(
+            AgentErrorKind.invalid,
+            'nothing moved: $target, Claude\'s folder for a path under '
+            '$to, is there already',
+            says:
+                'Claude Code already keeps a folder for that name, so the project keeps its own.',
           );
         }
         moves.add((from: source, to: target));
@@ -185,9 +187,11 @@ final class ClaudeKeeps extends FolderKeeps {
     final projects = switch (read.json['projects']) {
       final Map<String, Object?> projects => projects,
       null => <String, Object?>{},
-      _ => throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: 'the projects of $config aren\'t a JSON object',
+      _ => throw refusal(
+        AgentErrorKind.failed,
+        'the projects of $config aren\'t a JSON object',
+        says:
+            'One of Claude Code\'s own files has a mistake in it, so the project keeps its name.',
       ),
     };
     Map<String, Object?> entryOf(String path) => switch (projects[path]) {
@@ -299,15 +303,19 @@ final class ClaudeKeeps extends FolderKeeps {
     try {
       json = jsonDecode(text);
     } on FormatException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: '${file.path} isn\'t JSON as it is now: ${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        '${file.path} isn\'t JSON as it is now: ${error.message}',
+        says:
+            'One of Claude Code\'s own files has a mistake in it, so the project keeps its name.',
       );
     }
     if (json is! Map<String, Object?>) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: '${file.path} holds no JSON object',
+      throw refusal(
+        AgentErrorKind.failed,
+        '${file.path} holds no JSON object',
+        says:
+            'One of Claude Code\'s own files has a mistake in it, so the project keeps its name.',
       );
     }
     return (json: json, text: text);

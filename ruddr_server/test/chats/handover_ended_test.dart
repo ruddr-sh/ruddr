@@ -172,7 +172,7 @@ void main() {
                   [fate.kind, fate.reason],
                   [
                     SendFateKind.refused,
-                    'it couldn\'t move to Claude Code: its process ended',
+                    'this chat couldn\'t move to Claude Code, as its agent didn\'t start',
                   ],
                 );
               },
@@ -285,7 +285,7 @@ void main() {
                   [fate.kind, fate.reason],
                   [
                     SendFateKind.refused,
-                    'it couldn\'t move to Codex: its process ended',
+                    'this chat couldn\'t move to Codex, as its agent didn\'t start',
                   ],
                 );
               },
@@ -398,7 +398,7 @@ void main() {
                   [fate.kind, fate.reason],
                   [
                     SendFateKind.refused,
-                    'it couldn\'t move to Grok Build: its process ended',
+                    'this chat couldn\'t move to Grok Build, as its agent didn\'t start',
                   ],
                 );
               },
@@ -511,7 +511,7 @@ void main() {
                   [fate.kind, fate.reason],
                   [
                     SendFateKind.refused,
-                    'it couldn\'t move to Antigravity CLI: its process ended',
+                    'this chat couldn\'t move to Antigravity CLI, as its agent didn\'t start',
                   ],
                 );
               },
@@ -782,7 +782,7 @@ void main() {
                   [fate.kind, fate.reason],
                   [
                     SendFateKind.refused,
-                    'it couldn\'t move to Codex: its process ended',
+                    'this chat couldn\'t move to Codex, as its agent didn\'t start',
                   ],
                 );
               },

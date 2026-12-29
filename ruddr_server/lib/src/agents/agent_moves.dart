@@ -149,7 +149,9 @@ final class AgentMoves {
   /// this version can't read ([keepUnread]).
   Future<Asked> ask(int chatId, AgentMove move) => _inTurn(chatId, () async {
     final before = _records[chatId];
-    if (before == null) return const Refused('no record');
+    if (before == null) {
+      return const Refused('no record', words: 'It\'s no longer there.');
+    }
     if (isUnread(chatId)) return needsNewer;
     final asked = _asked(chatId, before, move);
     if (asked case final Moved moved) {

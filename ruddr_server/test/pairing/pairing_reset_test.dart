@@ -87,8 +87,8 @@ void main() {
           expect(
             (reset.stdout, reset.exitCode),
             (
-              'reset · 1 paired app unpaired: your app pairs again as it '
-                  'connects, and your phone by Pair a phone\'s QR\n',
+              '1 app unpaired. Your desktop app pairs again automatically. '
+                  'Pair your phone again with its QR code.\n',
               0,
             ),
           );

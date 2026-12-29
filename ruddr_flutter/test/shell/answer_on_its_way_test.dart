@@ -287,7 +287,7 @@ void main() {
               box: boxOfP8(tester),
               thread: saidInThread('As today.').evaluate().length,
               why: inFoot(
-                find.text('Not sent: shell/p8 is withdrawn'),
+                find.text('Not sent · shell/p8 is withdrawn'),
               ).evaluate().length,
               foot: inFoot(find.text('On its way')).evaluate().length,
             ),

@@ -275,7 +275,7 @@ take_folder() {
     flock 9
   fi
   take_up ||
-    stop "Putting back the Ruddr that a cut install set aside in $app/.going failed. Nothing else changed."
+    stop "An earlier update was interrupted and couldn't be undone. Run this again."
   rm -rf "$app"/.new.*
   drop_unused
 }
@@ -408,7 +408,7 @@ install_app() {
   # The swap goes on to its end, once begun.
   trap '' HUP INT TERM
   if ! swap; then
-    put_back || stop "Putting the new Ruddr in place failed, and so did putting back the one there, which is in $app/.going. Run this again."
+    put_back || stop "The update couldn't be installed or undone. Run this again."
     stop "Putting the new Ruddr in place failed. Nothing changed."
   fi
   rm -f "$removed" || :
@@ -455,7 +455,7 @@ remove_app() {
   fi
   profile=/etc/apparmor.d/ruddr-pages
   if [ -e "$system_root$profile" ] && ! rm -f "$system_root$profile" 2> /dev/null; then
-    printf '%s\n' "What allow-pages.sh wrote stays, and allows nothing now: sudo rm $profile"
+    printf '%s\n' "One system file is left. To remove it: sudo rm $profile"
   fi
   if [ -n "$leaves" ]; then
     printf 'Its server stops in a minute, and its agents with it. Your data stays.\n'

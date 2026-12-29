@@ -58,7 +58,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'no message none-such in chat $search',
+          'It\'s no longer there.',
         ),
       ),
     );

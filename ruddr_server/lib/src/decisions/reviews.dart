@@ -1287,7 +1287,11 @@ final class ReviewService {
     } on Object catch (error) {
       final unread = switch (error) {
         AgentException() => error,
-        _ => DecisionService._unavailable('${row.url} can\'t be read: $error'),
+        _ => refusal(
+          AgentErrorKind.unavailable,
+          '${row.url} can\'t be read: $error',
+          says: 'This review\'s code couldn\'t be read. Try again.',
+        ),
       };
       await _toldUnread(pageId, step, unread.message);
       throw unread;
@@ -2607,8 +2611,10 @@ final class ReviewService {
           if (folder == null || source.key == folder) source,
       ];
       if (folder != null && searched.isEmpty) {
-        throw DecisionService._invalid(
+        throw refusal(
+          AgentErrorKind.invalid,
           'review $pageId has no folder "$folder"',
+          says: 'This review has no folder "$folder".',
         );
       }
       // The ends of each folder it searches as the search begins, held
@@ -2789,7 +2795,11 @@ final class ReviewService {
       await _readFiles(read, {...commit.files});
       return await _lensOf(read, commit);
     } on ReviewGitException catch (error) {
-      throw DecisionService._invalid('the review can\'t be read: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        'the review can\'t be read: $error',
+        says: 'This review\'s code couldn\'t be read. Try again.',
+      );
     }
   });
 
@@ -3187,8 +3197,10 @@ final class ReviewService {
     await _reviewOf(pageId);
     await _inReview(pageId, () async {
       if (folder != null && _sourceNow(pageId, folder) == null) {
-        throw DecisionService._invalid(
+        throw refusal(
+          AgentErrorKind.invalid,
           'review $pageId has no folder "$folder"',
+          says: 'This review has no folder "$folder".',
         );
       }
       // Each folder this Seen looks at, by its key, at the head it was seen.
@@ -5890,7 +5902,11 @@ final class ReviewService {
       if (!ends.lands) return null;
       return made;
     } on ReviewGitException catch (error) {
-      throw DecisionService._invalid('$path can\'t be read: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        '$path can\'t be read: $error',
+        says: '$path couldn\'t be read. Try again.',
+      );
     } finally {
       ends.end();
     }
@@ -5958,7 +5974,11 @@ final class ReviewService {
         }
       }
     } on ReviewGitException catch (error) {
-      throw DecisionService._invalid('the review can\'t be read: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        'the review can\'t be read: $error',
+        says: 'This review\'s code couldn\'t be read. Try again.',
+      );
     }
     if (unread.isNotEmpty) _lensesRead(pageId, read);
     _refuseClosed(pageId);
@@ -7129,7 +7149,11 @@ final class ReviewService {
         files: files,
       );
     } on ReviewGitException catch (error) {
-      throw DecisionService._invalid('$commit can\'t be read: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        '$commit can\'t be read: $error',
+        says: 'This commit couldn\'t be read. Try again.',
+      );
     }
   }
 
@@ -7889,9 +7913,12 @@ final class ReviewService {
   /// of its code begun before it closed is dropped as it ends (S291).
   void _refuseClosed(int pageId) {
     if (!_isClosed(pageId)) return;
-    throw DecisionService._invalid(
+    throw refusal(
+      AgentErrorKind.invalid,
       'review $pageId is closed: it keeps its threads, not its code; '
       '`ruddr review open` brings its code back',
+      says:
+          'This review is closed. Ask its agent to open it again to see its code.',
     );
   }
 
@@ -8127,7 +8154,11 @@ final class ReviewService {
     await _codeReviewOf(pageId);
     final source = _sourceNow(pageId, key);
     if (source == null) {
-      throw DecisionService._invalid('review $pageId has no folder "$key"');
+      throw refusal(
+        AgentErrorKind.invalid,
+        'review $pageId has no folder "$key"',
+        says: 'This folder is no longer in the review.',
+      );
     }
     return source.root;
   }
@@ -8404,7 +8435,11 @@ final class ReviewService {
         order: [for (final commit in commits) commit.sha],
       );
     } on ReviewGitException catch (error) {
-      throw DecisionService._invalid('the review can\'t be read: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        'the review can\'t be read: $error',
+        says: 'This review\'s code couldn\'t be read. Try again.',
+      );
     }
     final order = [for (final commit in commits) commit.sha];
     // A removed line's commit is the one after the last it was in.
@@ -9282,7 +9317,11 @@ final class ReviewService {
         }
       }
     } on ReviewGitException catch (error) {
-      throw DecisionService._invalid('the review can\'t be read: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        'the review can\'t be read: $error',
+        says: 'This review\'s code couldn\'t be read. Try again.',
+      );
     }
     return (
       files: files,
@@ -10337,7 +10376,7 @@ final class ReviewService {
   Future<_Pull> _pullOf(_PullAddress address) async {
     final github = _decisions.github;
     if (github == null) {
-      throw DecisionService._invalid(
+      throw DecisionService._noGitHub(
         'the server reads no GitHub: a PR\'s review needs gh',
       );
     }
@@ -10415,8 +10454,10 @@ final class ReviewService {
           '+refs/heads/${pull.baseRef}:${_baseRef(pull.address)}',
         ], gh: _decisions.github?.gh ?? 'gh');
       } on ReviewGitException catch (error) {
-        throw DecisionService._unavailable(
+        throw refusal(
+          AgentErrorKind.unavailable,
           '${pull.address.url} can\'t be fetched: $error',
+          says: 'This pull request\'s code couldn\'t be fetched. Try again.',
         );
       }
       final head = await _git.commitOf(folder, 'refs/ruddr/pull/$number/head');

@@ -42,7 +42,7 @@ final class Tool {
   static const hc = Tool._(
     'hc',
     label: 'hc',
-    off: 'Agents can\'t start: hc runs them',
+    off: 'Agents can\'t start',
   );
   static const git = Tool._(
     'git',
@@ -503,14 +503,14 @@ final class ThisMachine {
         _set(environment['SHELL']);
     final shellPath = shell == null
         ? const <String>[]
-        : await _shellPath(shell, environment, shellWait, missing);
+        : await _shellPath(shell, environment, shellWait, missing, log);
     if (shell == null) {
       missing.add(
         MachineGap(
           what: 'shell',
           words:
-              'Your login shell isn\'t known, so tools are looked for in the '
-              'usual places alone: name it as `shell:` in $settingsName.',
+              'Ruddr couldn\'t tell which shell you use, so it may miss some '
+              'programs. Name it as `shell:` in $settingsName.',
         ),
       );
     }
@@ -623,7 +623,7 @@ final class ThisMachine {
     final shell = this.shell;
     final shellPath = shell == null
         ? const <String>[]
-        : await _shellPath(shell, environment, shellWait, unread);
+        : await _shellPath(shell, environment, shellWait, unread, null);
     final (path, _) = _lookFor(
       tool,
       environment: environment,
@@ -667,8 +667,8 @@ final class ThisMachine {
         MachineGap(
           what: tool.name,
           words:
-              '${tool.off}: $source names $named for ${tool.name}, which '
-              'isn\'t a program here.',
+              '${tool.off}: there is no program at $named, which $source gives '
+              'for ${tool.label}.',
           agent: tool.agent,
         ),
       );
@@ -686,9 +686,8 @@ final class ThisMachine {
       MachineGap(
         what: tool.name,
         words:
-            '${tool.off}: there\'s no ${tool.label} on your login shell\'s '
-            'PATH or in the usual places. Install it, or name it in '
-            '$settingsName.',
+            '${tool.off}: ${tool.label} isn\'t installed. Install it, or give '
+            'its place in $settingsName.',
         agent: tool.agent,
       ),
     );
@@ -1033,15 +1032,20 @@ final class ThisMachine {
     Map<String, String> environment,
     Duration wait,
     List<MachineGap> missing,
+    void Function(String message)? log,
   ) async {
-    void gap(String why) => missing.add(
-      MachineGap(
-        what: 'shell',
-        words:
-            'Your login shell, $shell, $why, so tools are looked for in the '
-            'usual places alone.',
-      ),
-    );
+    void gap(String why) {
+      log?.call('your login shell, $shell, $why');
+      missing.add(
+        MachineGap(
+          what: 'shell',
+          words:
+              'Ruddr couldn\'t read your shell\'s settings, so it may miss some '
+              'programs.',
+        ),
+      );
+    }
+
     final ProgramRun? ran;
     try {
       ran = await runWithin(
@@ -1173,12 +1177,16 @@ final class _Settings {
   }) {
     final file = File(path);
     if (!file.existsSync()) return const _Settings();
-    void unread(String why) => missing.add(
-      MachineGap(
-        what: 'settings',
-        words: '$path can\'t be read ($why), so nothing in it counts.',
-      ),
-    );
+    void unread(String why, {String words = 'can\'t be read'}) {
+      log?.call('$path can\'t be read ($why)');
+      missing.add(
+        MachineGap(
+          what: 'settings',
+          words: '${ThisMachine.settingsName} $words, so Ruddr ignores it.',
+        ),
+      );
+    }
+
     final Object? yaml;
     try {
       yaml = loadYaml(file.readAsStringSync());
@@ -1186,12 +1194,16 @@ final class _Settings {
       unread(error.osError?.message ?? error.message);
       return const _Settings();
     } on YamlException catch (error) {
-      unread(error.message);
+      final line = switch (error.span) {
+        final span? => ' on line ${span.start.line + 1}',
+        null => '',
+      };
+      unread('${error.message}$line', words: 'has a mistake$line');
       return const _Settings();
     }
     if (yaml == null) return const _Settings();
     if (yaml is! Map) {
-      unread('it holds no settings by name');
+      unread('it holds no settings by name', words: 'names no settings');
       return const _Settings();
     }
     String? pathOf(Object? value) => switch (value) {

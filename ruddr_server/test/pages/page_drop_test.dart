@@ -546,6 +546,33 @@ void main() {
               expect(refusal, 'picker-r2\'s page was dropped');
             },
           );
+
+          test(
+            'when its agent drops it, and you note on it, '
+            'then you read that its agent closed the page, and that your note wasn\'t sent.',
+            () async {
+              await world.pages.drop(coordinator.token, topic: 'picker-r2');
+
+              final refusal = await failureOf(
+                () => world.pages.note(
+                  pageId,
+                  version: 1,
+                  path: 'h1',
+                  element: 'Picker, round 2',
+                  text: 'Isn\'t this picker\'s page again?',
+                ),
+              );
+
+              expect(
+                refusal,
+                agentError(
+                  AgentErrorKind.invalid,
+                  'picker-r2\'s page was dropped',
+                  says: "Its agent closed this page. Your note wasn't sent.",
+                ),
+              );
+            },
+          );
         },
       );
 

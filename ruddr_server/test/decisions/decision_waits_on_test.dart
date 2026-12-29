@@ -370,6 +370,9 @@ void main() {
                   AgentErrorKind.invalid,
                   'shell/p1 is answered: it takes another answer once its '
                   'agent replies',
+                  says:
+                      "It's already answered. It takes another answer once its "
+                      'agent replies.',
                 ),
               );
             },

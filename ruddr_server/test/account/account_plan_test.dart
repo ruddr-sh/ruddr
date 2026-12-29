@@ -13,6 +13,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
         NextCharge,
         SiteLinkPage;
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/refusals.dart' show yourPc;
 import 'package:serverpod/serverpod.dart' show UuidValue;
 import 'package:test/test.dart';
 
@@ -87,7 +88,7 @@ void main() {
             [refused?.kind, refused?.message, world.cloud.calls],
             [
               AgentErrorKind.invalid,
-              'this Ruddr doesn\'t know that plan',
+              'update Ruddr to choose this plan',
               isEmpty,
             ],
           );
@@ -106,7 +107,7 @@ void main() {
             [refused?.kind, refused?.message],
             [
               AgentErrorKind.invalid,
-              'this machine isn\'t signed in: sign in first',
+              '$yourPc isn\'t signed in: sign in first',
             ],
           );
         },

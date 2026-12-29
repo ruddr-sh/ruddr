@@ -184,7 +184,7 @@ void main() {
 
       expect(boxSays(tester, composerField), [
         'Is it full, or broken?',
-        "Not sent: your PC's disk takes no writes",
+        "Not sent · your PC's disk takes no writes",
       ]);
     },
   );

@@ -767,8 +767,15 @@ final class SendOnce {
     return db == null ? withSession(keep) : keep(db);
   }
 
-  /// Why [error] refused a send, in its own words.
+  /// Why [error] refused a send of yours, in its words for you (S839), else
+  /// in its own.
   static String whyOf(Object error) => switch (error) {
+    AgentException(:final says, :final message) => says ?? message,
+    _ => '$error',
+  };
+
+  /// Why [error] refused a send of an agent's, in the words it has for one.
+  static String agentsWhyOf(Object error) => switch (error) {
     AgentException(:final message) => message,
     _ => '$error',
   };

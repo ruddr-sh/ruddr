@@ -208,7 +208,10 @@ void main() {
     final api = FakeApi()
       ..renameRefusal = wire.AgentException(
         kind: wire.AgentErrorKind.invalid,
-        message: 'nothing moved: ~/code/sync_engine is there already',
+        message: 'nothing moved: /srv/code/sync_engine is there already',
+        says:
+            "There's a folder named sync_engine there already. Pick another "
+            'name.',
       );
 
     final refusal = backendOver(
@@ -221,7 +224,8 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'nothing moved: ~/code/sync_engine is there already',
+          "There's a folder named sync_engine there already. Pick another "
+              'name.',
         ),
       ),
     );

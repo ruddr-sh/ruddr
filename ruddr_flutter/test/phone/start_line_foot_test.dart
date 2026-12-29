@@ -502,7 +502,7 @@ void main() {
             [
               [
                 'Setting up Ruddr',
-                "WSL couldn't start: The distribution is being updated.",
+                "WSL couldn't start · The distribution is being updated.",
                 'Try again',
               ],
               isNull,

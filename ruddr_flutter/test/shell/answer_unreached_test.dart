@@ -206,7 +206,7 @@ void main() {
             (
               pill: inPanel(find.text('Waits on you')).evaluate().length,
               foot: inFoot(
-                find.text('Not sent: settled meanwhile'),
+                find.text('Not sent · settled meanwhile'),
               ).evaluate().length,
               option: inPanel(
                 find.textContaining('Your answer'),

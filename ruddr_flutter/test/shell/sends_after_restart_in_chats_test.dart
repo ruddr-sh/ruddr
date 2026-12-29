@@ -638,7 +638,7 @@ void main() {
         box: tester.widget<EditableText>(decisionWords).controller.text,
         answers: footButton('Answer A').evaluate().length,
         why: inFoot(
-          find.text('Not sent: it waited over a day'),
+          find.text('Not sent · It waited over a day.'),
         ).evaluate().length,
       );
 

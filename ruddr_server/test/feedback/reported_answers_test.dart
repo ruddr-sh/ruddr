@@ -6,6 +6,7 @@ import 'package:ruddr_client/ruddr_client.dart';
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart'
     as rc
     show AdminAnswerReport;
+import 'package:ruddr_server/src/refusals.dart' show yourPc;
 import 'package:test/test.dart';
 
 import '../account/support/stand_in_cloud.dart';
@@ -651,7 +652,7 @@ void main() {
               for (var call = 0; call < 4; call++)
                 (
                   AgentErrorKind.unauthorized,
-                  'this machine\'s account isn\'t an admin\'s: ruddr.sh gives the reports to its admins alone',
+                  'only an admin of ruddr.sh can read the reports',
                 ),
             ]);
           });
@@ -693,7 +694,7 @@ void main() {
               for (var call = 0; call < 4; call++)
                 (
                   AgentErrorKind.invalid,
-                  'this machine isn\'t signed in: sign in first',
+                  '$yourPc isn\'t signed in: sign in first',
                 ),
             ]);
           });
@@ -784,7 +785,7 @@ void main() {
 
       test(
         'when the reports are listed, '
-        'then it\'s refused, for a reason this Ruddr doesn\'t know.',
+        'then it\'s refused, asking you to update Ruddr.',
         () async {
           final listed = await outcomeOf(
             () => terminal.reportedAnswers.list(onlyNew: false),
@@ -792,7 +793,7 @@ void main() {
 
           expect(listed, (
             AgentErrorKind.unauthorized,
-            'ruddr.sh refused it, for a reason this Ruddr doesn\'t know',
+            'ruddr.sh refused this. Update Ruddr, then try again',
           ));
         },
       );
@@ -847,7 +848,7 @@ void main() {
                 for (var call = 0; call < 4; call++)
                   (
                     AgentErrorKind.unauthorized,
-                    'the reports are read on this machine alone',
+                    'the reports can be read only on $yourPc',
                   ),
               ]);
             },

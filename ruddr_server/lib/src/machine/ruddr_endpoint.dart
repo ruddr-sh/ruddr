@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../loopback.dart' show fromThisMachine;
+import '../refusals.dart';
 import '../services.dart';
 
 /// What the server is, by name, for an app that looks for it on this
@@ -27,7 +28,7 @@ class RuddrEndpoint extends Endpoint {
     if (!fromThisMachine(session) && session.authenticated == null) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
-        message: 'savings are read on this machine, or with a token',
+        message: 'savings can be read only on $yourPc, or with a token',
       );
     }
     return RuddrServices.state.savings(days: days);

@@ -261,7 +261,7 @@ void main() {
       await settle(tester);
 
       final box = tester.getRect(decisionWords);
-      final why = tester.getRect(inFoot(find.text('Not sent: P8 is settled')));
+      final why = tester.getRect(inFoot(find.text('Not sent · P8 is settled')));
       final waits = tester.getRect(
         inFoot(find.text('Design pages waits for it')),
       );

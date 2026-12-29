@@ -163,9 +163,8 @@ void main() {
             MachineGap(
               what: 'orca',
               words:
-                  'Bring in lists no Orca worktrees: there\'s no orca on '
-                  'your login shell\'s PATH or in the usual places. Install '
-                  'it, or name it in settings.yaml.',
+                  'Bring in lists no Orca worktrees: orca isn\'t installed. '
+                  'Install it, or give its place in settings.yaml.',
             ),
           ],
         );
@@ -199,9 +198,8 @@ void main() {
                 everyElement([
                   (
                     'orca',
-                    'Bring in lists no Orca worktrees: there\'s no orca on '
-                        'your login shell\'s PATH or in the usual places. '
-                        'Install it, or name it in settings.yaml.',
+                    'Bring in lists no Orca worktrees: orca isn\'t installed. '
+                        'Install it, or give its place in settings.yaml.',
                   ),
                 ]),
               );
