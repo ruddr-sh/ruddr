@@ -8,6 +8,7 @@ import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 
 import '../generated/protocol.dart' show PageFilePart;
+import '../machine/disk_writes.dart';
 import '../machine/system_reader.dart';
 import '../serial.dart';
 import 'headless_chromium.dart';
@@ -245,6 +246,7 @@ final class PagePictures {
       );
     } on Object catch (error) {
       _failed.add(folder);
+      DiskWrites.heard(error);
       _log('could not picture $folder (${error.runtimeType}): $error');
     } finally {
       await browser?.stop();

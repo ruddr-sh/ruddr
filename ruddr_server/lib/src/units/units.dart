@@ -31,6 +31,7 @@ import '../chats/chat_place.dart';
 import '../chats/compactions.dart';
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../projects/folder_moves.dart' show replaceFile;
 import '../projects/repositories.dart' show Repositories;
 import '../reviews/review_diff.dart' show patchedFilesOf;
@@ -646,8 +647,10 @@ final class Units implements OwedLines, TeamUnits {
     ) async {
       // The index of what landed mended first, in the start's own read of
       // its rows (S597; S730).
-      await session.db.transaction(
-        (transaction) => _mendIndex(session, transaction: transaction),
+      await DiskWrites.atStart(
+        () => session.db.transaction(
+          (transaction) => _mendIndex(session, transaction: transaction),
+        ),
       );
       // The few rows of each table it keeps, found by their indexes (S730).
       final idleIds = await _idsBy(session, _idleLines);

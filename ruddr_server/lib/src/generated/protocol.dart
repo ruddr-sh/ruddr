@@ -273,9 +273,12 @@ import 'machine/agent_sign_in_way.dart' as _i1urz4px;
 import 'machine/agent_subscription.dart' as _ig2gi11t;
 import 'machine/disk_event.dart' as _i8yxadr1;
 import 'machine/disk_event_kind.dart' as _i06nsdye;
+import 'machine/disk_outage.dart' as _isjs505x;
 import 'machine/disk_part.dart' as _ihkb8kzr;
 import 'machine/disk_part_kind.dart' as _in9bwv1r;
 import 'machine/disk_reading.dart' as _i5ljpgbt;
+import 'machine/disk_trouble.dart' as _i4qyehz7;
+import 'machine/disk_trouble_kind.dart' as _i4apepl4;
 import 'machine/machine.dart' as _ihja130y;
 import 'machine/machine_adding.dart' as _idzml7vp;
 import 'machine/machine_event.dart' as _ii4j2dhl;
@@ -486,6 +489,7 @@ import 'transcripts/compaction_cause.dart' as _it4fccl7;
 import 'transcripts/goal_actor.dart' as _ihk4ayx9;
 import 'transcripts/goal_line.dart' as _is5wx3kk;
 import 'transcripts/goal_step.dart' as _iac4ir0q;
+import 'transcripts/held_words.dart' as _iu1cflst;
 import 'transcripts/kept_scan.dart' as _iwjhxx40;
 import 'transcripts/lost_connection_end.dart' as _i6lvuti1;
 import 'transcripts/lost_connection_line.dart' as _iv0tgx7g;
@@ -727,9 +731,12 @@ export 'machine/agent_sign_in_way.dart';
 export 'machine/agent_subscription.dart';
 export 'machine/disk_event.dart';
 export 'machine/disk_event_kind.dart';
+export 'machine/disk_outage.dart';
 export 'machine/disk_part.dart';
 export 'machine/disk_part_kind.dart';
 export 'machine/disk_reading.dart';
+export 'machine/disk_trouble.dart';
+export 'machine/disk_trouble_kind.dart';
 export 'machine/machine.dart';
 export 'machine/machine_adding.dart';
 export 'machine/machine_event.dart';
@@ -940,6 +947,7 @@ export 'transcripts/compaction_cause.dart';
 export 'transcripts/goal_actor.dart';
 export 'transcripts/goal_line.dart';
 export 'transcripts/goal_step.dart';
+export 'transcripts/held_words.dart';
 export 'transcripts/kept_scan.dart';
 export 'transcripts/lost_connection_end.dart';
 export 'transcripts/lost_connection_line.dart';
@@ -1196,9 +1204,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ig2gi11t.AgentSubscription>,
           _is.getType<_i8yxadr1.DiskEvent>,
           _is.getType<_i06nsdye.DiskEventKind>,
+          _is.getType<_isjs505x.DiskOutage>,
           _is.getType<_ihkb8kzr.DiskPart>,
           _is.getType<_in9bwv1r.DiskPartKind>,
           _is.getType<_i5ljpgbt.DiskReading>,
+          _is.getType<_i4qyehz7.DiskTrouble>,
+          _is.getType<_i4apepl4.DiskTroubleKind>,
           _is.getType<_ihja130y.Machine>,
           _is.getType<_idzml7vp.MachineAdding>,
           _is.getType<_ii4j2dhl.MachineEvent>,
@@ -1409,6 +1420,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ihk4ayx9.GoalActor>,
           _is.getType<_is5wx3kk.GoalLine>,
           _is.getType<_iac4ir0q.GoalStep>,
+          _is.getType<_iu1cflst.HeldWords>,
           _is.getType<_iwjhxx40.KeptScan>,
           _is.getType<_i6lvuti1.LostConnectionEnd>,
           _is.getType<_iv0tgx7g.LostConnectionLine>,
@@ -1651,9 +1663,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ig2gi11t.AgentSubscription?>,
           _is.getType<_i8yxadr1.DiskEvent?>,
           _is.getType<_i06nsdye.DiskEventKind?>,
+          _is.getType<_isjs505x.DiskOutage?>,
           _is.getType<_ihkb8kzr.DiskPart?>,
           _is.getType<_in9bwv1r.DiskPartKind?>,
           _is.getType<_i5ljpgbt.DiskReading?>,
+          _is.getType<_i4qyehz7.DiskTrouble?>,
+          _is.getType<_i4apepl4.DiskTroubleKind?>,
           _is.getType<_ihja130y.Machine?>,
           _is.getType<_idzml7vp.MachineAdding?>,
           _is.getType<_ii4j2dhl.MachineEvent?>,
@@ -1864,6 +1879,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ihk4ayx9.GoalActor?>,
           _is.getType<_is5wx3kk.GoalLine?>,
           _is.getType<_iac4ir0q.GoalStep?>,
+          _is.getType<_iu1cflst.HeldWords?>,
           _is.getType<_iwjhxx40.KeptScan?>,
           _is.getType<_i6lvuti1.LostConnectionEnd?>,
           _is.getType<_iv0tgx7g.LostConnectionLine?>,
@@ -2346,9 +2362,12 @@ class Protocol extends _is.DatabaseSerializationManager
           'AgentSubscription',
           'DiskEvent',
           'DiskEventKind',
+          'DiskOutage',
           'DiskPart',
           'DiskPartKind',
           'DiskReading',
+          'DiskTrouble',
+          'DiskTroubleKind',
           'Machine',
           'MachineAdding',
           'MachineEvent',
@@ -2559,6 +2578,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'GoalActor',
           'GoalLine',
           'GoalStep',
+          'HeldWords',
           'KeptScan',
           'LostConnectionEnd',
           'LostConnectionLine',
@@ -5021,6 +5041,54 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'disk_outage',
+      dartName: 'DiskOutage',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'kind',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:DiskTroubleKind',
+        ),
+        _isp.ColumnDefinition(
+          name: 'since',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'until',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatIds',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<int>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pushedTo',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<int>?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'held_message',
       dartName: 'HeldMessage',
       schema: 'public',
@@ -5148,6 +5216,67 @@ class Protocol extends _is.DatabaseSerializationManager
       indexes: [
         _isp.IndexDefinition(
           indexName: 'held_message_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'held_words',
+      dartName: 'HeldWords',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'text',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'held_words_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'held_words_chat_idx',
           tableSpace: null,
           elements: [
             _isp.IndexElementDefinition(
@@ -11039,6 +11168,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i06nsdye.DiskEventKind) {
       return _i06nsdye.DiskEventKind.fromJson(data) as T;
     }
+    if (t == _isjs505x.DiskOutage) {
+      return _isjs505x.DiskOutage.fromJson(data) as T;
+    }
     if (t == _ihkb8kzr.DiskPart) {
       return _ihkb8kzr.DiskPart.fromJson(data) as T;
     }
@@ -11047,6 +11179,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _i5ljpgbt.DiskReading) {
       return _i5ljpgbt.DiskReading.fromJson(data) as T;
+    }
+    if (t == _i4qyehz7.DiskTrouble) {
+      return _i4qyehz7.DiskTrouble.fromJson(data) as T;
+    }
+    if (t == _i4apepl4.DiskTroubleKind) {
+      return _i4apepl4.DiskTroubleKind.fromJson(data) as T;
     }
     if (t == _ihja130y.Machine) {
       return _ihja130y.Machine.fromJson(data) as T;
@@ -11677,6 +11815,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _iac4ir0q.GoalStep) {
       return _iac4ir0q.GoalStep.fromJson(data) as T;
+    }
+    if (t == _iu1cflst.HeldWords) {
+      return _iu1cflst.HeldWords.fromJson(data) as T;
     }
     if (t == _iwjhxx40.KeptScan) {
       return _iwjhxx40.KeptScan.fromJson(data) as T;
@@ -12507,6 +12648,9 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i06nsdye.DiskEventKind.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_isjs505x.DiskOutage?>()) {
+      return (data != null ? _isjs505x.DiskOutage.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_ihkb8kzr.DiskPart?>()) {
       return (data != null ? _ihkb8kzr.DiskPart.fromJson(data) : null) as T;
     }
@@ -12515,6 +12659,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i5ljpgbt.DiskReading?>()) {
       return (data != null ? _i5ljpgbt.DiskReading.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i4qyehz7.DiskTrouble?>()) {
+      return (data != null ? _i4qyehz7.DiskTrouble.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i4apepl4.DiskTroubleKind?>()) {
+      return (data != null ? _i4apepl4.DiskTroubleKind.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ihja130y.Machine?>()) {
       return (data != null ? _ihja130y.Machine.fromJson(data) : null) as T;
@@ -13259,6 +13410,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iac4ir0q.GoalStep?>()) {
       return (data != null ? _iac4ir0q.GoalStep.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iu1cflst.HeldWords?>()) {
+      return (data != null ? _iu1cflst.HeldWords.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iwjhxx40.KeptScan?>()) {
       return (data != null ? _iwjhxx40.KeptScan.fromJson(data) : null) as T;
@@ -15136,9 +15290,12 @@ class Protocol extends _is.DatabaseSerializationManager
       _ig2gi11t.AgentSubscription => 'AgentSubscription',
       _i8yxadr1.DiskEvent => 'DiskEvent',
       _i06nsdye.DiskEventKind => 'DiskEventKind',
+      _isjs505x.DiskOutage => 'DiskOutage',
       _ihkb8kzr.DiskPart => 'DiskPart',
       _in9bwv1r.DiskPartKind => 'DiskPartKind',
       _i5ljpgbt.DiskReading => 'DiskReading',
+      _i4qyehz7.DiskTrouble => 'DiskTrouble',
+      _i4apepl4.DiskTroubleKind => 'DiskTroubleKind',
       _ihja130y.Machine => 'Machine',
       _idzml7vp.MachineAdding => 'MachineAdding',
       _ii4j2dhl.MachineEvent => 'MachineEvent',
@@ -15349,6 +15506,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ihk4ayx9.GoalActor => 'GoalActor',
       _is5wx3kk.GoalLine => 'GoalLine',
       _iac4ir0q.GoalStep => 'GoalStep',
+      _iu1cflst.HeldWords => 'HeldWords',
       _iwjhxx40.KeptScan => 'KeptScan',
       _i6lvuti1.LostConnectionEnd => 'LostConnectionEnd',
       _iv0tgx7g.LostConnectionLine => 'LostConnectionLine',
@@ -15821,12 +15979,18 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'DiskEvent';
       case _i06nsdye.DiskEventKind():
         return 'DiskEventKind';
+      case _isjs505x.DiskOutage():
+        return 'DiskOutage';
       case _ihkb8kzr.DiskPart():
         return 'DiskPart';
       case _in9bwv1r.DiskPartKind():
         return 'DiskPartKind';
       case _i5ljpgbt.DiskReading():
         return 'DiskReading';
+      case _i4qyehz7.DiskTrouble():
+        return 'DiskTrouble';
+      case _i4apepl4.DiskTroubleKind():
+        return 'DiskTroubleKind';
       case _ihja130y.Machine():
         return 'Machine';
       case _idzml7vp.MachineAdding():
@@ -16247,6 +16411,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'GoalLine';
       case _iac4ir0q.GoalStep():
         return 'GoalStep';
+      case _iu1cflst.HeldWords():
+        return 'HeldWords';
       case _iwjhxx40.KeptScan():
         return 'KeptScan';
       case _i6lvuti1.LostConnectionEnd():
@@ -16965,6 +17131,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'DiskEventKind') {
       return deserialize<_i06nsdye.DiskEventKind>(data['data']);
     }
+    if (dataClassName == 'DiskOutage') {
+      return deserialize<_isjs505x.DiskOutage>(data['data']);
+    }
     if (dataClassName == 'DiskPart') {
       return deserialize<_ihkb8kzr.DiskPart>(data['data']);
     }
@@ -16973,6 +17142,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'DiskReading') {
       return deserialize<_i5ljpgbt.DiskReading>(data['data']);
+    }
+    if (dataClassName == 'DiskTrouble') {
+      return deserialize<_i4qyehz7.DiskTrouble>(data['data']);
+    }
+    if (dataClassName == 'DiskTroubleKind') {
+      return deserialize<_i4apepl4.DiskTroubleKind>(data['data']);
     }
     if (dataClassName == 'Machine') {
       return deserialize<_ihja130y.Machine>(data['data']);
@@ -17604,6 +17779,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'GoalStep') {
       return deserialize<_iac4ir0q.GoalStep>(data['data']);
     }
+    if (dataClassName == 'HeldWords') {
+      return deserialize<_iu1cflst.HeldWords>(data['data']);
+    }
     if (dataClassName == 'KeptScan') {
       return deserialize<_iwjhxx40.KeptScan>(data['data']);
     }
@@ -17792,6 +17970,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ivx8oo22.PullRequestPin.t;
       case _ig2gi11t.AgentSubscription:
         return _ig2gi11t.AgentSubscription.t;
+      case _isjs505x.DiskOutage:
+        return _isjs505x.DiskOutage.t;
       case _izoc0qqm.MainReading:
         return _izoc0qqm.MainReading.t;
       case _ie5ocawp.SubscriptionLimit:
@@ -17852,6 +18032,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iyrddyu2.ThreadSpan.t;
       case _i6c78sgh.ChatTranscript:
         return _i6c78sgh.ChatTranscript.t;
+      case _iu1cflst.HeldWords:
+        return _iu1cflst.HeldWords.t;
       case _iwjhxx40.KeptScan:
         return _iwjhxx40.KeptScan.t;
       case _iab2orfa.LandEntryIndex:

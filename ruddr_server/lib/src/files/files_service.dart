@@ -1005,11 +1005,7 @@ final class FilesService {
       place = () => throw error;
     }
     final answers =
-        started?.chatId ??
-        chatId ??
-        (await worktrees(
-          projectId,
-        )).where((each) => each.path == place().folder).firstOrNull?.answers;
+        started?.chatId ?? chatId ?? await answersIn(projectId, place().folder);
     if (answers == null) {
       throw _invalid(
         'no chat wrote in ${place().folder}: name the chat that answers your '
@@ -1026,6 +1022,13 @@ final class FilesService {
       sendId: sendId,
     );
   }
+
+  /// The chat that answers a [note] on a file of project [projectId]'s
+  /// [worktree] that names none; null where no chat wrote.
+  Future<int?> answersIn(int projectId, String worktree) async =>
+      (await worktrees(
+        projectId,
+      )).where((each) => each.path == worktree).firstOrNull?.answers;
 
   /// Lines [first] to [last], from 1, of the file at [path] of [worktree],
   /// as they are now, those past its end cut there: what a [note] on them

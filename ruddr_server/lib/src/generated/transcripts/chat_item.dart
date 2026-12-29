@@ -17,6 +17,7 @@ import '../agents/runs_on.dart' as _iqoq7scq;
 import '../approvals/approval_end.dart' as _igfy4vhk;
 import '../chats/interruption_cause.dart' as _ip0x67ji;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
+import '../machine/disk_trouble.dart' as _ildqwbkd;
 import '../pages/page_entry.dart' as _i4e4nqib;
 import '../routines/routine_line.dart' as _ic15lqp3;
 import '../transcripts/agent_switch.dart' as _iy4dxirs;
@@ -60,6 +61,8 @@ abstract class ChatItem
     this.ruddrResume,
     this.goalLine,
     this.routine,
+    this.disk,
+    this.fromMemory,
     this.pauseWhy,
     this.images,
     this.fromTerminal,
@@ -126,6 +129,8 @@ abstract class ChatItem
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine,
     _ic15lqp3.RoutineLine? routine,
+    _ildqwbkd.DiskTrouble? disk,
+    bool? fromMemory,
     String? pauseWhy,
     List<String>? images,
     String? fromTerminal,
@@ -223,6 +228,14 @@ abstract class ChatItem
           : _i9eg9cwp.Protocol().deserialize<_ic15lqp3.RoutineLine>(
               jsonSerialization['routine'],
             ),
+      disk: jsonSerialization['disk'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ildqwbkd.DiskTrouble>(
+              jsonSerialization['disk'],
+            ),
+      fromMemory: jsonSerialization['fromMemory'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['fromMemory']),
       pauseWhy: jsonSerialization['pauseWhy'] as String?,
       images: jsonSerialization['images'] == null
           ? null
@@ -462,6 +475,18 @@ abstract class ChatItem
   /// item.
   _ic15lqp3.RoutineLine? routine;
 
+  /// A line of when your PC's disk took no writes
+  /// ([ChatItemKind.diskOutage]; S749): from when to when. Null for any
+  /// other item.
+  _ildqwbkd.DiskTrouble? disk;
+
+  /// Whether your agent's words are shown from the server's memory (S749;
+  /// loading.md, A disk that takes no writes): your PC's disk took no
+  /// writes as its turn ended, so its own record doesn't have them. The
+  /// same item comes again without it once the server keeps them, and goes
+  /// once its agent's record has them. Null for any other item.
+  bool? fromMemory;
+
   /// A pause's line a restart made ([ChatItemKind.paused], in its own
   /// chat; S233): what stopped its terminal, as hc told it, "WSL
   /// restarted", "WSL shut down" or "hc's holder stopped". Null for every
@@ -665,6 +690,8 @@ abstract class ChatItem
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine = const _UndefinedChatItem$goalLine(),
     _ic15lqp3.RoutineLine? routine = const _UndefinedChatItem$routine(),
+    _ildqwbkd.DiskTrouble? disk = const _UndefinedChatItem$disk(),
+    bool? fromMemory,
     String? pauseWhy,
     List<String>? images = const _is.$UndefinedList<String>(),
     String? fromTerminal,
@@ -735,6 +762,8 @@ abstract class ChatItem
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
       if (goalLine != null) 'goalLine': goalLine?.toJson(),
       if (routine != null) 'routine': routine?.toJson(),
+      if (disk != null) 'disk': disk?.toJson(),
+      if (fromMemory != null) 'fromMemory': fromMemory,
       if (pauseWhy != null) 'pauseWhy': pauseWhy,
       if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
@@ -804,6 +833,8 @@ abstract class ChatItem
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
       if (goalLine != null) 'goalLine': goalLine?.toJsonForProtocol(),
       if (routine != null) 'routine': routine?.toJsonForProtocol(),
+      if (disk != null) 'disk': disk?.toJsonForProtocol(),
+      if (fromMemory != null) 'fromMemory': fromMemory,
       if (pauseWhy != null) 'pauseWhy': pauseWhy,
       if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
@@ -859,6 +890,11 @@ class _UndefinedChatItem$goalLine extends _is.UndefinedSentinel
 class _UndefinedChatItem$routine extends _is.UndefinedSentinel
     implements _ic15lqp3.RoutineLine {
   const _UndefinedChatItem$routine();
+}
+
+class _UndefinedChatItem$disk extends _is.UndefinedSentinel
+    implements _ildqwbkd.DiskTrouble {
+  const _UndefinedChatItem$disk();
 }
 
 class _UndefinedChatItem$entry extends _is.UndefinedSentinel
@@ -935,6 +971,8 @@ class _ChatItemImpl extends ChatItem {
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine,
     _ic15lqp3.RoutineLine? routine,
+    _ildqwbkd.DiskTrouble? disk,
+    bool? fromMemory,
     String? pauseWhy,
     List<String>? images,
     String? fromTerminal,
@@ -999,6 +1037,8 @@ class _ChatItemImpl extends ChatItem {
          ruddrResume: ruddrResume,
          goalLine: goalLine,
          routine: routine,
+         disk: disk,
+         fromMemory: fromMemory,
          pauseWhy: pauseWhy,
          images: images,
          fromTerminal: fromTerminal,
@@ -1069,6 +1109,8 @@ class _ChatItemImpl extends ChatItem {
     Object? ruddrResume = _Undefined,
     _iswh75i2.GoalLine? goalLine = const _UndefinedChatItem$goalLine(),
     _ic15lqp3.RoutineLine? routine = const _UndefinedChatItem$routine(),
+    _ildqwbkd.DiskTrouble? disk = const _UndefinedChatItem$disk(),
+    Object? fromMemory = _Undefined,
     Object? pauseWhy = _Undefined,
     List<String>? images = const _is.$UndefinedList<String>(),
     Object? fromTerminal = _Undefined,
@@ -1148,6 +1190,8 @@ class _ChatItemImpl extends ChatItem {
       routine: routine is _is.UndefinedSentinel
           ? this.routine?.copyWith()
           : routine,
+      disk: disk is _is.UndefinedSentinel ? this.disk?.copyWith() : disk,
+      fromMemory: fromMemory is bool? ? fromMemory : this.fromMemory,
       pauseWhy: pauseWhy is String? ? pauseWhy : this.pauseWhy,
       images: images is _is.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()

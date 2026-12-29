@@ -1,0 +1,15 @@
+### What's wrong with your PC's disk (S749; loading.md, A disk that takes no
+### writes).
+enum: DiskTroubleKind
+serialized: byName
+default: unknown
+values:
+  ### It takes writes, but the drive your agents' work stands on has 10 GB
+  ### left at most.
+  - low
+  ### It takes no writes, as it's full: Ruddr goes on by itself once it has
+  ### room.
+  - full
+  ### It takes no writes, for any other reason.
+  - refuses
+  - unknown

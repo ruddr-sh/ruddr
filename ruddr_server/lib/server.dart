@@ -93,7 +93,10 @@ import 'src/machine/core_start.dart';
 import 'src/machine/installers.dart';
 import 'src/machine/machine_adds.dart';
 import 'src/machine/cursor_hooks_left.dart';
+import 'src/machine/disk_note.dart';
 import 'src/machine/disk_service.dart';
+import 'src/machine/disk_troubles.dart';
+import 'src/machine/disk_writes.dart';
 import 'src/machine/late_start.dart';
 import 'src/machine/machine_holders.dart';
 import 'src/machine/login_folders.dart';
@@ -136,6 +139,7 @@ import 'src/transcripts/goal_reader.dart';
 import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/kept_scans.dart';
+import 'src/transcripts/last_words.dart';
 import 'src/transcripts/session_titles.dart';
 import 'src/transcripts/said_files.dart';
 import 'src/transcripts/transcript_service.dart';
@@ -143,6 +147,7 @@ import 'src/units/landing.dart';
 import 'src/units/nightly.dart';
 import 'src/units/review_worktrees.dart';
 import 'src/units/team_settings.dart';
+import 'src/timing/call_chat.dart';
 import 'src/timing/call_times.dart';
 import 'src/timing/loop_watch.dart';
 import 'src/timing/timed_database.dart';
@@ -332,10 +337,16 @@ Future<Serverpod> _start(
     SystemReader.here,
     log: (message) => stderr.writeln('machine: $message'),
   );
+  // Whether your PC's disk takes what the server writes (S749), known from
+  // the first of its own writes that fails for it.
+  final diskWrites = DiskWrites.here = DiskWrites(
+    folder: thisMachine.dataFolder,
+    log: (message) => stderr.writeln('disk: $message'),
+  );
   // Every call's time, kept a day in the data folder (S155).
   final callTimes = CallTimes(
     folder: '${thisMachine.dataFolder}/call-times',
-    log: (message) => stderr.writeln('timing: $message'),
+    log: diskWrites.once((message) => stderr.writeln('timing: $message')),
   );
   // How long the event loop is held, beside them, each time it is (S629).
   final loop = LoopWatch(onStall: callTimes.recordStall)..start();
@@ -344,12 +355,13 @@ Future<Serverpod> _start(
   final pod = _RuddrPod(
     args,
     Protocol(),
-    _TimedEndpoints(callTimes, loop),
+    _TimedEndpoints(callTimes, loop, diskWrites),
     serverDirectory: Directory(thisMachine.dataFolder),
     databaseInterceptor: (session, database) => TimedDatabase(
       database,
       writer,
       by: TimedDatabase.nameOf(session),
+      disk: diskWrites,
     ),
     // Every call carries a token (S446; SPEC §15): a paired app's, its
     // scope the owner's (S269), or an agent's own, its chat's.
@@ -472,6 +484,25 @@ Future<Serverpod> _start(
   // call's record says who held the writer (L598), as its lock's is.
   WithSession sessionsOf(String name) =>
       <T>(action) => WriterTurns.as(name, () => withSession<T>(action));
+
+  // A try of the disk writes in the database too: a row that goes with it.
+  diskWrites.tries.add(
+    () => withSession(
+      (session) => session.db.transaction((transaction) async {
+        final row = await DiskOutage.db.insertRow(
+          session,
+          DiskOutage(
+            kind: DiskTroubleKind.unknown,
+            since: DateTime.now().toUtc(),
+            chatIds: [],
+          ),
+          transaction: transaction,
+        );
+        await DiskOutage.db.deleteRow(session, row, transaction: transaction);
+      }),
+    ),
+  );
+  pod.experimental.shutdownTasks.addTask('Disk', diskWrites.close);
 
   final home = thisMachine.home;
   // The folder of the chats in no project (S353), there from the start,
@@ -704,6 +735,8 @@ Future<Serverpod> _start(
   // The windows each agent's settings save for its models (S596), which
   // each running chat's record types into its session at its rest.
   agents.settings = settings;
+  // What the server types goes in no agent while that can't be kept (S749).
+  agents.disk = diskWrites;
   // The server's stop stops its agents' service (S216): nothing from hc
   // squares the records any more, each move under way is stored, and what
   // it began reading and writing lands before the database closes.
@@ -1066,7 +1099,9 @@ Future<Serverpod> _start(
         ? await MachineService.defaultLoop(
             distro: wslDistro,
             folder: pod.serverDirectory.path,
-            log: (message) => stderr.writeln('machine: $message'),
+            log: diskWrites.once(
+              (message) => stderr.writeln('machine: $message'),
+            ),
           )
         : null,
     homes: thisMachine.homes,
@@ -1141,10 +1176,11 @@ Future<Serverpod> _start(
   final linesGone = statusLines.follow(gateway.changes);
   final scans = KeptScans(
     DatabaseScanKeeps(sessionsOf('transcript scans')),
-    log: (message) => stderr.writeln('transcripts: $message'),
+    log: diskWrites.once((message) => stderr.writeln('transcripts: $message')),
   );
   // What the scans read and haven't kept yet is kept as the server stops.
   pod.experimental.shutdownTasks.addTask('Transcript scans', scans.keepNow);
+  late final DiskTroubles troubles;
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
     withSession: sessionsOf('transcripts'),
@@ -1181,6 +1217,10 @@ Future<Serverpod> _start(
       ...await approvalLines.linesOf(chatId),
       ...RuddrServices.threads.chatLinesOf(chatId),
       ...compactions.notSeenLinesOf(chatId),
+      // Its agent's last words your PC's disk took none of, and when it took
+      // no writes (S749).
+      ...RuddrServices.lastWords.linesOf(chatId),
+      ...troubles.linesOf(chatId),
     ],
     // The lines its usage limits' lines take the place of, whose notice of
     // its agent's after them draws nothing (S549).
@@ -1198,32 +1238,41 @@ Future<Serverpod> _start(
     // (S103).
     links: ChatLinkReader(
       directory: '${pod.serverDirectory.path}/links',
-      log: (message) => stderr.writeln('links: $message'),
+      log: diskWrites.once((message) => stderr.writeln('links: $message')),
     ),
     // What each chat's transcripts told of its work, kept as its links
     // are (S130).
     work: ChatWorkReader(
       directory: '${pod.serverDirectory.path}/work',
-      log: (message) => stderr.writeln('work: $message'),
+      log: diskWrites.once((message) => stderr.writeln('work: $message')),
     ),
     // What each chat's transcripts told of its requests' tokens, kept as
     // its links are (S357).
     tokens: ChatTokensReader(
       directory: '${pod.serverDirectory.path}/tokens',
-      log: (message) => stderr.writeln('tokens: $message'),
+      log: diskWrites.once((message) => stderr.writeln('tokens: $message')),
     ),
     // What each chat's transcripts told of its goal and loop, kept as its
     // links are (S531).
     goals: ChatGoalReader(
       directory: '${pod.serverDirectory.path}/goals',
-      log: (message) => stderr.writeln('goals: $message'),
+      log: diskWrites.once((message) => stderr.writeln('goals: $message')),
     ),
     // Each chat's map, kept across restarts as its links are (S119).
     maps: MapKeeper(
       directory: '${pod.serverDirectory.path}/maps',
-      log: (message) => stderr.writeln('maps: $message'),
+      log: diskWrites.once((message) => stderr.writeln('maps: $message')),
     ),
     log: (message) => stderr.writeln('transcripts: $message'),
+  );
+  // The agents' last words, by their own hook's call, for a turn whose record
+  // your PC's disk doesn't take (S749).
+  final lastWords = RuddrServices.lastWords = LastWords(
+    disk: diskWrites,
+    agents: agents,
+    withSession: sessionsOf('last words'),
+    newestOf: (chatId) async => (await transcripts.page(chatId)).items,
+    log: (message) => stderr.writeln('disk: $message'),
   );
   // A chat's review reads its folders from its work (S130).
   decisions.chatWork = transcripts.work;
@@ -1273,19 +1322,22 @@ Future<Serverpod> _start(
     home: home,
     log: (message) => stderr.writeln('history: $message'),
   );
-  final chatList = RuddrServices.chatList = ChatList(
-    agents: agents,
-    transcripts: transcripts,
-    settings: settings,
-    // Each row's headline, from its chat's state.
-    state: state,
-    asks: asks,
-    titles: titles,
-    // Each row's read, kept as it changes, which a start serves at once
-    // (S301).
-    reads: DatabaseRowReads(sessionsOf('row reads')),
-    log: (message) => stderr.writeln('chats: $message'),
-  )..routines = routines;
+  final chatList = RuddrServices.chatList =
+      ChatList(
+          agents: agents,
+          transcripts: transcripts,
+          settings: settings,
+          // Each row's headline, from its chat's state.
+          state: state,
+          asks: asks,
+          titles: titles,
+          // Each row's read, kept as it changes, which a start serves at once
+          // (S301).
+          reads: DatabaseRowReads(sessionsOf('row reads')),
+          log: diskWrites.once((message) => stderr.writeln('chats: $message')),
+        )
+        ..routines = routines
+        ..lastWords = lastWords;
   // What the rows read and haven't kept yet is kept as the server stops.
   pod.experimental.shutdownTasks.addTask('Chat rows', chatList.keepNow);
   // An agent's message to another names its chat as the list does (S684).
@@ -1323,7 +1375,7 @@ Future<Serverpod> _start(
   // a fill read for a view that needs less is read again, behind it (S521).
   final views = ChatViews(
     path: '${pod.serverDirectory.path}/views.json',
-    log: (message) => stderr.writeln('chats: $message'),
+    log: diskWrites.once((message) => stderr.writeln('chats: $message')),
   );
   transcripts
     ..fillsAbove = warming.fills
@@ -1527,6 +1579,35 @@ Future<Serverpod> _start(
     gone: sender.gone,
     log: (message) => stderr.writeln('calls: $message'),
   );
+  // What's wrong with your PC's disk, told on the machine's stream, by one
+  // call to your phone, and in each chat something was lost in (S749). What
+  // a server that starts meanwhile goes on from is noted off that disk: on
+  // Windows' beside it, or in the system's memory.
+  troubles = DiskTroubles(
+    disk: diskWrites,
+    lastWords: lastWords,
+    agents: agents,
+    withSession: sessionsOf('disk'),
+    note: DiskNote(
+      dataFolder: thisMachine.dataFolder,
+      folders: () async => [
+        if (wslDistro != null)
+          if (await WslDistro.localAppData() case final windows?)
+            '$windows/ruddr',
+        ?environment['XDG_RUNTIME_DIR'],
+      ],
+      log: (message) => stderr.writeln('disk: $message'),
+    ),
+    push: sender.push,
+    gone: sender.gone,
+    log: (message) => stderr.writeln('disk: $message'),
+  );
+  machine.troubles = troubles;
+  troubles.moves.listen((_) => machine.tellDisk());
+  pod.experimental.shutdownTasks.addTask('Disk troubles', () async {
+    await lastWords.close();
+    await troubles.close();
+  });
   RuddrServices.pulls = QueuePulls(agents: agents, transcripts: transcripts);
   RuddrServices.memberAnswers = MemberAnswers(
     withSession: sessionsOf('member answers'),
@@ -1634,6 +1715,7 @@ Future<Serverpod> _start(
     said: said,
     routines: routines,
     drafts: drafts,
+    lastWords: lastWords,
     decisions: decisions,
   );
   // Undo of New reviewer deletes the chat it started (S567).
@@ -1712,7 +1794,7 @@ Future<Serverpod> _start(
   // A Mac app newer than the server it carries asks it, once as it starts,
   // to restart from the app's binary (S309): a planned stop, then an end
   // its LaunchAgent starts again.
-  RuddrServices.appRestart = AppRestart(
+  final appRestart = RuddrServices.appRestart = AppRestart(
     carried: carried,
     stop: () => pod.shutdown(exitProcess: false),
     exit: (code) async {
@@ -1721,6 +1803,9 @@ Future<Serverpod> _start(
       exit(code);
     },
   );
+  // So does a server that opened its database while your PC's disk could
+  // only be read, once it's back (S749).
+  diskWrites.restart = appRestart.now;
   // The Mac app it came in, gone to the Trash, takes it along (A539): once
   // it's been gone a minute, its agents end, and it stops for good.
   if (carried && Platform.isMacOS) {
@@ -1844,9 +1929,14 @@ Future<Serverpod> _start(
     gateway: gateway,
     folder: '${thisMachine.dataFolder}/transcripts',
     homes: thisMachine.homes,
-    log: (message) => stderr.writeln('mirrors: $message'),
+    log: diskWrites.once((message) => stderr.writeln('mirrors: $message')),
   )..start();
   pod.experimental.shutdownTasks.addTask('Mirrors', mirrors.close);
+  // What a transcript of theirs couldn't take is written once it can (S749).
+  mirrors.keepsNothing = () => diskWrites.stop != null;
+  diskWrites.moves.listen((_) {
+    if (diskWrites.stop == null) mirrors.writeAgain();
+  });
   agents.readMirror = mirrors.readNow;
   agents.mirrorCaughtUp = mirrors.caughtUp;
   agents.mirrorComingIn = mirrors.comingIn;
@@ -1984,6 +2074,10 @@ Future<Serverpod> _start(
     connect: agents.connect,
     answered: () => agents.gateway.firstTry,
   );
+  // Once the chats are read, which its words and lines are in, and before
+  // their tails open, which tell what their records take (S749).
+  await lastWords.start(chatList.tailEvents);
+  await troubles.start();
   // A member's name is one chat's in its team (S256): each member that
   // comes in takes it, and a team from before that held one twice is left
   // so, in the background, once hc's first snapshot, however late, tells
@@ -2112,16 +2206,20 @@ final class _RuddrPod extends Serverpod {
   }
 }
 
-/// The generated endpoints, each call timed (S155; [timeCalls]).
+/// The generated endpoints, each call timed (S155; [timeCalls]), and
+/// refused in words where your PC's disk takes no writes (S749;
+/// [refuseOnDisk]).
 final class _TimedEndpoints extends Endpoints {
-  _TimedEndpoints(this.times, this.loop);
+  _TimedEndpoints(this.times, this.loop, this.disk);
 
   final CallTimes times;
   final LoopWatch loop;
+  final DiskWrites disk;
 
   @override
   void initializeEndpoints(Server server) {
     super.initializeEndpoints(server);
+    refuseOnDisk(this, disk, chatOf: chatOfCall);
     timeCalls(this, times, loop: loop);
   }
 }

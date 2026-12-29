@@ -19,9 +19,10 @@
 // at the port it wrote in its data folder, else http://localhost:8740/
 // (lib/local_server.dart).
 //
-// `ruddr hook ask` and `ruddr hook statusline` are Ruddr's hooks' own calls
-// (S268; ruddr_server/hooks/on-ask.sh and statusline.sh), each with the
-// hook's input piped in as it came, for the server to read
+// `ruddr hook ask`, `ruddr hook stop` and `ruddr hook statusline` are
+// Ruddr's hooks' own calls (S268, S749; ruddr_server/hooks/on-ask.sh,
+// on-stop.sh and statusline.sh), each with the hook's input piped in as it
+// came, for the server to read
 // (lib/src/cli/hook.dart). They have no help, and their own `--help` prints
 // the top list: no agent calls them.
 import 'dart:io';

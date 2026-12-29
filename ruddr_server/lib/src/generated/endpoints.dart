@@ -1291,6 +1291,30 @@ class Endpoints extends _is.EndpointDispatch {
                     params['input'],
                   ),
         ),
+        'stop': _is.MethodConnector(
+          name: 'stop',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'input': _is.ParameterDescription(
+              name: 'input',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['hooks'] as _iz35j3qa.HooksEndpoint).stop(
+                session,
+                params['token'],
+                params['input'],
+              ),
+        ),
       },
     );
     connectors['approvals'] = _is.EndpointConnector(

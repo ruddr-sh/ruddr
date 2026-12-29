@@ -47,6 +47,7 @@ agents:
   - cancel:
 hooks:
   - statusLine:
+  - stop:
 approvals:
   - answer:
 calls:

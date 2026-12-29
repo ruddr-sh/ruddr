@@ -2157,6 +2157,41 @@ class _HooksEndpoint {
       }
     });
   }
+
+  _ida.Future<void> stop(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String input,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'hooks',
+            method: 'stop',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'hooks',
+          methodName: 'stop',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'input': input,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
 }
 
 class _ApprovalsEndpoint {

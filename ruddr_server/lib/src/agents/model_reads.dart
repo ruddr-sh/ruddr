@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../machine/provider_accounts.dart';
 import 'agent_programs.dart';
 import 'agent_versions.dart';
@@ -144,6 +145,7 @@ final class ModelReads {
     } on AccountException catch (error) {
       _log('${program.name}\'s models: ${error.message}');
     } on FileSystemException catch (error) {
+      DiskWrites.heard(error);
       _log('${program.name}\'s models: ${error.message}');
     }
     return of(kind);

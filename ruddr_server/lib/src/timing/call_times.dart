@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../machine/disk_writes.dart';
 import '../server_clock.dart';
 import 'call_time.dart';
 import 'model_build.dart';
@@ -93,6 +94,7 @@ final class CallTimes {
         ).writeAsString('${lines.join('\n')}\n', mode: FileMode.append);
       }
     } on Object catch (error) {
+      DiskWrites.heard(error);
       _log('could not keep the calls\' times: $error');
     }
   }

@@ -3681,7 +3681,11 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
     wire.ChatItemKind.routine => routineLineOf(item),
     wire.ChatItemKind.routineRun => routineRunOf(item),
-    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
+    // When your PC's disk took no writes (S749), which the app draws none of
+    // yet.
+    wire.ChatItemKind.diskOutage ||
+    wire.ChatItemKind.toolResult ||
+    wire.ChatItemKind.unknown => null,
   };
 }
 

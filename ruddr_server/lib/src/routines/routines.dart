@@ -8,6 +8,7 @@ import '../cron.dart';
 import '../decisions/decision_service.dart' show DecisionService;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
@@ -128,9 +129,11 @@ final class Routines implements OwedRuns {
   /// Reads the routines and their lines.
   Future<void> start() async {
     final (rows, lines) = await withSession((session) async {
-      await Routine.db.deleteWhere(
-        session,
-        where: (t) => t.deletedAt < _now().toUtc().subtract(_keptDeleted),
+      await DiskWrites.atStart(
+        () => Routine.db.deleteWhere(
+          session,
+          where: (t) => t.deletedAt < _now().toUtc().subtract(_keptDeleted),
+        ),
       );
       return (
         await Routine.db.find(session, orderBy: (t) => t.id),

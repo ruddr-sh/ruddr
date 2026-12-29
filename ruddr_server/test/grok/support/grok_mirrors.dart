@@ -28,12 +28,13 @@ final class GrokMirrors {
   /// Node with your SDK unless [node] is given, as for a test's own SDK
   /// ([grokNodeAlone]), and its rests come at the time it is, or at [now]'s.
   /// What the server would log of them, as a follow that
-  /// failed, is printed should the test fail (S397).
+  /// failed, is printed should the test fail (S397), and told [onLog].
   static Future<GrokMirrors> follow(
     HcGateway gateway, {
     void Function(String session, MirrorRest rest)? onRead,
     String? node,
     DateTime Function()? now,
+    void Function(String message)? onLog,
   }) async {
     final scratch = await Directory.systemTemp.createTemp('grok-mirrors.');
     addTearDown(() => takeAway(scratch));
@@ -47,7 +48,10 @@ final class GrokMirrors {
       homes: {AgentKind.grok: home},
       onRead: onRead,
       now: now,
-      log: printOnFailure,
+      log: (message) {
+        printOnFailure(message);
+        onLog?.call(message);
+      },
     )..start();
     addTearDown(mirrors.close);
     return GrokMirrors._(mirrors, home);

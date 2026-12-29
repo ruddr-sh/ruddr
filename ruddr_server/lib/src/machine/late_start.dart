@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../said_duration.dart';
 import '../server_clock.dart';
+import 'disk_writes.dart';
 import 'mac_reader.dart';
 
 /// A machine's boot: an id that tells one boot from another, and how long
@@ -220,6 +221,7 @@ final class LateStart {
       );
       await part.rename(record);
     } on FileSystemException catch (error) {
+      DiskWrites.heard(error);
       _log("this start's boot couldn't be kept: ${error.message}");
     }
   }

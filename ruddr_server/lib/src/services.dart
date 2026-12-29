@@ -48,6 +48,7 @@ import 'terminals/chat_terminals.dart';
 import 'files/files_service.dart';
 import 'threads/thread_service.dart';
 import 'transcripts/said_files.dart';
+import 'transcripts/last_words.dart';
 import 'transcripts/transcript_service.dart';
 import 'rows/rule_rows.dart';
 import 'units/units.dart';
@@ -119,6 +120,15 @@ abstract final class RuddrServices {
 
   /// The agents when `run` set them up; none before.
   static AgentService? get agentsIfSet => _agents;
+
+  static LastWords? _lastWords;
+
+  /// The agents' last words their own records can't take (S749). Throws
+  /// [StateError] before `run` set them up.
+  static LastWords get lastWords =>
+      _lastWords ?? (throw StateError('the last words are not set up'));
+
+  static set lastWords(LastWords? words) => _lastWords = words;
 
   static TranscriptService? _transcripts;
 

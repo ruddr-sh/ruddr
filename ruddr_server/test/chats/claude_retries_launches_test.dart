@@ -13,7 +13,7 @@ import 'support/relaunch_fixtures.dart';
 /// names since launch 47 (S716), so a lost connection stops its turn in
 /// minutes, whichever way its chat came to run it: a new chat, a resume, a
 /// fresh start, a move from another agent. A Claude already running takes
-/// it at its next launch, and none is relaunched for it (SPEC §8.6).
+/// it at its next launch (SPEC §8.6).
 void main() {
   withServerpod(
     'Claude\'s tries of a lost connection, named in every launch of its',
@@ -130,8 +130,8 @@ void main() {
       );
 
       group(
-        'Given a Claude launched under launch 46, the one before S716, reporting session "s716-running", '
-        'and one launched under a launch older than Claude\'s latest, reporting session "s716-behind", both their turns ended,',
+        'Given a Claude launched under Claude\'s latest launch, reporting session "s716-running", '
+        'and one launched under the launch before it, reporting session "s716-behind", both their turns ended,',
         () {
           late PauseWorld before;
           late AgentView running;
@@ -149,7 +149,11 @@ void main() {
               session: 's716-behind',
               state: 'done',
             );
-            asLaunchedUnder(before, running, 46);
+            asLaunchedUnder(
+              before,
+              running,
+              LaunchRecipe.latestFor(AgentKind.claude),
+            );
             asLaunchedUnder(
               before,
               behind,
@@ -159,7 +163,7 @@ void main() {
           });
 
           group(
-            'when the server starts with launch 47 and resumes the one behind,',
+            'when the server starts again and resumes the one behind,',
             () {
               late PauseWorld after;
 
@@ -175,7 +179,7 @@ void main() {
                       after.resumedAgentOf(behind) != null &&
                       after.stateOf(behind.chatId).hcAddress ==
                           after.resumedAgentOf(behind)!.id,
-                  what: 'the Claude behind resumed under launch 47',
+                  what: 'the Claude behind resumed',
                 );
               });
 
@@ -183,7 +187,7 @@ void main() {
                 expect(triesOf(after, behind.chatId).last, '10');
               });
 
-              test('then the Claude under launch 46 runs on, untouched.', () {
+              test('then the one under the latest runs on, untouched.', () {
                 expect(
                   (
                     after.callsTo(running.id).contains('terminal.kill'),

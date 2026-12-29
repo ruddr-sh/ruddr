@@ -580,6 +580,11 @@ final class ReviewService {
     String? sendId,
   }) => _issuePages.noteTo(projectId, number, chatId, note, sendId: sendId);
 
+  /// The chat that holds project [projectId]'s issue [number]'s page; null
+  /// for none.
+  int? chatOfIssue(int projectId, int number) =>
+      _issuePages.chatOf(projectId, number);
+
   /// Draft reply on project [projectId]'s issue [number], in note [note]'s
   /// thread, or for the whole issue with none (S591;
   /// [_IssuePages.askDraft]). Returns its entry.

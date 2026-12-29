@@ -317,8 +317,7 @@ void main() {
   );
 
   group(
-    'Given the loop\'s image lookup and line in Windows\' PowerShell for the distro "Probe", '
-    'reading CPU 20, RAM 80 with 27 available, the VM holding 22, and C: 930 with 105 free,',
+    'Given the loop\'s image lookup and line in Windows\' PowerShell for the distro "Probe", reading CPU 20, RAM 80 with 27 available, the VM holding 22, C: 930 with 105 free, and the drive its image is on with 40 free,',
     () {
       late String readings;
 
@@ -331,6 +330,7 @@ void main() {
               held: 22,
               diskTotal: 930,
               diskFree: 105,
+              imageDriveFree: 40,
             ) +
             distroIs('Probe');
       });
@@ -357,6 +357,7 @@ void main() {
             'diskTotal': 930,
             'diskFree': 105,
             'image': r'C:\scratch-s65-never-created\ext4.vhdx',
+            'imageDriveFree': 40,
             'cpus': 8,
             'os': 'Microsoft Windows 11 Pro',
             'ms': 1000,
@@ -384,6 +385,7 @@ void main() {
             'diskTotal': 930,
             'diskFree': 105,
             'image': null,
+            'imageDriveFree': 40,
             'cpus': 8,
             'os': 'Microsoft Windows 11 Pro',
             'ms': 1000,

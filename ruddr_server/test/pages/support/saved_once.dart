@@ -20,6 +20,48 @@ Future<T> savedOnce<T>(String path, Future<T> Function() body) {
   );
 }
 
+/// Runs [body] on a disk that can only be read, as far as a thread file's
+/// saves go: each fails as such a disk's does, the file left as it was. Its
+/// other files, and the file's reads, go on as they are.
+Future<T> savedNever<T>(Future<T> Function() body) {
+  final outside = Zone.current;
+  return IOOverrides.runZoned(
+    body,
+    createFile: (name) {
+      final file = outside.run(() => File(name));
+      return name.endsWith('.part') ? _SavedNever(file) : file;
+    },
+  );
+}
+
+/// The copy a thread file's save writes beside it, on a disk that can only
+/// be read ([savedNever]).
+final class _SavedNever implements File {
+  _SavedNever(this._file);
+
+  final File _file;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  Future<File> writeAsString(
+    String contents, {
+    FileMode mode = FileMode.write,
+    Encoding encoding = utf8,
+    bool flush = false,
+  }) => throw FileSystemException(
+    'Cannot open file',
+    path,
+    const OSError('Read-only file system', 30),
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'unexpected filesystem access: ${invocation.memberName}',
+  );
+}
+
 /// The copy [savedOnce] watches: its move over the thread file fails once
 /// one went.
 final class _SavedOnce implements File {

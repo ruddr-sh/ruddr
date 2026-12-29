@@ -13,11 +13,15 @@ import '../agents/owner_voice.dart';
 /// its watches told it's restarting, S301), then ends with [exitCode], so
 /// launchd starts it again from the app's binary. Any other server, whose
 /// binary isn't the app's, keeps running.
+///
+/// Any server restarts so by itself ([now]) once your PC's disk is back,
+/// where it opened its database while that disk could only be read (S749).
 final class AppRestart {
   AppRestart({required this.carried, required this.stop, required this.exit});
 
   /// What the server ends with: EX_TEMPFAIL, no success, which the
-  /// LaunchAgent's KeepAlive (SuccessfulExit false) starts again.
+  /// LaunchAgent's KeepAlive (SuccessfulExit false) and systemd's unit
+  /// (Restart=on-failure) start again.
   static const exitCode = 75;
 
   /// Whether the server is the one the app carries.
@@ -40,15 +44,22 @@ final class AppRestart {
     if (!carried) return false;
     if (_asked) return true;
     _asked = true;
-    unawaited(
-      OwnerVoice.afterReply(() async {
-        try {
-          await stop();
-        } finally {
-          await exit(exitCode);
-        }
-      }),
-    );
+    unawaited(OwnerVoice.afterReply(_restart));
     return true;
+  }
+
+  /// Restarts the server now, whichever it is, unless it restarts already.
+  Future<void> now() async {
+    if (_asked) return;
+    _asked = true;
+    await _restart();
+  }
+
+  Future<void> _restart() async {
+    try {
+      await stop();
+    } finally {
+      await exit(exitCode);
+    }
   }
 }
