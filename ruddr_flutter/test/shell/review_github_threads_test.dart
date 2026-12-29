@@ -8,10 +8,12 @@ import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart' show AgentNote;
 import 'package:ruddr_flutter/src/shell/message_frame.dart' show MessageFrame;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show
+        BoxSwitch,
         DraftCommentChip,
         GitHubThreadCard,
         NoteCard,
@@ -21,6 +23,7 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftChip;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
+import '../support/drafts_in_place.dart';
 import '../support/go_to.dart';
 import '../support/keys.dart';
 import '../support/pages.dart' show letPageSettle;
@@ -29,7 +32,7 @@ import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_github_comment_test.dart' show inPending, switchedIn;
+import 'review_github_comment_test.dart' show inPending, switchTo;
 import 'review_go_to_test.dart' show openInCode;
 import 'review_notes_test.dart' show line43, line44, standsBetween;
 import 'review_outdated_test.dart' show showThreads;
@@ -72,14 +75,13 @@ Future<void> askDraftWith(WidgetTester tester, String words) async {
   await letPageSettle(tester);
 }
 
-/// Clicks Edit on the open thread's draft, writes [words] in its box in
-/// place of the draft's, sends them, and waits out what each moves.
+/// Clicks Edit on the open thread's draft, writes [words] in its place,
+/// saves them, and waits out what each moves.
 Future<void> editDraftTo(WidgetTester tester, String words) async {
   await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
   await letPageSettle(tester);
-  await writeInCard(tester, words);
-  await tester.tap(lastInFoot(gitHubCard));
-  await letPageSettle(tester);
+  await writeInDraft(tester, gitHubCard, words);
+  await pressInDraft(tester, gitHubCard, DraftInPlace.saveLabel);
 }
 
 /// Rests a mouse on [finder], and waits out what that moves.
@@ -488,28 +490,7 @@ void main() {
       });
 
       testWidgets(
-        'when Edit is clicked on the draft, '
-        "then the thread's box holds its words, on Comment (gh-reply/p1 A).",
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewOnFile(tester, 'picker.dart');
-          await openGitHubThread(tester);
-
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
-          await letPageSettle(tester);
-
-          expect(
-            (words: boxWords(tester), box: switchedIn(tester, gitHubCard)),
-            (
-              words: 'It returns so that a second pick keeps nothing.',
-              box: ReviewBox.comment,
-            ),
-          );
-        },
-      );
-
-      testWidgets(
-        'when Edit is clicked on the draft and its words are sent changed, '
+        'when Edit is clicked on the draft and its words are saved changed, '
         'then the server keeps them as your edit of the draft.',
         (tester) async {
           await startWithReview(tester, backend);
@@ -529,7 +510,7 @@ void main() {
       );
 
       testWidgets(
-        'when Edit is clicked on the draft and its words are sent changed, '
+        'when Edit is clicked on the draft and its words are saved changed, '
         "then your reply reads as yours, from You, and the thread's box is empty (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
@@ -552,15 +533,14 @@ void main() {
       );
 
       testWidgets(
-        'when Edit is clicked on the draft, then Delete, and "Why keep it?" sent from its box, still on Comment, '
+        'when Delete is clicked on the draft, and "Why keep it?" sent from its box, on Comment, '
         'then the server takes your words as your reply on GitHub, and nothing for its agent (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
-          await letPageSettle(tester);
+          await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
           await tester.tap(
             inPending(gitHubCard, find.bySemanticsLabel('Delete')),
           );
@@ -585,7 +565,7 @@ void main() {
       );
 
       testWidgets(
-        'when Edit is clicked on the draft, its words sent changed are refused, and sent again, '
+        'when Edit is clicked on the draft, its words saved changed are refused, and saved again, '
         'then the server keeps them as your edit of the draft, and nothing goes to its agent.',
         (tester) async {
           await startWithReview(tester, backend);
@@ -594,13 +574,15 @@ void main() {
 
           await tester.tap(inGitHubCard(find.bySemanticsLabel('Edit')));
           await letPageSettle(tester);
-          await writeInCard(tester, 'A second pick keeps nothing.');
+          await writeInDraft(
+            tester,
+            gitHubCard,
+            'A second pick keeps nothing.',
+          );
           backend.pageRefusals[ReviewPage.id] = 'the review moved on';
-          await tester.tap(lastInFoot(gitHubCard));
-          await letPageSettle(tester);
+          await pressInDraft(tester, gitHubCard, DraftInPlace.saveLabel);
           backend.pageRefusals.remove(ReviewPage.id);
-          await tester.tap(lastInFoot(gitHubCard));
-          await letPageSettle(tester);
+          await pressInDraft(tester, gitHubCard, DraftInPlace.saveLabel);
 
           expect(
             [

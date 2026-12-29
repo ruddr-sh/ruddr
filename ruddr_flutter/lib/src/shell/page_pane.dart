@@ -111,6 +111,7 @@ import 'decisions_state.dart';
 import 'file_place.dart' show filePlaceOf;
 import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
 import 'info_run.dart';
+import 'draft_in_place.dart';
 import 'draft_sync.dart';
 import 'issue_glance.dart' show IssueBox, issueReadProvider;
 import 'kept_boxes.dart';
@@ -174,6 +175,7 @@ import 'thread_row.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import 'box_first.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/shown_fade.dart';
 import 'kept_sends.dart' show keptSendsProvider;
 import 'send_to.dart';
 

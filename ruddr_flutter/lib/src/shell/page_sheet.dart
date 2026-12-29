@@ -1163,10 +1163,9 @@ class _Dropped extends HookConsumerWidget {
 /// holds a draft for GitHub, GitHub's or one on your note's lines, Draft
 /// comment stands under it ([DraftCommentChip]), Drafted once a draft
 /// stands, [draft]: the words in the box go with it, asking the agent
-/// for your words on GitHub. Once Edit put a draft's words in it, its Send
-/// keeps them as your edit of the draft, until they go or you empty it
-/// ([threadBoxesProvider]). In GitHub's thread, Note and Comment on its
-/// card's head say where its words go (gh-reply/p1 A; review-r6/p3 A):
+/// for your words on GitHub. It isn't drawn while you edit that draft, where
+/// it stands ([DraftInPlace]; L727). In GitHub's thread, Note and Comment on
+/// its card's head say where its words go (gh-reply/p1 A; review-r6/p3 A):
 /// Note sends them to its agent as above, and Comment makes them your
 /// reply on GitHub, into your review ([Backend.commentOnGitHub]), the
 /// thread's one draft.
@@ -1188,7 +1187,6 @@ class _NoteField extends ConsumerWidget {
     this.github,
     this.drafts = false,
     this.draft,
-    this.inCard = true,
   });
 
   final PageId page;
@@ -1213,11 +1211,6 @@ class _NoteField extends ConsumerWidget {
   /// none before it's asked for, or once it went.
   final String? draft;
 
-  /// Whether it's the box of a thread's card or sheet, a review's the one
-  /// composer with its foot; else a draft edited where it stands, as your
-  /// review's summary is, which keeps its Send.
-  final bool inCard;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final github = this.github;
@@ -1239,20 +1232,6 @@ class _NoteField extends ConsumerWidget {
     final comments =
         github != null &&
         ref.watch(reviewBoxProvider(page)) == ReviewBox.comment;
-    // Elsewhere, its Send keeps your edit of the draft you clicked Edit on
-    // while that draft stands, and goes to its agent otherwise.
-    final editsDraft =
-        github == null &&
-        note != null &&
-        draft != null &&
-        ref.watch(draftEditedIn(key)) == draft;
-    // Emptied, it no longer edits its thread's draft.
-    ref.listen(
-      composerDraftsProvider.select((all) => (all[key] ?? '').trim().isEmpty),
-      (_, empty) {
-        if (empty) ref.read(threadBoxesProvider.notifier).doneEditing(key);
-      },
-    );
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     final previewing = ref.watch(
@@ -1262,13 +1241,10 @@ class _NoteField extends ConsumerWidget {
     final waits = comments && reviewWaits(ref, page);
     final suggested = SuggestedLines.of(context)?.text;
     // A review thread's box is the one composer, its card's; a page's
-    // elsewhere keeps its Send, as a draft edited in place does (review.md,
-    // *Round 6*'s *A note's card*).
-    final composes =
-        inCard &&
-        ref.watch(
-          agentPageProvider(page).select((row) => row?.review ?? false),
-        );
+    // elsewhere keeps its Send (review.md, *Round 6*'s *A note's card*).
+    final composes = ref.watch(
+      agentPageProvider(page).select((row) => row?.review ?? false),
+    );
     Future<void> send(
       String words,
       List<YourImage> images,
@@ -1277,50 +1253,9 @@ class _NoteField extends ConsumerWidget {
       final kept = trimmedWithChips(words, chips);
       // Read before the send: you may leave the thread while it goes, its
       // box gone before the server answers.
-      final boxes = ref.read(threadBoxesProvider.notifier);
       final goings = ref.read(goingProvider.notifier);
       final acts = ref.read(actsProvider.notifier);
       final previews = ref.read(boxPreviewsProvider.notifier);
-      // Your words for GitHub, on their way until the page's thread holds the
-      // draft they made, an answer lost on the way sent again under its id,
-      // which the server takes once, one from another device since standing
-      // (A347). They stand as the thread's draft from the press (A517), but
-      // to a server that may take them twice, whose lost answer brings them
-      // back to the box.
-      Future<PageEntry> drafts(
-        ToPage to, {
-        String? note,
-        ({int id, String path})? thread,
-      }) {
-        final sendId = newSendId();
-        Future<PageEntry> send() => goings.send(
-          unshownGoing(key),
-          to,
-          from: key,
-          words: kept.text,
-          sendId: sendId,
-          landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
-        );
-        if (!ref.read(sendsAgainProvider)) return send();
-        return acts.act(
-          [
-            draftingIn(
-              page,
-              note: note,
-              thread: thread,
-              words: kept.text,
-              at: ref.read(clockProvider).now(),
-              sendId: sendId,
-            ),
-          ],
-          send,
-          what: goingNoteId(sendId),
-        );
-      }
-
-      // The box emptied as its words went, which ended its edit of a
-      // draft: once they're taken, it may edit another you opened since,
-      // which stays.
       if (comments) {
         // GitHub takes a reply's words alone: what you attached comes back
         // to the box with them.
@@ -1328,22 +1263,13 @@ class _NoteField extends ConsumerWidget {
           throw const Refused('a comment on GitHub takes words alone');
         }
         final path = linesOf(github);
-        await drafts(
+        await _draftsForGitHub(
+          ref,
+          key,
           ToGitHubThread(page, github, OnGitHub.comment, path: path),
           thread: (id: github, path: path),
+          words: kept.text,
         );
-      } else if (editsDraft) {
-        try {
-          await drafts(
-            ToPageNote(page, note, PageWords.editDraft, gitHub: github),
-            note: note,
-          );
-        } catch (_) {
-          // Its words come back to the box ([MessageBox.onSend]), still
-          // your edit of the draft.
-          boxes.editsAgain(key, draft);
-          rethrow;
-        }
       } else {
         // On its way in its thread until the server takes it or refuses
         // it, an answer lost on the way sent again under its id (A338),
@@ -1412,7 +1338,7 @@ class _NoteField extends ConsumerWidget {
       agentPageProvider(page).select((row) => row?.project),
     );
     return WordsForGitHub(
-      project: comments || editsDraft ? project : null,
+      project: comments ? project : null,
       child: MessageBox(
         draft: key,
         look: BoxLook.card,

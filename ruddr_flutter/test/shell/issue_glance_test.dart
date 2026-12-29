@@ -529,18 +529,8 @@ void main() {
         );
       });
 
-      testWidgets('when Edit is clicked on your reply, '
-          'then its words come back into the box.', (tester) async {
-        await startOnHarbor(tester, backend, window: tallWindow);
-        await clickBadge(tester, 3410);
-
-        await clickInGlance(tester, 'Edit');
-
-        expect(glanceBoxWords(tester), yourReply.words);
-      });
-
       testWidgets(
-        'when Edit is clicked on your reply, and its words changed and kept by Enter, '
+        'when Edit is clicked on your reply, and its words changed and saved by Enter, '
         'then your one reply waiting reads them.',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);

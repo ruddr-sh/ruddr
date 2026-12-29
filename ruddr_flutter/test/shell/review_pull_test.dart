@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show GitHubThreadCard, NoteCard, PageBar;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show FaceOf;
@@ -52,13 +53,13 @@ Finder yourReviewCard(Finder finder) =>
 Finder get yourReviewBox => yourReviewCard(find.byType(EditableText));
 
 /// Clicks the pencil on your review's head, writes [words] in its box in
-/// place of the summary's, sends them, and waits out what each moves.
+/// place of the summary's, saves them, and waits out what each moves.
 Future<void> editSummaryTo(WidgetTester tester, String words) async {
   await tester.tap(yourReviewCard(find.bySemanticsLabel('Edit')));
   await letPageSettle(tester);
   await tester.enterText(yourReviewBox, words);
   await tester.pump();
-  await tester.tap(yourReviewCard(find.bySemanticsLabel('Send')));
+  await tester.tap(yourReviewCard(find.text(DraftInPlace.saveLabel)));
   await letPageSettle(tester);
 }
 
@@ -390,7 +391,7 @@ void main() {
 
   testWidgets(
     "Given the review with your summary drafted, The pick reads well. written in your review's box in its place, "
-    "when you quit Ruddr, open the review's Conversation again and send what your review's box holds, "
+    "when you quit Ruddr, open the review's Conversation again and save what your review's box holds, "
     'then the server keeps it as your edit of the summary.',
     (tester) async {
       final backend = PullReview.backend(
@@ -412,7 +413,7 @@ void main() {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
       await openConversation(tester);
-      await tester.tap(yourReviewCard(find.bySemanticsLabel('Send')));
+      await tester.tap(yourReviewCard(find.text(DraftInPlace.saveLabel)));
       await letPageSettle(tester);
 
       expect(
@@ -565,7 +566,7 @@ void main() {
     );
 
     testWidgets(
-      "when Conversation is clicked in its list, the pencil on your review's head, and its words sent changed, "
+      "when Conversation is clicked in its list, the pencil on your review's head, and its words saved changed, "
       'then the server keeps them as your edit of the summary.',
       (tester) async {
         await startWithReview(tester, backend);
@@ -585,7 +586,7 @@ void main() {
     );
 
     testWidgets(
-      "when Conversation is clicked in its list, the pencil on your review's head, and its words sent changed, "
+      "when Conversation is clicked in its list, the pencil on your review's head, and its words saved changed, "
       "then your review reads them as you edited them, no longer drafted by its agent.",
       (tester) async {
         await startWithReview(tester, backend);

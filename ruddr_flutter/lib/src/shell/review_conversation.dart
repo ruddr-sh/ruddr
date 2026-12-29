@@ -19,14 +19,16 @@ import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'chat_avatar.dart' show FaceOf;
 import 'chat_draws.dart' show drawnOf;
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
+import 'draft_in_place.dart' show draftEditsProvider;
 import 'page_pane.dart'
-    show DraftInPlace, draftEditedIn, noteBoxOf, threadBoxesProvider;
+    show PageDraftInPlace, pageDraftBox, replyDraft, useNoteDraftEdit;
 import 'pages_state.dart'
     show agentPageProvider, noteOnItsWay, pageViewProvider;
 import 'review_history.dart' show HistoryMark, HistoryMarkKind;
@@ -595,7 +597,7 @@ class ThreadLink extends StatelessWidget {
 /// ([Backend.askReviewSummary]), and Post review. Drafted, its head's
 /// pencil edits the draft in place, its words becoming the box that holds
 /// it ([DraftInPlace]; round 4's `.th-dh`).
-class YourReviewCard extends ConsumerWidget {
+class YourReviewCard extends HookConsumerWidget {
   const YourReviewCard({super.key, required this.review});
 
   final Review review;
@@ -621,15 +623,19 @@ class YourReviewCard extends ConsumerWidget {
     final drafted = summaryNote == null
         ? null
         : reviewDraftsOf(thread)[summaryNote];
-    // Its pencil puts the draft's words in a box in their place, to edit
-    // there (round 4's `.th-dh`; [DraftInPlace]).
+    // Its pencil turns its words into the box that edits them, in their
+    // place (round 4's `.th-dh`; [PageDraftInPlace]).
     final note = view?.notes
         .where((note) => note.id == summaryNote)
         .firstOrNull;
     final editing =
-        note != null &&
-        drafted != null &&
-        ref.watch(draftEditedIn(noteBoxOf(page, note))) == drafted.id;
+        useNoteDraftEdit(
+          ref,
+          page,
+          note,
+          into: replyDraft(page, summaryNote ?? ''),
+        ) !=
+        null;
 
     final asksLate = ref.watch(actLateProvider(summaryAsk(page)));
     final pending = review.github?.pending;
@@ -655,15 +661,20 @@ class YourReviewCard extends ConsumerWidget {
       title: 'Your review',
       drafted: drafted != null || pending != null,
       whose: whose,
+      editing: editing,
       onEdit: switch ((note, drafted)) {
         (final note?, final drafted?) =>
           () => ref
-              .read(threadBoxesProvider.notifier)
-              .edit(noteBoxOf(page, note), drafted),
+              .read(draftEditsProvider.notifier)
+              .edit(
+                pageDraftBox(page, note),
+                drafted.id ?? '',
+                drafted.words ?? '',
+              ),
         _ => null,
       },
       body: switch ((note, drafted)) {
-        (final note?, final drafted?) when editing => DraftInPlace(
+        (final note?, final drafted?) when editing => PageDraftInPlace(
           page: page,
           note: note,
           draft: drafted,
@@ -675,24 +686,27 @@ class YourReviewCard extends ConsumerWidget {
         ),
         _ => null,
       },
+      // While it's edited, its foot is the box's, Cancel and Save.
       foot: [
-        if (goes.isNotEmpty)
-          Text('With ${namesLabel(goes)} on its lines', style: small),
-        // Your ask past its wait, before its button, which stays where it
-        // was, taking no click meanwhile (A509).
-        if (drafted == null && asksLate) Text('On its way', style: small),
-        // Its agent drafts it on your ask while nothing is drafted; the
-        // head's pencil edits what is.
-        if (drafted == null)
-          Button(
-            label: 'Draft comment',
-            glyph: Glyphs.review,
-            small: true,
-            onPressed: asksLate
-                ? null
-                : () => unawaited(_askSummary(ref, page)),
-          ),
-        PostReviewButton(page: page, small: true),
+        if (!editing) ...[
+          if (goes.isNotEmpty)
+            Text('With ${namesLabel(goes)} on its lines', style: small),
+          // Your ask past its wait, before its button, which stays where it
+          // was, taking no click meanwhile (A509).
+          if (drafted == null && asksLate) Text('On its way', style: small),
+          // Its agent drafts it on your ask while nothing is drafted; the
+          // head's pencil edits what is.
+          if (drafted == null)
+            Button(
+              label: 'Draft comment',
+              glyph: Glyphs.review,
+              small: true,
+              onPressed: asksLate
+                  ? null
+                  : () => unawaited(_askSummary(ref, page)),
+            ),
+          PostReviewButton(page: page, small: true),
+        ],
       ],
     );
   }
@@ -701,9 +715,9 @@ class YourReviewCard extends ConsumerWidget {
 /// What waits for Post at a Conversation's foot, where GitHub will show it
 /// (round 4's `.cnv-rv`; design page 106's `.ry`): Draft while it's
 /// [drafted], its [title], and whose words it holds, [whose]; [onEdit],
-/// its head's pencil, which edits them; its words, [body], or the box
-/// that edits them in their place; then what stands at its [foot], Post
-/// among them. Your review on a PR ([YourReviewCard]), and your reply to
+/// its head's pencil, which edits them; its words, [body], or, [editing], the
+/// box that edits them in their place, its pencil and its trash gone from the
+/// head meanwhile; then what stands at its [foot], Post among them. Your review on a PR ([YourReviewCard]), and your reply to
 /// an issue (A432).
 class WaitsCard extends StatelessWidget {
   const WaitsCard({
@@ -714,6 +728,7 @@ class WaitsCard extends StatelessWidget {
     this.onEdit,
     this.onDelete,
     this.deleteLabel = 'Delete',
+    this.editing = false,
     this.body,
     this.foot = const [],
   });
@@ -726,6 +741,7 @@ class WaitsCard extends StatelessWidget {
   /// Puts what waits away, its trash after the pencil; none for no trash.
   final VoidCallback? onDelete;
   final String deleteLabel;
+  final bool editing;
   final Widget? body;
   final List<Widget> foot;
 
@@ -788,20 +804,30 @@ class WaitsCard extends StatelessWidget {
                   Expanded(child: whose)
                 else if (onEdit != null || onDelete != null)
                   const Spacer(),
-                if (onEdit != null)
-                  IconButtonGhost(
-                    glyph: Glyphs.edit,
-                    label: editLabel,
-                    small: true,
-                    onPressed: onEdit,
-                  ),
-                if (onDelete != null)
-                  IconButtonGhost(
-                    glyph: Glyphs.trash,
-                    label: deleteLabel,
-                    firstClickOnly: true,
-                    small: true,
-                    onPressed: onDelete,
+                if (onEdit != null || onDelete != null)
+                  ShownFade(
+                    shown: !editing,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        if (onEdit != null)
+                          IconButtonGhost(
+                            glyph: Glyphs.edit,
+                            label: editLabel,
+                            small: true,
+                            onPressed: onEdit,
+                          ),
+                        if (onDelete != null)
+                          IconButtonGhost(
+                            glyph: Glyphs.trash,
+                            label: deleteLabel,
+                            firstClickOnly: true,
+                            small: true,
+                            onPressed: onDelete,
+                          ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -815,13 +841,14 @@ class WaitsCard extends StatelessWidget {
                 ),
                 child: body,
               ),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              alignment: WrapAlignment.end,
-              children: foot,
-            ),
+            if (foot.isNotEmpty)
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.end,
+                children: foot,
+              ),
           ],
         ),
       ),

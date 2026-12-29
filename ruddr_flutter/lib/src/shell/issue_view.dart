@@ -200,7 +200,7 @@ class IssueView extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => DateTime(now.year + 1),
     );
-    final edits = useIssueReplyEdits(ref, project.id, number);
+    final editing = useIssueReplyEdit(ref, project.id, issue);
     final back =
         onBack ?? ref.read(issueOpenedProvider(project.id).notifier).back;
     final phone = FormFactor.of(context) == FormFactor.phone;
@@ -406,7 +406,6 @@ class IssueView extends HookConsumerWidget {
                       project: project.id,
                       issue: issue!,
                       now: now,
-                      onEdit: edits.edit,
                       rows: rows,
                       under: under,
                       width: phone ? null : IssueThreads.column,
@@ -462,13 +461,15 @@ class IssueView extends HookConsumerWidget {
                 ),
           ),
           takesAll: sheetTakesAll,
-          foot: phone
+          // Not drawn while you edit your reply where it stands (L727).
+          foot: editing
+              ? const SizedBox(height: 12)
+              : phone
               ? IssueFoot(
                   project: project.id,
                   number: number,
                   issue: issue,
                   page: page,
-                  edits: edits,
                   asksWho: asksWho.value,
                   first: first.value,
                   onAsked: () => first.value = null,
@@ -480,7 +481,6 @@ class IssueView extends HookConsumerWidget {
                   project: project.id,
                   number: number,
                   issue: issue,
-                  edits: edits,
                   page: page,
                   onFirstNote: firstNote,
                   onNoted: (note) => showThreads(PageNoteShows(note)),

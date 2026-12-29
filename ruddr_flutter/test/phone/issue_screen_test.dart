@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueSheet;
 import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
+import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/issue_phone.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
@@ -19,6 +20,7 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/calls.dart' show containerOf;
+import '../support/drafts_in_place.dart';
 import '../support/fixtures.dart';
 import '../support/issue_threads.dart';
 import '../support/issues.dart';
@@ -840,27 +842,53 @@ void main() {
         ]);
       });
 
-      testWidgets('when you tap ✎ on its card, '
-          'then the box opens in its sheet on Comment, on its words.', (
+      testWidgets(
+        'when you tap ✎ on its card, '
+        "then its words stand in its card's box where they stood, and nothing else to write in is drawn (L727).",
+        (tester) async {
+          await openLocalDatabaseOnPhone(tester, backend);
+          final card = inIssue(find.byType(IssueReplyCard));
+          final stood = wordsAt(tester, card, 'A shorter');
+
+          await tester.tap(buttonIn(card, 'Edit'));
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              holds: draftHolds(tester, card),
+              stand: wordsAt(tester, card, 'A shorter'),
+              foot: issueFoot.evaluate().length,
+              sheet: boxSheet.evaluate().length,
+            ),
+            (
+              holds: 'A shorter berth path is on its way.',
+              stand: stood,
+              foot: 0,
+              sheet: 0,
+            ),
+          );
+        },
+      );
+
+      testWidgets('when you tap ✎ on its card, change its words and tap Save, '
+          'then your reply reads them, and its foot is back (L727).', (
         tester,
       ) async {
         await openLocalDatabaseOnPhone(tester, backend);
-
-        await tester.tap(
-          buttonIn(inIssue(find.byType(IssueReplyCard)), 'Edit'),
-        );
+        final card = inIssue(find.byType(IssueReplyCard));
+        await tester.tap(buttonIn(card, 'Edit'));
         await waitOutMotion(tester);
+        await writeInDraft(tester, card, 'It is on its way.');
+
+        await pressInDraft(tester, card, DraftInPlace.saveLabel);
         await waitOutMotion(tester);
 
         expect(
           (
-            writes: tester.widget<BoxSwitch>(find.byType(BoxSwitch)).chosen,
-            words: tester.widget<EditableText>(boxWords).controller.text,
+            reply: tester.widget<IssueReplyCard>(card).reply.words,
+            foot: issueFoot.evaluate().length,
           ),
-          (
-            writes: ReviewBox.comment,
-            words: 'A shorter berth path is on its way.',
-          ),
+          (reply: 'It is on its way.', foot: 1),
         );
       });
     },

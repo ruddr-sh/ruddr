@@ -109,7 +109,6 @@ class IssueFoot extends HookConsumerWidget {
     required this.number,
     required this.issue,
     required this.page,
-    required this.edits,
     required this.asksWho,
     required this.first,
     required this.onAsked,
@@ -122,9 +121,6 @@ class IssueFoot extends HookConsumerWidget {
   final int number;
   final IssueGlance? issue;
   final AgentPage? page;
-
-  /// The edits of your reply, whose pencil opens the box on its words.
-  final IssueReplyEdits edits;
 
   /// The ask that opens Start's sheet for your [first] note, and what's
   /// told once that sheet has closed whole.
@@ -167,7 +163,7 @@ class IssueFoot extends HookConsumerWidget {
     useIssueDraft(ref, box, issue?.draft);
     final works = issue?.chat;
     final listed = ref.watch(drawnOf(works, (_) => true)) ?? false;
-    // The box's sheet, asked for by a tap, or by the pencil of your reply.
+    // The box's sheet, asked for by a tap.
     final typeIn = useState<Object>(0);
     final boxAsks = useMemoized(PopoverAsks.new);
     final postAsks = useMemoized(PopoverAsks.new);
@@ -185,16 +181,6 @@ class IssueFoot extends HookConsumerWidget {
       boxAsks.ask();
     }
 
-    final pencil = useRef(edits.typeIn);
-    useEffect(() {
-      if (edits.typeIn != pencil.value) {
-        pencil.value = edits.typeIn;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) openBox();
-        });
-      }
-      return null;
-    }, [edits.typeIn]);
     final hint = switch (side) {
       ReviewBox.comment => IssueBox.hint,
       ReviewBox.note => switch (works) {
@@ -291,7 +277,7 @@ class IssueFoot extends HookConsumerWidget {
               project: project,
               number: number,
               page: page,
-              edits: (edit: edits.edit, typeIn: typeIn.value),
+              typeIn: typeIn.value,
               onFirstNote: onFirstNote,
               onNoted: onNoted,
               onDone: close,
@@ -352,7 +338,7 @@ class _BoxSheet extends ConsumerWidget {
     required this.project,
     required this.number,
     required this.page,
-    required this.edits,
+    required this.typeIn,
     required this.onFirstNote,
     required this.onNoted,
     required this.onDone,
@@ -362,7 +348,7 @@ class _BoxSheet extends ConsumerWidget {
   final ProjectId project;
   final int number;
   final AgentPage? page;
-  final IssueReplyEdits edits;
+  final Object typeIn;
   final ValueChanged<FirstNoteOn> onFirstNote;
   final ValueChanged<String> onNoted;
   final VoidCallback onDone;
@@ -380,7 +366,7 @@ class _BoxSheet extends ConsumerWidget {
       project: project,
       number: number,
       issue: ref.watch(issueReadProvider((project, number))).value,
-      edits: edits,
+      typeIn: typeIn,
       page: page,
       onFirstNote: onFirstNote,
       onNoted: onNoted,

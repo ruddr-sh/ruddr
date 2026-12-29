@@ -2363,8 +2363,8 @@ void main() {
       }
 
       testWidgets(
-        "when the pencil on your review's head is clicked and its words sent as The pick reads well., "
-        "then its box closes on your words, saying nothing of them not sent, the edit on its way (A517).",
+        "when the pencil on your review's head is clicked and its words saved as The pick reads well., "
+        "then its box closes on your words, saying nothing of them not saved, the edit on its way (A517).",
         (tester) async {
           await show(tester);
 
@@ -2377,7 +2377,7 @@ void main() {
                 find.textContaining('The pick reads well.', findRichText: true),
               ).evaluate().length,
               notSent: yourReviewCard(
-                find.textContaining('Not sent'),
+                find.textContaining('Not saved'),
               ).evaluate().length,
             ),
             (boxes: 0, drafted: 1, notSent: 0),
@@ -2386,7 +2386,7 @@ void main() {
       );
 
       testWidgets(
-        "when the pencil on your review's head is clicked and its words sent as The pick reads well., and the server then takes them, "
+        "when the pencil on your review's head is clicked and its words saved as The pick reads well., and the server then takes them, "
         'then your review reads them once, the server keeping the one edit of the draft.',
         (tester) async {
           await show(tester);
@@ -2415,7 +2415,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at the app's build, refusing your words on the review as it moved on, "
-    "when the pencil on your review's head is clicked and its words sent as The pick reads well., "
+    "when the pencil on your review's head is clicked and its words saved as The pick reads well., "
     'then its box holds them again, with Not sent: the review moved on under them, the edit sent once.',
     (tester) async {
       final backend = PullReview.backend(
@@ -2446,7 +2446,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at build 1290, before the app's 1300, and the server's answer to the next edit lost past the app's wait, "
-    "when the pencil on your review's head is clicked and its words sent as The pick reads well., "
+    "when the pencil on your review's head is clicked and its words saved as The pick reads well., "
     "then its box holds them again, with Not sent: the server didn't take it under them, the edit sent once.",
     (tester) async {
       final backend = PullReview.backend(
@@ -2480,7 +2480,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at the app's build, its answer to the next edit coming late and its stream later still, "
-    "when the pencil on your review's head is clicked and its words sent as The pick reads well., the pencil clicked again and There is one more detail. written in its box, and the server's answer then comes, "
+    "when the pencil on your review's head is clicked and its words saved as The pick reads well., the pencil clicked again and There is one more detail. written in its box, and the server's answer then comes, "
     'then the box stays open, holding There is one more detail.',
     (tester) async {
       final backend = PullReview.backend(

@@ -1050,30 +1050,6 @@ void main() {
   );
 
   testWidgets(
-    "Given harbor's #6150 opened in the Issues' place, Release notes' draft of your reply waiting on it, "
-    "when its card's ✎ is clicked, "
-    "then the box holds the draft's words, on Comment.",
-    (tester) async {
-      final backend = backendOn(chat: HarborAsk.releaseNotes.id)
-        ..draftIssueReply(
-          MadeUp.harbor.id,
-          number,
-          'A shorter berth path is on its way.',
-          by: HarborAsk.releaseNotes.id,
-        );
-      await openLocalDatabase(tester, backend);
-
-      await tester.tap(buttonIn(inIssue(find.byType(IssueReplyCard)), 'Edit'));
-      await settle(tester);
-
-      expect(boxShows(tester), (
-        on: ReviewBox.comment,
-        words: 'A shorter berth path is on its way.',
-      ));
-    },
-  );
-
-  testWidgets(
     "Given harbor's #6150 opened in the Issues' place, twenty more comments on it and its threads beside it, "
     'when the wheel turns 100 px down over its margin, '
     'then its talk scrolls 100 px down (L95).',
