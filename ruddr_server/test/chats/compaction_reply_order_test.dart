@@ -47,7 +47,7 @@ void main() {
           world.core.onCall = (method, params) async {
             if (method == 'terminal.send' && params['text'] == 'First') {
               await refuseFirst.future;
-              throw FakeHcError('blocked', 'Not typed.');
+              throw FakeHcError('finished', 'Not typed.');
             }
             return answer(method, params);
           };

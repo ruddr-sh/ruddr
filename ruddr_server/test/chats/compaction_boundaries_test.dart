@@ -94,7 +94,7 @@ void main() {
       setUpAll(() async {
         world = await CompactionWorld.start(builder);
         agent = await idleChat(world);
-        world.terminals.refuseSend = 'unavailable';
+        world.terminals.refuseSend = 'finished';
         try {
           await world.agents.send(agent.id, 'Not typed');
         } on Object catch (error) {

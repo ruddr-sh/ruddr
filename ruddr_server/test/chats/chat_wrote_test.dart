@@ -242,10 +242,10 @@ void main() {
           );
 
           test(
-            'when its agent is blocked on a card, and hc refuses "Run the parser tests.", sent through the app at 09:05, '
+            'when hc refuses "Run the parser tests.", sent through the app at 09:05, as its agent\'s terminal has ended, '
             'then its row still says you never wrote in it.',
             () async {
-              world.terminals.refuseSend = 'blocked';
+              world.terminals.refuseSend = 'finished';
               clock = DateTime.utc(2026, 12, 1, 9, 5);
               final failure = await failureOf(
                 () => world.agents.sendToChat(
@@ -259,7 +259,7 @@ void main() {
                   (failure as AgentException?)?.kind,
                   rowOf(world, agent.chatId).wroteAt,
                 ),
-                (AgentErrorKind.blocked, null),
+                (AgentErrorKind.stopped, null),
               );
             },
           );

@@ -381,10 +381,10 @@ void main() {
 
           test(
             'when hc refuses "First" and takes "Second", '
-            'then "First" fails with hc\'s reason, and the thread is open with "Second" alone counted.',
+            'then "First" fails, as its agent\'s terminal has ended, and the thread is open with "Second" alone counted.',
             () async {
               firstAnswer.completeError(
-                FakeHcError('blocked', 'Waiting for your approval'),
+                FakeHcError('finished', 't1 has finished'),
               );
               final refused = await first;
               secondAnswer.complete();
@@ -401,7 +401,7 @@ void main() {
                   now.lastByAgent,
                 ),
                 (
-                  'Waiting for your approval',
+                  'its terminal has ended',
                   resolved.replies + 1,
                   null,
                   false,
@@ -415,11 +415,11 @@ void main() {
             'then the thread is resolved, as it was before them.',
             () async {
               firstAnswer.completeError(
-                FakeHcError('blocked', 'Waiting for your approval'),
+                FakeHcError('finished', 't1 has finished'),
               );
               await first;
               secondAnswer.completeError(
-                FakeHcError('blocked', 'Waiting for your approval'),
+                FakeHcError('finished', 't1 has finished'),
               );
               await second;
 
@@ -488,7 +488,7 @@ void main() {
             shown = onPhone();
           });
 
-          group('when hc refuses it, waiting for your approval,', () {
+          group('when hc refuses it, its agent\'s terminal ended,', () {
             late Object? refused;
             late List<ChatThread> now;
             late List<String> removed;
@@ -496,7 +496,7 @@ void main() {
 
             setUpAll(() async {
               answer.completeError(
-                FakeHcError('blocked', 'Waiting for your approval'),
+                FakeHcError('finished', 't1 has finished'),
               );
               refused = await starting;
               await phone.until(
@@ -517,10 +517,10 @@ void main() {
               );
             });
 
-            test('then its start fails with hc\'s reason.', () {
+            test('then its start fails, saying why.', () {
               expect(
                 (refused as AgentException?)?.message,
-                'Waiting for your approval',
+                'its terminal has ended',
               );
             });
 

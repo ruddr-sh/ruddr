@@ -425,6 +425,31 @@ final class AgentService {
   /// ([dialogAnswered]), which its approvals go on by ([goingOnFrom]).
   final _answered = <String, DialogAnswered>{};
 
+  /// Your answers to agents' own dialogs on their way, each by its terminal,
+  /// done once its keys and the words they open a box for went in
+  /// ([whileAnswering]).
+  final _yourAnswers = <String, Future<void>>{};
+
+  /// Runs [answer], what gives your answer to [address]'s own dialog. What
+  /// you sent its agent waits for it to end (S755), held or sent meanwhile:
+  /// a deny's keys can leave the agent asking what to do instead, out of its
+  /// block, and your words for that go in first.
+  Future<T> whileAnswering<T>(
+    String address,
+    Future<T> Function() answer,
+  ) async {
+    final over = Completer<void>();
+    final own = _yourAnswers[address] = over.future;
+    try {
+      return await answer();
+    } finally {
+      if (identical(_yourAnswers[address], own)) {
+        unawaited(_yourAnswers.remove(address));
+      }
+      over.complete();
+    }
+  }
+
   /// Your answer goes to [address]'s own dialog [id]: before its label goes
   /// to hc, and again, [keyed], right before its key does.
   void dialogAnswered(String address, String id, {bool keyed = false}) =>
@@ -486,6 +511,10 @@ final class AgentService {
 
   /// The chats whose held messages are going in now.
   final _typingHeld = <int>{};
+
+  /// The chats among [_typingHeld] whose record asked for its next held
+  /// typing before this one was over.
+  final _askedMeanwhile = <int>{};
 
   /// The place the next message the server receives takes (§21,
   /// HeldMessage.seq): after every one kept, from the database's on.
@@ -4212,7 +4241,10 @@ final class AgentService {
             },
             onError: (Object error) {
               if (ask != null && _refused(error)) {
-                _report(chatId, m.NotTyped(agentId, ask: ask));
+                _report(
+                  chatId,
+                  m.NotTyped(agentId, ask: ask, blocked: _asksYou(error)),
+                );
               } else if (ask != null && form != null) {
                 // hc's answer lost, its message may have gone in: typed as
                 // far as the lane can tell, the turn ask stays open for its
@@ -8351,6 +8383,16 @@ final class AgentService {
       (error is HcUnavailableException && !error.sent) ||
       error is _BehindLeft;
 
+  /// Whether hc refused to type because the agent's launch still settles
+  /// (§8.3), or it starts or stops itself: it takes it in a moment.
+  static bool _notSettled(Object error) =>
+      error is HcException && error.kind == 'unavailable';
+
+  /// Whether hc refused to type because the agent waits on you, on an Allow?
+  /// or a question (S755): it takes nothing until you answered.
+  static bool _asksYou(Object error) =>
+      error is HcException && error.kind == 'blocked';
+
   /// The attempt of chat [chatId]'s first launch while it waits to start,
   /// or null.
   int? _startingAttempt(int chatId) =>
@@ -8814,9 +8856,11 @@ final class AgentService {
   /// Types [text] into [terminal], chat [chatId]'s live agent, as its
   /// record's [ask] (§9.6): at once, whatever it is doing (D11), through
   /// its lane (§22), in order, never waiting for hc's answer to an earlier
-  /// call. With [interrupt], its stop key goes first. A send hc refuses, as
-  /// for a blocked agent, is not sent, and fails with hc's reason. Its
-  /// [attempt] tells whether hc may have typed it, as its answer was lost.
+  /// call. With [interrupt], its stop key goes first. Yours that hc refuses
+  /// for now, as its agent asks you something or its launch still settles,
+  /// is held, and goes in once it can (S755); any other send hc refuses is
+  /// not sent, and fails, saying why. Its [attempt] tells whether hc may
+  /// have typed it, as its answer was lost.
   /// Yours whose answer hc lost fails too, but may have gone in: once its
   /// record proves it did, its row tells you wrote in it as the server
   /// [took] it ([_proveYours]; S292). Another agent's is kept instead, going
@@ -8863,6 +8907,10 @@ final class AgentService {
     // Once it waits in its agent's box for a permission, it's held, shown as
     // what waits is, and what comes after it stands behind it (S661).
     final waiting = Completer<HeldMessage>();
+    // Whether hc was asked to type its words: what refuses it before, as a
+    // screen hc can't give (S660), or its Enter alone, says nothing of
+    // whether the agent takes words, and holds nothing.
+    var asked = false;
     // Yours is watched going in (L103, S335): left in its box, its ask is
     // no turn's, and its send says Not sent.
     final going = caller == null
@@ -8900,6 +8948,7 @@ final class AgentService {
     final typed = _inLane<Object>(
       terminal,
       () async {
+        if (_yourAnswers[terminal] case final answer?) await answer;
         // Yours goes behind none left in the box (S335), but for its own
         // Send again, which, the box still holding it, takes Enter alone,
         // pressed as its watch proves the one before lost (S653).
@@ -8916,6 +8965,7 @@ final class AgentService {
             await _stillInBox(terminal, going)) {
           return _enterAlone(terminal);
         }
+        asked = true;
         return _send(
           terminal,
           text,
@@ -8957,13 +9007,16 @@ final class AgentService {
       ),
     );
     // Refused as its agent still starts, or as words before it wait in its
-    // agent's box (S661): it's held. Read as it was sent: readiness that
-    // overtakes the refusal changes nothing.
+    // agent's box (S661), or yours as its agent asks you something, which
+    // its record hadn't heard, or hasn't settled since its launch (S755):
+    // it's held. Read as it was sent: readiness that overtakes the refusal
+    // changes nothing.
     final waitsToGo = typed.then<bool>(
       (_) => false,
       onError: (Object error) =>
           identical(error, WordsIn.behind) ||
-          place != null && error is HcException && error.kind == 'unavailable',
+          (caller == null && asked && _asksYou(error)) ||
+          ((place != null || (caller == null && asked)) && _notSettled(error)),
     );
     try {
       await _hc(
@@ -15299,6 +15352,7 @@ final class AgentService {
         !_isAgentOf(address, chatId) ||
         !terminal.live ||
         _nextHeld(chatId) == null) {
+      if (_typingHeld.contains(chatId)) _askedMeanwhile.add(chatId!);
       untyped();
       return;
     }
@@ -15335,12 +15389,27 @@ final class AgentService {
                   leftInBox: () => _heldLeftInBox(message, address, ask: ask),
                 )
               : null;
+          // Its own words left in the box before, when it's their Send again,
+          // held as its agent asked you something (S755).
+          _GoingIn? itsLeft;
           try {
-            await _inLane(
+            await _inLane<Object>(
               address,
               () async {
-                // Yours goes behind none left in the box (S335).
-                if (going != null) await _notBehindLeft(address, chatId);
+                if (_yourAnswers[address] case final answer?) await answer;
+                // Yours goes behind none left in the box (S335), but for its
+                // own: while the box still holds that, it takes Enter alone,
+                // as any Send again does (S653).
+                if (going != null) {
+                  if (_leftIn[chatId] case final left?
+                      when left.send != null && left.send == message.sendId) {
+                    itsLeft = left;
+                  }
+                  await _notBehindLeft(address, chatId, send: itsLeft?.send);
+                  if (itsLeft != null && await _stillInBox(address, going)) {
+                    return _enterAlone(address);
+                  }
+                }
                 return _send(
                   address,
                   message.text,
@@ -15360,9 +15429,12 @@ final class AgentService {
             // come (S335).
             await _refuseBehindLeft(chatId, message, behind.why.message);
             return;
-          } on HcException catch (error) {
-            if (error.kind == 'unavailable' &&
-                waited.elapsed < attentionAfter) {
+          } on Object catch (error) {
+            // Nothing went in: its box holds what it held.
+            if ((_refused(error), itsLeft) case (true, final left?)) {
+              _leftIn.putIfAbsent(chatId, () => left);
+            }
+            if (_notSettled(error) && waited.elapsed < attentionAfter) {
               if (await _setHeld(message, HeldState.waiting) == null) return;
               await Future<void>.delayed(firstTaskRetry);
               if (!(gateway.terminals[address]?.live ?? false) ||
@@ -15371,11 +15443,12 @@ final class AgentService {
               }
               continue;
             }
-            _log('hc refused chat $chatId\'s held message: $error');
-            // Again at its next readiness.
-            await _setHeld(message, HeldState.waiting);
-            return;
-          } on Object catch (error) {
+            if (error is HcException) {
+              _log('hc refused chat $chatId\'s held message: $error');
+              // Again at its next readiness, or once you answered.
+              await _setHeld(message, HeldState.waiting);
+              return;
+            }
             final unsent = error is HcUnavailableException && !error.sent;
             if (unsent) {
               _log(
@@ -15413,8 +15486,10 @@ final class AgentService {
       } finally {
         _typingHeld.remove(chatId);
         // Its record's batches went once one went in; what still waits is
-        // held again, for its next held typing.
-        _heldWent(chatId, again: typed > 0);
+        // held again, for its next held typing, and so is what one refused
+        // leaves when its next came before this one was over.
+        final asked = _askedMeanwhile.remove(chatId);
+        _heldWent(chatId, again: typed > 0 || asked);
         // What waited behind what was held may go in now.
         _tellReady(chatId);
       }

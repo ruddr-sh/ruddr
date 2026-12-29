@@ -272,15 +272,14 @@ void main() {
           );
 
           test(
-            'when a message is sent while hc refuses it as blocked, '
-            'then the send fails as blocked.',
+            'when you send a message while hc refuses it as blocked, '
+            'then it waits for your answer.',
             () async {
               terminals.refuseSend = 'blocked';
 
-              await expectLater(
-                agents.send(agent.id, 'Go on'),
-                throwsA(isAgentException(AgentErrorKind.blocked)),
-              );
+              final waits = await agents.send(agent.id, 'Go on');
+
+              expect(waits, isTrue);
             },
           );
         });

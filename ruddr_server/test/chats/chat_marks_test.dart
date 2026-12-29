@@ -522,7 +522,7 @@ void main() {
             'when hc refuses it meanwhile, so that atlas stands as the app first took it, and the app comes back, '
             'then it holds no thread there.',
             () async {
-              answer.completeError(FakeHcError('blocked', 'Waiting for you'));
+              answer.completeError(FakeHcError('finished', 't1 has finished'));
               await starting;
 
               app.opens(world);

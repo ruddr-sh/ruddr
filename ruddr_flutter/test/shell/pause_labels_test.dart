@@ -213,6 +213,54 @@ void main() {
     expect(heldLabel(TeamState.search), 'Waiting to go in');
   });
 
+  test(
+    'Given a message waiting for a chat whose agent asks you to allow a push, '
+    'when its line says what it waits for, '
+    'then it says it waits for your Allow?.',
+    () {
+      expect(heldLabel(ChatState.retryFix), 'Waits for your Allow?');
+    },
+  );
+
+  test(
+    "Given a message waiting for a chat whose agent stands at a question of its own, "
+    'when its line says what it waits for, '
+    'then it says it waits for your answer.',
+    () {
+      final asking = TeamState.search.copyWith(
+        state: AgentState.stopped,
+        stop: AgentStop.ownDialog,
+      );
+
+      expect(heldLabel(asking), 'Waits for your answer');
+    },
+  );
+
+  test(
+    'Given a message waiting for a chat whose agent asks you to allow a push, its pause waiting for your answer, '
+    'when its line says what it waits for, '
+    'then it says it waits for your Allow?.',
+    () {
+      final pausing = ChatState.retryFix.copyWith(pausing: true);
+
+      expect(heldLabel(pausing), 'Waits for your Allow?');
+    },
+  );
+
+  test(
+    'Given a message waiting for a chat whose agent asks you to allow a push, which Pause all waits for too, '
+    'when its line says what it waits for, '
+    'then it says it waits for your Allow?.',
+    () {
+      final asking = ChatState.retryFix.copyWith(
+        pausing: true,
+        inPauseAll: true,
+      );
+
+      expect(heldLabel(asking), 'Waits for your Allow?');
+    },
+  );
+
   test('Given a paused member, '
       'when hc\'s word for it is read, '
       'then it is paused, in the look of one at rest.', () {

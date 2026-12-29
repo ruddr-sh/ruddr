@@ -725,7 +725,7 @@ void main() {
     });
 
     group(
-      'Given a live Claude chat whose hc refuses what is sent as blocked,',
+      'Given a live Claude chat whose hc refuses what is sent, as its terminal has ended,',
       () {
         late ChatWorld world;
         late String images;
@@ -734,7 +734,7 @@ void main() {
         setUpAll(() async {
           (world, images) = await imagesWorld(builder);
           agent = await readyChatIn(world);
-          world.terminals.refuseSend = 'blocked';
+          world.terminals.refuseSend = 'finished';
         });
 
         group('when you send "Look" with refused.png,', () {
@@ -752,13 +752,13 @@ void main() {
             );
           });
 
-          test('then the send is refused as blocked.', () {
+          test('then the send is refused as stopped.', () {
             expect(
               failure,
               isA<AgentException>().having(
                 (e) => e.kind,
                 'kind',
-                AgentErrorKind.blocked,
+                AgentErrorKind.stopped,
               ),
             );
           });

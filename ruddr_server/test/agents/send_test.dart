@@ -236,10 +236,22 @@ void main() {
       });
 
       test(
-        'when a message is sent, '
+        'when you send it a message, '
+        'then it waits for your answer.',
+        () async {
+          final waits = await agents.send(agent.id, 'Go on');
+
+          expect(waits, isTrue);
+        },
+      );
+
+      test(
+        'when another agent sends it a message, '
         'then the send fails as blocked.',
         () async {
-          final failure = await failureOf(() => agents.send(agent.id, 'Go on'));
+          final failure = await failureOf(
+            () => agents.send(agent.id, 'Go on', caller: 't9'),
+          );
 
           expect((failure as AgentException).kind, AgentErrorKind.blocked);
         },

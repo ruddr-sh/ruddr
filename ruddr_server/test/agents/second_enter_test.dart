@@ -8,7 +8,7 @@ import '../chats/support/sends.dart' show fateOnce, writeLines;
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
 import '../hc/support/fake_core.dart';
-import '../hc/support/waits.dart' show hcHolds, until;
+import '../hc/support/waits.dart' show until;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/agent_chat.dart';
 import 'support/pull_world.dart' show claudeScreen;
@@ -693,58 +693,45 @@ void main() {
           });
 
           group('when you send it again,', () {
-            late Object? refusal;
+            late bool waits;
             late List<String> whileItAsks;
 
             setUpAll(() async {
-              refusal = await chat.chats.agents
-                  .sendToChat(
-                    chat.agent.chatId,
-                    'Fix the parser.',
-                    sendId: 'app-15',
-                  )
-                  .then<Object?>((_) => null, onError: (Object error) => error);
+              waits = await chat.chats.agents.sendToChat(
+                chat.agent.chatId,
+                'Fix the parser.',
+                sendId: 'app-15',
+              );
               whileItAsks = chat.chats.core
                   .typedAndPressed(chat.agent.id)
                   .sublist(before);
             });
 
-            test('then it is refused, as its agent is blocked.', () {
-              expect(
-                switch (refusal) {
-                  AgentException(:final kind) => kind,
-                  _ => refusal,
-                },
-                AgentErrorKind.blocked,
-              );
+            test('then it waits for your answer.', () {
+              expect(waits, isTrue);
             });
 
             test('then nothing is typed or pressed for it.', () {
               expect(whileItAsks, isEmpty);
             });
 
-            group('and again once its agent rests,', () {
+            group('and its agent rests, its ask answered,', () {
               late List<String> onceItRests;
 
               setUpAll(() async {
-                chat.chats.terminals.status(chat.agent.id, 'done', turn: 2);
-                await hcHolds(
-                  chat.chats.agents.gateway,
-                  address: chat.agent.id,
-                  shows: (terminal) => terminal.status?.state == 'done',
-                );
                 chat.chats.terminals.onKeys = (terminal, keys) {
                   chat.chats.terminals.screens[terminal] = claudeScreen('');
                 };
-                await chat.chats.agents.sendToChat(
-                  chat.agent.chatId,
+                chat.chats.terminals.screens[chat.agent.id] = claudeScreen(
                   'Fix the parser.',
-                  sendId: 'app-15',
                 );
-                await chat.chats.agents.sendOnce.fateOf('app-15');
-                onceItRests = chat.chats.core
+                chat.chats.terminals.status(chat.agent.id, 'done', turn: 2);
+                List<String> since() => chat.chats.core
                     .typedAndPressed(chat.agent.id)
                     .sublist(before);
+                await until(() => since().isNotEmpty, what: 'its Enter');
+                await chat.chats.agents.sendOnce.fateOf('app-15');
+                onceItRests = since();
               });
 
               test('then Enter alone is pressed, nothing typed.', () {

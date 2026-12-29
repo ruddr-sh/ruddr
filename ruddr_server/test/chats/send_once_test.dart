@@ -107,7 +107,7 @@ void main() {
       setUpAll(() async {
         world = await PauseWorld.start(builder);
         (agent, _) = await idleChat(world, 'send-once-refused');
-        world.terminals.refuseSend = 'unavailable';
+        world.terminals.refuseSend = 'finished';
       });
 
       group(

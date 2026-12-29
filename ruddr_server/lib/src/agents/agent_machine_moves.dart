@@ -231,13 +231,22 @@ final class Typed extends TerminalMove {
 /// ([waits]), else at once, as when the server took it back before it went
 /// in or its lost answer settled with no evidence.
 final class NotTyped extends TerminalMove {
-  const NotTyped(super.terminal, {required this.ask, this.waits = true});
+  const NotTyped(
+    super.terminal, {
+    required this.ask,
+    this.waits = true,
+    this.blocked = false,
+  });
 
   /// The ask it resolves, as its [TypeIn] named it.
   final int ask;
 
   /// Whether what it typed waits for the next ready to go in again.
   final bool waits;
+
+  /// Whether hc refused it as its agent waits on you (S755): what was held
+  /// goes in again once it doesn't ([HeldBatch.blocked]).
+  final bool blocked;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'not typed');

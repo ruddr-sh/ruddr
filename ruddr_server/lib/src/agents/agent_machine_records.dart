@@ -1342,7 +1342,8 @@ enum BatchPhase { collecting, asked, waiting, gone }
 
 /// Messages held for the agent (A1, A5): the first held while none collects
 /// opens it, later ones join it until it's typed. Refused, it waits for the
-/// ready count after the one it was refused at; `HeldGone(batch)` closes it.
+/// ready count after the one it was refused at, or, refused as its agent
+/// waited on you, for your answer ([blocked]); `HeldGone(batch)` closes it.
 final class HeldBatch extends AgentRec {
   const HeldBatch(
     super.id, {
@@ -1352,6 +1353,8 @@ final class HeldBatch extends AgentRec {
     this.ask,
     this.waitsOn,
     this.waitsAfter = 0,
+    this.askedAt = 0,
+    this.blocked = false,
   });
 
   final int messages;
@@ -1370,6 +1373,40 @@ final class HeldBatch extends AgentRec {
   final String? waitsOn;
   final int waitsAfter;
 
+  /// How many of its terminal's status reports had come as its last typing
+  /// was asked ([TerminalRec.reports]).
+  final int askedAt;
+
+  /// Refused as its agent waited on you (S755), by hc's word, which may
+  /// reach its record after the refusal does.
+  final bool blocked;
+
+  /// Whether, collecting or refused before, it goes in on [live] now, which
+  /// doesn't wait on you: at its next ready, or, once it was refused as its
+  /// agent waited on you, from the first report since its typing was asked.
+  bool goesInto(TerminalRec live) => switch (phase) {
+    BatchPhase.collecting => true,
+    BatchPhase.waiting =>
+      live.address != waitsOn ||
+          live.readies > waitsAfter ||
+          (blocked && live.reports > askedAt),
+    _ => false,
+  };
+
+  /// It, its typing on [terminal], ready [readies] times by now, refused:
+  /// it waits ([goesInto]).
+  HeldBatch refusedOn(
+    String terminal, {
+    required int readies,
+    required bool blocked,
+  }) => copyWith(
+    phase: BatchPhase.waiting,
+    ask: null,
+    waitsOn: terminal,
+    waitsAfter: readies,
+    blocked: blocked,
+  );
+
   @override
   bool get open => phase != BatchPhase.gone;
 
@@ -1379,6 +1416,8 @@ final class HeldBatch extends AgentRec {
     Object? ask = _keep,
     Object? waitsOn = _keep,
     int? waitsAfter,
+    int? askedAt,
+    bool? blocked,
   }) => HeldBatch(
     id,
     messages: messages ?? this.messages,
@@ -1387,6 +1426,8 @@ final class HeldBatch extends AgentRec {
     ask: identical(ask, _keep) ? this.ask : ask as int?,
     waitsOn: identical(waitsOn, _keep) ? this.waitsOn : waitsOn as String?,
     waitsAfter: waitsAfter ?? this.waitsAfter,
+    askedAt: askedAt ?? this.askedAt,
+    blocked: blocked ?? this.blocked,
   );
 
   @override
@@ -1398,6 +1439,8 @@ final class HeldBatch extends AgentRec {
     'ask': ?ask,
     'waitsOn': ?waitsOn,
     if (waitsAfter != 0) 'waitsAfter': waitsAfter,
+    if (askedAt != 0) 'askedAt': askedAt,
+    if (blocked) 'blocked': true,
   };
 
   static HeldBatch fromJson(Map<String, Object?> json) => HeldBatch(
@@ -1408,6 +1451,8 @@ final class HeldBatch extends AgentRec {
     ask: json['ask'] as int?,
     waitsOn: json['waitsOn'] as String?,
     waitsAfter: json['waitsAfter'] as int? ?? 0,
+    askedAt: json['askedAt'] as int? ?? 0,
+    blocked: json['blocked'] == true,
   );
 }
 

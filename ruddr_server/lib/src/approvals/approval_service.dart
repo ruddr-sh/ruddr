@@ -241,18 +241,18 @@ final class ApprovalService {
     try {
       return dialog == null
           ? await _answerHook(approvalId, open!, allow, reason)
-          : await _answerDialog(
-              approvalId,
+          : await agents.whileAnswering(
               dialog.address,
-              dialog.turn,
-              allow,
-              reason,
+              () => _answerDialog(
+                approvalId,
+                dialog.address,
+                dialog.turn,
+                allow,
+                reason,
+              ),
             );
     } on HcUnavailableException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.unavailable,
-        message: error.message,
-      );
+      throw agentErrorOf(error)!;
     } finally {
       _answering.remove(approvalId);
     }
@@ -322,10 +322,7 @@ final class ApprovalService {
         // hc refused it: nothing was written.
         _replied.remove(id);
         if (error.kind == 'not_found') return _expired;
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message: error.message,
-        );
+        throw agentErrorOf(error)!;
       } on HcUnavailableException catch (error) {
         if (!error.sent) _replied.remove(id);
         rethrow;
@@ -499,7 +496,7 @@ final class ApprovalService {
       if (error.kind == 'not_found' || error.kind == 'finished') {
         return _expired;
       }
-      throw AgentException(kind: AgentErrorKind.failed, message: error.message);
+      throw agentErrorOf(error)!;
     } finally {
       // A dialog that went while its key was on its way ends as it tells
       // (S499).

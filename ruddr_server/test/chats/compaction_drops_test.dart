@@ -53,7 +53,7 @@ void main() {
               state: 'idle',
             );
             await world.agents.send(agent.id, 'Taken.');
-            world.terminals.refuseSend = 'blocked';
+            world.terminals.refuseSend = 'finished';
             try {
               await world.agents.send(agent.id, 'Refused.');
             } on Object catch (error) {

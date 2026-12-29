@@ -222,7 +222,7 @@ void main() {
             before.chats.terminals.answeringSend = (terminal, text) {
               if (refused) return null;
               refused = true;
-              throw FakeHcError('blocked', 'refused: blocked');
+              throw FakeHcError('internal', 'refused: internal');
             };
           });
 
@@ -711,7 +711,7 @@ void main() {
       );
 
       group(
-        'Given a Claude chat\'s thread "Topic", resolved, and your reply "A refused reply" written to it with the id app-21, which hc refuses as its agent waits for your approval, the refusal coming as the server stops,',
+        'Given a Claude chat\'s thread "Topic", resolved, and your reply "A refused reply" written to it with the id app-21, which hc refuses as its agent\'s terminal has ended, the refusal coming as the server stops,',
         () {
           late ThreadWorld before;
           late ThreadChat chat;
@@ -739,7 +739,7 @@ void main() {
               if (text != '[thread t1 · Topic] A refused reply') return;
               sending.complete();
               await refuse.future;
-              throw FakeHcError('blocked', 'Waiting for your approval');
+              throw FakeHcError('finished', 't1 has finished');
             };
             before.chats.agents.beforeHcStops = () {
               closing.complete();
@@ -777,10 +777,10 @@ void main() {
               updated = after.threadOf(chat, resolved.number);
             });
 
-            test('then the reply reads refused, with hc\'s reason.', () {
+            test('then the reply reads refused, saying why.', () {
               expect(
                 (fate.kind, fate.reason),
-                (SendFateKind.refused, 'Waiting for your approval'),
+                (SendFateKind.refused, 'its terminal has ended'),
               );
             });
 
