@@ -19,6 +19,7 @@ class MainFlutterWindow: NSWindow {
     head = WindowHead(of: self, messenger: flutterViewController.engine.binaryMessenger)
     motion = SystemMotion(messenger: flutterViewController.engine.binaryMessenger)
     NextVersionChannel.start(on: flutterViewController.engine.binaryMessenger)
+    CopiedPicture.start(on: flutterViewController.engine.binaryMessenger)
 
     keepsItsPlace()
 

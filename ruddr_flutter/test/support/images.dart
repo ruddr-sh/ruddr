@@ -69,6 +69,9 @@ class _GivenSources implements ImageSources {
   );
 
   @override
+  Future<bool> holdsPicture() async => given.clipboard != null;
+
+  @override
   Future<YourImage?> dropped(String what) async =>
       switch (given.dropped[what]) {
         final Exception refusal => throw refusal,
@@ -207,6 +210,55 @@ String _drawn(InlineSpan span) {
 
   visit(span);
   return drawn.toString();
+}
+
+/// The system's clipboard as its plugins hand it over, until the test ends:
+/// the paths of the files copied, the text, and the image, each null for
+/// none. Returns what is read of it from here on, each read by its call.
+List<String> putOnClipboard({
+  List<String>? files,
+  String? text,
+  Uint8List? image,
+}) {
+  final reads = <String>[];
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  void answer(MethodChannel channel, Object? Function(String method) answers) {
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => answers(call.method),
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  }
+
+  answer(const MethodChannel('pasteboard'), (method) {
+    reads.add(method);
+    return switch (method) {
+      'files' => files,
+      'image' => image,
+      _ => null,
+    };
+  });
+  answer(SystemChannels.platform, (method) {
+    if (method == 'Clipboard.getData') reads.add(method);
+    return switch (method) {
+      'Clipboard.hasStrings' => {'value': text != null},
+      'Clipboard.getData' when text != null => {'text': text},
+      _ => null,
+    };
+  });
+  // Its kinds alone: a copied file's too, on the systems whose runner
+  // counts it.
+  final countsFiles =
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux;
+  answer(
+    SystemImageSources.clipboard,
+    (method) => method == 'holdsPicture'
+        ? image != null || countsFiles && (files?.isNotEmpty ?? false)
+        : null,
+  );
+  return reads;
 }
 
 /// Puts [text] on the system's clipboard, as a field reads it, until the

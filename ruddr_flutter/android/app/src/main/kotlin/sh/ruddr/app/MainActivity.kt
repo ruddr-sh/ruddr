@@ -2,6 +2,7 @@ package sh.ruddr.app
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -19,8 +20,9 @@ import io.flutter.plugin.common.MethodChannel
  * allowed. Its other channel answers the phone's model, which Pair a phone
  * lists it by on the PC (S574); whether Android asks you again for the
  * permission to notify, which you refused once; and opens Ruddr's page in the
- * phone's settings (A599). And the channel that tells the app each change of
- * the phone's network (A435, [NetworkChanges]).
+ * phone's settings (A599). A third answers whether you copied a picture, for a
+ * box's menu to offer Paste (A644). And the channel that tells the app each
+ * change of the phone's network (A435, [NetworkChanges]).
  */
 class MainActivity : FlutterActivity() {
     /** The ask Android is answering now, one at a time. */
@@ -59,7 +61,23 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CLIPBOARD)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "holdsPicture" -> result.success(holdsPicture())
+                    else -> result.notImplemented()
+                }
+            }
     }
+
+    /**
+     * Whether what you copied is a picture, by the kind it comes under:
+     * Android tells you of an app that reads the clipboard, and this reads
+     * nothing of it.
+     */
+    private fun holdsPicture() =
+        getSystemService(ClipboardManager::class.java)
+            .primaryClipDescription?.hasMimeType("image/*") == true
 
     /**
      * Whether Android asks you for the permission to notify a second time:
@@ -107,6 +125,7 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val CHANNEL = "ruddr/local_network"
         const val PHONE = "ruddr/phone"
+        const val CLIPBOARD = "ruddr/clipboard"
         const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
         /** Android 17's API level, from which it asks. */

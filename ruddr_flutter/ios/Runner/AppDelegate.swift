@@ -6,9 +6,9 @@ import UserNotifications
 /// so that the calls' notifications the app posts show and open it as on
 /// Android (calls.md, *A42's answers*), and the runner's own channels, the
 /// local network's ask (LocalNetworkAsk), the calls' notifications'
-/// take-down (ShownNotifications), the network's changes (NetworkChanges)
-/// and the web views' way to the PC's localhost (LocalhostProxy, S552), on
-/// the engine's.
+/// take-down (ShownNotifications), the network's changes (NetworkChanges),
+/// whether you copied a picture (CopiedPicture) and the web views' way to the
+/// PC's localhost (LocalhostProxy, S552), on the engine's.
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   override func application(
@@ -47,6 +47,9 @@ import UserNotifications
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NetworkChanges") {
       NetworkChanges.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CopiedPicture") {
+      CopiedPicture.register(with: registrar)
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ScanCamera") {
       ScanCamera.register(with: registrar)

@@ -8,36 +8,12 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer_images.dart';
 
 import '../support/file_dialog.dart';
-import '../support/images.dart' show searchScreen;
+import '../support/images.dart' show putOnClipboard, searchScreen;
 
 // Where a box's pictures come from (shell.md, *The composer*), read from the
 // system's own clipboard and file picker (A538): a picture's file you copied
 // goes in as the picture, though a Mac puts its name on the clipboard too,
 // and a Mac's picker opens for an app with no sandbox.
-
-/// The system's clipboard as its plugins hand it over: the paths of the
-/// files copied, the text, and the image, each null for none.
-void putOnClipboard({List<String>? files, String? text, Uint8List? image}) {
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  messenger
-    ..setMockMethodCallHandler(
-      const MethodChannel('pasteboard'),
-      (call) async => switch (call.method) {
-        'files' => files,
-        'image' => image,
-        _ => null,
-      },
-    )
-    ..setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async => switch (call.method) {
-        'Clipboard.hasStrings' => {'value': text != null},
-        'Clipboard.getData' when text != null => {'text': text},
-        _ => null,
-      },
-    );
-}
 
 /// The names of [images], in their order.
 List<String> namesOf(List<YourImage> images) => [
@@ -60,11 +36,6 @@ void main() {
 
   tearDown(() async {
     debugDefaultTargetPlatformOverride = null;
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger
-      ..setMockMethodCallHandler(const MethodChannel('pasteboard'), null)
-      ..setMockMethodCallHandler(SystemChannels.platform, null);
     await folder.delete(recursive: true);
   });
 
@@ -249,6 +220,72 @@ void main() {
 
     expect(pasted, isEmpty);
   }, timeout: const Timeout(Duration(seconds: 5)));
+
+  test("Given a screenshot its own Copy put on an Android phone's clipboard, "
+      'when a box asks whether it holds a picture, '
+      'then it does, and nothing of it is read.', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final reads = putOnClipboard(image: searchScreen());
+
+    final holds = await sources.holdsPicture();
+
+    expect(holds, isTrue);
+    expect(reads, isEmpty);
+  });
+
+  test("Given words alone on an iPhone's clipboard, "
+      'when a box asks whether it holds a picture, '
+      "then it doesn't, and nothing of it is read.", () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final reads = putOnClipboard(text: 'Ships in the harbor');
+
+    final holds = await sources.holdsPicture();
+
+    expect(holds, isFalse);
+    expect(reads, isEmpty);
+  });
+
+  test('Given harbor.png copied in the Explorer of Windows, '
+      'when a box asks whether the clipboard holds a picture, '
+      'then it may, and nothing of it is read.', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final harbor = await write('harbor.png', searchScreen());
+    final reads = putOnClipboard(files: [harbor.path]);
+
+    final holds = await sources.holdsPicture();
+
+    expect(holds, isTrue);
+    expect(reads, isEmpty);
+  });
+
+  test(
+    'Given notes.txt copied in the Explorer of Windows, '
+    'when a box asks whether the clipboard holds a picture, '
+    'then it may, as its kind names no file, and nothing of it is read.',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final notes = await write('notes.txt', 'Ships in the harbor'.codeUnits);
+      final reads = putOnClipboard(files: [notes.path]);
+
+      final holds = await sources.holdsPicture();
+
+      expect(holds, isTrue);
+      expect(reads, isEmpty);
+    },
+  );
+
+  test('Given harbor.png copied on Linux as its path alone, '
+      'when a box asks whether the clipboard holds a picture, '
+      'then it may, and nothing of it is read.', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final harbor = await write('harbor.png', searchScreen());
+    final reads = putOnClipboard(files: [harbor.path]);
+
+    final holds = await sources.holdsPicture();
+
+    expect(holds, isTrue);
+    expect(reads, isEmpty);
+  });
 
   test('Given a Mac whose picker refuses an app with no entitlement to files, '
       'when harbor.png is picked in it, '

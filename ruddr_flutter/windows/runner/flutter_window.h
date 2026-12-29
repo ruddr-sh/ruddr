@@ -10,6 +10,7 @@
 
 #include "clock_icon.h"
 #include "closed_window.h"
+#include "copied_picture.h"
 #include "one_ruddr.h"
 #include "store_updates.h"
 #include "system_motion.h"
@@ -80,6 +81,10 @@ class FlutterWindow : public Win32Window {
 
   // Whether Windows asks for less motion (system_motion.h).
   std::unique_ptr<SystemMotion> system_motion_;
+
+  // Whether you copied a picture (copied_picture.h).
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      copied_picture_;
 
   // The Microsoft Store, for the app's next version (store_updates.h).
   std::unique_ptr<StoreUpdates> store_updates_;
