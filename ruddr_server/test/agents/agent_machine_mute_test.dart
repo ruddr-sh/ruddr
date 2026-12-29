@@ -202,7 +202,12 @@ void main() {
             Sending('t1', ask: run.lastAsk, form: 'its first words'),
             Typed('t1', ask: run.lastAsk),
             LaneAnswered('t1', ask: run.lastAsk),
-            Took('t1', form: 'its first words', at: run.now),
+            Took(
+              't1',
+              form: 'its first words',
+              at: run.now,
+              line: 'line-1',
+            ),
           ])
           ..effects.clear();
       });

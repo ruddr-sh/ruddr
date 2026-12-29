@@ -746,6 +746,7 @@ final class ChatList {
     _chatChanges = agents.chatChanges.listen(_onChat);
     _moved = agents.moved.listen(_onMoved);
     _retypes = agents.sendOnce.retypes.listen(_tellTailMoved);
+    agents.sendOnce.chatsAwaitingLine.forEach(_readLate);
     _headlines = state?.headlineChanges.listen(_onHeadline);
     _routines = routines?.moved.listen(_onRoutines);
     _ruddrLines = agents.liveLines.listen(_onRuddrLine);
@@ -968,9 +969,12 @@ final class ChatList {
   /// it*): its live agent's tail follows its transcript ([follows]), or it
   /// has no live agent, whose transcript nothing writes; and it typed every
   /// send of it a stop left saved that never went (S307;
-  /// SendOnce.retyping).
+  /// SendOnce.retyping), and looked for the line of each message that stands
+  /// with none (S752; [_readLate]), which its page would show twice.
   bool caughtUp(int chatId) {
-    if (agents.sendOnce.retyping(chatId)) return false;
+    if (agents.sendOnce.retyping(chatId) || _lateReads.containsKey(chatId)) {
+      return false;
+    }
     final agentId = _rows[chatId]?.agentId;
     final live = agentId != null && (agents.agents[agentId]?.live ?? false);
     return !live || follows(chatId);
@@ -1279,7 +1283,10 @@ final class ChatList {
   /// place (S380): one a row names ([_ruddrRowLines]) decides its row's
   /// line again, and so does a message held for its agent ([_onHeld]).
   void _onRuddrLine(LiveLine live) {
-    if (live.line.held) return _onHeld(live.chatId);
+    // So does a message of yours the server draws itself (S752).
+    if (live.line.held || live.line.kind == ChatItemKind.userText) {
+      return _onHeld(live.chatId);
+    }
     if (!_ruddrRowLines.contains(live.line.kind)) return;
     final row = _rows[live.chatId];
     if (row == null) return;
@@ -1349,10 +1356,14 @@ final class ChatList {
   /// you wrote it (L602): one the server holds for it, or the last of those
   /// its transcript took ([_took]); null for none. A thread's messages stay
   /// out, as its words do, and so do another agent's and the server's own
-  /// notes, as the one that gives an agent its role.
+  /// notes, as the one that gives an agent its role. Or the newest that went
+  /// in with no line its transcript draws (S752).
   ChatItem? _waitingOf(int chatId) {
     var newest = _took[chatId];
-    for (final item in agents.heldOf(chatId)) {
+    for (final item in [
+      ...agents.sentLinesOf(chatId),
+      ...agents.heldOf(chatId),
+    ]) {
       if (item.kind != ChatItemKind.userText ||
           item.threadId != null ||
           item.notSent != null ||
@@ -1510,7 +1521,11 @@ final class ChatList {
       _commandReads.drop(chatId);
       // What its record holds past where its tail read as its agent ended,
       // its last artifact among it, which no tail tells now (S171).
-      if (tail != null) _readArtifactsOf(chatId);
+      if (tail != null) {
+        _readArtifactsOf(chatId);
+        // And the line of a message that stands with none (S752).
+        _readLate(chatId);
+      }
       _running.remove(chatId);
       _background.remove(chatId);
       _setRunning(chatId, announce: announce);
@@ -1907,6 +1922,8 @@ final class ChatList {
           await tail.close();
           return;
         }
+        // Not caught up as its tail follows, till that's read too.
+        _readLate(chatId);
         _tails[chatId] = tail;
         tail.events.listen(
           (event) => _onTail(chatId, event),
@@ -1950,6 +1967,45 @@ final class ChatList {
     }());
   }
 
+  /// How many reads of each chat's transcripts for late lines ([_readLate])
+  /// are asked and not over.
+  final _lateReads = <int, int>{};
+
+  /// Reads chat [chatId]'s transcripts back for the line of each message of
+  /// yours that stands with none (S752; [AgentService.readLate]), which came
+  /// while no tail followed them, as the server was down or its agent's
+  /// terminal ended: at a start, as its tail opens, for what came before that,
+  /// and as its agent goes. It isn't [caughtUp] meanwhile.
+  void _readLate(int chatId) {
+    if (_closed || agents.sendOnce.awaitingLine(chatId).isEmpty) return;
+    _lateReads.update(chatId, (reads) => reads + 1, ifAbsent: () => 1);
+    _tellTailMoved(chatId);
+    unawaited(
+      startReads
+          .run(chatId, () async {
+            if (_closed) return;
+            // One the server writes itself, as its mirror gives it now (S348).
+            if (agents.chat(chatId) case Chat(
+              :final agentKind,
+              sessionId: final session?,
+            )) {
+              await catchUp?.call(agentKind, session);
+            }
+            await agents.readLate(chatId);
+          })
+          .catchError((Object error) {
+            _log('could not look for chat $chatId\'s late lines: $error');
+          })
+          .whenComplete(() {
+            final left = _lateReads[chatId]! - 1;
+            left == 0 ? _lateReads.remove(chatId) : _lateReads[chatId] = left;
+            if (_closed) return;
+            _onHeld(chatId);
+            _tellTailMoved(chatId);
+          }),
+    );
+  }
+
   /// Tells [tailMoves] that chat [chatId]'s tail moved.
   void _tellTailMoved(int chatId) {
     if (!_tailMoves.isClosed) _tailMoves.add(chatId);
@@ -1989,28 +2045,8 @@ final class ChatList {
       // The newest turn's end read.
       ({DateTime at, TranscriptPlace? place})? ended;
       for (final event in events) {
+        agents.proveBy(chatId, event);
         switch (event) {
-          case TailItems(:final items, :final places):
-            agents.transcriptTakes(chatId, items, places: places);
-          case TailDequeued(pulled: true, :final message, :final line):
-            agents.transcriptPulls(chatId, message, line: line);
-          case TailNoteIn(
-            :final text,
-            :final at,
-            :final line,
-            :final place,
-            :final queued,
-            :final whole,
-          ):
-            agents.noteTaken(
-              chatId,
-              text,
-              at: at,
-              line: line,
-              place: place,
-              queued: queued,
-              whole: whole,
-            );
           case TailTurnBegan(:final at, :final place, :final yours):
             agents.tellTurn(
               chatId,
@@ -2381,9 +2417,21 @@ final class ChatList {
   /// failed one's AutoResume's, and its queue as Claude's transcript has
   /// it.
   void _tellRecord(int chatId, TailEvent event) {
-    if (event case TailItems(:final items, :final places)) {
-      agents.transcriptTakes(chatId, items, places: places);
+    // The server's typed note, taken or queued, is in, what it held for it let
+    // go as a drawn message's line lets it go ([_onTail]), before it proves its
+    // ask (S296); another agent's goes with its line (S752).
+    if (event case TailNoteIn(
+      mail: false,
+      :final text,
+      :final at,
+      :final place,
+      :final whole,
+    )) {
+      agents.noteHolds(chatId, text, at: at, place: place, whole: whole);
     }
+    // What it proves of what was typed into it: a message pulled back by Up,
+    // untaken, begins no turn (S207).
+    agents.proveBy(chatId, event);
     switch (event) {
       case TailItems(:final items, :final places):
         if (items
@@ -2430,30 +2478,6 @@ final class ChatList {
         agents.tellTurn(
           chatId,
           (terminal) => m.TurnEnded(terminal, at: at, place: place),
-        );
-      // Pulled back by Up, untaken: no turn of it will come (S207).
-      case TailDequeued(pulled: true, :final message, :final line):
-        agents.transcriptPulls(chatId, message, line: line);
-      // The server's typed note, taken or queued, is in, what it held for
-      // it let go as a drawn message's line lets it go ([_onTail]), and
-      // proves its ask (S296).
-      case TailNoteIn(
-        :final text,
-        :final at,
-        :final line,
-        :final place,
-        :final queued,
-        :final whole,
-      ):
-        agents.noteHolds(chatId, text, at: at, place: place);
-        agents.noteTaken(
-          chatId,
-          text,
-          at: at,
-          line: line,
-          place: place,
-          queued: queued,
-          whole: whole,
         );
       // The version its program's newest line names (S147).
       case TailVersion(:final named):

@@ -22,9 +22,9 @@ import 'support/resume_world.dart';
 /// message, as Codex records it, and Ruddr's resume note, are each known by
 /// their line, and their turn's end closes them. A turn that ends with one
 /// still typed, no line of it read, is logged, its chat, ask and form
-/// named, so a proof that doesn't match shows in the server's log: nothing
-/// closes it live, and a restart's read back closes it unproven once hc
-/// rests (S296, R4).
+/// named, so a proof that doesn't match shows in the server's log: live, only
+/// the server's look at its agent at rest closes it (S752), and a restart's
+/// read back closes it unproven once hc rests (S296, R4).
 void main() {
   withServerpod(
     'A Codex agent\'s turn asks proven by its lines',

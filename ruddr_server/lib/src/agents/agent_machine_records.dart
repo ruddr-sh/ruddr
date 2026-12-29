@@ -1333,6 +1333,7 @@ final class AskRec extends AgentRec {
     this.readies,
     this.reportsAt,
     this.midTurnAt,
+    this.unsure = false,
   });
 
   final Typing what;
@@ -1357,6 +1358,10 @@ final class AskRec extends AgentRec {
   /// The [AgentRecord.midTurnAt] as it was asked (S750): its own line comes
   /// before the end of the turn under way then. Null for one asked at rest.
   final Place? midTurnAt;
+
+  /// Whether hc's answer to it was lost, or can't tell (S752; [LaneAnswered]):
+  /// only its own line proves it went in.
+  final bool unsure;
 
   /// The id the app sent its message with (S307), as its [Sending] named
   /// it: its own line proves that send typed ([SendTyped]).
@@ -1435,6 +1440,7 @@ final class AskRec extends AgentRec {
     Place? takenIn,
     String? send,
     String? line,
+    bool? unsure,
   }) => AskRec(
     id,
     what: what,
@@ -1459,6 +1465,7 @@ final class AskRec extends AgentRec {
     readies: readies,
     reportsAt: reportsAt,
     midTurnAt: midTurnAt,
+    unsure: unsure ?? this.unsure,
   );
 
   @override
@@ -1487,6 +1494,7 @@ final class AskRec extends AgentRec {
     'readies': ?readies,
     'reportsAt': ?reportsAt,
     'midTurnAt': ?midTurnAt?.toJson(),
+    if (unsure) 'unsure': true,
   };
 
   static AskRec fromJson(Map<String, Object?> json) => AskRec(
@@ -1519,6 +1527,7 @@ final class AskRec extends AgentRec {
     readies: json['readies'] as int?,
     reportsAt: json['reportsAt'] as int?,
     midTurnAt: Place.fromJson(json['midTurnAt']),
+    unsure: json['unsure'] == true,
   );
 }
 

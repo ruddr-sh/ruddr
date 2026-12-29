@@ -1016,6 +1016,23 @@ final class _Step {
         effect(SendTyped(send, line));
       }
     }
+    // Each message that went in with no line that draws it (S752).
+    for (final it in record.asks) {
+      if (_wentInUnseen(it)) {
+        effect(
+          WentInUnseen(
+            it.id,
+            at: _unseenAt(it),
+            form: it.form,
+            send: it.send,
+            after: switch (move) {
+              Took(draws: false) when it.phase == AskPhase.answered => null,
+              _ => it.from ?? Place.start,
+            },
+          ),
+        );
+      }
+    }
     record = _kept(record);
     final from = before.stand;
     final to = record.stand;
@@ -1076,6 +1093,39 @@ final class _Step {
       stores: jsonEncode(before.toJson()) != jsonEncode(record.toJson()),
       reported: reported,
     );
+  }
+
+  /// Whether [it], a message's ask, closed in this step as one that went in
+  /// with no line that draws it (S752): taken with none, or typed for sure
+  /// and closed by a later message's take (S207).
+  bool _wentInUnseen(AskRec it) {
+    if (it.what != Typing.message && it.what != Typing.held ||
+        it.open ||
+        it.line != null) {
+      return false;
+    }
+    final was = before.asks.where((was) => was.id == it.id).firstOrNull;
+    if (was == null || !was.open) return false;
+    return switch (it.phase) {
+      AskPhase.answered => true,
+      AskPhase.superseded => was.phase == AskPhase.typed && !it.unsure,
+      _ => false,
+    };
+  }
+
+  /// When [it], which went in with no line that draws it, did, as its chat
+  /// stands it (S752): as it was typed, at its agent's rest; typed as its
+  /// agent worked, by the end of that turn, or just before the turn begun
+  /// since.
+  DateTime _unseenAt(AskRec it) {
+    final at = it.at ?? now;
+    final t = record.terminalAt(it.terminal);
+    if (it.midTurnAt == null || t == null) return at;
+    if (t.begunAt case final begun? when begun.isAfter(at)) {
+      return begun.subtract(const Duration(milliseconds: 1));
+    }
+    if (t.endedAt case final ended? when ended.isAfter(at)) return ended;
+    return at;
   }
 
   /// Whether the terminal that closed was its open move's own, lost while

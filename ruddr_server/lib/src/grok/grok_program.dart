@@ -43,6 +43,7 @@ import '../transcripts/launch_reads.dart';
 import '../transcripts/transcript_mirror.dart';
 import '../transcripts/turn_failures.dart';
 import 'grok_adapter.dart';
+import 'grok_box.dart';
 import 'grok_dialog.dart';
 import 'grok_keeps.dart';
 import 'grok_mirror.dart';
@@ -407,6 +408,9 @@ final class GrokProgram extends AgentProgram {
 
   @override
   String get compactLine => '/compact';
+
+  @override
+  LostEnter get lostEnter => const LostEnter('Grok', grokBox);
 
   /// One command for both, its model with Grok's own setting, as its own
   /// picker writes it, so it asks nothing after (S317's probe); its model

@@ -7,6 +7,7 @@ import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
 import '../transcripts/goal_book.dart' show goalNotice;
+import '../transcripts/transcript_place.dart';
 import 'agent_service.dart' show WithSession;
 
 /// Keeps the call of yours under way as taken by its id, with its [answer]
@@ -114,6 +115,10 @@ final class SendOnce {
         sync: true,
       );
 
+  /// Each chat's sends that went in with no line that draws them (S752), in
+  /// the order they did ([unseen]).
+  final _unseen = <int, List<UnseenSend>>{};
+
   /// The sends [start] found saved that never went.
   var _saved = const <SentMessage>[];
 
@@ -138,7 +143,8 @@ final class SendOnce {
   /// never handed on, which the next start types ([unsent]), one the
   /// server holds for its agent, and one handed on that no line proves
   /// yet; and one that stops its chat's loop (S531), or sets it again
-  /// (S532), as long as its chat, which its line draws by. Then reads those
+  /// (S532), or that no line draws (S752), as long as its chat, which its
+  /// line draws by. Then reads those
   /// kept: the items their lines became, and the sends to type again.
   Future<void> start() async {
     final before = now().toUtc().subtract(keep);
@@ -151,6 +157,7 @@ final class SendOnce {
               (t.at < before) &
               t.stopsLoop.equals(false) &
               t.setsLoopAgain.equals(false) &
+              t.unseenAt.equals(null) &
               t.sendId.notLike('$goalAgain%') &
               (t.typedItem.notEquals(null) |
                   t.refused.notEquals(null) |
@@ -169,6 +176,7 @@ final class SendOnce {
         _stopOfLine[line] = row.sendId;
       }
       if (row.setsLoopAgain) _loopsAgain.add(row.sendId);
+      if (_unseenIn(row) case final send?) _stand(row.chatId, send);
       if (row.sendId.startsWith(goalAgain)) _goalsAgain.add(row.sendId);
     }
     _saved = [
@@ -392,7 +400,14 @@ final class SendOnce {
       await going;
       row = await _rowOf(sendId);
     }
-    if (row?.typedItem case final item?) _proven(sendId, item);
+    if (row case SentMessage(:final chatId, typedItem: final item?)) {
+      // One with no line that draws it stands in its chat from here too
+      // (S752): what the app reads next holds it.
+      if (_unseenIn(row) case final send? when !isSends(item)) {
+        _stand(chatId, send);
+      }
+      _proven(chatId, sendId, item);
+    }
     return switch (row) {
       null => SendFate(kind: SendFateKind.none),
       SentMessage(:final typedItem?) => SendFate(
@@ -707,20 +722,24 @@ final class SendOnce {
   /// never went in, each with why; [canceled], the one held you canceled
   /// before it went in (S335); and [leftInBox],
   /// the one its agent's box still held as the server stopped watching it
-  /// go in (S335), unless a line proved it typed. None for nothing to
-  /// write.
+  /// go in (S335), unless a line proved it typed; and [unseen], those of
+  /// [chatId] that went in with no line that draws them (S752). None for
+  /// nothing to write.
   static Future<void> Function(Session db, Transaction tx)? writesOf({
     String? handed,
     List<({String sendId, String item})> typed = const [],
     List<({String sendId, String why})> refused = const [],
     String? canceled,
     String? leftInBox,
+    int? chatId,
+    List<UnseenSend> unseen = const [],
   }) {
     if (handed == null &&
         typed.isEmpty &&
         refused.isEmpty &&
         canceled == null &&
-        leftInBox == null) {
+        leftInBox == null &&
+        unseen.isEmpty) {
       return null;
     }
     return (db, tx) async {
@@ -737,10 +756,40 @@ final class SendOnce {
       for (final (:sendId, :item) in typed) {
         await SentMessage.db.updateWhere(
           db,
-          columnValues: (t) => [t.typedItem(item), t.leftInBox(false)],
+          columnValues: (t) => [
+            t.typedItem(item),
+            t.leftInBox(false),
+            t.unseenAt(null),
+            t.unseenAfter(null),
+          ],
           where: (t) => t.sendId.equals(sendId),
           transaction: tx,
           noReturn: true,
+        );
+      }
+      // One no send's record holds yet, as a new chat's first message, has
+      // its own from here.
+      for (final (:sendId, :at, :text, :after) in unseen) {
+        await SentMessage.db.upsertRow(
+          db,
+          SentMessage(
+            sendId: sendId,
+            chatId: chatId!,
+            at: at.toUtc(),
+            given: jsonEncode(SendGiven(text: text).toJson()),
+            typedItem: unseenItem(sendId),
+            unseenAt: at.toUtc(),
+            unseenAfter: after?.toString(),
+          ),
+          conflictColumns: (t) => [t.sendId],
+          updateColumns: (t) => [
+            t.given,
+            t.typedItem,
+            t.unseenAt,
+            t.unseenAfter,
+            t.leftInBox,
+          ],
+          transaction: tx,
         );
       }
       for (final (:sendId, :why) in refused) {
@@ -774,10 +823,13 @@ final class SendOnce {
   }
 
   /// Chat [chatId]'s send [sendId], left in its agent's box (S335), typed
-  /// since by its own [item], as its Enter pressed in its terminal sent it:
-  /// kept typed, and so told ([typed]), so a send of its id again types
-  /// nothing.
+  /// since by its own [item], as its Enter pressed in its terminal sent it, or
+  /// one that stood with no line, its own come late (S752): kept typed, and so
+  /// told ([typed]), so a send of its id again types nothing.
   Future<void> lineTyped(int chatId, String sendId, String item) async {
+    // Its own from now, before it's written: read again meanwhile, as a read
+    // back and the live tail may both read it, it's no other's (S752).
+    _drawnBy(chatId, sendId, item);
     await withSession(
       (session) => session.db.transaction(
         (tx) => writesOf(typed: [(sendId: sendId, item: item)])!(session, tx),
@@ -814,18 +866,111 @@ final class SendOnce {
   /// as the store of its record or of what the server held wrote it
   /// ([writesOf]).
   void typed(int chatId, String sendId, String item) {
-    _proven(sendId, item);
+    _proven(chatId, sendId, item);
     if (!_typings.isClosed) {
       _typings.add((chatId: chatId, item: item, sendId: sendId));
     }
   }
 
-  /// Knows [item] as the send [sendId]'s own line from here, and the loop's
-  /// stop its agent made after it, where that send is a Stop, as its answer.
-  void _proven(String sendId, String item) {
-    _sendOfItem[item] = sendId;
+  /// Knows [item] as chat [chatId]'s send [sendId]'s own line from here, and
+  /// the loop's stop its agent made after it, where that send is a Stop, as
+  /// its answer.
+  void _proven(int chatId, String sendId, String item) {
+    _drawnBy(chatId, sendId, item);
     if (_stopAfter.remove(item) case final line?) _answered(sendId, line);
   }
+
+  /// Chat [chatId]'s send [sendId] is drawn by [item], and stands no more once
+  /// that's a line of its own.
+  void _drawnBy(int chatId, String sendId, String item) {
+    _sendOfItem[item] = sendId;
+    if (item != unseenItem(sendId)) {
+      _unseen[chatId]?.removeWhere((it) => it.sendId == sendId);
+    }
+  }
+
+  /// An id for a message of yours the app gave none, as a new chat's first,
+  /// that went in with no line that draws it (S752).
+  static String newId() => 'unseen-${const Uuid().v4()}';
+
+  /// The chat item that draws the send [sendId] once it went in with no line
+  /// that does (S752).
+  static String unseenItem(String sendId) => 'sent:$sendId';
+
+  /// Chat [chatId]'s [send] went in with no line that draws it (S752), as
+  /// the store of its record or of what the server held wrote it
+  /// ([writesOf]): the server draws it from here, until a line of its own
+  /// comes ([typed]).
+  void wentInUnseen(int chatId, UnseenSend send) => _stand(chatId, send);
+
+  /// What [row] keeps of a send that went in with no line that draws it
+  /// (S752); null for any other.
+  static UnseenSend? _unseenIn(SentMessage row) =>
+      switch ((row.unseenAt, SendGiven.of(row))) {
+        (final at?, final given?) => (
+          sendId: row.sendId,
+          at: at,
+          text: given.text,
+          after: TranscriptPlace.parse(row.unseenAfter),
+        ),
+        _ => null,
+      };
+
+  void _stand(int chatId, UnseenSend send) {
+    _sendOfItem[unseenItem(send.sendId)] = send.sendId;
+    final stand = _unseen[chatId] ??= [];
+    if (stand.any((it) => it.sendId == send.sendId)) return;
+    stand
+      ..add(send)
+      ..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  /// Chat [chatId]'s sends that went in with no line that draws them (S752),
+  /// oldest first.
+  List<UnseenSend> unseenOf(int chatId) => _unseen[chatId] ?? const [];
+
+  /// Those of [unseenOf] chat [chatId] whose own line may come yet, late
+  /// ([UnseenSend.after]), oldest first.
+  List<UnseenSend> awaitingLine(int chatId) => [
+    for (final it in unseenOf(chatId))
+      if (it.after != null) it,
+  ];
+
+  /// The chats with a send that awaits its line ([awaitingLine]).
+  List<int> get chatsAwaitingLine => [
+    for (final chatId in _unseen.keys)
+      if (awaitingLine(chatId).isNotEmpty) chatId,
+  ];
+
+  /// Chat [chatId]'s [sends] that stand with no line of theirs (S752) await
+  /// none any more, as a line of a later message shows none comes: from now
+  /// here, then on their records, so a restart awaits none either.
+  Future<void> lineless(int chatId, Set<String> sends) async {
+    final stand = _unseen[chatId] ?? const <UnseenSend>[];
+    for (final (index, it) in stand.indexed) {
+      if (!sends.contains(it.sendId)) continue;
+      stand[index] = (
+        sendId: it.sendId,
+        at: it.at,
+        text: it.text,
+        after: null,
+      );
+    }
+    await withSession(
+      (session) => SentMessage.db.updateWhere(
+        session,
+        columnValues: (t) => [t.unseenAfter(null)],
+        where: (t) => t.sendId.inSet(sends),
+        noReturn: true,
+      ),
+    );
+  }
+
+  /// Whether chat item [item] is a send's own line, or stands for one.
+  bool isSends(String item) => _sendOfItem.containsKey(item);
+
+  /// Lets go of chat [chatId]'s, as it's deleted.
+  void forget(int chatId) => _unseen.remove(chatId);
 
   /// Lets go of what waits on it: a chat a start would type again types
   /// nothing more.
@@ -838,6 +983,17 @@ final class SendOnce {
     await _typings.close();
   }
 }
+
+/// A send that went in [at] with no line in its agent's transcript that draws
+/// it (S752; [SentMessage.unseenAt]): its [sendId], its [text] as it was typed,
+/// and the place its line may come [after] yet, late, as on a slow disk; null
+/// once none can ([SentMessage.unseenAfter]).
+typedef UnseenSend = ({
+  String sendId,
+  DateTime at,
+  String text,
+  TranscriptPlace? after,
+});
 
 /// What a message of yours gives its agent, as the server saved it once
 /// it took it (S307; [SentMessage.given]): your words as you wrote them,

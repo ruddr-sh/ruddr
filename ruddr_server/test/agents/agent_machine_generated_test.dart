@@ -327,7 +327,9 @@ final class _Generator {
       NotTyped(terminal, ask: id),
       // Its message left in its agent's box (S335).
       LeftInBox(terminal, ask: id),
-      LaneAnswered(terminal, ask: id),
+      LaneAnswered(terminal, ask: id, unsure: chance(20)),
+      // Taken with no line of it (S752).
+      TookUnseen(terminal, ask: id),
       // Its transcript's evidence of any ask, or of a message none asked
       // (S207).
       Sending(terminal, ask: id, form: 'form $id'),
@@ -564,6 +566,9 @@ final class _Generator {
               AttemptEnded(attempt),
             ]),
           );
+        case WentInUnseen():
+          // The service draws it.
+          break;
         case Wake(:final why):
           // The service asks its resume once its pause at its end is in.
           owed.add(Resume(why: why));
@@ -1583,11 +1588,13 @@ abstract final class _Rules {
                 LaneAnswered(:final ask?) ||
                 NotTyped(:final ask) ||
                 LeftInBox(:final ask) ||
+                TookUnseen(:final ask) ||
                 Sending(:final ask))
           for (final it in before.asks)
             if (it.open && it.id == ask && it.terminal == terminal) key(it),
         // Left in its box, the turn its typing began ends with it (S335).
-        if (move case LeftInBox(:final ask))
+        // so does that of one taken with no line of it (S752).
+        if (move case LeftInBox(:final ask) || TookUnseen(:final ask))
           for (final asked in before.asks)
             if (asked.open && asked.id == ask && asked.terminal == terminal)
               for (final it in before.turns)
@@ -1817,8 +1824,9 @@ String _describe(AgentMove move) => switch (move) {
   Typed(:final terminal, :final ask) => 'typed($terminal, ask $ask)',
   NotTyped(:final terminal, :final ask) => 'notTyped($terminal, ask $ask)',
   LeftInBox(:final terminal, :final ask) => 'leftInBox($terminal, ask $ask)',
-  LaneAnswered(:final terminal, :final ask) =>
-    'laneAnswered($terminal, ask $ask)',
+  TookUnseen(:final terminal, :final ask) => 'tookUnseen($terminal, ask $ask)',
+  LaneAnswered(:final terminal, :final ask, :final unsure) =>
+    'laneAnswered($terminal, ask $ask${unsure ? ', unsure' : ''})',
   Sending(:final terminal, :final ask, :final form) =>
     'sending($terminal, ask $ask, $form)',
   Took(:final terminal, :final form, :final queued) =>

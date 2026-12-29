@@ -638,17 +638,17 @@ abstract base class AgentProgram {
 
   /// [text] as it's typed into it, so that its line holds what was meant
   /// (S335, S369): every message, note, command and answer the server
-  /// types goes so. [text] as it is for an agent that takes it so, as
-  /// Codex keeps what it's given; Claude's without what loses its Enter,
-  /// and with each blank line kept through its paste.
+  /// types goes so. [text] as it is for an agent that takes it so; Claude's
+  /// without what loses its Enter, and with each blank line kept through its
+  /// paste; Codex's with no list of its own open to take its Enter (S752).
   String typable(String text) => text;
 
-  /// How it may lose the Enter of a message typed into it, as Claude's does
-  /// over a pasted image (L103) or a Bidi_Control character (S335): Ruddr
-  /// types each message without what loses it ([typable]), holds the lane for one of
-  /// yours until it's out of the box or its line shows it went in, and
-  /// reads its screen for one held in its box; null for an agent that keeps
-  /// it, as Codex keeps an image's path as text.
+  /// How its box may keep a message typed into it, as Claude's does over a
+  /// pasted image (L103) or a Bidi_Control character (S335), and Codex's a
+  /// command it doesn't know (S752): Ruddr types each message without what
+  /// loses its Enter ([typable]), holds the lane for one of yours until it's
+  /// out of the box or its line shows it went in, and reads its screen for
+  /// one held in its box; null for an agent whose box Ruddr can't read.
   LostEnter? get lostEnter => null;
 
   /// How Up takes its queued messages back into its input box (S57;
@@ -986,19 +986,60 @@ abstract interface class QueuePull {
   List<String> keysFor(int lines);
 }
 
-/// How an agent may lose the Enter of a message typed into it (L103, S335;
-/// AgentProgram.lostEnter).
-abstract interface class LostEnter {
-  /// Whether [screen] shows a paste still going into its box.
-  bool pasting(String screen);
+/// How an agent's box may keep a message typed into it, its Enter lost, as
+/// Claude's (L103, S335), or taken for nothing, as Codex's keeps a command it
+/// doesn't know (S752; AgentProgram.lostEnter). What the server does with one
+/// is every agent's alike: what differs is how each draws its box.
+base class LostEnter {
+  const LostEnter(this.agent, this.boxOn, {this.pasted});
 
-  /// Whether [screen] shows the message of [words] and [images] still in
-  /// its box, its paste over and its Enter lost.
-  bool heldIn(String screen, String words, {int images = 0});
+  /// The agent's name, as [stillInBox] tells it.
+  final String agent;
+
+  /// The text in its box on a screen: empty for an empty one; null when the
+  /// screen shows none, as under a menu or a panel of its own.
+  final String? Function(String screen) boxOn;
+
+  /// What its box shows at its start in place of a long paste's words; null
+  /// where none was seen.
+  final String? pasted;
+
+  /// Whether [screen] shows a paste still going into its box.
+  bool pasting(String screen) => false;
+
+  /// Whether it takes an image's path out of a message, and marks the image
+  /// ahead of its words ([afterImages]); one that doesn't keeps the path as
+  /// text.
+  bool get marksImages => false;
+
+  /// What's in its [box] after the marks of a message's images; null with
+  /// none.
+  String? afterImages(String box) => null;
+
+  /// Whether [screen] shows the message of [words] and [images] still in its
+  /// box, its paste over: its images' marks, then its words, or a paste of
+  /// them; a message with no images is its words alone, from the box's start.
+  /// The box and the words are compared as a line is ([lineForm]): each run
+  /// of white space one space, as the box wraps a message too.
+  bool heldIn(String screen, String words, {int images = 0}) {
+    if (pasting(screen)) return false;
+    final box = boxOn(screen);
+    if (box == null) return false;
+    final marked = marksImages && images > 0;
+    final after = marked ? afterImages(box) : box;
+    if (after == null) return false;
+    final rest = lineForm(after);
+    final said = lineForm(words);
+    if (said.isEmpty) return marked && rest.isEmpty;
+    if (pasted case final mark? when rest.startsWith(mark)) return true;
+    return rest.startsWith(said.length > 40 ? said.substring(0, 40) : said);
+  }
 
   /// Why a message of yours is refused while its box still holds one of
   /// yours that wasn't sent (S335), as typed after it, it would join it.
-  String get stillInBox;
+  String get stillInBox =>
+      '$agent\'s box still holds your message that wasn\'t sent: send it '
+      'again, or clear it in its terminal';
 }
 
 /// A kind of account an agent's own login signs in with (S580;

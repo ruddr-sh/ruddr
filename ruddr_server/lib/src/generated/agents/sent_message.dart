@@ -39,6 +39,8 @@ abstract class SentMessage
     bool? stopsLoop,
     this.stopLine,
     bool? setsLoopAgain,
+    this.unseenAt,
+    this.unseenAfter,
   }) : handed = handed ?? false,
        leftInBox = leftInBox ?? false,
        canceled = canceled ?? false,
@@ -60,6 +62,8 @@ abstract class SentMessage
     bool? stopsLoop,
     String? stopLine,
     bool? setsLoopAgain,
+    DateTime? unseenAt,
+    String? unseenAfter,
   }) = _SentMessageImpl;
 
   factory SentMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -90,6 +94,10 @@ abstract class SentMessage
       setsLoopAgain: jsonSerialization['setsLoopAgain'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['setsLoopAgain']),
+      unseenAt: jsonSerialization['unseenAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['unseenAt']),
+      unseenAfter: jsonSerialization['unseenAfter'] as String?,
     );
   }
 
@@ -163,6 +171,17 @@ abstract class SentMessage
   /// long as its chat, for its line to draw so.
   bool setsLoopAgain;
 
+  /// When it went in with no line in its agent's transcript that draws it
+  /// (S752), as a command its agent ran itself: the server draws it, by its
+  /// [typedItem], as your message, its words [given]'s, as they were typed.
+  /// Kept as long as its chat, for its line. Null for any other.
+  DateTime? unseenAt;
+
+  /// Where in its chat's transcripts the line of one the server draws may
+  /// come yet, late, as on a slow disk (S752; [unseenAt]): past this place.
+  /// Null once a later line shows it never does.
+  String? unseenAfter;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -184,6 +203,8 @@ abstract class SentMessage
     bool? stopsLoop,
     String? stopLine,
     bool? setsLoopAgain,
+    DateTime? unseenAt = const _is.$UndefinedDateTime(),
+    String? unseenAfter,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -203,6 +224,8 @@ abstract class SentMessage
       'stopsLoop': stopsLoop,
       if (stopLine != null) 'stopLine': stopLine,
       'setsLoopAgain': setsLoopAgain,
+      if (unseenAt != null) 'unseenAt': unseenAt?.toJson(),
+      if (unseenAfter != null) 'unseenAfter': unseenAfter,
     };
   }
 
@@ -257,6 +280,8 @@ class _SentMessageImpl extends SentMessage {
     bool? stopsLoop,
     String? stopLine,
     bool? setsLoopAgain,
+    DateTime? unseenAt,
+    String? unseenAfter,
   }) : super._(
          id: id,
          sendId: sendId,
@@ -272,6 +297,8 @@ class _SentMessageImpl extends SentMessage {
          stopsLoop: stopsLoop,
          stopLine: stopLine,
          setsLoopAgain: setsLoopAgain,
+         unseenAt: unseenAt,
+         unseenAfter: unseenAfter,
        );
 
   /// Returns a shallow copy of this [SentMessage]
@@ -293,6 +320,8 @@ class _SentMessageImpl extends SentMessage {
     bool? stopsLoop,
     Object? stopLine = _Undefined,
     bool? setsLoopAgain,
+    DateTime? unseenAt = const _is.$UndefinedDateTime(),
+    Object? unseenAfter = _Undefined,
   }) {
     return SentMessage(
       id: id is int? ? id : this.id,
@@ -309,6 +338,8 @@ class _SentMessageImpl extends SentMessage {
       stopsLoop: stopsLoop ?? this.stopsLoop,
       stopLine: stopLine is String? ? stopLine : this.stopLine,
       setsLoopAgain: setsLoopAgain ?? this.setsLoopAgain,
+      unseenAt: unseenAt is _is.UndefinedSentinel ? this.unseenAt : unseenAt,
+      unseenAfter: unseenAfter is String? ? unseenAfter : this.unseenAfter,
     );
   }
 }
@@ -380,6 +411,17 @@ class SentMessageUpdateTable extends _is.UpdateTable<SentMessageTable> {
     table.setsLoopAgain,
     value,
   );
+
+  _is.ColumnValue<DateTime, DateTime> unseenAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.unseenAt,
+        value,
+      );
+
+  _is.ColumnValue<String, String> unseenAfter(String? value) => _is.ColumnValue(
+    table.unseenAfter,
+    value,
+  );
 }
 
 class SentMessageTable extends _is.Table<int?> {
@@ -441,6 +483,14 @@ class SentMessageTable extends _is.Table<int?> {
       'setsLoopAgain',
       this,
       hasDefault: true,
+    );
+    unseenAt = _is.ColumnDateTime(
+      'unseenAt',
+      this,
+    );
+    unseenAfter = _is.ColumnString(
+      'unseenAfter',
+      this,
     );
   }
 
@@ -509,6 +559,17 @@ class SentMessageTable extends _is.Table<int?> {
   /// long as its chat, for its line to draw so.
   late final _is.ColumnBool setsLoopAgain;
 
+  /// When it went in with no line in its agent's transcript that draws it
+  /// (S752), as a command its agent ran itself: the server draws it, by its
+  /// [typedItem], as your message, its words [given]'s, as they were typed.
+  /// Kept as long as its chat, for its line. Null for any other.
+  late final _is.ColumnDateTime unseenAt;
+
+  /// Where in its chat's transcripts the line of one the server draws may
+  /// come yet, late, as on a slow disk (S752; [unseenAt]): past this place.
+  /// Null once a later line shows it never does.
+  late final _is.ColumnString unseenAfter;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -525,6 +586,8 @@ class SentMessageTable extends _is.Table<int?> {
     stopsLoop,
     stopLine,
     setsLoopAgain,
+    unseenAt,
+    unseenAfter,
   ];
 }
 

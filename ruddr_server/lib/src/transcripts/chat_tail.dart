@@ -136,7 +136,8 @@ final class QueuedMessage {
   /// The messages in it that aren't yours, each as it was sent: those
   /// [joined], or it alone. What goes into the agent again goes in as each
   /// of them, whose line proves each (S697): Up's and a restart's.
-  List<String> get others => item == null && joined.isEmpty ? [text] : joined;
+  List<String> get others =>
+      item == null && joined.isEmpty ? typedNotesIn(text) : joined;
 
   /// Its queued item, for one of yours; null for another agent's, or a
   /// notice, a background task's or hc's, or the server's typed note, or
@@ -227,7 +228,9 @@ final class TailTurnBegan extends TailEvent {
 /// was written ([at]). What proves the turn ask that typed it, as a drawn
 /// message's line proves one, known by its line's place [line], which a
 /// proof spends once (S207). So does a command of yours its agent ran itself,
-/// [whole], which draws no line either, and began no turn (S740).
+/// [whole], which draws no line either, and began no turn (S740), and another
+/// agent's message in Claude's own queue, a [mail], which its line draws once
+/// it leaves it (S752).
 final class TailNoteIn extends TailEvent {
   const TailNoteIn({
     required this.text,
@@ -236,6 +239,7 @@ final class TailNoteIn extends TailEvent {
     required this.place,
     this.queued = false,
     this.whole = false,
+    this.mail = false,
   });
 
   final String text;
@@ -247,6 +251,10 @@ final class TailNoteIn extends TailEvent {
   /// Whether it's all its message asked for, a command with no turn of its
   /// own.
   final bool whole;
+
+  /// Whether it's another agent's: what the server held of it goes with its
+  /// own line.
+  final bool mail;
 }
 
 /// Codex's interrupt stopped its turn, with no turn's end of its own
@@ -1298,6 +1306,7 @@ final class ChatTail {
       TailLine line, {
       bool queued = false,
       bool whole = false,
+      Set<String> mails = const {},
     }) {
       if (notes.isEmpty) return;
       flush();
@@ -1310,6 +1319,7 @@ final class ChatTail {
             place: _placeAt(line.offset),
             queued: queued,
             whole: whole,
+            mail: mails.contains(text),
           ),
         );
       }
@@ -1478,15 +1488,17 @@ final class ChatTail {
             items.add(item);
             places[item.id] = place;
           }
-          // Each of the server's typed notes in it waits in Claude's queue:
-          // what proves the turn ask that typed it, as your queued item
-          // does (S296).
+          // Each of the server's typed notes in it, and of other agents'
+          // messages, waits in Claude's queue: what proves the turn ask that
+          // typed it, as your queued item does (S296, S752).
           notesIn(
             [
-              for (final note in enqueued.notes) (text: note, at: enqueued.at),
+              for (final text in [...enqueued.notes, ...enqueued.mails])
+                (text: text, at: enqueued.at),
             ],
             line,
             queued: true,
+            mails: {...enqueued.mails},
           );
         case TitleEntry(:final title):
           flush();

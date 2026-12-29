@@ -22,6 +22,7 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
 import 'codex_adapter.dart';
+import 'codex_box.dart';
 import 'codex_slash_commands.dart';
 import 'codex_hooks.dart';
 import 'codex_homes.dart';
@@ -329,6 +330,20 @@ final class CodexProgram extends AgentProgram {
       unlessNamed: false,
     ),
   ];
+
+  /// With a space after a last word that opens a list of Codex's over its
+  /// box, as `$tide` and `@harbor.md` do: with none, Enter picks from that
+  /// list, and [text] stays in the box, a file's name there without its `@`;
+  /// a `$name` it has no skill of takes no Enter at all (S752's probe of
+  /// 0.180.0). Its line has no such space.
+  @override
+  String typable(String text) => _opensList.hasMatch(text) ? '$text ' : text;
+
+  static final _opensList = RegExp(r'(?:^|\s)[$@]\S+$');
+
+  @override
+  LostEnter get lostEnter =>
+      const LostEnter('Codex', codexBox, pasted: '[Pasted Content ');
 
   /// Its `/model` saves the pick as your default (probed; other-agents.md,
   /// *A chat's model becomes your default*); its launch flags don't.

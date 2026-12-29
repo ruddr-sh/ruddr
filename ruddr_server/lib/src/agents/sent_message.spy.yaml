@@ -61,6 +61,15 @@ fields:
   ### draws as the loop set again, Ruddr's, never as your message. Kept as
   ### long as its chat, for its line to draw so.
   setsLoopAgain: bool, default=false
+  ### When it went in with no line in its agent's transcript that draws it
+  ### (S752), as a command its agent ran itself: the server draws it, by its
+  ### [typedItem], as your message, its words [given]'s, as they were typed.
+  ### Kept as long as its chat, for its line. Null for any other.
+  unseenAt: DateTime?
+  ### Where in its chat's transcripts the line of one the server draws may
+  ### come yet, late, as on a slow disk (S752; [unseenAt]): past this place.
+  ### Null once a later line shows it never does.
+  unseenAfter: String?
 indexes:
   sent_message_send_id_idx:
     fields: sendId

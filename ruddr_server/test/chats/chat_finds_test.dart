@@ -529,6 +529,40 @@ void main() {
         },
       );
 
+      test(
+        'Given a Codex chat whose message "Count the unlabelled moorings." went in with no line of its transcript, answered since, '
+        'when "moorings" is looked for, '
+        'then it is found as yours, by the id its page gives it (S752).',
+        () async {
+          final moves = await chatOf(
+            builder,
+            AgentKind.codex,
+            [codexReply('r1', 'I will start at the quay.', at(2))],
+            cards: [
+              chatItem(
+                id: 'sent:count',
+                kind: ChatItemKind.userText,
+                at: at(1),
+                text: 'Count the unlabelled moorings.',
+              ),
+            ],
+          );
+
+          final items = await found(moves, 'moorings');
+
+          expect(
+            items.map((item) => (item.itemId, item.kind, item.text)),
+            [
+              (
+                'sent:count',
+                ChatFoundKind.yours,
+                'Count the unlabelled moorings.',
+              ),
+            ],
+          );
+        },
+      );
+
       group(
         'Given a Claude chat whose message "Look at [image 1] this, not at [image 2]." carried one image, diagram-1432.png,',
         () {
