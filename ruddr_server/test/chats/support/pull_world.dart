@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart'
     show
+        AgentState,
         AgentKind,
         ChatItem,
         ChatListRow,
@@ -393,6 +395,31 @@ final class PullWorld {
   /// [agent] writes [lines] in its transcript.
   Future<void> writes(PulledAgent agent, List<String> lines) =>
       _world.writes(agent.path, lines);
+
+  /// [agent] writes [lines] as its terminal ends, before hc tells its end.
+  void writesAsItEnds(PulledAgent agent, List<String> lines) =>
+      _world.chats.terminals.onKill = (terminal) {
+        if (terminal != agent.agentId) return;
+        File(agent.path).writeAsStringSync(
+          [for (final line in lines) '$line\n'].join(),
+          mode: FileMode.append,
+        );
+      };
+
+  /// [agent] rests, as your Esc stopped its turn, and writes [lines].
+  Future<void> interrupted(PulledAgent agent, List<String> lines) async {
+    _world.chats.terminals.status(agent.agentId, 'idle');
+    await _world.writes(agent.path, lines);
+    await _world.readThrough(agent.chatId, agent.path);
+    await _recordReads(
+      agent,
+      (record) => switch (record.liveTerminal) {
+        final it? => it.status == AgentState.idle && !it.inTurn,
+        null => false,
+      },
+      what: 'its rest in its record',
+    );
+  }
 
   /// [agent], at work, shows [screen] now, its words to hc moving with it.
   Future<void> shows(PulledAgent agent, String screen) async {

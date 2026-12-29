@@ -236,7 +236,8 @@ final class ClaudeProgram extends AgentProgram {
 
   /// By its working row ([ClaudeStep]).
   @override
-  AgentStep stepOn(String screen) => const ClaudeStep().on(screen);
+  AgentStep stepOn(String screen, {String? asked}) =>
+      const ClaudeStep().on(screen);
 
   @override
   bool get labelsRunsOn => true;

@@ -288,8 +288,9 @@ abstract base class AgentProgram {
   /// Whether its transcript ends every call it starts, with the call's
   /// result or its turn's end, as Claude's and Codex's do; not
   /// Antigravity's, which writes neither for a call you deny on its dialog
-  /// (S259, round 2): at its rest, its chat's row runs none of its calls
-  /// (ChatList).
+  /// (S259, round 2), nor ends a turn your Esc stopped (S732): at its rest,
+  /// its chat's row runs none of its calls (ChatList), and its record's turn
+  /// is over.
   bool get transcriptEndsEveryCall => true;
 
   /// Whether its status line names the file its session's transcript is in
@@ -420,9 +421,16 @@ abstract base class AgentProgram {
   /// The step [screen], its terminal's as hc reads it, shows its agent on
   /// while it works and none of its calls runs (S699), which its transcript
   /// can't tell yet, as it holds a message only once it's whole. An agent
-  /// whose screen nobody read while it wrote is on none, as Antigravity's:
-  /// what it's writing is written again as it goes on.
-  AgentStep stepOn(String screen) => AgentStep.none;
+  /// whose words to hc name each step is told by them ([stepIn]).
+  /// [asked] is the message its turn began with, given where its screen
+  /// draws it as it draws its agent's words ([askedOnScreen]).
+  AgentStep stepOn(String screen, {String? asked}) => AgentStep.none;
+
+  /// How a line of its transcript tells the message it was given, whole, as
+  /// its screen draws it, null for any other line; for an agent whose screen
+  /// draws that as its own words, so that [stepOn] needs it to tell them
+  /// apart (S732), as Antigravity's. Null for every other.
+  String? Function(String line)? get askedOnScreen => null;
 
   /// Whether its hooks label its terminal with the model and effort it
   /// runs on, at once as they change (S48), as Claude's status line does;

@@ -77,6 +77,10 @@ final class TranscriptSummary {
   /// such line in what was read of it, or no transcript of it.
   bool? sessionAtRest;
 
+  /// Where the line that starts a turn stands, for a session that doesn't
+  /// end at rest by it ([sessionAtRest]); null for any other (S732).
+  TranscriptPlace? sessionTurnIn;
+
   /// When the newest line read that ends its turn short says so: Claude's
   /// API error line, its turn over with no end of its own (S146), read back
   /// as far as the newest end (S207).
@@ -260,9 +264,14 @@ Future<TranscriptSummary> summarize(
         answered.take(entry, place);
         summary.answeredAt = answered.answeredAt;
         if (!restRead && file.key == session) {
+          final first = rest.atRest == null;
           rest.take(entry);
           summary.sessionAtRest = rest.atRest;
           restRead = rest.done;
+          // The newest line that tells, where it starts the turn it's in, or
+          // goes on with it (S732).
+          if (first && !endsTurn(entry)) summary.sessionTurnIn = place;
+          if (rest.atRest ?? true) summary.sessionTurnIn = null;
         }
         // Its end first, as it reads from the newest: a line that ends its
         // turn as it draws its item ends it after that item.

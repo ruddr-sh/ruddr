@@ -159,12 +159,10 @@ void main() {
             test(
               'then only the three at work start, the coordinator first.',
               () {
+                expect(ran.first, lead.chatId);
                 expect(
-                  [ran.take(1), ran.skip(1)],
-                  [
-                    [lead.chatId],
-                    unorderedEquals([parser.chatId, docs.chatId]),
-                  ],
+                  ran.skip(1),
+                  unorderedEquals([parser.chatId, docs.chatId]),
                 );
               },
             );
@@ -197,80 +195,107 @@ void main() {
             );
           });
 
-          test(
-            'when you pull Pause all, the server restarts, and you pull Resume all, '
-            'then the three at work alone start, and the two others read at rest with no line of it.',
-            () async {
-              await allPaused();
-              await world.restart();
-              final calls = world.calls;
-              await world.resumeAll();
-              final ran = await ranOnceBack(calls);
-              final reads = [await readsAs(lexer), await readsAs(header)];
+          group(
+            'when you pull Pause all, the server restarts, and you pull Resume all,',
+            () {
+              late List<int> ran;
+              late List<(bool?, bool?, String, int)> reads;
 
-              expect(
-                [ran.take(1), ran.skip(1)],
-                [
-                  [lead.chatId],
-                  unorderedEquals([parser.chatId, docs.chatId]),
-                ],
+              setUp(() async {
+                await allPaused();
+                await world.restart();
+                final calls = world.calls;
+                await world.resumeAll();
+                ran = await ranOnceBack(calls);
+                reads = [await readsAs(lexer), await readsAs(header)];
+              });
+
+              test(
+                'then only the three at work start, the coordinator first.',
+                () {
+                  expect(ran.first, lead.chatId);
+                  expect(
+                    ran.skip(1),
+                    unorderedEquals([parser.chatId, docs.chatId]),
+                  );
+                },
               );
-              expect(reads, [
-                (true, false, 'idle', 0),
-                (true, false, 'idle', 0),
-              ]);
+
+              test('then the two others read at rest with no pause line.', () {
+                expect(reads, [
+                  (true, false, 'idle', 0),
+                  (true, false, 'idle', 0),
+                ]);
+              });
             },
           );
 
-          test(
-            'when you pull Pause all and then Resume all, and the server restarts before the coordinator is back, '
-            'then the three at work alone start, and the two others read at rest with no line of it.',
-            () async {
-              await allPaused();
-              final calls = world.calls;
-              await world.resumeAll();
-              await world.untilJoining(lead);
-              await world.restart();
-              final ran = await ranOnceBack(calls);
-              final reads = [await readsAs(lexer), await readsAs(header)];
+          group(
+            'when you pull Pause all and then Resume all, and the server restarts before the coordinator is back,',
+            () {
+              late List<int> ran;
+              late List<(bool?, bool?, String, int)> reads;
 
-              expect(
-                [ran.take(1), ran.skip(1)],
-                [
-                  [lead.chatId],
-                  unorderedEquals([parser.chatId, docs.chatId]),
-                ],
+              setUp(() async {
+                await allPaused();
+                final calls = world.calls;
+                await world.resumeAll();
+                await world.untilJoining(lead);
+                await world.restart();
+                ran = await ranOnceBack(calls);
+                reads = [await readsAs(lexer), await readsAs(header)];
+              });
+
+              test(
+                'then only the three at work start, the coordinator first.',
+                () {
+                  expect(ran.first, lead.chatId);
+                  expect(
+                    ran.skip(1),
+                    unorderedEquals([parser.chatId, docs.chatId]),
+                  );
+                },
               );
-              expect(reads, [
-                (true, false, 'idle', 0),
-                (true, false, 'idle', 0),
-              ]);
+
+              test('then the two others read at rest with no pause line.', () {
+                expect(reads, [
+                  (true, false, 'idle', 0),
+                  (true, false, 'idle', 0),
+                ]);
+              });
             },
           );
 
-          test(
-            'when you pull Pause all and this PC restarts at 18:50, '
-            'then the three at work alone start, the coordinator first, and the two others read at rest with no line of it.',
-            () async {
+          group('when you pull Pause all and this PC restarts at 18:50,', () {
+            late List<int> ran;
+            late List<(bool?, bool?, String, int)> reads;
+
+            setUp(() async {
               await allPaused();
               final calls = world.calls;
               await world.restartPc(at: restartedAt);
-              final ran = await ranOnceBack(calls);
-              final reads = [await readsAs(lexer), await readsAs(header)];
+              ran = await ranOnceBack(calls);
+              reads = [await readsAs(lexer), await readsAs(header)];
+            });
 
-              expect(
-                [ran.take(1), ran.skip(1)],
-                [
-                  [lead.chatId],
+            test(
+              'then only the three at work start, the coordinator first.',
+              () {
+                expect(ran.first, lead.chatId);
+                expect(
+                  ran.skip(1),
                   unorderedEquals([parser.chatId, docs.chatId]),
-                ],
-              );
+                );
+              },
+            );
+
+            test('then the two others read at rest with no pause line.', () {
               expect(reads, [
                 (true, false, 'idle', 0),
                 (true, false, 'idle', 0),
               ]);
-            },
-          );
+            });
+          });
 
           test(
             'when this PC restarts at 18:50 with no Pause all, '

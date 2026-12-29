@@ -890,10 +890,11 @@ final class TranscriptService {
     final items = (await page(chatId)).items;
     final Iterable<ChatItem> ran;
     if (programOf(chat.agentKind)?.transcriptTellsCallEnds ?? true) {
+      final cut = await _callsCutAtEnd(chat);
       ran = _withoutWaited(
         [
           for (final item in items)
-            if (RunningCalls.runs(item)) item,
+            if (RunningCalls.runs(item) || cut.contains(item.toolCallId)) item,
         ],
         waited,
         denied,
@@ -924,6 +925,65 @@ final class TranscriptService {
             since: call.at,
           ),
     ];
+  }
+
+  /// The calls of the turn open at the end of [chat]'s newest transcript
+  /// whose result says they were cut short ([ItemEntry.callCut]; S732), by
+  /// their ids as its pages draw them. None for an agent whose transcript
+  /// ends a call only as it ran (AgentProgram.transcriptEndsEveryCall).
+  Future<Set<String>> _callsCutAtEnd(Chat chat) async {
+    final program = programOf(chat.agentKind);
+    if (program == null || program.transcriptEndsEveryCall) return const {};
+    return {
+      await for (final (:entry, line: _) in _openTurnBack(chat, program))
+        if (entry case ItemEntry(
+          callCut: true,
+          item: ChatItem(toolCallId: final call?),
+        ))
+          call,
+    };
+  }
+
+  /// The message the turn open at the end of chat [chatId]'s transcript
+  /// began with, as its agent's screen draws it (S732;
+  /// AgentProgram.askedOnScreen); null for none, and for an agent whose
+  /// screen tells it from its own words.
+  Future<String?> askedInTurn(int chatId) async {
+    final chat = chatOf(chatId);
+    final program = chat == null ? null : programOf(chat.agentKind);
+    final asked = program?.askedOnScreen;
+    if (asked == null) return null;
+    await for (final (:line, entry: _) in _openTurnBack(chat!, program!)) {
+      if (asked(line) case final asked?) return asked;
+    }
+    return null;
+  }
+
+  /// The lines of the turn open at the end of [chat]'s newest transcript,
+  /// [program]'s, newest first, down to the one that began it, each with
+  /// what it reads as; none past the end of a turn.
+  Stream<({String line, TranscriptEntry entry})> _openTurnBack(
+    Chat chat,
+    AgentProgram program,
+  ) async* {
+    final newest = (await transcriptsOf(chat.id!)).lastOrNull;
+    if (newest == null) return;
+    final adapter = program.adapter();
+    final raf = await File(newest.path).open();
+    try {
+      await for (final (offset: _, :text) in linesBefore(
+        raf,
+        await raf.length(),
+      )) {
+        if (text == null) continue;
+        final entry = inTranscript(adapter.parse(text), newest.sessionId);
+        if (endsTurn(entry)) return;
+        yield (line: text, entry: entry);
+        if (turnStartOf(entry) != null) return;
+      }
+    } finally {
+      await raf.close();
+    }
   }
 
   /// [running], oldest first, but each you [denied], the call [waited] on

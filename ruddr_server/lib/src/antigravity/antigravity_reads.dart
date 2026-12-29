@@ -1,9 +1,12 @@
 import '../agents/effort_slugs.dart';
-import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
+import '../generated/protocol.dart' show KeptScan, ScannedCommand;
+import '../transcripts/adapter.dart'
+    show entryTime, jsonObject, oneLine, stringOf;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
-import 'antigravity_adapter.dart' show AntigravityAdapter, antigravityWrites;
+import 'antigravity_adapter.dart'
+    show AntigravityAdapter, antigravityTaskEnds, antigravityWrites;
 
 /// The choices an Antigravity conversation's transcript names it ran with
 /// (S259; launchNamedIn): the model its newest step of its model's ran on,
@@ -87,4 +90,90 @@ LineTokens? antigravityTokens(String line) {
     at: entryTime(created),
     tokens: tokens,
   );
+}
+
+/// The commands an Antigravity agent left running past their call's wait
+/// (S732's probe, on 1.6.4), as its transcript at [path] tells them: a
+/// command still running once its call's `WaitMsBeforeAsync` is over goes on
+/// as a task of agy's own, its result's step `RUNNING` and naming the task,
+/// "Tool is running as a background task with task id: …", with the command
+/// after it. Its agent ends its turn on that, "Waiting for the command to
+/// finish.", hc saying it works still, until a message of agy's own tells
+/// the task's end ([antigravityTaskEnds]), or its notice, as the session is
+/// back, that every task was stopped.
+final class AntigravityTasks extends BackgroundReader {
+  AntigravityTasks(String path) : super(path, _TaskScan());
+}
+
+/// What [AntigravityTasks] has read.
+final class _TaskScan extends TranscriptScan {
+  /// The ones running, by their tasks, oldest first.
+  final _running = <String, BackgroundCommand>{};
+
+  static final _needles = ScanNeedles([
+    '"RUNNING"',
+    'Task id ',
+    'background tasks have been stopped',
+  ]);
+
+  static final _began = RegExp(
+    r'^Tool is running as a background task with task id: (\S+)\n'
+    r'Task Description: ([\s\S]*?)\nTask logs are available at: ',
+    multiLine: true,
+  );
+
+  static final _allStopped = RegExp(
+    r'^\[Message\] .*? sender=system .*? content=\[Notice\] All your '
+    r'subagents and background tasks have been stopped',
+    multiLine: true,
+  );
+
+  @override
+  String get reading => 'antigravity 1';
+
+  @override
+  KeptScan kept(KeptScan row) => row.copyWith(
+    commands: [
+      for (final MapEntry(key: task, value: (:command, :code, :since))
+          in _running.entries)
+        ScannedCommand(task: task, command: command, code: code, since: since),
+    ],
+  );
+
+  @override
+  void restore(KeptScan row) {
+    _running.clear();
+    for (final ScannedCommand(:task, :command, :code, :since) in row.commands) {
+      if (task == null) continue;
+      _running[task] = (command: command, code: code, since: since);
+    }
+  }
+
+  @override
+  Iterable<BackgroundCommand> get commands => _running.values;
+
+  @override
+  ScanNeedles get needles => _needles;
+
+  @override
+  void read(String line) {
+    final json = jsonObject(line);
+    final content = stringOf(json?['content']);
+    if (json == null || content == null) return;
+    switch (json['type']) {
+      case 'GENERIC' when json['status'] == 'RUNNING':
+        if (_began.firstMatch(content) case final began?) {
+          _running[began[1]!] = (
+            command: oneLine(began[2]!),
+            code: true,
+            since: entryTime(json['created_at']),
+          );
+        }
+      case 'SYSTEM_MESSAGE':
+        if (_allStopped.hasMatch(content)) _running.clear();
+        for (final (:task, finished: _) in antigravityTaskEnds(content)) {
+          _running.remove(task);
+        }
+    }
+  }
 }

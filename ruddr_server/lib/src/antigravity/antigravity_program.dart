@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import '../agents/agent_program.dart';
 import '../agents/effort_slugs.dart';
@@ -217,8 +218,9 @@ final class AntigravityProgram extends AgentProgram {
   @override
   bool get versionOnEveryLine => false;
 
+  /// Its commands that outlived their call's wait (S732).
   @override
-  BackgroundReader backgroundReaderOf(String path) => NoBackground(path);
+  BackgroundReader backgroundReaderOf(String path) => AntigravityTasks(path);
 
   @override
   bool get marksCompactionTrigger => false;
@@ -231,6 +233,46 @@ final class AntigravityProgram extends AgentProgram {
   /// hc its state alone while it works (S259's live run).
   @override
   StepWords get stepWords => StepWords.progressNotes;
+
+  /// By the row it works under, "⣷ Generating..." (S732's probe, on
+  /// 1.6.4): the words it writes stand right above it, each paragraph
+  /// indented, and its transcript holds them once they're whole, with the
+  /// calls they end in. While it thinks or waits for its model, what stands
+  /// there is its last call, or your message: that is drawn as you wrote it,
+  /// from its "> " on, each paragraph past its first indented as its own words
+  /// are. So with nothing but [asked] from there down to the row, or, that
+  /// start scrolled off, on all of the screen above it, it has written none.
+  @override
+  AgentStep stepOn(String screen, {String? asked}) {
+    final lines = screen.split('\n');
+    final row = lines.lastIndexWhere(_workingRow.hasMatch);
+    if (row < 0) return AgentStep.none;
+    final above = lines
+        .take(row)
+        .toList()
+        .reversed
+        .skipWhile((line) => line.trim().isEmpty)
+        .takeWhile((line) => line.trim().isNotEmpty)
+        .toList()
+        .reversed;
+    if (above.isEmpty || !above.first.startsWith('  ')) return AgentStep.none;
+    if (asked == null) return AgentStep.message;
+    final yours = asked.replaceAll(_spaces, '');
+    final from = lines.take(row).toList().lastIndexWhere(_yourRow.hasMatch);
+    final drawn = lines
+        .getRange(max(from, 0), row)
+        .join()
+        .replaceAll(_spaces, '');
+    final waits = from < 0 ? yours.endsWith(drawn) : drawn == '>$yours';
+    return waits ? AgentStep.none : AgentStep.message;
+  }
+
+  static final _workingRow = RegExp(r'^[\u2801-\u28ff] ');
+  static final _yourRow = RegExp('^> ');
+  static final _spaces = RegExp(r'\s+');
+
+  @override
+  String? Function(String line) get askedOnScreen => antigravityAsked;
 
   /// Its status line names its model by its name alone; its transcript
   /// names the slug it runs on ([AntigravityChoices]).
@@ -300,7 +342,8 @@ final class AntigravityProgram extends AgentProgram {
   bool get compactsWhenIdle => false;
 
   /// A call you deny on its dialog gets no result, nor its turn an end:
-  /// agy writes no step for it (S259's probe).
+  /// agy writes no step for it (S259's probe). Nor does one your Esc stops
+  /// (S732's probe): hc's rest ends either.
   @override
   bool get transcriptEndsEveryCall => false;
 

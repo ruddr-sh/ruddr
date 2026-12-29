@@ -777,6 +777,14 @@ final class TerminalRec extends AgentRec {
     };
   }
 
+  /// Whether hc's rest ended its newest turn (S732; [_Handle.restEnds]),
+  /// where it began: its transcript's own end of one comes after that.
+  bool get restEnded => switch ((begunIn, endedIn)) {
+    (final begun?, final ended?) =>
+      !begun.isAfter(ended) && !ended.isAfter(begun),
+    _ => false,
+  };
+
   /// The place of the newest of its transcript's lines it holds one of
   /// ([begunIn], [endedIn]); before every line for none.
   Place get newest => switch ((begunIn, endedIn)) {
