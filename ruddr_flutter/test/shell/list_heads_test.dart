@@ -296,7 +296,7 @@ void main() {
             inExclusiveRange(0, 1),
           );
           expect(
-            opacityOf(tester, inPanel(find.text('No decision holds “zebra”.'))),
+            opacityOf(tester, inPanel(find.text('No results for “zebra”'))),
             inExclusiveRange(0, 1),
           );
         },
@@ -322,9 +322,7 @@ void main() {
       expect(
         (
           list: inPanel(find.text('WAITING ON YOU')).evaluate().length,
-          none: inPanel(
-            find.text('No decision holds “zebra”.'),
-          ).evaluate().length,
+          none: inPanel(find.text('No results for “zebra”')).evaluate().length,
           moving: tester.hasRunningAnimations,
         ),
         (list: 0, none: 1, moving: false),

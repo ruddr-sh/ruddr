@@ -34,7 +34,7 @@ import 'review_pull_test.dart' show postAtFoot;
 // test/shell/folder_named_test.dart), and a tap on the line shows the path
 // whole.
 
-const says = 'This names a folder on your computer:';
+const says = 'This names a folder on your PC:';
 
 void main() {
   readsSemantics();

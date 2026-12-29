@@ -151,7 +151,7 @@ void main() {
   test(
     "Given an app of a store's build, 1.1.0, reached by its server, which runs the release 1.2.0, marked m1, "
     'when the connection drops and comes back with no release between, '
-    'then the app names m1, and Changes still says the server runs 1.2.0.',
+    'then the app names m1, and Changes still says server on 1.2.0.',
     () async {
       final api = FakeApi()
         ..serverChanges = wire.ServerChanges(

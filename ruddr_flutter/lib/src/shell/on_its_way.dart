@@ -291,6 +291,22 @@ String? whyOf(Object error) => switch (error) {
   _ => null,
 };
 
+/// Why something of yours that failed with [error] didn't happen, in words for
+/// you: the server's own ([whyOf]), else that it was out of reach. An error
+/// that gives you none goes to the log, met [doing], and its text there alone.
+String failureWords(Object error, StackTrace stack, String doing) {
+  if (whyOf(error) case final why?) return why;
+  FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: stack,
+      library: 'ruddr',
+      context: ErrorDescription(doing),
+    ),
+  );
+  return "Couldn't reach the server";
+}
+
 /// The face where what a view reads will stand, [size] big: [chat]'s
 /// agent's, as a chat's history, pages and threads show, or Ruddr's own,
 /// seeded "ruddr" in the app's slate, for every other place (loading.md,

@@ -3,7 +3,11 @@ import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle, lerpDouble;
 
 import 'package:flutter/foundation.dart'
-    show listEquals, precisionErrorTolerance;
+    show
+        TargetPlatform,
+        defaultTargetPlatform,
+        listEquals,
+        precisionErrorTolerance;
 import 'package:flutter/material.dart'
     show InputDecoration, Material, MaterialType, TextField, Theme;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -605,8 +609,8 @@ class _SleptBand extends ConsumerWidget {
               child: Text.rich(
                 TextSpan(
                   text:
-                      'Asleep since ${stampLabel(since, now)}, so it opened '
-                      'again from its address. ',
+                      'Reloaded, as it was asleep since '
+                      '${stampLabel(since, now)}. ',
                   children: [
                     AmongWords(
                       alignment: PlaceholderAlignment.baseline,
@@ -628,7 +632,7 @@ class _SleptBand extends ConsumerWidget {
             ),
             IconButtonGhost(
               glyph: Glyphs.x,
-              label: 'Close the line',
+              label: 'Close',
               color: palette.ink4,
               onPressed: () => live.putLineAway(page.id),
             ),
@@ -1490,7 +1494,12 @@ class _MoreMenu extends HookConsumerWidget {
         ),
         MenuItem(
           glyph: Glyphs.pop,
-          label: phone ? 'Open in Chrome' : 'Open in your browser',
+          label: switch (defaultTargetPlatform) {
+            // Safari's own view, over Ruddr.
+            TargetPlatform.iOS when phone => 'Open in Safari',
+            _ when phone => 'Open in Chrome',
+            _ => 'Open in your browser',
+          },
           detail: pcAlone ? 'Only Ruddr reaches this page on your PC' : null,
           onTap: pcAlone
               ? null

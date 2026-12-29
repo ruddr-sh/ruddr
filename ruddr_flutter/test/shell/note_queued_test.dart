@@ -326,7 +326,7 @@ void main() {
   testWidgets(
     'Given P8 in the side panel, Design pages archived, '
     'when a note is written and sent, '
-    'then its thread and the foot say it is Queued till Design pages is back.',
+    'then its thread and the foot say it is Queued until Design pages is back.',
     (tester) async {
       final backend = DecisionsPage.backend();
       backend.chats = chatsWith(designPagesArchived);
@@ -336,7 +336,7 @@ void main() {
       await clickFoot(tester, 'Send');
       await tester.pump(motionLimit);
 
-      final waits = find.text('Queued till Design pages is back');
+      final waits = find.text('Queued until Design pages is back');
       expect(inThread(waits), findsOneWidget);
       expect(inFoot(waits), findsOneWidget);
     },

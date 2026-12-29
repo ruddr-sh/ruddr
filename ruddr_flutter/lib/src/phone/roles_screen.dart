@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../shell/count_label.dart';
 import '../shell/find_field.dart';
 import '../shell/on_its_way.dart';
 import '../shell/roles_view.dart';
@@ -238,7 +239,7 @@ class _TeamScreen extends StatelessWidget {
             Padding(
               padding: side.copyWith(top: 16, bottom: 8),
               child: Text(
-                '${team.size} ${team.size == 1 ? 'agent' : 'agents'}, '
+                '${countLabel(team.size, 'agent')}, '
                 'each in its role',
                 style: said,
               ),

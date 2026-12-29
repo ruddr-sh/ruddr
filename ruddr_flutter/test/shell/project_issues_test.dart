@@ -536,7 +536,7 @@ void main() {
       );
 
       testWidgets('when quay is typed in its Find, which no issue holds, '
-          'then the tab says Nothing found (github.md).', (tester) async {
+          'then the tab says No results (github.md).', (tester) async {
         await openCommunity(tester);
 
         await tester.enterText(
@@ -548,7 +548,7 @@ void main() {
         );
         await settle(tester);
 
-        expect(issuesListed(tester), ['Nothing found']);
+        expect(issuesListed(tester), ['No results']);
       });
 
       testWidgets(

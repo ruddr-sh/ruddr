@@ -169,9 +169,7 @@ void main() {
       expect(web.sites.first.disposed, isTrue);
       expect(web.shownSite.loads, [ClaudeArtifact.shared]);
       expect(
-        find.textContaining(
-          'Asleep since $asleep, so it opened again from its address.',
-        ),
+        find.textContaining('Reloaded, as it was asleep since $asleep.'),
         findsOneWidget,
       );
     });
@@ -203,7 +201,7 @@ void main() {
       await leaveAndComeBack(tester, away: const Duration(minutes: 29));
 
       expect(web.sites, hasLength(1));
-      expect(find.textContaining('Asleep since'), findsNothing);
+      expect(find.textContaining('asleep since'), findsNothing);
     });
 
     testWidgets(
@@ -230,7 +228,7 @@ void main() {
         await tester.tap(find.text('Pin it'));
         await letPageSettle(tester);
 
-        expect(find.textContaining('Asleep since'), findsNothing);
+        expect(find.textContaining('asleep since'), findsNothing);
         await tester.tap(inLiveHead(find.bySemanticsLabel('More')));
         await letPageSettle(tester);
         expect(find.text('Unpin: let it sleep when away'), findsOneWidget);
@@ -582,7 +580,7 @@ void main() {
         await letPageSettle(tester);
 
         expect(web.shownSite.loads, [Uri.parse('https://example.com/first')]);
-        expect(find.textContaining('Asleep since'), findsNothing);
+        expect(find.textContaining('asleep since'), findsNothing);
       },
     );
   });

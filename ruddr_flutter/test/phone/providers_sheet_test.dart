@@ -386,7 +386,7 @@ void main() {
 
     testWidgets(
       "when you tap the vendors' half of Home's foot and then Reset now, "
-      "then it asks Reset Codex's windows? at the screen's centre, over the whole screen dimmed, Providers' sheet under it, with none used yet (L538).",
+      "then it asks Reset Codex's limits? at the screen's centre, over the whole screen dimmed, Providers' sheet under it, with none used yet (L538).",
       (tester) async {
         await showPhone(tester, backend);
         await openProvidersSheet(tester);
@@ -402,8 +402,8 @@ void main() {
           },
           {
             'words': [
-              "Reset Codex's windows?",
-              "This uses one of the 2 resets your account holds. Codex's windows start over now.",
+              "Reset Codex's limits?",
+              "This uses one of the 2 resets your account holds. Codex's limits start again from now.",
               'Cancel',
               'Reset now',
             ],
@@ -745,7 +745,7 @@ void main() {
 
       testWidgets(
         "when you tap the vendors' half of Home's foot, Claude's head and Second's \"read 6 h ago\", "
-        'then its tip says Ruddr looked at 14:29 and Claude gave no figures, as on the desktop (S663).',
+        'then its tip says Ruddr checked at 14:29 and Claude reported no usage, as on the desktop (S663).',
         (tester) async {
           await showPhone(tester, backend);
           await openProvidersSheet(tester);
@@ -757,7 +757,7 @@ void main() {
           await tapInProviders(tester, read);
 
           expect(
-            tipSays(read, 'Ruddr looked at 14:29, and Claude gave no figures.'),
+            tipSays(read, 'Checked at 14:29. Claude reported no usage.'),
             findsOneWidget,
           );
         },
@@ -815,7 +815,7 @@ void main() {
       await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
 
       final says = inProvidersPanel(
-        find.text('nothing new · read 2 h ago', findRichText: true),
+        find.text('no new figures · read 2 h ago', findRichText: true),
       );
       expect(
         tester.renderObject<RenderParagraph>(says).didExceedMaxLines,
@@ -930,7 +930,7 @@ void main() {
       final row = tester.renderObject<RenderParagraph>(says);
       expect(
         (row.text.toPlainText(), row.didExceedMaxLines),
-        ('nothing new · token not confirmed yet', false),
+        ('no new figures · token not confirmed yet', false),
       );
     },
   );
@@ -1086,7 +1086,7 @@ void main() {
 
           expect(
             (
-              head: tester.any(inQuestion(find.text("Reset Codex's windows?"))),
+              head: tester.any(inQuestion(find.text("Reset Codex's limits?"))),
               tip: tester.any(find.text('The first expires Thu 18:00')),
             ),
             (head: true, tip: false),

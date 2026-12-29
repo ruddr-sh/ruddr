@@ -28,7 +28,7 @@ Future<void> showScreen(WidgetTester tester, ChatId chat) async {
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.tap(find.text('Open screen'));
+  await tester.tap(find.text('Open its terminal'));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

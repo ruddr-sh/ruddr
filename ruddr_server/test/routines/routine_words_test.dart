@@ -197,6 +197,22 @@ void main() {
     },
   );
 
+  test('Given a routine set for 8:00 every day, '
+      'when whether its words name a time of day is asked, '
+      'then they do, on the PC\'s clock (L700).', () {
+    final names = namesTimesOfDay(Cron.parse('0 8 * * *')!);
+
+    expect(names, isTrue);
+  });
+
+  test('Given a routine set for every two hours, '
+      'when whether its words name a time of day is asked, '
+      'then they name none (L700).', () {
+    final names = namesTimesOfDay(Cron.parse('0 */2 * * *')!);
+
+    expect(names, isFalse);
+  });
+
   test(
     'Given an agent that left a command running that nothing names, '
     'when why its run doesn\'t start fresh is said, '

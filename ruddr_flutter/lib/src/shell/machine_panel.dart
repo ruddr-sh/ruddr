@@ -31,6 +31,7 @@ import '../widgets/whole_line.dart';
 import 'chat_area.dart' show viewRise;
 import 'bar_panel.dart';
 import 'chat_avatar.dart';
+import 'count_label.dart';
 import 'disk_trouble.dart';
 import 'machine_state.dart';
 import 'notifications_off.dart';
@@ -168,7 +169,7 @@ class MachinePanel extends HookConsumerWidget {
                     drop: 4,
                     trailing: IconButtonGhost(
                       glyph: Glyphs.reload,
-                      label: 'Start again',
+                      label: 'Try again',
                       onPressed: () {
                         if (!ref.read(pcPressProvider).reaches()) return;
                         ref.read(backendProvider).startLoop().ignore();
@@ -651,12 +652,12 @@ class _Detail extends HookConsumerWidget {
     final vmSays = switch ((tile, vm)) {
       (MachineTile.memory, final vm?) =>
         '$vm holds ${switch (machine.wslHolds) {
-          final holds? => '${gigabytes(holds)} GB',
+          final holds? => wholeSizeLabel(holds),
           null => '–',
         }}',
       (MachineTile.disk, final vm?) =>
         "$vm's disk holds ${switch (machine.wslDiskHolds) {
-          final holds? => '${gigabytes(holds)} GB',
+          final holds? => wholeSizeLabel(holds),
           null => '–',
         }}",
       _ => null,

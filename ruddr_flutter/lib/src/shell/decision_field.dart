@@ -594,7 +594,7 @@ String whoWaitsFor(
 /// yet (L96): that it waits for it to be back while it is [away]
 /// ([awayFromNotes]), else that it is Queued for it.
 String queuedFor(String name, {required bool away}) =>
-    away ? 'Queued till $name is back' : 'Queued for $name';
+    away ? 'Queued until $name is back' : 'Queued for $name';
 
 /// Gives [focus] the keys when decision [id]'s field is asked for them, as a
 /// check's card's Note asks: as what calls it shows, or later while it does.

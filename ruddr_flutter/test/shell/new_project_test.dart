@@ -1220,7 +1220,7 @@ void main() {
                     .onPressed !=
                 null,
             notTaken: inNewProject(
-              "The server didn't take it.",
+              "It didn't reach your PC. Send it again.",
             ).evaluate().length,
           ),
           (asked: 2, pressable: false, notTaken: 0),

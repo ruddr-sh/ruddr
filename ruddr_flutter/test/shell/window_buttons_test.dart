@@ -68,7 +68,7 @@ void main() {
           frame: FakeFrame(),
         );
 
-        expect(buttonsHeard(tester), ['Minimize', 'Maximize', 'Close']);
+        expect(buttonsHeard(tester), ['Minimise', 'Maximise', 'Close']);
       },
     );
 
@@ -82,11 +82,11 @@ void main() {
         frame: FakeFrame(),
       );
 
-      expect(tipOf(Glyphs.minimize, 'Minimize'), findsOneWidget);
+      expect(tipOf(Glyphs.minimize, 'Minimise'), findsOneWidget);
     });
 
     testWidgets('when the app starts, '
-        "then maximize's tip says Maximize.", (tester) async {
+        "then maximize's tip says Maximise.", (tester) async {
       setDesktopDrawingSize(tester);
 
       await pumpApp(
@@ -95,7 +95,7 @@ void main() {
         frame: FakeFrame(),
       );
 
-      expect(tipOf(Glyphs.maximize, 'Maximize'), findsOneWidget);
+      expect(tipOf(Glyphs.maximize, 'Maximise'), findsOneWidget);
     });
 
     testWidgets('when the app starts, '
@@ -223,7 +223,7 @@ void main() {
     });
 
     testWidgets('when the window restores, '
-        "then maximize's tip says Maximize.", (tester) async {
+        "then maximize's tip says Maximise.", (tester) async {
       setDesktopDrawingSize(tester);
       final frame = FakeFrame(maximized: true);
       await pumpApp(
@@ -235,7 +235,7 @@ void main() {
       frame.maximized.value = false;
       await tester.pump();
 
-      expect(tipOf(Glyphs.maximize, 'Maximize'), findsOneWidget);
+      expect(tipOf(Glyphs.maximize, 'Maximise'), findsOneWidget);
     });
   });
 

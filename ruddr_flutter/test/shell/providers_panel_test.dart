@@ -222,7 +222,7 @@ void main() {
 
     testWidgets(
       'when you click Codex and then Reset now, '
-      "then its confirm asks Reset Codex's windows?, that it uses one of the 2 resets your account holds and Codex's windows start over now, with none used yet.",
+      "then its confirm asks Reset Codex's limits?, that it uses one of the 2 resets your account holds and Codex's limits start again from now, with none used yet.",
       (tester) async {
         await showDesktop(tester, backend);
         await openProvidersPanel(tester, codexMark);
@@ -230,8 +230,8 @@ void main() {
         await tapInProviders(tester, resetNow);
 
         expect(confirmWords(tester), [
-          "Reset Codex's windows?",
-          "This uses one of the 2 resets your account holds. Codex's windows start over now.",
+          "Reset Codex's limits?",
+          "This uses one of the 2 resets your account holds. Codex's limits start again from now.",
           'Cancel',
           'Reset now',
         ]);
@@ -511,7 +511,7 @@ void main() {
 
       expect(
         confirmWords(tester)[1],
-        "This uses the last reset your account holds. Codex's windows start over now.",
+        "This uses the last reset your account holds. Codex's limits start again from now.",
       );
     },
   );

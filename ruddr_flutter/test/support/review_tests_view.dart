@@ -240,7 +240,7 @@ List<String> dotsShown(WidgetTester tester) => [
       of: row,
       matching: find.byWidgetPredicate(
         (widget) =>
-            widget is Semantics && widget.properties.label == 'Sets nothing up',
+            widget is Semantics && widget.properties.label == 'No setup',
       ),
     ).evaluate().isNotEmpty)
       _labelOf(tester, row),

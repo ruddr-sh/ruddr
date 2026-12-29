@@ -22,9 +22,9 @@ import 'review_code_test.dart' show keepFirst, pickFirst, testFirst;
 import 'team_review_test.dart' show added, openTeamReview;
 
 // The review's details as page 4 drew them (A136; review-speed/p1 (6)): a
-// changed line's changed words on a stronger ground; what stays where the
-// code goes, the ring on a change's box or the cursor, with nothing lit for a moment
-// (review/p4 A; L723); Open in VS Code in the code's head and in the
+// The review's details as page 4 drew them (A136; review-speed/p1 (6)): a
+// changed line's changed words on a stronger ground; a change the code goes
+// to flashing once; Open in VS Code in the code's head and in the
 // definition's peek; and the peek following a name, listing its usages at
 // its declaration and a class's implementations, a click on a place going
 // there, Back returning.
@@ -498,7 +498,7 @@ void main() {
       );
 
       testWidgets(
-        "when the picker's test and after it the picker are opened from the list, The change after is clicked, and the frames pass as the code goes on, "
+        "when the picker's test and after it the picker are opened from the list, Next change is clicked, and the frames pass as the code goes on, "
         "then the picker's second change's first line is in front of you, on the one ground at every frame (L723).",
         (tester) async {
           await startWithReview(tester, backend);
@@ -508,7 +508,7 @@ void main() {
           await tester.tap(inReviewList(find.text('picker.dart')));
           await letPageSettle(tester);
 
-          await tester.tap(inReview(find.bySemanticsLabel('The change after')));
+          await tester.tap(inReviewPill(find.bySemanticsLabel('Next change')));
           final drawn = await groundsAsFramesPass(
             tester,
             [keepFirst],

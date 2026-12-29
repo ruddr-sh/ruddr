@@ -124,6 +124,39 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Search's goal as Grok works toward it, 1,240 tokens in, "
+    'when Search opens, '
+    'then its strip reads "Working · 1.2k tokens", as past its budget it would (L700).',
+    (tester) async {
+      await openSearchWith(
+        tester,
+        goal: const ChatGoal(
+          objective: _words,
+          state: GoalState.working,
+          tokens: 1240,
+        ),
+      );
+
+      expect(stripSays(tester), '$_words · Working · 1.2k tokens');
+    },
+  );
+
+  testWidgets("Given Search's goal as Grok works toward it, one token in, "
+      'when Search opens, '
+      'then its strip reads "Working · 1 token" (L700).', (tester) async {
+    await openSearchWith(
+      tester,
+      goal: const ChatGoal(
+        objective: _words,
+        state: GoalState.working,
+        tokens: 1,
+      ),
+    );
+
+    expect(stripSays(tester), '$_words · Working · 1 token');
+  });
+
   testWidgets("Given Search's goal as Grok holds it, paused by you, "
       'when Search opens, '
       'then its strip reads Paused, with Resume.', (tester) async {

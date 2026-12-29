@@ -268,7 +268,7 @@ class LicencesView extends HookConsumerWidget {
                         6,
                       ),
                       child: Text(
-                        'Nothing found',
+                        'No results',
                         style: TextStyle(
                           fontSize: sizes.name,
                           height: Fonts.height,

@@ -414,6 +414,63 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given a PC whose clock stands three hours behind UTC, and a project watched, whose chat\'s agent set "The week\'s posts" for Sundays at 10:00,',
+        () {
+          late RoutineWorld world;
+          late RoutineChat chat;
+          late List<RoutinesEvent> told;
+
+          setUp(() async {
+            final projects = ProjectService(
+              withSession: <T>(action) => action(builder.build()),
+            );
+            await projects.start();
+            world = await RoutineWorld.start(
+              builder,
+              now: thursday,
+              projects: projects,
+              offsetAt: (_) => const Duration(hours: -3),
+            );
+            chat = await world.chat('l700-behind');
+            await world.routines.set(
+              chat.token,
+              'The week\'s posts',
+              '0 10 * * 0',
+              'Write the week\'s posts.',
+            );
+            told = await world.watched(
+              world.chats.chatOf(chat.chatId).projectId,
+            );
+          });
+
+          test(
+            'when what it was told first is read, '
+            'then the routine says how far its clock stands from UTC, 180 minutes behind (L700).',
+            () {
+              expect(told.single.routines!.single.clockOffset, -180);
+            },
+          );
+
+          test(
+            'when its agent sets it again for every two hours, '
+            'then the routine names no clock, as its words name no time of day (L700).',
+            () async {
+              await world.routines.set(
+                chat.token,
+                'The week\'s posts',
+                '0 */2 * * *',
+                'Write the week\'s posts.',
+              );
+              await until(() => told.length > 1, what: 'the change told');
+
+              final set = told[1].routine;
+              expect((set?.runs, set?.clockOffset), ('Every 2 hours', null));
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

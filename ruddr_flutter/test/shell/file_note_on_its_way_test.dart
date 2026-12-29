@@ -226,7 +226,7 @@ void main() {
 
           expect(cardReads(tester), (
             title: '',
-            answers: 'Design pages answers, as it works here',
+            answers: 'Design pages answers: it works in this folder',
           ));
         },
       );

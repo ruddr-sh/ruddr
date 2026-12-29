@@ -667,14 +667,14 @@ class AnswersLine extends ConsumerWidget {
           Flexible(
             flex: TextSize.larger(context) ? 1 : 0,
             child: Text(
-              own ? 'answers, as it works here' : 'answers',
+              own ? 'answers: it works in this folder' : 'answers',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: small,
             ),
           ),
         ] else
-          Text('Pick the chat that answers', style: small),
+          Text('Choose which chat answers', style: small),
         if (onPick != null)
           Glyph(Glyphs.chevronDown, size: 12, color: palette.ink3),
       ],
@@ -688,8 +688,8 @@ class AnswersLine extends ConsumerWidget {
     return Semantics(
       button: true,
       label: name == null
-          ? 'Pick the chat that answers'
-          : '$name answers: pick another',
+          ? 'Choose which chat answers'
+          : '$name answers: choose another',
       excludeSemantics: true,
       child: Popover(
         anchor: (context, toggle) => GestureDetector(

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 
 import 'server_setup.dart' show installWordsOf;
 import 'sign_in_start.dart';
@@ -106,7 +107,7 @@ enum WslStop {
   /// It didn't go in, and why follows its sentence.
   failed(
     heading: 'Installing WSL',
-    sentence: "WSL couldn't be installed: ",
+    sentence: "WSL couldn't be installed · ",
     press: 'Try again',
     begun: false,
   ),
@@ -324,6 +325,9 @@ $asked.WaitForExit()
 [Console]::Out.WriteLine("ended $($asked.ExitCode)")
 ''';
 
+  /// Why, where PowerShell gave no words of its own.
+  static const _notAsked = "Windows couldn't ask for your permission.";
+
   /// The old WSL's `wsl.exe` knows no `--no-distribution`, and says so with
   /// -1, while its update brings in the WSL that does (A508's look at a
   /// Windows Server 2022).
@@ -339,7 +343,7 @@ $asked.WaitForExit()
         "\$how = '$how'\n$_ask",
       ]);
     } on ProcessException catch (failed) {
-      throw WslFailed(firstLineOf(failed.message) ?? 'PowerShell failed');
+      throw WslFailed(firstLineOf(failed.message) ?? _notAsked);
     }
     final wrong = process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
@@ -359,7 +363,7 @@ $asked.WaitForExit()
           return InstallRefused(int.parse(error));
       }
     }
-    throw WslFailed(firstLineOf(await wrong) ?? "PowerShell couldn't ask");
+    throw WslFailed(firstLineOf(await wrong) ?? _notAsked);
   }
 
   /// How the installer ended, by the line written last; -1 for one whose
@@ -819,10 +823,7 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
             return;
           }
           await kept?.write(left);
-          yield WslStopped(
-            WslStop.failed,
-            "Windows' installer ended with $code",
-          );
+          yield WslStopped(WslStop.failed, notInstalledWords(code));
           return;
         }
         if (updates && await _lacksPart) {
@@ -1001,7 +1002,7 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
     WslStopped notWritten(String why) => WslStopped.about(
       distro,
       WslStop.notTurnedOn,
-      "systemd couldn't be turned on: $why",
+      "systemd couldn't be turned on · ${sentenceOf(why)}",
     );
     try {
       final written = await wsl.exec(
@@ -1015,7 +1016,7 @@ asks=$(sed -n '/^\[oobe\]/,/^\[/s/^command *= *\([^ ]*\).*/\1/p' /etc/wsl-distri
         yield notWritten(
           written == null
               ? _lastWords(null, distro)
-              : installWordsOf(written.err, written.code),
+              : installWordsOf(written.err),
         );
         return;
       }
@@ -1217,8 +1218,15 @@ done
         return;
       }
       if (await wsl.isVersion1(ubuntu)) {
-        yield const WslStopped(WslStop.failed, _version1);
-        return;
+        // Ruddr asks WSL not to make one ([WslExe.install]): the stop's command
+        // converts it, and this goes on once it has (A508).
+        final turn = _turn;
+        yield WslStopped.about(ubuntu, WslStop.version1);
+        do {
+          await _pause();
+          if (turn != _turn) return;
+        } while (await wsl.isVersion1(ubuntu));
+        yield const WslStopped(WslStop.installing);
       }
       final made = await wsl.exec(
         ubuntu,
@@ -1259,13 +1267,6 @@ done
 
   static String _noSystemd(String distro) => "$distro's systemd didn't start";
 
-  /// Why a new Ubuntu of version 1 can't be gone on with, which Ruddr asks
-  /// WSL not to make ([WslExe.install]), and the command that mends it: a wait
-  /// for its systemd would say only that it never came (A508).
-  static const _version1 =
-      "Ubuntu came as WSL's version 1, which has no systemd; "
-      'wsl --set-version $ubuntu 2 changes that';
-
   /// Why what [ran] in Ubuntu failed: a command's last words, or WSL's own
   /// first ones, whose last send you to its issues, after its error's name.
   static String _lastWords(CommandRun? ran, [String distro = ubuntu]) {
@@ -1276,7 +1277,7 @@ done
         text.contains(' Wsl/') ? firstLineOf(text) : lastLineOf(text);
     return wordsIn(ran.err) ??
         wordsIn(ran.out) ??
-        'Ubuntu ended with ${ran.code}';
+        '$distro stopped before it was ready (code ${ran.code}).';
   }
 
   /// Waits for systemd to say it's up, 2 minutes at most: right after a
@@ -1362,6 +1363,10 @@ String _endsWith(List<String> runs) => switch (runs) {
 
 const _endsThere = ' and ends what runs there: ';
 
+/// Why WSL didn't go in, where Windows' installer gave its [code] alone.
+String notInstalledWords(int code) =>
+    "Windows couldn't finish installing WSL (code $code).";
+
 /// Why [distro] didn't go in, from what WSL [said] of it: its first line
 /// past those on its way, which end in the distro's name.
 String installWhy(CommandRun said, String distro) {
@@ -1370,7 +1375,7 @@ String installWhy(CommandRun said, String distro) {
       if (line.trim().isNotEmpty) line.trim(),
   ];
   return lines.where((line) => !line.endsWith(distro)).firstOrNull ??
-      'wsl.exe ended with ${said.code}';
+      notInstalledWords(said.code);
 }
 
 /// Your [name] with Windows as Linux takes one: small letters, digits, `-`

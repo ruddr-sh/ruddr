@@ -14,7 +14,7 @@ import '../support/threads.dart' show iconNamed;
 
 /// The Machine sheet's line saying Windows' figures stopped, and why.
 Finder get stoppedLine =>
-    inMachinePanel(find.textContaining("Windows' figures stopped"));
+    inMachinePanel(find.textContaining("Windows' figures stopped updating"));
 
 void main() {
   group(
@@ -26,14 +26,14 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then Home's foot reads – for CPU, RAM and Disk, with no Start again.",
+        "then Home's foot reads – for CPU, Memory and Disk, with no Try again.",
         (tester) async {
           await showPhone(tester, backend);
 
           expect(
             (
               unread: onFoot(find.text('–')).evaluate().length,
-              start: onFoot(iconNamed('Start again')).evaluate().length,
+              start: onFoot(iconNamed('Try again')).evaluate().length,
             ),
             (unread: 3, start: 0),
           );
@@ -42,7 +42,7 @@ void main() {
 
       testWidgets(
         "when the foot's machine is tapped, "
-        "then Machine's sheet says Windows' figures stopped, then why, over its tiles.",
+        "then Machine's sheet says Windows' figures stopped updating, then why, over its tiles.",
         (tester) async {
           await showPhone(tester, backend);
 
@@ -56,7 +56,8 @@ void main() {
                   tester.getRect(inMachinePanel(find.text('CPU'))).top,
             ),
             (
-              says: "Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
+              says:
+                  "Windows' figures stopped updating · ${MachineDrawn.stoppedWhy}",
               over: true,
             ),
           );
@@ -88,13 +89,13 @@ void main() {
       );
 
       testWidgets(
-        "when the foot's machine and the sheet's Start again are tapped, "
+        "when the foot's machine and the sheet's Try again are tapped, "
         'then the server is asked to start them once.',
         (tester) async {
           await showPhone(tester, backend);
           await openMachineSheet(tester);
 
-          await tester.tap(inMachinePanel(iconNamed('Start again')));
+          await tester.tap(inMachinePanel(iconNamed('Try again')));
           await tester.pump();
 
           expect(backend.loopStarts, 1);

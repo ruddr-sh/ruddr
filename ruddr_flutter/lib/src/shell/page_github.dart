@@ -987,7 +987,7 @@ class ThreadDraft extends ConsumerWidget {
                         ),
                         IconButtonGhost(
                           glyph: Glyphs.trash,
-                          label: 'Discard',
+                          label: 'Delete',
                           firstClickOnly: true,
                           onPressed: !held
                               ? null
@@ -1408,7 +1408,7 @@ class CardFoot extends StatelessWidget {
   final List<Widget> buttons;
 
   /// What its tools say.
-  static const picturesLabel = 'Add pictures or files';
+  static const picturesLabel = 'Add images or files';
   static const suggestionLabel = 'Suggest a change to these lines';
 
   /// What a review's box's last button says, a thread's as a new card's:

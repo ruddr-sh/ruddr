@@ -206,7 +206,7 @@ void main() {
               '103 d',
               '✕ 1 of 481 failed',
               'Review requested · @core',
-              '3,002 lines, 32 files · 492 gen.',
+              '3,002 lines, 32 files · 492 generated',
               'your review, pending',
             ],
             'under its tag': true,
@@ -227,7 +227,7 @@ void main() {
         '147 d',
         '✕ 21 of 481 failed',
         'Review requested again',
-        '96 lines, 6 files · 1 gen.',
+        '96 lines, 6 files · 1 generated',
       ]);
     });
 
@@ -848,7 +848,7 @@ void main() {
   testWidgets(
     "Given harbor's PRs, one failing, one passed, one whose checks run, one with none and one with your review pending, "
     'when the desktop and then the phone list them, '
-    "then of the desktop's words the phone leaves out the failing checks' names, how many passed, none ran and Running, over how many are done.",
+    "then of the desktop's words the phone leaves out the failing checks' names, how many passed, none have run and Running, over how many are done.",
     (tester) async {
       final backend = HarborPulls.backend([
         HarborPulls.berthFixtures,
@@ -888,7 +888,7 @@ void main() {
         'Berth E2E tests',
         '480 checks',
         'Integration tests (server)',
-        'none ran',
+        'none have run',
         'Running',
       ]);
     },

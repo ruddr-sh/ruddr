@@ -242,7 +242,7 @@ void main() {
 
           expect(
             world.pushedWords.single?.title,
-            "Claude's login was refused · tried for 6 hours",
+            'Claude needs you to sign in again · no success in 6 hours',
           );
         },
       );

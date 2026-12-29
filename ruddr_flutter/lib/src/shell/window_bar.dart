@@ -117,7 +117,7 @@ class WindowButtons extends StatelessWidget {
                 children: [
                   _WindowButton(
                     Glyphs.minimize,
-                    tip: 'Minimize',
+                    tip: 'Minimise',
                     ground: hover,
                     onTap: frame.minimize,
                   ),
@@ -125,7 +125,7 @@ class WindowButtons extends StatelessWidget {
                     valueListenable: frame.maximized,
                     builder: (context, maximized, _) => _WindowButton(
                       maximized ? Glyphs.restore : Glyphs.maximize,
-                      tip: maximized ? 'Restore down' : 'Maximize',
+                      tip: maximized ? 'Restore down' : 'Maximise',
                       ground: hover,
                       onTap: frame.toggleMaximized,
                     ),

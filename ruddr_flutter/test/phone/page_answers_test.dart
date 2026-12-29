@@ -314,7 +314,7 @@ void main() {
             tester.widget<EditableText>(editBox).controller.text,
             'Only who opened it.',
           );
-          expect(find.text('Not kept · connection changed'), findsOneWidget);
+          expect(find.text('Not saved · connection changed'), findsOneWidget);
         },
       );
     },

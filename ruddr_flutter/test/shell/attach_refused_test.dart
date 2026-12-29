@@ -32,9 +32,7 @@ import 'review_notes_test.dart' show ctrlClick, line44;
 // nothing said so.
 
 /// What a clip says of a dialog that answers "No dialog could open.".
-final words = find.text(
-  "The image couldn't be attached: No dialog could open.",
-);
+final words = find.text("The image couldn't be attached");
 
 /// A picker whose dialog answers "No dialog could open.".
 GivenImages noDialog() => GivenImages(
@@ -202,7 +200,7 @@ void main() {
           waits: chipOf('harbor.jpg').evaluate().length,
           why: find
               .text(
-                "2 images couldn't be attached: IMG_0415.HEIC can't be read",
+                "2 images couldn't be attached · IMG_0415.HEIC can't be read",
               )
               .evaluate()
               .length,
@@ -227,7 +225,7 @@ void main() {
       await settle(tester);
 
       expect(
-        find.text("The image couldn't be attached: It's over 20 MB"),
+        find.text("The image couldn't be attached · It's over 20 MB"),
         findsOneWidget,
       );
       expect(imagesHeld(tester), isEmpty);
@@ -240,7 +238,7 @@ void main() {
 
     /// What the clip says of it.
     final helps = find.text(
-      "The file dialog didn't open. Paste the picture instead.",
+      "The file dialog didn't open. Paste the image instead.",
     );
 
     setUp(
@@ -417,7 +415,7 @@ void main() {
       expect(
         (
           ours: find
-              .text('None of the 3 photos could be loaded')
+              .text('None of the 3 images could be loaded')
               .evaluate()
               .length,
           thePickers: find.textContaining('picked items').evaluate().length,
@@ -441,7 +439,7 @@ void main() {
 
       expect(
         (
-          ours: find.text("The photo couldn't be loaded").evaluate().length,
+          ours: find.text("The image couldn't be loaded").evaluate().length,
           thePickers: find.textContaining('picked items').evaluate().length,
         ),
         (ours: 1, thePickers: 0),
@@ -468,7 +466,7 @@ void main() {
 
       expect(
         (
-          ours: find.text("The photo couldn't be loaded").evaluate().length,
+          ours: find.text("The image couldn't be loaded").evaluate().length,
           thePickers: find.textContaining('retrieve path').evaluate().length,
         ),
         (ours: 1, thePickers: 0),
@@ -479,13 +477,12 @@ void main() {
   testWidgets(
     'Given Search open, and a picked file that the system lets nobody read, '
     'when you click Attach an image, '
-    "then the clip gives the system's own reason, with no path.",
+    "then the clip says Ruddr isn't allowed to open it, with no path.",
     (tester) async {
       await openSearchWith(
         tester,
         GivenImages(
-          refusal: const FileSystemException(
-            'Cannot open file',
+          refusal: const PathAccessException(
             '/pictures/harbor.png',
             OSError('Permission denied', 13),
           ),
@@ -495,7 +492,9 @@ void main() {
       await pressClip(tester, findGlyph(Glyphs.clip));
 
       expect(
-        find.text("The image couldn't be attached: Permission denied"),
+        find.text(
+          "The image couldn't be attached · Ruddr isn't allowed to open it",
+        ),
         findsOneWidget,
       );
     },

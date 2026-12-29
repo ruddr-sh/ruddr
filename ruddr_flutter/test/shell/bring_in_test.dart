@@ -241,7 +241,10 @@ void main() {
       await bringInRow(tester, 'Design pages');
 
       expect(
-        inFoundRow('Design pages', find.text('Stopping in herdr, then in')),
+        inFoundRow(
+          'Design pages',
+          find.text('Stopping in herdr, then coming in'),
+        ),
         findsOneWidget,
       );
     });
@@ -278,7 +281,7 @@ void main() {
           (
             said: inFoundRow(
               'Design pages',
-              find.text('✓ In, chat 1'),
+              find.text('✓ Brought in, chat 1'),
             ).evaluate().length,
             line: foundLineOf(tester, 'Design pages'),
           ),
@@ -303,7 +306,7 @@ void main() {
       expect(
         inFoundRow(
           'Sync v2: conflict resolution',
-          find.text('Busy in Orca: in after its turn'),
+          find.text('Busy in Orca: comes in after its turn'),
         ),
         findsOneWidget,
       );
@@ -339,11 +342,11 @@ void main() {
             .getRect(
               inFoundRow(
                 'Sync v2: conflict resolution',
-                find.text('Busy in Orca: in after its turn'),
+                find.text('Busy in Orca: comes in after its turn'),
               ),
             )
             .right,
-        tester.getRect(bringInButton('Bring in').first).right,
+        moreOrLessEquals(tester.getRect(bringInButton('Bring in').first).right),
       );
     });
 
@@ -358,7 +361,7 @@ void main() {
         expect(
           find.descendant(
             of: railRowOf('Sync v2: conflict resolution'),
-            matching: find.text('Busy in Orca: in after its turn'),
+            matching: find.text('Busy in Orca: comes in after its turn'),
           ),
           findsOneWidget,
         );
@@ -710,7 +713,7 @@ void main() {
         ).evaluate().length,
         isIn: inFoundRow(
           'Design pages',
-          find.text('✓ In, chat 1'),
+          find.text('✓ Brought in, chat 1'),
         ).evaluate().length,
       ),
       (said: 1, isIn: 0),
@@ -1113,7 +1116,10 @@ void main() {
         );
         final said = opacityOf(
           tester,
-          inFoundRow('Design pages', find.text('Stopping in herdr, then in')),
+          inFoundRow(
+            'Design pages',
+            find.text('Stopping in herdr, then coming in'),
+          ),
         );
         expect(
           (button: button > 0 && button < 1, said: said > 0 && said < 1),
@@ -1144,7 +1150,7 @@ void main() {
               tester,
               inFoundRow(
                 'Design pages',
-                find.text('Stopping in herdr, then in'),
+                find.text('Stopping in herdr, then coming in'),
               ),
             ),
           ),
@@ -1393,7 +1399,7 @@ void main() {
             rows: foundRows(tester).join(', '),
             said: inFoundRow(
               'Design pages',
-              find.text('Stopping in herdr, then in'),
+              find.text('Stopping in herdr, then coming in'),
             ).evaluate().length,
           ),
           (rows: running, said: 1),
@@ -1462,7 +1468,10 @@ void main() {
           ).evaluate().length,
           said: opacityOf(
             tester,
-            inFoundRow('Design pages', find.text('Stopping in herdr, then in')),
+            inFoundRow(
+              'Design pages',
+              find.text('Stopping in herdr, then coming in'),
+            ),
           ),
         ),
         (buttons: 0, said: 1.0),

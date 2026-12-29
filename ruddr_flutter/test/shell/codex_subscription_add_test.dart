@@ -165,9 +165,9 @@ void main() {
             '1',
             'Open the link Codex prints below, here or on your phone.',
             '2',
-            'Enter its code, and sign in as the other account.',
+            'Enter its code, and sign in with the other account.',
             '3',
-            'Ruddr keeps it once Codex reads it signed in.',
+            "Ruddr adds it once you're signed in.",
             'Ruddr keeps its login in a folder of its own and gives it only to '
                 "the chats it starts on this subscription. Codex's settings and "
                 'sessions stay one for all.',
@@ -283,7 +283,7 @@ void main() {
               for (final words in [
                 'Add a Codex subscription',
                 'Open the link Codex prints below, here or on your phone.',
-                'Enter its code, and sign in as the other account.',
+                'Enter its code, and sign in with the other account.',
               ])
                 inProvidersPanel(find.text(words)).evaluate().length,
             ],
@@ -553,7 +553,7 @@ void main() {
 
       testWidgets(
         "when you open Providers from Codex's figure, "
-        "then Codex's row combines Main alone, 60% left, and Second stands apart under it on its own week, its plan as read and not combined (A449).",
+        "then Codex's row combines Main alone, 60% left, and Second stands apart under it on its own week, its plan as read and counted apart (A449).",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -569,7 +569,7 @@ void main() {
             'Main · no chats',
             'Second',
             'Pro 200',
-            'not combined',
+            'counted apart',
             'no chats',
             'Week',
             '90% left',
@@ -590,7 +590,7 @@ void main() {
 
       testWidgets(
         "when you tap the vendors' half of Home's foot on the phone, "
-        "then the sheet's Codex row combines Main alone, 60% left, and Second stands apart under it on Pro 200, not combined (A449).",
+        "then the sheet's Codex row combines Main alone, 60% left, and Second stands apart under it on Pro 200, counted apart (A449).",
         (tester) async {
           await showPhone(tester, backend);
 
@@ -606,7 +606,7 @@ void main() {
             'Main · no chats',
             'Second',
             'Pro 200',
-            'not combined',
+            'counted apart',
             'no chats',
             'Week',
             '90% left',

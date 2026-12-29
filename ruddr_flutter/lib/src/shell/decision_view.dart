@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart' show Theme, TooltipVisibility;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
@@ -57,6 +55,7 @@ import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_line.dart';
 import 'trail.dart';
+import 'count_label.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
 /// several, embeds, thread, goes, settled and built states): its header,
@@ -1964,11 +1963,12 @@ class _Band extends HookConsumerWidget {
             'Another answer redoes what it built on ${decision.goesOnWith}.',
       _BandKind.answered when check =>
         'You ${decision.checkAnswer.youGave} ${_when(at!, now)}, so it '
-            'waits on $agent until it settles it or replies. Notes still go.',
+            'waits on $agent until it settles it or replies. You can still add '
+            'notes.',
       _BandKind.answered =>
         'You answered ${answerOf(decision)} ${_when(at!, now)}, so its '
-            'options are locked until $agent settles it or replies. Notes '
-            'still go.',
+            'options are locked until $agent settles it or replies. You can '
+            'still add notes.',
       _BandKind.back =>
         '$agent replied to your answer, so it waits on you again.',
       _BandKind.settled => _settledWords(decision, settle!, now),
@@ -2060,7 +2060,7 @@ class _Band extends HookConsumerWidget {
               '$when${asYou ? ', as you answered' : ''}';
     final commits = look.view.commits.length;
     return decision.state == DecisionState.built
-        ? '$settled, built by $commits ${commits == 1 ? 'commit' : 'commits'}'
+        ? '$settled, built by ${countLabel(commits, 'commit')}'
         : settled;
   }
 
@@ -2605,9 +2605,9 @@ class _Says {
       else if (yours)
         ['Your answer', ?look.answeredWhen].join(', ')
       else if (had > 0 && (counted || settled))
-        '$had ${had == 1 ? 'capture' : 'captures'}${settled ? ', frozen' : ''}',
+        '${countLabel(had, 'capture')}${settled ? ', frozen' : ''}',
       if (goesOn) '${look.chat} goes on with this one',
-      if (notes > 0) '$notes ${notes == 1 ? 'note' : 'notes'}',
+      if (notes > 0) countLabel(notes, 'note'),
     ];
   }
 
@@ -3642,7 +3642,8 @@ class Recommended extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              'RECOMMENDED',
+              'Recommended'.toUpperCase(),
+              semanticsLabel: 'Recommended',
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
@@ -3776,7 +3777,8 @@ class _Commits extends HookConsumerWidget {
       spacing: 6,
       children: [
         Text(
-          'COMMITS',
+          'Commits'.toUpperCase(),
+          semanticsLabel: 'Commits',
           style: TextStyle(
             fontSize: FontSizes.xs,
             fontWeight: FontWeight.w600,

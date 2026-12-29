@@ -436,7 +436,7 @@ InlineSpan? _holderTip({required String? chatName, required String file}) {
 /// How many changes the version shown outlines since the one you saw, as
 /// [BarNews] says them in the page's bar and the panel's head.
 String _sinceYouLooked(int count) =>
-    '$count ${count == 1 ? 'change' : 'changes'} since you looked';
+    '${countLabel(count, 'change')} since you looked';
 
 /// A page's tools, in its bar and at the panel's head's end (page 50's rule
 /// 25): Seen, while a version came since the one you saw; the notes'

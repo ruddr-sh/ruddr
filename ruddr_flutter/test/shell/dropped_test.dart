@@ -825,7 +825,7 @@ void main() {
         isA<FormatException>().having(
           notAttached,
           'what the box says',
-          "The image couldn't be attached: It isn't a picture",
+          "The image couldn't be attached · It isn't an image",
         ),
       ),
     );

@@ -900,7 +900,7 @@ void main() {
       });
 
       testWidgets('when a word none holds is typed in Find, '
-          'then the list says Nothing found.', (tester) async {
+          'then the list says No results.', (tester) async {
         await show(tester);
 
         await findIssue(tester, 'lighthouse');
@@ -909,10 +909,7 @@ void main() {
           (
             rows: unpostedListed(tester).length,
             says: find
-                .descendant(
-                  of: unpostedList,
-                  matching: find.text('Nothing found'),
-                )
+                .descendant(of: unpostedList, matching: find.text('No results'))
                 .evaluate()
                 .length,
           ),

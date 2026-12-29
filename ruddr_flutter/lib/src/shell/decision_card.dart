@@ -24,6 +24,7 @@ import 'attention.dart';
 import 'card_comes.dart';
 import 'chat_models.dart';
 import 'composer.dart' show MessageBox, composerNotSentProvider;
+import 'count_label.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'message_text.dart';
@@ -540,9 +541,7 @@ class _CardOption extends StatelessWidget {
                     ],
                   )
                 : Text(
-                    captures == 0
-                        ? ''
-                        : '$captures ${captures == 1 ? 'capture' : 'captures'}',
+                    captures == 0 ? '' : countLabel(captures, 'capture'),
                     key: ValueKey(captures),
                     style: small,
                   ),

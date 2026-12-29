@@ -266,7 +266,7 @@ void main() {
             [
               [
                 'Turning on systemd',
-                "systemd couldn't be turned on: writing /etc/wsl.conf failed",
+                "systemd couldn't be turned on · Writing /etc/wsl.conf failed.",
                 'Try again',
               ],
               ['turn systemd on in Ubuntu-22.04 as root'],

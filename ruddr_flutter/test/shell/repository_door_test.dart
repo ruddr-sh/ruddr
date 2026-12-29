@@ -102,7 +102,7 @@ void main() {
 
     testWidgets(
       'when the door is clicked and the counts come, '
-      "then its menu lists the source, checked, 75 open, then your fork, gh's default in this folder, 0 open.",
+      "then its menu lists the source, checked, 75 open, then your fork, The GitHub CLI's default in this folder, 0 open.",
       (tester) async {
         await startOnHarbor(tester, backend);
 
@@ -118,7 +118,7 @@ void main() {
           ),
           (
             repository: fork,
-            what: "Your fork · gh's default in this folder",
+            what: "Your fork · The GitHub CLI's default in this folder",
             checked: false,
             open: '0 open',
           ),

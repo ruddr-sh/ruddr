@@ -200,7 +200,7 @@ void main() {
       });
 
       test("then the start fails, saying it didn't start in 120 s.", () {
-        expect((failed! as WslFailed).words, "didn't start in 120 s");
+        expect((failed! as WslFailed).words, "It didn't start in 120 s.");
       });
 
       test('then its wsl.exe was stopped before it failed.', () {
@@ -322,7 +322,7 @@ void main() {
           isA<WslFailed>().having(
             (failed) => failed.words,
             'words',
-            "didn't start in 120 s",
+            "It didn't start in 120 s.",
           ),
         ),
       );

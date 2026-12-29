@@ -100,9 +100,7 @@ void main() {
         await resolveContext(tester, backend);
 
         expect(
-          find.text(
-            'Resolved by Design pages at 15:40. Writing opens it again.',
-          ),
+          find.text('Resolved by Design pages at 15:40. Write to reopen it.'),
           findsOneWidget,
         );
       },
@@ -174,9 +172,7 @@ void main() {
           await resolveContext(tester, backend);
 
           expect(
-            find.text(
-              'Resolved by Design pages at 15:40. Writing opens it again.',
-            ),
+            find.text('Resolved by Design pages at 15:40. Write to reopen it.'),
             findsOneWidget,
           );
         },
@@ -248,7 +244,7 @@ void main() {
           await resolveContext(tester, backend);
 
           expect(
-            find.text('Resolved by reviewer at 15:40. Writing opens it again.'),
+            find.text('Resolved by reviewer at 15:40. Write to reopen it.'),
             findsOneWidget,
           );
         },

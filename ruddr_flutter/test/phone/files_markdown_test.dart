@@ -114,7 +114,7 @@ void main() {
 
       testWidgets(
         "when threads.md is tapped in the tree and its paragraph's block long pressed, "
-        "then the sheet holds a new note on threads.md 3 that Design pages answers, as it works here (A302's round 1 answer).",
+        "then the sheet holds a new note on threads.md 3 that Design pages answers: it works in this folder (A302's round 1 answer).",
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
           await openInTree(tester, ['docs', 'features', 'threads.md']);
@@ -127,7 +127,7 @@ void main() {
               for (final text in [
                 'On “threads.md 3”',
                 'Design pages',
-                'answers, as it works here',
+                'answers: it works in this folder',
               ])
                 inFileSheet(
                   find.text(text, findRichText: true),

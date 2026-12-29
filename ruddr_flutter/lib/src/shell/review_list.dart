@@ -33,6 +33,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'chat_avatar.dart';
 import 'code_path.dart' show FileMark;
+import 'count_label.dart';
 import 'info_run.dart' show FileName;
 import 'list_groups.dart';
 import '../widgets/share_bar.dart';
@@ -2382,9 +2383,7 @@ class ReviewFileRow extends StatelessWidget {
     lines: lines,
     height: height,
     label: label,
-    value: left > 0
-        ? '$left ${left == 1 ? 'change' : 'changes'} to review'
-        : null,
+    value: left > 0 ? '${countLabel(left, 'change')} to review' : null,
     selected: selected,
     ground: selected ? Palette.of(context).hoverRaised : null,
     onTap: onTap,
@@ -2769,7 +2768,7 @@ class ReviewFolderHead extends StatelessWidget {
     final detail = switch (unit) {
       final unit? => unit.title,
       null => [
-        if (commits > 0) '$commits ${commits == 1 ? 'commit' : 'commits'}',
+        if (commits > 0) countLabel(commits, 'commit'),
         ?notOnGitHubLabel(_lackedIn(review, folder.key)),
         if (review.ofTeam)
           'landed since ${review.baseBranch}'

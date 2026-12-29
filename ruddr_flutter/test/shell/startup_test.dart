@@ -509,7 +509,10 @@ void main() {
           await clickOnFoot(tester, 'Start the WSL');
           await tester.pump(const Duration(seconds: 30));
 
-          expect(footSays(tester), "Couldn't start WSL · didn't start in 30 s");
+          expect(
+            footSays(tester),
+            "Couldn't start WSL · It didn't start in 30 s.",
+          );
         },
       );
 

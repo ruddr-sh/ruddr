@@ -233,7 +233,7 @@ void main() {
   testWidgets(
     'Given a phone that keeps nothing, and none of Studio-PC\'s ways in answering, '
     'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
-    "then the line under the square says Studio-PC isn't at 192.168.1.23 (A315, 1).",
+    "then the line under the square says Studio-PC gave no answer at 192.168.1.23, and what to look at on both (A315, 1; L700).",
     (tester) async {
       final scanner = StillScanner();
       await showPairingPhone(
@@ -245,7 +245,12 @@ void main() {
       await tapAndSlide(tester, find.text('Scan the code'));
       await cameraReads(tester, scanner, studioQr().payload);
 
-      expect(onScan("Studio-PC isn't at 192.168.1.23"), findsOneWidget);
+      expect(
+        onScan(
+          'No answer from Studio-PC at 192.168.1.23. Check that Ruddr is open on your PC, and that both are on the same Wi-Fi.',
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -333,7 +338,7 @@ void main() {
 
       expect(
         onScan(
-          'Too many wrong codes. Wait a minute, then use the one your computer shows.',
+          'Too many wrong codes. Wait a minute, then use the one your PC shows.',
         ),
         findsOneWidget,
       );
@@ -419,7 +424,7 @@ void main() {
 
       expect(
         onScan(
-          "Pairing didn't finish. Open Pair a phone on your computer and try again.",
+          "Pairing didn't finish. Open Pair a phone on your PC and try again.",
         ),
         findsOneWidget,
       );
@@ -443,7 +448,7 @@ void main() {
 
       expect(
         onScan(
-          "This phone couldn't save the pairing. Open Pair a phone on your computer and try again.",
+          "This phone couldn't save the pairing. Open Pair a phone on your PC and try again.",
         ),
         findsOneWidget,
       );
@@ -1124,7 +1129,10 @@ void main() {
         await typeIn(tester, 'Address', '192.168.1.23:8744');
 
         expect(
-          under('Address', 'Nothing answers at 192.168.1.23:8744'),
+          under(
+            'Address',
+            'No answer from 192.168.1.23. Check that Ruddr is open on your PC, and that both are on the same Wi-Fi.',
+          ),
           findsOneWidget,
         );
       },
@@ -1145,14 +1153,14 @@ void main() {
 
       testWidgets(
         'when it starts, '
-        "then Home's foot says Studio-PC isn't at 192.168.1.23, with Scan again.",
+        "then Home's foot says no answer from Studio-PC at 192.168.1.23, with Scan again.",
         (tester) async {
           await showPairingPhone(tester, backend, scanner: StillScanner());
 
           expect(
             (
               words: onFoot(
-                "Studio-PC isn't at 192.168.1.23",
+                'No answer from Studio-PC at 192.168.1.23',
               ).evaluate().length,
               again: onFoot('Scan again').evaluate().length,
             ),

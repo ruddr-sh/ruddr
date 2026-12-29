@@ -200,7 +200,8 @@ class DecisionThread extends HookConsumerWidget {
             spacing: 8,
             children: [
               Text(
-                'THREAD',
+                'Thread'.toUpperCase(),
+                semanticsLabel: 'Thread',
                 style: TextStyle(
                   fontSize: FontSizes.xs,
                   fontWeight: FontWeight.w600,
@@ -846,7 +847,7 @@ class NoteEditBox extends HookWidget {
             growsUp: false,
             focus: focus,
             hint: 'Your note',
-            notSentLabel: 'Not kept',
+            notSentLabel: 'Not saved',
             onSend: (words, images, chips) async {
               keeping.value = true;
               final kept = trimmedWithChips(words, chips);
@@ -868,7 +869,7 @@ class NoteEditBox extends HookWidget {
 /// while it's [away], by its name ([awayNameOf]), else Queued, as a message
 /// it hasn't taken says.
 String queuedLabel(String? away) => switch (away) {
-  final name? => 'Queued till $name is back',
+  final name? => 'Queued until $name is back',
   null => 'Queued',
 };
 

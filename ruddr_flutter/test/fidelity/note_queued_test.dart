@@ -113,8 +113,7 @@ void main() {
   });
 
   testWidgets(
-    'Given n4 Queued till Design pages is back given the window in the '
-    'light theme, '
+    'Given n4 Queued until Design pages is back given the window in the light theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -127,8 +126,7 @@ void main() {
   );
 
   testWidgets(
-    'Given n4 Queued till Design pages is back given the window in the '
-    'dark theme, '
+    'Given n4 Queued until Design pages is back given the window in the dark theme, '
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

@@ -186,7 +186,7 @@ const _channel = AndroidNotificationChannel(
   'Calls',
   description:
       'A decision, a check, an Allow?, a stop, a reply or an output '
-      'that waits for you',
+      'that waits on you',
   importance: Importance.high,
 );
 

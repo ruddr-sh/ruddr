@@ -43,7 +43,7 @@ void main() {
   test(
     'Given Codex, its login refused, since when not known, '
     'when its stop is said, '
-    'then it says why, and that Ruddr tried for its 6 hours.',
+    'then it says why, and that Ruddr had no success in its 6 hours.',
     () {
       final words = gaveUpWords(
         InterruptionCause.login,
@@ -52,7 +52,7 @@ void main() {
         until: until,
       );
 
-      expect(words, "Codex's login was refused · tried for 6 hours");
+      expect(words, 'Codex needs you to sign in again · no success in 6 hours');
     },
   );
 

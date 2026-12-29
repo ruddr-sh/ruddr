@@ -181,6 +181,7 @@ import '../widgets/pending_dim.dart';
 import '../widgets/shown_fade.dart';
 import 'kept_sends.dart' show keptSendsProvider;
 import 'send_to.dart';
+import 'count_label.dart';
 
 part 'page_bar.dart';
 part 'page_threads.dart';

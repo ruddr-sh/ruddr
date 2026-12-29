@@ -420,7 +420,7 @@ void main() {
               openAt: openAtOf(title).evaluate().length,
               lines: testsLines(tester).length,
             ),
-            (says: '10 expects | +12 −0', openAt: 1, lines: 0),
+            (says: '10 checks | +12 −0', openAt: 1, lines: 0),
           );
         },
       );

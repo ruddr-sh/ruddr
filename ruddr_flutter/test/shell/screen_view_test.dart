@@ -77,9 +77,9 @@ Future<void> showChat(WidgetTester tester, ChatId chat) async {
   await tester.pump();
 }
 
-/// Taps Open screen on Retry fix's card, and waits for its screen to show.
+/// Taps Open its terminal on Retry fix's card, and waits for its screen to show.
 Future<void> openScreen(WidgetTester tester) async {
-  await tester.tap(find.text('Open screen'));
+  await tester.tap(find.text('Open its terminal'));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
@@ -1126,7 +1126,7 @@ void main() {
   });
 
   testWidgets('Given Retry fix open at its card, '
-      'when you tap Open screen, '
+      'when you tap Open its terminal, '
       'then the screen starts fading in from below.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -1143,7 +1143,7 @@ void main() {
     await showChat(tester, ChatState.retryFix.id);
     await tester.pump();
 
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await tester.pump();
     await tester.pump(midMotion);
     final view = tester.widget<SlideTransition>(
@@ -1168,7 +1168,7 @@ void main() {
   });
 
   testWidgets('Given Retry fix open at its card, '
-      'when you tap Open screen, '
+      'when you tap Open its terminal, '
       'then within motion.md\'s limit the screen is in place.', (tester) async {
     final backend = FakeBackend(
       chats: FailedState.atRest(FailedState.blocked),
@@ -1184,7 +1184,7 @@ void main() {
     );
     await showChat(tester, ChatState.retryFix.id);
 
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await tester.pump();
     final moved = await settle(tester);
 

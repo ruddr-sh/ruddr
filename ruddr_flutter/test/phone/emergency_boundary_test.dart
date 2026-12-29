@@ -46,7 +46,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(row('Retry fix · pebble_sync'));
     await tester.pump();
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await tester.pump();
 
     await tester.binding.handlePopRoute();
@@ -66,7 +66,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(row('Retry fix · pebble_sync'));
     await settle(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await settle(tester);
 
     backend.write(ChatState.retryFix.id, [
@@ -101,7 +101,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await tester.tap(row('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       await tester.enterText(boxField, 'keep this');
       await tester.tap(onScreen(find.text('^C')));
@@ -134,7 +134,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(row('Retry fix · pebble_sync'));
     await settle(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await settle(tester);
     final before = terminalCell(tester, emergency, line: 0, column: 0).dy;
 
@@ -162,7 +162,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await tester.tap(row('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       final before = terminalShows(tester, emergency);
       final send = onScreen(find.byType(SendButton));
@@ -191,7 +191,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(row('Retry fix · pebble_sync'));
     await settle(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await settle(tester);
     final bar = onScreen(find.byType(PhoneAppBar));
     final typing = onScreen(find.byType(MessageBox));
@@ -225,7 +225,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(row('Retry fix · pebble_sync'));
     await settle(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await settle(tester);
 
     await tester.tap(onScreen(findGlyph(Glyphs.back)));
@@ -259,7 +259,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await tester.tap(row('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       await tester.enterText(boxField, 'first draft');
 
@@ -269,7 +269,7 @@ void main() {
       await settle(tester);
       await tester.tap(row('Other task · ruddr'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       final otherText = tester.widget<EditableText>(boxField).controller.text;
       await tester.enterText(boxField, 'second draft');
@@ -279,7 +279,7 @@ void main() {
       await settle(tester);
       await tester.tap(row('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
 
       expect(otherText, isEmpty);

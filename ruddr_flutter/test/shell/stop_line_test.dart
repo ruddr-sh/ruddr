@@ -55,7 +55,7 @@ List<String> threadShown(WidgetTester tester) {
 int cardsShown() => find
     .descendant(
       of: find.byType(AttentionPiece),
-      matching: find.text('Open screen'),
+      matching: find.text('Open its terminal'),
     )
     .evaluate()
     .length;

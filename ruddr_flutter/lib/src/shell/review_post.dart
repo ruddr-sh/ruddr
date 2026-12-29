@@ -20,6 +20,7 @@ import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'box_first.dart';
 import 'composer.dart';
+import 'count_label.dart';
 import 'decision_text.dart';
 import 'draft_sync.dart';
 import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
@@ -390,10 +391,9 @@ class PostReviewSheet extends HookConsumerWidget {
               Text(landsLabel(sheet.review), style: small),
               if (sheet.waiting > 0)
                 Text(
-                  'Your review begun on GitHub goes first; '
+                  'The review you began on GitHub is posted first. '
                   '${countLabel(sheet.waiting, 'draft')} here '
-                  '${sheet.waiting == 1 ? 'waits' : 'wait'} for '
-                  'your next Post review.',
+                  '${sheet.waiting == 1 ? 'stays' : 'stay'} for the next one.',
                   style: small,
                 ),
             ],
@@ -433,7 +433,8 @@ class PostReviewSheet extends HookConsumerWidget {
               onChosen: (picked) => verdict.value = picked,
             ),
           ),
-          if (yours) Text('A PR of yours posts as a comment', style: small),
+          if (yours)
+            Text('GitHub takes only comments on your own PR', style: small),
           // The one message box (A70), with no Send of its own: Post review
           // sends it.
           Semantics(
@@ -766,7 +767,3 @@ String landsLabel(ReviewPostReview review) =>
 /// message boxes' words.
 KeptBox postSummaryKey(PageId page) =>
     PlaceBox(DraftPlace.page(page, 'summary'));
-
-/// [count] of [thing], as `1 draft` or `2 drafts`.
-String countLabel(int count, String thing) =>
-    '$count ${count == 1 ? thing : '${thing}s'}';

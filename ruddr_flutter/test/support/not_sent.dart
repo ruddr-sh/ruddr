@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
 
 /// What a message box says under itself of why what came back to it didn't
 /// go, wherever it stands.
-final _whyIn = RegExp(r'^Not (sent|kept) · ');
+final _whyIn = RegExp(r'^Not (sent|saved) · ');
 
 /// The message box [field] is in.
 Finder boxAround(Finder field) =>

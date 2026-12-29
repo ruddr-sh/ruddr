@@ -23,6 +23,7 @@ import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart' show chatActionsProvider;
+import 'count_label.dart';
 import 'decisions_state.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
@@ -405,7 +406,7 @@ class ChatWaits {
 
   /// Its two counts in words, the gold's first, each while it counts any.
   List<String> get told => [
-    if (gold > 0) '$gold ${gold == 1 ? 'needs' : 'need'} you',
+    if (gold > 0) '${countLabel(gold, 'needs', 'need')} you',
     if (ring > 0) '$ring not blocking',
   ];
 

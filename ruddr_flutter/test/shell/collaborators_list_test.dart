@@ -137,7 +137,7 @@ void main() {
               '#6128',
               '#6131',
               '#6152',
-              '2 upgrades, by dependabot · both fail CI',
+              '2 upgrades, by dependabot · both failing CI',
               '9 drafts, never your move until marked ready',
             ],
           );

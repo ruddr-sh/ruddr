@@ -148,7 +148,7 @@ void main() {
 
         await tester.tap(nextChange);
         await letPageSettle(tester);
-        await tester.tap(inReview(find.bySemanticsLabel('The change after')));
+        await tester.tap(inReviewPill(find.bySemanticsLabel('Next change')));
         await letPageSettle(tester);
 
         expect(pillOf(tester), '3 of 32');
@@ -635,7 +635,7 @@ void main() {
           await startWithReview(tester, backend, size: tallWindow);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReview(find.bySemanticsLabel('The change after')));
+          await tester.tap(inReviewPill(find.bySemanticsLabel('Next change')));
           await letPageSettle(tester);
 
           final position = codeScrollOf(tester);

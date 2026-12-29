@@ -105,7 +105,10 @@ void main() {
         backend.comeIn(const ChatId(1));
         await letBringInCome(tester);
 
-        expect(inFoundRow('Design pages', find.text('✓ In')), findsOneWidget);
+        expect(
+          inFoundRow('Design pages', find.text('✓ Brought in')),
+          findsOneWidget,
+        );
       });
 
       testWidgets('when you tap Bring in on Design pages and it comes in, '

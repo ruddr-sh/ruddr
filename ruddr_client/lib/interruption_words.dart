@@ -39,8 +39,8 @@ enum InterruptionCause {
 
 /// Why an interruption of [agent] stopped it, its [cause], by the agent's
 /// name (A147): "Lost connection", "Claude is at capacity", "Codex's usage
-/// limit ran out", "Claude's login was refused"; a restart's "Stopped by a
-/// restart" (A180); a model its plan leaves out, [model], as the agent names
+/// limit ran out", "Claude needs you to sign in again"; a restart's "Stopped by
+/// a restart" (A180); a model its plan leaves out, [model], as the agent names
 /// it, "GPT-6 Luna isn't in Grok's plan" (A348).
 String interruptionCauseWords(
   InterruptionCause cause, {
@@ -50,11 +50,11 @@ String interruptionCauseWords(
   InterruptionCause.connection => 'Lost connection',
   InterruptionCause.capacity => '$agent is at capacity',
   InterruptionCause.usageLimit => "$agent's usage limit ran out",
-  InterruptionCause.login => "$agent's login was refused",
+  InterruptionCause.login => '$agent needs you to sign in again',
   InterruptionCause.notInPlan =>
     "${model ?? 'Its model'} isn't in $agent's plan",
   InterruptionCause.restart => 'Stopped by a restart',
-  InterruptionCause.other => 'Stopped short',
+  InterruptionCause.other => 'Stopped unexpectedly',
 };
 
 /// What an interruption whose model its plan leaves out asks of you, after
@@ -83,7 +83,7 @@ String gaveUpWords(
       interruptionCauseWords(cause, agent: agent, model: model),
       switch (cause) {
         InterruptionCause.notInPlan => pickAnotherModel,
-        _ => 'tried for $hours',
+        _ => 'no success in $hours',
       },
     ].join(' · '),
   };

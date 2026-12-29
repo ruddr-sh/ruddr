@@ -41,6 +41,7 @@ import 'bar_windows.dart';
 import 'bar_panel.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_terminals.dart' show PhoneYourTerminal, YourTerminalView;
+import 'count_label.dart';
 import 'live_terminal.dart' show liveTerminalProvider;
 import 'machine_state.dart';
 import 'on_its_way.dart' show whyOf;
@@ -954,7 +955,7 @@ class _LookedTip extends StatelessWidget {
 /// says once Ruddr's look at [at] brought none of [vendor]'s figures (S663):
 /// "Ruddr looked at 16:43, and Claude gave no figures."
 String lookedTip(String vendor, DateTime at, DateTime now) =>
-    'Ruddr looked at ${sinceTimeLabel(at, now)}, and $vendor gave no figures.';
+    'Checked at ${sinceTimeLabel(at, now)}. $vendor reported no usage.';
 
 /// One of an agent's subscriptions as its combined row opens (the providers
 /// page's `#open`), or as each of an agent's stands apart, as Grok's not
@@ -1054,7 +1055,7 @@ class _SubscriptionBlock extends HookWidget {
       else if (justRead)
         const TextSpan(text: 'read just now')
       else if (_justLooked(subscription.lookedAt, now))
-        const TextSpan(text: 'nothing new'),
+        const TextSpan(text: 'no new figures'),
       if (subscription.unconfirmedSince != null)
         const TextSpan(text: _unconfirmed),
       if (ends != null)
@@ -1121,9 +1122,11 @@ class _SubscriptionBlock extends HookWidget {
           Text(tier, style: quiet),
           if (subscription.weighedBy == null)
             Tip(
-              tip: "${vendor.name}'s pricing gives no room for $tier",
+              tip:
+                  "${vendor.name} doesn't publish the limits of $tier, so it's "
+                  'counted apart',
               onPhone: true,
-              child: Text('not combined', style: quiet),
+              child: Text('counted apart', style: quiet),
             ),
         ],
       ],
@@ -1622,13 +1625,13 @@ class _SignIn extends HookConsumerWidget {
               ? [
                   'Pick how to sign in below, then open the link $name '
                       'prints, here or on your phone.',
-                  'Sign in as the other account.',
-                  'Ruddr keeps it once $name reads it signed in.',
+                  'Sign in with the other account.',
+                  "Ruddr adds it once you're signed in.",
                 ]
               : [
                   'Open the link $name prints below, here or on your phone.',
-                  'Enter its code, and sign in as the other account.',
-                  'Ruddr keeps it once $name reads it signed in.',
+                  'Enter its code, and sign in with the other account.',
+                  "Ruddr adds it once you're signed in.",
                 ],
         ),
         Column(
@@ -1722,7 +1725,7 @@ class _Steps extends StatelessWidget {
 /// Add a Claude subscription (design page 32's `#p-add`, and the providers
 /// page's `#open` at its +; subscriptions.md, *Providers*), in Providers'
 /// place: its steps, to run `claude setup-token` in a terminal of yours,
-/// sign in as the other account and paste the token it prints; its name,
+/// sign in with the other account and paste the token it prints; its name,
 /// and its token, masked; its plan, Pro, Max or Ultra, none picked at
 /// first, since Add guesses nothing (n9), with why it's asked under it; and
 /// Add, on the ink as what you do on your own time is (shell.md), beside
@@ -1901,7 +1904,7 @@ class _AddToken extends HookConsumerWidget {
             TextSpan(text: 'claude setup-token', style: code),
             const TextSpan(text: '.'),
           ],
-          'Sign in as the other account in the browser it opens.',
+          'Sign in with the other account in the browser it opens.',
           'Paste the token it prints here. It lasts a year.',
         ]),
         field(
@@ -2376,7 +2379,7 @@ class ResetSheet extends HookConsumerWidget {
   /// What it asks, by [vendor]'s name, as Codex's: here, and at the phone's
   /// centre.
   static String titleOf(AgentDescriptor vendor) =>
-      "Reset ${vendor.name}'s windows?";
+      "Reset ${vendor.name}'s limits?";
 
   /// That it uses one of the [left] resets [vendor]'s account holds, or the
   /// last of them, and that its windows start over now.
@@ -2384,7 +2387,7 @@ class ResetSheet extends HookConsumerWidget {
     final uses = left == 1
         ? 'This uses the last reset your account holds.'
         : 'This uses one of the $left resets your account holds.';
-    return "$uses ${vendor.name}'s windows start over now.";
+    return "$uses ${vendor.name}'s limits start again from now.";
   }
 
   @override

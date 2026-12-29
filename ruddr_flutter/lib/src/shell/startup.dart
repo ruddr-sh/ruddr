@@ -640,8 +640,9 @@ class StartupState extends Notifier<Startup> {
       await setup.install(distro: distro, within: installWithin);
     } on SetupFailed catch (failed) {
       why = failed.words;
-    } catch (error) {
-      why = '$error';
+    } catch (error, stack) {
+      _report(error, stack, 'while setting up the server');
+      why = "The installer couldn't start. Try again.";
     } finally {
       _installing = false;
     }
@@ -751,12 +752,15 @@ class StartupState extends Notifier<Startup> {
             );
         }
       }
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (!ref.mounted || course != _course) return;
       // Where it was going in, the stop says why it isn't; where nothing was
       // known to be missing, it's asked as if nothing is.
       if (state is! StartupWslSetUp) return await _askRuns(course);
-      state = StartupWslSetUp(WslStopped(WslStop.failed, '$error'));
+      _report(error, stack, 'while putting WSL in');
+      state = const StartupWslSetUp(
+        WslStopped(WslStop.failed, 'It stopped before it finished.'),
+      );
     }
   }
 
@@ -818,8 +822,9 @@ class StartupState extends Notifier<Startup> {
       await wsl.start(_distro, within: StartStep.wsl.within);
     } on WslFailed catch (failed) {
       why = failed.words;
-    } catch (error) {
-      why = '$error';
+    } catch (error, stack) {
+      _report(error, stack, 'while starting WSL');
+      why = "WSL didn't start.";
     }
     if (!ref.mounted || course != _course) return;
     if (why != null) {
@@ -844,15 +849,28 @@ class StartupState extends Notifier<Startup> {
     ref.read(serverReachProvider.notifier).tryNow();
   }
 
+  /// [error], none of whose words are for you, to the log.
+  static void _report(Object error, StackTrace stack, String doing) =>
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'ruddr',
+          context: ErrorDescription(doing),
+        ),
+      );
+
   /// Asks the server to start hc's core; once it has, the machine's
   /// reading says the core answers, within the time left.
   Future<void> _startCore(int course) async {
     try {
       await ref.read(backendProvider).startCore();
-    } catch (error) {
+    } catch (error, stack) {
       if (!ref.mounted || course != _course) return;
       _limit?.cancel();
-      state = StartupCoreRefused(whyOf(error) ?? '$error');
+      state = StartupCoreRefused(
+        failureWords(error, stack, "while starting hc's core"),
+      );
     }
   }
 

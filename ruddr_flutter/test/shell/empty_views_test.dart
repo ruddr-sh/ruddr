@@ -138,14 +138,14 @@ void main() {
     );
 
     testWidgets('when you type berths in its Find, '
-        "then the view says No decision holds “berths”., with no face.", (
+        "then the view says No results for “berths”., with no face.", (
       tester,
     ) async {
       await startOnHarbor(tester, backend, page: ProjectPage.decisions);
 
       await typeInFind(tester, 'berths');
 
-      expect(inView(find.text('No decision holds “berths”.')), findsOneWidget);
+      expect(inView(find.text('No results for “berths”')), findsOneWidget);
       expect(ruddrFaceIn(decisionsView), findsNothing);
     });
 

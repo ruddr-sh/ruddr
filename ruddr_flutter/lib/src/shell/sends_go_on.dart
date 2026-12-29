@@ -267,8 +267,8 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       ),
       final ToFileLines to => alone(to),
       final ToIssue to => _issueNoteGoes(ref, kept, to, from),
-      ToIssueReply() => throw Refused(
-        closedFirst(ref.read(machineCalledProvider)),
+      final ToIssueReply to => throw Refused(
+        closedFirst(ref.read(machineCalledProvider), to),
       ),
       // Its note's Post as an issue says it, as it next opens, and your Post
       // sends it under the id it had (A640).
@@ -303,7 +303,7 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
 /// restart: the server hadn't got it, or GitHub hadn't answered yet.
 const notPosted = "It wasn't posted before Ruddr closed.";
 const postUnconfirmed =
-    "GitHub hadn't answered before Ruddr closed, so it may have taken it.";
+    'Ruddr closed before GitHub answered. Check GitHub before you send it again.';
 
 /// Your note [kept] on the whole of [to]'s issue goes on: on its page, as a
 /// new note there; else, sent from a glance that didn't know the page, its

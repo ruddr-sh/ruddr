@@ -25,6 +25,7 @@ import '../widgets/turning.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
+import 'count_label.dart';
 import 'interrupted.dart';
 import 'live_line.dart';
 import 'needs_you.dart';
@@ -521,8 +522,8 @@ class PauseAllStands extends Notifier<PauseAll> {
 
 /// [count] agents in [chats] chats, each in the singular for one.
 String agentsInChats(int count, int chats) =>
-    '$count ${count == 1 ? 'agent' : 'agents'} in '
-    '$chats ${chats == 1 ? 'chat' : 'chats'}';
+    '${countLabel(count, 'agent')} in '
+    '${countLabel(chats, 'chat')}';
 
 /// What the status bar and the phone's foot say of [all] at [now] (the
 /// shell page, pausing and paused): how many have stopped while it pauses;
@@ -780,7 +781,7 @@ class PauseWaits extends HookConsumerWidget {
           children: [
             RouteTitle(
               child: Text(
-                'Pause all waits for you',
+                'Pause all waits on you',
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
@@ -1095,7 +1096,7 @@ class PausingSheet extends HookConsumerWidget {
         // moves (A165; the limits page's `#wait`).
         intro: interrupted.every((chat) => chat.limitWait != null)
             ? '$count. Each resumes automatically as its limit resets.'
-            : '$count. Ruddr tries each again on its own.',
+            : '$count. Ruddr tries each again automatically.',
         body: [
           for (final (index, (cause, answered, chats)) in _byCause(
             interrupted,

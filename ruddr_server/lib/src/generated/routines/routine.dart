@@ -25,6 +25,7 @@ abstract class Routine
     required this.name,
     required this.instructions,
     this.runs,
+    this.clockOffset,
     this.nextAt,
     required this.active,
     this.startsFresh,
@@ -40,6 +41,7 @@ abstract class Routine
     required String name,
     required String instructions,
     String? runs,
+    int? clockOffset,
     DateTime? nextAt,
     required bool active,
     bool? startsFresh,
@@ -56,6 +58,7 @@ abstract class Routine
       name: jsonSerialization['name'] as String,
       instructions: jsonSerialization['instructions'] as String,
       runs: jsonSerialization['runs'] as String?,
+      clockOffset: jsonSerialization['clockOffset'] as int?,
       nextAt: jsonSerialization['nextAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['nextAt']),
@@ -100,6 +103,12 @@ abstract class Routine
   /// for, whose next run alone says it.
   String? runs;
 
+  /// How many minutes the PC's clock, which its words' time of day is on,
+  /// stands from UTC at its next run, so that a phone in another zone says
+  /// whose time it is. Null where its words name no time of day, and from a
+  /// server before it.
+  int? clockOffset;
+
   /// When it runs next, in UTC; null while it's off.
   DateTime? nextAt;
 
@@ -142,6 +151,7 @@ abstract class Routine
     String? name,
     String? instructions,
     String? runs,
+    int? clockOffset,
     DateTime? nextAt = const _is.$UndefinedDateTime(),
     bool? active,
     bool? startsFresh,
@@ -159,6 +169,7 @@ abstract class Routine
       'name': name,
       'instructions': instructions,
       if (runs != null) 'runs': runs,
+      if (clockOffset != null) 'clockOffset': clockOffset,
       if (nextAt != null) 'nextAt': nextAt?.toJson(),
       'active': active,
       if (startsFresh != null) 'startsFresh': startsFresh,
@@ -178,6 +189,7 @@ abstract class Routine
       'name': name,
       'instructions': instructions,
       if (runs != null) 'runs': runs,
+      if (clockOffset != null) 'clockOffset': clockOffset,
       if (nextAt != null) 'nextAt': nextAt?.toJson(),
       'active': active,
       if (startsFresh != null) 'startsFresh': startsFresh,
@@ -221,6 +233,7 @@ class _RoutineImpl extends Routine {
     required String name,
     required String instructions,
     String? runs,
+    int? clockOffset,
     DateTime? nextAt,
     required bool active,
     bool? startsFresh,
@@ -234,6 +247,7 @@ class _RoutineImpl extends Routine {
          name: name,
          instructions: instructions,
          runs: runs,
+         clockOffset: clockOffset,
          nextAt: nextAt,
          active: active,
          startsFresh: startsFresh,
@@ -253,6 +267,7 @@ class _RoutineImpl extends Routine {
     String? name,
     String? instructions,
     Object? runs = _Undefined,
+    Object? clockOffset = _Undefined,
     DateTime? nextAt = const _is.$UndefinedDateTime(),
     bool? active,
     Object? startsFresh = _Undefined,
@@ -267,6 +282,7 @@ class _RoutineImpl extends Routine {
       name: name ?? this.name,
       instructions: instructions ?? this.instructions,
       runs: runs is String? ? runs : this.runs,
+      clockOffset: clockOffset is int? ? clockOffset : this.clockOffset,
       nextAt: nextAt is _is.UndefinedSentinel ? this.nextAt : nextAt,
       active: active ?? this.active,
       startsFresh: startsFresh is bool? ? startsFresh : this.startsFresh,

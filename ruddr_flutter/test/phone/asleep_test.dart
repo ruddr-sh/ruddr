@@ -228,7 +228,7 @@ void main() {
 
     testWidgets(
       'when you send it a message, '
-      "then the message is sent once, and says its agent resumes and it goes in once it's up.",
+      "then the message is sent once, and says its agent resumes and it's sent once that one is ready.",
       (tester) async {
         final backend = server();
         await openOnPhone(
@@ -246,7 +246,9 @@ void main() {
 
         expect(backend.sent, [(observacoes.id, 'Carry on with the counts.')]);
         expect(
-          heldLineSaying("Resuming Observações; this goes in once it's up · "),
+          heldLineSaying(
+            "Resuming Observações. This is sent once it's ready. · ",
+          ),
           findsOneWidget,
         );
       },

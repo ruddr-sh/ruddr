@@ -231,7 +231,7 @@ void main() {
           expect(backend.woken, [ChatState.designPages.id]);
           expect(
             heldLineSaying(
-              "Resuming Design pages; this goes in once it's up · ",
+              "Resuming Design pages. This is sent once it's ready. · ",
             ),
             findsOneWidget,
           );
@@ -567,7 +567,7 @@ void main() {
 
       testWidgets(
         'when its chat opens, '
-        'then its card offers Resume and no Open screen, as the restart took its terminal.',
+        'then its card offers Resume and no Open its terminal, as the restart took its terminal.',
         (tester) async {
           await pumpApp(
             tester,
@@ -579,7 +579,7 @@ void main() {
           await showChat(tester, ChatState.designPages.id);
 
           expect(threadButton('Resume'), findsOneWidget);
-          expect(threadButton('Open screen'), findsNothing);
+          expect(threadButton('Open its terminal'), findsNothing);
         },
       );
     },

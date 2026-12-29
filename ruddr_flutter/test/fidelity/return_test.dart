@@ -100,7 +100,7 @@ void main() {
   testWidgets(
     'Given Design pages open on the desktop, its agent waiting for you after 6 hours of tries at capacity, in the light theme, '
     'when the window is captured, '
-    'then its card says so and offers Resume and Open screen, in a capture the size of a desktop drawing.',
+    'then its card says so and offers Resume and Open its terminal, in a capture the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showOnDesktop(tester, interruptedFor6Hours());
@@ -112,7 +112,7 @@ void main() {
         (
           card: (
             says: 'Claude was at capacity for 6 hours',
-            offers: 'Resume / Open screen',
+            offers: 'Resume / Open its terminal',
           ),
           size: desktopDrawing,
         ),
@@ -123,7 +123,7 @@ void main() {
   testWidgets(
     'Given Design pages open on the desktop, its agent waiting for you after 6 hours of tries at capacity, in the dark theme, '
     'when the window is captured, '
-    'then its card says so and offers Resume and Open screen, in a capture the size of a desktop drawing.',
+    'then its card says so and offers Resume and Open its terminal, in a capture the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showOnDesktop(tester, interruptedFor6Hours());
@@ -135,7 +135,7 @@ void main() {
         (
           card: (
             says: 'Claude was at capacity for 6 hours',
-            offers: 'Resume / Open screen',
+            offers: 'Resume / Open its terminal',
           ),
           size: desktopDrawing,
         ),
@@ -146,7 +146,7 @@ void main() {
   testWidgets(
     'Given Design pages open on the desktop, its agent stopped on an error, in the light theme, '
     'when the window is captured, '
-    'then its card says Stopped on an error and offers Resume, then Open screen, in a capture the size of a desktop drawing.',
+    'then its card says Stopped on an error and offers Resume, then Open its terminal, in a capture the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showOnDesktop(
@@ -161,7 +161,10 @@ void main() {
       expect(
         (card: cardOf(tester), size: size),
         (
-          card: (says: 'Stopped on an error', offers: 'Resume / Open screen'),
+          card: (
+            says: 'Stopped on an error',
+            offers: 'Resume / Open its terminal',
+          ),
           size: desktopDrawing,
         ),
       );
@@ -171,7 +174,7 @@ void main() {
   testWidgets(
     'Given Design pages open on the desktop, its agent stopped on an error, in the dark theme, '
     'when the window is captured, '
-    'then its card says Stopped on an error and offers Resume, then Open screen, in a capture the size of a desktop drawing.',
+    'then its card says Stopped on an error and offers Resume, then Open its terminal, in a capture the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showOnDesktop(
@@ -186,7 +189,10 @@ void main() {
       expect(
         (card: cardOf(tester), size: size),
         (
-          card: (says: 'Stopped on an error', offers: 'Resume / Open screen'),
+          card: (
+            says: 'Stopped on an error',
+            offers: 'Resume / Open its terminal',
+          ),
           size: desktopDrawing,
         ),
       );
@@ -246,7 +252,7 @@ void main() {
   testWidgets(
     "Given Design pages pushed on the phone, its agent waiting for you after 6 hours of tries at capacity, in the light theme, "
     'when the screen is captured, '
-    "then its card says so and offers Resume and Open screen, in a capture the size of the phone's drawing.",
+    "then its card says so and offers Resume and Open its terminal, in a capture the size of the phone's drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showOnPhone(tester, interruptedFor6Hours());
@@ -261,7 +267,7 @@ void main() {
         (
           card: (
             says: 'Claude was at capacity for 6 hours',
-            offers: 'Resume / Open screen',
+            offers: 'Resume / Open its terminal',
           ),
           size: phoneDrawing,
         ),
@@ -272,7 +278,7 @@ void main() {
   testWidgets(
     "Given Design pages pushed on the phone, its agent waiting for you after 6 hours of tries at capacity, in the dark theme, "
     'when the screen is captured, '
-    "then its card says so and offers Resume and Open screen, in a capture the size of the phone's drawing.",
+    "then its card says so and offers Resume and Open its terminal, in a capture the size of the phone's drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showOnPhone(tester, interruptedFor6Hours());
@@ -287,7 +293,7 @@ void main() {
         (
           card: (
             says: 'Claude was at capacity for 6 hours',
-            offers: 'Resume / Open screen',
+            offers: 'Resume / Open its terminal',
           ),
           size: phoneDrawing,
         ),
@@ -298,7 +304,7 @@ void main() {
   testWidgets(
     'Given Design pages pushed on the phone, its agent stopped on an error, in the light theme, '
     'when the screen is captured, '
-    "then its card says Stopped on an error and offers Open screen, in a capture the size of the phone's drawing.",
+    "then its card says Stopped on an error and offers Open its terminal, in a capture the size of the phone's drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showOnPhone(
@@ -313,7 +319,10 @@ void main() {
       expect(
         (card: cardOf(tester), size: size),
         (
-          card: (says: 'Stopped on an error', offers: 'Resume / Open screen'),
+          card: (
+            says: 'Stopped on an error',
+            offers: 'Resume / Open its terminal',
+          ),
           size: phoneDrawing,
         ),
       );
@@ -323,7 +332,7 @@ void main() {
   testWidgets(
     'Given Design pages pushed on the phone, its agent stopped on an error, in the dark theme, '
     'when the screen is captured, '
-    "then its card says Stopped on an error and offers Open screen, in a capture the size of the phone's drawing.",
+    "then its card says Stopped on an error and offers Open its terminal, in a capture the size of the phone's drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showOnPhone(
@@ -338,7 +347,10 @@ void main() {
       expect(
         (card: cardOf(tester), size: size),
         (
-          card: (says: 'Stopped on an error', offers: 'Resume / Open screen'),
+          card: (
+            says: 'Stopped on an error',
+            offers: 'Resume / Open its terminal',
+          ),
           size: phoneDrawing,
         ),
       );

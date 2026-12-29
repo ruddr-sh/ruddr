@@ -813,13 +813,17 @@ final class Routines implements OwedRuns {
     return kept;
   }
 
-  /// Keeps [row] with its words, which its row doesn't hold.
-  Routine _keep(Routine row) => _rows[row.id!] = row.copyWith(
-    runs: switch (Cron.parse(row.cron ?? '')) {
-      final cron? => wordsOfCron(cron),
-      null => null,
-    },
-  );
+  /// Keeps [row] with its words and whose clock they're on, which its row
+  /// doesn't hold.
+  Routine _keep(Routine row) {
+    final cron = Cron.parse(row.cron ?? '');
+    return _rows[row.id!] = row.copyWith(
+      runs: cron == null ? null : wordsOfCron(cron),
+      clockOffset: cron != null && namesTimesOfDay(cron)
+          ? offsetAt(row.nextAt ?? _now()).inMinutes
+          : null,
+    );
+  }
 
   void _tellMoved(int chatId) {
     if (!_moved.isClosed) _moved.add(chatId);

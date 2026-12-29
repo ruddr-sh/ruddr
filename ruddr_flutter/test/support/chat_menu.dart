@@ -72,7 +72,7 @@ Future<void> letItEnd(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Opens [chat]'s agent's screen in its chat's place, as Open screen on its
+/// Opens [chat]'s agent's screen in its chat's place, as Open its terminal on its
 /// card does, and lets it come in.
 Future<void> showAgentScreen(WidgetTester tester, ChatId chat) async {
   ProviderScope.containerOf(

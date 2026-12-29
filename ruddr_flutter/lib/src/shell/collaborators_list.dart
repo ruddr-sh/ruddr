@@ -212,7 +212,7 @@ class CollaboratorsSheet extends HookConsumerWidget {
                     const SizedBox(height: _between),
                     const _GroupHead(
                       title: 'From GitHub',
-                      detail: 'MEMBER, OWNER or COLLABORATOR, with open PRs',
+                      detail: 'Members, owners and collaborators with open PRs',
                     ),
                     _Rows([for (final login in members) row(login)]),
                     const SizedBox(height: _between),

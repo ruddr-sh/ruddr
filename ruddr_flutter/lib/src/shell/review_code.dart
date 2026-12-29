@@ -42,6 +42,7 @@ import 'code_marks.dart';
 import 'code_peek.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
+import 'count_label.dart';
 import 'decision_view.dart' show ChoiceMark;
 import 'list_groups.dart' show ListButton;
 import 'message_text.dart';
@@ -866,8 +867,8 @@ class ReviewPileRow extends HookWidget {
 
   /// What it says of [count] outdated threads.
   static String labelOf(int count) => count == 1
-      ? '1 outdated, its lines since changed'
-      : '$count outdated, their lines since changed';
+      ? '1 outdated thread: its lines have changed'
+      : '$count outdated threads: their lines have changed';
 
   @override
   Widget build(BuildContext context) {
@@ -5231,7 +5232,7 @@ class SymbolName extends StatelessWidget {
 }
 
 /// How many changes [count] is, as `3 changes`.
-String changesLabel(int count) => '$count ${count == 1 ? 'change' : 'changes'}';
+String changesLabel(int count) => countLabel(count, 'change');
 
 /// A run of a file's lines, folded (round 5's `.cf.x`), or a folded
 /// file's (S160, S202), on the surface. A fold's buttons open its lines
@@ -10160,7 +10161,7 @@ class ReviewPill extends StatelessWidget {
           children: [
             IconButtonGhost(
               glyph: Glyphs.back,
-              label: 'The change before',
+              label: 'Previous change',
               keys: Keys.previousChange,
               onPressed: () => onStep(-1),
             ),
@@ -10188,7 +10189,7 @@ class ReviewPill extends StatelessWidget {
             ),
             IconButtonGhost(
               glyph: Glyphs.forward,
-              label: 'The change after',
+              label: 'Next change',
               keys: Keys.nextChange,
               onPressed: () => onStep(1),
             ),

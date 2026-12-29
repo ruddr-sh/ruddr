@@ -14,7 +14,7 @@ import '../support/semantics.dart';
 // held while the pointer rests on it, and ✕ closes it at once.
 
 /// The band's words.
-final sleptBand = find.textContaining('Asleep since');
+final sleptBand = find.textContaining('Reloaded, as it was asleep since');
 
 /// The page's own view, under the band.
 final webPage = find.bySemanticsLabel('The web page');
@@ -44,7 +44,7 @@ void main() {
           await comeBackAfterItSlept(tester);
           final band = tester.getRect(sleptBand);
           final under = tester.getRect(webPage);
-          await tester.tap(find.bySemanticsLabel('Close the line'));
+          await tester.tap(find.bySemanticsLabel('Close'));
           await letPageSettle(tester);
 
           expect(
@@ -63,7 +63,7 @@ void main() {
           'then the band goes at once, before its time.', (tester) async {
         await comeBackAfterItSlept(tester);
 
-        await tester.tap(find.bySemanticsLabel('Close the line'));
+        await tester.tap(find.bySemanticsLabel('Close'));
         await letPageSettle(tester);
 
         expect(sleptBand, findsNothing);

@@ -311,7 +311,7 @@ void main() {
           over: line.bottom <= tester.getTopLeft(postOnSheet).dy,
         ),
         (
-          read: 'This names a folder on your computer: /home/you/code/harbor',
+          read: 'This names a folder on your PC: /home/you/code/harbor',
           under: true,
           over: true,
         ),
@@ -477,7 +477,7 @@ void main() {
       await openPostSheet(tester);
 
       expect(folderLinesRead(tester), [
-        'This names a folder on your computer: /home/you/code/a.log',
+        'This names a folder on your PC: /home/you/code/a.log',
       ]);
     },
   );
@@ -494,7 +494,7 @@ void main() {
       await openPostSheet(tester);
 
       expect(folderLinesRead(tester), [
-        'This names a folder on your computer: /home/you/code/b.log',
+        'This names a folder on your PC: /home/you/code/b.log',
       ]);
     },
   );
@@ -511,7 +511,7 @@ void main() {
       await openPostSheet(tester);
 
       expect(folderLinesRead(tester), [
-        'This names a folder on your computer: /home/you/code/c.log',
+        'This names a folder on your PC: /home/you/code/c.log',
       ]);
     },
   );
@@ -541,7 +541,7 @@ void main() {
                 tester.getTopLeft(find.text('Add single comment')).dy,
           ),
           (
-            read: 'This names a folder on your computer: /home/you/code/a.log',
+            read: 'This names a folder on your PC: /home/you/code/a.log',
             over: true,
           ),
         );
@@ -577,7 +577,7 @@ void main() {
       await letFootOpen(tester);
 
       expect(folderLinesRead(tester), [
-        'This names a folder on your computer: /home/you/code/a.log',
+        'This names a folder on your PC: /home/you/code/a.log',
       ]);
     },
   );
@@ -598,7 +598,7 @@ void main() {
             tester.getTopLeft(inIssue(find.text(PostReplyButton.label))).dy,
       ),
       (
-        read: 'This names a folder on your computer: /home/you/code/a.log',
+        read: 'This names a folder on your PC: /home/you/code/a.log',
         over: true,
       ),
     );
@@ -627,7 +627,7 @@ void main() {
       await settle(tester);
 
       expect(folderLinesRead(tester), [
-        'This names a folder on your computer: /home/you/code/a.log',
+        'This names a folder on your PC: /home/you/code/a.log',
       ]);
     },
   );
@@ -652,7 +652,7 @@ void main() {
         await openPost(tester, noteCard('Fix it'));
 
         expect(folderLinesRead(tester), [
-          'This names a folder on your computer: /home/you/code/a.log',
+          'This names a folder on your PC: /home/you/code/a.log',
         ]);
       });
 
@@ -667,7 +667,7 @@ void main() {
           await settle(tester);
 
           expect(folderLinesRead(tester), [
-            'This names a folder on your computer: /home/you/code/b',
+            'This names a folder on your PC: /home/you/code/b',
           ]);
         },
       );

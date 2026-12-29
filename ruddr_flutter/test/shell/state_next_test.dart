@@ -109,7 +109,7 @@ Color? nextOutline(WidgetTester tester) {
   return (outline.decoration as BoxDecoration).border?.top.color;
 }
 
-/// The words shown under the bars on the lane headed [lane], asked fixes
+/// The words shown under the bars on the lane headed [lane], asked for fixes
 /// and re-review, each by its words and its place among them, with where
 /// it stands.
 Map<(String, int), Rect> barWordsOn(WidgetTester tester, String lane) {
@@ -118,7 +118,7 @@ Map<(String, int), Rect> barWordsOn(WidgetTester tester, String lane) {
     find.byWidgetPredicate(
       (widget) =>
           widget is Text &&
-          (widget.data == 'asked fixes' || widget.data == 're-review'),
+          (widget.data == 'asked for fixes' || widget.data == 're-review'),
     ),
   );
   return {

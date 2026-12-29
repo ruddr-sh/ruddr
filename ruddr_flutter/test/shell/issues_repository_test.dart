@@ -112,7 +112,7 @@ void main() {
         ),
         (
           repository: _fork,
-          what: "Your fork · gh's default in this folder",
+          what: "Your fork · The GitHub CLI's default in this folder",
           checked: false,
           open: '0 open',
         ),
@@ -578,7 +578,7 @@ void main() {
 
         expect(
           [before, issuesListed(tester).join(' / ')],
-          ['Nothing found', '#5921'],
+          ['No results', '#5921'],
         );
       },
     );
@@ -605,7 +605,7 @@ void main() {
 
         expect(
           [before, issuesListed(tester).join(' / ')],
-          ['Nothing found', '#5921 / #12'],
+          ['No results', '#5921 / #12'],
         );
       },
     );

@@ -272,7 +272,7 @@ void main() {
             await pumpApp(tester, backend: backend);
             openChat(tester, ChatState.retryFix.id);
             await settle(tester);
-            await tester.tap(find.text('Open screen'));
+            await tester.tap(find.text('Open its terminal'));
             await settle(tester);
             final row = find.descendant(
               of: find.byType(EmergencyScreen),
@@ -303,7 +303,7 @@ void main() {
             await pumpApp(tester, backend: backend);
             openChat(tester, ChatState.retryFix.id);
             await settle(tester);
-            await tester.tap(find.text('Open screen'));
+            await tester.tap(find.text('Open its terminal'));
             await settle(tester);
             setKeyboard(tester, 200);
             await tester.pump();

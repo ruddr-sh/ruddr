@@ -120,7 +120,7 @@ class EmergencyScreen extends HookConsumerWidget {
             title: ScreenHeadLines(
               title: ScreenHeading(
                 child: Text(
-                  '${ref.watch(agentProvider(chat.kind)).name} · screen',
+                  '${ref.watch(agentProvider(chat.kind)).name} · terminal',
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,

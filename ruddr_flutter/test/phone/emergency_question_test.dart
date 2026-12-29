@@ -23,7 +23,7 @@ Finder get keyboardField => onScreen(
   ),
 );
 
-/// Pushes Retry fix's chat and then its agent's screen, from Open screen on
+/// Pushes Retry fix's chat and then its agent's screen, from Open its terminal on
 /// its card, taps its terminal, which brings the keyboard up for it, and
 /// taps ^C, whose question asks in the box's place.
 Future<void> askWithKeyboardUp(WidgetTester tester, FakeBackend backend) async {
@@ -36,7 +36,7 @@ Future<void> askWithKeyboardUp(WidgetTester tester, FakeBackend backend) async {
     ),
   );
   await settle(tester);
-  await tester.tap(find.text('Open screen'));
+  await tester.tap(find.text('Open its terminal'));
   await settle(tester);
   await tester.tapAt(
     terminalShows(tester, find.byType(EmergencyScreen)).center,

@@ -497,14 +497,18 @@ void main() {
       });
 
       testWidgets("when the reviewer's chat shows, "
-          'then its card reads the reason above Open screen.', (tester) async {
+          'then its card reads the reason above Open its terminal.', (
+        tester,
+      ) async {
         await pumpApp(tester, backend: backend);
 
         await showChat(tester, TeamState.reviewer.id);
 
         expect(
           tester.getRect(inThread(ForwardState.notRunning)).bottom,
-          lessThanOrEqualTo(tester.getRect(threadButton('Open screen')).top),
+          lessThanOrEqualTo(
+            tester.getRect(threadButton('Open its terminal')).top,
+          ),
         );
       });
 

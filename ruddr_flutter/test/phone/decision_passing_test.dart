@@ -410,7 +410,7 @@ void main() {
             onDecision(
               find.text(
                 'You answered A at 14:33, so its options are locked until '
-                'Design pages settles it or replies. Notes still go.',
+                'Design pages settles it or replies. You can still add notes.',
               ),
             ),
             findsOneWidget,

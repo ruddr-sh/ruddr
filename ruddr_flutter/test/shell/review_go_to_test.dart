@@ -203,13 +203,13 @@ void main() {
 
           expect(goToShown(tester), [
             'EVERY KEY',
-            'J | The change after',
-            'K | The change before',
+            'J | Next change',
+            'K | Previous change',
             'Space | Mark and go to the next',
-            "C | A note on the cursor's lines",
+            "C | Add a note on the cursor's lines",
             'Ctrl | K | Go to a symbol, a file or a thread',
-            '? | Every key',
-            'F12 | Its definition',
+            '? | Show every key',
+            'F12 | Go to its definition',
             'Alt | Z | Wrap long lines',
             '↑ | ↓ | ← | → | Move the cursor, Shift selecting',
             'Ctrl | C | Copy what the cursor selects',

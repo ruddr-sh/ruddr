@@ -493,7 +493,7 @@ void main() {
 
   testWidgets(
     'Given Retry fix open as its hook\'s Allow? goes unanswered for 58 minutes and Claude shows its own dialog, '
-    'when you tap Open screen, '
+    'when you tap Open its terminal, '
     'then the agent\'s screen shows in place of the chat.',
     (tester) async {
       final backend = FakeBackend(
@@ -509,7 +509,7 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      await tester.tap(threadButton('Open screen'));
+      await tester.tap(threadButton('Open its terminal'));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
@@ -683,7 +683,9 @@ void main() {
 
   testWidgets('Given Search open with its agent stopped on an error, '
       'when the thread shows, '
-      'then its card offers Open screen and nothing to allow.', (tester) async {
+      'then its card offers Open its terminal and nothing to allow.', (
+    tester,
+  ) async {
     final backend = FakeBackend(
       chats: [
         ChatState.retryFix,
@@ -708,7 +710,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await showChat(tester, ChatState.search.id);
 
-    expect(threadButton('Open screen'), findsOneWidget);
+    expect(threadButton('Open its terminal'), findsOneWidget);
     expect(threadButton('Allow'), findsNothing);
     expect(threadButton('Deny'), findsNothing);
   });

@@ -59,9 +59,9 @@ String? keyBeside(WidgetTester tester, String label) => tester
 ({String? terminal, String? newTerminal, String? keys}) onSheet(
   WidgetTester tester,
 ) => (
-  terminal: keysOf(tester, 'Its terminal'),
-  newTerminal: keysOf(tester, 'A new terminal'),
-  keys: keysOf(tester, 'These keys'),
+  terminal: keysOf(tester, 'Open its terminal'),
+  newTerminal: keysOf(tester, 'New terminal'),
+  keys: keysOf(tester, 'Show the keys'),
 );
 
 void main() {

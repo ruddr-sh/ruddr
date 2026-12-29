@@ -1360,7 +1360,7 @@ void main() {
             (
               approve: inPostSheet(find.text('Approve')).evaluate().length,
               says: inPostSheet(
-                find.text('A PR of yours posts as a comment'),
+                find.text('GitHub takes only comments on your own PR'),
               ).evaluate().length,
             ),
             (approve: 0, says: 1),
@@ -1397,7 +1397,7 @@ void main() {
 
       testWidgets(
         'when Post review on its head is clicked, '
-        'then its sheet says where it lands, and that the draft here waits for your next Post review.',
+        'then its sheet says where it lands, and that the draft here stays for the next one.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -1411,8 +1411,8 @@ void main() {
               ).evaluate().length,
               waits: inPostSheet(
                 find.text(
-                  'Your review begun on GitHub goes first; 1 draft here '
-                  'waits for your next Post review.',
+                  'The review you began on GitHub is posted first. 1 draft here '
+                  'stays for the next one.',
                 ),
               ).evaluate().length,
             ),

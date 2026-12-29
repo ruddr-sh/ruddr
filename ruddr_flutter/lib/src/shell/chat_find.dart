@@ -145,7 +145,7 @@ class ChatFindEmpty extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Wrap(
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      const NoneFound('Nothing found'),
+      const NoneFound('No results'),
       Button(
         label: FindField.clearLabel,
         look: ButtonLook.ghost,

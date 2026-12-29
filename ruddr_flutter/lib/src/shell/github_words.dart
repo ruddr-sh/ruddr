@@ -129,7 +129,7 @@ class NamesYourFolder extends ConsumerWidget {
   final double size;
 
   /// What it says, before the path.
-  static const label = 'This names a folder on your computer:';
+  static const label = 'This names a folder on your PC:';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

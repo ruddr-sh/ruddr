@@ -402,7 +402,7 @@ void main() {
             posted: 1,
             box: 'Keep it once.',
             why:
-                "Not sent · GitHub hadn't answered before Ruddr closed, so it may have taken it.",
+                "Not sent · Ruddr closed before GitHub answered. Check GitHub before you send it again.",
           ));
         },
       );

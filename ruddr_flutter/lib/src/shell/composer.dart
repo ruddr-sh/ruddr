@@ -2017,7 +2017,7 @@ class MessageBox extends HookConsumerWidget {
   final VoidCallback? onEnter;
 
   /// What it calls what came back to it, before why it didn't go: `Not
-  /// sent`, or `Not kept` for an edit of words sent already.
+  /// sent`, or `Not saved` for an edit of words sent already.
   final String notSentLabel;
 
   /// What says that what you gave didn't go, for [why], as every box says
@@ -3439,12 +3439,15 @@ class _TakingBox extends StatelessWidget {
   }
 }
 
+/// Why what never reached the server didn't go, and what to do.
+const neverReached = "It didn't reach your PC. Send it again.";
+
 /// Why words of yours that failed with [error] didn't go, as their box says
 /// it ([ComposerDrafts.notSent]): the server's reason as it refused them,
-/// else that it didn't take them.
+/// else that they never reached it.
 String whyNotSent(Object error) => switch (error) {
   Refused(:final reason) => reason,
-  _ => "The server didn't take it.",
+  _ => neverReached,
 };
 
 /// The marks of images [text] holds, in their order there.

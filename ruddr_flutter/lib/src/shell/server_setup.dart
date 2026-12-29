@@ -86,10 +86,10 @@ final class SetupFailed implements Exception {
 /// none elsewhere.
 final serverSetupProvider = Provider<ServerSetup?>((ref) => null);
 
-/// install.sh's own words for why it ended with [code], from what it wrote
+/// install.sh's own words for why it didn't end well, from what it wrote
 /// to its error output, [err]: its last line that starts `install.sh: `,
-/// without it; else the last line written; else that it ended so.
-String installWordsOf(String err, int code) {
+/// without it; else the last line written; else that it stopped.
+String installWordsOf(String err) {
   final lines = [
     for (final line in const LineSplitter().convert(err))
       if (line.trim().isNotEmpty) line.trim(),
@@ -98,12 +98,12 @@ String installWordsOf(String err, int code) {
   for (final line in lines.reversed) {
     if (line.startsWith(own)) return line.substring(own.length);
   }
-  return lines.lastOrNull ?? 'install.sh ended with $code';
+  return lines.lastOrNull ??
+      'The installer stopped before it finished. Try again.';
 }
 
-/// The words of an install still running [within].
-String _late(Duration within) =>
-    "install.sh didn't end in ${within.inSeconds} s";
+/// The words of an install still running past its time.
+const _late = 'The installer took too long. Try again.';
 
 /// The server set up on Linux, in place: install.sh in [folder], with the
 /// archive beside it, run by `sh`, and the unit as `systemctl` says; a test
@@ -151,8 +151,8 @@ final class LinuxServerSetup implements ServerSetup {
     } on ProcessException catch (failed) {
       throw SetupFailed(failed.message);
     }
-    if (ran == null) throw SetupFailed(_late(within));
-    if (ran.code != 0) throw SetupFailed(installWordsOf(ran.err, ran.code));
+    if (ran == null) throw const SetupFailed(_late);
+    if (ran.code != 0) throw SetupFailed(installWordsOf(ran.err));
   }
 }
 
@@ -218,7 +218,7 @@ final class WslServerSetup implements ServerSetup {
     } on WslFailed catch (failed) {
       throw SetupFailed(failed.words);
     }
-    if (ran == null) throw SetupFailed(_late(within));
-    if (ran.code != 0) throw SetupFailed(installWordsOf(ran.err, ran.code));
+    if (ran == null) throw const SetupFailed(_late);
+    if (ran.code != 0) throw SetupFailed(installWordsOf(ran.err));
   }
 }

@@ -389,10 +389,10 @@ final class LoadFailed implements Exception {
 }
 
 /// Why an iPhone below iOS 17 opens none of the PC's localhost links
-/// (S552), after the site's name, as "Couldn't open localhost · an iPhone
-/// reaches your PC's localhost from iOS 17 on": iOS takes a proxy for a web
+/// (S552), after the site's name, as "Couldn't open localhost · this
+/// iPhone needs iOS 17 or later to open localhost links": iOS takes a proxy for a web
 /// view from 17 on, so its load would reach the phone's own.
-const beforeIOS17 = "an iPhone reaches your PC's localhost from iOS 17 on";
+const beforeIOS17 = 'this iPhone needs iOS 17 or later to open localhost links';
 
 /// Whether the app's web views are Android's.
 bool get _onAndroid =>
@@ -471,7 +471,7 @@ final _reasons = [
     },
     "its certificate isn't trusted",
   ),
-  ({WebResourceErrorType.TOO_MANY_REDIRECTS}, 'it redirects without end'),
+  ({WebResourceErrorType.TOO_MANY_REDIRECTS}, 'it keeps redirecting'),
 ];
 
 /// A note as the layer follows it: its element, found again by its text

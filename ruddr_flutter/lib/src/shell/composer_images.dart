@@ -540,7 +540,7 @@ class SystemImageSources implements ImageSources {
           );
     // An inline one's address is all of its bytes, and no words to send.
     if (picture == null && inline != null) {
-      throw const FormatException("It isn't a picture");
+      throw const FormatException("It isn't an image");
     }
     return picture;
   }
@@ -761,8 +761,9 @@ String pastedImageName(DateTime at, Uint8List bytes) {
       '.${imageExtensionOf(bytes) ?? 'png'}';
 }
 
-/// What the clip says of [error], for which it attached nothing, with the
-/// error's own first line as why; with [count], of so many that didn't go,
+/// What the clip says of [error], for which it attached nothing, with why
+/// where that's the app's own to say, and none of an exception's words, which
+/// are for the log; with [count], of so many that didn't go,
 /// [error] the first one's.
 ///
 /// Linux's file dialog is another program's, asked for over D-Bus: what
@@ -775,7 +776,7 @@ String pastedImageName(DateTime at, Uint8List bytes) {
 /// so in ours, with how many where the picker tells, as an iPhone's does.
 String notAttached(Object error, {int count = 1}) {
   if (error is DBusMethodResponseException) {
-    return "The file dialog didn't open. Paste the picture instead.";
+    return "The file dialog didn't open. Paste the image instead.";
   }
   if (error case PlatformException(
     code: 'load_failed' || 'unknown_path',
@@ -783,20 +784,19 @@ String notAttached(Object error, {int count = 1}) {
   )) {
     final photos = details is List ? details.length : 1;
     return photos > 1
-        ? 'None of the $photos photos could be loaded'
-        : "The photo couldn't be loaded";
+        ? 'None of the $photos images could be loaded'
+        : "The image couldn't be loaded";
   }
-  final why = firstLineOf(switch (error) {
-    PlatformException(:final message?) => message,
-    FileSystemException(:final osError, :final message) =>
-      osError?.message ?? message,
-    FormatException(:final message) => message,
-    _ => '$error',
-  });
+  final why = switch (error) {
+    PathNotFoundException() => "It's no longer there",
+    PathAccessException() => "Ruddr isn't allowed to open it",
+    FormatException(:final message) => firstLineOf(message),
+    _ => null,
+  };
   final which = count == 1 ? 'The image' : '$count images';
   return why == null
       ? "$which couldn't be attached"
-      : "$which couldn't be attached: $why";
+      : "$which couldn't be attached · $why";
 }
 
 /// The clip, which picks image files into a box: its own, or the one its

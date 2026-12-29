@@ -518,14 +518,14 @@ void main() {
       });
 
       testWidgets('when ⋯ is clicked and gpt is typed, '
-          'then what drops down says Nothing found.', (tester) async {
+          'then what drops down says No results.', (tester) async {
         await openDesignPages(tester, backend);
         await openCard(tester);
         await searchModels(tester);
 
         await typeInSearch(tester, 'gpt');
 
-        expect(droppedOf(tester), 'Nothing found');
+        expect(droppedOf(tester), 'No results');
       });
 
       testWidgets(
@@ -865,14 +865,14 @@ void main() {
 
       testWidgets(
         'when Grok is chosen on its card, '
-        "then its foot says no role: Grok's own, from your first message, and nothing of your default, as its launch names no model.",
+        "then its foot says no role, and Grok's default, from your first message, and nothing of your default, as its launch names no model.",
         (tester) async {
           await openNewChat(tester, backend);
 
           await chooseAgent(tester, 'Grok');
 
           expect(
-            inNewCard("No role: Grok's own. From your first message."),
+            inNewCard("No role: uses Grok's default. From your first message."),
             findsOneWidget,
           );
         },

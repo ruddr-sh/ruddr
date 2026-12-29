@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/new_team.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show OnItsWayFace, WaitFace;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../support/agents_page_fixtures.dart';
@@ -225,6 +226,48 @@ void main() {
                   .firstWhere((chat) => chat.name == 'coordinator')
                   .id,
             ),
+          );
+        },
+      );
+
+      testWidgets("when you pick Empty in a new chat's Role, "
+          'then From says it starts with the coordinator alone (L700).', (
+        tester,
+      ) async {
+        await show(tester);
+
+        await openNewTeam(tester, 'Empty');
+
+        expect(
+          inTeamSheet(find.text('starts with the coordinator alone')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        "when you pick Build team in a new chat's Role and every member's ✕, "
+        'then From says it starts with the coordinator alone, never 1 agents (L700).',
+        (tester) async {
+          await show(tester);
+          await openNewTeam(tester, 'Build team');
+
+          final out = inTeamSheet(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButtonGhost &&
+                  widget.label.startsWith('Leave '),
+            ),
+          );
+          while (out.evaluate().isNotEmpty) {
+            await tester.ensureVisible(out.first);
+            await settle(tester);
+            await tester.tap(out.first);
+            await settle(tester);
+          }
+
+          expect(
+            inTeamSheet(find.text('starts with the coordinator alone')),
+            findsOneWidget,
           );
         },
       );
@@ -611,7 +654,7 @@ void main() {
                   tester.getTopLeft(says('hc is unavailable')).dy >=
                   tester.getBottomLeft(says("Couldn't read the roles")).dy,
               from: inTeamSheet(
-                find.text('7 agents, each in its role · or empty, adding each'),
+                find.text('7 agents, each in its role · or start empty'),
               ).evaluate().length,
             ),
             (working: false, why: true, from: 1),

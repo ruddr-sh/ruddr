@@ -56,8 +56,8 @@ final _closes = RegExp(r'[.,;:!?)\]}\n]');
 
 /// What the sheet says of a note's [count] pictures, under its Text (A618).
 String picturesStay(int count) => count == 1
-    ? 'Its picture stays in the note: GitHub takes none.'
-    : 'Its pictures stay in the note: GitHub takes none.';
+    ? 'Its image stays in the note: GitHub takes none.'
+    : 'Its images stay in the note: GitHub takes none.';
 
 /// What the sheet says once a Post's answer was lost on the way: GitHub may
 /// have the issue, and Post again goes under the same id, which the server

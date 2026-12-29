@@ -261,7 +261,7 @@ void main() {
 
     testWidgets(
       "when Changes is opened from Machine's sheet, with the server on 1.0.1, "
-      'then its head says that the server runs 1.0.1, beside Ruddr 1.1.0.',
+      'then its head says that server on 1.0.1, beside Ruddr 1.1.0.',
       (tester) async {
         await startWith(
           tester,
@@ -274,7 +274,7 @@ void main() {
         await settle(tester);
 
         expect(inSheet('Ruddr 1.1.0'), findsOneWidget);
-        expect(inSheet('the server runs 1.0.1'), findsOneWidget);
+        expect(inSheet('server on 1.0.1'), findsOneWidget);
       },
     );
 
@@ -295,7 +295,7 @@ void main() {
         expect(
           (
             ruddr: onOneLine(tester, 'Ruddr 1.1.0'),
-            server: onOneLine(tester, 'the server runs 1.0.1'),
+            server: onOneLine(tester, 'server on 1.0.1'),
           ),
           (ruddr: true, server: true),
         );
@@ -320,7 +320,7 @@ void main() {
         expect(
           find.descendant(
             of: releaseSheet,
-            matching: find.textContaining('the server runs'),
+            matching: find.textContaining('server on'),
           ),
           findsNothing,
         );

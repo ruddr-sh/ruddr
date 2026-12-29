@@ -368,7 +368,7 @@ void main() {
 
   test('Given the Linux app\'s server/, whose install.sh never ends, '
       'when the app sets the server up, and its 2 minutes are up as install.sh runs, '
-      'then it fails, saying install.sh didn\'t end in that time.', () async {
+      'then it fails, saying the installer took too long.', () async {
     final folder = '${await scratch()}/server';
     await write(
       '$folder/install.sh',
@@ -389,7 +389,7 @@ void main() {
         isA<SetupFailed>().having(
           (failure) => failure.words,
           'words',
-          "install.sh didn't end in 120 s",
+          'The installer took too long. Try again.',
         ),
       ),
     );
@@ -603,8 +603,8 @@ void main() {
             await ended.timeout(const Duration(seconds: 30));
           });
 
-          test("then it fails, saying install.sh didn't end in 120 s.", () {
-            expect('$failure', "install.sh didn't end in 120 s");
+          test("then it fails, saying the installer took too long.", () {
+            expect('$failure', 'The installer took too long. Try again.');
           });
 
           test('then neither install.sh nor its program goes on.', () {
@@ -704,7 +704,7 @@ void main() {
 
   test('Given WSL whose install runs out of its 2 minutes, '
       'when the Windows app sets the server up, '
-      'then it fails, saying install.sh didn\'t end in 120 s.', () async {
+      'then it fails, saying the installer took too long.', () async {
     final wsl = FakeWsl()..answer = (command) => null;
 
     final failed = WslServerSetup(
@@ -718,7 +718,7 @@ void main() {
         isA<SetupFailed>().having(
           (failure) => failure.words,
           'words',
-          "install.sh didn't end in 120 s",
+          'The installer took too long. Try again.',
         ),
       ),
     );

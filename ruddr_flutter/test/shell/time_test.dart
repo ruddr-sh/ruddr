@@ -544,6 +544,30 @@ void main() {
     expect(changes, isNull);
   });
 
+  test('Given 60 minutes to a reset, '
+      'when the bar says them, '
+      'then it reads 1 h (L700).', () {
+    final label = shortSpanLabel(60);
+
+    expect(label, '1 h');
+  });
+
+  test('Given 130 minutes to a reset, '
+      'when the bar says them, '
+      'then it reads 2h 10m.', () {
+    final label = shortSpanLabel(130);
+
+    expect(label, '2h 10m');
+  });
+
+  test('Given two days to a reset, to the hour, '
+      'when the bar says them, '
+      'then it reads 2 d (L700).', () {
+    final label = shortSpanLabel(2 * 24 * 60);
+
+    expect(label, '2 d');
+  });
+
   test("Given a routine's next run later today, "
       'when its row says it, '
       'then it gives the time.', () {

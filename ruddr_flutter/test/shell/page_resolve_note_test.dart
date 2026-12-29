@@ -215,7 +215,7 @@ void main() {
         [
           find.descendant(
             of: n1Card,
-            matching: find.text('Write here and the note opens again'),
+            matching: find.text('Write to reopen it'),
           ),
           resolveOf(n1Card),
         ].map((each) => each.evaluate().length),

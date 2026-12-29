@@ -126,7 +126,7 @@ void main() {
     await tester.enterText(leaving.composerOf('Message Retry fix…'), 'Hello');
     await tester.pump();
 
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await tester.tap(sendOf('Message Retry fix…'), warnIfMissed: false);
     await tester.pump();
     await tester.pump(motionLimit);

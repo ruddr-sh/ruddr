@@ -27,6 +27,7 @@ import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
 import 'bring_in.dart';
 import 'chat_name.dart';
+import 'count_label.dart';
 import 'new_chat.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
@@ -727,9 +728,9 @@ class NewTeamSheet extends ConsumerWidget {
     // coordinator alone, until a member is added to it.
     final says = Text(
       switch ((from, count)) {
-        (null, 1) => 'its coordinator, adding each member',
-        (null, _) => '$count agents, each in its role',
-        _ => '$count agents, each in its role · or empty, adding each',
+        (_, 1) => 'starts with the coordinator alone',
+        (null, _) => '${countLabel(count, 'agent')}, each in its role',
+        _ => '${countLabel(count, 'agent')}, each in its role · or start empty',
       },
       maxLines: TextSize.larger(context) ? null : 1,
       overflow: TextSize.larger(context)
@@ -972,7 +973,7 @@ class _TemplateMenu extends ConsumerWidget {
         if (templates.isNotEmpty) const MenuDivider(),
         MenuItem(
           label: 'Empty',
-          detail: 'Its coordinator, adding each member',
+          detail: 'Starts with the coordinator alone',
           chosen: team?.from == null,
           onTap: () => onChosen(null),
         ),

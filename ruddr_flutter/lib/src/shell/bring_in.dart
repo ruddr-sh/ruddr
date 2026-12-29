@@ -567,9 +567,11 @@ String comingLabel(
   String? place,
   String? coordinator,
 }) => switch (coming) {
-  ComingIn.loading => 'Coming in…',
-  ComingIn.stopping => 'Stopping in ${place ?? 'its place'}, then in',
-  ComingIn.afterTurn => 'Busy in ${place ?? 'its place'}: in after its turn',
+  ComingIn.loading => 'Bringing in…',
+  ComingIn.stopping => 'Stopping in ${place ?? 'its place'}, then coming in',
+  ComingIn.afterTurn =>
+    'Busy in ${place ?? 'its place'}: comes in after its turn',
   ComingIn.onceClosed => 'Close it in ${place ?? 'its place'} and it comes in',
-  ComingIn.afterCoordinator => 'In with ${coordinator ?? 'its coordinator'}',
+  ComingIn.afterCoordinator =>
+    'Comes in with ${coordinator ?? 'its coordinator'}',
 };

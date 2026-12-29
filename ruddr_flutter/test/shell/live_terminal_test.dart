@@ -31,7 +31,7 @@ import 'attention_test.dart' show inThread;
 Finder get screenView => find.byType(ScreenView);
 
 /// Starts the app on [backend] in a desktop window the size of a drawing,
-/// opens Retry fix, and taps Open screen on its Allow?'s card, letting its
+/// opens Retry fix, and taps Open its terminal on its Allow?'s card, letting its
 /// screen come in.
 Future<void> openRetryFixScreen(
   WidgetTester tester,
@@ -48,7 +48,7 @@ Future<void> openRetryFixScreen(
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
-  await tester.tap(find.text('Open screen'));
+  await tester.tap(find.text('Open its terminal'));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
@@ -529,7 +529,7 @@ void main() {
   testWidgets(
     "Given Retry fix's agent stopped as its program exited, its terminal's id t7 kept, "
     'when its chat opens, '
-    'then its card says so and offers no Open screen.',
+    'then its card says so and offers no Open its terminal.',
     (tester) async {
       final backend = FakeBackend(
         chats: [FailedState.blocked.copyWith(stop: AgentStop.exited)],
@@ -538,7 +538,7 @@ void main() {
       await openChatOf(tester, backend, ChatState.retryFix.id);
 
       expect(inThread('Its program exited'), findsOneWidget);
-      expect(inThread('Open screen'), findsNothing);
+      expect(inThread('Open its terminal'), findsNothing);
     },
   );
 

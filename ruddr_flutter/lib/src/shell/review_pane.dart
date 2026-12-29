@@ -35,6 +35,7 @@ import '../widgets/view_swap.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
+import 'count_label.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'files_state.dart' show FilesTree;
@@ -3985,8 +3986,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         fold.side,
         first,
         last,
-        failedAs:
-            "Couldn't read ${fold.lines} ${fold.lines == 1 ? 'line' : 'lines'}",
+        failedAs: "Couldn't read ${countLabel(fold.lines, 'line')}",
         again: () => unawaited(_openFold(fold, how)),
       );
       if (read == false) _onceShown = null;
@@ -7099,8 +7099,8 @@ const showWholeTip = 'Show the whole file';
 const showChangesTip = 'Show only the changes';
 
 /// What ↑ and ↓ in the path bar say they do (page 93's `#code-g`).
-const previousChangeTip = 'Previous change · every one, reviewed too';
-const nextChangeTip = 'Next change · every one, reviewed too';
+const previousChangeTip = 'Previous change, including reviewed ones';
+const nextChangeTip = 'Next change, including reviewed ones';
 
 /// What the head says of a thread alone in the code's place, its file no
 /// longer in the review (page 72's #threads-b).
@@ -7267,14 +7267,14 @@ class _CodeHead extends StatelessWidget {
         what = (
           name: 'Since your review',
           style: strong.copyWith(fontFamily: Fonts.ui),
-          rest: '$count ${count == 1 ? 'commit' : 'commits'} · $counts',
+          rest: '${countLabel(count, 'commit')} · $counts',
         );
       case ReviewLandedShows():
         final count = review?.landed.length ?? 0;
         what = (
           name: 'Landed since ${review?.baseBranch ?? 'main'}',
           style: strong.copyWith(fontFamily: Fonts.ui),
-          rest: '$count ${count == 1 ? 'commit' : 'commits'} · $counts',
+          rest: '${countLabel(count, 'commit')} · $counts',
         );
       case ReviewAllShows():
         what = (
@@ -7297,10 +7297,9 @@ class _CodeHead extends StatelessWidget {
           name: 'History',
           style: strong.copyWith(fontFamily: Fonts.ui),
           rest: [
-            '${commits.length} ${commits.length == 1 ? 'commit' : 'commits'}',
+            countLabel(commits.length, 'commit'),
             ?notOnGitHubLabel(review?.state.notOnGitHub.length ?? 0),
-            if (pushes > 0)
-              '$pushes ${pushes == 1 ? 'force push' : 'force pushes'}',
+            if (pushes > 0) countLabel(pushes, 'force push', 'force pushes'),
             switch (days) {
               [] => null,
               [final day] => day,

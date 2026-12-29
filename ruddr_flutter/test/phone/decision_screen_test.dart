@@ -2059,7 +2059,7 @@ void main() {
           onDecision(
             find.text(
               'You approved at 14:41, so it waits on Observações until it '
-              'settles it or replies. Notes still go.',
+              'settles it or replies. You can still add notes.',
             ),
           ),
           findsOneWidget,

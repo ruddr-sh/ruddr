@@ -175,7 +175,7 @@ void main() {
 
       await startWithPage(tester, backend, FakePageWeb());
 
-      expect(lineSaying('Decisions page back'), findsOneWidget);
+      expect(lineSaying('Restored Decisions page'), findsOneWidget);
     },
   );
 

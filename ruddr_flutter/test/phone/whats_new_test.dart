@@ -55,7 +55,7 @@ RenderParagraph serverRunsIn(WidgetTester tester) => tester.renderObject(
   find.descendant(
     of: find.descendant(
       of: sheet,
-      matching: find.textContaining('the server runs 88be31a'),
+      matching: find.textContaining('server on 88be31a'),
     ),
     matching: find.byType(RichText),
   ),
@@ -339,7 +339,7 @@ void main() {
   testWidgets(
     'Given the phone 412 points wide, starting after the update that brought 5ecfe92, with the server running 88be31a, '
     'when All changes is tapped, '
-    "then Changes' head says the server runs 88be31a on one line, between its title and Licences.",
+    "then Changes' head says server on 88be31a on one line, between its title and Licences.",
     (tester) async {
       await startWith(
         tester,

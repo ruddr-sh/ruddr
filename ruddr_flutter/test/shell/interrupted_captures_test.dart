@@ -212,7 +212,7 @@ void main() {
     },
   );
 
-  testWidgets('Given Design pages tried for 6 hours, in the light theme, '
+  testWidgets('Given Design pages no success in 6 hours, in the light theme, '
       'when the window is captured with Design pages open, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.light);

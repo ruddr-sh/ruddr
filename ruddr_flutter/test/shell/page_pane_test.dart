@@ -989,10 +989,7 @@ void main() {
         'then its field says your words open the note again.', (tester) async {
       await show(tester);
 
-      expect(
-        inPage(find.text('Write here and the note opens again')),
-        findsOneWidget,
-      );
+      expect(inPage(find.text('Write to reopen it')), findsOneWidget);
     });
   });
 

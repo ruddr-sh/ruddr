@@ -842,7 +842,7 @@ void main() {
           find.descendant(
             of: find.byType(ThreadView),
             matching: find.textContaining(
-              "Resuming Search; this goes in once it's up · ",
+              "Resuming Search. This is sent once it's ready. · ",
             ),
           ),
           findsNWidgets(2),

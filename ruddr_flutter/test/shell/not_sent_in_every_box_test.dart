@@ -70,7 +70,7 @@ const archived = 'the chat is archived';
 
 /// What a box says once the server took nothing of what it sent, out of
 /// reach.
-const notTaken = "Not sent · The server didn't take it.";
+const notTaken = "Not sent · It didn't reach your PC. Send it again.";
 
 /// What the connection drops with.
 const dropped = SocketException('Connection reset');
@@ -544,7 +544,7 @@ void main() {
   testWidgets(
     "Given a new note open on line 4 of kestrel's socket_path.dart in Files, and its server out of reach, "
     'when a note is sent, '
-    "then its box holds it again and says the server didn't take it.",
+    "then its box holds it again and says It didn't reach your PC. Send it again..",
     (tester) async {
       final backend = CodeFiles.backend(
         chats: CodeWork.chats,
@@ -609,7 +609,7 @@ void main() {
   testWidgets(
     "Given a new note open on the rule of Design pages' page, and its server out of reach, "
     'when "Too hard for real projects?" is sent, '
-    "then its box holds it again and says the server didn't take it.",
+    "then its box holds it again and says It didn't reach your PC. Send it again..",
     (tester) async {
       final backend = PagesPage.backend();
       loseNextAnswer(backend);
@@ -678,7 +678,7 @@ void main() {
   testWidgets(
     "Given your answered note's thread open beside Design pages' page, and its server out of reach, "
     'when "Keep the App tab as it is" is sent, '
-    "then its box holds it again and says the server didn't take it.",
+    "then its box holds it again and says It didn't reach your PC. Send it again..",
     (tester) async {
       final backend = PagesPage.backend(
         row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
@@ -751,7 +751,7 @@ void main() {
   testWidgets(
     "Given a review's code open, and its server out of reach, "
     'when "Why return here?" is sent as a note on line 42, '
-    "then the new note's box holds it again and says the server didn't take it.",
+    "then the new note's box holds it again and says It didn't reach your PC. Send it again..",
     (tester) async {
       final backend = ReviewPage.backend();
       loseNextAnswer(backend);
@@ -794,7 +794,7 @@ void main() {
 
         expect(boxSays(tester, editBox), [
           'Only who opened it.',
-          'Not kept · $archived',
+          'Not saved · $archived',
         ]);
       });
 
@@ -828,7 +828,7 @@ void main() {
   testWidgets(
     "Given your note n4 on Design pages' page waiting for Send notes, and its server out of reach, "
     'when its words are edited to "Only who opened it.", '
-    "then its box holds it again and says the server didn't take it.",
+    "then its box holds it again and says It didn't reach your PC. Send it again..",
     (tester) async {
       final backend = PagesPage.backend(
         row: PagesPage.together,
@@ -847,7 +847,7 @@ void main() {
 
       expect(boxSays(tester, editBox), [
         'Only who opened it.',
-        "Not kept · The server didn't take it.",
+        "Not saved · It didn't reach your PC. Send it again.",
       ]);
     },
   );
@@ -899,23 +899,24 @@ void main() {
     },
   );
 
-  testWidgets('Given P8 open in the side panel, and its server out of reach, '
-      'when "Which screen is primary?" is sent, '
-      "then its box holds it again and says the server didn't take it.", (
-    tester,
-  ) async {
-    final backend = DecisionsPage.backend();
-    loseNextAnswer(backend);
-    await showDecision(tester, backend, DecisionsPage.p8.id);
+  testWidgets(
+    'Given P8 open in the side panel, and its server out of reach, '
+    'when "Which screen is primary?" is sent, '
+    "then its box holds it again and says It didn't reach your PC. Send it again..",
+    (tester) async {
+      final backend = DecisionsPage.backend();
+      loseNextAnswer(backend);
+      await showDecision(tester, backend, DecisionsPage.p8.id);
 
-    await sendFrom(tester, decisionWords, 'Which screen is primary?');
-    tester.takeException();
+      await sendFrom(tester, decisionWords, 'Which screen is primary?');
+      tester.takeException();
 
-    expect(boxSays(tester, decisionWords), [
-      'Which screen is primary?',
-      notTaken,
-    ]);
-  });
+      expect(boxSays(tester, decisionWords), [
+        'Which screen is primary?',
+        notTaken,
+      ]);
+    },
+  );
 
   group(
     "Given harbor's issue #6150 opened, Design pages working on it, and its server refusing what you send as the chat is archived,",
@@ -965,7 +966,7 @@ void main() {
   testWidgets(
     "Given harbor's issue #6150 opened, Design pages working on it, and its server out of reach, "
     'when "Shorten the path first." is sent as a note, '
-    "then its box holds it again and says the server didn't take it.",
+    "then its box holds it again and says It didn't reach your PC. Send it again..",
     (tester) async {
       final backend = backendOn(chat: Threaded.chat.id);
       loseNextAnswer(backend);
@@ -1034,7 +1035,7 @@ void main() {
   testWidgets(
     "Given Round 2's state open, its S25 unfolded, and its server out of reach, "
     'when "Why not first?" is sent, '
-    "then the block's box holds it again and says the server didn't take it.",
+    "then the block's box holds it again and says It didn't reach your PC. Send it again..",
     (tester) async {
       final backend = QuietPage.backend(
         chats: QuietPage.alone(QuietPage.chatsAtRest),
@@ -1102,7 +1103,7 @@ void main() {
   testWidgets(
     "Given Ask an agent's sheet open on the row of harbor's PR #5602, and its server out of reach, "
     'when Docs pass is clicked, '
-    "then its box holds it again and says the server didn't take it.",
+    "then its box holds it again and says It didn't reach your PC. Send it again..",
     (tester) async {
       final backend = HarborAsk.backend();
       backend.reviewGiveRefusal = dropped;

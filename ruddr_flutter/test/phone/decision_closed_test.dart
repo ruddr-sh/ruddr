@@ -1181,7 +1181,7 @@ void main() {
         [
           'Settled on A at 14:34, as you answered',
           'You answered A at 14:33, so its options are locked until Design '
-              'pages settles it or replies. Notes still go.',
+              'pages settles it or replies. You can still add notes.',
         ].map((words) => opacityOf(tester, onDecision(find.text(words)))),
         everyElement(inExclusiveRange(0, 1)),
       );

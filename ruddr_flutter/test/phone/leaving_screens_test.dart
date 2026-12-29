@@ -153,7 +153,7 @@ void main() {
             find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'),
           );
           await emergency.pumpThrough(tester);
-          await tester.tap(find.text('Open screen'));
+          await tester.tap(find.text('Open its terminal'));
           await emergency.pumpThrough(tester);
           storeOf(tester).read(openScreenProvider.notifier).close();
           await tester.tap(
@@ -179,7 +179,7 @@ void main() {
           find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'),
         );
         await emergency.pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await emergency.pumpThrough(tester);
         await emergency.tapTerminal(tester);
 
@@ -209,7 +209,7 @@ void main() {
       keys.keep(ChatState.retryFix.id, Object());
       await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
       await emergency.pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await emergency.pumpThrough(tester);
       await tester.tap(emergency.onScreen(find.text('Esc')));
       await emergency.pumpThrough(tester);
@@ -235,7 +235,7 @@ void main() {
       await tester.showKeyboard(composer);
       await tester.pump();
 
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await emergency.pumpThrough(tester);
       await tester.tap(emergency.onScreen(findGlyph(Glyphs.back)));
       await emergency.pumpThrough(tester);
@@ -260,7 +260,7 @@ void main() {
     await tester.showKeyboard(composer);
     await tester.pump();
     final keyboard = tester.widget<EditableText>(composer).focusNode;
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await emergency.pumpThrough(tester);
 
     // Its screen first, and then the chat, at once.

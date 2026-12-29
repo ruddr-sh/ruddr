@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show AppExitType;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show debugPrint, listEquals;
 import 'package:flutter/services.dart' show PlatformException, ServicesBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,7 +33,7 @@ abstract interface class InstallOffer {
 /// place, for a build of your own, or on another system.
 final installOfferProvider = Provider<InstallOffer?>((ref) => null);
 
-/// Ruddr couldn't be installed: [why], in macOS's words where it gave some.
+/// Ruddr couldn't be installed: [why], in a sentence.
 final class NotInstalled implements Exception {
   const NotInstalled(this.why);
 
@@ -164,11 +164,15 @@ final class MacInstall implements InstallOffer {
       await apps.open(await _installed());
       await apps.end();
     } on FileSystemException catch (error) {
-      throw NotInstalled(error.osError?.message ?? error.message);
+      throw NotInstalled(switch (error) {
+        PathAccessException() => _notAllowed,
+        FileSystemException(osError: OSError(errorCode: 28)) => _noRoom,
+        _ => _couldNot(error),
+      });
     } on ProcessException catch (error) {
-      throw NotInstalled(error.message);
+      throw NotInstalled(_couldNot(error));
     } on PlatformException catch (error) {
-      throw NotInstalled(error.message ?? error.code);
+      throw NotInstalled(_couldNot(error));
     }
   }
 
@@ -205,10 +209,10 @@ final class MacInstall implements InstallOffer {
     final taken = await Directory(there).exists();
     for (final path in [folder, if (taken) there]) {
       final writable = await Process.run('/bin/test', ['-w', path]);
-      if (writable.exitCode != 0) return 'Permission denied';
+      if (writable.exitCode != 0) return _notAllowed;
     }
     return taken && await _read(there) == null
-        ? 'another app is named Ruddr there'
+        ? 'Another app there is named Ruddr.'
         : null;
   }
 
@@ -227,14 +231,14 @@ final class MacInstall implements InstallOffer {
       await _asks('xattr', ['-dr', _mark, copy.path]);
       await _run('codesign', ['--verify', '--deep', '--strict', copy.path]);
       if (!listEquals(await _ticketOf(copy.path), await _ticketOf(app))) {
-        throw const NotInstalled("Apple's ticket didn't come with the copy");
+        throw const NotInstalled(_incomplete);
       }
       if (!await there.exists()) {
         await copy.rename(there.path);
         return there.path;
       }
       if (!await apps.quit(there.path, within: quitWithin)) {
-        throw const NotInstalled("quit the Ruddr that's open, then try again.");
+        throw const NotInstalled("Quit the Ruddr that's open, then try again.");
       }
       final old = await there.rename('${making.path}/old.app');
       try {
@@ -280,17 +284,37 @@ final class MacInstall implements InstallOffer {
     return await ticket.exists() ? ticket.readAsBytes() : null;
   }
 
-  /// Runs [tool], one of macOS's own; [NotInstalled] in its last words when
-  /// it fails, less what they start with: its name, as ditto's do, then the
-  /// path they're about.
+  /// Why, where macOS doesn't let you write there.
+  static const _notAllowed =
+      "You don't have permission to change Applications.";
+
+  /// Why, where the disk has no room for the copy.
+  static const _noRoom = "There's no room left on the disk.";
+
+  /// Why, where what came lacks its signature or Apple's ticket.
+  static const _incomplete = 'The copy was incomplete. Download Ruddr again.';
+
+  /// Why, for [error], in words of the app's own: macOS's are for the log.
+  static String _couldNot(Object error) {
+    debugPrint("Ruddr couldn't be installed: $error");
+    return "macOS couldn't copy it. Try again.";
+  }
+
+  /// Runs [tool], one of macOS's own; [NotInstalled] when it fails, its own
+  /// words for the log.
   Future<void> _run(String tool, List<String> arguments) async {
     final result = await Process.run('$tools/$tool', arguments);
     if (result.exitCode == 0) return;
-    final words = '${result.stderr}'.trim().split('\n').last;
+    final words = '${result.stderr}'.trim();
+    final said = _couldNot('$tool ended with ${result.exitCode}: $words');
     throw NotInstalled(
-      words.isEmpty
-          ? '$tool failed'
-          : words.replaceFirst(RegExp('^(?:$tool: )?(?:/.*?: )?'), ''),
+      tool == 'codesign'
+          ? _incomplete
+          : words.contains('Permission denied')
+          ? _notAllowed
+          : words.contains('No space left on device')
+          ? _noRoom
+          : said,
     );
   }
 
