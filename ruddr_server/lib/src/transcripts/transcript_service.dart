@@ -393,6 +393,7 @@ final class TranscriptService {
     // newest page read anew (S140).
     await _mapping[chatId];
     _maps.remove(chatId);
+    _uncut.remove(chatId);
     _letGoNewest(chatId);
     await _keeper.forget(chatId);
   }
@@ -508,6 +509,7 @@ final class TranscriptService {
       _peerNames.remove(chatId);
       await _mapping[chatId];
       _maps.remove(chatId);
+      _uncut.remove(chatId);
       _letGoNewest(chatId);
       await _keeper.forget(chatId);
       await _links.forget(chatId);
@@ -1401,7 +1403,7 @@ final class TranscriptService {
     final ends = {
       for (final row in rows) row.sessionId: await _lineEndOf(row.path),
     };
-    if (!_stillHolds(kept, bySession, ends)) {
+    if (!_stillHolds(kept, bySession, ends, const {})) {
       _leadless.add(chatId);
       return null;
     }
@@ -1900,8 +1902,12 @@ final class TranscriptService {
   bool _keeps(int chatId) => keepsNewest?.call(chatId) ?? false;
 
   /// Lets go of the kept turns of the chats no longer kept: archived, or
-  /// gone (S151), at once rather than at the next page asked.
-  void letGoUnkept() => _letGoInactive();
+  /// gone (S151), at once rather than at the next page asked; and of the
+  /// lines their maps' reads hold (S803), which a later read reads again.
+  void letGoUnkept() {
+    _letGoInactive();
+    _uncut.removeWhere((chatId, _) => !_keeps(chatId));
+  }
 
   /// The view a fill fills moved (A170): no kept turn is let go, as a
   /// turn's items don't depend on the view, only the fill above it (S521).
@@ -2696,12 +2702,19 @@ final class TranscriptService {
   /// of the same map before it.
   Future<({ChatMap map, MapRead read, Duration took})> mapRead(
     int chatId,
-  ) => _inMapReads(chatId, () async {
+  ) => _mapReadsNext[chatId] ??= _inMapReads(chatId, () async {
+    unawaited(_mapReadsNext.remove(chatId));
     _mapReadsBegun[chatId] = mapReadsBegun(chatId) + 1;
     final watch = Stopwatch()..start();
     final (:map, :read) = await _mapOf(chatId);
     return (map: map, read: read, took: watch.elapsed);
   });
+
+  /// Each chat's map read asked for and not begun yet: who asks for its map
+  /// meanwhile gets that one's (S803), which holds all that came until it
+  /// begins.
+  final _mapReadsNext =
+      <int, Future<({ChatMap map, MapRead read, Duration took})>>{};
 
   /// How many reads of chat [chatId]'s map began since the start: one
   /// that began after its transcript gained lines holds them (S519;
@@ -2736,21 +2749,29 @@ final class TranscriptService {
     }
     final rows = await transcriptsOf(chatId);
     final bySession = {for (final row in rows) row.sessionId: row};
+    final whole = {
+      for (final row in rows) row.path: await FileTail.linesOf(row.path),
+    };
     final ends = {
-      for (final row in rows) row.sessionId: await _lineEndOf(row.path),
+      for (final row in rows) row.sessionId: whole[row.path]?.to ?? 0,
+    };
+    final writings = {
+      for (final MapEntry(key: path, value: lines) in whole.entries)
+        path: ?lines?.writing,
     };
     final held =
         _maps[chatId] ?? await _keeper.load(chatId, createdAt: chat.createdAt);
     final lines = await _recordedLinesOf(chatId);
     final holds =
         held != null &&
-        _stillHolds(held, bySession, ends) &&
+        _stillHolds(held, bySession, ends, writings) &&
         held.leftOut == _leftOutUpTo(chatId, held.cutTo) &&
         held.runs == _runsInto(held, lines) &&
         held.holdsLines(lines);
     final kept = holds
         ? held
         : KeptMap(fold: ThreadFold(createdAt: chat.createdAt));
+    kept.writings = writings;
     _maps[chatId] = kept;
     // One kept before its stretches kept their leads (A171), or its pieces
     // (S598), goes on as it is, its pages read as before, and is cut anew
@@ -2764,6 +2785,7 @@ final class TranscriptService {
       bySession: bySession,
       ends: ends,
       lines: lines,
+      writings: writings,
     );
     return (
       map: map,
@@ -2855,8 +2877,12 @@ final class TranscriptService {
   /// each line read and parsed once (S475), each page's look-ahead the
   /// lines the one before it read. As its map cuts them, and as its said
   /// file reads them (S649), each typed note a page reads told [noted] by
-  /// the page's place among them. Returns the files it read, oldest first,
-  /// each one's place among [rows], [shown], and the pager's least page.
+  /// the page's place among them. With [writings], which writing of each
+  /// file its lines are now, by its path (FileTail.linesOf), its lines are
+  /// held from this read to the next one that gives them, which reads only
+  /// what came since ([_heldFor]; S803). Returns the files it read, oldest
+  /// first, each one's place among [rows], [shown], and the pager's least
+  /// page.
   Future<
     ({
       List<TranscriptFile> files,
@@ -2872,6 +2898,7 @@ final class TranscriptService {
     required Map<String, int> ends,
     required Map<String, ({String path, int offset})> from,
     void Function(int page, ({String text, DateTime at}) note)? noted,
+    Map<String, int>? writings,
   }) async {
     // The transcripts, each part of each, with lines past where they were
     // read, oldest first, each read from there to where it ends now: where
@@ -2901,7 +2928,9 @@ final class TranscriptService {
     PagePosition? at = files.isEmpty
         ? null
         : PagePosition(files.length - 1, files.last.to);
-    final pass = PagesPass();
+    final pass = writings == null
+        ? PagesPass()
+        : PagesPass(held: await _heldFor(chatId, files, writings));
     while (at != null) {
       final top = at;
       final (:pager, :adapterOf) = _pagerOf(
@@ -2941,6 +2970,60 @@ final class TranscriptService {
       at = page.before;
     }
     return (files: files, shown: shown, pages: pages, minItems: minItems);
+  }
+
+  /// What each chat's map hasn't cut of its transcripts, as its reads hold
+  /// it from one to the next, by its path (S803).
+  final _uncut = <int, Map<String, HeldLines>>{};
+
+  /// The most bytes of a transcript a map's read holds the lines of, or
+  /// goes on holding: of more, as a map cut from the start reads, none are
+  /// held, and each read goes back to the file.
+  static const _mostHeld = 32 * 1024 * 1024;
+
+  /// Chat [chatId]'s lines past where its map is cut, those [files] read,
+  /// by their paths, each file's lines of the writing [writings] says:
+  /// those its last read held, with what came since read from the file; or,
+  /// where it held none of them, as a map just loaded, or its file is
+  /// another writing now, none yet, which the read then gives it
+  /// ([PagesPass]).
+  Future<Map<String, HeldLines>> _heldFor(
+    int chatId,
+    List<TranscriptFile> files,
+    Map<String, int> writings,
+  ) async {
+    final before = _uncut.remove(chatId) ?? const <String, HeldLines>{};
+    final held = <String, HeldLines>{};
+    // The parts of one transcript (S648) lie in one file, each after the
+    // one before it.
+    final spans = <String, ({int from, int to, AgentKind? agent})>{};
+    for (final file in files) {
+      final span = spans[file.path];
+      spans[file.path] = (
+        from: min(span?.from ?? file.from, file.from),
+        to: max(span?.to ?? file.to!, file.to!),
+        agent: file.agent,
+      );
+    }
+    for (final MapEntry(key: path, value: span) in spans.entries) {
+      final writing = writings[path];
+      if (writing == null || span.to - span.from > _mostHeld) continue;
+      if (before[path] case final lines?
+          when lines.writing == writing &&
+              lines.agent == span.agent &&
+              lines.reaches(span.from)) {
+        lines.letGoTo(span.from);
+        await lines.readTo(path, span.to);
+        held[path] = lines;
+      } else {
+        held[path] = HeldLines(
+          agent: span.agent,
+          end: span.to,
+          writing: writing,
+        );
+      }
+    }
+    return _uncut[chatId] = held;
   }
 
   /// How many of [pages], the newest first, still change: a page whose
@@ -2993,7 +3076,8 @@ final class TranscriptService {
   /// since it was cut, and its recorded [lines] among them, kept unless not
   /// [keeps]; and whether any of it was [cut] onto [kept]. A transcript in
   /// parts is cut on in each part as it comes (S648), its cut, by its
-  /// session, standing in the newest part it reached.
+  /// session, standing in the newest part it reached. With [writings], what
+  /// stays uncut is held for the next read ([_pagesPast]).
   Future<({ChatMap map, bool cut})> _extended(
     Chat chat,
     int chatId,
@@ -3002,6 +3086,7 @@ final class TranscriptService {
     required Map<String, ChatTranscript> bySession,
     required Map<String, int> ends,
     required List<ChatItem> lines,
+    Map<String, int>? writings,
     bool keeps = true,
   }) async {
     final unheld = _byTime([
@@ -3014,6 +3099,7 @@ final class TranscriptService {
       rows: rows,
       ends: ends,
       from: kept.cutTo,
+      writings: writings,
     );
     int countOf(Iterable<_MapPage> pages) =>
         pages.fold(0, (count, page) => count + page.items.length);
@@ -3033,6 +3119,7 @@ final class TranscriptService {
       );
       for (final (file, offset) in _cutEnds(files, shown, cut, held)) {
         kept.cutTo[file.key] = (path: file.path, offset: offset);
+        if (writings != null) _uncut[chatId]?[file.path]?.letGoTo(offset);
       }
       kept.leftOut = _leftOutUpTo(chatId, kept.cutTo);
       kept.runs = _runsInto(kept, lines);
@@ -3047,15 +3134,7 @@ final class TranscriptService {
       runs: lines,
     );
     final stretches = [
-      for (final (index, stretch) in kept.stretches.indexed)
-        MapStretch(
-          cursor: _stretchCursor(kept, index, bySession),
-          from: stretch.from,
-          to: stretch.to,
-          messages: stretch.messages,
-          runs: stretch.runs,
-          lines: stretch.lines,
-        ),
+      ..._stretchesOf(kept, bySession),
       for (final (stretch, _) in waiting) stretch,
     ];
     final map = ChatMap(
@@ -3080,6 +3159,40 @@ final class TranscriptService {
       ],
     );
     return (map: map, cut: cut.isNotEmpty);
+  }
+
+  /// [kept]'s stretches as its chat's map tells them, the oldest first,
+  /// each but the newest made once ([KeptMap.told]).
+  static List<MapStretch> _stretchesOf(
+    KeptMap kept,
+    Map<String, ChatTranscript> bySession,
+  ) {
+    MapStretch at(int index) {
+      final stretch = kept.stretches[index];
+      return MapStretch(
+        cursor: _stretchCursor(kept, index, bySession),
+        from: stretch.from,
+        to: stretch.to,
+        messages: stretch.messages,
+        runs: stretch.runs,
+        lines: stretch.lines,
+      );
+    }
+
+    final of = [
+      for (final MapEntry(key: session, value: row) in bySession.entries)
+        '$session:${row.id}',
+    ].join(',');
+    if (kept.toldOf != of) {
+      kept
+        ..told.clear()
+        ..toldOf = of;
+    }
+    final newest = kept.stretches.length - 1;
+    for (var index = kept.told.length; index < newest; index++) {
+      kept.told.add(at(index));
+    }
+    return [...kept.told, if (newest >= 0) at(newest)];
   }
 
   /// The cursor of [kept]'s stretch [index], whose page ends at its top
@@ -3417,17 +3530,22 @@ final class TranscriptService {
   }
 
   /// Whether [kept] still holds for a chat whose transcripts are
-  /// [bySession], each ending at [ends] now: each it was cut from is still
-  /// the chat's, at its path, and at least as long as it was cut.
+  /// [bySession], each ending at [ends] now, its lines of the writing
+  /// [writings] says, by its path: each it was cut from is still the
+  /// chat's, at its path, at least as long as it was cut, and not written
+  /// anew since, however long (S803).
   static bool _stillHolds(
     KeptMap kept,
     Map<String, ChatTranscript> bySession,
     Map<String, int> ends,
+    Map<String, int> writings,
   ) {
     for (final MapEntry(key: session, value: cut) in kept.cutTo.entries) {
       final row = bySession[session];
       if (row == null || row.path != cut.path) return false;
       if ((ends[session] ?? 0) < cut.offset) return false;
+      final was = kept.writings[cut.path];
+      if (was != null && (writings[cut.path] ?? was) != was) return false;
     }
     return kept.stretches.every(
       (stretch) => stretch.path.every(bySession.containsKey),

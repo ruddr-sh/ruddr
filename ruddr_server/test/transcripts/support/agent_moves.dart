@@ -5,6 +5,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
@@ -20,7 +21,13 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 /// transcript service follows that core. Its sessions' files are written
 /// in a scratch folder. Stopped after the test or group that started it.
 final class AgentMoves {
-  AgentMoves._(this.core, this.service, this.folder, this._chat);
+  AgentMoves._(
+    this.core,
+    this.service,
+    this.folder,
+    this._chat,
+    this._another,
+  );
 
   final FakeHcCore core;
   final TranscriptService service;
@@ -29,6 +36,9 @@ final class AgentMoves {
   final String folder;
 
   Chat _chat;
+
+  /// Another service on its chat, as a server started again has it.
+  final TranscriptService Function({required bool onItsMaps}) _another;
 
   /// Its chat's row, as the server holds it now.
   Chat get chat => _chat;
@@ -39,12 +49,14 @@ final class AgentMoves {
   static const _address = 't1';
 
   /// Starts one on a chat of [agent]'s, made at [createdAt], whose terminal
-  /// labelled no session yet; its pages read by [pager] when given.
+  /// labelled no session yet; its pages read by [pager] when given, and its
+  /// map kept in the folder [maps] when given, else in memory alone.
   static Future<AgentMoves> start(
     TestSessionBuilder sessionBuilder, {
     required AgentKind agent,
     required DateTime createdAt,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    String? maps,
   }) async {
     final folder = await Directory.systemTemp.createTemp('moves.');
     addTearDown(() => folder.delete(recursive: true));
@@ -65,14 +77,22 @@ final class AgentMoves {
       maxBackoff: const Duration(milliseconds: 40),
     );
     late final AgentMoves moves;
-    final service = TranscriptService(
+    TranscriptService serviceOn({required bool itsMaps}) => TranscriptService(
       gateway: gateway,
       withSession: <T>(action) => action(sessionBuilder.build()),
       chatOf: (id) => id == moves.chat.id ? moves.chat : null,
       addressOf: (id) => id == moves.chat.id ? _address : null,
       pager: pager,
+      maps: itsMaps ? MapKeeper(directory: maps) : null,
     );
-    moves = AgentMoves._(core, service, folder.path, chat);
+    final service = serviceOn(itsMaps: true);
+    moves = AgentMoves._(
+      core,
+      service,
+      folder.path,
+      chat,
+      ({required onItsMaps}) => serviceOn(itsMaps: onItsMaps),
+    );
     service.start();
     gateway.start();
     addTearDown(() async {
@@ -85,6 +105,18 @@ final class AgentMoves {
 
   /// The chat runs on [agent] from now on, as a move to it makes it.
   void movesTo(AgentKind agent) => _chat = _chat.copyWith(agentKind: agent);
+
+  /// Its chat's map as a server started now reads it, on the maps its own
+  /// keeps, so what they hold uncut from its files; or, with no map kept,
+  /// cut from its files' first lines.
+  Future<ChatMap> mapStartedNow({required bool onItsMaps}) async {
+    final started = _another(onItsMaps: onItsMaps);
+    try {
+      return await started.map(chat.id!);
+    } finally {
+      await started.close();
+    }
+  }
 
   /// The path of [session]'s file.
   String pathOf(String session) => '$folder/$session.jsonl';

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../generated/protocol.dart' show ChatItem;
+import '../generated/protocol.dart' show ChatItem, MapStretch;
 import 'page_lead.dart';
 
 /// Where the turns stand at a stretch's top, and the run open there
@@ -451,6 +451,19 @@ final class KeptMap {
           ),
     );
   }
+
+  /// Which writing of each transcript its stretches were cut from, by its
+  /// path (FileTail.linesOf), as this server knows them: another since, and
+  /// it's cut anew (S803). None for one loaded, until its first read.
+  var writings = const <String, int>{};
+
+  /// Its stretches as its chat's map tells them, each made once (S803): a
+  /// chat of years has thousands, which a line its agent writes doesn't
+  /// change. All but its newest, whose cursor the next cut moves.
+  final told = <MapStretch>[];
+
+  /// The transcripts' rows the cursors of [told] name.
+  String toldOf = '';
 
   /// The ids of the server's recorded lines its stretches hold, each held
   /// once.
