@@ -21,6 +21,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/facts_flow.dart';
 import '../widgets/fold.dart' show FoldTransition;
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
@@ -1438,10 +1439,6 @@ class _CommitFacts extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
-    final dot = TextSpan(
-      text: ' · ',
-      style: TextStyle(color: palette.ink4),
-    );
     final member = commit.landed.firstOrNull?.member;
     final files = this.files;
     var added = 0;
@@ -1461,13 +1458,8 @@ class _CommitFacts extends StatelessWidget {
           text: _whoOf(commit),
           style: TextStyle(fontWeight: FontWeight.w500, color: palette.ink2),
         ),
-        if (commit.landed.isNotEmpty)
-          TextSpan(
-            text: [
-              for (final landed in commit.landed)
-                '${landed.unit}, round ${landed.round}',
-            ].join(' · '),
-          ),
+        for (final landed in commit.landed)
+          TextSpan(text: '${landed.unit}, round ${landed.round}'),
         TextSpan(text: flagLabel(commit.at, now)),
         TextSpan(
           text: commit.short,
@@ -1479,52 +1471,47 @@ class _CommitFacts extends StatelessWidget {
         ),
       ],
     ];
-    // On the phone, they wrap onto as many lines as they take, none cut.
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    // Their files under them with the phone's text larger, which leaves
-    // them too little beside those (A497).
-    final under = TextSize.larger(context);
-    final changed = count == 0
-        ? null
-        : files == null
-        ? Text('$count ${count == 1 ? 'file' : 'files'}', style: muted)
-        : ChangedLines(
-            files: count,
-            added: added,
-            removed: removed,
-            style: muted,
-          );
-    final facts = Row(
+    final line = StrutStyle.fromTextStyle(
+      DefaultTextStyle.of(context).style.merge(muted),
+      forceStrutHeight: true,
+    );
+    final facts = [
+      for (final part in parts)
+        // Each in a line as tall as the others', so that the sha's own type
+        // stands on their baseline.
+        Text.rich(part, style: muted, strutStyle: line),
+      if (count > 0)
+        files == null
+            ? Text('$count ${count == 1 ? 'file' : 'files'}', style: muted)
+            : ChangedLines(
+                files: count,
+                added: added,
+                removed: removed,
+                style: muted,
+              ),
+    ];
+    return Row(
       spacing: 6,
-      crossAxisAlignment: phone
-          ? CrossAxisAlignment.start
-          : CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (member != null) _LandedFace(lands: commit.landed, size: 16),
+        // Those that don't fit beside the ones before them go to a line under
+        // them, whole, on the phone and in a narrow panel alike (L685).
         Flexible(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                for (final (at, part) in parts.indexed) ...[
-                  if (at > 0) dot,
-                  part,
-                ],
-                if (changed != null && !under) dot,
+          child: FactsFlow(
+            separators: [
+              for (var at = 1; at < facts.length; at++) ...[true, false],
+            ],
+            children: [
+              for (final (at, fact) in facts.indexed) ...[
+                if (at > 0)
+                  Text(' · ', style: muted.copyWith(color: palette.ink4)),
+                fact,
               ],
-            ),
-            maxLines: phone ? null : 1,
-            softWrap: phone,
-            overflow: phone ? null : TextOverflow.ellipsis,
-            style: muted,
+            ],
           ),
         ),
-        if (!under) ?changed,
       ],
-    );
-    if (!under || changed == null) return facts;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [facts, changed],
     );
   }
 }

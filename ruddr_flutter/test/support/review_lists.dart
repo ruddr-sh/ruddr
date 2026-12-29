@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -11,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
 import 'package:ruddr_flutter/src/shell/review_history.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/facts_flow.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
@@ -45,10 +47,10 @@ import 'reviews.dart';
 
 /// Every text of [row]'s, in its order, but the empty ones and a file's
 /// folder, which its width cuts, as [reviewListed] reads them.
-List<String> _textsIn(WidgetTester tester, Finder row) => [
+List<String> _textsIn(WidgetTester tester, Finder row, {Type? but}) => [
   for (final element
       in find.descendant(of: row, matching: find.byType(Text)).evaluate())
-    if (!isCutAway(element))
+    if (!isCutAway(element) && !_isIn(element, but))
       if (switch (element.widget as Text) {
             final text =>
               text.data ??
@@ -57,6 +59,17 @@ List<String> _textsIn(WidgetTester tester, Finder row) => [
           case final words when words.trim().isNotEmpty)
         words,
 ];
+
+/// Whether [element] stands in a widget of type [type].
+bool _isIn(Element element, Type? type) {
+  var found = false;
+  if (type == null) return found;
+  element.visitAncestorElements((each) {
+    found = each.widget.runtimeType == type;
+    return !found;
+  });
+  return found;
+}
 
 /// Every text of the list's row that reads [name], in its order: a
 /// commit's or a unit's, or a file's, a tree's row ([PathTreeRow]).
@@ -169,7 +182,9 @@ List<List<String>> _lineIn(WidgetTester tester, Finder within) {
           final HistoryMark mark => mark.kind.name,
           _ => 'replaced',
         },
-        ..._textsIn(tester, rows.at(at)),
+        ..._textsIn(tester, rows.at(at), but: FactsFlow),
+        // The open one's facts, on the lines they take.
+        ..._factLinesIn(tester, rows.at(at)),
       ],
   ];
 }
@@ -183,15 +198,44 @@ List<List<String>> historyShown(WidgetTester tester) =>
 List<List<String>> historyListShown(WidgetTester tester) =>
     _lineIn(tester, reviewList);
 
+/// The facts of the open commit in History, a string for each line they
+/// take, as drawn: who landed it, its unit and round, when, its sha, and its
+/// files with what they add and take.
+List<String> commitFactLines(WidgetTester tester) =>
+    _factLinesIn(tester, historyHead);
+
+/// The facts [row] wraps, a string for each line they take, as drawn; none
+/// in a row that wraps none.
+List<String> _factLinesIn(WidgetTester tester, Finder row) {
+  final flows = find.descendant(of: row, matching: find.byType(FactsFlow));
+  if (flows.evaluate().isEmpty) return const [];
+  final flow = tester.renderObject<RenderFactsFlow>(flows);
+  final lines = <String>[];
+  double? middle;
+  for (final fact in flow.shown.cast<RenderParagraph>()) {
+    final at = fact.localToGlobal(fact.size.centerLeft(Offset.zero)).dy;
+    final words = fact.text.toPlainText();
+    // Facts of one line are centred on it.
+    if (middle != null && (at - middle).abs() < 1) {
+      lines.last += words;
+    } else {
+      lines.add(words);
+    }
+    middle = at;
+  }
+  return lines;
+}
+
 /// The open commit's header in History, and every text of it and of what
-/// stands under it, in their order: its type and subject, then who landed
-/// it, its unit and round, when, its sha, and its files with what they add
-/// and take; then its message's body and Review its changes (A296).
+/// stands under it, in their order: its type and subject, then its facts, a
+/// text for each line they take ([commitFactLines]); then its message's body
+/// and Review its changes (A296).
 Finder get historyHead => inHistory(
   find.byWidgetPredicate((widget) => widget is HistoryRow && widget.selected),
 );
 List<String> historyHeadShown(WidgetTester tester) => [
-  ..._textsIn(tester, historyHead),
+  ..._textsIn(tester, historyHead, but: FactsFlow),
+  ...commitFactLines(tester),
   ..._textsIn(
     tester,
     inHistory(
