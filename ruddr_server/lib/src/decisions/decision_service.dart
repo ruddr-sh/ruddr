@@ -85,6 +85,7 @@ import '../serial.dart';
 import '../starts/starts.dart';
 import '../timing/call_timing.dart';
 import '../units/unit_rows.dart';
+import '../reviews/blob_text.dart';
 
 part 'answers.dart';
 part 'issue_glances.dart';

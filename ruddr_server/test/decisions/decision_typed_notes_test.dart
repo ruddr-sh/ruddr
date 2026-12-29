@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
 
@@ -37,7 +38,9 @@ const docked =
 /// their lines (S157: no agent holds a call to wait for them). A note
 /// typed in counts as given once hc took it; a paused or pausing agent
 /// wakes for it, as for your message (S462), and gets it once it's back
-/// and ready, after what was held for it.
+/// and ready, after what was held for it. Those hc refuses wait, and go in
+/// as you wrote them, ahead of a message you sent after them (review.md,
+/// Notes, through hc; S835).
 void main() {
   withServerpod('Your notes reach their agent', (sessionBuilder, _) {
     /// Opens shell/p1 [window] for [caller], waited for, and returns its
@@ -314,6 +317,101 @@ void main() {
             await until(() => world.typedInto(agent.agent.id).length == 2);
 
             expect(world.typedInto(agent.agent.id), [tooSmall, tooSmall]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the review of the branch "picker", whose commit adds lib/picker.dart\'s five lines, opened on the chat of an agent never written to, its notes set to go at once, '
+      'and that agent at rest, hc refusing what is typed into it,',
+      () {
+        late DecisionWorld world;
+        late Teammate agent;
+        late int pageId;
+        late String draw;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            typesNotes: true,
+          );
+          final repository = await gitRepository(name: 'app');
+          draw = await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/picker.dart': numberedLines(5)},
+          );
+          agent = await world.coordinatorInRepository(repository);
+          pageId = (await world.reviews.openForChat(agent.chatId)).id!;
+          await world.pages.setNotes(pageId, PageNotes.atOnce);
+          world.chats.terminals.refuseSend = 'unavailable';
+        });
+
+        group(
+          'when you note "Why two?" on line 2, then "And here?" on line 4, then send "Start with the picker.", '
+          'and its agent rests again, hc taking what is typed,',
+          () {
+            late bool waits;
+            late List<String> typed;
+
+            setUpAll(() async {
+              for (final (line, text) in [(2, 'Why two?'), (4, 'And here?')]) {
+                await world.pages.note(
+                  pageId,
+                  version: 0,
+                  path: 'lib/picker.dart:$line-$line',
+                  element: '',
+                  text: text,
+                );
+                await until(
+                  () =>
+                      world
+                          .typedInto(agent.agent.id)
+                          .any((typed) => typed.contains(text)) &&
+                      !world.decisions.typingInto(agent.chatId),
+                  what: 'hc refusing "$text"',
+                );
+              }
+              waits = await world.chats.agents.sendToChat(
+                agent.chatId,
+                'Start with the picker.',
+              );
+              final refused = world.typedInto(agent.agent.id).length;
+              world.chats.terminals
+                ..refuseSend = null
+                ..status(agent.agent.id, 'idle');
+              await until(
+                () =>
+                    world.typedInto(agent.agent.id).length >= refused + 2 &&
+                    !world.decisions.typingInto(agent.chatId),
+                what: 'your message and your notes typed in',
+              );
+              typed = world.typedInto(agent.agent.id).sublist(refused);
+            });
+
+            test('then your message had waited for it.', () {
+              expect(waits, isTrue);
+            });
+
+            test(
+              'then the notes go in once, in the order you wrote them, and your message after them (S835).',
+              () {
+                final at = draw.substring(0, 7);
+
+                expect(typed, [
+                  '<ruddr-watch>\n'
+                      'review-picker page note n1 on lib/picker.dart:2 at $at · “Why two?”\n'
+                      '  2 | line 2\n'
+                      'review-picker page note n2 on lib/picker.dart:4 at $at · “And here?”\n'
+                      '  4 | line 4\n'
+                      '</ruddr-watch>',
+                  'Start with the picker.',
+                ]);
+              },
+            );
           },
         );
       },

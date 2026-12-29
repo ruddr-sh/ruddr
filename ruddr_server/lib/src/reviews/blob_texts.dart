@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../kept_by_size.dart';
+import 'blob_text.dart';
 import 'review_git.dart';
 
 /// The texts of the reviews' files (S172; review-speed/p1, 5), each read
@@ -14,21 +15,25 @@ import 'review_git.dart';
 /// characters ([KeptBySize]), and the least recently asked commits' blobs
 /// once [commits] are kept. A read that fails keeps nothing, and is read
 /// again next time.
+///
+/// Where a text's lines are is kept with it, so some lines of a long file
+/// cost their own reading, never the whole file's ([BlobText], S835).
 final class BlobTexts {
   BlobTexts(this.git, {this.most = 32 << 20, this.commits = 8});
 
   /// The git the texts are read with, as the review's.
   final ReviewGit git;
 
-  /// The most characters kept.
+  /// The most kept, in characters; in bytes for a long text, which stays on
+  /// the disk ([BlobText.length]).
   final int most;
 
   /// The most commits whose blobs are kept.
   final int commits;
 
   /// The texts read, and those still being read, by blob, counted by
-  /// their characters.
-  late final _texts = KeptBySize<String, Future<String?>>(most: most);
+  /// their lengths.
+  late final _texts = KeptBySize<String, Future<BlobText?>>(most: most);
 
   /// Each commit's blobs by path, the least recently asked first.
   final _blobs = <String, Future<Map<String, String>>>{};
@@ -38,7 +43,17 @@ final class BlobTexts {
   /// one git doesn't have is left out.
   ///
   /// Throws [ReviewGitException] when git can't read them.
-  Future<Map<String, String>> textsOf(Map<String, String> folders) async {
+  Future<Map<String, String>> textsOf(Map<String, String> folders) async => {
+    for (final MapEntry(key: blob, value: held) in (await _heldOf(
+      folders,
+    )).entries)
+      blob: await held.text(),
+  };
+
+  /// The blobs [folders] names, as [textsOf] reads them, each as it's kept.
+  ///
+  /// Throws [ReviewGitException] when git can't read them.
+  Future<Map<String, BlobText>> _heldOf(Map<String, String> folders) async {
     final missing = <String, List<String>>{};
     for (final MapEntry(key: blob, value: folder) in folders.entries) {
       if (_texts.holds(blob)) continue;
@@ -47,8 +62,8 @@ final class BlobTexts {
     for (final MapEntry(key: folder, value: blobs) in missing.entries) {
       final reading = git.blobTexts(folder, blobs);
       for (final blob in blobs) {
-        final text = reading.then((texts) => texts[blob]);
-        _texts.keep(blob, text, text.then((text) => text?.length));
+        final held = reading.then((texts) => texts[blob]);
+        _texts.keep(blob, held, held.then((held) => held?.length));
       }
     }
     final reads = {
@@ -62,20 +77,14 @@ final class BlobTexts {
     };
   }
 
-  /// The blob and the text of the file at [path], from its repository's
-  /// top, at [commit], read in [folder]; null for a commit that holds no
-  /// such file, or one git can't read as a blob.
+  /// The text of the file at [path], from its repository's top, at
+  /// [commit], read in [folder]; null for a commit that holds no such file,
+  /// or one git can't read as a blob.
   ///
   /// Throws [ReviewGitException] when git can't read it.
-  Future<({String blob, String text})?> textAt(
-    String folder,
-    String commit,
-    String path,
-  ) async {
+  Future<BlobText?> textAt(String folder, String commit, String path) async {
     final blob = await blobAt(folder, commit, path);
-    if (blob == null) return null;
-    final text = await textOf(folder, blob);
-    return text == null ? null : (blob: blob, text: text);
+    return blob == null ? null : (await _heldOf({blob: folder}))[blob];
   }
 
   /// The blob of the file at [path], from its repository's top, at

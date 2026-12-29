@@ -472,5 +472,65 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given the review of the branch "hill", whose commit adds sleds.csv, 20,000 lines of accented words,',
+      () {
+        late DecisionWorld world;
+        late int pageId;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final repository = await gitRepository(name: 'hill');
+          await commitChanges(
+            repository,
+            'chore: Start',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {'README.md': 'Hill\n'},
+          );
+          await commitChanges(
+            repository,
+            'feat: List the sleds',
+            branch: 'hill',
+            at: '2026-11-15T09:00:00Z',
+            files: {
+              'sleds.csv': [
+                for (var line = 1; line <= 20000; line++)
+                  '$line, trenó à noite\n',
+              ].join(),
+            },
+          );
+          final first = await world.coordinatorInRepository(repository);
+          pageId = (await world.reviews.openForChat(first.chatId)).id!;
+        });
+
+        test(
+          'when the app asks for its head\'s lines 19,998 to 20,100, '
+          'then they are its last three, numbered from 19,998 (S835).',
+          () async {
+            final lines = await world.reviews.lines(
+              pageId,
+              'sleds.csv',
+              ReviewSide.head,
+              19998,
+              20100,
+            );
+
+            expect(
+              [lines.first, lines.lines],
+              [
+                19998,
+                [
+                  '19998, trenó à noite',
+                  '19999, trenó à noite',
+                  '20000, trenó à noite',
+                ],
+              ],
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

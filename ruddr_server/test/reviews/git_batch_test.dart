@@ -112,4 +112,60 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a repository with a file of 1 MB and one of a line, and a batch of it,',
+    () {
+      late GitBatch batch;
+
+      setUp(() async {
+        final repository = await gitRepository(name: 'sled');
+        await commitChanges(
+          repository,
+          'Add sleds',
+          branch: 'main',
+          at: '2026-12-28T09:00:00Z',
+          files: {'sleds.txt': 'A sled\n' * 150000, 'hill.txt': 'A hill\n'},
+        );
+        batch = GitBatch(
+          () => Process.start('git', [
+            '--git-dir=$repository/.git',
+            'cat-file',
+            '--batch',
+          ], environment: scratchGit),
+        );
+        addTearDown(batch.close);
+      });
+
+      group('when each is read, at most 256 KB of it, the long one first,', () {
+        late Object? long;
+        late GitObject? short;
+
+        setUp(() async {
+          const most = 256 << 10;
+          long = await untilDone(
+            batch
+                .read('main:sleds.txt', most: most)
+                .then<Object?>((read) => read, onError: (Object why) => why),
+            'the long file',
+          );
+          short = await untilDone(
+            batch.read('main:hill.txt', most: most),
+            'the short file',
+          );
+        });
+
+        test('then the long one is left, for a git of its own to read.', () {
+          expect(long, isA<GitBlobLong>());
+        });
+
+        test(
+          'then the short one comes, none of the long one\'s bytes in it.',
+          () {
+            expect(utf8.decode(short!.bytes), 'A hill\n');
+          },
+        );
+      });
+    },
+  );
 }

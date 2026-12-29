@@ -14,6 +14,7 @@ import '../units/migration_remake.dart';
 import '../units/patch_apply.dart';
 import '../units/team_settings.dart' show LandGenerator;
 import '../worktree_turns.dart';
+import 'blob_text.dart';
 import 'git_batch.dart';
 import 'review_diff.dart';
 
@@ -1321,10 +1322,11 @@ final class ReviewGit {
   /// review holds for [folder]'s repository (S205; [hold]), else together
   /// by one `git cat-file --batch` of their own, each as UTF-8, a
   /// malformed byte read as U+FFFD, as [show] reads one; one [folder]'s
-  /// repository lacks, or that isn't a blob, is left out.
+  /// repository lacks, or that isn't a blob, is left out. A long one is
+  /// left on the disk, read by a git of its own ([_longText]).
   ///
   /// Throws [ReviewGitException] when git can't read them.
-  Future<Map<String, String>> blobTexts(
+  Future<Map<String, BlobText>> blobTexts(
     String folder,
     List<String> blobs,
   ) async {
@@ -1333,7 +1335,7 @@ final class ReviewGit {
     final held = common == null ? null : _batches[common]?.batches;
     if (held != null) {
       try {
-        return await _textsBy(held.read, blobs);
+        return await _textsBy(folder, held.read, blobs);
       } on GitBatchClosed {
         // Closed as it read: read by a batch of their own.
       }
@@ -1351,33 +1353,84 @@ final class ReviewGit {
       ),
     );
     try {
-      return await _textsBy(own.read, blobs);
+      return await _textsBy(folder, own.read, blobs);
     } finally {
       await own.close();
     }
   }
 
-  /// The texts of [blobs], each a blob's id, as [read], a batch's, reads
-  /// them, as [blobTexts] gives them.
+  /// The texts of [blobs], each a blob's id in [folder]'s repository, as
+  /// [read], a batch's, reads them, as [blobTexts] gives them.
   ///
   /// Throws [ReviewGitException] when it can't read them.
-  static Future<Map<String, String>> _textsBy(
-    Future<GitObject?> Function(String name) read,
+  Future<Map<String, BlobText>> _textsBy(
+    String folder,
+    Future<GitObject?> Function(String name, {int? most}) read,
     List<String> blobs,
   ) async {
+    Future<BlobText?> textOf(String blob) async {
+      try {
+        return switch (await read(blob, most: longText)) {
+          (id: _, type: 'blob', :final bytes) => BlobText(_text.decode(bytes)),
+          _ => null,
+        };
+      } on GitBlobLong {
+        return _longText(folder, blob);
+      }
+    }
+
     try {
       return {
         for (final blob in blobs)
           if (_fromId.hasMatch(blob) && !blob.contains('\n'))
-            if (await read(blob) case (
-              id: _,
-              type: 'blob',
-              :final bytes,
-            ))
-              blob: _text.decode(bytes),
+            blob: ?await textOf(blob),
       };
     } on GitBatchException catch (error) {
       throw ReviewGitException(error.message);
+    }
+  }
+
+  /// The text of [blob], a long one of [folder]'s repository (S835): git
+  /// writes it to a file, so none of its bytes go by the server's loop, and
+  /// it's read there ([BlobText.on]). The file is deleted at once, as it's
+  /// held open, so none is left behind.
+  ///
+  /// Throws [ReviewGitException] when it can't be written, or read.
+  Future<BlobText> _longText(String folder, String blob) async {
+    try {
+      final scratch = await Directory.systemTemp.createTemp('ruddr-blob.');
+      try {
+        final file = File('${scratch.path}/text');
+        final written = await _starts.run(
+          'sh',
+          [
+            '-c',
+            r'exec "$1" -C "$2" cat-file blob "$3" >"$4"',
+            'sh',
+            git,
+            folder,
+            blob,
+            file.path,
+          ],
+          environment: {
+            ...?environment,
+            'GIT_TERMINAL_PROMPT': '0',
+            'GIT_OPTIONAL_LOCKS': '0',
+          },
+        );
+        if (written.exitCode != 0) {
+          throw ReviewGitException(
+            'git cat-file: ${'${written.stderr}'.trim()}',
+          );
+        }
+        return await BlobText.on(file);
+      } finally {
+        await scratch.delete(recursive: true);
+      }
+    } on ProcessException catch (error) {
+      throw ReviewGitException('git cat-file: ${error.message}');
+    } on FileSystemException catch (error) {
+      throw ReviewGitException('git cat-file: ${error.message}');
     }
   }
 
