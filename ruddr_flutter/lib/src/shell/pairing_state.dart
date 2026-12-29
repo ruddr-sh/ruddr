@@ -23,12 +23,13 @@ class AppPairingState extends Notifier<AppPairing> {
   }
 }
 
-/// Whether another app holds this one's pairing, so that nothing is read
-/// here: a list then stands blank, saying neither that it's on its way nor
-/// that there's nothing in it, until this app is paired (A537).
+/// Whether another app holds this one's pairing, or its keyring's question
+/// stands before it (A542), so that nothing is read here: a list then
+/// stands blank, saying neither that it's on its way nor that there's
+/// nothing in it, until this app is paired (A537).
 final readsNothingProvider = Provider<bool>(
   (ref) => switch (ref.watch(appPairingProvider)) {
-    AppPairing.held || AppPairing.heldHere => true,
+    AppPairing.locked || AppPairing.held || AppPairing.heldHere => true,
     _ => false,
   },
 );
@@ -66,6 +67,13 @@ class PcAnswers extends Notifier<bool> {
     return answers.value;
   }
 }
+
+/// What a window says in the chat's place while its keyring's question stands
+/// ([AppPairing.locked]; A542): what it waits for, and who asks.
+const lockedWords = 'Your keyring is locked';
+
+/// [lockedWords]' line under them.
+const lockedDetail = 'Your computer asks for its password.';
 
 /// What the feet say while another holds this app's claim (the pairing
 /// page, 12): its words, and what to do.

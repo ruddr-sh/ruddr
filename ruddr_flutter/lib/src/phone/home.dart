@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/pairing.dart';
 import '../model/project.dart';
 import '../shell/chat_draws.dart' show placedChats;
 import '../shell/chat_filter.dart';
@@ -18,7 +19,7 @@ import '../shell/feedback.dart' show FeedbackDoor;
 import '../shell/found_words.dart' show FoundWords;
 import '../shell/list_spots.dart' show chatsSpotProvider;
 import '../shell/on_its_way.dart';
-import '../shell/pairing_state.dart' show readsNothingProvider;
+import '../shell/pairing_state.dart';
 import '../shell/out_of_reach.dart' show phoneUnreachedProvider;
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart' show draftRowsProvider;
@@ -69,6 +70,7 @@ class Home extends HookConsumerWidget {
     final listed = ref.watch(chatsProvider.select(readingOf));
     final blank =
         !listed.hasValue && !listed.hasError && ref.watch(readsNothingProvider);
+    final locked = ref.watch(appPairingProvider) == AppPairing.locked;
     final unreached = ref.watch(phoneUnreachedProvider);
     final diskTroubled = ref.watch(
       phoneDiskTroubleProvider.select((trouble) => trouble != null),
@@ -122,7 +124,9 @@ class Home extends HookConsumerWidget {
         toFocus: toFocus,
         toProjects: toProjects,
         child: WaitsFor(
-          wait: blank
+          wait: blank && locked
+              ? const ViewNone(lockedWords, where: lockedDetail)
+              : blank
               ? null
               : waitOf(
                   listed,

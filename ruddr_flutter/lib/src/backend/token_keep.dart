@@ -4,12 +4,14 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, mapEquals;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ruddr_client/push_note.dart';
 
 import '../model/phone_pairing.dart';
 import '../shell/window_place.dart' show writeWhole;
+import 'linux_keyring.dart';
 import 'phone_key.dart';
 
 /// Where this app keeps the token it was given at pairing (S269;
@@ -19,6 +21,10 @@ import 'phone_key.dart';
 /// kept without its PC, and the PC stays once its token is forgotten, where
 /// a pushed code pairs the phone again.
 abstract interface class TokenKeep {
+  /// Whether it asks you something before it answers, as a Linux desktop's
+  /// keyring left locked asks for its password (A542).
+  ValueListenable<bool> get asks;
+
   /// The token kept; none before this app paired.
   Future<String?> read();
 
@@ -90,8 +96,9 @@ typedef AnywhereAt = ({List<String> relays, List<String> directs});
 
 /// The token in this device's own keychain, through flutter_secure_storage:
 /// Android's Keystore, an iPhone's and the Mac's Keychain, Windows'
-/// Credential Manager and Linux's Secret Service, or, on a Linux where that
-/// one doesn't open, a file you alone can read ([KeyringOrFile]). No agent is
+/// Credential Manager; or, on Linux, its Secret Service, asked over D-Bus
+/// ([LinuxKeyring]; A542), and where that one doesn't open, a file you alone
+/// can read ([KeyringOrFile]). No agent is
 /// given it, and the server keeps its
 /// hash alone. A phone's PC and its token are one entry, written at once,
 /// and what's tidied after a write never undoes it.
@@ -99,10 +106,13 @@ final class KeychainTokens implements TokenKeep {
   KeychainTokens([FlutterSecureStorage? storage])
     : _storage = Keychain(storage ?? deviceKeychain);
 
-  /// The token in the Secret Service of a Linux desktop, or in [file] while
-  /// that one doesn't open (A537).
-  KeychainTokens.onLinux(File file, [FlutterSecureStorage? storage])
-    : _storage = KeyringOrFile(storage ?? deviceKeychain, file);
+  /// The token in [keyring], a Linux desktop's Secret Service, or in [file]
+  /// while that one doesn't open (A537).
+  KeychainTokens.onLinux(File file, [KeptEntries? keyring])
+    : _storage = KeyringOrFile(keyring ?? LinuxKeyring(), file);
+
+  @override
+  ValueListenable<bool> get asks => _storage.asks;
 
   /// This device's own keychain.
   static const deviceKeychain = FlutterSecureStorage(
@@ -290,6 +300,9 @@ final class KeychainTokens implements TokenKeep {
 /// What a device keeps for this app out of others' sight, each entry by its
 /// key.
 abstract interface class KeptEntries {
+  /// Whether it asks you something before it answers.
+  ValueListenable<bool> get asks;
+
   Future<String?> read({required String key, IOSOptions? iOptions});
 
   Future<void> write({
@@ -306,6 +319,11 @@ final class Keychain implements KeptEntries {
   const Keychain(this._storage);
 
   final FlutterSecureStorage _storage;
+
+  /// The plugin doesn't say when a system asks.
+  @override
+  ValueListenable<bool> get asks => _never;
+  static final _never = ValueNotifier(false);
 
   @override
   Future<String?> read({required String key, IOSOptions? iOptions}) =>
@@ -327,16 +345,19 @@ final class Keychain implements KeptEntries {
 /// platform.md, *Answering as you*): the machine has none, or yours is
 /// locked and you cancelled its question.
 ///
-/// Which of the two it is, it asks once a run, with its first entry: a
-/// keyring you left locked asks for your password at each ask, so a run asks
-/// nothing more of one that didn't open. What the file holds goes into the
-/// keyring at the first run that opens it, over what that one held, which is
-/// older, and the file goes.
+/// Which of the two it is, it asks once a run: a keyring you left locked asks
+/// for your password at each ask, so a run asks nothing more of one that
+/// didn't open. What the file holds is there at once, with nothing asked
+/// first (A542), and goes into the keyring at the first run that opens it,
+/// over what that one held, which is older; then the file goes.
 final class KeyringOrFile implements KeptEntries {
   KeyringOrFile(this._keyring, this._file);
 
-  final FlutterSecureStorage _keyring;
+  final KeptEntries _keyring;
   final File _file;
+
+  @override
+  ValueListenable<bool> get asks => _keyring.asks;
 
   /// Done once it's known which of the two keeps the entries.
   late final Future<void> _found = _look();
@@ -350,17 +371,38 @@ final class KeyringOrFile implements KeptEntries {
 
   Future<void> _look() async {
     final filed = await _readFile();
-    try {
-      // Any entry opens it, or asks you to.
-      await _keyring.read(key: KeychainTokens._token);
-      for (final MapEntry(:key, :value) in filed.entries) {
-        await _keyring.write(key: key, value: value);
-      }
-    } on PlatformException {
+    if (filed.isNotEmpty) {
       _filed = filed;
+      return unawaited(_moves(filed));
+    }
+    try {
+      // Any entry opens it, or has it ask you to.
+      await _keyring.read(key: KeychainTokens._token);
+    } on Exception {
+      _filed = filed;
+    }
+  }
+
+  /// Moves what the file holds, [filed], into the keyring, with what changes
+  /// in it meanwhile; it stays where it is when the keyring doesn't open.
+  Future<void> _moves(Map<String, String> filed) async {
+    var moved = <String, String>{};
+    try {
+      while (!mapEquals(moved, filed)) {
+        final now = {...filed};
+        for (final key in moved.keys) {
+          if (!now.containsKey(key)) await _keyring.delete(key: key);
+        }
+        for (final MapEntry(:key, :value) in now.entries) {
+          if (moved[key] != value) await _keyring.write(key: key, value: value);
+        }
+        moved = now;
+      }
+    } on Exception {
       return;
     }
-    if (filed.isNotEmpty) await _write(const {});
+    _filed = null;
+    await _write(const {});
   }
 
   Future<Map<String, String>> _readFile() async {
@@ -387,7 +429,7 @@ final class KeyringOrFile implements KeptEntries {
     if (_filed case final filed?) return inFile(filed);
     try {
       return await inKeyring();
-    } on PlatformException {
+    } on Exception {
       return inFile(_filed ??= {});
     }
   }
@@ -469,6 +511,9 @@ final class MemoryTokens implements TokenKeep {
 
   /// The PC kept.
   PairedPc? pc;
+
+  @override
+  final ValueNotifier<bool> asks = ValueNotifier(false);
 
   @override
   Future<String?> read() async => _token;

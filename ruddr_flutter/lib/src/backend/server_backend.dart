@@ -4810,8 +4810,9 @@ final class ServerBackend implements Backend {
     _pressed = null;
   }
 
-  /// How long the pairing waits for its keychain, as one that asks you
-  /// something first, or that hangs, before it goes on without it (A537).
+  /// How long the pairing waits for its keychain, as one that hangs, before
+  /// it goes on without it (A537), the time you take to answer a question of
+  /// the keychain's own aside (A542).
   static const _keepWithin = Duration(seconds: 10);
 
   /// Whether the keychain took longer than that for what it was last asked,
@@ -4963,7 +4964,7 @@ final class ServerBackend implements Backend {
             (token) => token,
             onError: (Object _) => null,
           )
-        : _ofKeep((keep) => keep.read(), late: _takeUpLate);
+        : _opens(keep);
     _api.pairedTokenLoading = kept;
     // And none goes till its watch says it's paired (S446): the server
     // takes none without a paired app's token. The pairing's own go.
@@ -5088,6 +5089,26 @@ final class ServerBackend implements Backend {
     _watchWhenBack = null;
   }
 
+  /// The token this desktop's keychain keeps, as the app starts: while the
+  /// keychain asks you something first, the app stands [AppPairing.locked]
+  /// (A542).
+  Future<String?> _opens(TokenKeep keep) async {
+    void asks() {
+      if (_ended) return;
+      pairing.value = keep.asks.value ? AppPairing.locked : AppPairing.unknown;
+    }
+
+    keep.asks.addListener(asks);
+    try {
+      return await _ofKeep<String?>((keep) => keep.read(), late: _takeUpLate);
+    } finally {
+      keep.asks.removeListener(asks);
+      if (pairing.value == AppPairing.locked) {
+        pairing.value = AppPairing.unknown;
+      }
+    }
+  }
+
   /// What the keychain answers [ask], or null where it doesn't: it failed,
   /// as one that isn't there or stays locked does, or it takes longer than
   /// [_keepWithin], when what it answers in the end is told to [late]. The
@@ -5101,7 +5122,7 @@ final class ServerBackend implements Backend {
     if (keep == null || _keepHangs) return null;
     final asked = ask(keep);
     try {
-      return await asked.timeout(_keepWithin);
+      return await _within(asked, keep.asks);
     } on TimeoutException {
       _keepHangs = true;
       unawaited(
@@ -5113,6 +5134,37 @@ final class ServerBackend implements Backend {
       return null;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// [asked]'s answer within [_keepWithin], which starts over once [asks]
+  /// says that a question of the keychain's was answered, however long it
+  /// stood.
+  ///
+  /// Throws [TimeoutException] with none by then.
+  static Future<T> _within<T>(
+    Future<T> asked,
+    ValueListenable<bool> asks,
+  ) async {
+    final late = Completer<Never>();
+    late.future.ignore();
+    Timer? limit;
+    void look() {
+      limit?.cancel();
+      limit = asks.value
+          ? null
+          : Timer(_keepWithin, () {
+              late.completeError(TimeoutException('No answer', _keepWithin));
+            });
+    }
+
+    asks.addListener(look);
+    look();
+    try {
+      return await Future.any([asked, late.future]);
+    } finally {
+      asks.removeListener(look);
+      limit?.cancel();
     }
   }
 
