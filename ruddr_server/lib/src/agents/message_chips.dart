@@ -197,7 +197,8 @@ abstract final class MessageChips {
   /// Refuses [text], your message for [program]'s agent, on its CLI's
   /// [version], when it starts with a command its terminal keeps (p2 A):
   /// "config is for Claude Code's terminal", and it never reaches the
-  /// agent.
+  /// agent. One it keeps only typed alone, as Codex's `/goal`, goes with words
+  /// after it (S775).
   ///
   /// Throws [AgentException] `invalid` for one.
   static void refuseKept(
@@ -206,8 +207,12 @@ abstract final class MessageChips {
     String? version,
   ) {
     final name = commandOf(text, program);
-    if (name == null || !program.keptCommands(version).contains(name)) return;
-    throw _invalid('$name is for ${program.productName}\'s terminal');
+    if (name == null) return;
+    final alone = text.trim() == '${program.commandMark}$name';
+    if (program.keptCommands(version).contains(name) ||
+        alone && program.keptAlone(version).contains(name)) {
+      throw _invalid('$name is for ${program.productName}\'s terminal');
+    }
   }
 
   static AgentException _invalid(String message) =>

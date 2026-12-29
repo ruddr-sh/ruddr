@@ -359,6 +359,9 @@ final class ClaudeProgram extends AgentProgram {
   LostEnter get lostEnter => const ClaudeLostEnter();
 
   @override
+  bool Function(String screen) get panelOn => claudePanelOn;
+
+  @override
   QueuePull get queuePull => const ClaudeQueuePull();
 
   /// `/model <id>`, then `/effort <level>`; `/model <id>` alone for a

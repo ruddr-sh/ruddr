@@ -310,6 +310,9 @@ final class AntigravityProgram extends AgentProgram {
   @override
   LostEnter get lostEnter => const LostEnter('Antigravity', antigravityBox);
 
+  @override
+  bool Function(String screen) get panelOn => antigravityPanelOn;
+
   /// None: a typed `/model` saves your default model (S259's probe), so a
   /// pick goes in as a relaunch ([picksByRelaunch]).
   @override

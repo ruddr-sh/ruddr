@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/agent_panels.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/agents/words_in.dart';
 import 'package:test/test.dart';
@@ -81,6 +82,31 @@ void main() {
         [
           {'terminal': agent, 'text': 'ls'},
         ],
+      );
+    },
+  );
+
+  test(
+    'Given an agent at rest whose screen hc hasn\'t shown yet, as it\'s looked at for a panel, '
+    'when it\'s typed "ls", '
+    'then it\'s refused, and hc is asked to type nothing.',
+    () async {
+      final agent = await agentIn('idle');
+      final words = WordsIn(
+        gateway,
+        asksOn: (_, _) => false,
+        atPanel: (_) async => PanelLook.unseen,
+      );
+      addTearDown(words.close);
+
+      await expectLater(
+        words.send(agent, 'ls'),
+        throwsA(same(WordsIn.unseen)),
+      );
+
+      expect(
+        core.calls.where((call) => call.$1 == 'terminal.send'),
+        isEmpty,
       );
     },
   );

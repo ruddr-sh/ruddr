@@ -250,7 +250,7 @@ void main() {
 
         test(
           'when you send it "/ps", and the server looks while a panel of Codex\'s stands over its box, '
-          'then it is still at work: nothing tells yet.',
+          'then it is blocked at that panel: nothing tells of "/ps" yet.',
           () async {
             await sends(world, agent, '/ps', sendId: 'app-5');
             world.terminals.screens[agent.id] = codexPanel;
@@ -259,7 +259,7 @@ void main() {
 
             expect(
               world.agents.recordOf(agent.chatId)?.phase,
-              m.AgentPhase.working,
+              m.AgentPhase.blocked,
             );
           },
         );
@@ -1341,7 +1341,7 @@ void main() {
 
         test(
           'when you send it "/context", and the server looks while the panel it opened stands under its empty box, '
-          'then it is still at work: nothing tells yet.',
+          'then it is blocked at that panel: nothing tells of "/context" yet.',
           () async {
             await sends(world, agent, '/context', sendId: 'app-61');
             world.terminals.screens[agent.id] = antigravityPanel;
@@ -1350,7 +1350,7 @@ void main() {
 
             expect(
               world.agents.recordOf(agent.chatId)?.phase,
-              m.AgentPhase.working,
+              m.AgentPhase.blocked,
             );
           },
         );

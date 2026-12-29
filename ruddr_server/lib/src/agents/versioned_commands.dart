@@ -6,13 +6,21 @@ import '../generated/protocol.dart';
 /// (GrokSlashCommands). A CLI on a version between two takes the older
 /// one's, and one older than all the oldest's.
 final class VersionedCommands {
-  const VersionedCommands({required this.byVersion, required this.kept});
+  const VersionedCommands({
+    required this.byVersion,
+    required this.kept,
+    this.keptAlone = const {},
+  });
 
   /// Each version's commands: name and description, in its menu's order.
   final Map<String, List<(String, String)>> byVersion;
 
   /// What each version's terminal keeps, by name with no mark.
   final Map<String, Set<String>> kept;
+
+  /// What each version's terminal keeps typed alone, and runs with words
+  /// after it (S775).
+  final Map<String, Set<String>> keptAlone;
 
   /// The version of [byVersion] a CLI on [version] takes: the newest not
   /// newer than it, else the oldest.
@@ -39,6 +47,10 @@ final class VersionedCommands {
 
   /// What a CLI on [version] keeps.
   Set<String> keptFor(String? version) => kept[listedFor(version)] ?? const {};
+
+  /// What a CLI on [version] keeps typed alone.
+  Set<String> keptAloneFor(String? version) =>
+      keptAlone[listedFor(version)] ?? const {};
 
   /// [a] against [b], versions as `0.169.0` writes them, part by part, a
   /// part that isn't a number read as 0.

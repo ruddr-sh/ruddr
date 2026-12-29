@@ -66,3 +66,19 @@ String? claudeBox(String screen) {
 /// Where Claude's input box is among [lines], its screen's ([ruledBoxIn]).
 ({int first, int end})? claudeBoxIn(List<String> lines) =>
     ruledBoxIn(lines, pointer: '❯');
+
+/// The key that closes a panel or a menu of Claude's, among those its last line
+/// names (S775's probe of 2.1.358): `←/→ to switch · esc to close`.
+final _closes = RegExp(
+  r'^esc to (?:close|cancel|clear|go back)$',
+  caseSensitive: false,
+);
+
+/// Whether [screen] shows a panel or a menu of Claude's (S775), as `/config`,
+/// `/status` and `/model` each open one in its box's place, its keys on the
+/// screen's last line. Under its box that line may name a key too, as
+/// `Continuing automatically at 7:30pm · Esc to cancel` while it waits for its
+/// limit (S219), and it takes words then.
+bool claudePanelOn(String screen) =>
+    claudeBox(screen) == null &&
+    namesPanelKeys(screen.trimRight().split('\n').last, closes: _closes);

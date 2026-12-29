@@ -651,6 +651,14 @@ abstract base class AgentProgram {
   /// one held in its box; null for an agent whose box Ruddr can't read.
   LostEnter? get lostEnter => null;
 
+  /// How its screen shows a panel or a menu of its own, open in its terminal,
+  /// which takes what's typed next while hc calls it at rest, as Claude's
+  /// `/config` and Codex's `/status` open there (S775): what Ruddr has for it
+  /// waits, and its chat says it stands at its own dialog. Told by what every
+  /// one of them draws, never by a box missing, which a new version may draw
+  /// another way; null for an agent whose panels Ruddr doesn't know.
+  bool Function(String screen)? get panelOn => null;
+
   /// How Up takes its queued messages back into its input box (S57;
   /// QueuePulls); null for an agent whose queue isn't verified, and Up
   /// takes nothing back.
@@ -886,6 +894,11 @@ abstract base class AgentProgram {
   /// those that ask for answers in it, or hold it until you close what
   /// they show. A message from the box never takes one.
   Set<String> keptCommands(String? version) => const {};
+
+  /// The commands its terminal keeps typed alone, as its CLI's [version] has
+  /// them, and runs with words after them (S775): Codex's `/goal` opens a menu,
+  /// and `/goal <words>` sets one.
+  Set<String> keptAlone(String? version) => const {};
 
   /// Of [keptCommands], those its card does (picker.md): typed whole, they
   /// open the card.

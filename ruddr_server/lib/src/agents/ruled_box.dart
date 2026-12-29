@@ -38,6 +38,11 @@ String boxText(List<String> lines) => [
   ...lines.skip(1),
 ].map((line) => line.trim()).join('\n').trim();
 
+/// Whether [line] names the keys of a panel or a menu, parted by ` · ` as its
+/// agent draws them, one that [closes] it among them (S775).
+bool namesPanelKeys(String line, {required RegExp closes}) =>
+    line.split(' · ').any((key) => closes.hasMatch(key.trim()));
+
 /// The indexes of [lines] that are rules, as the two around a box are: a
 /// line of `─` ten or more long.
 List<int> rulesIn(List<String> lines) {

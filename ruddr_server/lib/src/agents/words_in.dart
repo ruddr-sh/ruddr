@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hc_client/hc_client.dart';
 
 import '../serial.dart';
+import 'agent_panels.dart';
 import 'enter_pressed.dart';
 import 'hc_word.dart';
 import 'server_hc.dart';
@@ -42,6 +43,7 @@ final class WordsIn {
   WordsIn(
     this.gateway, {
     required this.asksOn,
+    this.atPanel = _knowsNone,
     this.gap = const Duration(milliseconds: 200),
     this.lookWithin = const Duration(milliseconds: 20),
     this.lookEvery = const Duration(milliseconds: 250),
@@ -54,6 +56,13 @@ final class WordsIn {
   /// terminal, which would take an Enter: one drawn already may not have
   /// reached hc yet.
   final bool Function(String agentId, String screen) asksOn;
+
+  /// Whether a panel of an agent's own stands open on its screen, by its
+  /// terminal, as it's looked at now ([AgentPanels.look]): it would take the
+  /// words as its keys (S775). Null for an agent whose panels Ruddr doesn't
+  /// know.
+  final Future<PanelLook>? Function(String agentId) atPanel;
+  static Future<PanelLook>? _knowsNone(String agentId) => null;
 
   /// How long after a paste its Enter goes, so the agent takes them apart:
   /// as long as hc's own send waits.
@@ -87,6 +96,27 @@ final class WordsIn {
     'the agent asks for something, and words before these wait in its box',
   );
 
+  /// Why words for an agent at a panel of its own weren't typed: as hc refuses
+  /// what comes for a blocked agent (S775).
+  static const panel = HcException(
+    'blocked',
+    'a panel of the agent\'s own stands open in its terminal',
+  );
+
+  /// Why words for an agent whose screen hc is slow to show weren't typed: a
+  /// panel may stand there (S775).
+  static const unseen = HcException(
+    'blocked',
+    'hc hasn\'t shown the agent\'s screen yet, where a panel may stand open',
+  );
+
+  /// Whether [error] refused words that wait for their agent to take them, its
+  /// own look or the words before them telling, never hc.
+  static bool waits(Object error) =>
+      identical(error, behind) ||
+      identical(error, panel) ||
+      identical(error, unseen);
+
   /// hc's refusal to type into [agentId], blocked as [now] tells it; null
   /// for one that isn't.
   static HcException? refusalOf(String agentId, HcTerminal? now) =>
@@ -112,9 +142,9 @@ final class WordsIn {
   /// however long it takes. What it returns is waited for.
   ///
   /// Throws what hc throws. An [HcException] before the words went in typed
-  /// nothing, [behind] among them; one after [inBox] says the agent's
-  /// terminal ended. With [staysBehind], [text] is never refused for the
-  /// words before it: it waits for their Enter, however long that takes, as
+  /// nothing, those that wait ([waits]) among them; one after [inBox] says
+  /// the agent's terminal ended. With [staysBehind], [text] is never refused for
+  /// the words before it: it waits for their Enter, however long that takes, as
   /// what answers the very question they wait for.
   Future<HcSendResult> send(
     String agentId,
@@ -122,11 +152,37 @@ final class WordsIn {
     Future<void> Function()? inBox,
     bool staysBehind = false,
   }) {
-    Future<HcSendResult> goes() => _atWork(agentId)
+    Future<HcSendResult> types() => _atWork(agentId)
         ? _apart(agentId, text, inBox: inBox)
         : gateway.send(agentId, text);
+    Future<HcSendResult> goes() =>
+        switch (staysBehind ? null : atPanel(agentId)) {
+          final look? => _clearOf(look, types),
+          null => types(),
+        };
     if (_into.isIdleOf(agentId) && !_atWork(agentId)) return goes();
     return staysBehind ? _into.run(agentId, goes) : _inLine(agentId, goes);
+  }
+
+  /// [types] once [look] finds no panel; else refused, with nothing typed
+  /// ([panel], [unseen]).
+  Future<HcSendResult> _clearOf(
+    Future<PanelLook> look,
+    Future<HcSendResult> Function() types,
+  ) async {
+    final PanelLook found;
+    try {
+      found = await look;
+    } on HcUnavailableException catch (error) {
+      throw HcUnavailableException(error.message, sent: false);
+    } on HcProtocolException catch (error) {
+      throw HcUnavailableException(error.message, sent: false);
+    }
+    return switch (found) {
+      PanelLook.clear => types(),
+      PanelLook.stands => throw panel,
+      PanelLook.unseen => throw unseen,
+    };
   }
 
   /// [goes] in its turn, or refused with nothing typed ([behind]) once the
