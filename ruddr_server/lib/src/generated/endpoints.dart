@@ -1909,6 +1909,33 @@ class Endpoints extends _is.EndpointDispatch {
                 params['chatId'],
               ),
         ),
+        'find': _is.MethodStreamConnector(
+          name: 'find',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chat'] as _islzekqx.ChatEndpoint).find(
+                session,
+                params['chatId'],
+                params['words'],
+              ),
+        ),
       },
     );
     connectors['chats'] = _is.EndpointConnector(

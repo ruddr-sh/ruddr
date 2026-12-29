@@ -63,6 +63,13 @@ bool _isBranchWord(String word) =>
     !_braces.hasMatch(word) &&
     isBranchName(word);
 
+/// Whether [line] of a transcript may hold a call that writes to another
+/// agent, `agent start` or `agent send` ([teamCallOf]): a cheap test before
+/// it's parsed.
+bool mayWrite(String line) =>
+    line.contains('$teamCommand agent send ') ||
+    line.contains('$teamCommand agent start ');
+
 /// The team line of the shell [command] an agent ran, when it is exactly
 /// one of the forms the roles teach, else null:
 ///

@@ -56,6 +56,11 @@ final class AntigravityAdapter implements TranscriptAdapter {
   bool mayTellAnswer(String line) =>
       line.contains('"USER_INPUT"') || line.contains('"PLANNER_RESPONSE"');
 
+  /// A message that went in, or a step of its model's: its words, and the
+  /// calls it makes.
+  @override
+  bool maySay(String line) => mayTellAnswer(line);
+
   /// The time of the step its id names ([idOf]), as its line writes it,
   /// `"created_at":"…"`: its index alone, a number, matches too many.
   @override

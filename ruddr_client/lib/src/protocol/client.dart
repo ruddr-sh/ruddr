@@ -56,6 +56,7 @@ import 'package:ruddr_client/src/protocol/changes/server_changes.dart'
     as _i6jxd3st;
 import 'package:ruddr_client/src/protocol/chats/chat_draft.dart' as _igtg7tjd;
 import 'package:ruddr_client/src/protocol/chats/chat_event.dart' as _iaisfltw;
+import 'package:ruddr_client/src/protocol/chats/chat_found.dart' as _it7i1s75;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
@@ -1355,6 +1356,34 @@ class EndpointChat extends _isc.EndpointRef {
         'chat',
         'watch',
         {'chatId': chatId},
+        {},
+      );
+
+  /// What was said in chat [chatId] that holds every one of [words], as you
+  /// typed them (S758; `find_words.dart` of the client's reads them), the
+  /// newest first, as its transcripts are read back: your messages, its
+  /// agent's, the mails between it and other agents, the images you
+  /// attached by their names, and its decisions, pages and threads by
+  /// theirs, or by their code typed alone, as `p4` or `t3`. What was said in
+  /// a thread isn't looked through, as no page of the chat's holds it. An
+  /// item found opens at its time, by its id. It ends with its
+  /// last word ([ChatFound.done]); as you stop listening; or, with none, as
+  /// the app that calls looks for something else. Nothing of it is kept.
+  /// `notFound` for a chat the server doesn't have.
+  _ida.Stream<_it7i1s75.ChatFound> find(
+    int chatId,
+    String words,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_it7i1s75.ChatFound>,
+        _it7i1s75.ChatFound
+      >(
+        'chat',
+        'find',
+        {
+          'chatId': chatId,
+          'words': words,
+        },
         {},
       );
 

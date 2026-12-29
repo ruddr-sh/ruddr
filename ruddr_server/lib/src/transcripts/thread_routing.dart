@@ -242,6 +242,9 @@ final class ThreadsMarked implements TranscriptAdapter {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  bool maySay(String line) => inner.maySay(line);
+
+  @override
   String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
 
   @override

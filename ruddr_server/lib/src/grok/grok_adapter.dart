@@ -58,6 +58,14 @@ final class GrokAdapter implements TranscriptAdapter {
       line.contains('"assistantText"') ||
       line.contains('"grok":"turn"');
 
+  /// What went in, its words, or a call that writes to another agent
+  /// ([mayWrite]).
+  @override
+  bool maySay(String line) =>
+      line.contains('"userText"') ||
+      line.contains('"assistantText"') ||
+      mayWrite(line);
+
   /// Its id, as its line writes it.
   @override
   String lineMarkOf(String itemId) => itemId;

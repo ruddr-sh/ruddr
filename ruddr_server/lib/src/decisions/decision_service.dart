@@ -2707,6 +2707,22 @@ final class DecisionService {
   /// (S154).
   Decision? rowOf(int decisionId) => _rows[decisionId];
 
+  /// What [card], a decision's or a page's in its chat, is named by, as its
+  /// row has it (S758): a decision's question, and its code; a page's title,
+  /// else its topic. Null for one it doesn't have.
+  ({String name, String? code})? cardNameOf(ChatItem card) =>
+      switch (card.kind) {
+        ChatItemKind.decisionCard => switch (_rows[card.decisionId]) {
+          final row? => (name: row.question ?? row.topic, code: row.code),
+          null => null,
+        },
+        ChatItemKind.pageCard => switch (pages.rowOf(card.pageId!)) {
+          final page? => (name: page.title ?? page.topic, code: null),
+          null => null,
+        },
+        _ => null,
+      };
+
   /// Decision [decisionId] as a chat's model holds it (S154): its row as
   /// [watch] has it, its latest version as [get]'s snapshot has it, and its
   /// thread, all of them as the server holds them (S527; chat-open/p2 A),

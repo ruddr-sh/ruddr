@@ -11,6 +11,7 @@ import 'calls/devices.dart';
 import 'changes/baked_changes.dart';
 import 'chats/auto_resume.dart';
 import 'chats/chat_deletes.dart';
+import 'chats/chat_finds.dart';
 import 'chats/chat_list.dart';
 import 'chats/chat_models.dart';
 import 'chats/chat_streams.dart';
@@ -138,6 +139,15 @@ abstract final class RuddrServices {
       (throw StateError('the transcript service is not running'));
 
   static set transcripts(TranscriptService? service) => _transcripts = service;
+
+  static ChatFinds? _finds;
+
+  /// The searches of what was said in a chat (S758). Throws [StateError]
+  /// before `run` set them up.
+  static ChatFinds get finds =>
+      _finds ?? (throw StateError('the finds in a chat are not set up'));
+
+  static set finds(ChatFinds? finds) => _finds = finds;
 
   static ChatStreams? _chats;
 

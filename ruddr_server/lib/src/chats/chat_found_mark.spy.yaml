@@ -1,0 +1,6 @@
+### Where a match stands in a found item's text (S758): from its first
+### character to past its last.
+class: ChatFoundMark
+fields:
+  start: int
+  end: int

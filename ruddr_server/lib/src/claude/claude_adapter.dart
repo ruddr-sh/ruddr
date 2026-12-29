@@ -39,6 +39,20 @@ final class ClaudeAdapter implements TranscriptAdapter {
       (line.contains('"type":"user"') && !line.contains('"tool_result"')) ||
       (line.contains('"type":"assistant"') && line.contains('"type":"text"'));
 
+  /// A user line that holds no call's output, a message taken mid-turn, your
+  /// goal, the agent's words, or a call that writes to another agent ([mayWrite];
+  /// [sendMessage]).
+  @override
+  bool maySay(String line) =>
+      // First, as an output says so near its start, however long it is.
+      !line.contains('"tool_result"') &&
+      (line.contains('"type":"user"') ||
+          line.contains('"queued_command"') ||
+          line.contains('"goal_status"') ||
+          line.contains('"type":"text"') ||
+          mayWrite(line) ||
+          line.contains(sendMessage));
+
   /// Its id, as its line writes it.
   @override
   String lineMarkOf(String itemId) => itemId;

@@ -1,0 +1,21 @@
+### Something in a chat that holds the words a Find looks for (S758): one
+### of its items, as its pages have it, and the words round the first match.
+class: ChatFoundItem
+fields:
+  ### The item's id and time, as the chat's pages give them ([ChatItem]): a
+  ### decision's, a page's or a thread's is its card's or its line's.
+  itemId: String
+  kind: ChatFoundKind
+  at: DateTime
+  ### mailIn, mailOut: the other agent's name, as its message's line has it,
+  ### and the seed of its chat's face; null where it's no chat of Ruddr's.
+  by: String?
+  bySeed: String?
+  ### decision: its code, as [Decision.code], `p4`; thread: its own, `t3`.
+  code: String?
+  ### The words round its first match as they're read, on one line, none of
+  ### their Markdown's signs: at most 160 characters, cut at a word, with …
+  ### where they're cut.
+  text: String
+  ### Each match in [text], in its order; none for what's found by its code.
+  marks: List<ChatFoundMark>

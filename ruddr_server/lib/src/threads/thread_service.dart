@@ -1422,6 +1422,14 @@ final class ThreadService implements ThreadIndex {
     );
   }
 
+  /// What [line], a thread's in its chat, is named by (S758): its topic, and
+  /// its code, as `t3`. Null for one it doesn't have.
+  ({String name, String? code})? nameOf(ChatItem line) =>
+      switch (_threads[line.threadId]) {
+        final row? => (name: row.topic, code: 't${row.number}'),
+        null => null,
+      };
+
   /// [row]'s line in its chat.
   static ChatItem _lineOf(ChatThread row) => ChatItem(
     id: 'thread:${row.id}',

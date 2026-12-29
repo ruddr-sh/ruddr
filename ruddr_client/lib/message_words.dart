@@ -319,6 +319,11 @@ List<md.Node> parseMessage(
 /// ([line]), each mention written out reads its name alone
 /// ([_MentionAsName]), and each chat [chats] lists written by its number
 /// `@name`, or its mention where the line draws [chips].
+///
+/// A text the parser fails on is one paragraph, as written: it throws on
+/// some, as on a table right after a footnote's mark, `[^1]| a | b |`, or
+/// one that nests too deep, and one message must never cost what's around
+/// it (S758).
 List<md.Node> _parse(
   String text, {
   MentionTargets targets = MentionTargets.none,
@@ -328,20 +333,25 @@ List<md.Node> _parse(
   bool chips = false,
   AgentPicks? picks,
 }) {
-  final nodes = md.Document(
-    extensionSet: md.ExtensionSet.gitHubFlavored,
-    encodeHtml: false,
-    inlineSyntaxes: [
-      if (line) _MentionAsName(),
-      if (line && !chats.isEmpty) _ChatByNumber(chats, line: !chips),
-      if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
-        _WrittenMention(targets),
-      if (targets.bare.isNotEmpty) _Mention(targets.bare),
-      if (picks != null) ..._WrittenPicks.of(text, picks),
-      if (!targets.chats.isEmpty) _ChatByNumber(targets.chats),
-      if (images > 0) _ImageToken(images),
-    ],
-  ).parseLines(const LineSplitter().convert(text));
+  final List<md.Node> nodes;
+  try {
+    nodes = md.Document(
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      encodeHtml: false,
+      inlineSyntaxes: [
+        if (line) _MentionAsName(),
+        if (line && !chats.isEmpty) _ChatByNumber(chats, line: !chips),
+        if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
+          _WrittenMention(targets),
+        if (targets.bare.isNotEmpty) _Mention(targets.bare),
+        if (picks != null) ..._WrittenPicks.of(text, picks),
+        if (!targets.chats.isEmpty) _ChatByNumber(targets.chats),
+        if (images > 0) _ImageToken(images),
+      ],
+    ).parseLines(const LineSplitter().convert(text));
+  } on Error {
+    return [md.Element.text('p', text)];
+  }
   return targets.chats.isEmpty && chats.isEmpty
       ? nodes
       : _chatsInLinksAsWritten(nodes);

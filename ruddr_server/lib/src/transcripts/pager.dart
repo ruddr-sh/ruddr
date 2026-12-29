@@ -712,7 +712,7 @@ final class TranscriptPager {
 
   /// The start of the line holding [offset]: just after the newline before
   /// it, or 0. Null when [budget] runs out first.
-  static Future<int?> _lineStart(
+  static Future<int?> startOfLine(
     RandomAccessFile raf,
     int offset, {
     ReadBudget? budget,
@@ -1011,6 +1011,9 @@ final class _PassParsed implements TranscriptAdapter {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  bool maySay(String line) => inner.maySay(line);
+
+  @override
   String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
 
   @override
@@ -1112,7 +1115,7 @@ final class _FileSource implements _LineSource {
   // Without a budget it always finds the start.
   @override
   Future<int> lineStart(int offset) async =>
-      (await TranscriptPager._lineStart(raf, offset))!;
+      (await TranscriptPager.startOfLine(raf, offset))!;
 
   @override
   void tooLong(int start, int end) => pass
@@ -1368,7 +1371,7 @@ Stream<({int offset, String? text})> linesBefore(
           size = _min(size * 2, maxWindow);
           continue;
         }
-        final lineStart = await TranscriptPager._lineStart(
+        final lineStart = await TranscriptPager.startOfLine(
           raf,
           from,
           budget: budget,

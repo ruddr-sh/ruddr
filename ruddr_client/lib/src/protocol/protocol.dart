@@ -137,6 +137,10 @@ import 'chats/chat.dart' as _i9taiusw;
 import 'chats/chat_draft.dart' as _iuegxogr;
 import 'chats/chat_event.dart' as _ixhji1eo;
 import 'chats/chat_event_kind.dart' as _ieicy4bv;
+import 'chats/chat_found.dart' as _ipenmzk2;
+import 'chats/chat_found_item.dart' as _io99hmrj;
+import 'chats/chat_found_kind.dart' as _iaxqba9r;
+import 'chats/chat_found_mark.dart' as _it7kkm31;
 import 'chats/chat_image.dart' as _i1ptz1t8;
 import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
@@ -528,6 +532,10 @@ export 'chats/chat.dart';
 export 'chats/chat_draft.dart';
 export 'chats/chat_event.dart';
 export 'chats/chat_event_kind.dart';
+export 'chats/chat_found.dart';
+export 'chats/chat_found_item.dart';
+export 'chats/chat_found_kind.dart';
+export 'chats/chat_found_mark.dart';
 export 'chats/chat_image.dart';
 export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
@@ -934,6 +942,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iuegxogr.ChatDraft>,
           _isc.getType<_ixhji1eo.ChatEvent>,
           _isc.getType<_ieicy4bv.ChatEventKind>,
+          _isc.getType<_ipenmzk2.ChatFound>,
+          _isc.getType<_io99hmrj.ChatFoundItem>,
+          _isc.getType<_iaxqba9r.ChatFoundKind>,
+          _isc.getType<_it7kkm31.ChatFoundMark>,
           _isc.getType<_i1ptz1t8.ChatImage>,
           _isc.getType<_i7aowtra.ChatListEvent>,
           _isc.getType<_isty8tfh.ChatListEventKind>,
@@ -1325,6 +1337,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iuegxogr.ChatDraft?>,
           _isc.getType<_ixhji1eo.ChatEvent?>,
           _isc.getType<_ieicy4bv.ChatEventKind?>,
+          _isc.getType<_ipenmzk2.ChatFound?>,
+          _isc.getType<_io99hmrj.ChatFoundItem?>,
+          _isc.getType<_iaxqba9r.ChatFoundKind?>,
+          _isc.getType<_it7kkm31.ChatFoundMark?>,
           _isc.getType<_i1ptz1t8.ChatImage?>,
           _isc.getType<_i7aowtra.ChatListEvent?>,
           _isc.getType<_isty8tfh.ChatListEventKind?>,
@@ -1667,6 +1683,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i9o1x8ky.ChatItem>>,
           _isc.getType<List<_i9o1x8ky.ChatItem>?>,
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>?>,
+          _isc.getType<List<_io99hmrj.ChatFoundItem>>,
+          _isc.getType<List<_it7kkm31.ChatFoundMark>>,
           _isc.getType<List<_id8excqf.ChatListRow>>,
           _isc.getType<List<_id8excqf.ChatListRow>?>,
           _isc.getType<List<_i6x84fa7.TeamMember>>,
@@ -1933,6 +1951,10 @@ class Protocol extends _isc.SerializationManager
           'ChatDraft',
           'ChatEvent',
           'ChatEventKind',
+          'ChatFound',
+          'ChatFoundItem',
+          'ChatFoundKind',
+          'ChatFoundMark',
           'ChatImage',
           'ChatListEvent',
           'ChatListEventKind',
@@ -2502,6 +2524,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ieicy4bv.ChatEventKind) {
       return _ieicy4bv.ChatEventKind.fromJson(data) as T;
+    }
+    if (t == _ipenmzk2.ChatFound) {
+      return _ipenmzk2.ChatFound.fromJson(data) as T;
+    }
+    if (t == _io99hmrj.ChatFoundItem) {
+      return _io99hmrj.ChatFoundItem.fromJson(data) as T;
+    }
+    if (t == _iaxqba9r.ChatFoundKind) {
+      return _iaxqba9r.ChatFoundKind.fromJson(data) as T;
+    }
+    if (t == _it7kkm31.ChatFoundMark) {
+      return _it7kkm31.ChatFoundMark.fromJson(data) as T;
     }
     if (t == _i1ptz1t8.ChatImage) {
       return _i1ptz1t8.ChatImage.fromJson(data) as T;
@@ -3703,6 +3737,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_ieicy4bv.ChatEventKind?>()) {
       return (data != null ? _ieicy4bv.ChatEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ipenmzk2.ChatFound?>()) {
+      return (data != null ? _ipenmzk2.ChatFound.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_io99hmrj.ChatFoundItem?>()) {
+      return (data != null ? _io99hmrj.ChatFoundItem.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iaxqba9r.ChatFoundKind?>()) {
+      return (data != null ? _iaxqba9r.ChatFoundKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_it7kkm31.ChatFoundMark?>()) {
+      return (data != null ? _it7kkm31.ChatFoundMark.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i1ptz1t8.ChatImage?>()) {
@@ -5003,6 +5052,18 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_io99hmrj.ChatFoundItem>) {
+      return (data as List)
+              .map((e) => deserialize<_io99hmrj.ChatFoundItem>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_it7kkm31.ChatFoundMark>) {
+      return (data as List)
+              .map((e) => deserialize<_it7kkm31.ChatFoundMark>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_id8excqf.ChatListRow>) {
       return (data as List)
               .map((e) => deserialize<_id8excqf.ChatListRow>(e))
@@ -6266,6 +6327,10 @@ class Protocol extends _isc.SerializationManager
       _iuegxogr.ChatDraft => 'ChatDraft',
       _ixhji1eo.ChatEvent => 'ChatEvent',
       _ieicy4bv.ChatEventKind => 'ChatEventKind',
+      _ipenmzk2.ChatFound => 'ChatFound',
+      _io99hmrj.ChatFoundItem => 'ChatFoundItem',
+      _iaxqba9r.ChatFoundKind => 'ChatFoundKind',
+      _it7kkm31.ChatFoundMark => 'ChatFoundMark',
       _i1ptz1t8.ChatImage => 'ChatImage',
       _i7aowtra.ChatListEvent => 'ChatListEvent',
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
@@ -6755,6 +6820,14 @@ class Protocol extends _isc.SerializationManager
         return 'ChatEvent';
       case _ieicy4bv.ChatEventKind():
         return 'ChatEventKind';
+      case _ipenmzk2.ChatFound():
+        return 'ChatFound';
+      case _io99hmrj.ChatFoundItem():
+        return 'ChatFoundItem';
+      case _iaxqba9r.ChatFoundKind():
+        return 'ChatFoundKind';
+      case _it7kkm31.ChatFoundMark():
+        return 'ChatFoundMark';
       case _i1ptz1t8.ChatImage():
         return 'ChatImage';
       case _i7aowtra.ChatListEvent():
@@ -7634,6 +7707,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ChatEventKind') {
       return deserialize<_ieicy4bv.ChatEventKind>(data['data']);
+    }
+    if (dataClassName == 'ChatFound') {
+      return deserialize<_ipenmzk2.ChatFound>(data['data']);
+    }
+    if (dataClassName == 'ChatFoundItem') {
+      return deserialize<_io99hmrj.ChatFoundItem>(data['data']);
+    }
+    if (dataClassName == 'ChatFoundKind') {
+      return deserialize<_iaxqba9r.ChatFoundKind>(data['data']);
+    }
+    if (dataClassName == 'ChatFoundMark') {
+      return deserialize<_it7kkm31.ChatFoundMark>(data['data']);
     }
     if (dataClassName == 'ChatImage') {
       return deserialize<_i1ptz1t8.ChatImage>(data['data']);

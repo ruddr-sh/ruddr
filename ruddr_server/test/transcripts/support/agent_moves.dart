@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
@@ -49,14 +50,20 @@ final class AgentMoves {
   static const _address = 't1';
 
   /// Starts one on a chat of [agent]'s, made at [createdAt], whose terminal
-  /// labelled no session yet; its pages read by [pager] when given, and its
-  /// map kept in the folder [maps] when given, else in memory alone.
+  /// labelled no session yet; its pages read by [pager] when given, with
+  /// Ruddr's own lines among them, [recordedLines]', your messages' images
+  /// kept in [images], and [others], chats another agent's message can come
+  /// from or go to, each by the terminal it ran in. Its map is kept in the
+  /// folder [maps] when given, else in memory alone.
   static Future<AgentMoves> start(
     TestSessionBuilder sessionBuilder, {
     required AgentKind agent,
     required DateTime createdAt,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     String? maps,
+    List<ChatItem> Function(int chatId)? recordedLines,
+    ChatImages? images,
+    Map<String, Chat> others = const {},
   }) async {
     final folder = await Directory.systemTemp.createTemp('moves.');
     addTearDown(() => folder.delete(recursive: true));
@@ -80,10 +87,17 @@ final class AgentMoves {
     TranscriptService serviceOn({required bool itsMaps}) => TranscriptService(
       gateway: gateway,
       withSession: <T>(action) => action(sessionBuilder.build()),
-      chatOf: (id) => id == moves.chat.id ? moves.chat : null,
+      chatOf: (id) => id == moves.chat.id
+          ? moves.chat
+          : others.values.where((chat) => chat.id == id).firstOrNull,
       addressOf: (id) => id == moves.chat.id ? _address : null,
       pager: pager,
       maps: itsMaps ? MapKeeper(directory: maps) : null,
+      recordedLines: recordedLines,
+      images: images,
+      senderChat: (terminal, at) => others[terminal]?.id,
+      teamTarget: (_, _, printed) =>
+          others.values.any((chat) => chat.id == printed) ? printed : null,
     );
     final service = serviceOn(itsMaps: true);
     moves = AgentMoves._(
