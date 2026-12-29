@@ -9,6 +9,7 @@ import '../git_folder.dart';
 import '../projects/agent_keeps.dart';
 import '../reviews/review_git.dart';
 import '../server_clock.dart';
+import '../starts/starts.dart';
 import 'ecosystems.dart';
 import 'folder_paths.dart';
 
@@ -88,6 +89,13 @@ typedef PartsMeasurer =
 /// that one. Each walk is told on [watch] as it starts and as it ends,
 /// whatever started it (S363). The reading is kept with its time, until
 /// the server stops.
+///
+/// What a walk runs starts through the server's spawner ([Starts.here];
+/// S865), so none forks the server: a `git worktree list` for each
+/// project; two `git ls-files`, a `du` and a `stat` for each worktree,
+/// however many of its folders it opens; and a `du` for each folder
+/// measured whole, as a checkout or an agent's sessions. A walk whose
+/// spawner ends fails.
 final class DiskService {
   DiskService({
     required this.projects,
@@ -462,7 +470,8 @@ final class DiskService {
       untracked = await git.untrackedPathsOf(folder);
     } on ReviewGitException {
       return null;
-    } on ProcessException {
+    } on ProcessException catch (error) {
+      if (Du.untold(error)) rethrow;
       return null;
     }
     // Each part's top, by its path from [folder]: Ruddr's own as its
@@ -694,7 +703,8 @@ final class DiskService {
       listed = await git.worktreesOf(main);
     } on ReviewGitException {
       return const [];
-    } on ProcessException {
+    } on ProcessException catch (error) {
+      if (Du.untold(error)) rethrow;
       return const [];
     }
     final itself = _real(main);
@@ -725,7 +735,11 @@ final class DiskService {
   static Future<MainDisk?> mainDisk() async {
     final volume = Platform.isMacOS ? '/System/Volumes/Data' : '/';
     try {
-      final result = await Process.run('df', ['-P', '-k', volume]);
+      final result = await Starts.here.run('df', [
+        '-P',
+        '-k',
+        volume,
+      ]);
       if (result.exitCode != 0) return null;
       return mainDiskIn('${result.stdout}');
     } on ProcessException {
@@ -766,31 +780,54 @@ typedef _Split = ({int size, List<DiskPart> parts, DateTime? usedAt});
 /// else.
 final class Du {
   /// Runs [command] before the folder in place of the default, its total
-  /// in [unit]s, as a test does.
-  Du({List<String>? command, this.unit = 1024}) : _fixed = command;
+  /// in [unit]s, and counts each block of a folder's own as [block] bytes,
+  /// as a test does; with what [environment] adds to the server's, and in
+  /// the words of a Mac's tools or GNU's, as [onMac] says.
+  Du({
+    List<String>? command,
+    this.unit = 1024,
+    this.block = 512,
+    this.environment,
+    bool? onMac,
+  }) : _fixed = command,
+       _onMac = onMac ?? Platform.isMacOS;
 
   final List<String>? _fixed;
 
   /// The bytes in a unit of the total: `-k`'s KiB.
   final int unit;
 
-  /// Whether `ionice` runs it: on Linux, until a run finds none.
-  var _idle = !Platform.isMacOS;
+  /// The bytes in a block of what a folder takes itself, as `stat` counts
+  /// them; 0 for a measure of apparent sizes, in which it takes none.
+  final int block;
 
-  List<String> get _command =>
-      _fixed ??
-      [
-        'nice',
-        '-n',
-        '19',
-        if (_idle) ...['ionice', '-c', '3'],
-        'du',
-        '-skx',
-      ];
+  /// What its programs' environment adds to the server's, such as a test's
+  /// PATH.
+  final Map<String, String>? environment;
+
+  final bool _onMac;
+
+  /// Whether `ionice` runs it: on Linux, until a run finds none.
+  late var _idle = !_onMac;
+
+  List<String> get _command => _fixed ?? [..._lowest, 'du', '-skx'];
+
+  /// What runs a program at the lowest priority.
+  List<String> get _lowest => [
+    'nice',
+    '-n',
+    '19',
+    if (_idle) ...['ionice', '-c', '3'],
+  ];
 
   /// Whether `du` tells when what it measures last changed (`--time`):
   /// GNU's does, a Mac's doesn't.
-  final _timed = !Platform.isMacOS;
+  bool get _timed => !_onMac;
+
+  /// Whether [error] says nothing of the program: the spawner that was to
+  /// start it ended, or couldn't start ([Starts]), where the system's own
+  /// refusal has a code. What it was asked stays unknown, not nothing.
+  static bool untold(ProcessException error) => error.errorCode == 0;
 
   /// What each of [paths] holds, and when it or anything in it last
   /// changed (S163), as one `du` run reads them all, so a file linked
@@ -834,36 +871,93 @@ final class Du {
   /// file added to it or taken out of it changes it (S163), by its path:
   /// what `du` adds for each folder it walks into, so a folder's parts and
   /// the folders opened to reach them sum to what it holds. One that
-  /// couldn't be read is left out.
+  /// couldn't be read is left out. One `stat` tells them all, or one for
+  /// each [_fitting] part of them (S865): `du` gives a folder alone only
+  /// with all in it left out, so one start for each.
   Future<Map<String, Measured>> own(List<String> folders) async {
     final measured = <String, Measured>{};
-    for (final folder in folders) {
-      if (!_timed) {
-        // A Mac's `stat`: the blocks of 512 bytes the folder takes.
-        final said = await _run(['stat', '-f', '%b', '--', folder]);
-        final blocks = int.tryParse(said?.trim() ?? '');
-        if (blocks == null) continue;
-        measured[folder] = (size: blocks * 512, newest: _changedAt(folder));
+    for (final some in _fitting(folders)) {
+      final said = await _stat(some);
+      if (_onMac) {
+        // Which of them it is, counted from 1, as a Mac's `stat` can end no
+        // name in a NUL, and its blocks.
+        for (final each in RegExp(
+          r'^(\d+) (\d+)$',
+          multiLine: true,
+        ).allMatches(said)) {
+          final folder = some[int.parse(each[1]!) - 1];
+          measured[folder] = (
+            size: int.parse(each[2]!) * block,
+            newest: _changedAt(folder),
+          );
+        }
         continue;
       }
-      // Each name in it left out: what's left is the folder itself.
-      final read = await _read(
-        [
-          ..._command,
-          '--exclude=${_escaped(folder)}/*',
-        ],
-        [folder],
-      );
-      if (read == null) return own(folders);
-      measured.addAll(read);
+      for (final each in RegExp(
+        r'(\d+)\t(-?\d+)\t([^\x00]*)\x00',
+      ).allMatches(said)) {
+        measured[each[3]!] = (
+          // In whole units, as `du` tells it.
+          size: (int.parse(each[1]!) * block / unit).ceil() * unit,
+          newest: DateTime.fromMillisecondsSinceEpoch(
+            int.parse(each[2]!) * 1000,
+            isUtc: true,
+          ),
+        );
+      }
     }
     return measured;
   }
 
-  /// [path] with the characters a `du` pattern gives a meaning to
-  /// escaped, so it matches itself alone.
-  static String _escaped(String path) =>
-      path.replaceAllMapped(RegExp(r'[\\*?\[\]]'), (match) => '\\${match[0]}');
+  /// What `stat` says of each of [folders]' own blocks, and on Linux when
+  /// each last changed; nothing for one that's gone, or when `stat` didn't
+  /// start.
+  Future<String> _stat(List<String> folders) async {
+    final ProcessResult result;
+    try {
+      final command = [
+        ..._lowest,
+        'stat',
+        if (_onMac) ...['-f', '%@ %b'] else ...['--printf', r'%b\t%Y\t%n\0'],
+        '--',
+        ...folders,
+      ];
+      result = await Starts.here.run(
+        command.first,
+        command.sublist(1),
+        environment: environment,
+        stdoutEncoding: const Utf8Codec(allowMalformed: true),
+      );
+    } on ProcessException catch (error) {
+      if (untold(error)) rethrow;
+      return '';
+    }
+    // nice's word for a program it can't find.
+    if (result.exitCode == 127 && _idle) {
+      _idle = false;
+      return _stat(folders);
+    }
+    return result.stdout as String;
+  }
+
+  /// [paths], in order, in parts that each fit a command: a Mac's holds
+  /// 1 MiB, its environment and a pointer to each argument with it.
+  static Iterable<List<String>> _fitting(List<String> paths) sync* {
+    const most = 256 * 1024;
+    var part = <String>[];
+    var takes = 0;
+    for (final path in paths) {
+      final more = utf8.encode(path).length + 9;
+      if (part.isNotEmpty && takes + more > most) {
+        yield part;
+        part = [];
+        takes = 0;
+      }
+      part.add(path);
+      takes += more;
+    }
+    if (part.isNotEmpty) yield part;
+  }
 
   /// When [path] itself last changed, a link's own time; null when that
   /// can't be read.
@@ -876,17 +970,6 @@ final class Du {
           ? null
           : stat.modified.toUtc();
     } on FileSystemException {
-      return null;
-    }
-  }
-
-  /// [command]'s output, its program first; null for one that didn't
-  /// start.
-  static Future<String?> _run(List<String> command) async {
-    try {
-      final result = await Process.run(command.first, command.skip(1).toList());
-      return result.stdout as String;
-    } on ProcessException {
       return null;
     }
   }
@@ -905,7 +988,7 @@ final class Du {
   }) async {
     final Process process;
     try {
-      process = await Process.start(command.first, [
+      process = await Starts.here.start(command.first, [
         ...command.skip(1),
         if (_timed) ...[
           '--time',
@@ -916,8 +999,9 @@ final class Du {
           '--',
           ...paths,
         ],
-      ]);
-    } on ProcessException {
+      ], environment: environment);
+    } on ProcessException catch (error) {
+      if (untold(error)) rethrow;
       return {};
     }
     if (_timed) {
@@ -958,9 +1042,15 @@ final class Du {
       rest = entries.removeLast();
       entries.forEach(entry);
     }
+    final code = await process.exitCode;
+    // Under 0, it was killed: what it told may be cut short, and the walk
+    // fails rather than count it as all there is.
+    if (code < 0) {
+      throw ProcessException(command.first, const ['du'], 'killed', code);
+    }
     entry(rest);
     // nice's word for a program it can't find.
-    if (await process.exitCode == 127 && _fixed == null && _idle) {
+    if (code == 127 && _fixed == null && _idle) {
       _idle = false;
       return null;
     }
@@ -973,12 +1063,13 @@ final class Du {
     final command = _command;
     final ProcessResult result;
     try {
-      result = await Process.run(command.first, [
+      result = await Starts.here.run(command.first, [
         ...command.skip(1),
         '--',
         folder,
-      ]);
-    } on ProcessException {
+      ], environment: environment);
+    } on ProcessException catch (error) {
+      if (untold(error)) rethrow;
       return null;
     }
     // nice's word for a program it can't find.

@@ -80,6 +80,7 @@ final apparentSize = Du(
 final apparentDu = Du(
   command: ['du', '-sx', '--apparent-size', '-B1'],
   unit: 1,
+  block: 0,
 );
 
 /// Sets when everything in [folder], and [folder] itself, last changed to
