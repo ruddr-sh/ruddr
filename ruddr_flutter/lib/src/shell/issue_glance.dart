@@ -27,12 +27,14 @@ import '../widgets/follows_foot.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/in_view.dart';
+import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import 'ask_agent.dart' show AskSheet, FirstNoteOn, StartIssueSheet;
 import 'composer.dart';
 import 'decision_text.dart';
 import 'draft_sync.dart';
 import 'decisions_state.dart' show agentNameProvider;
+import 'draft_in_place.dart';
 import 'github_words.dart' show WordsForGitHub;
 import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_boxes.dart';
@@ -640,7 +642,7 @@ class IssueGlanceView extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => DateTime(now.year + 1),
     );
-    final edits = useIssueReplyEdits(ref, project, number);
+    final editing = useIssueReplyEdit(ref, project, issue);
     final wait = issue != null
         ? null
         : waitOf(
@@ -662,27 +664,29 @@ class IssueGlanceView extends HookConsumerWidget {
               project: project,
               issue: issue!,
               now: now,
-              onEdit: edits.edit,
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-          // For the chat that works on it, as where it's opened.
-          child: MentionsFor(
-            chat: issue?.chat,
-            note: true,
-            project: project,
-            child: IssueBox(
+        // Not drawn while you edit your reply where it stands (L727).
+        if (editing)
+          const SizedBox(height: 14)
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+            // For the chat that works on it, as where it's opened.
+            child: MentionsFor(
+              chat: issue?.chat,
+              note: true,
               project: project,
-              number: number,
-              issue: issue,
-              edits: edits,
-              onFirstNote: onFirstNote,
+              child: IssueBox(
+                project: project,
+                number: number,
+                issue: issue,
+                onFirstNote: onFirstNote,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -1016,7 +1020,6 @@ class IssueTalk extends ConsumerWidget {
     required this.project,
     required this.issue,
     required this.now,
-    required this.onEdit,
     this.top = const [],
     this.padding = EdgeInsets.zero,
     this.width,
@@ -1031,7 +1034,6 @@ class IssueTalk extends ConsumerWidget {
   final ProjectId project;
   final IssueGlance issue;
   final DateTime now;
-  final VoidCallback onEdit;
   final List<Widget> top;
 
   /// Goes to one of what the issue says ([goTo]); none for null.
@@ -1120,12 +1122,7 @@ class IssueTalk extends ConsumerWidget {
       if (reply != null)
         KeyedSubtree(
           key: const ValueKey('reply'),
-          child: IssueReplyCard(
-            project: project,
-            issue: issue,
-            reply: reply,
-            onEdit: onEdit,
-          ),
+          child: IssueReplyCard(project: project, issue: issue, reply: reply),
         ),
     ];
     // Laid out as they scroll into view, as every long list is: an issue
@@ -1203,25 +1200,74 @@ Object issueSaidKeyOf(IssueGlance issue, IssueComment comment) =>
     ? ('post', comment.id)
     : ('comment', comment.id);
 
+/// The box your reply to an issue is edited in, where it waits (L727): its
+/// own, apart from the issue's ([issueReplyBoxOf]).
+KeptBox _issueDraftBox(ProjectId project, String? repository, int number) =>
+    PlaceBox(
+      DraftPlace.project(project, 'issue draft:$number:${repository ?? ''}'),
+    );
+
+/// What a reply is known by while you edit it: when it was written, as each
+/// written over it has a time of its own.
+String _replyId(IssueReply reply) => reply.at.toUtc().toIso8601String();
+
+/// Whether your reply to [issue], of [project], is being edited where it
+/// waits, for the view whose box isn't drawn meanwhile. Posted or deleted on
+/// another device, what you had changed goes to that box, on Comment
+/// ([useDraftEdit]).
+bool useIssueReplyEdit(WidgetRef ref, ProjectId project, IssueGlance? issue) {
+  final number = issue?.number;
+  final repository = ref.watch(projectGitHubProvider(project));
+  final reply = issue?.reply;
+  final into = issueReplyBoxOf(project, repository, number ?? 0);
+  return useDraftEdit(
+    ref,
+    box: number == null ? null : _issueDraftBox(project, repository, number),
+    draft: reply == null ? null : _replyId(reply),
+    into: into,
+    // Your reply is GitHub's to have, whichever side the box stands on.
+    onBack: () =>
+        ref.read(issueBoxSideProvider(into).notifier).choose(ReviewBox.comment),
+  );
+}
+
+/// Your words on their way to being an issue's reply, by the box they were
+/// edited in, over the reply that stood, by its id: they show in its place
+/// from the press until the server's own takes it (L727).
+final _repliesSavingProvider =
+    NotifierProvider<
+      _RepliesSaving,
+      Map<Object, ({String over, String words})>
+    >(_RepliesSaving.new);
+
+class _RepliesSaving
+    extends Notifier<Map<Object, ({String over, String words})>> {
+  @override
+  Map<Object, ({String over, String words})> build() => const {};
+
+  void saving(Object box, {required String over, required String words}) =>
+      state = {...state, box: (over: over, words: words)};
+
+  void refused(Object box) => state = {...state}..remove(box);
+}
+
 /// Your reply to [issue] waiting for Post, where GitHub will show it, on the
 /// card your review waits on (design page 106's `.ry`; github.md, *An
 /// issue, opened*): Draft, Your reply, and drafted by its agent, with its
-/// face, while its agent's words stand ([DraftedBy]; n33); its pencil,
-/// [onEdit], which puts its words in the box to change them, and Delete,
-/// which puts it away; its words; and Post reply, which opens Post's sheet.
+/// face, while its agent's words stand ([DraftedBy]; n33); its pencil, which
+/// edits it where it stands ([DraftInPlace]; L727), and Delete, which puts it
+/// away; its words; and Post reply, which opens Post's sheet.
 class IssueReplyCard extends ConsumerWidget {
   const IssueReplyCard({
     super.key,
     required this.project,
     required this.issue,
     required this.reply,
-    required this.onEdit,
   });
 
   final ProjectId project;
   final IssueGlance issue;
   final IssueReply reply;
-  final VoidCallback onEdit;
 
   /// Its title, and what its trash says.
   static const title = 'Your reply';
@@ -1230,27 +1276,96 @@ class IssueReplyCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final by = reply.byChat;
+    final number = issue.number;
+    final repository = ref.watch(projectGitHubProvider(project));
+    final box = _issueDraftBox(project, repository, number);
+    final id = _replyId(reply);
+    final editing = ref.watch(draftEditedIn(box)) != null;
+    final saving = switch (ref.watch(
+      _repliesSavingProvider.select((all) => all[box]),
+    )) {
+      final saving? when saving.over == id => saving.words,
+      _ => null,
+    };
     return WaitsCard(
       title: title,
       drafted: true,
       whose: switch (by) {
-        final by? => DraftedBy(
+        final by? when saving == null => DraftedBy(
           chat: by,
           agent: ref.watch(agentNameProvider(by)),
         ),
-        null => null,
+        _ => null,
       },
-      onEdit: onEdit,
+      editing: editing,
+      onEdit: () => ref
+          .read(draftEditsProvider.notifier)
+          .edit(box, id, saving ?? reply.words),
       onDelete: () => unawaited(
         _reported(
-          ref.read(backendProvider).discardIssueReply(project, issue.number),
+          ref.read(backendProvider).discardIssueReply(project, number),
           'while deleting your reply',
         ),
       ),
       deleteLabel: deleteLabel,
-      body: DecisionText(reply.words),
-      foot: [PostReplyButton(project: project, number: issue.number)],
+      body: editing
+          // For the chat that works on it, as the issue's box is.
+          ? MentionsFor(
+              chat: issue.chat,
+              note: true,
+              project: project,
+              child: DraftInPlace(
+                box: box,
+                draft: id,
+                stood: reply.words,
+                by: by,
+                project: project,
+                onSave: (words) => _saveReply(ref, box, id, words),
+              ),
+            )
+          : PendingDim(
+              on: saving != null,
+              child: DecisionText(saving ?? reply.words),
+            ),
+      // While it's edited, its foot is the box's, Cancel and Save.
+      foot: [if (!editing) PostReplyButton(project: project, number: number)],
     );
+  }
+
+  /// Keeps [words], from [box], as your reply over [over], the one that
+  /// stood. The server lets go of what the issue's box holds as it keeps a
+  /// reply (S591), so what stands there is written again after it.
+  Future<void> _saveReply(
+    WidgetRef ref,
+    KeptBox box,
+    String over,
+    String words,
+  ) async {
+    final backend = ref.read(backendProvider);
+    final sync = ref.read(draftSyncProvider);
+    final saves = ref.read(_repliesSavingProvider.notifier);
+    final issues = issueReplyBoxOf(
+      project,
+      ref.read(projectGitHubProvider(project)),
+      issue.number,
+    );
+    final held = sync.holds(issues).holds;
+    saves.saving(box, over: over, words: words);
+    try {
+      final going = sync.sendFrom(
+        issues,
+        () => backend.replyToIssue(project, issue.number, words),
+      );
+      if (held) sync.typed(issues);
+      await going;
+    } catch (_) {
+      saves.refused(box);
+      rethrow;
+    }
+    sync
+      ..typed(issues)
+      // Its own box is let go of with nothing in it.
+      ..typed(box);
   }
 }
 
@@ -1327,37 +1442,6 @@ class PostReplyButton extends StatelessWidget {
   }
 }
 
-/// Where your edit of an issue's reply stands (design page 106's `.ry-e`;
-/// S591's wire): [edit], the reply card's pencil, puts the reply's words in
-/// the issue's box, on Comment, keeping the reply as it stood then
-/// ([issueReplyEditedProvider]), and asks the box to take the keys,
-/// [typeIn].
-typedef IssueReplyEdits = ({VoidCallback edit, Object? typeIn});
-
-/// The edits of project [project]'s issue [number]'s reply, for its view
-/// and its box.
-IssueReplyEdits useIssueReplyEdits(
-  WidgetRef ref,
-  ProjectId project,
-  int number,
-) {
-  final typeIn = useState<({Object box, Object ask})?>(null);
-  final repository = ref.watch(projectGitHubProvider(project));
-  final box = issueReplyBoxOf(project, repository, number);
-  return (
-    edit: () {
-      final reply = ref.read(issueReadProvider((project, number))).value?.reply;
-      // Your reply is GitHub's to have, whichever side the box stands on.
-      ref.read(issueBoxSideProvider(box).notifier).choose(ReviewBox.comment);
-      ref.read(composerDraftsProvider.notifier).write(box, reply?.words ?? '');
-      ref.read(issueReplyEditedProvider.notifier).began(box, reply);
-      typeIn.value = (box: box, ask: Object());
-    },
-    // An ask for one repository's box is none for another's.
-    typeIn: typeIn.value?.box == box ? typeIn.value : null,
-  );
-}
-
 /// The side each issue's box writes on, by the box ([issueReplyBoxOf]),
 /// as you chose it, or as it stood when you wrote its words, while they
 /// stand (A429; A473's rule): Note or Comment; none before, once they went,
@@ -1425,31 +1509,6 @@ void useIssueDraft(WidgetRef ref, IssueReplyBox box, ChatDraft? draft) {
   }, [box, draft?.version]);
 }
 
-/// The reply each issue's box holds your edit of, as it stood as your edit
-/// began, by the box ([issueReplyBoxOf]), as its words are kept
-/// ([composerDraftsProvider]): so that the box says its agent changed it
-/// since, in the glance and in the issue opened alike, until its words are
-/// kept or cancelled.
-final issueReplyEditedProvider =
-    NotifierProvider<IssueReplyEdited, Map<Object, IssueReply>>(
-      IssueReplyEdited.new,
-    );
-
-class IssueReplyEdited extends Notifier<Map<Object, IssueReply>> {
-  @override
-  Map<Object, IssueReply> build() => const {};
-
-  /// Your edit of [reply] began in [box]; none for no reply.
-  void began(Object box, IssueReply? reply) => state = reply == null
-      ? ({...state}..remove(box))
-      : {...state, box: reply};
-
-  /// [box]'s edit ended, its words kept or cancelled.
-  void ended(Object box) {
-    if (state.containsKey(box)) state = {...state}..remove(box);
-  }
-}
-
 /// An issue's box at its foot, the review's (design page 106's `.rx`; n16,
 /// n26; github.md, *An issue, opened*): a new note's card ([NewNoteCard]),
 /// its head On “the issue”, with the eye, which shows your words as
@@ -1457,9 +1516,8 @@ class IssueReplyEdited extends Notifier<Map<Object, IssueReply>> {
 /// GitHub's colour, writing your reply on GitHub, its foot at rest. It
 /// holds Cancel, which empties it, and Post reply, which keeps your words
 /// as your reply through the box's one send and opens Post's sheet; Enter
-/// keeps them alone, the reply waiting on its card. While it holds your
-/// edit of a reply its agent changed since, it says so, and your words
-/// stay ([issueReplyEditedProvider]).
+/// keeps them alone, the reply waiting on its card. It isn't drawn while you
+/// edit that reply, where it waits ([DraftInPlace]; L727).
 ///
 /// Its switch turns it to Note (A429; design page 106's `draft` and
 /// `glance`), in your agent's colour: your words go to your agent about the
@@ -1476,8 +1534,8 @@ class IssueBox extends HookConsumerWidget {
     required this.project,
     required this.number,
     required this.issue,
-    required this.edits,
     required this.onFirstNote,
+    this.typeIn,
     this.onNoted,
     this.page,
     this.onDone,
@@ -1487,7 +1545,10 @@ class IssueBox extends HookConsumerWidget {
   final ProjectId project;
   final int number;
   final IssueGlance? issue;
-  final IssueReplyEdits edits;
+
+  /// An ask to take the keys ([MessageBox.typeIn]), as the phone's sheet
+  /// that holds it opens.
+  final Object? typeIn;
 
   /// Told once it's done with: Cancel, or its words sent or kept. The phone's
   /// sheet that holds it goes then (A473), its foot there from the start, as
@@ -1517,11 +1578,6 @@ class IssueBox extends HookConsumerWidget {
 
   /// What its Send note says.
   static const sendNoteLabel = 'Send note';
-
-  /// What it says while it holds your edit of a reply its agent changed
-  /// since.
-  static String changedLabel(String agent) =>
-      '$agent changed the draft. Yours stays here until you post it.';
 
   /// What its Cancel says.
   static const cancelLabel = 'Cancel';
@@ -1626,21 +1682,16 @@ class IssueBox extends HookConsumerWidget {
       onDone?.call();
     }
 
-    // Your words kept as your reply, the edit of it they held ended: the
-    // window's, read before the save, so that it ends as the save does
-    // with the box gone too, as once you went back while it was on its
-    // way.
+    // Your words kept as your reply.
     Future<void> reply(
       String text,
       List<YourImage> images,
       List<MessageChip> chips,
     ) async {
-      final edited = ref.read(issueReplyEditedProvider.notifier);
       await sync.sendFrom(
         box,
         () => backend.replyToIssue(project, number, text),
       );
-      edited.ended(box);
       gone();
       // They're on its card now, waiting for Post: the server, which keeps
       // the box's until then, keeps what the box holds since (S591).
@@ -1648,18 +1699,6 @@ class IssueBox extends HookConsumerWidget {
       onDone?.call();
     }
 
-    // The reply its agent changed since your edit began, while the box
-    // still holds your words.
-    final from = ref.watch(issueReplyEditedProvider.select((all) => all[box]));
-    final now = issue?.reply;
-    final changedBy = switch ((from, now)) {
-      (final from?, final now?)
-          when words.trim().isNotEmpty &&
-              now.byChat != null &&
-              (now.words != from.words || now.at != from.at) =>
-        now.byChat,
-      _ => null,
-    };
     final switcher = BoxSwitch(
       page: null,
       agent: agent,
@@ -1676,7 +1715,6 @@ class IssueBox extends HookConsumerWidget {
       small: true,
       onPressed: () {
         ref.read(composerDraftsProvider.notifier).write(box, '');
-        ref.read(issueReplyEditedProvider.notifier).ended(box);
         gone();
         focus.unfocus();
         onDone?.call();
@@ -1733,7 +1771,7 @@ class IssueBox extends HookConsumerWidget {
             switcher,
           ],
           preview: previewing ? BoxPreview(box: box) : null,
-          typeIn: edits.typeIn,
+          typeIn: typeIn,
           footAtRest: onDone != null,
           foot: (tools) => CardFoot(
             tools: tools,
@@ -1788,13 +1826,9 @@ class IssueBox extends HookConsumerWidget {
           switcher,
         ],
         preview: previewing ? BoxPreview(box: box) : null,
-        says: switch (changedBy) {
-          final chat? => changedLabel(ref.watch(agentNameProvider(chat))),
-          null => null,
-        },
         // GitHub takes a comment's words alone (S516).
         takesImages: false,
-        typeIn: edits.typeIn,
+        typeIn: typeIn,
         footAtRest: onDone != null,
         foot: (tools) => CardFoot(
           tools: tools,

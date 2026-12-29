@@ -1173,6 +1173,12 @@ class _NoteBody extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final drafts = _holdsDraft(ref, page, note);
     final draft = drafts ? _draftIn(note) : null;
+    final editing = useNoteDraftEdit(
+      ref,
+      page,
+      note,
+      into: noteBoxOf(page, note),
+    );
     // A closed review's drafts stand, and it drafts no more (S291).
     final drafting = drafts && !_closedReview(ref, page);
     // A chip of a chat's answers brings its newest reply into sight (A236).
@@ -1184,6 +1190,7 @@ class _NoteBody extends HookConsumerWidget {
       head: _NoteHead(
         page: page,
         note: note,
+        box: editing ?? noteBoxOf(page, note),
         previews: answers && !note.finding,
       ),
       onHead: onHead,
@@ -1215,7 +1222,9 @@ class _NoteBody extends HookConsumerWidget {
       onMore: onMore,
       // Open, it stands under a review's lines alone (review-threads/p1 A).
       openRoom: 1,
-      box: answers && !note.finding
+      box: answers && !note.finding && editing != null
+          ? const _BoxAway()
+          : answers && !note.finding
           ? _NoteField(
               page: page,
               box: noteBoxOf(page, note),
@@ -1396,11 +1405,16 @@ class _NoteHead extends HookConsumerWidget {
   const _NoteHead({
     required this.page,
     required this.note,
+    required this.box,
     this.previews = false,
   });
 
   final PageId page;
   final PageNote note;
+
+  /// The box its Preview shows the words of, as GitHub's thread's head has
+  /// it.
+  final KeptBox box;
 
   /// Whether its thread's box stands under it, whose Preview it holds in a
   /// review (review.md, *Round 6*'s *A note's card*).
@@ -1433,7 +1447,7 @@ class _NoteHead extends HookConsumerWidget {
             ref.watch(
               agentPageProvider(page).select((row) => row?.review ?? false),
             ))
-          PreviewToggle(box: noteBoxOf(page, note)),
+          PreviewToggle(box: box),
         if (note.open && !note.finding)
           ResolveButton(
             onResolve: () => unawaited(
@@ -1457,18 +1471,8 @@ class _NoteHead extends HookConsumerWidget {
 /// it is ([ThreadDraft]).
 Widget _drawnDraftOf(PageId page, PageNote note, PageEntry draft) =>
     ReviewThread.ofNote(note).kind == ReviewBox.comment
-    ? PendingReply(
-        page: page,
-        note: note,
-        draft: draft,
-        box: noteBoxOf(page, note),
-      )
-    : ThreadDraft(
-        page: page,
-        note: note,
-        draft: draft,
-        box: noteBoxOf(page, note),
-      );
+    ? PendingReply(page: page, note: note, draft: draft)
+    : ThreadDraft(page: page, note: note, draft: draft);
 
 /// What [thread]'s card, on [page], quotes of its lines as they were
 /// (S284; A196; A223), in a review alone: your note's outdated, its lines
@@ -1979,7 +1983,6 @@ class NewNoteCard extends StatelessWidget {
     this.foot,
     this.footAtRest = true,
     this.preview,
-    this.says,
     this.takesImages = true,
     this.typeIn,
     this.title,
@@ -2001,13 +2004,9 @@ class NewNoteCard extends StatelessWidget {
   /// box, whose words go to GitHub alone (S516), takes none.
   final bool takesImages;
 
-  /// An ask to put you in its field ([MessageBox.typeIn]), as an issue's
-  /// reply's pencil makes.
+  /// An ask to put you in its field ([MessageBox.typeIn]), as the phone's
+  /// sheet that holds an issue's box makes as it opens.
   final Object? typeIn;
-
-  /// What it says under its box, after why the last didn't go, as an
-  /// issue's box says its agent changed the draft you edit (A432).
-  final String? says;
 
   /// What its empty box says, where it goes; [agent]'s note's when null.
   final String? hint;
@@ -2096,7 +2095,6 @@ class NewNoteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
     final on = CardOn(element: element, rest: name);
     final heading = switch (choice) {
       final choice? => ChoiceHead(
@@ -2205,17 +2203,6 @@ class NewNoteCard extends StatelessWidget {
               ),
             ),
           ),
-          if (says case final says?)
-            Text(
-              says,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: FontSizes.xs,
-                height: 1.35,
-                color: palette.ink3,
-              ),
-            ),
           ?answers,
         ],
       ),

@@ -3152,7 +3152,7 @@ class _BubbleViewState extends State<BubbleView> {
             now: widget.now,
             unread: widget.unread,
             stamp: frame?.time,
-            child: KeyedSubtree(key: frame?.marks, child: words),
+            child: widget.box ?? KeyedSubtree(key: frame?.marks, child: words),
           );
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -3484,16 +3484,16 @@ class ThreadNote extends ConsumerWidget {
 
   /// What leads the line over your words, as a decision's note says what
   /// it's pinned to, before [detail] and when ([BubbleView.over]); null for
-  /// no line. And the box your words are edited in, in their place under
-  /// that line ([BubbleView.box]).
+  /// no line. And the box its words are edited in, in their place, yours
+  /// under that line ([BubbleView.box]).
   final List<Widget>? over;
   final Widget? box;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Under its line, with no words or with them in their box, there's
-    // nothing to copy.
-    if (over != null && (box != null || _saysNothing(bubble))) {
+    // With its words in their box, or none under its line, there's nothing
+    // to copy.
+    if (box != null || over != null && _saysNothing(bubble)) {
       return _view(ref);
     }
     return MessageFrame(

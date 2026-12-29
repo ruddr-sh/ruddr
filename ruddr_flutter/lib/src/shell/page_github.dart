@@ -90,26 +90,10 @@ class ReviewBoxChoice extends Notifier<ReviewBox> {
 }
 
 /// What a thread's box is asked from elsewhere in its card, by the key its
-/// words are kept by ([replyDraft]): to take you in, as Ask about it and
-/// Edit ask, each ask anew ([MessageBox.typeIn]). The draft of its thread's
-/// that what it sends is your edit of (A197) stands beside its words
-/// ([draftEditedIn]).
+/// words are kept by ([replyDraft]): to take you in, as Ask about it asks,
+/// each ask anew ([MessageBox.typeIn]).
 final threadBoxesProvider = NotifierProvider<ThreadBoxes, Map<Object, Object>>(
   ThreadBoxes.new,
-);
-
-/// What a thread's box keeps the draft it edits by, beside its words
-/// ([BoxBeside]).
-const _editsBeside = 'edits';
-
-/// The draft the Send of the box known by its key keeps your edit of, by its
-/// entry's id, as `n5`, while that draft stands in its thread; none while it
-/// sends to its agent. A draft that came or went since isn't the one you
-/// edit. Part of what you've begun there, it stays with your words (A533).
-final draftEditedIn = Provider.autoDispose.family<String?, Object>(
-  (ref, key) => ref.watch(
-    boxBesideProvider.select((all) => all[key]?[_editsBeside] as String?),
-  ),
 );
 
 class ThreadBoxes extends Notifier<Map<Object, Object>> {
@@ -127,24 +111,6 @@ class ThreadBoxes extends Notifier<Map<Object, Object>> {
         .write(key, had.isEmpty ? quoted : '$had\n\n$quoted');
     state = {...state, key: Object()};
   }
-
-  /// Edit on [draft], its thread's: puts its words in the box known by
-  /// [key], in place of what it held, and takes you into it, its Send
-  /// keeping them as your edit ([Backend.editDraft]) while [draft] stands.
-  void edit(Object key, PageEntry draft) {
-    ref.read(composerDraftsProvider.notifier).write(key, draft.words ?? '');
-    editsAgain(key, draft.id);
-    state = {...state, key: Object()};
-  }
-
-  /// The box known by [key] edits [draft], as Edit asks, and again as its
-  /// words come back to it: your edit of it the server didn't take.
-  void editsAgain(Object key, String? draft) =>
-      ref.read(boxBesideProvider.notifier).put(key, _editsBeside, draft);
-
-  /// The box known by [key] no longer edits its thread's draft: its words
-  /// went, you emptied it, or you discarded the draft.
-  void doneEditing(Object key) => editsAgain(key, null);
 }
 
 /// [words], [who]'s, quoted as Markdown, with whose they are, and a line
@@ -389,6 +355,12 @@ class GitHubThreadCard extends HookConsumerWidget {
     final note = thread.note;
     final quote = _quoteOf(ref, page, thread);
     final draft = _draftIn(note);
+    final editing = useNoteDraftEdit(
+      ref,
+      page,
+      note,
+      into: threadBoxOf(page, thread),
+    );
     final whole = look != ThreadCardLook.open;
     final (:seen, :onSeen) = _useSeen();
     final unread = _useReplies(
@@ -422,7 +394,11 @@ class GitHubThreadCard extends HookConsumerWidget {
           // (A236).
           toFoot: ask?.toFoot,
           onToFoot: ask?.onToFoot,
-          head: _GitHubHead(page: page, thread: thread),
+          head: _GitHubHead(
+            page: page,
+            thread: thread,
+            box: editing ?? threadBoxOf(page, thread),
+          ),
           onHead: onHead,
           whole: whole,
           onMore: onMore,
@@ -437,12 +413,7 @@ class GitHubThreadCard extends HookConsumerWidget {
                 reply: draft.id,
                 unread: unread,
                 onSeen: onSeen,
-                child: PendingReply(
-                  page: page,
-                  note: note!,
-                  draft: draft,
-                  box: threadBoxOf(page, thread),
-                ),
+                child: PendingReply(page: page, note: note!, draft: draft),
               ),
             ..._hereOnlyOf(
               context,
@@ -468,15 +439,17 @@ class GitHubThreadCard extends HookConsumerWidget {
             if (note != null) ..._callsIn(note),
           },
           sends: sendsFrom(ref, threadBoxOf(page, thread)),
-          box: _NoteField(
-            page: page,
-            box: threadBoxOf(page, thread),
-            note: note?.id,
-            github: thread.github!.id,
-            open: reviewThreadOpen(thread),
-            drafts: true,
-            draft: _draftIn(note)?.id,
-          ),
+          box: editing != null
+              ? const _BoxAway()
+              : _NoteField(
+                  page: page,
+                  box: threadBoxOf(page, thread),
+                  note: note?.id,
+                  github: thread.github!.id,
+                  open: reviewThreadOpen(thread),
+                  drafts: true,
+                  draft: _draftIn(note)?.id,
+                ),
         ),
       ),
     );
@@ -493,10 +466,18 @@ class GitHubThreadCard extends HookConsumerWidget {
 /// stay whole, and where they can't beside Note and Comment, those take a
 /// row of their own ([ChoiceHead]; L551).
 class _GitHubHead extends ConsumerWidget {
-  const _GitHubHead({required this.page, required this.thread});
+  const _GitHubHead({
+    required this.page,
+    required this.thread,
+    required this.box,
+  });
 
   final PageId page;
   final ReviewThread thread;
+
+  /// The box its Preview shows the words of: its thread's, or its draft's
+  /// while you edit that.
+  final KeptBox box;
 
   /// Its mark's size, and the room between its words.
   static const _mark = 14.0;
@@ -548,7 +529,7 @@ class _GitHubHead extends ConsumerWidget {
       ),
       // Its box's Preview, and Note and Comment, which say where its words
       // go (gh-reply/p1 A; review-r6/p3 A).
-      actions: [PreviewToggle(box: threadBoxOf(page, thread))],
+      actions: [PreviewToggle(box: box)],
       choice: BoxSwitch.choiceIn(context, page),
       last: reviewThreadOpen(thread)
           ? ResolveButton(
@@ -766,14 +747,99 @@ class _HereOnly extends StatelessWidget {
   );
 }
 
-/// A draft for GitHub, [draft] of [note]'s thread, edited in place where
-/// it stands outside its thread, as Your review's summary is on its card
-/// (round 4's `.cnv-rv`; L360): its thread's own box ([_NoteField]), the
-/// draft's words in it once its pencil asked ([ThreadBoxes.edit]), whose
-/// Send keeps them as your edit, the one path a thread's Draft takes.
-/// Escape, as emptying it does, leaves the draft as it was.
-class DraftInPlace extends ConsumerWidget {
-  const DraftInPlace({
+/// Sends [words], yours for GitHub, [to] the page's [note] or GitHub's
+/// [thread] from [box]: on their way until the page's thread holds the draft
+/// they made, an answer lost on the way sent again under its id, which the
+/// server takes once, one from another device since standing (A347). They
+/// stand as the thread's draft from the press (A517), but to a server that
+/// may take them twice, whose lost answer brings them back to the box.
+Future<PageEntry> _draftsForGitHub(
+  WidgetRef ref,
+  KeptBox box,
+  ToPage to, {
+  String? note,
+  ({int id, String path})? thread,
+  required String words,
+}) {
+  final sendId = newSendId();
+  final goings = ref.read(goingProvider.notifier);
+  Future<PageEntry> send() => goings.send(
+    unshownGoing(box),
+    to,
+    from: box,
+    words: words,
+    sendId: sendId,
+    landed: (sendId, {made}) => pageEntrySent(to.page, sendId, made: made),
+  );
+  if (!ref.read(sendsAgainProvider)) return send();
+  return ref
+      .read(actsProvider.notifier)
+      .act(
+        [
+          draftingIn(
+            to.page,
+            note: note,
+            thread: thread,
+            words: words,
+            at: ref.read(clockProvider).now(),
+            sendId: sendId,
+          ),
+        ],
+        send,
+        what: goingNoteId(sendId),
+      );
+}
+
+/// The box the draft for GitHub in [note]'s thread is edited in, on [page]:
+/// the draft's own, apart from its thread's ([noteBoxOf]).
+KeptBox pageDraftBox(PageId page, PageNote note) =>
+    PlaceBox(DraftPlace.page(page, 'draft:${note.id}'));
+
+/// Edit on [draft], in [box] ([DraftEdits.edit]).
+void _editDraft(WidgetRef ref, KeptBox box, PageEntry draft) => ref
+    .read(draftEditsProvider.notifier)
+    .edit(box, draft.id ?? '', draft.words ?? '');
+
+/// The box of the draft for GitHub in [note]'s thread, while you edit it
+/// ([useDraftEdit]), its thread's own, [into], taking what you changed once
+/// the draft goes; null while none is edited.
+KeptBox? useNoteDraftEdit(
+  WidgetRef ref,
+  PageId page,
+  PageNote? note, {
+  required KeptBox into,
+}) {
+  final box = note == null ? null : pageDraftBox(page, note);
+  final editing = useDraftEdit(
+    ref,
+    box: box,
+    draft: _draftIn(note)?.id,
+    into: into,
+  );
+  return editing ? box : null;
+}
+
+/// What stands in a thread's box's place while you edit its draft (L727): of
+/// the room the box has at rest, what the draft's Cancel and Save leave, so
+/// that nothing moves as they take its place.
+class _BoxAway extends StatelessWidget {
+  const _BoxAway();
+
+  @override
+  Widget build(BuildContext context) {
+    final line = TextSize.line(context, BoxLook.card.fontSize);
+    // The box at rest holds a line whole, up to the pixel it ends on.
+    final rests =
+        BoxLook.card.holdingALine(context) + line.ceil() - line.floor();
+    return SizedBox(height: math.max(0, rests - DraftInPlace.footHeight));
+  }
+}
+
+/// [draft] of [note]'s thread, on [page], edited where it stands
+/// ([DraftInPlace]): Save keeps your words as your edit of it
+/// ([Backend.editDraft]).
+class PageDraftInPlace extends ConsumerWidget {
+  const PageDraftInPlace({
     super.key,
     required this.page,
     required this.note,
@@ -786,37 +852,59 @@ class DraftInPlace extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final box = noteBoxOf(page, note);
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (_, event) {
-        if (event is! KeyDownEvent ||
-            event.logicalKey != LogicalKeyboardKey.escape) {
-          return KeyEventResult.ignored;
-        }
-        ref.read(threadBoxesProvider.notifier).doneEditing(box);
-        ref.read(composerDraftsProvider.notifier).write(box, '');
-        return KeyEventResult.handled;
+    final box = pageDraftBox(page, note);
+    final (:project, :chat) = ref.watch(
+      agentPageProvider(
+        page,
+      ).select((row) => (project: row?.project, chat: row?.chat)),
+    );
+    return DraftInPlace(
+      box: box,
+      draft: draft.id ?? '',
+      stood: draft.words ?? '',
+      by: draft.byYou ? null : chat,
+      project: project,
+      suggestion: switch (SuggestedLines.of(context)?.text) {
+        final lines? => suggestionOf(lines),
+        null => null,
       },
-      child: _NoteField(
-        page: page,
-        box: box,
+      onSave: (words) => _draftsForGitHub(
+        ref,
+        box,
+        ToPageNote(page, note.id, PageWords.editDraft),
         note: note.id,
-        open: true,
-        draft: draft.id,
-        inCard: false,
+        words: words,
       ),
     );
   }
+}
+
+/// Edit and the trash at the end of a draft's head, which give way to
+/// Cancel and Save at its foot while it's [editing], their room kept, so
+/// that nothing moves.
+class _DraftActs extends StatelessWidget {
+  const _DraftActs({required this.editing, required this.children});
+
+  final bool editing;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => ShownFade(
+    shown: !editing,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 2,
+      children: [for (final child in children) OwnClick(child: child)],
+    ),
+  );
 }
 
 /// The draft for GitHub standing in [note]'s thread (round 4's
 /// `.th-draft`; review.md, *A GitHub thread*: "which stands in the thread,
 /// Draft, yours to edit or discard"): Draft, then whose it is, your reply
 /// in GitHub's thread or your comment on your note's lines, drafted by its
-/// agent or as you edited it; Edit, which puts its words in the card's
-/// box, [box], whose Send keeps them as your edit; Discard, its trash,
+/// agent or as you edited it; Edit, which edits it where it stands
+/// ([DraftInPlace]; L727); Discard, its trash,
 /// which keeps it from GitHub; and its words. One on its way is dimmed,
 /// as your words are, neither to edit nor to discard while the server has
 /// no note it's in (A517).
@@ -826,13 +914,11 @@ class ThreadDraft extends ConsumerWidget {
     required this.page,
     required this.note,
     required this.draft,
-    required this.box,
   });
 
   final PageId page;
   final PageNote note;
   final PageEntry draft;
-  final KeptBox box;
 
   /// What it says of whose [draft] is, in [note]'s thread, by [agent].
   static String whoseOf(PageNote note, PageEntry draft, String? agent) {
@@ -854,6 +940,8 @@ class ThreadDraft extends ConsumerWidget {
     final words = draft.words ?? '';
     // Whether the server has the note it's in.
     final held = !noteOnItsWay(note.first);
+    final box = pageDraftBox(page, note);
+    final editing = ref.watch(draftEditedIn(box)) != null;
     return PendingDim(
       on: noteOnItsWay(draft),
       child: Semantics(
@@ -887,39 +975,32 @@ class ThreadDraft extends ConsumerWidget {
                         style: TextStyle(fontSize: 11, color: palette.ink3),
                       ),
                     ),
-                    OwnClick(
-                      child: IconButtonGhost(
-                        glyph: Glyphs.edit,
-                        label: 'Edit',
-                        onPressed: !held
-                            ? null
-                            : () => ref
-                                  .read(threadBoxesProvider.notifier)
-                                  .edit(box, draft),
-                      ),
-                    ),
-                    OwnClick(
-                      child: IconButtonGhost(
-                        glyph: Glyphs.trash,
-                        label: 'Discard',
-                        firstClickOnly: true,
-                        onPressed: !held
-                            ? null
-                            : () {
-                                // Its box no longer edits it.
-                                ref
-                                    .read(threadBoxesProvider.notifier)
-                                    .doneEditing(box);
-                                unawaited(
+                    _DraftActs(
+                      editing: editing,
+                      children: [
+                        IconButtonGhost(
+                          glyph: Glyphs.edit,
+                          label: 'Edit',
+                          onPressed: !held
+                              ? null
+                              : () => _editDraft(ref, box, draft),
+                        ),
+                        IconButtonGhost(
+                          glyph: Glyphs.trash,
+                          label: 'Discard',
+                          firstClickOnly: true,
+                          onPressed: !held
+                              ? null
+                              : () => unawaited(
                                   _reported(
                                     ref
                                         .read(backendProvider)
                                         .discardDraft(page, note.id),
                                     'while discarding a draft',
                                   ),
-                                );
-                              },
-                      ),
+                                ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -930,7 +1011,9 @@ class ThreadDraft extends ConsumerWidget {
                   height: 1.45,
                   color: palette.ink,
                 ),
-                child: MessageText(words, onPage: true),
+                child: editing
+                    ? PageDraftInPlace(page: page, note: note, draft: draft)
+                    : MessageText(words, onPage: true),
               ),
             ],
           ),
@@ -978,9 +1061,8 @@ class DraftCommentChip extends StatelessWidget {
 /// (S258), [draft], drawn as its comments are ([ThreadNote]), whoever
 /// wrote it: You, with your face on GitHub, else the app's ([YouDisc]),
 /// or drafted by its agent, with its face, while the agent's words stand
-/// (A197); when it was written, and Pending. Edit puts its words in the
-/// card's box, [box], on Comment, whose Send keeps them; Delete discards
-/// it. Post review sends it with the rest of your review. One on its way is
+/// (A197); when it was written, and Pending. Edit edits it where it stands
+/// ([DraftInPlace]; L727); Delete discards it. Post review sends it with the rest of your review. One on its way is
 /// as [ThreadDraft] has it.
 class PendingReply extends HookConsumerWidget {
   const PendingReply({
@@ -988,13 +1070,11 @@ class PendingReply extends HookConsumerWidget {
     required this.page,
     required this.note,
     required this.draft,
-    required this.box,
   });
 
   final PageId page;
   final PageNote note;
   final PageEntry draft;
-  final KeptBox box;
 
   /// Who it says wrote [draft]: You, or its agent, [agent], while its
   /// words stand.
@@ -1014,6 +1094,8 @@ class PendingReply extends HookConsumerWidget {
     );
     // Whether the server has the note it's in.
     final held = !noteOnItsWay(note.first);
+    final box = pageDraftBox(page, note);
+    final editing = ref.watch(draftEditedIn(box)) != null;
     return PendingDim(
       on: noteOnItsWay(draft),
       child: PendingReplyNote(
@@ -1029,28 +1111,18 @@ class PendingReply extends HookConsumerWidget {
               },
         name: whoseOf(draft, agent),
         now: now,
-        onEdit: !held
-            ? null
-            : () {
-                ref.read(threadBoxesProvider.notifier).edit(box, draft);
-                unawaited(
-                  ref
-                      .read(reviewBoxProvider(page).notifier)
-                      .choose(ReviewBox.comment),
-                );
-              },
+        box: editing
+            ? PageDraftInPlace(page: page, note: note, draft: draft)
+            : null,
+        onEdit: !held ? null : () => _editDraft(ref, box, draft),
         onDelete: !held
             ? null
-            : () {
-                // Its box no longer edits it.
-                ref.read(threadBoxesProvider.notifier).doneEditing(box);
-                unawaited(
-                  _reported(
-                    ref.read(backendProvider).discardDraft(page, note.id),
-                    'while deleting your reply',
-                  ),
-                );
-              },
+            : () => unawaited(
+                _reported(
+                  ref.read(backendProvider).discardDraft(page, note.id),
+                  'while deleting your reply',
+                ),
+              ),
       ),
     );
   }
@@ -1072,6 +1144,7 @@ class PendingReplyNote extends StatelessWidget {
     this.avatar,
     required this.name,
     required this.now,
+    this.box,
     required this.onEdit,
     required this.onDelete,
   });
@@ -1083,6 +1156,9 @@ class PendingReplyNote extends StatelessWidget {
   final Widget? avatar;
   final String name;
   final DateTime now;
+
+  /// The box its words are edited in, in their place; none while they show.
+  final Widget? box;
 
   /// None while the server has no note it's in.
   final VoidCallback? onEdit;
@@ -1096,25 +1172,17 @@ class PendingReplyNote extends StatelessWidget {
     avatar: avatar,
     name: name,
     mark: const DraftChip.pending(),
+    box: box,
     end: Unselected(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 2,
+      child: _DraftActs(
+        editing: box != null,
         children: [
-          OwnClick(
-            child: IconButtonGhost(
-              glyph: Glyphs.edit,
-              label: 'Edit',
-              onPressed: onEdit,
-            ),
-          ),
-          OwnClick(
-            child: IconButtonGhost(
-              glyph: Glyphs.trash,
-              label: 'Delete',
-              firstClickOnly: true,
-              onPressed: onDelete,
-            ),
+          IconButtonGhost(glyph: Glyphs.edit, label: 'Edit', onPressed: onEdit),
+          IconButtonGhost(
+            glyph: Glyphs.trash,
+            label: 'Delete',
+            firstClickOnly: true,
+            onPressed: onDelete,
           ),
         ],
       ),

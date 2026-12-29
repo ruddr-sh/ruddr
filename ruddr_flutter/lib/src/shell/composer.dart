@@ -439,7 +439,26 @@ class BoxLook {
     this.lineHeight,
     this.muted = false,
     this.wordsAtTop = false,
+    this.wordsWhole = false,
+    this.foot = 0,
   });
+
+  /// Words edited where they stand (L727), in their place's own type,
+  /// [style]: on its ground, with no edge and no room round them, each line
+  /// breaking where it broke, growing as long as you write; its [foot] kept
+  /// in sight under the caret's line.
+  BoxLook.inPlace(TextStyle style, {required double foot})
+    : this(
+        padding: EdgeInsets.zero,
+        radius: 0,
+        fontSize: style.fontSize ?? FontSizes.m,
+        lines: null,
+        words: EdgeInsets.zero,
+        lineHeight: style.height,
+        wordsAtTop: true,
+        wordsWhole: true,
+        foot: foot,
+      );
 
   /// The chat's (app.css's `.composer`): its words over its row, with no
   /// edge, as you write in it too (the owner, 2026-11-14).
@@ -584,6 +603,14 @@ class BoxLook {
   /// height, whichever way it grows past it, as the note dialog's do.
   final bool wordsAtTop;
 
+  /// Whether its words have the whole width, as the same words drawn there
+  /// do, the caret's room past their end outside it.
+  final bool wordsWhole;
+
+  /// How much of what stands under its words comes into sight with the
+  /// caret's line, past the room a field keeps round it.
+  final double foot;
+
   /// The room between the words and the row under them, in the chat's.
   double get gap => 6;
 
@@ -657,6 +684,8 @@ class BoxLook {
     lineHeight: lineHeight,
     muted: muted,
     wordsAtTop: wordsAtTop,
+    wordsWhole: wordsWhole,
+    foot: foot,
   );
 }
 
@@ -963,34 +992,48 @@ class _RenderBoxLeast extends RenderProxyBox {
   }
 }
 
+/// How wide a box's caret is, and the room a field keeps for it past the end
+/// of a line, which its words never take: a pixel before it, and itself.
+const _caretWidth = 1.5;
+const _caretRoom = 1 + _caretWidth;
+
+/// The room a field keeps round its caret's line as it brings it into sight:
+/// Flutter's own.
+const _caretInSight = EdgeInsets.all(20);
+
 /// A box's field, [child], as tall as [_Words.lines] of its lines at the
 /// most, round its words' own room ([BoxLook.words]).
 class _FieldRoom extends SingleChildRenderObjectWidget {
   const _FieldRoom({
     required this.words,
     required this.round,
+    required this.past,
     required super.child,
   });
 
   final _Words words;
+
+  /// How far past its width the field goes ([BoxLook.wordsWhole]).
+  final double past;
 
   /// The room round its words, inside it.
   final double round;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFieldRoom(words, round);
+      _RenderFieldRoom(words, round, past);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) {
     (renderObject as _RenderFieldRoom)
       ..words = words
-      ..round = round;
+      ..round = round
+      ..past = past;
   }
 }
 
 class _RenderFieldRoom extends RenderProxyBox {
-  _RenderFieldRoom(this._words, this._round) {
+  _RenderFieldRoom(this._words, this._round, this._past) {
     _words.field = this;
   }
 
@@ -1005,6 +1048,13 @@ class _RenderFieldRoom extends RenderProxyBox {
   set round(double value) {
     if (value == _round) return;
     _round = value;
+    markNeedsLayout();
+  }
+
+  double _past;
+  set past(double value) {
+    if (value == _past) return;
+    _past = value;
     markNeedsLayout();
   }
 
@@ -1038,7 +1088,14 @@ class _RenderFieldRoom extends RenderProxyBox {
         ? constraints.maxHeight
         // A hair over, so that whole lines aren't cut by rounding.
         : math.min(constraints.maxHeight, _round + lines * line + .01);
-    child.layout(constraints.copyWith(maxHeight: most), parentUsesSize: true);
+    child.layout(
+      constraints.copyWith(
+        minWidth: constraints.minWidth + _past,
+        maxWidth: constraints.maxWidth + _past,
+        maxHeight: most,
+      ),
+      parentUsesSize: true,
+    );
     size = constraints.constrain(child.size);
   }
 }
@@ -2722,6 +2779,7 @@ class MessageBox extends HookConsumerWidget {
             child: _FieldRoom(
               words: fit,
               round: look.words.vertical,
+              past: look.wordsWhole ? _caretRoom : 0,
               child: LabeledField(
                 label: label ?? (typing ? hint : null),
                 child: TextField(
@@ -2746,7 +2804,9 @@ class MessageBox extends HookConsumerWidget {
                         )
                       : null,
                   cursorColor: palette.ink,
-                  cursorWidth: 1.5,
+                  cursorWidth: _caretWidth,
+                  scrollPadding:
+                      _caretInSight + EdgeInsets.only(bottom: look.foot),
                   // A selection paints the text it holds on each line, its
                   // line's end included, as a bubble's does, never on to the
                   // widest line or the box's edge: Flutter's own on the

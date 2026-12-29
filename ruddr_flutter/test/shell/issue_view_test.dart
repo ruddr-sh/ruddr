@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueButton;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show FaceOf;
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
+import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/issue_view.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show IssuePageTools;
@@ -18,6 +19,7 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy, TalkCard;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../support/drafts_in_place.dart';
 import '../support/fixtures.dart';
 import '../support/links.dart';
 import '../support/motion.dart';
@@ -777,23 +779,28 @@ void main() {
       );
 
       testWidgets(
-        "when its card's ✎ is clicked, its words changed, and Post reply clicked in the box and on its sheet, "
+        "when its card's ✎ is clicked, its words changed and saved, and Post reply clicked on it and on its sheet, "
         'then GitHub gets your words, once.',
         (tester) async {
           await startOnHarbor(tester, backend, window: tallWindow);
           await clickBadge(tester, 3410);
           await clickInPlace(tester);
+          final card = inIssue(find.byType(IssueReplyCard));
 
-          await tester.tap(
-            buttonIn(inIssue(find.byType(IssueReplyCard)), 'Edit'),
-          );
+          await tester.tap(buttonIn(card, 'Edit'));
           await waitOutMotion(tester);
-          await tester.enterText(
-            issueBoxWords,
+          await writeInDraft(
+            tester,
+            card,
             'The schema lands with #5690, under database.',
           );
-          await waitOutMotion(tester);
-          await tester.tap(postReplyInBox);
+          await pressInDraft(tester, card, DraftInPlace.saveLabel);
+          await tester.tap(
+            find.descendant(
+              of: card,
+              matching: find.text(PostReplyButton.label),
+            ),
+          );
           await waitOutMotion(tester);
           await tester.tap(
             find.descendant(
@@ -810,77 +817,6 @@ void main() {
               'The schema lands with #5690, under database.',
             ),
           ]);
-        },
-      );
-
-      testWidgets(
-        "when its card's ✎ is clicked, its words changed, and Docs pass drafts it again, "
-        'then your words stay in the box, and it says Docs pass changed the draft.',
-        (tester) async {
-          await startOnHarbor(tester, backend, window: tallWindow);
-          await clickBadge(tester, 3410);
-          await clickInPlace(tester);
-
-          await tester.tap(
-            buttonIn(inIssue(find.byType(IssueReplyCard)), 'Edit'),
-          );
-          await waitOutMotion(tester);
-          await tester.enterText(issueBoxWords, 'Mine, under database.');
-          await tester.pump();
-          backend.draftIssueReply(
-            MadeUp.harbor.id,
-            3410,
-            'Thanks: the schema lands with #5690, today.',
-            by: MadeUp.docsPass.id,
-          );
-          await waitOutMotion(tester);
-
-          expect(
-            (
-              box: tester.widget<EditableText>(issueBoxWords).controller.text,
-              said: inIssue(
-                find.text(IssueBox.changedLabel('Docs pass')),
-              ).evaluate().length,
-            ),
-            (box: 'Mine, under database.', said: 1),
-          );
-        },
-      );
-
-      testWidgets(
-        "when its card's ✎ is clicked in its glance, its words changed, ⤢ clicked, and Docs pass drafts it again, "
-        'then your words stay in the box of the issue opened, and it says Docs pass changed the draft.',
-        (tester) async {
-          await startOnHarbor(tester, backend, window: tallWindow);
-          await clickBadge(tester, 3410);
-
-          await tester.tap(
-            buttonIn(inGlance(find.byType(IssueReplyCard)), 'Edit'),
-          );
-          await waitOutMotion(tester);
-          await tester.enterText(
-            inGlance(find.byType(EditableText)),
-            'Mine, under database.',
-          );
-          await waitOutMotion(tester);
-          await clickInPlace(tester);
-          backend.draftIssueReply(
-            MadeUp.harbor.id,
-            3410,
-            'Thanks: the schema lands with #5690, today.',
-            by: MadeUp.docsPass.id,
-          );
-          await waitOutMotion(tester);
-
-          expect(
-            (
-              box: tester.widget<EditableText>(issueBoxWords).controller.text,
-              said: inIssue(
-                find.text(IssueBox.changedLabel('Docs pass')),
-              ).evaluate().length,
-            ),
-            (box: 'Mine, under database.', said: 1),
-          );
         },
       );
     },

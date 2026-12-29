@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftChip;
@@ -18,6 +19,7 @@ import '../shell/review_github_comment_test.dart'
         switchTo,
         switchedIn,
         watchThread;
+import '../support/drafts_in_place.dart';
 import '../support/keys.dart' show findTip;
 import '../support/pages.dart';
 import '../support/pull_reviews.dart' show inPostSheet;
@@ -50,12 +52,13 @@ String sheetBoxWords(WidgetTester tester) => tester
     .controller
     .text;
 
-/// Taps Edit on your reply in the sheet's thread, then sends [words] from
-/// its box in place of the reply's, and waits out what each moves.
+/// Taps Edit on your reply in the sheet's thread, then saves [words] in its
+/// place, and waits out what each moves.
 Future<void> editOnSheetTo(WidgetTester tester, String words) async {
   await tester.tap(inPending(sheetGitHubThread, find.bySemanticsLabel('Edit')));
   await letPageSettle(tester);
-  await sendOnSheet(tester, words);
+  await writeInDraft(tester, sheetGitHubThread, words);
+  await pressInDraft(tester, sheetGitHubThread, DraftInPlace.saveLabel);
 }
 
 /// Writes [words] in the sheet's box and taps the last button of the foot
@@ -345,10 +348,11 @@ void main() {
 
       testWidgets(
         "when its list's Threads and the thread's row are tapped, and Edit on the draft, "
-        "then the sheet's box holds its words, on Comment (gh-reply/p1 A).",
+        "then its words stand in the sheet's one box, where they stood (L727).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openSheetOn(tester, 'Lines 42–43  picker.dart');
+          final stood = wordsAt(tester, sheetGitHubThread, 'It returns');
 
           await tester.tap(
             inPending(sheetGitHubThread, find.bySemanticsLabel('Edit')),
@@ -357,24 +361,21 @@ void main() {
 
           expect(
             (
-              words: tester
-                  .widget<EditableText>(
-                    inSheetThread(find.byType(EditableText)),
-                  )
-                  .controller
-                  .text,
-              box: switchedIn(tester, sheetGitHubThread),
+              boxes: inSheetThread(find.byType(EditableText)).evaluate().length,
+              holds: draftHolds(tester, sheetGitHubThread),
+              stand: wordsAt(tester, sheetGitHubThread, 'It returns'),
             ),
             (
-              words: 'It returns so that a second pick keeps nothing.',
-              box: ReviewBox.comment,
+              boxes: 1,
+              holds: 'It returns so that a second pick keeps nothing.',
+              stand: stood,
             ),
           );
         },
       );
 
       testWidgets(
-        "when its list's Threads and the thread's row are tapped, Edit on the draft, and its words sent changed to \"A second pick keeps nothing.\", "
+        "when its list's Threads and the thread's row are tapped, Edit on the draft, and its words saved changed to \"A second pick keeps nothing.\", "
         'then the server keeps them as your edit of the draft.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
@@ -393,7 +394,7 @@ void main() {
       );
 
       testWidgets(
-        "when its list's Threads and the thread's row are tapped, Edit on the draft, and its words sent changed to \"A second pick keeps nothing.\", "
+        "when its list's Threads and the thread's row are tapped, Edit on the draft, and its words saved changed to \"A second pick keeps nothing.\", "
         "then your reply reads as yours, from You, and the sheet's box is empty (gh-reply/p1 A).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
