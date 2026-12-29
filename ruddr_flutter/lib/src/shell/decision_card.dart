@@ -534,9 +534,10 @@ class _CardOption extends StatelessWidget {
 /// behaves 5): your note, with what it is pinned to and its words; your
 /// answer, with what you picked; or a patch, with the version it made and
 /// its block. Never a copy of the talk, which the decision's thread holds.
-/// Its decision's code opens the decision on a click or a tap, as its
-/// card's Open decision does, and on the phone a tap anywhere on it, but a
-/// patch's while it rests for its run.
+/// It names its decision by its topic and code, as `Shell P8`, since a chat
+/// with two topics can have two P8s. That name opens the decision on a click
+/// or a tap, as its card's Open decision does, and on the phone a tap
+/// anywhere on it, but a patch's while it rests for its run.
 /// It is a line of its run, as the agent's words after it are (the owner,
 /// 2026-11-10: "a thread should not interrupt the folding of new events
 /// until my next message on the chat itself").
@@ -569,12 +570,12 @@ class DecisionLineView extends ConsumerWidget {
                 decisions.value?.where((each) => each.id == id).firstOrNull,
           ),
         );
-    final code = decision?.codeLabel ?? 'the decision';
+    final name = decision?.name ?? 'the decision';
     final entry = line.entry;
-    // Its code, the decision's name, opens it, as its card's Open decision
-    // does. Resting, a patch's line opens its run, while your note's and
-    // your answer's keep their way to the decision, as their cards did
-    // before they folded into the run (A139).
+    // Its name opens it, as its card's Open decision does. Resting, a
+    // patch's line opens its run, while your note's and your answer's keep
+    // their way to the decision, as their cards did before they folded into
+    // the run (A139).
     final VoidCallback? open =
         decision == null || (resting && entry.kind == DecisionEntryKind.patch)
         ? null
@@ -586,24 +587,24 @@ class DecisionLineView extends ConsumerWidget {
         final words = (entry.text ?? '').trim();
         row = InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.message,
-          what: 'Your note on $code${pin == 'q' ? '' : ' · ${pinLabel(pin)}'}',
-          link: code,
+          what: 'Your note on $name${pin == 'q' ? '' : ' · ${pinLabel(pin)}'}',
+          link: name,
           onLink: open,
           detail: words.isEmpty ? null : InfoDetail.quote(words),
         );
       case DecisionEntryKind.answer:
         row = InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.check,
-          what: 'You answered $code',
-          link: code,
+          what: 'You answered $name',
+          link: name,
           onLink: open,
           detail: InfoDetail.plain(picked(decision, entry.options, held?.view)),
         );
       case DecisionEntryKind.patch:
         row = InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.history,
-          what: 'Patched $code',
-          link: code,
+          what: 'Patched $name',
+          link: name,
           onLink: open,
           detail: InfoDetail.plain(
             'v${entry.version} · ${blockLabel(entry.block)}',
@@ -621,7 +622,7 @@ class DecisionLineView extends ConsumerWidget {
         return const SizedBox.shrink();
     }
     // On the phone its whole row opens the decision, as a thumb takes a
-    // row, where its code's word alone is too small; resting, it opens its
+    // row, where its name alone is too small; resting, it opens its
     // run (A250).
     if (resting || open == null || FormFactor.of(context) != FormFactor.phone) {
       return row;

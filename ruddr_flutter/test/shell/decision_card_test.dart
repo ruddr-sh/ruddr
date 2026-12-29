@@ -177,12 +177,12 @@ void main() {
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
-          await tapLine(tester, 'Patched P8');
+          await tapLine(tester, 'Patched Shell P8');
 
           expect(lineWords(tester), [
-            'Your note on P8 · A',
+            'Your note on Shell P8 · A',
             'Pop-out or the expand button that we have already added',
-            'Patched P8',
+            'Patched Shell P8',
             'v2 · A',
           ]);
         },
@@ -225,15 +225,18 @@ void main() {
       });
 
       testWidgets(
-        'when you open the run under its card and click P8 in its patch\'s line, '
+        'when you open the run under its card and click Shell P8 in its patch\'s line, '
         'then P8 opens in the side panel.',
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
 
-          await tapLine(tester, 'Patched P8');
+          await tapLine(tester, 'Patched Shell P8');
           await tester.tapOnText(
             find.textRange
-                .ofSubstring('P8', descendentOf: find.byType(DecisionLineView))
+                .ofSubstring(
+                  'Shell P8',
+                  descendentOf: find.byType(DecisionLineView),
+                )
                 .last,
           );
           await settle(tester);
@@ -246,7 +249,7 @@ void main() {
       );
 
       testWidgets(
-        'when you click P8 in the line its run rests on, the patch\'s, '
+        'when you click Shell P8 in the line its run rests on, the patch\'s, '
         'then the run opens, and P8 stays closed.',
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
@@ -567,7 +570,7 @@ void main() {
   testWidgets(
     "Given Design pages' thread once P8 settled on your answer of A, "
     "when you open the run under its card, which rests on the coordinator's words on the settle, "
-    "then your answer's line reads You answered P8, with A's title.",
+    "then your answer's line reads You answered Shell P8, with A's title.",
     (tester) async {
       await showChatOn(
         tester,
@@ -591,11 +594,11 @@ void main() {
       );
 
       expect(lineWords(tester), [
-        'Your note on P8 · A',
+        'Your note on Shell P8 · A',
         'Pop-out or the expand button that we have already added',
-        'Patched P8',
+        'Patched Shell P8',
         'v2 · A',
-        'You answered P8',
+        'You answered Shell P8',
         'A · Docked, with Expand',
       ]);
     },
@@ -651,7 +654,7 @@ void main() {
       );
 
       testWidgets(
-        "when you open the run under P8's card and click P8 in your answer's line, "
+        "when you open the run under P8's card and click Shell P8 in your answer's line, "
         'then P8 opens in the side panel.',
         (tester) async {
           await showChatOn(tester, backend, DecisionsPage.designPages.id);
@@ -697,7 +700,7 @@ void main() {
 
   testWidgets(
     "Given Design pages' thread once P8 settled on your answer of A, the run under P8's card closed and resting on your answer's line, its row naming A as chosen, "
-    "when you click P8 in your answer's line, "
+    "when you click Shell P8 in your answer's line, "
     'then P8 opens in the side panel.',
     (tester) async {
       final backend = DecisionsPage.backend(
@@ -900,10 +903,13 @@ void main() {
         (tester) async {
           await showPhoneChatOn(tester, backend, DecisionsPage.designPages.id);
 
-          await tapLine(tester, 'Patched P8');
+          await tapLine(tester, 'Patched Shell P8');
           await tester.tapOnText(
             find.textRange
-                .ofSubstring('P8', descendentOf: find.byType(DecisionLineView))
+                .ofSubstring(
+                  'Shell P8',
+                  descendentOf: find.byType(DecisionLineView),
+                )
                 .last,
           );
           await tester.pump();
@@ -1135,9 +1141,70 @@ void main() {
   );
 
   testWidgets(
+    "Given Design pages' thread with a patch of Shell P8 and then one of Decisions page P8, two topics' decisions of one code, "
+    'when you open the run they stand in, '
+    'then each line names its own: Patched Shell P8, and Patched Decisions page P8.',
+    (tester) async {
+      final pageP8 = Decision(
+        id: const DecisionId(80),
+        project: DecisionsPage.p8.project,
+        topic: 'decisions-page',
+        code: 'p8',
+        chat: DecisionsPage.designPages.id,
+        state: DecisionState.waiting,
+        kind: DecisionKind.one,
+        latestVersion: 2,
+        openedAt: DateTime(2026, 11, 6, 14, 31),
+      );
+      await showChatOn(
+        tester,
+        DecisionsPage.backend(
+          decisions: [...DecisionsPage.decisions, pageP8],
+          threads: {
+            DecisionsPage.designPages.id: [
+              DecisionLine(
+                id: 'decision:8:patch',
+                at: DateTime(2026, 11, 6, 14, 38),
+                decision: DecisionsPage.p8.id,
+                entry: DecisionEntry(
+                  kind: DecisionEntryKind.patch,
+                  at: DateTime(2026, 11, 6, 14, 38),
+                  version: 2,
+                  block: 'A',
+                ),
+              ),
+              DecisionLine(
+                id: 'decision:80:patch',
+                at: DateTime(2026, 11, 6, 14, 39),
+                decision: pageP8.id,
+                entry: DecisionEntry(
+                  kind: DecisionEntryKind.patch,
+                  at: DateTime(2026, 11, 6, 14, 39),
+                  version: 2,
+                  block: 'q',
+                ),
+              ),
+            ],
+          },
+        ),
+        DecisionsPage.designPages.id,
+      );
+
+      await tapLine(tester, 'Patched Decisions page P8');
+
+      expect(lineWords(tester), [
+        'Patched Shell P8',
+        'v2 · A',
+        'Patched Decisions page P8',
+        'v2 · the question',
+      ]);
+    },
+  );
+
+  testWidgets(
     "Given Observações's thread with its release's check card, a check asking for a go, and your approval of it at 14:41, "
     'when the chat shows, '
-    'then its line reads You answered C2, Approved.',
+    'then its line reads You answered Observacoes C2, Approved.',
     (tester) async {
       final approval = DecisionEntry(
         id: 'n1',
@@ -1164,14 +1231,14 @@ void main() {
         ChatState.observacoes.id,
       );
 
-      expect(lineWords(tester), ['You answered C2', 'Approved']);
+      expect(lineWords(tester), ['You answered Observacoes C2', 'Approved']);
     },
   );
 
   testWidgets(
     "Given Observações's thread with its list's check card and your Done on it at 14:10, "
     'when the chat shows, '
-    'then its line reads You answered C1, Done.',
+    'then its line reads You answered Observacoes C1, Done.',
     (tester) async {
       final done = DecisionEntry(
         id: 'n1',
@@ -1197,7 +1264,7 @@ void main() {
         ChatState.observacoes.id,
       );
 
-      expect(lineWords(tester), ['You answered C1', 'Done']);
+      expect(lineWords(tester), ['You answered Observacoes C1', 'Done']);
     },
   );
 

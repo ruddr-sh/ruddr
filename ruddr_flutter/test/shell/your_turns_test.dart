@@ -536,7 +536,10 @@ void main() {
           matching: find.byType(InfoRun),
         );
         expect(
-          find.descendant(of: run, matching: lineOf('Your note on P8 · A')),
+          find.descendant(
+            of: run,
+            matching: lineOf('Your note on Shell P8 · A'),
+          ),
           findsOneWidget,
         );
       });

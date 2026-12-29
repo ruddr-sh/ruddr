@@ -88,7 +88,7 @@ void main() {
   testWidgets(
     "Given Design pages' thread once P8 settled on your answer of A, your answer's line its last, its row naming A as chosen, and the phone on Home, "
     'when Design pages opens from its row, '
-    "then every frame from the first draws the run under P8's card resting on your answer's line: You answered P8, with A's title.",
+    "then every frame from the first draws the run under P8's card resting on your answer's line: You answered Shell P8, with A's title.",
     (tester) async {
       final backend = settledP8([
         ...DecisionsPage.designPagesThread,
@@ -102,7 +102,7 @@ void main() {
 
       expect(
         frames,
-        everyElement(['You answered P8', 'A · Docked, with Expand']),
+        everyElement(['You answered Shell P8', 'A · Docked, with Expand']),
       );
     },
   );

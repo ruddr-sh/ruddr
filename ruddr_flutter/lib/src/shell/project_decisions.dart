@@ -1130,7 +1130,7 @@ class _DecisionRow extends HookConsumerWidget {
     final chat = ref.watch(drawnChatOf(decision.chat)).chats.firstOrNull;
     final selected = look.selected == decision.id;
     final question = decision.question.isEmpty
-        ? '${decision.topicLabel} ${decision.codeLabel}'
+        ? decision.name
         : decision.question;
     final at = decision.standsSince;
     final project = decision.project == look.home

@@ -441,7 +441,7 @@ void main() {
       await showChat(tester, ChatState.search.id);
 
       expect(
-        drawnMarks(tester, lineOf('Your note on P3')),
+        drawnMarks(tester, lineOf('Your note on Search P3')),
         contains(markedLine),
       );
     },
