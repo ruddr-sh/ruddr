@@ -2,8 +2,10 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart' show Decision;
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/decision_history_screen.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
@@ -21,7 +23,8 @@ import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
 import '../support/chat_terminals.dart' show terminalsSheet, yourTerminal;
 import '../support/decision_fixtures.dart';
-import '../support/decision_panel.dart' show inPanel;
+import '../support/decision_panel.dart' show footButton, inPanel;
+import '../support/images.dart' show GivenImages, pasteWithCtrlV, searchScreen;
 import '../support/keys.dart';
 import '../support/keys_place.dart';
 import '../support/motion.dart';
@@ -31,6 +34,7 @@ import '../support/phone.dart';
 import '../support/terminal.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
+import 'decision_foot_test.dart' show p8B, pick;
 import 'keys_sheet_test.dart' show pressShowKeys;
 import 'window_keys_test.dart' show openDesignPages, withAllDoors;
 
@@ -45,12 +49,29 @@ final _decisionField = find.descendant(
 );
 
 /// Opens Design pages in a window 1280 wide, its decision P8 beside it.
-Future<void> _showP8Beside(WidgetTester tester, FakeBackend backend) async {
+Future<void> _showP8Beside(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) => _showBeside(tester, backend, DecisionsPage.p8, overrides: overrides);
+
+/// Opens [decision]'s chat in a window 1280 wide, the decision beside it.
+Future<void> _showBeside(
+  WidgetTester tester,
+  FakeBackend backend,
+  Decision decision, {
+  List<Override> overrides = const [],
+}) async {
   setWindowSize(tester, besideWindow);
-  await pumpApp(tester, backend: backend, frame: FakeFrame());
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    overrides: overrides,
+  );
   await readDecisions(tester);
-  await showChat(tester, DecisionsPage.designPages.id);
-  openDecision(tester, DecisionsPage.p8.id);
+  await showChat(tester, decision.chat);
+  openDecision(tester, decision.id);
   await tester.pump();
   await settle(tester);
 }
@@ -64,6 +85,10 @@ Future<void> startTerminal(WidgetTester tester, FakeBackend backend) async {
   await deliver(tester);
   await letPageSettle(tester);
 }
+
+/// How many times [words] stand in front on the decision's own page.
+int _inFront(String words) =>
+    inPanel(find.text(words)).hitTestable().evaluate().length;
 
 /// The notes [backend] took on decisions, by their words.
 List<String?> _notesOf(FakeBackend backend) => [
@@ -150,6 +175,186 @@ void main() {
             words: 'Keep the thumb',
             cursor: 4,
           ));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a note begun on a decision beside its chat, B picked, a picture and your cursor after its first word,',
+    () {
+      Future<void> begin(WidgetTester tester) async {
+        await _showP8Beside(
+          tester,
+          DecisionsPage.backend(),
+          overrides: [GivenImages(clipboard: searchScreen()).override],
+        );
+        await pick(tester, p8B);
+        await writeIn(tester, _decisionField, 'Keep the thumb', cursor: 4);
+        await pasteWithCtrlV(tester);
+      }
+
+      testWidgets("when the window narrows to a phone's width and you type on, "
+          'then its foot still answers B, what you typed at your cursor.', (
+        tester,
+      ) async {
+        await begin(tester);
+
+        await resizeTo(tester, narrowWindow);
+        await typeWord(tester, 'only ');
+
+        expect(
+          (
+            box: boxDrawnWithKeys(tester),
+            answersB: footButton('Answer B').evaluate().length,
+          ),
+          (
+            box: (of: BoxOf.decision, draws: 'Keep <1> only the thumb'),
+            answersB: 1,
+          ),
+        );
+      });
+
+      testWidgets(
+        "when the window narrows to a phone's width, widens back and you type on, "
+        'then its foot still answers B, what you typed at your cursor.',
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, narrowWindow);
+          await resizeTo(tester, besideWindow);
+          await typeWord(tester, 'only ');
+
+          expect(
+            (
+              box: boxDrawnWithKeys(tester),
+              answersB: footButton('Answer B').evaluate().length,
+            ),
+            (
+              box: (of: BoxOf.decision, draws: 'Keep <1> only the thumb'),
+              answersB: 1,
+            ),
+          );
+        },
+      );
+
+      testWidgets('when the window narrows to half a screen and you type on, '
+          'then its foot still answers B, what you typed at your cursor.', (
+        tester,
+      ) async {
+        await begin(tester);
+
+        await resizeTo(tester, halfWindow);
+        await typeWord(tester, 'only ');
+
+        expect(
+          (
+            box: boxDrawnWithKeys(tester),
+            answersB: footButton('Answer B').evaluate().length,
+          ),
+          (
+            box: (of: BoxOf.decision, draws: 'Keep <1> only the thumb'),
+            answersB: 1,
+          ),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    'Given a note begun on a decision beside its chat, B picked, '
+    "when the window narrows to a phone's width and Back is pressed, "
+    'then its question stands in front, the keys and your cursor in your note.',
+    (tester) async {
+      await _showP8Beside(tester, DecisionsPage.backend());
+      await pick(tester, p8B);
+      await writeIn(tester, _decisionField, 'Keep the thumb', cursor: 4);
+
+      await resizeTo(tester, narrowWindow);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+
+      expect(
+        (
+          question: inPanel(
+            find.text(DecisionsPage.p8Question),
+          ).hitTestable().evaluate().length,
+          box: boxWithKeys(tester),
+        ),
+        (
+          question: 1,
+          box: (of: BoxOf.decision, words: 'Keep the thumb', cursor: 4),
+        ),
+      );
+    },
+  );
+
+  group(
+    'Given a note begun on a decision of several choices beside its chat, 3 picked and then 1,',
+    () {
+      Future<void> begin(WidgetTester tester) async {
+        await _showBeside(tester, DecisionsPage.backend(), DecisionsPage.p3);
+        await pick(tester, 'A spike before C');
+        await pick(tester, 'Captures and the live view in the app');
+        await writeIn(tester, _decisionField, 'Keep the thumb', cursor: 4);
+      }
+
+      testWidgets("when the window narrows to a phone's width, "
+          "then 1's own page stands in front, ticked, over Answer 1, 3.", (
+        tester,
+      ) async {
+        await begin(tester);
+
+        await resizeTo(tester, narrowWindow);
+
+        expect(
+          (
+            one: _inFront('Captures and the live view in the app'),
+            three: _inFront('A spike before C'),
+            ticked: _inFront('Ticked'),
+            answers: _inFront('Answer 1, 3'),
+          ),
+          (one: 1, three: 0, ticked: 1, answers: 1),
+        );
+      });
+
+      testWidgets(
+        "when the window narrows to a phone's width, 1 is unticked there and the window widens back, "
+        'then its foot answers 3 alone.',
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, narrowWindow);
+          await tester.tap(footButton('Ticked'));
+          await settle(tester);
+          await resizeTo(tester, besideWindow);
+
+          expect(footButton('Answer 3'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        "when the window narrows to a phone's width, 1 is unticked there, you write on, and the window widens and narrows again, "
+        "then 3's own page stands in front, ticked, over Answer 3.",
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, narrowWindow);
+          await tester.tap(footButton('Ticked'));
+          await settle(tester);
+          await writeIn(tester, _decisionField, 'Keep the thumb', cursor: 4);
+          await resizeTo(tester, besideWindow);
+          await resizeTo(tester, narrowWindow);
+
+          expect(
+            (
+              one: _inFront('Captures and the live view in the app'),
+              three: _inFront('A spike before C'),
+              ticked: _inFront('Ticked'),
+              answers: _inFront('Answer 3'),
+            ),
+            (one: 0, three: 1, ticked: 1, answers: 1),
+          );
         },
       );
     },

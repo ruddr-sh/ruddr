@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
@@ -7,10 +8,12 @@ import 'package:ruddr_flutter/src/shell/chat_composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
 import '../support/app.dart';
+import '../support/images.dart' show GivenImages, pasteWithCtrlV, searchScreen;
 import '../support/keys.dart';
 import '../support/keys_place.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import 'begun_stays_test.dart' show ruleStands;
 import 'page_notes_test.dart' show noteTheRule;
 
 /// Where you write in the chat.
@@ -26,6 +29,7 @@ Future<void> _showPageBeside(
   FakeBackend backend,
   FakePageWeb web, {
   required PageShows shows,
+  List<Override> overrides = const [],
 }) async {
   await startWithPage(
     tester,
@@ -33,6 +37,7 @@ Future<void> _showPageBeside(
     web,
     frame: FakeFrame(),
     size: besideWindow,
+    overrides: overrides,
   );
   await openPageIn(tester, shows: shows);
 }
@@ -143,6 +148,110 @@ void main() {
 
       expect(find.byType(PageScreen), findsOneWidget);
       expect(backend.sent, isEmpty);
+    },
+  );
+
+  group(
+    "Given a note begun on a page's rule beside its chat, a picture and your cursor after its first word,",
+    () {
+      late FakePageWeb web;
+
+      setUp(() => web = FakePageWeb());
+
+      Future<void> begin(WidgetTester tester) async {
+        await _showPageBeside(
+          tester,
+          PagesPage.backend(),
+          web,
+          shows: const PageList(),
+          overrides: [GivenImages(clipboard: searchScreen()).override],
+        );
+        await noteTheRule(tester, web);
+        await writeIn(
+          tester,
+          inPage(find.byType(EditableText)),
+          'Name the rule',
+          cursor: 4,
+        );
+        await pasteWithCtrlV(tester);
+      }
+
+      testWidgets(
+        "when the window narrows to a phone's width and you type on, "
+        'then your note is open on the rule, what you typed at your cursor.',
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, narrowWindow);
+          await letPageSettle(tester);
+          ruleStands(web);
+          await letPageSettle(tester);
+          await typeWord(tester, 'only ');
+
+          expect(
+            (
+              box: boxDrawnWithKeys(tester),
+              on: web.shown.layers.last.ring?.path,
+            ),
+            (
+              box: (of: BoxOf.page, draws: 'Name <1> only the rule'),
+              on: PagesPage.rulePath,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the window narrows to a phone's width, widens back and you type on, "
+        'then your note is open on the rule, what you typed at your cursor.',
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, narrowWindow);
+          await letPageSettle(tester);
+          ruleStands(web);
+          await letPageSettle(tester);
+          await resizeTo(tester, besideWindow);
+          await letPageSettle(tester);
+          ruleStands(web);
+          await letPageSettle(tester);
+          await typeWord(tester, 'only ');
+
+          expect(
+            (
+              box: boxDrawnWithKeys(tester),
+              on: web.shown.layers.last.ring?.path,
+            ),
+            (
+              box: (of: BoxOf.page, draws: 'Name <1> only the rule'),
+              on: PagesPage.rulePath,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the window narrows to half a screen and you type on, '
+        'then your note is open on the rule, what you typed at your cursor.',
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, halfWindow);
+          await letPageSettle(tester);
+          await typeWord(tester, 'only ');
+
+          expect(
+            (
+              box: boxDrawnWithKeys(tester),
+              on: web.shown.layers.last.ring?.path,
+            ),
+            (
+              box: (of: BoxOf.page, draws: 'Name <1> only the rule'),
+              on: PagesPage.rulePath,
+            ),
+          );
+        },
+      );
     },
   );
 }

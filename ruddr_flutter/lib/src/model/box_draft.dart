@@ -217,6 +217,11 @@ final class BoxDraft {
   /// none the server keeps no draft, but what a new chat is set to.
   bool get holds => text.isNotEmpty || images.isNotEmpty || title.isNotEmpty;
 
+  /// What of it is the server's: with nothing of yours in it, nor a new
+  /// chat's settings, none of it, so that what the app keeps beside its
+  /// words, as a decision's picks, stays the app's (A553).
+  BoxDraft get kept => holds || newChat != null ? this : none;
+
   @override
   bool operator ==(Object other) =>
       other is BoxDraft &&

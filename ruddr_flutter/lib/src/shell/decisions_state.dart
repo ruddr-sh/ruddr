@@ -3009,6 +3009,21 @@ List<String> picksOf(
   _ => decision.waitingPicks ?? picked,
 };
 
+/// The options an answer to a decision at [view] gives, in the decision's
+/// order, however they were picked: what your answer on its way, [going],
+/// gave, else what you [picked].
+List<String> answeredWith(
+  DecisionView view, {
+  required List<String> picked,
+  DecisionGiving? going,
+}) => switch (going) {
+  DecisionGiving(note: false, :final options) => options,
+  _ => [
+    for (final option in view.options)
+      if (picked.contains(option.id)) option.id,
+  ],
+};
+
 /// What decision [id]'s message box is known by, which keeps the images
 /// waiting in it to go with what its field gives (S192).
 KeptBox decisionDraft(DecisionId id) => PlaceBox(DraftPlace.decision(id));
@@ -3192,11 +3207,13 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     );
   }
 
-  /// The field holds nothing, what it held given.
-  void _clear() {
+  /// The field holds nothing, what it held given, but for its picks where
+  /// it [leaves] them.
+  void _clear({required bool leaves}) {
     ref.read(composerDraftsProvider.notifier).sent(decisionDraft(id));
-    _keepBeside(picks: null, pin: 'q');
-    state = const DecisionField();
+    final picks = leaves && state.repicked ? state.picked : null;
+    _keepBeside(picks: picks, pin: 'q');
+    state = DecisionField(picked: picks ?? const [], repicked: picks != null);
   }
 
   /// Picks [decision]'s [option], or unpicks it, from what its options
@@ -3262,7 +3279,8 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   }
 
   /// Gives [decision] at [view], the version you see, what [givingOf] says
-  /// the field holds, with the images waiting in its box, each marker its
+  /// the field holds, or its words alone as a [note], whatever it picked,
+  /// which stays picked, with the images waiting in its box, each marker its
   /// token (S192): it clears at once, and comes back, its images too,
   /// with the server's reason if it refuses. A note stands on its way in
   /// the thread ([goingProvider]) until the entry it made takes its place;
@@ -3282,9 +3300,12 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     Decision decision,
     DecisionView view, {
     bool done = false,
+    bool note = false,
     void Function(String answer)? passes,
   }) async {
-    final giving = givingOf(state, decision, view, done: done);
+    final giving = note
+        ? noteOf(state)
+        : givingOf(state, decision, view, done: done);
     // The server takes one answer at a time: another while one is on its
     // way sends nothing, as the server would refuse it once it took the
     // first.
@@ -3297,7 +3318,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     final from = ref.read(draftSyncProvider).sending(decisionDraft(id));
     final boxImages = ref.read(composerImagesProvider.notifier);
     final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
-    _clear();
+    _clear(leaves: note);
     _saysNoMore();
     if (giving.note) {
       ref.read(boxSendsProvider.notifier).sent(decisionDraft(id));
@@ -3573,17 +3594,9 @@ DecisionGiving? givingOf(
   DecisionView view, {
   bool done = false,
 }) {
-  // Its words as written: they're trimmed as they go, once their pictures
-  // are tokens, as every note is ([DecisionFieldNotifier.give]; A343).
   final words = field.words;
-  final note = words.trim().isEmpty
-      ? null
-      : DecisionGiving.note(field.pin, words);
-  // In the decision's order, however they were picked.
-  final picked = [
-    for (final option in view.options)
-      if (field.picked.contains(option.id)) option.id,
-  ];
+  final note = noteOf(field);
+  final picked = answeredWith(view, picked: field.picked);
   // Your answer with its agent takes no other until it replies: only notes
   // go (design page 2's round 2); and a closed one takes a note alone,
   // which reopens it (A383).
@@ -3596,6 +3609,13 @@ DecisionGiving? givingOf(
     _ => note,
   };
 }
+
+/// What [field]'s words give as a note, whatever it picked; null with none.
+/// They're as written: they're trimmed as they go, once their pictures are
+/// tokens, as every note is ([DecisionFieldNotifier.give]; A343).
+DecisionGiving? noteOf(DecisionField field) => field.words.trim().isEmpty
+    ? null
+    : DecisionGiving.note(field.pin, field.words);
 
 /// What a decision's field gives: a note on [pin], or an answer of
 /// [options], with [words], as written, which may be none for an answer.

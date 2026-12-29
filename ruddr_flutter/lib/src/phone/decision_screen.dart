@@ -12,6 +12,7 @@ import '../shell/decision_seen.dart';
 import '../shell/decision_view.dart';
 import '../shell/mentions.dart';
 import '../shell/decisions_state.dart';
+import '../shell/keys_place.dart' show keysPlaceProvider;
 import '../shell/phone_line.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -331,6 +332,9 @@ class _Title extends ConsumerWidget {
 /// glides to the question's, as its dot does, and on the question's it
 /// leaves (navigation.md, *Escape goes up one level*). They stay as its
 /// agent closes it and as it reopens, the page you read where it was (A434).
+/// They open on the question's, but on the first option you'd picked as the
+/// window narrows while you write in the box: its page answers with it, your
+/// words over it (A553).
 class _Pages extends HookConsumerWidget {
   const _Pages(this.pages);
 
@@ -340,8 +344,17 @@ class _Pages extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
     final options = pages.options;
-    final controller = usePageController();
-    final page = useState(0);
+    final controller = usePageController(
+      initialPage: useMemoized(
+        () =>
+            ref
+                .read(keysPlaceProvider)
+                .waitsFor(decisionDraft(pages.decision.id))
+            ? options.indexWhere((each) => pages.picked.contains(each.id)) + 1
+            : 0,
+      ),
+    );
+    final page = useState(controller.initialPage);
     useEffect(() {
       void moved() {
         final at = controller.page?.round() ?? 0;

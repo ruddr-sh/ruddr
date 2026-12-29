@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
@@ -12,12 +13,15 @@ import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
+import '../support/images.dart' show GivenImages, pasteWithCtrlV, searchScreen;
 import '../support/keys.dart';
 import '../support/keys_place.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/phone.dart' show setWindowSize;
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
+import 'file_note_on_its_way_test.dart'
+    show cardReads, pickToAnswer, titleOfNote;
 import 'files_test.dart' show ctrlClickLine;
 
 /// Where you write in the chat.
@@ -57,8 +61,17 @@ FakeBackend _backend({List<ChatThread> notes = const []}) => CodeFiles.backend(
 
 /// Opens Brief's Code door on its Files, beside it, in a window 1280 wide,
 /// on [backend].
-Future<void> _showFilesBeside(WidgetTester tester, FakeBackend backend) async {
-  await startOnKestrel(tester, backend, frame: FakeFrame());
+Future<void> _showFilesBeside(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
+  await startOnKestrel(
+    tester,
+    backend,
+    frame: FakeFrame(),
+    overrides: overrides,
+  );
   setWindowSize(tester, besideWindow);
   await openCodeDoor(tester, CodeWork.brief.id);
   await showDoorsFiles(tester);
@@ -226,6 +239,90 @@ void main() {
             words: 'Ask it of hc',
             cursor: 3,
           ));
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a note begun on a file's line beside its chat, titled, Optimizer picked to answer it, a picture and your cursor after its first word,",
+    () {
+      Future<void> begin(WidgetTester tester) async {
+        await _showFilesBeside(
+          tester,
+          _backend(),
+          overrides: [GivenImages(clipboard: searchScreen()).override],
+        );
+        await _openFile(tester);
+        await ctrlClickLine(
+          tester,
+          'String hcSocketPath(Map<String, String> environment) {',
+        );
+        await pickToAnswer(tester, 'Optimizer');
+        await tester.enterText(titleOfNote, 'The name');
+        await writeIn(tester, newNoteBox, 'Name the session', cursor: 4);
+        await pasteWithCtrlV(tester);
+      }
+
+      testWidgets(
+        "when the window narrows to a phone's width and you type on, "
+        'then your note is open with its title and Optimizer to answer it, what you typed at your cursor.',
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, narrowWindow);
+          await letPageSettle(tester);
+          await typeWord(tester, 'only ');
+
+          expect(
+            (box: boxDrawnWithKeys(tester), card: cardReads(tester)),
+            (
+              box: (of: BoxOf.fileNote, draws: 'Name <1> only the session'),
+              card: (title: 'The name', answers: 'Optimizer answers'),
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the window narrows to a phone's width, widens back and you type on, "
+        'then your note is open with its title and Optimizer to answer it, what you typed at your cursor.',
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, narrowWindow);
+          await letPageSettle(tester);
+          await resizeTo(tester, besideWindow);
+          await letPageSettle(tester);
+          await typeWord(tester, 'only ');
+
+          expect(
+            (box: boxDrawnWithKeys(tester), card: cardReads(tester)),
+            (
+              box: (of: BoxOf.fileNote, draws: 'Name <1> only the session'),
+              card: (title: 'The name', answers: 'Optimizer answers'),
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the window narrows to half a screen and you type on, '
+        'then your note is open with its title and Optimizer to answer it, what you typed at your cursor.',
+        (tester) async {
+          await begin(tester);
+
+          await resizeTo(tester, halfWindow);
+          await letPageSettle(tester);
+          await typeWord(tester, 'only ');
+
+          expect(
+            (box: boxDrawnWithKeys(tester), card: cardReads(tester)),
+            (
+              box: (of: BoxOf.fileNote, draws: 'Name <1> only the session'),
+              card: (title: 'The name', answers: 'Optimizer answers'),
+            ),
+          );
         },
       );
     },

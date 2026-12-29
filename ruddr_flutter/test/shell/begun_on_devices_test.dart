@@ -154,6 +154,81 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given 1 and 3 ticked in P3 on your phone, "Both." written beside them, '
+    'when you open P3 on the desktop, '
+    'then its foot offers Answer 1, 3, your words in its box.',
+    (tester) async {
+      final backend = DecisionsPage.backend();
+      await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+      await swipeLeft(tester);
+      await tapAndSettle(tester, onDecision(find.text('Tick 1')));
+      await swipeLeft(tester);
+      await swipeLeft(tester);
+      await tapAndSettle(tester, onDecision(find.text('Tick 3')));
+      await tester.enterText(decisionField, 'Both.');
+      await tester.pump(draftPause);
+      await deliver(tester);
+      await closeRuddr(tester);
+
+      await showDecision(tester, backend, DecisionsPage.p3.id);
+
+      expect(
+        (
+          footButton('Answer 1, 3').evaluate().length,
+          heldIn(tester, decisionWords),
+        ),
+        (1, 'Both.'),
+      );
+    },
+  );
+
+  group('Given 1 ticked in P3 on your phone,', () {
+    late FakeBackend backend;
+
+    setUp(() => backend = DecisionsPage.backend());
+
+    Future<void> tickOne(WidgetTester tester) async {
+      await showPhoneDecision(tester, backend, DecisionsPage.p3.id);
+      await swipeLeft(tester);
+      await tapAndSettle(tester, onDecision(find.text('Tick 1')));
+    }
+
+    testWidgets('when you write nothing beside it, '
+        'then nothing of it goes to the server.', (tester) async {
+      await tickOne(tester);
+
+      await tester.pump(draftPause);
+      await deliver(tester);
+
+      expect(backend.boxDrafts.written, isEmpty);
+    });
+
+    testWidgets(
+      'when you write "Both." beside it and erase it once kept, '
+      'then the server is given an empty box, the tick staying on the phone.',
+      (tester) async {
+        await tickOne(tester);
+
+        await tester.enterText(decisionField, 'Both.');
+        await tester.pump(draftPause);
+        await deliver(tester);
+        await tester.enterText(decisionField, '');
+        await tester.pump(draftPause);
+        await deliver(tester);
+
+        expect(
+          (
+            before: backend.boxDrafts.written.first.$2.text,
+            given: backend.boxDrafts.written.last.$2,
+            ticked: onDecision(find.text('Ticked')).evaluate().length,
+          ),
+          (before: 'Both.', given: BoxDraft.none, ticked: 1),
+        );
+      },
+    );
+  });
+
   group(
     "Given gauge.png's bytes on their way from your phone to P8's box,",
     () {
