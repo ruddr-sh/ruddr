@@ -1628,8 +1628,26 @@ namespace flutter_inappwebview_plugin
   }
 
 
+  // Ruddr (A562): a page out of sight has none of your keys. The window
+  // WebView2's is in is disabled meanwhile, and Windows gives the keys to
+  // no window inside a disabled one. Those the page had go to Flutter's view,
+  // which that window is a child of (L74).
+  void InAppWebView::setTakesKeys(bool takes) const
+  {
+    HWND window = nullptr;
+    if (!succeededOrLog(webViewController->get_ParentWindow(&window)) || !window) {
+      return;
+    }
+    const HWND holder = GetFocus();
+    if (!takes && holder && (holder == window || IsChild(window, holder))) {
+      SetFocus(GetParent(window));
+    }
+    EnableWindow(window, takes);
+  }
+
   void InAppWebView::pause() const
   {
+    setTakesKeys(false);
     wil::com_ptr<ICoreWebView2_3> webView3;
     if (SUCCEEDED(webView->QueryInterface(IID_PPV_ARGS(&webView3))) && succeededOrLog(webViewController->put_IsVisible(false))) {
       failedLog(webView3->TrySuspend(Callback<ICoreWebView2TrySuspendCompletedHandler>(
@@ -1644,6 +1662,7 @@ namespace flutter_inappwebview_plugin
 
   void InAppWebView::resume() const
   {
+    setTakesKeys(true);
     wil::com_ptr<ICoreWebView2_3> webView3;
     if (SUCCEEDED(webView->QueryInterface(IID_PPV_ARGS(&webView3))) && succeededOrLog(webViewController->put_IsVisible(true))) {
       failedLog(webView3->Resume());

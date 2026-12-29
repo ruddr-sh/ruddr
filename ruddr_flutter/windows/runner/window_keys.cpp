@@ -1,16 +1,37 @@
 #include "window_keys.h"
 
-void GiveKeysAfter(Told told, const KeysWindow& window) {
+#include <utility>
+
+WindowKeys::WindowKeys(KeysWindow window) : window_(std::move(window)) {}
+
+void WindowKeys::After(Told told) {
   switch (told) {
-    case Told::kActivated:
-      window.give();
-      break;
+    case Told::kMinimizing:
     case Told::kDeactivated:
+      // Minimized, it's told that it left with the keys taken already.
+      if (void* holder = Holder()) had_ = holder;
+      break;
+    case Told::kActivated:
+      Give();
       break;
     case Told::kSized:
-      if (window.in_front() && !window.minimized() && !window.has_keys()) {
-        window.give();
+      if (window_.in_front() && !window_.minimized() &&
+          window_.holder() == nullptr) {
+        Give();
       }
       break;
   }
+}
+
+void* WindowKeys::Holder() const {
+  void* holder = window_.holder();
+  return holder != nullptr && window_.inside(holder) ? holder : nullptr;
+}
+
+void WindowKeys::Give() {
+  if (had_ != nullptr) {
+    window_.give(had_);
+    if (Holder() != nullptr) return;
+  }
+  window_.give(nullptr);
 }

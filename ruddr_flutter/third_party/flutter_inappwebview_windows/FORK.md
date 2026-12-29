@@ -5,8 +5,9 @@ LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
 `Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
 `Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)`, `Ruddr (S444)`,
-`Ruddr (A422)` or `Ruddr (A448)` where it is. The example, the Dart tests,
-the README and the changelog are left out, and line endings are LF.
+`Ruddr (A422)`, `Ruddr (A448)` or `Ruddr (A562)` where it is. The example,
+the Dart tests, the README and the changelog are left out, and line endings
+are LF.
 Everything else is 0.6.0's, with the notices of the code it carries from
 others added where 0.6.0 left them out (S444):
 
@@ -241,3 +242,15 @@ Microsoft and will be REMOVED SOON".
     compiler has C++20's, and `<experimental/coroutine>` elsewhere, as in the
     plugin's C++17. It's now compiled with `/await:strict`, which gives C++17
     the standard ones, from Visual Studio 2019 16.10 on.
+
+Then Ruddr's window gave the keys back, as you come back to it, to what had
+them inside it as it left, a page's field too (A562). A page can leave the
+screen meanwhile, as a notification opens another chat.
+
+17. **A page that sleeps out of sight has none of your keys.** `pause` put
+    WebView2 out of sight and to sleep, and left the keys with its window
+    where it had them, so what you typed next went to a page nobody sees.
+    WebView2 says of its `IsVisible` that it doesn't affect the window it's
+    in. That window is now disabled while the page sleeps, inside which
+    Windows gives no window the keys, and those the page had go to Flutter's
+    view (`setTakesKeys`).

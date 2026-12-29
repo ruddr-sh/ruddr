@@ -97,9 +97,6 @@ class Win32Window {
   // Update the window frame's theme to match the system theme.
   static void UpdateTheme(HWND const window);
 
-  // Gives the hosted content the keys, as |told| says (window_keys.h).
-  void GiveKeys(Told told);
-
   bool quit_on_close_ = false;
 
   // window handle for top level window.
@@ -110,6 +107,9 @@ class Win32Window {
 
   // Where the window stands as its screen's scale changes (window_put.h).
   WindowPut put_;
+
+  // Gives the keys back to what had them in the window (window_keys.h).
+  WindowKeys keys_;
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_
