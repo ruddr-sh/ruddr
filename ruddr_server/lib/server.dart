@@ -1848,6 +1848,7 @@ Future<Serverpod> _start(
   pod.experimental.shutdownTasks.addTask('Mirrors', mirrors.close);
   agents.readMirror = mirrors.readNow;
   agents.mirrorCaughtUp = mirrors.caughtUp;
+  agents.mirrorComingIn = mirrors.comingIn;
   chatList.catchUp = mirrors.catchUp;
   // What Grok's chats missed while Cursor's SDK was away (S575).
   grokSdk.came.listen((_) => unawaited(chatList.readMirrored()));
