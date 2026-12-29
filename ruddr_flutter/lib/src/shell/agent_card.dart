@@ -892,7 +892,12 @@ class RunsOnCard extends ConsumerWidget {
     // A row: its label at its start, on its line, then its value; a value
     // that's words starts its ground 8 px out, its words in line with the
     // others' (`.val`'s margin).
-    Widget row(String label, Widget value, {bool words = false}) {
+    Widget row(
+      String label,
+      Widget value, {
+      bool words = false,
+      bool under = false,
+    }) {
       final named = SizedBox(
         width: labelWidth,
         height: line,
@@ -901,33 +906,112 @@ class RunsOnCard extends ConsumerWidget {
           child: Text(label, maxLines: 1, style: labelStyle),
         ),
       );
-      // Tabs and a slider, which take the row's width, stand under their
-      // label where the phone's text is larger, which leaves them too little
-      // beside it (A496).
-      if (!words && TextSize.larger(context)) {
-        return Padding(
-          padding: const EdgeInsets.only(top: _between),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(alignment: Alignment.centerLeft, child: named),
-              value,
-            ],
-          ),
-        );
-      }
+      // Tabs and a slider, which take the row's width, stand [under] their
+      // label where it leaves them too little beside it. The value stays the
+      // one it was as its row turns, as its search folding away does.
       return Padding(
         padding: const EdgeInsets.only(top: _between),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Flex(
+          direction: under ? Axis.vertical : Axis.horizontal,
+          mainAxisSize: under ? MainAxisSize.min : MainAxisSize.max,
+          crossAxisAlignment: under
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
           children: [
             named,
             SizedBox(width: words ? _beside - _CardValue.inset : _beside),
             // A value that's words is as wide as they are, so that it takes
             // the pointer where it's drawn alone.
-            if (words) Flexible(child: value) else Expanded(child: value),
+            Flexible(
+              flex: under ? 0 : 1,
+              fit: words ? FlexFit.loose : FlexFit.tight,
+              child: value,
+            ),
           ],
         ),
+      );
+    }
+
+    final modelRow = lists != null && offersModels
+        ? _ModelRow(
+            agent: agent.name,
+            lists: lists,
+            chosen: model,
+            line: line,
+            tabs: sheet ? SheetSizes.tabs : 24,
+            // What it carries is the current model's own effort,
+            // none where that model doesn't take the one shown,
+            // whatever it came from (the owner's ruling, A191).
+            onChosen: (picked) {
+              if (picked != model) {
+                onModel(
+                  picked,
+                  lists.effortWith(
+                    picked,
+                    effort == null ? null : lists.effortAt(model, effort),
+                  ),
+                );
+              }
+            },
+          )
+        : null;
+    // Its rows, [room] wide. On the phone, its tabs and its slider stand
+    // under their labels where the text is larger, which leaves them too
+    // little beside those (A496), and where a model's name would be cut
+    // there, as on a narrow phone (L657).
+    Widget rows(BuildContext context, double room) {
+      final under =
+          TextSize.larger(context) ||
+          sheet &&
+              modelRow != null &&
+              modelRow.leastWidthIn(context) > room - labelWidth - _beside;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // First, as a role can change the agent and its model
+          // (A345), and there from the start, so that nothing under
+          // it moves as its roles are read.
+          if (role != null) row('Role', RoleValue(role: role), words: true),
+          row(
+            'Agent',
+            AgentValue(
+              agent: agent,
+              version: version,
+              onKind: onKind,
+              offers: offersKind,
+            ),
+            words: true,
+          ),
+          if (modelRow != null) row('Model', modelRow, under: under),
+          // A model that takes no effort has no slider, which folds
+          // away as it's picked, and opens in as another is.
+          Fold(
+            child: efforts.isEmpty
+                ? null
+                : row(
+                    'Effort',
+                    StairSlider(
+                      values: efforts,
+                      chosen: effort,
+                      label: 'Effort',
+                      large: sheet,
+                      onChosen: onEffort,
+                    ),
+                    under: under,
+                  ),
+          ),
+          Fold(
+            child: switch (subscription) {
+              final subscription? => row(
+                'Subscription',
+                subscription,
+                under: under,
+              ),
+              null => null,
+            },
+          ),
+        ],
       );
     }
 
@@ -994,76 +1078,11 @@ class RunsOnCard extends ConsumerWidget {
               inset,
               _between,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // First, as a role can change the agent and its model
-                // (A345), and there from the start, so that nothing under
-                // it moves as its roles are read.
-                if (role != null)
-                  row('Role', RoleValue(role: role), words: true),
-                row(
-                  'Agent',
-                  AgentValue(
-                    agent: agent,
-                    version: version,
-                    onKind: onKind,
-                    offers: offersKind,
-                  ),
-                  words: true,
-                ),
-                if (lists != null && offersModels)
-                  row(
-                    'Model',
-                    _ModelRow(
-                      agent: agent.name,
-                      lists: lists,
-                      chosen: model,
-                      line: line,
-                      tabs: sheet ? SheetSizes.tabs : 24,
-                      // What it carries is the current model's own effort,
-                      // none where that model doesn't take the one shown,
-                      // whatever it came from (the owner's ruling, A191).
-                      onChosen: (picked) {
-                        if (picked != model) {
-                          onModel(
-                            picked,
-                            lists.effortWith(
-                              picked,
-                              effort == null
-                                  ? null
-                                  : lists.effortAt(model, effort),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                // A model that takes no effort has no slider, which folds
-                // away as it's picked, and opens in as another is.
-                Fold(
-                  child: efforts.isEmpty
-                      ? null
-                      : row(
-                          'Effort',
-                          StairSlider(
-                            values: efforts,
-                            chosen: effort,
-                            label: 'Effort',
-                            large: sheet,
-                            onChosen: onEffort,
-                          ),
-                        ),
-                ),
-                Fold(
-                  child: switch (subscription) {
-                    final subscription? => row('Subscription', subscription),
-                    null => null,
-                  },
-                ),
-              ],
-            ),
+            child: sheet
+                ? LayoutBuilder(
+                    builder: (context, room) => rows(context, room.maxWidth),
+                  )
+                : rows(context, double.infinity),
           ),
         ),
         GlideSize(
@@ -1123,6 +1142,38 @@ class _ModelRow extends StatefulWidget {
 
   final ValueChanged<String> onChosen;
 
+  /// Its tabs, ⋯ after them opening the rest ([onMore]).
+  Tabs<String?> tabsIn(BuildContext context, {VoidCallback? onMore}) =>
+      Tabs<String?>(
+        values: [
+          ...lists.models,
+          if (chosen case final chosen? when !lists.models.contains(chosen))
+            chosen,
+        ],
+        chosen: chosen,
+        labelOf: (model) => model!,
+        onChosen: (picked) {
+          if (picked != null) onChosen(picked);
+        },
+        fill: true,
+        wraps: Popover.sheetSized(context),
+        height: tabs,
+        // ⋯, More models, as the card's other icons are (`.tabs .mo`).
+        end: lists.listed?.isEmpty ?? true
+            ? null
+            : Center(
+                child: IconButtonGhost(
+                  glyph: Glyphs.moreAcross,
+                  label: 'More models',
+                  onPressed: onMore,
+                ),
+              ),
+      );
+
+  /// How wide its tabs stand at the least with every name whole.
+  double leastWidthIn(BuildContext context) =>
+      tabsIn(context).leastWidthIn(context);
+
   @override
   State<_ModelRow> createState() => _ModelRowState();
 }
@@ -1175,10 +1226,6 @@ class _ModelRowState extends State<_ModelRow> {
     final lists = widget.lists;
     final chosen = widget.chosen;
     final listed = lists.listed ?? const <ListedModel>[];
-    final tabs = [
-      ...lists.models,
-      if (chosen != null && !lists.models.contains(chosen)) chosen,
-    ];
     final Widget shown;
     if (_searching) {
       shown = LayoutBuilder(
@@ -1222,35 +1269,15 @@ class _ModelRowState extends State<_ModelRow> {
     } else {
       shown = Center(
         key: const ValueKey('tabs'),
-        child: Tabs<String?>(
-          values: tabs,
-          chosen: chosen,
-          labelOf: (model) => model!,
-          onChosen: (picked) {
-            if (picked != null) widget.onChosen(picked);
-          },
-          fill: true,
-          wraps: TextSize.larger(context),
-          height: widget.tabs,
-          // ⋯, More models, as the card's other icons are (`.tabs .mo`).
-          end: listed.isEmpty
-              ? null
-              : Center(
-                  child: IconButtonGhost(
-                    glyph: Glyphs.moreAcross,
-                    label: 'More models',
-                    onPressed: _search,
-                  ),
-                ),
-        ),
+        child: widget.tabsIn(context, onMore: _search),
       );
     }
     return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: widget.line,
-        // Its tabs take a second line where the phone's text leaves them no
-        // room on one.
-        maxHeight: TextSize.larger(context) ? double.infinity : widget.line,
+        // Its tabs take a second line where the phone leaves them no room on
+        // one.
+        maxHeight: Popover.sheetSized(context) ? double.infinity : widget.line,
       ),
       // The tab row turns into its search in place, and back (picker.md,
       // *Motion*).

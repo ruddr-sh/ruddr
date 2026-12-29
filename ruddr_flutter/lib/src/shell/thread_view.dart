@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart'
         ClipRectLayer,
         LayerHandle,
         PipelineOwner,
+        RenderAbstractViewport,
         RenderProxyBox,
         RenderSliver,
         ScrollDirection;
@@ -83,6 +84,7 @@ import 'staged.dart';
 import 'staged_tab.dart';
 import 'routines.dart' show RoutineLineView;
 import 'thread_state.dart';
+import 'thread_turn.dart';
 import 'whole_chat.dart';
 import 'written_by.dart';
 import 'time.dart';
@@ -851,6 +853,33 @@ class _Thread extends HookConsumerWidget {
       list.itemPositions.addListener(heard);
       return () => list.itemPositions.removeListener(heard);
     }, [list]);
+    // The line you read keeps its place as the phone is turned: the frame
+    // that turns it builds the thread, which brings its list there (below).
+    final turns = useState(0);
+    final keepsLine = useRef<KeepsLine?>(null);
+    final window = View.of(context);
+    useEffect(() {
+      final keeps = KeepsLine(
+        context: context,
+        window: window,
+        list: list,
+        view: () => switch (content.currentContext?.findRenderObject()) {
+          final drawn? when laidOut() => RenderAbstractViewport.maybeOf(drawn),
+          _ => null,
+        },
+        under: threadFade,
+        atFoot: () => atEnd() && !ref.read(threadProvider(chat)).away,
+        keyAt: (place) => switch (laid.value) {
+          final pieces when place < pieces.length =>
+            pieces[pieces.length - 1 - place].$1,
+          _ => null,
+        },
+        onTurned: () => turns.value++,
+      );
+      keepsLine.value = keeps;
+      WidgetsBinding.instance.addObserver(keeps);
+      return () => WidgetsBinding.instance.removeObserver(keeps);
+    }, [list, window]);
     // Where the view stands, as it rests: the piece at its foot and where
     // that piece's foot stands up the view, none at the chat's foot, and
     // the piece at its top, which the window keeps with what the thread
@@ -1200,7 +1229,9 @@ class _Thread extends HookConsumerWidget {
     // below what it drew, the view stands where it belongs before anything
     // is painted (A106): on the piece it went to, once what it opened at
     // comes; near the end of the foot, as the jump to the latest opens it
-    // again; and with what you read where it was, as a page comes in below.
+    // again; and with what you read where it was, as the phone is turned
+    // (L657) or a page comes in below.
+    final turned = keepsLine.value?.take();
     if (list.isAttached) {
       if (goingTo.value case final to?
           when !thread.opening && thread.pages != to.pages) {
@@ -1219,6 +1250,11 @@ class _Thread extends HookConsumerWidget {
             ),
           );
         }
+      } else if ((turned, places[turned?.key]) case (
+        final line?,
+        final place?,
+      )) {
+        keepsLine.value?.lands(line, place);
       } else if (keeps case (final key, final edge)) {
         if (places[key] case final place?) {
           unawaited(list.jumpToIndex(place, alignment: edge));
