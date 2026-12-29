@@ -31,13 +31,42 @@ final class AgentRows {
   final DateTime Function() _now;
   final void Function(String message)? _log;
 
-  /// The record [chat]'s row holds, or null for none yet.
+  /// The record [chat]'s row holds, or null for none yet. Throws for one this
+  /// version can't read ([AgentRecord.fromJson]).
   static AgentRecord? storedOf(Chat chat) => switch (chat.agentRecord) {
     final String json => AgentRecord.fromJson(
       (jsonDecode(json) as Map).cast(),
     ),
     null => null,
   };
+
+  /// The chats whose rows [fill] couldn't read the state of, by their ids, as
+  /// a newer version wrote it, each with what it couldn't read (S888).
+  final unread = <int, Object>{};
+
+  /// What stands for [chat]'s record while this version can't read it
+  /// ([unread]): an agent at rest, ended [at], which names no terminal, in the
+  /// archive where the record says its chat is.
+  static AgentRecord standInFor(Chat chat, DateTime at) =>
+      AgentMachine.recordOf(
+        AgentColumns(endedAt: at, archivedAt: _archivedAt(chat)),
+        kind: chat.agentKind,
+        session: false,
+        at: at,
+        cause: const Cause(Asker.server, 'its record needs a newer Ruddr'),
+      );
+
+  /// When [chat]'s record, read or not, says it was archived.
+  static DateTime? _archivedAt(Chat chat) {
+    try {
+      return switch (jsonDecode(chat.agentRecord ?? '{}')) {
+        {'archivedAt': final String at} => DateTime.tryParse(at),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
 
   /// Where [record] stands, as its log names it.
   static String stateOf(AgentRecord record) =>
@@ -203,6 +232,8 @@ final class AgentRows {
   /// - one with no record and none packed gets an Ended one, which names
   ///   no terminal: your message resumes it on its row's session (S111),
   ///   as any ended chat's.
+  /// - one whose record this version can't read keeps it as it is, and holds up
+  ///   no other ([unread]).
   ///
   /// Returns the rows as they are now, each with its record.
   Future<List<Chat>> fill(Session db, List<Chat> rows) async {
@@ -211,8 +242,15 @@ final class AgentRows {
   }
 
   Future<Chat> _filled(Session db, Chat chat, DateTime at) async {
-    final stored = storedOf(chat);
-    final columns = columnsBeforeOf(chat);
+    final AgentRecord? stored;
+    final AgentColumns? columns;
+    try {
+      stored = storedOf(chat);
+      columns = columnsBeforeOf(chat);
+    } on Object catch (error) {
+      unread[chat.id!] = error;
+      return chat;
+    }
     if (columns == null) {
       if (stored != null) return chat;
       const cause = Cause(Asker.server, 'its row, from before its record');

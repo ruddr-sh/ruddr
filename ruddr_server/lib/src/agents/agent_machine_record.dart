@@ -33,24 +33,27 @@ sealed class AgentStand {
       switch (json['state']) {
         'starting' => Starting(
           comingIn: switch (json['comingIn']) {
-            final String step => ComingIn.values.byName(step),
+            final String step => _known(ComingIn.values, step),
             _ => null,
           },
           lost: json['lost'] == true,
         ),
         'running' => const Running(),
         'compacting' => Compacting(
-          CompactCause.values.byName(json['cause']! as String),
+          _known(CompactCause.values, json['cause']),
           typedAt: _time(json['typedAt']),
           worked: json['worked'] == true,
           holds: json['holds'] == true,
         ),
         'interrupted' => const Interrupted(),
-        'stopped' => Stopped(StopWhy.values.byName(json['why']! as String)),
+        // Why it stopped only tells: one it doesn't know is an error's.
+        'stopped' => Stopped(
+          _told(StopWhy.values, json['why']) ?? StopWhy.error,
+        ),
         'moving' => Moving(
-          MoveKind.values.byName(json['kind']! as String),
+          _known(MoveKind.values, json['kind']),
           from: fromJson((json['from']! as Map).cast()),
-          step: MoveStep.values.byName(json['step']! as String),
+          step: _known(MoveStep.values, json['step']),
           lost: json['lost'] == true,
           pick: switch (json['pick']) {
             final Map<Object?, Object?> pick => RunsOn.fromJson(pick.cast()),
@@ -64,17 +67,17 @@ sealed class AgentStand {
           },
         ),
         'pausing' => Pausing(
-          PauseCause.values.byName(json['cause']! as String),
-          goal: PauseGoal.values.byName(json['goal']! as String),
-          step: PauseStep.values.byName(json['step']! as String),
+          _known(PauseCause.values, json['cause']),
+          goal: _known(PauseGoal.values, json['goal']),
+          step: _known(PauseStep.values, json['step']),
           back: fromJson((json['back']! as Map).cast()),
           compactingSince: _time(json['compactingSince']),
           worked: json['worked'] == true,
           compacted: json['compacted'] == true,
         ),
-        'paused' => Paused(PauseCause.values.byName(json['cause']! as String)),
+        'paused' => Paused(_known(PauseCause.values, json['cause'])),
         'ended' => Ended(exited: json['exited'] == true),
-        final other => throw FormatException('no agent state $other'),
+        final other => throw UnknownName('state', other),
       };
 
   @override
@@ -510,7 +513,7 @@ final class Deadline {
       'noSession' => NoSession(attempt),
       'roleCompactSkipped' => RoleCompactSkipped(attempt),
       'compactionLate' => CompactionLate(attempt),
-      final other => throw FormatException('no timer $other'),
+      final other => throw UnknownName('timer', other),
     }, DateTime.parse(json['at']! as String));
   }
 
@@ -585,7 +588,7 @@ final class NextChoice {
 
   static NextChoice? fromJson(Object? json) => switch (json) {
     final Map<Object?, Object?> json => NextChoice(
-      AgentKind.values.byName(json['kind']! as String),
+      _known(AgentKind.values, json['kind']),
       // One kept before A526 holds both under `pick`.
       model: json['model'] as String? ?? _runsOn(json['pick'])?.model,
       effort: json['effort'] as String? ?? _runsOn(json['pick'])?.effort,
@@ -593,7 +596,7 @@ final class NextChoice {
       subscription: json['subscription'] as int?,
       chosen: json['chosen'] == true,
       back: json['back'] == true,
-      by: Asker.values.byName(json['by'] as String? ?? 'you'),
+      by: _asker(json['by']),
     ),
     _ => null,
   };
@@ -792,8 +795,8 @@ final class Choices {
     fresh: json['fresh'] == true,
     pickFrom: json['pickFrom'] as int? ?? 0,
     pickCompacted: json['pickCompacted'] == true,
-    pickBy: Asker.values.byName(json['pickBy'] as String? ?? 'you'),
-    roleBy: Asker.values.byName(json['roleBy'] as String? ?? 'you'),
+    pickBy: _asker(json['pickBy']),
+    roleBy: _asker(json['roleBy']),
     next: NextChoice.fromJson(json['next']),
     handover: json['handover'] == true,
   );
@@ -2196,6 +2199,10 @@ final class AgentRecord {
 
   /// The record [json] stored, as a restart restores it: its records and
   /// their deadlines as stored, hc's word unknown until hc tells it.
+  ///
+  /// Throws [UnknownName] for one that names a state, a phase, a step or the
+  /// like that this version doesn't know, as a newer one may have written it
+  /// (S888). A name that only tells something is passed over ([_told]).
   static AgentRecord fromJson(Map<String, Object?> json) {
     List<T> list<T>(String key, T Function(Map<String, Object?>) read) => [
       for (final it in (json[key] as List?) ?? const [])
@@ -2205,7 +2212,7 @@ final class AgentRecord {
     return AgentRecord(
       since: DateTime.parse(json['since']! as String),
       cause: Cause.fromJson((json['cause']! as Map).cast()),
-      kind: AgentKind.values.byName(json['kind']! as String),
+      kind: _known(AgentKind.values, json['kind']),
       attempt: json['attempt']! as int,
       nextId: json['nextId']! as int,
       pausedAt: _time(json['pausedAt']),
@@ -2267,7 +2274,8 @@ final class ForYou {
   };
 
   static ForYou fromJson(Map<String, Object?> json) => ForYou(
-    ForYouKind.values.byName(json['kind']! as String),
+    // Its time is what's read of it.
+    _told(ForYouKind.values, json['kind']) ?? ForYouKind.answer,
     DateTime.parse(json['at']! as String),
   );
 

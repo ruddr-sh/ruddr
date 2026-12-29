@@ -104,9 +104,31 @@ final class AgentMoves {
   /// Keeps [record] as chat [chatId]'s, as its row holds it (a start).
   void keep(int chatId, AgentRecord record) => _records[chatId] = record;
 
+  /// The chats whose record this version can't read ([keepUnread]).
+  final _unread = <int>{};
+
+  /// Why a chat's record takes no move while this version can't read it
+  /// ([keepUnread]).
+  static const needsNewer = Refused('it needs a newer Ruddr');
+
+  /// Keeps [standIn], an agent at rest, as chat [chatId]'s record while its
+  /// own, which its row holds, can't be read by this version, as a newer one
+  /// wrote it (S888). It's read as any, and takes no move: each is refused, so
+  /// nothing is asked of its agent, and nothing written over what its row
+  /// holds, which the newer version finds as it left it.
+  void keepUnread(int chatId, AgentRecord standIn) {
+    _unread.add(chatId);
+    _records[chatId] = standIn;
+  }
+
+  /// Whether chat [chatId]'s record can't be read by this version
+  /// ([keepUnread]).
+  bool isUnread(int chatId) => _unread.contains(chatId);
+
   /// Forgets chat [chatId]'s record, as its row went, and tells [gone].
   void forget(int chatId) {
     _unsaved.remove(chatId);
+    _unread.remove(chatId);
     if (_records.remove(chatId) == null || _gone.isClosed) return;
     _gone.add(chatId);
   }
@@ -123,10 +145,12 @@ final class AgentMoves {
 
   /// Asks [move] of chat [chatId]'s record: refused there and then, or
   /// stored, then its effects run. Completes once it's stored, or refused.
-  /// A chat with no record refuses every move.
+  /// A chat with no record refuses every move, and so does one whose record
+  /// this version can't read ([keepUnread]).
   Future<Asked> ask(int chatId, AgentMove move) => _inTurn(chatId, () async {
     final before = _records[chatId];
     if (before == null) return const Refused('no record');
+    if (isUnread(chatId)) return needsNewer;
     final asked = _asked(chatId, before, move);
     if (asked case final Moved moved) {
       if (_toStore(chatId, before, move, moved) case final it?) {
@@ -151,7 +175,7 @@ final class AgentMoves {
     await _turns.runAll(moves.keys, () async {
       final taken = [
         for (final MapEntry(key: chatId, value: move) in moves.entries)
-          if (_records[chatId] case final before?)
+          if (_records[chatId] case final before? when !isUnread(chatId))
             if (_asked(chatId, before, move) case final Moved moved)
               (chatId: chatId, before: before, move: move, moved: moved),
       ];

@@ -1186,7 +1186,15 @@ final class AgentService {
       _chats[chat.id!] = chat.copyWith(agentRecord: null);
       // Its record is its machine's (S168), and its state (S170): the
       // row kept here holds the rest.
-      if (AgentRows.storedOf(chat) case final record?) {
+      if (_rows.unread[chat.id] case final why?) {
+        // One a newer version wrote, as an update went back (S888): its chat
+        // alone waits for that version, and every other goes on.
+        _moves.keepUnread(chat.id!, AgentRows.standInFor(chat, _now().toUtc()));
+        _log(
+          'chat ${chat.id} needs a newer Ruddr, which wrote its record: $why. '
+          'Its agent is asked nothing, and its record stays as it is',
+        );
+      } else if (AgentRows.storedOf(chat) case final record?) {
         _moves.keep(chat.id!, _sendFormsNow(chat.id!, record, untyped));
         _stops.adopt(chat.id!, record, startLimit: startLimit);
         _restored.add(chat.id!);
@@ -1607,6 +1615,7 @@ final class AgentService {
   m.Refused? refusalOf(int chatId, m.AgentMove move) {
     final record = _moves.recordOf(chatId);
     if (record == null) return null;
+    if (_moves.isUnread(chatId)) return AgentMoves.needsNewer;
     return switch (m.AgentMachine.ask(record, move, _worldOf(chatId, _now()))) {
       final m.Refused refused => refused,
       _ => null,
@@ -2457,11 +2466,10 @@ final class AgentService {
     await _moves.idleOf(chatId);
     final record = _moves.recordOf(chatId);
     if (record == null) return;
-    final asked = m.AgentMachine.ask(
-      record,
-      move,
-      _worldOf(chatId, _now().toUtc()),
-    );
+    // It can be deleted, which needs nothing of what its record says (S888).
+    final asked = _moves.isUnread(chatId) && move is! m.Delete
+        ? AgentMoves.needsNewer
+        : m.AgentMachine.ask(record, move, _worldOf(chatId, _now().toUtc()));
     if (asked case m.Refused(:final reason, kind: m.Refusal.refused)) {
       throw AgentException(
         kind: kind ?? _refusalKind(chatId),
@@ -6057,7 +6065,8 @@ final class AgentService {
       chatId,
       m.TakeRole(name),
       say: (stand, reason) => switch (stand) {
-        m.Ended() => 'chat $chatId has ended: $reason',
+        m.Ended() when !_moves.isUnread(chatId) =>
+          'chat $chatId has ended: $reason',
         m.Starting() || m.Moving() || m.Pausing() => 'chat $chatId is $reason',
         _ => 'chat $chatId: $reason',
       },
@@ -9520,6 +9529,8 @@ final class AgentService {
   /// own agent, as with none picked, the pick standing.
   Future<String?> wakeForNote(int chatId) async {
     await _readBoth();
+    // Before its session is looked for, which its row would keep (S888).
+    if (_moves.isUnread(chatId)) return AgentMoves.needsNewer.reason;
     // Another agent picked takes it over with your note, as it says, asked
     // as it came (S650).
     final (:moves, refused: _) = await _moveAsked(chatId);
@@ -9643,7 +9654,16 @@ final class AgentService {
             : installedVersion?.call(next),
       );
     }
-    final named = yours
+    // Its record needs a newer Ruddr (S888): yours is kept Not sent, below;
+    // one sent again, which stands so, and another agent's are refused.
+    final unread = _moves.isUnread(chatId);
+    if (unread && (!yours || _notSentBy(chatId, tried.sendId) != null)) {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: _needsNewer,
+      );
+    }
+    final named = yours && !unread
         ? _namedAsleep(chatId, MessageChips.wordsOf(given, chips))
         : <int>[];
     // An ended member it names wakes on the session it ran last, its
@@ -9663,7 +9683,7 @@ final class AgentService {
     // ended member it names. With none, or archived, or for another
     // agent's, it's refused as before.
     var sessionKept = false;
-    if (named.isEmpty && _moves.recordOf(chatId)?.stand is m.Ended) {
+    if (named.isEmpty && !unread && _moves.recordOf(chatId)?.stand is m.Ended) {
       if (!yours || _stateOf(chatId).archivedAt != null) {
         throw AgentException(
           kind: AgentErrorKind.stopped,
@@ -9688,7 +9708,7 @@ final class AgentService {
             asItStands: _beginsNoWork(chatId, text),
           )
         : m.TheirMessage(handsOver: moves);
-    if (named.isEmpty) {
+    if (named.isEmpty && !unread) {
       await _checkTakes(chatId, move, kind: AgentErrorKind.stopped);
     }
     // Saved with nothing awaited from here: it keeps its place (§22).
@@ -9713,7 +9733,18 @@ final class AgentService {
         ),
       );
       final bool waits;
-      if (named.isNotEmpty) {
+      if (unread) {
+        // Kept with its words, saying why, it goes by your hand once a newer
+        // Ruddr runs ([sendAgain]).
+        final held = await _hold(
+          chatId,
+          message,
+          chips: picks,
+          sendId: tried.sendId,
+        );
+        await _leftNotSent(held, _needsNewer);
+        waits = true;
+      } else if (named.isNotEmpty) {
         // It waits for the first it names, once that one is ready: what
         // comes after it for another of them waits for that one in turn.
         // Its hold carries its answer: a yes moves the chat with it, and
@@ -9775,6 +9806,10 @@ final class AgentService {
       rethrow;
     }
   }
+
+  /// What a message says that a chat takes none of, as this version can't read
+  /// its record ([AgentMoves.keepUnread]).
+  static const _needsNewer = 'this chat needs a newer Ruddr';
 
   /// Whether [text], yours for chat [chatId]'s agent, is a command that
   /// begins no work, `/compact` (S782; compaction.md): its agent runs it as
@@ -17491,6 +17526,8 @@ final class AgentService {
         .firstOrNull;
     final agent = _liveAgentOf(chatId);
     if (message == null || agent == null || _closed) return;
+    // Left as it is for the version that can read its record (S888).
+    if (_moves.isUnread(chatId)) return;
     if ((_unanswered[agent.id] ?? 0) > 0 || !_enteringBox.add(chatId)) return;
     final entered = _wordsIn.enterWaiting(agent.id).then((_) {
       for (final it in [...?_moves.recordOf(chatId)?.liveAsks]) {
@@ -18582,6 +18619,8 @@ final class AgentService {
   /// So is each one hc said it typed that no line proves yet (S752;
   /// [_settleUnread]), once as long has passed since it was typed.
   void _settleGoing(int chatId) {
+    // Left as it is for the version that can read its record (S888).
+    if (_moves.isUnread(chatId)) return;
     final unread = _unreadAsks(chatId);
     if (!_isGoing(chatId) && unread.isEmpty) return;
     final from = [
