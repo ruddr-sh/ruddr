@@ -173,17 +173,17 @@ final class ThreadService implements ThreadIndex {
       (_spans[span.chatId] ??= []).add(span);
     }
     await _readWords(rows);
-    if (!_read.isCompleted) _read.complete();
     transcripts.threads = this;
     agents.threads = this;
     await _squareSpans();
+    final chatIds = {for (final row in rows) row.chatId};
+    for (final chatId in chatIds) {
+      await readOn(chatId);
+    }
+    if (!_read.isCompleted) _read.complete();
     _tail = list.tailEvents.listen(_onTail);
     _typings = agents.sendOnce.typings.listen(_onTyped);
-    for (final chatId in {for (final row in rows) row.chatId}) {
-      _tellRow(chatId);
-    }
-    // The runs whose lines, or end, came while the server was away.
-    _settleOpen();
+    chatIds.forEach(_tellRow);
     // And the lines of the messages the record held alone, come late, that a
     // server before kept without the threads on them.
     _onLines([
@@ -191,6 +191,72 @@ final class ThreadService implements ThreadIndex {
         if (row.fromItem case final from? when SendOnce.isUnseenItem(from))
           row.id!,
     ]);
+  }
+
+  /// Reads on what chat [chatId]'s transcripts gained that no tail told its
+  /// threads (S869), as while the server was away, and takes it as its tail
+  /// would have told it (TranscriptService.readSince; [_onTail]): a turn of a
+  /// thread's that began and ended meanwhile, your message its agent took
+  /// mid-turn, and its agent's words. A tail tells what comes after it opened
+  /// and the turn open then, and nothing else before it.
+  ///
+  /// So it's read twice as the server starts: before any row, page or tail
+  /// reads the chat, which then draw no thread's lines as the chat's
+  /// ([start]); and as its tail opens, a while later, for what came between.
+  /// It reads from where a line of theirs may stand that none told
+  /// ([_untoldFrom]): for most chats, nothing.
+  @override
+  Future<void> readOn(int chatId) async {
+    try {
+      final from = await _untoldFrom(chatId);
+      if (from == null) return;
+      final events = await transcripts.readSince(chatId, after: from.place);
+      for (final event in events) {
+        _onTail((chatId: chatId, event: event));
+      }
+      await _writes.idle;
+    } on Object catch (error) {
+      _log('could not read chat $chatId on for its threads: $error');
+    } finally {
+      // The runs whose lines, or end, came meanwhile.
+      _settleOpen(chatId: chatId);
+    }
+  }
+
+  /// Where chat [chatId]'s transcripts may hold a line of its threads that no
+  /// tail told, the oldest such place: where what was typed into its agent and
+  /// not taken yet was asked (AgentService.askedFrom), as your message in a
+  /// thread, or Ruddr's resume of a thread's turn a failure cut short; and,
+  /// while a thread's last message is yours with no line of it since
+  /// ([_awaitsLine]), where one was typed whose ask is open no more
+  /// (AgentService.lateFrom), as its agent ended meanwhile. A message never
+  /// typed, or that you canceled, is looked for nowhere. Null for none, and
+  /// with no threads.
+  Future<PlacedLine?> _untoldFrom(int chatId) async {
+    final rows = [
+      for (final row in _threads.values)
+        if (row.chatId == chatId) row,
+    ];
+    if (rows.isEmpty) return null;
+    // Their order among them is known once they're read ([_comesAfter]).
+    await transcripts.transcriptsOf(chatId);
+    return agents.askedFrom(chatId) ??
+        (rows.any(_awaitsLine) ? agents.lateFrom(chatId) : null);
+  }
+
+  /// Whether [row]'s last message is yours, and none of its lines in its chat's
+  /// transcripts came since.
+  bool _awaitsLine(ChatThread row) {
+    final (place, at) = (TranscriptPlace.parse(row.lastIn), row.lastAt);
+    return !row.lastByAgent &&
+        place != null &&
+        at != null &&
+        !_spansIn(row).any(
+          (span) =>
+              span.kind != ThreadSpanKind.from &&
+              (TranscriptPlace(span.path, span.start).isAfter(place) ??
+                  !span.at.isBefore(at)),
+        );
   }
 
   /// Has each span name the file its transcript is in, as its row says it: a
@@ -1073,10 +1139,11 @@ final class ThreadService implements ThreadIndex {
   /// as one read after your message's fate is told typed (S781), and it's
   /// written in its turn. A new run is then read on from its start
   /// ([_settle]), for the words its agent wrote in it before the tail told
-  /// it, as a run a restart found under way holds.
+  /// it, as a run a restart found under way holds. A run that ended never
+  /// opens again, as one read back ([readOn]) is told from its start.
   void _spanCame(ThreadSpan span) {
     final kept = _keptOf(span);
-    if (kept != null && kept.end == span.end) return;
+    if (kept != null && (span.end == null || kept.end == span.end)) return;
     final begins =
         kept == null && span.kind == ThreadSpanKind.turn && span.end == null;
     _knowSpan(

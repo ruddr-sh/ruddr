@@ -1544,9 +1544,6 @@ Future<Serverpod> _start(
   agents.goalRead = chatGoals.readNow;
   agents.goalReading = chatGoals.reading;
   chatGoals.moved.listen(agents.goalMoved);
-  // A loop's stop its agent makes in the turn a Stop of yours opened is
-  // that Stop's, by you (S531).
-  agents.sendOnce.follow(chatList.tailEvents);
   // Every listed chat as it stands, one stream per device (S154), built
   // from the stores above, what moves followed once for every device.
   final chatModels = RuddrServices.chatModels = ChatModels(

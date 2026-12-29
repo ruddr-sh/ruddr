@@ -1178,6 +1178,9 @@ final class _Spans implements ThreadIndex {
   ];
 
   @override
+  Future<void> readOn(int chatId) async {}
+
+  @override
   void transcriptMoved(
     int chatId, {
     required String from,

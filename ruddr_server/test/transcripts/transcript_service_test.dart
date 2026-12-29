@@ -983,6 +983,9 @@ final class _MovesHeard implements ThreadIndex {
   List<ThreadSpan> spansOf(int chatId) => const [];
 
   @override
+  Future<void> readOn(int chatId) async {}
+
+  @override
   void transcriptMoved(
     int chatId, {
     required String from,

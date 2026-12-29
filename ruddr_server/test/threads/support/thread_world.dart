@@ -60,7 +60,9 @@ final class ThreadWorld {
   /// agent's rest that no line shows is looked for [settleAfter] later (S752).
   /// With [outside], each session is read
   /// in the file it's in there (S778); its threads start once [beforeThreads]
-  /// is done, when given, as hc's first snapshot may come before them.
+  /// is done, when given, as hc's first snapshot may come before them. Each
+  /// read of a chat's transcripts as it starts, its tail's among them, waits
+  /// for [startPace], and each chat's tail for [tailPace] before it opens.
   static Future<ThreadWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -73,6 +75,8 @@ final class ThreadWorld {
     WithSession? threadSessions,
     OutsideSessions? outside,
     Future<void> Function(ChatWorld world)? beforeThreads,
+    Future<void> Function()? startPace,
+    Future<void>? Function(int chatId)? tailPace,
   }) async {
     final folder = directory ?? await scratchFolder();
     final told = <({int chatId, TailEvent event})>[];
@@ -87,6 +91,8 @@ final class ThreadWorld {
       now: now,
       hcTerminals: hcTerminals,
       outside: outside,
+      startPace: startPace,
+      tailPace: tailPace,
       recordedLines: (chatId) => [
         ...?its?.agents.sentLinesOf(chatId),
         ...?threads?.chatLinesOf(chatId),
@@ -120,15 +126,22 @@ final class ThreadWorld {
   }
 
   /// Launches Claude, labels its session with a transcript of its own,
-  /// empty, and reports it idle.
-  Future<ThreadChat> claudeChat({String session = 'thread-session'}) =>
-      _chat(AgentKind.claude, session);
+  /// empty, and reports it idle, once its row's tail reads that unless
+  /// [followed] is false, as while a tail held by `tailPace` can't.
+  Future<ThreadChat> claudeChat({
+    String session = 'thread-session',
+    bool followed = true,
+  }) => _chat(AgentKind.claude, session, followed: followed);
 
   /// Launches Codex, as [claudeChat] does Claude.
   Future<ThreadChat> codexChat({String session = 'thread-session'}) =>
       _chat(AgentKind.codex, session);
 
-  Future<ThreadChat> _chat(AgentKind kind, String session) async {
+  Future<ThreadChat> _chat(
+    AgentKind kind,
+    String session, {
+    bool followed = true,
+  }) async {
     final agent = await chats.launch(kind: kind);
     final path = '${(await scratchFolder()).path}/$session.jsonl';
     await writeLines(path, const []);
@@ -136,12 +149,15 @@ final class ThreadWorld {
     await statusShown(chats.agents, chats.terminals, agent.id, 'idle');
     // Its row's tail reads its transcript: one that opened after a test
     // wrote there would start past it, and tell nothing of its threads.
-    await until(
-      () => told.any(
-        (told) => told.chatId == agent.chatId && told.event is TailCallsRunning,
-      ),
-      what: "its row's tail open",
-    );
+    if (followed) {
+      await until(
+        () => told.any(
+          (told) =>
+              told.chatId == agent.chatId && told.event is TailCallsRunning,
+        ),
+        what: "its row's tail open",
+      );
+    }
     return (
       agent: agent,
       chatId: agent.chatId,
