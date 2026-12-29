@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:ruddr_client/line_marks.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
@@ -32,6 +30,7 @@ import 'decisions_state.dart' show agentNameProvider;
 import 'files_state.dart';
 import 'kept_boxes.dart';
 import 'mentions.dart';
+import 'note_on.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_pane.dart'
     show
@@ -43,7 +42,6 @@ import 'page_pane.dart'
         ThreadEnd,
         ThreadOnSheet;
 import 'review_code.dart' show CodeLines;
-import 'review_state.dart' show linesMoved;
 import 'thread_row.dart';
 import 'thread_state.dart';
 
@@ -406,65 +404,16 @@ KeptBox fileNoteDraft(FilesWorktree worktree, String path) {
   );
 }
 
-/// What a new note on a file is on (A617): [lines], by their numbers in the
-/// text it was begun on, and what it [noted] of that text, by which they're
-/// found in what the file reads since; none in one that an app before it
-/// began, which is on the lines of its numbers. Each is its own, as its
-/// card's Send knows it by.
-class FileNoteOn {
-  FileNoteOn(this.lines, {this.noted});
-
+/// A note you begin in Files ([NoteOn]), of the file as it was read.
+extension FileNoteOn on NoteOn {
   /// One begun on [lines] of [file], the text you read them in.
-  factory FileNoteOn.of(CodeLines lines, FilesFile? file) => FileNoteOn(
-    lines,
-    noted: file == null || lines.last > file.lines.length
-        ? null
-        : FilesNoted(
-            lines: file.lines.sublist(lines.first - 1, lines.last),
-            marks: file.marks,
-          ),
-  );
+  static NoteOn of(CodeLines lines, FilesFile? file) =>
+      NoteOn.of(lines, text: file?.lines, marks: file?.marks);
 
-  final CodeLines lines;
-  final FilesNoted? noted;
-
-  /// Where they stand in [file], as Files shows it now: wherever they're found
-  /// in it; or, one of them changed or gone, [outdated], in the place of what
-  /// was there, as a review's new note stands then ([linesMoved]).
-  ({CodeLines lines, bool outdated}) standsIn(FilesFile? file) {
-    final noted = this.noted;
-    if (noted == null || file == null) return (lines: lines, outdated: false);
-    if (_stood[file] case final at?) return at;
-    CodeLines on(int first, int last) =>
-        (file: lines.file, first: first, last: last, side: lines.side);
-    final at = switch (linesStanding(
-      noted.lines,
-      first: lines.first,
-      marks: noted.marks,
-      now: file.lines,
-      nowMarks: file.marks,
-    )) {
-      (:final first, :final last) => (lines: on(first, last), outdated: false),
-      null => switch (linesMoved(
-        lines,
-        from: marksIn(noted.marks),
-        to: marksIn(file.marks),
-      )) {
-        final moved => (
-          lines: on(
-            math.min(moved.first, file.lines.length),
-            math.min(moved.last, file.lines.length),
-          ),
-          outdated: true,
-        ),
-      },
-    };
-    return _stood[file] = at;
-  }
-
-  /// Where they were found in each text they were looked for in: what Files
-  /// reads now, and what a Markdown file's page still shows of it.
-  final _stood = Expando<({CodeLines lines, bool outdated})>();
+  /// Where its lines stand in [file], as Files shows it now
+  /// ([NoteOn.standsIn]).
+  ({CodeLines lines, bool outdated}) standsInFile(FilesFile? file) =>
+      standsIn(file?.lines, marks: file?.marks);
 }
 
 /// A new note on [path], a file in [worktree], is [on] those lines while its
@@ -473,35 +422,18 @@ void keepFileNoteOn(
   WidgetRef ref,
   FilesWorktree worktree,
   String path,
-  FileNoteOn? on,
-) => ref.read(boxBesideProvider.notifier).put(
-  fileNoteDraft(worktree, path),
-  noteOn,
-  switch (on) {
-    FileNoteOn(:final lines, :final noted) => {
-      'first': lines.first,
-      'last': lines.last,
-      'noted': ?noted?.toJson(),
-    },
-    null => null,
-  },
-);
+  NoteOn? on,
+) => ref
+    .read(boxBesideProvider.notifier)
+    .put(fileNoteDraft(worktree, path), noteOn, on?.toKept());
 
 /// The lines of the note you'd begun on [path], a file in [worktree], whose
 /// card stood open; null for none.
-FileNoteOn? fileNoteBegun(WidgetRef ref, FilesWorktree worktree, String path) {
-  final begun = begunOn(ref.read, fileNoteDraft(worktree, path), taken: false);
-  return switch (begun) {
-    {'first': final int first, 'last': final int last} && final Map kept =>
-      FileNoteOn((
-        file: path,
-        first: first,
-        last: last,
-        side: CodeSide.head,
-      ), noted: FilesNoted.ofJson(kept['noted'])),
-    _ => null,
-  };
-}
+NoteOn? fileNoteBegun(WidgetRef ref, FilesWorktree worktree, String path) =>
+    NoteOn.ofKept(
+      begunOn(ref.read, fileNoteDraft(worktree, path), taken: false),
+      path: path,
+    );
 
 /// Who answers a file's new note, as you picked, by its box's name for it
 /// ([BoxBeside]).
@@ -534,7 +466,7 @@ class NewFileNote extends HookConsumerWidget {
   final ProjectId project;
   final FilesWorktree worktree;
   final String path;
-  final FileNoteOn on;
+  final NoteOn on;
   final FilesFile? shown;
   final FocusNode focus;
   final VoidCallback onClose;
@@ -596,7 +528,7 @@ class NewFileNote extends HookConsumerWidget {
         files: (project: project, chat: null, folder: worktree.path),
         going: going,
         agent: answers == null ? null : ref.watch(agentNameProvider(answers)),
-        element: switch (on.standsIn(shown)) {
+        element: switch (on.standsInFile(shown)) {
           (:final lines, outdated: false) => filesLinesLabel(
             path,
             lines.first,

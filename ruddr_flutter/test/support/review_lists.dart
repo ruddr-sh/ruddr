@@ -1,5 +1,6 @@
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
@@ -326,8 +327,9 @@ Future<void> openHistoryExpanded(
   WidgetTester tester,
   FakeBackend backend, {
   Size size = desktopDrawing,
+  List<Override> overrides = const [],
 }) async {
-  await startWithReview(tester, backend, size: size);
+  await startWithReview(tester, backend, size: size, overrides: overrides);
   await openReviewExpanded(tester);
   await tester.tap(inReviewList(find.text('Commits')));
   await letPageSettle(tester);

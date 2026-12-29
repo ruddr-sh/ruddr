@@ -13,7 +13,7 @@ import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadBox;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/kept_boxes.dart' show PlaceBox, noteOn;
-import 'package:ruddr_flutter/src/shell/review_state.dart' show ReviewNoteBox;
+import 'package:ruddr_flutter/src/shell/note_on.dart' show NoteOn;
 import 'package:ruddr_flutter/src/shell/thread_state.dart' show threadDraft;
 
 import '../support/app.dart';
@@ -941,15 +941,12 @@ void main() {
     'then the server has the comment once, and its box is gone, from the server too.',
     (tester) async {
       final box = DraftPlace.page(ReviewPage.id);
-      final onLine44 = ReviewNoteBox(
-        lines: (
-          file: ReviewPage.picker,
-          first: 44,
-          last: 44,
-          side: CodeSide.head,
-        ),
-        at: ReviewPage.second,
-      );
+      final onLine44 = NoteOn((
+        file: ReviewPage.picker,
+        first: 44,
+        last: 44,
+        side: CodeSide.head,
+      ), at: ReviewPage.second);
       final backend = PullReview.backend();
       final sends = SendsOnDevice();
       await openPicker(tester, backend, sends);

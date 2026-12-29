@@ -169,8 +169,9 @@ class ReviewHistory extends StatefulHookConsumerWidget {
   final Widget Function(ReviewFolder folder) folderHeadOf;
 
   /// A note begun on [lines] of an open file, as written at [at]: the
-  /// commit's sha, or its first parent's for its removed lines.
-  final void Function(CodeLines lines, String at)? onNote;
+  /// commit's sha, or its first parent's for its removed lines; with the
+  /// file's text there.
+  final void Function(CodeLines lines, String at, List<String>? text)? onNote;
 
   /// The lines of [commit]'s open file a new note takes while it's written
   /// there, as the review's code has them ([ReviewCode.taken]): on the
@@ -930,7 +931,16 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         : commit.sha;
     if (at == null) return;
     _focus.requestFocus();
-    widget.onNote?.call(lines, at);
+    final read = ref
+        .read(
+          historyFileProvider((widget.review.page, commit.key, shown!.path)),
+        )
+        .value;
+    widget.onNote?.call(
+      lines,
+      at,
+      lines.side == CodeSide.base ? read?.base : read?.head,
+    );
   }
 
   /// How many lines a page of the code holds, as Page Down moves the

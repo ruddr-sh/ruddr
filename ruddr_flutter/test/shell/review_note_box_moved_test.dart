@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
     show CodeSide, Review, ReviewFile;
-import 'package:ruddr_flutter/src/shell/review_state.dart' show ReviewNoteBox;
+import 'package:ruddr_flutter/src/shell/note_on.dart' show NoteOn;
 
 import '../support/motion.dart' show settle;
 import '../support/pages.dart';
@@ -48,18 +48,12 @@ Review get _threeOverThePick =>
       ].join('\n'),
     });
 
-/// A new note's box on lines [first] to [last] of a file reading [text].
-ReviewNoteBox _boxOn(int first, int last, {required List<String> text}) =>
-    ReviewNoteBox(
-      lines: (
-        file: 'berths.dart',
-        first: first,
-        last: last,
-        side: CodeSide.head,
-      ),
-      at: ReviewPage.second,
-      text: text,
-    );
+/// A new note on lines [first] to [last] of a file reading [text].
+NoteOn _on(int first, int last, {required List<String> text}) => NoteOn.of(
+  (file: 'berths.dart', first: first, last: last, side: CodeSide.head),
+  at: ReviewPage.second,
+  text: text,
+);
 
 void main() {
   readsSemantics();
@@ -69,9 +63,9 @@ void main() {
     'when a commit writes zero over one, and half between two and three, '
     'then its lines are 3 to 5, two to three.',
     () {
-      final box = _boxOn(2, 3, text: ['one', 'two', 'three', 'four']);
+      final on = _on(2, 3, text: ['one', 'two', 'three', 'four']);
 
-      final lines = box.linesIn([
+      final (:lines, outdated: _) = on.standsIn([
         'zero',
         'one',
         'two',
@@ -80,38 +74,43 @@ void main() {
         'four',
       ]);
 
-      expect((lines!.first, lines.last), (3, 5));
+      expect((lines.first, lines.last), (3, 5));
     },
   );
 
   test('Given a new note on the line two of one, two and three, '
       'when a commit rewrites it as deux and deux and a half, '
       'then its line is 3, the last of what stands in its place.', () {
-    final box = _boxOn(2, 2, text: ['one', 'two', 'three']);
+    final on = _on(2, 2, text: ['one', 'two', 'three']);
 
-    final lines = box.linesIn(['one', 'deux', 'deux and a half', 'three']);
+    final (:lines, outdated: _) = on.standsIn([
+      'one',
+      'deux',
+      'deux and a half',
+      'three',
+    ]);
 
-    expect((lines!.first, lines.last), (3, 3));
+    expect((lines.first, lines.last), (3, 3));
   });
 
   test('Given a new note on the line two of one, two and three, '
       'when a commit takes it out, '
       'then its line is 1, the one over where it stood.', () {
-    final box = _boxOn(2, 2, text: ['one', 'two', 'three']);
+    final on = _on(2, 2, text: ['one', 'two', 'three']);
 
-    final lines = box.linesIn(['one', 'three']);
+    final (:lines, outdated: _) = on.standsIn(['one', 'three']);
 
-    expect((lines!.first, lines.last), (1, 1));
+    expect((lines.first, lines.last), (1, 1));
   });
 
   test('Given a new note on the lines two and three of one, two and three, '
       'when a commit takes out three alone, '
       'then its line is 2, two.', () {
-    final box = _boxOn(2, 3, text: ['one', 'two', 'three']);
+    final on = _on(2, 3, text: ['one', 'two', 'three']);
 
-    final lines = box.linesIn(['one', 'two']);
+    final (:lines, outdated: _) = on.standsIn(['one', 'two']);
 
-    expect((lines!.first, lines.last), (2, 2));
+    expect((lines.first, lines.last), (2, 2));
   });
 
   testWidgets(

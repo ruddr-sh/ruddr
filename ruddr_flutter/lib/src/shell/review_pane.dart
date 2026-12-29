@@ -53,6 +53,7 @@ import 'on_show.dart';
 import 'page_acts.dart';
 import 'page_pane.dart';
 import 'new_note_sent.dart';
+import 'note_on.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
 import 'code_blame.dart';
@@ -496,6 +497,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// anew ([_followCard]), a frame or two measuring it as it comes in view.
   void _showBox({int frames = 3}) {
     if (!mounted || _phone || !_stillOpen(null) || !_scroll.hasClients) return;
+    _showsBox = !_newPlaced;
+    if (_showsBox) return;
     final at = _layout.indexOf(('thread', null));
     if (at == null) return _followCard(null, null);
     final position = _scroll.position;
@@ -910,6 +913,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// stand where the review shown has them now ([_placeNew]).
   CodeLines? _new;
   bool _newOnItself = false;
+
+  /// The new note's lines as you read them, whether one of them changed or
+  /// went since, and whether they were placed in what's shown, before which
+  /// its box isn't in the code; and whether it's to be brought into sight
+  /// then ([_showBox]).
+  NoteOn? _newOn;
+  bool _newOutdated = false;
+  bool _newPlaced = false;
+  bool _showsBox = false;
   bool _composing = false;
 
   /// The commit the new note's lines are at, as its box says: one of a
@@ -1531,26 +1543,78 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Draws [box], the new note's box open, as it's written.
   void _takeBox(ReviewNoteBox box) {
+    _newOn = box.on;
     _new = box.lines;
-    _newPlacedIn = null;
+    _newPlaced = _newOutdated = _showsBox = false;
     _newAt = box.at;
     _newOnItself = box.onItself;
     _composing = true;
   }
 
-  /// Places the new note's lines in [review]'s text of their file, as it
-  /// comes with a commit let in while the box is open (A513;
-  /// [ReviewNoteBox.linesIn]).
+  /// Places the new note's lines in [review]'s text of their file, by their
+  /// words (A639; [NoteOn.standsIn]), as it comes with a commit let in while
+  /// the box is open (A513), or since the note was begun: until that text is
+  /// here, asked for meanwhile, one you'd begun at another head isn't in the
+  /// code yet, rather than beside other lines.
   void _placeNew(Review? review) {
+    final on = switch (_card) {
+      ReviewNoteBox(:final on) when _composing => on,
+      _ => null,
+    };
+    if (review == null || on == null) return;
+    final side = on.lines.side;
+    final file = _fileHolding(on.lines, review);
+    final now = file == null ? null : review.linesAt(file, side);
+    if (now != null) {
+      final stands = on.standsIn(now);
+      _new = stands.lines;
+      _newOutdated = stands.outdated;
+    }
+    if (_newPlaced) return;
+    _newPlaced =
+        now != null ||
+        on.noted == null ||
+        on.at == _endOf(on.lines, review) ||
+        file?.blobAt(side) == null;
+    if (!_newPlaced) return _shownFile(file!.path);
+    if (_showsBox) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showBox());
+    }
+  }
+
+  /// The head of [lines]' file in [review], or its base for lines as they
+  /// were.
+  String _endOf(CodeLines lines, Review review) => switch (lines.side) {
+    CodeSide.base => review.endsOf(lines.file).base,
+    CodeSide.head => review.endsOf(lines.file).head,
+  };
+
+  /// The new note's box, begun before its file's text came, notes its lines'
+  /// words once [review] brings it, at the head it was begun at (A639).
+  void _notesNew(Review? review) {
     final box = _card;
-    if (box is! ReviewNoteBox || !_composing) return;
-    final lines = box.lines;
-    if (review == null || lines == null) return;
-    final file = _newFileIn(review);
-    final now = file == null ? null : review.linesAt(file, lines.side);
-    if (now == null || identical(now, _newPlacedIn)) return;
-    _newPlacedIn = now;
-    _new = box.linesIn(now);
+    if (review == null || box is! ReviewNoteBox) return;
+    final on = box.on;
+    if (on == null || on.noted != null) return;
+    if (on.at != _endOf(on.lines, review)) return;
+    final file = _fileHolding(on.lines, review);
+    final text = file == null ? null : review.linesAt(file, on.lines.side);
+    if (text == null) return;
+    ref.read(reviewCardProvider(widget.page).notifier).reads(box, text);
+  }
+
+  /// What the new note's card says it's on, its lines standing at [lines] in
+  /// what's shown: those; or, one of them changed or gone since, as you read
+  /// them, outdated, as a file's says it (A617). In History, whose commit
+  /// reads as it did, they're those you read.
+  String _newElement(CodeLines lines) {
+    String said(CodeLines lines) =>
+        reviewLinesLabel(reviewPathOf(lines.file, lines.first, lines.last));
+    return switch (_newOn) {
+      final on? when _shown is ReviewHistoryShows => said(on.lines),
+      final on? when _newOutdated => '${said(on.lines)} · outdated',
+      _ => said(lines),
+    };
   }
 
   /// The file of the new note's lines in [review]; null once it left it.
@@ -1558,9 +1622,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final lines? => _fileHolding(lines, review),
     null => null,
   };
-
-  /// The text the new note's lines were last placed in ([_placeNew]).
-  List<String>? _newPlacedIn;
 
   /// Closes the review's card, as the list picked does (A213; review.md,
   /// *The thread you're in holds still*): a click outside it, leaving its
@@ -1900,8 +1961,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // Placed anew where the pane doesn't draw it, as a commit came in under
     // the list or behind Conversation (A513), it leaves where you are as it
     // is: its file's pile stands open around it, and the view follows it
-    // once it's drawn again.
-    if (placed && !picked && !_cardDrawn()) {
+    // once it's drawn again. So it does in History, which draws it on its own
+    // commit's lines, that no commit since moves (A639).
+    if (placed && !picked && (_shown is ReviewHistoryShows || !_cardDrawn())) {
       if (_pileFileOf(key) case final file?) _pilesOpen.add(file.path);
       return;
     }
@@ -2110,7 +2172,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           lines: lines!,
           growth: _growthOf(thread.key, stands: reviewThreadOpen(thread)),
         ),
-      if (_new case final lines?)
+      if (_new case final lines? when _newPlaced)
         (note: null, lines: lines, growth: _growthOf(null)),
     ];
   }
@@ -2154,12 +2216,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return ReviewThreadInline(
         growth: thread.growth,
         fold: const SizedBox.shrink(),
-        card: _newNoteCard(
-          agent: agent,
-          element: reviewLinesLabel(
-            reviewPathOf(lines.file, lines.first, lines.last),
-          ),
-        ),
+        card: _newNoteCard(agent: agent, element: _newElement(lines)),
       );
     }
     final found = _threadNamed(id);
@@ -3106,18 +3163,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Starts a note on [lines], its card opening level with them, the box
-  /// focused, the margin coming in for it; written [at] that commit, as
-  /// one on a commit's file in History is (A296), else at its file's end.
-  void _startNote(CodeLines lines, {String? at}) {
+  /// focused, the margin coming in for it; written [at] that commit, whose
+  /// file reads [text], as one on a commit's file in History is (A296), else
+  /// at its file's end.
+  void _startNote(CodeLines lines, {String? at, List<String>? text}) {
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     if (review == null) return;
-    // What it's on stays as the draft began: its file's head, its folder's
-    // in a chat's work.
-    final ends = review.endsOf(lines.file);
-    final file = review.files
-        .where((each) => pathAt(each, lines.side) == lines.file)
-        .firstOrNull;
+    final file = _fileHolding(lines, review);
     final panel = ref.read(sidePanelProvider.notifier);
     if (widget.shows is! PageList) panel.focusOnPage(const PageList());
     // Its box is the review's card in place of the one open, and holds as
@@ -3127,12 +3180,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         .read(reviewCardProvider(widget.page).notifier)
         .open(
           ReviewNoteBox(
-            lines: lines,
-            at: at ?? (lines.side == CodeSide.base ? ends.base : ends.head),
-            // One on History's commit stands on its lines there alone.
-            text: file == null || at != null
-                ? null
-                : review.linesAt(file, lines.side),
+            // What it's on stays as the draft began: its file's head, its
+            // folder's in a chat's work.
+            on: NoteOn.of(
+              lines,
+              at: at ?? _endOf(lines, review),
+              text: at != null || file == null
+                  ? text
+                  : review.linesAt(file, lines.side),
+            ),
           ),
         );
   }
@@ -4767,6 +4823,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       });
       _foldedMoved(now.value);
       _writtenCame(now.value);
+      _notesNew(now.value);
     });
     // The review's one card, opened and closed by your hand, in this pane
     // or another (A213).
@@ -5280,7 +5337,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 if (reviewThreadOpen(thread))
                   (lines: lines!, kind: thread.kind),
             ],
-            taken: _composing ? _new : null,
+            taken: _composing && _newPlaced ? _new : null,
             composing: _composing,
             takenKind: _kindOf(review),
             threadOf: (thread) => _inlineOf(thread, agent: agent),
@@ -5982,7 +6039,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           : brightOf(review, shows),
                       written: _writtenOf(review),
                       notes: noted,
-                      taken: _composing ? _new : null,
+                      taken: _composing && _newPlaced ? _new : null,
                       sheetTop: _sheetTop,
                       replyOn: switch (widget.shows) {
                         PageNoteShows(:final note) when review != null =>
@@ -6017,9 +6074,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _ when _composing && newLines != null => _newNoteCard(
         key: const ValueKey('note'),
         agent: agent,
-        element: reviewLinesLabel(
-          reviewPathOf(newLines.file, newLines.first, newLines.last),
-        ),
+        element: _newElement(newLines),
         boxed: false,
       ),
       // GitHub's thread on a PR's lines (A197), or your note, in a GitHub
@@ -6672,9 +6727,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       onReview: places.showCommit,
       // A note on its lines, as the review's code writes one: from the
       // phone's long press, its box in the sheet (review.md, *The phone*).
-      onNote: (lines, at) {
+      onNote: (lines, at, text) {
         if (!_phone) _codeFocus.requestFocus();
-        _startNote(lines, at: at);
+        _startNote(lines, at: at, text: text);
       },
       // The lines its new note takes while it's written, as the review's
       // code has them, which Shift and a click widen (A358).
@@ -6796,10 +6851,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// The lines of a new note written at [commit], as History shows them: at
   /// its sha on their head, at its first parent's on their base (A296);
-  /// none for none, or for one written elsewhere.
+  /// none for none, or for one written elsewhere. As written, wherever a
+  /// commit since moved them ([_placeNew]).
   CodeLines? _newLinesAt(ReviewCommit commit) {
     final parent = commit.parents.firstOrNull;
-    final lines = _new;
+    final lines = _new == null ? null : _newOn?.lines;
     final side = _newAt == commit.sha
         ? CodeSide.head
         : _newAt == parent && parent != null
