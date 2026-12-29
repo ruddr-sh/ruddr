@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -51,7 +52,9 @@ final class ThreadWorld {
   /// [directory] and [hcTerminals], as a server starting again over
   /// another's data and the terminals hc still holds. With [images], your
   /// messages' images are kept there, and one with images holds its
-  /// agent's lane for [pasteHold] at most (ChatWorld.start).
+  /// agent's lane for [pasteHold] at most (ChatWorld.start). The agents' own
+  /// reads and writes run through [agentSessions] when given, and the
+  /// threads' through [threadSessions].
   static Future<ThreadWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -59,6 +62,8 @@ final class ThreadWorld {
     List<Map<String, Object?>> hcTerminals = const [],
     ChatImages? images,
     Duration pasteHold = const Duration(seconds: 10),
+    WithSession? agentSessions,
+    WithSession? threadSessions,
   }) async {
     final folder = directory ?? await scratchFolder();
     final told = <({int chatId, TailEvent event})>[];
@@ -67,6 +72,7 @@ final class ThreadWorld {
       sessionBuilder,
       images: images,
       pasteHold: pasteHold,
+      agentSessions: agentSessions,
       now: now,
       hcTerminals: hcTerminals,
       recordedLines: (chatId) => threads?.chatLinesOf(chatId) ?? const [],
@@ -74,7 +80,7 @@ final class ThreadWorld {
         world.list.tailEvents.listen(told.add);
         threads = ThreadService(
           directory: folder.path,
-          withSession: world.withSession,
+          withSession: threadSessions ?? world.withSession,
           agents: world.agents,
           transcripts: world.transcripts,
           team: world.team,
