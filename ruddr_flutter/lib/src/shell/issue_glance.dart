@@ -712,11 +712,8 @@ class IssueReplyBox extends KeptBox {
 
   /// The one that stands at [box]; null for a box of any other kind.
   static IssueReplyBox? at(DraftPlace box) {
-    if (box.kind != DraftPlaceKind.project ||
-        !box.key.startsWith(issueBoxKey)) {
-      return null;
-    }
-    final named = box.key.substring(issueBoxKey.length);
+    if (!box.isIssue) return null;
+    final named = box.key.substring(DraftPlace.issueKey.length);
     final colon = named.indexOf(':');
     final number = colon < 0 ? null : int.tryParse(named.substring(0, colon));
     if (number == null) return null;
@@ -732,20 +729,15 @@ class IssueReplyBox extends KeptBox {
   final String? repository;
   final int number;
 
-  /// By its repository too, as this device keeps it alone: the server keeps
-  /// it with the issue.
   @override
-  DraftPlace get place =>
-      DraftPlace.project(project, '$issueBoxKey$number:${repository ?? ''}');
+  DraftPlace get place => DraftPlace.issue(project, number, repository);
 
   @override
   bool get goesUntold => true;
 
-  /// None once the project reads another repository: the server would keep
-  /// them for that one's issue of this number.
+  /// Its repository's issue's, whichever the project reads by then.
   @override
-  KeepsDraft? keeper(Ref ref) {
-    if (ref.read(projectGitHubProvider(project)) != repository) return null;
+  KeepsDraft keeper(Ref ref) {
     final backend = ref.read(backendProvider);
     final note = ref.read(issueBoxSideProvider(this)) == ReviewBox.note;
     return (draft, typed) => backend.setIssueDraft(
@@ -753,6 +745,7 @@ class IssueReplyBox extends KeptBox {
       number,
       draft.text,
       note: note,
+      repository: repository,
       images: draft.images,
       chips: draft.chips,
       // Empty for none, which takes away what stood there.
@@ -769,6 +762,16 @@ class IssueReplyBox extends KeptBox {
 
   @override
   void took(Ref ref) => ref.read(issueBoxSideProvider(this).notifier).reset();
+
+  @override
+  String? keptSide(Ref ref) => ref.read(issueBoxSideProvider(this))?.name;
+
+  @override
+  void tookKept(Ref ref, String? side) {
+    if (ReviewBox.values.asNameMap()[side] case final side?) {
+      ref.read(issueBoxSideProvider(this).notifier).choose(side);
+    }
+  }
 
   @override
   bool operator ==(Object other) =>

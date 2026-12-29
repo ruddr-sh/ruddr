@@ -618,6 +618,7 @@ abstract interface class ServerApi {
     wire.QuotedWords? words,
     String? sendId,
     wire.DraftPlace? box,
+    bool? keepsDraft,
   });
 
   /// `pages.write(pageId, note, text, images:, chips:, sendId:)`: its
@@ -859,9 +860,10 @@ abstract interface class ServerApi {
     List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
+    bool? keepsDraft,
   });
 
-  /// `issues.setDraft(projectId, number, text, note:, typedAgo:,
+  /// `issues.setDraft(projectId, number, text, note:, repository:, typedAgo:,
   /// typedOver:)` (S591): the draft stored, or the one that stands, with its
   /// number.
   Future<wire.ChatDraft> setIssueDraft(
@@ -869,6 +871,7 @@ abstract interface class ServerApi {
     int number,
     String text, {
     required bool note,
+    String? repository,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
     String? extra,
@@ -3031,6 +3034,7 @@ class ClientApi implements ServerApi {
     wire.QuotedWords? words,
     String? sendId,
     wire.DraftPlace? box,
+    bool? keepsDraft,
   }) => client.pages.note(
     pageId,
     version,
@@ -3043,6 +3047,7 @@ class ClientApi implements ServerApi {
     words: words,
     sendId: sendId,
     box: box,
+    keepsDraft: keepsDraft,
   );
 
   @override
@@ -3359,6 +3364,7 @@ class ClientApi implements ServerApi {
     List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
+    bool? keepsDraft,
   }) => client.issues.askDraft(
     projectId,
     number,
@@ -3367,6 +3373,7 @@ class ClientApi implements ServerApi {
     chips: chips,
     sendId: sendId,
     box: box,
+    keepsDraft: keepsDraft,
   );
 
   @override
@@ -3375,6 +3382,7 @@ class ClientApi implements ServerApi {
     int number,
     String text, {
     required bool note,
+    String? repository,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
     String? extra,
@@ -3385,6 +3393,7 @@ class ClientApi implements ServerApi {
     number,
     text,
     note: note,
+    repository: repository,
     images: images,
     chips: chips,
     extra: extra,

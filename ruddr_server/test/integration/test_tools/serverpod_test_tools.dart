@@ -6328,6 +6328,7 @@ class _IssuesEndpoint {
     String? repository,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    bool? keepsDraft,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -6349,6 +6350,7 @@ class _IssuesEndpoint {
             'repository': repository,
             'sendId': sendId,
             'box': box,
+            'keepsDraft': keepsDraft,
           }),
           serializationManager: _serializationManager,
         );
@@ -8275,6 +8277,7 @@ class _PagesEndpoint {
     _i4vdkbz7.QuotedWords? words,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    bool? keepsDraft,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8299,6 +8302,7 @@ class _PagesEndpoint {
             'words': words,
             'sendId': sendId,
             'box': box,
+            'keepsDraft': keepsDraft,
           }),
           serializationManager: _serializationManager,
         );

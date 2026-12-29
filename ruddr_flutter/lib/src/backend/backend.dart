@@ -1090,8 +1090,10 @@ abstract interface class Backend {
   /// gains a line for it; the server types it in to the page's agent once,
   /// each image's path after it. With [sendId], the app's id for it, the
   /// server takes it once (S491): sent again with that id, it writes
-  /// nothing more and answers the entry it made. One the server refuses is
-  /// [Refused].
+  /// nothing more and answers the entry it made. One on a whole issue empties
+  /// that issue's box, but where it names no [box], as one that waited for the
+  /// server doesn't: you may have written there since. One the server refuses
+  /// is [Refused].
   Future<PageEntry> noteOnPage(
     PageId id, {
     required int version,
@@ -1515,12 +1517,14 @@ abstract interface class Backend {
   /// each write and as the side alone changes: words meant for your agent
   /// never come up on another device ready to post on GitHub. [extra] is what
   /// the box keeps beside them, as [setDraft] takes it: that they're your edit
-  /// of the reply that waits.
+  /// of the reply that waits. With its [repository], it's that one's issue,
+  /// whichever the project reads now.
   Future<ChatDraft> setIssueDraft(
     ProjectId project,
     int number,
     String text, {
     bool note = false,
+    String? repository,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,

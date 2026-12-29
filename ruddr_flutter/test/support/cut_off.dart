@@ -168,6 +168,7 @@ class CutOff extends FakeBackend {
     int number,
     String text, {
     bool note = false,
+    String? repository,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
@@ -178,6 +179,7 @@ class CutOff extends FakeBackend {
       number,
       text,
       note: note,
+      repository: repository,
       images: images,
       chips: chips,
       extra: extra,

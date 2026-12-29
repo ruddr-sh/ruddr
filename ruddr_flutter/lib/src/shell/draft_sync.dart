@@ -16,6 +16,7 @@ import '../model/shortcuts.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'image_marks.dart';
+import 'issue_glance.dart' show IssueReplyBox;
 import 'kept_boxes.dart';
 import 'kept_box_draft.dart';
 import 'kept_sends.dart';
@@ -71,10 +72,6 @@ class DraftSync {
   DraftSync(this._ref);
 
   final Ref _ref;
-
-  /// What the last start left typed in each box, by its place, until the
-  /// box takes it ([_takeLeft]).
-  final _left = <DraftPlace, KeptBoxDraft>{};
 
   /// Where each composer stands, by the key its chat is drawn with: what
   /// this device wrote and typed in it, and what goes to its chat.
@@ -331,11 +328,10 @@ class DraftSync {
     Object? key, {
     DraftAsSent? waited,
     bool wentBefore = false,
-    DateTime? at,
   }) => BoxSends._(
     this,
     key,
-    waited ?? asSent(key, at: at),
+    waited ?? asSent(key),
     waited != null || wentBefore,
   );
 
@@ -407,13 +403,9 @@ class DraftSync {
 
   /// The draft of the box known by [key] as what's in it goes now, once what
   /// this device wrote of it before has gone.
-  DraftAsSent asSent(Object? key, {DateTime? at}) {
+  DraftAsSent asSent(Object? key) {
     final writes = _writesOf(key);
-    final draft = DraftAsSent(
-      writes.known,
-      at: at ?? _ref.read(clockProvider).now(),
-      writing: writes.unanswered,
-    );
+    final draft = DraftAsSent(writes.known, writing: writes.unanswered);
     if (writes.writing > 0) {
       unawaited(
         writes.writesGone.then(
@@ -479,7 +471,8 @@ class DraftSync {
         writes.writing > 0) {
       return;
     }
-    _write(key, writes, sent: draft);
+    writes.went = version;
+    _write(key, writes);
   }
 
   /// A message from the box known by [key] the last start left goes on, by
@@ -630,7 +623,6 @@ class DraftSync {
   }
 
   void _hears(Object? key, ChatDraft draft) {
-    _takeLeft(key);
     final writes = _writesOf(key);
     if (_waitsForBuild(writes)) {
       writes.misses(draft);
@@ -681,8 +673,12 @@ class DraftSync {
       return false;
     }
     writes.written = stored.version;
-    writes.content = stored.box;
-    writes.settlesLeft();
+    // The message's own words too, from before it went.
+    if (writes.went != null) writes.went = stored.version;
+    writes
+      ..content = stored.box
+      ..side = null
+      ..settlesLeft();
     if (writes.pause == null) _write(key, writes);
     return true;
   }
@@ -747,7 +743,6 @@ class DraftSync {
     if (told.whole case final version?) {
       for (final box in {
         ..._composers.keys.whereType<PlaceBox>(),
-        ..._left.keys.map(PlaceBox.new),
         for (final place in _ref.read(keptSendsProvider).whysAt)
           if (keyAt(place) case final PlaceBox box) box,
       }) {
@@ -820,11 +815,9 @@ class DraftSync {
     List<KeptPicture>? pictures,
   }) => _take(key, draft, pictures: pictures);
 
-  /// The box known by [key] takes what the last start left typed in it that
-  /// the server didn't have, if anything, to be written as it's next told of.
-  void _takeLeft(Object? key) {
-    final left = _left.remove(placeOf(key));
-    if (left == null) return;
+  /// The box known by [key] takes what the last start [left] typed in it that
+  /// the server didn't have, to be written as it's next told of.
+  void _takeLeft(Object? key, KeptBoxDraft left) {
     final writes = _writesOf(key)..here = left.place;
     if (left.over case final over?) writes._knows(over);
     // You typed there since.
@@ -832,41 +825,34 @@ class DraftSync {
     writes
       ..holdsOn()
       ..typedAt = left.at
-      ..over = left.over;
+      ..over = left.over
+      ..went = left.went;
     _take(key, left.draft, pictures: left.pictures, at: left.at);
+    if (key case final KeptBox box) box.tookKept(_ref, left.side);
   }
 
-  /// Each box of a chat's or of a place's takes what the last start left in
-  /// it through [pairing], this app's ([boxDraftsProvider]).
+  /// Each box takes what the last start left in it through [pairing], this
+  /// app's ([boxDraftsProvider]).
   void takesLeft(String pairing) {
     final kept = _ref.read(keptSendsProvider);
     // A send's own words are never its box's again, the server telling them
     // before the send goes on (A517). A new chat's row says them meanwhile.
     for (final (place, draft) in kept.draftsLeft(pairing)) {
       if (place.kind == DraftPlaceKind.newChat) continue;
-      if (keyAt(place) case final key?) goesOn(key, draft);
+      goesOn(keyAt(place), draft);
     }
     for (final left in kept.boxesLeft(pairing)) {
-      _left[left.place] = left;
-    }
-    for (final place in [..._left.keys]) {
-      // An issue's takes its own as the issue is next read.
-      if (keyAt(place) case final key?) {
-        _takeLeft(key);
-        _ref.read(composerNotSentProvider.notifier).heard(key);
-      }
+      final key = keyAt(left.place);
+      _takeLeft(key, left);
+      _ref.read(composerNotSentProvider.notifier).heard(key);
     }
     _ref.read(boxesToldProvider.notifier).left();
   }
 
-  /// What the box at [place] is known by, as [placeOf] says where it stands;
-  /// null for an issue's, which its issue knows ([IssueReplyBox]).
+  /// What the box at [place] is known by, as [placeOf] says where it stands.
   Object? keyAt(DraftPlace place) => switch (place) {
     DraftPlace(kind: DraftPlaceKind.chat, key: '') => keyOf(ChatId(place.id)),
-    DraftPlace(kind: DraftPlaceKind.project, :final key)
-        when key.startsWith(issueBoxKey) =>
-      null,
-    _ => NoteBox.at(place) ?? PlaceBox(place),
+    _ => IssueReplyBox.at(place) ?? NoteBox.at(place) ?? PlaceBox(place),
   };
 
   /// Where the box known by [key] stands, as this device keeps it: a chat's
@@ -894,6 +880,7 @@ class DraftSync {
             place: place,
             at: writes.typedAt ?? _ref.read(clockProvider).now(),
             over: writes.over,
+            went: writes.went,
             draft: holds(key),
             pictures: [
               for (final (:image, :at) in _formOf(key).images)
@@ -902,6 +889,7 @@ class DraftSync {
                     ? (image: image.named, at: at)
                     : (image: image, at: at),
             ],
+            side: box?.keptSide(_ref),
           ),
         );
     // Kept by another place before its chat started.
@@ -1041,6 +1029,7 @@ class DraftSync {
     KeyedRead<Object?> turn,
     ChatDraft? stored, {
     BoxDraft? wrote,
+    String? side,
   }) {
     final missed = writes.missed;
     final newest = stored == null
@@ -1054,7 +1043,10 @@ class DraftSync {
     writes.written = math.max(writes.written ?? -1, newest.version);
     writes.takes(newest);
     // What it wrote, it holds; a picture still on its way up aside.
-    if (identical(newest, stored) && _reads(newest.box, wrote)) return;
+    if (identical(newest, stored) && _reads(newest.box, wrote)) {
+      writes.side = side;
+      return;
+    }
     if (!_reads(newest.box, holds(key))) {
       _take(key, newest.box, at: newest.at);
     }
@@ -1090,9 +1082,10 @@ class DraftSync {
   }
 
   /// Writes what the composer known by [key] holds now, after what went to
-  /// its chat before it. A [sent] message clears only what its box held as
-  /// it first went. A new chat's waits for its agent to start.
-  void _write(Object? key, _Writes writes, {DraftAsSent? sent}) {
+  /// its chat before it. After a message that went late, it takes out only what
+  /// its box held as that first went ([_Writes.went]). A new chat's waits for
+  /// its agent to start.
+  void _write(Object? key, _Writes writes) {
     writes.pause = null;
     final keep = _keeperOf(key);
     if (keep == null) return;
@@ -1101,23 +1094,26 @@ class DraftSync {
       _keepsHere(key, writes);
       return;
     }
-    final held = sent == null ? holds(key).kept : BoxDraft.none;
+    final went = writes.went;
+    final held = went == null ? holds(key).kept : BoxDraft.none;
+    final side = key is KeptBox ? key.keptSide(_ref) : null;
     final clock = _ref.read(clockProvider);
     final typedAt = writes.typedAt;
-    final at = switch (sent) {
-      DraftAsSent(:final at) => at,
-      null when writes.held && _serverSays(writes) => typedAt,
-      null => null,
-    };
-    final over = sent == null ? writes.over : sent.version;
+    final at = went == null && writes.held && _serverSays(writes)
+        ? typedAt
+        : null;
+    final over = went ?? writes.over;
     // What the server has already, or a box no one wrote in, which it knows
     // nothing of; but where another device wrote there since, which the
     // server tells apart.
     if (writes.writing == 0 &&
-        (at == null || (writes.known ?? -1) <= (over ?? -1)) &&
-        (held == writes.content ||
+        (at == null && went == null || (writes.known ?? -1) <= (over ?? -1)) &&
+        (held == writes.content &&
+                (!held.holds || side == null || side == writes.side) ||
             (held == BoxDraft.none && writes.known == null))) {
-      writes.typed = false;
+      writes
+        ..typed = false
+        ..went = null;
       return _reached(key, writes);
     }
     writes.typed = writes.held = false;
@@ -1136,22 +1132,21 @@ class DraftSync {
         final before = writes.known ?? -1;
         writes.goesOut(digest, before);
         try {
-          final stored = await keep(
-            held,
-            at == null
-                ? null
-                // As its turn comes, which a stage of yours may go before.
-                : (
-                    ago: clock.now().difference(at),
-                    over: sent == null
-                        ? _Writes.newest(over, writes.written)
-                        : over,
-                  ),
-          );
+          final stored = await keep(held, switch ((went, at)) {
+            // Its own words alone, by their number, whenever others were
+            // typed.
+            (_?, _) => (ago: null, over: over),
+            // As its turn comes, which a stage of yours may go before.
+            (null, final at?) => (
+              ago: clock.now().difference(at),
+              over: _Writes.newest(over, writes.written),
+            ),
+            (null, null) => null,
+          });
           if (writes.forgotten) return;
           final olderOurs = writes.hearsUnanswered(stored);
           writes.answered(digest);
-          if (olderOurs && sent == null && draftDigest(stored.box) != digest) {
+          if (olderOurs && went == null && draftDigest(stored.box) != digest) {
             // The server returned one of our own writes as the winner. Give
             // the newer words another turn over it, with their own edit time.
             writes.holdsOn();
@@ -1159,13 +1154,15 @@ class DraftSync {
             _cameLate(key, writes, stored);
             return;
           }
-          final theirs = at != null && !_reads(stored.box, held);
+          final theirs =
+              (at != null || went != null) && !_reads(stored.box, held);
           if (call.letGo) {
             if (!theirs) _cameLate(key, writes, stored);
             return;
           }
           writes
             ..written = math.max(writes.written ?? -1, stored.version)
+            ..went = null
             ..maybeEmptied = false;
           if (theirs && writes.typedAt == typedAt) {
             // Theirs is typed last: a picture of yours that got there since
@@ -1174,7 +1171,7 @@ class DraftSync {
             writes.pause = null;
             writes.typed = false;
           }
-          _settle(key, writes, turn, stored, wrote: held);
+          _settle(key, writes, turn, stored, wrote: held, side: side);
           slow.cancel();
           if (!writes.typed) _reached(key, writes);
         } catch (error, stack) {
@@ -1311,7 +1308,8 @@ typedef BoxTaken = ({BoxDraft box, List<KeptPicture> pictures});
 /// naming the place the server empties as it takes it ([call]). One that
 /// goes again may come after words you wrote there since, on any device: it
 /// names none, and leaves the draft, which goes once it went if it's still
-/// its own words ([DraftSync.wentLate]'s rule).
+/// its own words ([DraftSync.wentLate]'s rule). An issue's is named alike,
+/// though its own calls empty it.
 class BoxSends {
   BoxSends._(this._sync, this._key, this._draft, this._again);
 
@@ -1338,7 +1336,8 @@ class BoxSends {
     final again = _again || late;
     _again = true;
     final box = switch (_key) {
-      PlaceBox(:final place) when !again => place,
+      PlaceBox(:final place) ||
+      IssueReplyBox(:final place) when !again => place,
       _ => null,
     };
     final made = await _sync.sendFrom(_key, () => go(box), sendId: sendId);
@@ -1353,14 +1352,10 @@ class BoxSends {
 /// A chat's draft as you sent a message of yours to it, by the number the
 /// server gave it (A515): what the message's words were written in.
 class DraftAsSent {
-  DraftAsSent(this.version, {required this.at, this.writing});
+  DraftAsSent(this.version, {this.writing});
 
   /// As [send], which this device kept, first went.
-  DraftAsSent.kept(KeptSend send)
-    : this(send.draft, at: send.at, writing: send.writing);
-
-  /// When you first sent what the box held, before any wait or restart.
-  final DateTime at;
+  DraftAsSent.kept(KeptSend send) : this(send.draft, writing: send.writing);
 
   /// Its number; null with none told.
   int? version;
@@ -1400,6 +1395,17 @@ class _Writes {
   /// went from it since.
   BoxDraft? content;
 
+  /// The side of a box of two its words went to the server on, as this device
+  /// last wrote them there ([KeptBox.keptSide]): the same words on the other
+  /// side are yet to go. Null where the server told them.
+  String? side;
+
+  /// Which of its drafts a message of yours that went late took, until the
+  /// server has let go of it ([DraftSync._wentLateFrom]): what the box writes
+  /// till then takes out that draft alone, by its number, tried again or after a
+  /// restart too. Null for none, and once you type there or send from it.
+  int? went;
+
   /// When you last typed in it, or what it held went.
   DateTime? typedAt;
 
@@ -1433,6 +1439,7 @@ class _Writes {
   void acted(DateTime now, {bool held = false}) {
     typedAt = now;
     over = known;
+    went = null;
     this.held = held;
   }
 
@@ -1443,7 +1450,9 @@ class _Writes {
   /// It holds what [draft] does.
   void takes(ChatDraft draft) {
     content = draft.box;
+    side = null;
     over = draft.version;
+    went = null;
     if (!content!.holds) maybeEmptied = false;
   }
 

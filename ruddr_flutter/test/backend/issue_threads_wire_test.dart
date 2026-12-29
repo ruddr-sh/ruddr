@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/pull_request.dart' show issueNotePath;
 import 'package:ruddr_flutter/src/model/quoted_words.dart';
 
 import '../support/fake_api.dart';
@@ -312,6 +314,50 @@ void main() {
         expect((entry.note, entry.asksDraft), ('n1', true));
       },
     );
+
+    test(
+      "when a note on #7 goes from its box, and one that waited for the server goes naming none, "
+      'then the server is told that the second alone leaves the box as it is.',
+      () async {
+        Future<PageEntry> noted(String words, DraftPlace? box) =>
+            backend.noteOnPage(
+              const PageId(search),
+              version: 1,
+              path: issueNotePath,
+              text: issueNotePath,
+              address: '',
+              words: words,
+              box: box,
+            );
+
+        await noted(
+          'Why May?',
+          DraftPlace.issue(const ProjectId(harbor), 7, 'harbor-dev/harbor'),
+        );
+        await noted('And June?', null);
+
+        expect(api.keptDrafts, ['And June?']);
+      },
+    );
+
+    test("when Ask for a log is kept in #7's box in harbor-dev/harbor, "
+        "then the server keeps it with that repository's #7.", () async {
+      await backend.setIssueDraft(
+        const ProjectId(harbor),
+        7,
+        'Ask for a log',
+        repository: 'harbor-dev/harbor',
+      );
+
+      expect(api.calls.last, [
+        'setIssueDraft',
+        harbor,
+        7,
+        'Ask for a log',
+        false,
+        'harbor-dev/harbor',
+      ]);
+    });
 
     test(
       "when Ask for a log is kept in #7's box on its Note, "

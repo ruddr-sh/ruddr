@@ -450,9 +450,12 @@ final class _IssueLists {
     FirstNote? note,
     String? sendId,
   }) async {
+    final box = note == null
+        ? null
+        : await _reviews._issuePages._boxOf(projectId, number, note.element);
     final (:started, :failed) = await _starts.run(
       projectId,
-      () => _startCoordinator(projectId, number, request, note, sendId),
+      () => _startCoordinator(projectId, number, request, note, sendId, box),
     );
     if (failed == null) return started;
     // Deleted once Start's turn is over, as the chat's deletion forgets
@@ -461,10 +464,10 @@ final class _IssueLists {
     Error.throwWithStackTrace(failed.error, failed.stack);
   }
 
-  /// [startCoordinator] in project [projectId]'s Start and Undo turn: the
-  /// agent it started, and why its message went nowhere, its link taken
-  /// back, for the chat to be deleted after the turn. One whose message may
-  /// have gone in stands, its failure thrown.
+  /// [startCoordinator] in project [projectId]'s Start and Undo turn, its note
+  /// with the draft [box] it took: the agent it started, and why its message
+  /// went nowhere, its link taken back, for the chat to be deleted after the
+  /// turn. One whose message may have gone in stands, its failure thrown.
   Future<({AgentView started, ({Object error, StackTrace stack})? failed})>
   _startCoordinator(
     int projectId,
@@ -472,6 +475,7 @@ final class _IssueLists {
     LaunchRequest request,
     FirstNote? note,
     String? sendId,
+    int? box,
   ) async {
     final agents = _decisions.agents;
     if (agents == null) {
@@ -500,7 +504,9 @@ final class _IssueLists {
     }
     final pages = _reviews._issuePages;
     final page = note == null ? null : await pages._opened(projectId, number);
-    final noted = page == null ? null : await pages._firstNote(page, note!);
+    final noted = page == null
+        ? null
+        : await pages._firstNote(page, note!, box: box);
     final AgentView started;
     try {
       started = await agents.launch(
@@ -517,7 +523,7 @@ final class _IssueLists {
         sendId: sendId,
       );
     } on Object {
-      if (noted != null) await pages._unnoted(page!, noted);
+      if (noted != null) await pages._unnoted(page!, noted.entry);
       rethrow;
     }
     final attempt = SendAttempt();
@@ -527,7 +533,7 @@ final class _IssueLists {
         key,
         started.chatId,
         started: true,
-        firstNote: noted?.id,
+        firstNote: noted?.entry.id,
       );
       await _hand(
         link,
@@ -536,17 +542,17 @@ final class _IssueLists {
         request.chips ?? const [],
         attempt,
       );
-      if (noted != null) await pages._boxSent(page!, noted);
+      if (noted != null) await pages._boxSent(page!, noted.box);
     } on Object catch (error, stack) {
       // Its message may have gone in: the start stands, its first note with
       // it, and the same Start again finds it.
       if (!attempt.wentNowhere) {
-        if (noted != null) await pages._boxSent(page!, noted);
+        if (noted != null) await pages._boxSent(page!, noted.box);
         rethrow;
       }
       // Its link, once made, takes its first note back with it.
       if (await _undone(projectId, key) == null && noted != null) {
-        await pages._unnoted(page!, noted);
+        await pages._unnoted(page!, noted.entry);
       }
       return (started: started, failed: (error: error, stack: stack));
     }

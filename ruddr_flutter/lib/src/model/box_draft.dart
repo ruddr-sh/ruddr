@@ -54,6 +54,12 @@ final class DraftPlace {
   DraftPlace.project(ProjectId project, String key)
     : this(DraftPlaceKind.project, project.value, key);
 
+  /// The box of [project]'s issue [number] in [repository], the one the
+  /// project reads for null. This device keeps it by this place alone: the
+  /// server keeps it with its issue (S591), and its own calls name the issue.
+  DraftPlace.issue(ProjectId project, int number, String? repository)
+    : this.project(project, '$issueKey$number:${repository ?? ''}');
+
   const DraftPlace.app(String key) : this(DraftPlaceKind.app, 0, key);
 
   /// The new chat's that starts with the id [sendId].
@@ -62,6 +68,13 @@ final class DraftPlace {
 
   /// How long a key the server takes.
   static const longestKey = 1000;
+
+  /// What starts the key of an issue's.
+  static const issueKey = 'issue:';
+
+  /// Whether it's an issue's box ([DraftPlace.issue]).
+  bool get isIssue =>
+      kind == DraftPlaceKind.project && key.startsWith(issueKey);
 
   final DraftPlaceKind kind;
   final int id;
@@ -254,8 +267,10 @@ final class BoxDraft {
 /// with the server out of its reach: how long [ago], which says it whatever
 /// its clock reads, and [over] which of the box's drafts, by its number, null
 /// for one it knew none of. The server keeps the one typed last: a draft past
-/// that one, typed or cleared since on another device, stays.
-typedef DraftTyped = ({Duration ago, int? over});
+/// that one, typed or cleared since on another device, stays. With no [ago],
+/// nothing was typed: a message that went late took the draft [over] with it,
+/// and any past it stays, whenever that was typed.
+typedef DraftTyped = ({Duration? ago, int? over});
 
 /// What the server tells of your boxes ([DraftPlace]): each of [drafts]
 /// changed, or, [whole], every box that holds something, as of that number:

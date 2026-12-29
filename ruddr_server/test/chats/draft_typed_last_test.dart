@@ -175,6 +175,70 @@ void main() {
       );
 
       group(
+        'Given a chat with the draft "Why May?", numbered 1, written on the desktop at 14:00 and sent from it at 14:10 with no connection, and "It moves to June." typed there on the phone at 14:05 with none,',
+        () {
+          var clock = at(0);
+          late TestSessionBuilder you;
+          late Teammate chat;
+
+          setUp(() async {
+            clock = at(0);
+            final boxes = await BoxWorld.start(builder, now: () => clock);
+            you = asOwner(builder);
+            chat = await boxes.world.coordinatorOf('went-late');
+            await endpoints.chat.setDraft(you, chat.chatId, 'Why May?');
+          });
+
+          Future<ChatDraft> phoneWritesAt(int minute) {
+            clock = at(minute);
+            return endpoints.chat.setDraft(
+              you,
+              chat.chatId,
+              'It moves to June.',
+              typedAgo: clock.difference(at(5)),
+              typedOver: 1,
+            );
+          }
+
+          /// The desktop's message went, and it took number 1 with it.
+          Future<ChatDraft> messageGoesAt(int minute) {
+            clock = at(minute);
+            return endpoints.chat.setDraft(
+              you,
+              chat.chatId,
+              '',
+              typedOver: 1,
+            );
+          }
+
+          test(
+            'when the phone\'s words come at 14:20, and the message goes at 14:30, '
+            'then the phone\'s words stay the draft (the coordinator on A622, round 2).',
+            () async {
+              await phoneWritesAt(20);
+              final answer = await messageGoesAt(30);
+
+              expect(whole(answer), ('It moves to June.', at(5), 2));
+            },
+          );
+
+          test(
+            'when the message goes at 14:20, and the phone\'s words come at 14:30, '
+            'then the message takes "Why May?" out, and the phone\'s words are the draft (the coordinator on A622, round 2).',
+            () async {
+              final emptied = await messageGoesAt(20);
+              final answer = await phoneWritesAt(30);
+
+              expect(
+                (whole(emptied), whole(answer)),
+                (('', at(0), 2), ('It moves to June.', at(5), 3)),
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given "Prefer B" in decision 42\'s note, written at 14:00 and cleared on the phone at 14:20, and "Prefer B, wider" typed there on the desktop at 14:10 with no connection,',
         () {
           var clock = at(0);

@@ -267,6 +267,33 @@ void main() {
     },
   );
 
+  test(
+    "Given an issue's box a note that went late took the draft numbered 4 of, with the server yet to let go of it, "
+    'when the device keeps it and reads it at its next start, '
+    'then it says so still (the coordinator on A622, round 2).',
+    () async {
+      file.keep(
+        KeptSends(
+          'pairing-1',
+          const [],
+          boxes: [
+            KeptBoxDraft(
+              place: DraftPlace.issue(const ProjectId(1), 5, null),
+              at: DateTime.utc(2026, 11, 6, 14, 30),
+              over: 4,
+              went: 4,
+              draft: BoxDraft.none,
+            ),
+          ],
+        ),
+      );
+      await file.written;
+      final read = await KeptSendsFile(file.file).read();
+
+      expect(read.boxes.single.went, 4);
+    },
+  );
+
   test("Given a new chat's box with its role and agent picked, no word in it, "
       'when the device keeps it and reads it at its next start, '
       'then the picks are as you left them.', () async {

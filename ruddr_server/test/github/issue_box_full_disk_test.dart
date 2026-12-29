@@ -10,7 +10,9 @@ import 'support/harbor_pulls.dart';
 import 'support/pull_shapes.dart';
 
 /// An issue's box is empty once its words went, though a full disk refused the
-/// box's own write and the server started again (S802): what went tells it.
+/// box's own write and the server started again (S802): what went tells it, by
+/// the number of the draft it took (A622), so that words begun before it went,
+/// and given after, stay.
 /// GitHub is a stand-in, with made-up work of harbor-dev/harbor.
 void main() {
   withServerpod(
@@ -18,22 +20,42 @@ void main() {
     (builder, _) {
       final at = DateTime.utc(2026, 12, 2, 12);
 
+      /// What the issue's box holds once [harbor]'s server started again, its row
+      /// as [left], the write that emptied it never stored.
+      Future<ChatDraft> heldAgain(HarborPulls harbor, IssueYours left) async {
+        await IssueYours.db.updateRow(builder.build(), left);
+        await harbor.restart();
+        return (await harbor.watchIssue(5)).last.draft!;
+      }
+
+      Future<IssueYours> boxRow(HarborPulls harbor) async =>
+          (await IssueYours.db.findFirstRow(
+            builder.build(),
+            where: (t) => t.projectId.equals(harbor.projectId),
+          ))!;
+
+      /// Puts issue #5, "Dredge the channel" by mira, on [harbor]'s GitHub.
+      void putFive(HarborPulls harbor) {
+        final five = issueShape(
+          repository: HarborPulls.repository,
+          number: 5,
+          title: 'Dredge the channel',
+          author: 'mira',
+          association: 'MEMBER',
+          at: at,
+          updated: at,
+          comments: 0,
+          body: 'It silts up by June.',
+          state: 'open',
+        );
+        harbor
+          ..putRepoIssue(five, comments: const [])
+          ..putIssue(five, comments: const [], modified: at);
+      }
+
       group('Given harbor\'s issue #5, and its coordinator,', () {
         late HarborPulls harbor;
         late Teammate coordinator;
-
-        /// What the issue's box holds once the server started again, its row as
-        /// [left], the write that emptied it never stored.
-        Future<ChatDraft> heldAgain(IssueYours left) async {
-          await IssueYours.db.updateRow(builder.build(), left);
-          await harbor.restart();
-          return (await harbor.watchIssue(5)).last.draft!;
-        }
-
-        Future<IssueYours> boxRow() async => (await IssueYours.db.findFirstRow(
-          builder.build(),
-          where: (t) => t.projectId.equals(harbor.projectId),
-        ))!;
 
         setUp(() async {
           harbor = await harborPulls(
@@ -44,21 +66,7 @@ void main() {
           coordinator = await harbor.world.coordinatorInRepository(
             harbor.checkout,
           );
-          final five = issueShape(
-            repository: HarborPulls.repository,
-            number: 5,
-            title: 'Dredge the channel',
-            author: 'mira',
-            association: 'MEMBER',
-            at: at,
-            updated: at,
-            comments: 0,
-            body: 'It silts up by June.',
-            state: 'open',
-          );
-          harbor
-            ..putRepoIssue(five, comments: const [])
-            ..putIssue(five, comments: const [], modified: at);
+          putFive(harbor);
         });
 
         test(
@@ -72,7 +80,7 @@ void main() {
               'Why May?',
               note: true,
             );
-            final left = await boxRow();
+            final left = await boxRow(harbor);
             await harbor.world.reviews.noteIssueTo(
               harbor.projectId,
               5,
@@ -80,7 +88,7 @@ void main() {
               const FirstNote(element: 'issue', text: 'Why May?'),
             );
 
-            expect((await heldAgain(left)).text, '');
+            expect((await heldAgain(harbor, left)).text, '');
           },
         );
 
@@ -95,10 +103,10 @@ void main() {
               'It moves to June.',
               note: false,
             );
-            final left = await boxRow();
+            final left = await boxRow(harbor);
             await harbor.world.reviews.replyToIssueFromBox(harbor.projectId, 5);
 
-            expect((await heldAgain(left)).text, '');
+            expect((await heldAgain(harbor, left)).text, '');
           },
         );
 
@@ -144,7 +152,35 @@ void main() {
             answer.complete();
             await sending;
 
-            expect((await boxRow()).draft, 'And June?');
+            expect((await boxRow(harbor)).draft, 'And June?');
+          },
+        );
+
+        test(
+          'when a phone with no connection for ten minutes sends "Why May?" to the coordinator, then the "And June?" it began meanwhile, and the server restarts, '
+          'then the box holds "And June?", for your agent.',
+          () async {
+            await harbor.watchIssues();
+            await harbor.world.reviews.noteIssueTo(
+              harbor.projectId,
+              5,
+              coordinator.chatId,
+              const FirstNote(element: 'issue', text: 'Why May?'),
+            );
+            await harbor.world.reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'And June?',
+              note: true,
+              typed: (ago: const Duration(minutes: 10), over: null),
+            );
+            await harbor.restart();
+
+            final glance = (await harbor.watchIssue(5)).last;
+            expect(
+              (glance.draft!.text, glance.draftNote),
+              ('And June?', true),
+            );
           },
         );
 
@@ -166,10 +202,225 @@ void main() {
               note: true,
             );
 
-            expect((await heldAgain(await boxRow())).text, 'And June?');
+            expect(
+              (await heldAgain(harbor, await boxRow(harbor))).text,
+              'And June?',
+            );
           },
         );
       });
+
+      group(
+        'Given harbor\'s issue #5 the coordinator works on, and "And June?" on its box\'s Note,',
+        () {
+          late HarborPulls harbor;
+          late int page;
+          late IssueYours left;
+
+          setUp(() async {
+            harbor = await harborPulls(
+              builder,
+              roles: await teamRoles(),
+              typesNotes: true,
+            );
+            final coordinator = await harbor.world.coordinatorInRepository(
+              harbor.checkout,
+            );
+            putFive(harbor);
+            await harbor.watchIssues();
+            await harbor.world.reviews.noteIssueTo(
+              harbor.projectId,
+              5,
+              coordinator.chatId,
+              const FirstNote(element: 'issue', text: 'Why May?'),
+            );
+            page = (await harbor.world.reviews.openIssue(
+              harbor.projectId,
+              5,
+            )).id!;
+            await harbor.world.reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'And June?',
+              note: true,
+            );
+            left = await boxRow(harbor);
+          });
+
+          test(
+            'when you send it from the box, the box\'s own write refused, and the server restarts, '
+            'then the box is empty.',
+            () async {
+              await harbor.world.pages.note(
+                page,
+                version: 1,
+                path: 'issue',
+                element: 'issue',
+                text: 'And June?',
+              );
+
+              expect((await heldAgain(harbor, left)).text, '');
+            },
+          );
+
+          test(
+            'when you ask for a reply with it, the box\'s own write refused, and the server restarts, '
+            'then the box is empty.',
+            () async {
+              await harbor.world.reviews.askIssueDraft(
+                harbor.projectId,
+                5,
+                null,
+                'And June?',
+              );
+
+              expect((await heldAgain(harbor, left)).text, '');
+            },
+          );
+
+          test(
+            'when a phone\'s "Is it May?", which waited for the connection, goes to the coordinator, '
+            'then the box holds "And June?" still.',
+            () async {
+              await harbor.world.pages.note(
+                page,
+                version: 1,
+                path: 'issue',
+                element: 'issue',
+                text: 'Is it May?',
+                keepsDraft: true,
+              );
+
+              expect((await boxRow(harbor)).draft, 'And June?');
+            },
+          );
+
+          test(
+            'when a phone\'s Draft reply, which waited for the connection, goes to the coordinator, '
+            'then the box holds "And June?" still.',
+            () async {
+              await harbor.world.reviews.askIssueDraft(
+                harbor.projectId,
+                5,
+                null,
+                'Say May.',
+                keepsDraft: true,
+              );
+
+              expect((await boxRow(harbor)).draft, 'And June?');
+            },
+          );
+        },
+      );
+
+      group(
+        'Given harbor\'s issue #5 no chat works on, and "Why May?" on its box\'s Note,',
+        () {
+          late HarborPulls harbor;
+          late IssueYours left;
+
+          setUp(() async {
+            harbor = await harborPulls(builder, typesNotes: true);
+            putFive(harbor);
+            await harbor.watchIssues();
+            await harbor.world.reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'Why May?',
+              note: true,
+            );
+            left = await boxRow(harbor);
+          });
+
+          test(
+            'when you start a new coordinator on it with that note, '
+            'then the box is empty.',
+            () async {
+              await harbor.world.reviews.startIssueCoordinator(
+                harbor.projectId,
+                5,
+                LaunchRequest(kind: AgentKind.claude, cwd: ''),
+                note: const FirstNote(element: 'issue', text: 'Why May?'),
+              );
+
+              expect((await boxRow(harbor)).draft, isNull);
+            },
+          );
+
+          test(
+            'when you start a new coordinator on it with that note, the box\'s own write refused, and the server restarts, '
+            'then the box is empty.',
+            () async {
+              await harbor.world.reviews.startIssueCoordinator(
+                harbor.projectId,
+                5,
+                LaunchRequest(kind: AgentKind.claude, cwd: ''),
+                note: const FirstNote(element: 'issue', text: 'Why May?'),
+              );
+
+              expect((await heldAgain(harbor, left)).text, '');
+            },
+          );
+        },
+      );
+
+      group(
+        'Given your reply "It moves to June." to harbor\'s issue #5, which waits for Post,',
+        () {
+          late HarborPulls harbor;
+
+          setUp(() async {
+            harbor = await harborPulls(builder, typesNotes: true);
+            putFive(harbor);
+            await harbor.watchIssues();
+            await harbor.world.reviews.replyToIssue(
+              harbor.projectId,
+              5,
+              'It moves to June.',
+            );
+          });
+
+          test(
+            'when "Tell Tove too." from its box joins it, the box\'s own write refused, and the server restarts, '
+            'then the box is empty.',
+            () async {
+              await harbor.world.reviews.setIssueDraft(
+                harbor.projectId,
+                5,
+                'Tell Tove too.',
+                note: false,
+              );
+              final left = await boxRow(harbor);
+              await harbor.world.reviews.replyToIssueFromBox(
+                harbor.projectId,
+                5,
+              );
+
+              expect((await heldAgain(harbor, left)).text, '');
+            },
+          );
+
+          test(
+            'when the same words from its box become your reply again, the box\'s own write refused, and the server restarts, '
+            'then the box is empty.',
+            () async {
+              await harbor.world.reviews.setIssueDraft(
+                harbor.projectId,
+                5,
+                'It moves to June.',
+                note: false,
+              );
+              final left = await boxRow(harbor);
+              await harbor.world.reviews.replyToIssueFromBox(
+                harbor.projectId,
+                5,
+              );
+
+              expect((await heldAgain(harbor, left)).text, '');
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

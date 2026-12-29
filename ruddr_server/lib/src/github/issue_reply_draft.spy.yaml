@@ -24,6 +24,11 @@ fields:
   ### The chat whose agent wrote its words (S591); null for yours, written
   ### or changed by you. Last, as a migration adds its column.
   byChatId: int?
+  ### The number of its issue's box's draft it took ([IssueYours.draftVersion]):
+  ### kept with its words, so that a start that finds that draft still there,
+  ### its own write cut, empties it, as a chat's does (S802;
+  ### [SentMessage.draftVersion]). Null for one that took none.
+  draftVersion: int?
 indexes:
   issue_reply_draft_idx:
     fields: projectId, repository, number

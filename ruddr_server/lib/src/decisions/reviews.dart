@@ -612,7 +612,6 @@ final class ReviewService {
     chatId,
     note,
     sendId: sendId,
-    sentAt: _decisions._now(),
   );
 
   /// The chat that holds project [projectId]'s issue [number]'s page; null
@@ -631,6 +630,7 @@ final class ReviewService {
     List<MessageChip> chips = const [],
     String? repository,
     String? sendId,
+    bool keepsDraft = false,
   }) => _issuePages.askDraft(
     projectId,
     number,
@@ -639,6 +639,7 @@ final class ReviewService {
     chips: chips,
     repository: repository,
     sendId: sendId,
+    keepsDraft: keepsDraft,
   );
 
   /// You've read project [projectId]'s issue [number] up to [upTo] (S591;

@@ -204,7 +204,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   void goOn(KeptSend kept, ToStage to) {
     final chat = to.chat;
     final sync = ref.read(draftSyncProvider);
-    final draft = DraftAsSent(kept.draft, at: kept.at);
+    final draft = DraftAsSent(kept.draft);
     sync.goesOn(sync.keyOf(chat), draft);
     final token = Object();
     final pictures = to.pictures(kept);

@@ -15,10 +15,6 @@ import 'image_marks.dart' show KeptPicture, picturesOf;
 // follows you*): what every message box is known by, so that what you've
 // begun in it, wherever that is, is the server's.
 
-/// What starts the key of an issue's box where this device keeps it, which
-/// the server keeps with its issue ([DraftPlace]).
-const issueBoxKey = 'issue:';
-
 /// Keeps a box's draft on the server, with when it was typed where this
 /// device held it for a while, and answers with the one there from then on
 /// ([Backend.setDraft]).
@@ -63,6 +59,13 @@ abstract class KeptBox {
   /// them, else as the server has them.
   List<KeptPicture> lays(Ref ref, BoxDraft draft, List<KeptPicture>? kept) =>
       kept ?? picturesOf(draft);
+
+  /// The side its words are on, as this device keeps it with them, where the
+  /// server keeps that by a call of its own: an issue's, a note or a comment.
+  String? keptSide(Ref ref) => null;
+
+  /// It took what this device kept of it, its words on [side] ([keptSide]).
+  void tookKept(Ref ref, String? side) {}
 
   /// You typed in it.
   void typed(Ref ref) {}

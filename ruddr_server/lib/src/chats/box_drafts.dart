@@ -138,6 +138,11 @@ final class BoxDrafts<K> {
 /// another device, and stays: of two devices' words, those typed last win
 /// (A589). Over what the device knew it is taken, and keeps the later time.
 /// A box's draft and a note's title and words are each dated so (A608).
+///
+/// One that says over which draft it is, and not when, is no typing of yours:
+/// it takes out what a message of yours took with it, the draft of that number,
+/// and none written since, whenever that was typed. The box keeps that draft's
+/// time.
 DateTime? typedWhen(
   DraftTyped? typed, {
   required int version,
@@ -146,6 +151,7 @@ DateTime? typedWhen(
 }) {
   if (typed == null) return now;
   final (:ago, :over) = typed;
+  if (ago == null) return version > (over ?? 0) ? null : at;
   final then = ago.isNegative ? now : BoxDrafts.toMillis(now.subtract(ago));
   if (!then.isBefore(at)) return then;
   return version > (over ?? 0) ? null : at;
@@ -154,13 +160,15 @@ DateTime? typedWhen(
 /// When a device typed what it writes in a box, as it held it for a while
 /// with the server out of its reach: how long [ago], which says it whatever
 /// its clock reads, and [over] which of the box's drafts, by its number, null
-/// for one it knew none of. A draft past that one was written meanwhile.
-typedef DraftTyped = ({Duration ago, int? over});
+/// for one it knew none of. A draft past that one was written meanwhile. With no
+/// [ago], it's what a message that went late leaves of the draft [over]
+/// ([typedWhen]).
+typedef DraftTyped = ({Duration? ago, int? over});
 
 /// What a write of a box says of when it was typed, as the app's calls give
 /// it: null for one typed now, as from an app that says neither.
 DraftTyped? draftTyped(Duration? ago, int? over) =>
-    ago == null ? null : (ago: ago, over: over);
+    ago == null && over == null ? null : (ago: ago, over: over);
 
 /// A send of the words in a box, under way (S802): the message and the box it
 /// empties are kept together or not at all, though the message is kept in a
