@@ -4,6 +4,9 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/timer_gate.dart';
+import '../hc/support/waits.dart';
+import '../support/process_runs.dart' show runs;
 import 'support/scratch_machine.dart';
 
 /// This machine as the server finds it at its start (S137; platform.md,
@@ -1102,22 +1105,27 @@ void main() {
       setUp(() async {
         folder = await machineScratch();
         orca = await stubProgram('$folder/home/.local/bin/orca');
-        await File('$folder/home/.profile').writeAsString('exec sleep 600\n');
+        await File('$folder/home/.profile').writeAsString(
+          'echo runs > "\$HOME/runs"\nexec sleep 600\n',
+        );
       });
 
       group('when the machine is found,', () {
         late ThisMachine machine;
 
         setUp(() async {
-          machine = await _find(
-            folder,
-            environment: {
-              'HOME': '$folder/home',
-              'PATH': '/usr/bin:/bin',
-              'RUDDR_SHELL': '/bin/bash',
-            },
-            os: MachineOs.linux,
-            shellWait: const Duration(seconds: 1),
+          machine = await _secondPasses(
+            (second) => _find(
+              folder,
+              environment: {
+                'HOME': '$folder/home',
+                'PATH': '/usr/bin:/bin',
+                'RUDDR_SHELL': '/bin/bash',
+              },
+              os: MachineOs.linux,
+              shellWait: second,
+            ),
+            once: () => _wrote('$folder/home/runs').isNotEmpty,
           );
         });
 
@@ -1147,14 +1155,13 @@ void main() {
         folder = await machineScratch();
         await stubProgram('$folder/home/tools/orca/bin/orca');
         await File('$folder/home/.profile').writeAsString(
-          'sleep 600 &\necho \$! > "\$HOME/child.pid"\n'
+          'sleep 600 &\necho \$! \$\$ > "\$HOME/child.pid"\n'
           'PATH="\$HOME/tools/orca/bin:\$PATH"\n',
         );
         addTearDown(() async {
-          final child = File('$folder/home/child.pid');
-          if (!await child.exists()) return;
-          final pid = int.parse((await child.readAsString()).trim());
-          Process.killPid(pid, ProcessSignal.sigkill);
+          final wrote = _wrote('$folder/home/child.pid');
+          if (wrote.isEmpty) return;
+          Process.killPid(int.parse(wrote.first), ProcessSignal.sigkill);
         });
       });
 
@@ -1162,15 +1169,23 @@ void main() {
         late ThisMachine machine;
 
         setUp(() async {
-          machine = await _find(
-            folder,
-            environment: {
-              'HOME': '$folder/home',
-              'PATH': '/usr/bin:/bin',
-              'RUDDR_SHELL': '/bin/bash',
+          machine = await _secondPasses(
+            (second) => _find(
+              folder,
+              environment: {
+                'HOME': '$folder/home',
+                'PATH': '/usr/bin:/bin',
+                'RUDDR_SHELL': '/bin/bash',
+              },
+              os: MachineOs.linux,
+              shellWait: second,
+            ),
+            // The shell has ended, and its child alone holds its output.
+            once: () => switch (_wrote('$folder/home/child.pid')) {
+              [final child, final shell] =>
+                runs(int.parse(child)) && !runs(int.parse(shell)),
+              _ => false,
             },
-            os: MachineOs.linux,
-            shellWait: const Duration(seconds: 1),
           );
         });
 
@@ -2011,6 +2026,30 @@ Future<ThisMachine> _find(
   shellWait: shellWait,
   log: log,
 );
+
+/// The machine [find] finds with a second for the login shell to answer in,
+/// which passes [once] the shell is where the test stops it, however late
+/// this machine runs it (S800; mechanics only).
+Future<ThisMachine> _secondPasses(
+  Future<ThisMachine> Function(Duration second) find, {
+  required bool Function() once,
+}) async {
+  final second = TimerGate(const Duration(seconds: 1));
+  final found = second.run(() => find(second.delay));
+  await until(
+    () => second.pending && once(),
+    what: 'the login shell to be where its second ends it',
+  );
+  second.fire();
+  return untilDone(found, 'the machine');
+}
+
+/// The words a stand-in wrote to [path], none before its line is whole.
+List<String> _wrote(String path) {
+  final file = File(path);
+  final text = file.existsSync() ? file.readAsStringSync() : '';
+  return text.endsWith('\n') ? text.trim().split(' ') : const [];
+}
 
 /// The words of each of [missing] about [what].
 List<String> _wordsOf(List<MachineGap> missing, String what) => [

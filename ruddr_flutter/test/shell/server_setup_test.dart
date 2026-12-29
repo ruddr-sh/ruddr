@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, listEquals;
@@ -368,13 +367,21 @@ void main() {
   );
 
   test('Given the Linux app\'s server/, whose install.sh never ends, '
-      'when the app sets the server up with no time to give it, '
+      'when the app sets the server up, and its 2 minutes are up as install.sh runs, '
       'then it fails, saying install.sh didn\'t end in that time.', () async {
     final folder = '${await scratch()}/server';
-    await write('$folder/install.sh', '#!/bin/sh\nexec sleep 60\n');
+    await write(
+      '$folder/install.sh',
+      '#!/bin/sh\necho runs > "$folder/runs"\nexec sleep 60\n',
+    );
     await write('$folder/ruddr.tar.gz', 'archive');
 
-    final failed = LinuxServerSetup(folder).install(within: Duration.zero);
+    final failed = timeUp(
+      const Duration(minutes: 2),
+      once: () => said(File('$folder/runs')),
+      run: () =>
+          LinuxServerSetup(folder).install(within: const Duration(minutes: 2)),
+    );
 
     await expectLater(
       failed,
@@ -382,7 +389,7 @@ void main() {
         isA<SetupFailed>().having(
           (failure) => failure.words,
           'words',
-          "install.sh didn't end in 0 s",
+          "install.sh didn't end in 120 s",
         ),
       ),
     );
@@ -563,9 +570,8 @@ void main() {
           installSh:
               '#!/bin/sh\n'
               'exec 4> "$root/runs"\n'
-              'echo "started" >> "$root/said"\n'
-              'echo "started" >&4\n'
-              'sh -c \'sleep 20; echo "its program went on" >> "$root/said"\'\n'
+              'sh -c \'echo "its program started" >> "$root/said"; sleep 20; '
+              'echo "its program went on" >> "$root/said"\'\n'
               'echo "install.sh went on" >> "$root/said"\n',
         );
         await Directory('$root/tmp').create();
@@ -581,19 +587,19 @@ void main() {
           Object? failure;
 
           setUpAll(() async {
-            final started = Completer<void>();
-            final ended = File(
-              '$root/runs',
-            ).openRead().listen((_) => started.complete()).asFuture<void>();
+            final ended = File('$root/runs').openRead().drain<void>();
+            final started = File('$root/said');
             try {
               await timeUp(
                 const Duration(minutes: 2),
-                when: started.future,
+                once: () => said(started),
                 run: () => setup.install(within: const Duration(minutes: 2)),
               );
             } on SetupFailed catch (failed) {
               failure = failed;
             }
+            // One that never ran it opened no pipe to end.
+            if (!said(started)) return;
             await ended.timeout(const Duration(seconds: 30));
           });
 
@@ -602,7 +608,9 @@ void main() {
           });
 
           test('then neither install.sh nor its program goes on.', () {
-            expect(File('$root/said').readAsLinesSync(), ['started']);
+            expect(File('$root/said').readAsLinesSync(), [
+              'its program started',
+            ]);
           });
 
           test("then nothing of it is left in WSL's temporary folder.", () {

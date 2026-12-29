@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/machine/core_start.dart';
 import 'package:ruddr_server/src/machine/process_command.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/timer_gate.dart';
 import '../hc/support/waits.dart';
 import '../support/executables.dart' show writeExecutable;
 import '../support/scratch_files.dart' show takeAway;
@@ -130,6 +131,7 @@ void main() {
     () {
       late CoreStart start;
       late File helper;
+      late TimerGate limit;
 
       setUpAll(() async {
         final folder = await Directory.systemTemp.createTemp('s232.');
@@ -146,6 +148,7 @@ void main() {
               'wait\n',
         );
         addTearDown(() => _letGo(helper, gate));
+        limit = TimerGate(const Duration(seconds: 1));
         start = CoreStart(
           script: script.path,
           hc: '/usr/bin/true',
@@ -156,7 +159,7 @@ void main() {
             'XDG_RUNTIME_DIR': folder.path,
             'HC_SESSION': 's232-bounds',
           },
-          limit: const Duration(seconds: 1),
+          limit: limit.delay,
         );
       });
 
@@ -165,12 +168,7 @@ void main() {
         late bool held;
 
         setUpAll(() async {
-          try {
-            await start.start();
-            failure = null;
-          } on CoreStartException catch (error) {
-            failure = error.message;
-          }
+          failure = await _pastItsLimit(start, limit, once: helper);
           final pid = (await helper.readAsString()).trim();
           held = Directory('/proc/$pid').existsSync();
         });
@@ -227,6 +225,7 @@ void main() {
       late CoreStart start;
       late File pid;
       late String hc;
+      late TimerGate limit;
 
       setUpAll(() async {
         final folder = await Directory.systemTemp.createTemp('s232.');
@@ -262,6 +261,7 @@ void main() {
             Process.killPid(int.parse(number), ProcessSignal.sigkill);
           }
         });
+        limit = TimerGate(const Duration(seconds: 1));
         start = CoreStart(
           script: shippedStart,
           hc: hc,
@@ -272,7 +272,7 @@ void main() {
             'XDG_RUNTIME_DIR': root,
             'HC_SESSION': 's232-deadline',
           },
-          limit: const Duration(seconds: 1),
+          limit: limit.delay,
         );
       });
 
@@ -281,12 +281,7 @@ void main() {
         late bool goesOn;
 
         setUpAll(() async {
-          try {
-            await start.start();
-            failure = null;
-          } on CoreStartException catch (error) {
-            failure = error.message;
-          }
+          failure = await _pastItsLimit(start, limit, once: pid);
           final number = (await pid.readAsString()).trim();
           try {
             await until(
@@ -315,6 +310,33 @@ void main() {
       });
     },
   );
+}
+
+/// Asks [start] to start hc's core, whose [limit] passes only [once] the
+/// start's own process has written its pid there, however late this machine
+/// runs it (S800): why it failed, or null (mechanics only).
+Future<String?> _pastItsLimit(
+  CoreStart start,
+  TimerGate limit, {
+  required File once,
+}) async {
+  final failure = limit.run(() async {
+    try {
+      await start.start();
+      return null;
+    } on CoreStartException catch (error) {
+      return error.message;
+    }
+  });
+  await until(
+    () =>
+        limit.pending &&
+        once.existsSync() &&
+        once.readAsStringSync().endsWith('\n'),
+    what: 'the start\'s process to write its pid',
+  );
+  limit.fire();
+  return untilDone(failure, 'the start\'s end');
 }
 
 /// Lets the helper whose pid [helper] holds go: it reads [gate] until a

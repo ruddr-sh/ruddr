@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/timer_gate.dart';
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
 import '../hc/support/waits.dart';
+import '../projects/support/folders.dart' show scratchFolder;
 
 /// Codex's login's status (S384; other-agents.md, Version, log in): `codex
 /// login status`, which starts no session, answering on its error output
@@ -122,20 +126,29 @@ void main() {
     'when the server reads it, '
     'then the read fails as Codex didn\'t answer within 1 s.',
     () async {
+      final ran = File('${await scratchFolder('codex')}/ran');
+      final second = TimerGate(const Duration(seconds: 1));
       final accounts = codexAnswering(
-        'exec tail -f /dev/null',
-        wait: const Duration(seconds: 1),
+        ': > ${ran.path}; exec tail -f /dev/null',
+        wait: second.delay,
       );
-      Object? failed;
 
-      try {
-        await untilDone(
-          accounts.loginStatus(AgentKind.codex),
-          'Codex\'s login read to end',
-        );
-      } on AccountException catch (error) {
-        failed = error.message;
-      }
+      final reading = second.run(() async {
+        try {
+          await accounts.loginStatus(AgentKind.codex);
+          return null;
+        } on AccountException catch (error) {
+          return error.message;
+        }
+      });
+      // Its second passes once it runs, however late this machine starts it
+      // (S800).
+      await until(
+        () => second.pending && ran.existsSync(),
+        what: 'Codex\'s login status to run',
+      );
+      second.fire();
+      final failed = await untilDone(reading, 'Codex\'s login read to end');
 
       expect(failed, 'Codex didn\'t answer within 1 s');
     },

@@ -506,12 +506,11 @@ $tests
     return checkout;
   }
 
-  /// tool/ci/flakes.sh run in [checkout] on [words], each run ended after
-  /// [limit], its test jobs [jobs].
+  /// tool/ci/flakes.sh run in [checkout] on [words], each run ended after a
+  /// minute, its test jobs [jobs].
   Future<ProcessResult> hunt(
     String checkout,
     List<String> words, {
-    String limit = '1m',
     String jobs = '2',
   }) => Process.run(
     '$checkout/tool/ci/flakes.sh',
@@ -519,7 +518,7 @@ $tests
     workingDirectory: checkout,
     environment: {
       'PATH': '$checkout/bin:${Platform.environment['PATH']}',
-      'FLAKES_LIMIT': limit,
+      'FLAKES_LIMIT': '1m',
       'RUDDR_TEST_JOBS': jobs,
     },
   );
@@ -567,11 +566,15 @@ echo "$*" > "$RUDDR_TESTS_REPORT"
 
   test(
     'Given a checkout whose units.sh goes on till it\'s ended, '
-    'when a machine of the hunt makes two runs of it, each with a second at most, '
+    'when a machine of the hunt makes two runs of it, each at its limit as it goes on, '
     'then each is stopped, with timeout\'s exit, 124, and the machine passes.',
     () async {
       final checkout = await checkoutOf(
-        units: '#!/bin/sh\nexec sleep 1000\n',
+        // The limit of its run comes now, as timeout, which leads its
+        // process group, takes an ALRM for it (S800).
+        units:
+            '#!/bin/sh\nkill -ALRM \$(ps -o pgid= -p \$\$)\n'
+            'exec sleep 1000\n',
       );
 
       final ran = await hunt(checkout, [
@@ -579,7 +582,7 @@ echo "$*" > "$RUDDR_TESTS_REPORT"
         '$checkout/units-1',
         '1/4',
         '2/5',
-      ], limit: '1s');
+      ]);
 
       expect(
         [

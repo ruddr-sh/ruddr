@@ -206,3 +206,40 @@ String roomsPath(
   );
   return '$folder:${Platform.environment['PATH']}';
 }
+
+/// A PATH with a `du` first, in [folder]'s `tools`, that holds each look a
+/// guard takes at its run until the run makes the file `ready` in
+/// [folder], however late this machine starts it: the guard reads there,
+/// at each look, what its run's temporary files take, before it can stop
+/// the run. [folder] is the guard's GUARD_TMP_ROOT, so nothing else it
+/// reads is held, and nothing is once [folder] has gone. [lookedOnceReady]
+/// says whether the guard looked through it (S800; mechanics only).
+String onceReadyPath(String folder) {
+  final found = Process.runSync('sh', ['-c', 'command -v du']);
+  final own = '${found.stdout}'.trim();
+  if (found.exitCode != 0 || own.isEmpty) {
+    throw StateError('this machine has no du');
+  }
+  writeExecutable(
+    '$folder/tools/du',
+    '#!/bin/bash\n'
+        'case \${@: -1} in\n'
+        '  \'$folder\'/*)\n'
+        '    : > \'$folder/looked\'\n'
+        '    while [ -d \'$folder\' ] && [ ! -e \'$folder/ready\' ]; do\n'
+        '      sleep 0.02\n'
+        '    done\n'
+        '    ;;\n'
+        'esac\n'
+        'exec $own "\$@"\n',
+  );
+  return '$folder/tools:${Platform.environment['PATH']}';
+}
+
+/// Throws unless a guard looked at its run through [onceReadyPath]'s `du`
+/// in [folder]: one that reads its run another way would look, and stop
+/// it, before it's ready (S800).
+void lookedOnceReady(String folder) {
+  if (File('$folder/looked').existsSync()) return;
+  throw StateError('the guard looked at its run with no du to hold it');
+}

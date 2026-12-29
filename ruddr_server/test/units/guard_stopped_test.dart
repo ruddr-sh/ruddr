@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../projects/support/folders.dart';
 import '../support/executables.dart' show writeExecutable;
+import 'support/guard_runs.dart' show lookedOnceReady, onceReadyPath;
 
 /// The guard's word on a run it stops itself (S438; guarded-test.sh,
 /// `GUARD_STOPPED`): one line, why it stopped it, in the file that names,
@@ -204,7 +205,7 @@ void main() {
 
       setUpAll(() async {
         final folder = await scratchFolder('guard');
-        ran = await _guarded(folder, _endsAt('0'), {
+        ran = await _guardedOnceReady(folder, _endsAt('0', folder), {
           'MIN_AVAILABLE_MB': '0',
           'MIN_DISK_MB': '0',
           'GUARD_DRIVE': '$folder/no-drive',
@@ -243,7 +244,7 @@ void main() {
 
       setUpAll(() async {
         folder = await scratchFolder('guard');
-        ran = await _guarded(folder, _endsAt('0'), {
+        ran = await _guardedOnceReady(folder, _endsAt('0', folder), {
           'MIN_AVAILABLE_MB': '99999999',
           'MIN_DISK_MB': '0',
           'GUARD_DRIVE': '$folder/no-drive',
@@ -278,7 +279,7 @@ void main() {
     () async {
       final folder = await scratchFolder('guard');
 
-      final ran = await _guarded(folder, _endsAt('3'), {
+      final ran = await _guardedOnceReady(folder, _endsAt('3', folder), {
         'MIN_AVAILABLE_MB': '0',
         'MIN_DISK_MB': '0',
         'GUARD_DRIVE': '$folder/no-drive',
@@ -420,12 +421,30 @@ Future<ProcessResult> _guardedSleep(
 ) => _guarded(folder, ['sleep', '60'], environment);
 
 /// A run of bash that goes on till a TERM, which it ends on at exit
-/// [exit], as the flutter tool ends at 0 on one.
-List<String> _endsAt(String exit) => [
+/// [exit], as the flutter tool ends at 0 on one, and says in [folder] once
+/// it can take one ([_guardedOnceReady]).
+List<String> _endsAt(String exit, String folder) => [
   '/bin/bash',
   '-c',
-  'trap "exit $exit" TERM; while :; do sleep 0.2; done',
+  'trap "exit $exit" TERM; : > $folder/ready; while :; do sleep 0.2; done',
 ];
+
+/// Runs [command] as [_guarded] does, the guard's looks at it held until it
+/// says in [folder] that it's ready: one the guard stops as this machine
+/// still starts it ends by the TERM itself, never as its command would
+/// (S800; mechanics only).
+Future<ProcessResult> _guardedOnceReady(
+  String folder,
+  List<String> command,
+  Map<String, String> environment,
+) async {
+  final ran = await _guarded(folder, command, {
+    ...environment,
+    'PATH': onceReadyPath(folder),
+  });
+  lookedOnceReady(folder);
+  return ran;
+}
 
 /// Runs [command] under the guard at once, in [folder], its state and
 /// TMPDIR there, with [environment], the floors and files of its scenario,
