@@ -11,7 +11,7 @@ import 'support/relaunch_fixtures.dart';
 /// A running agent follows the paths its launch was given (S267; SPEC
 /// §8.6): its terminal keeps what its launch was given, and a server that
 /// starts with other paths, as on another port, relaunches each agent given
-/// the old ones at its next idle moment, given the new, on its session with
+/// the old ones with its next work (S782), given the new, on its session with
 /// its model and effort. One given the same paths runs on, and so does one
 /// launched before its paths had a mark, which finds the server by its
 /// port's file.
@@ -63,6 +63,7 @@ void main() {
                     hc: '/home/you/.local/bin/hc',
                   ),
                 );
+                await workFor(after, claude);
                 await until(
                   () =>
                       after.resumedAgentOf(claude) != null &&

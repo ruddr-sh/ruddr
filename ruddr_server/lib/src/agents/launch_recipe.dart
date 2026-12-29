@@ -248,7 +248,7 @@ final class LaunchRecipe {
   /// The launch's version (SPEC §8.6): one more with each change that gives
   /// an agent something its launch didn't, a variable, a flag, a settings
   /// file, a hook or a skill. A live agent launched under an older one is
-  /// relaunched under this one at its next idle moment. 1 is the token's
+  /// relaunched under this one with its next work (S782). 1 is the token's
   /// (§20), 2 Claude's plugin with the CLI's skill, 3 the state's calls in
   /// that skill with their allow rule, the quiet skill for a chat's own
   /// agent (quiet.md), and the status line that records Claude's windows
@@ -310,8 +310,8 @@ final class LaunchRecipe {
   /// 19 and 20, changes neither kind's latest: no running agent needs
   /// them, as `done` prints what comes next itself; 31 the CLI's skill's
   /// wake at a time, `ruddr wake at` (S297), which changes neither kind's
-  /// latest either: a running Claude loads the skill's new text at its
-  /// next idle moment, as any change of a Ruddr skill it loaded, and
+  /// latest either: a running Claude loads the skill's new text with its
+  /// next work, as any change of a Ruddr skill it loaded, and
   /// Codex's taught copy follows its hash; 32 where a page's file goes,
   /// `.ruddr/pages/`, which git doesn't list, in the CLI's skill (S305),
   /// and 33 the reviewer's findings and pass in the CLI's skill (S310), a

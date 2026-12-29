@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../roles/support/held_role_read.dart';
 import '../team/support/team_support.dart' show runOf;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -21,18 +22,15 @@ var _runs = 0;
 /// Agents follow their role's file (S121, S124, SPEC §8.6): a change to
 /// what it leaves out, its `skills-off` or `connectors`, Claude's, Grok's
 /// and Antigravity's `tools-off` (S386) or Codex's `features-off`,
-/// relaunches who runs
-/// in it at their idle moment, on their own session with their model and
-/// effort: at its turn's end for one working when it changed, at once for
-/// one already idle when Roles and teams writes the role, and at the
-/// server's look, each minute, for a hand edit while it rests. A change to
-/// its body alone waits for their next launch, as before, and a Codex
-/// session keeps the skills it was taught, which a change to them types in
-/// as before (S45).
+/// relaunches who runs in it with their next work (S782), on their own
+/// session with their model and effort: known at its turn's end for one
+/// working when it changed, at once for one already idle when Roles and
+/// teams writes the role, and at the server's look, each minute, for a hand
+/// edit while it rests. A change to its body alone waits for their next
+/// launch, as before, and a Codex session keeps the skills it was taught,
+/// a change to which it's given with that work (S45).
 ///
-/// Each trigger is the only one that can come: the looks come as each test
-/// tells them, and before a resting agent's trigger, every wake of it from
-/// before is spent behind a first look held at its background task (_Held).
+/// The looks come as each test tells them.
 void main() {
   withServerpod(
     'A role\'s left out reaches its running agents',
@@ -66,7 +64,7 @@ void main() {
           });
 
           group(
-            'when its role\'s file is edited by hand to leave out pdf too, and then its turn ends,',
+            'when its role\'s file is edited by hand to leave out pdf too, its turn ends, and you send it "Go on.",',
             () {
               late List<String> resumed;
 
@@ -75,6 +73,7 @@ void main() {
                   _text(skillsOff: 'dataviz, pdf', body: 'You implement.'),
                 );
                 await world.status(old.id, 'done');
+                await workFor(world, old);
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
@@ -111,7 +110,6 @@ void main() {
           late PauseWorld world;
           late String role;
           late StreamController<Object?> looks;
-          late _Held held;
           late AgentView old;
 
           setUpAll(() async {
@@ -121,14 +119,12 @@ void main() {
             );
             looks = StreamController<Object?>.broadcast();
             addTearDown(looks.close);
-            held = _Held();
             world = await PauseWorld.start(
               builder,
               hooksDirectory: hooks,
               roles: Roles(directory: File(role).parent.path),
               relaunching: true,
               roleLooks: looks.stream,
-              backgroundRunning: held.call,
             );
             old = await claudeIn(
               world,
@@ -141,7 +137,7 @@ void main() {
           });
 
           group(
-            'when its role\'s file is edited by hand to leave out pdf too, its wakes from before are spent, and a look comes,',
+            'when its role\'s file is edited by hand to leave out pdf too, a look comes, and you send it "Go on.",',
             () {
               late List<String> resumed;
 
@@ -149,8 +145,8 @@ void main() {
                 await File(role).writeAsString(
                   _text(skillsOff: 'dataviz, pdf', body: 'You implement.'),
                 );
-                await held.spend(() => looks.add(null));
                 looks.add(null);
+                await workFor(world, old);
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
@@ -198,7 +194,6 @@ void main() {
           late PauseWorld world;
           late File role;
           late StreamController<Object?> looks;
-          late _Held held;
           late AgentView old;
 
           setUpAll(() async {
@@ -208,14 +203,12 @@ void main() {
             await role.writeAsString('---\nagent: grok\n---\nYou build.\n');
             looks = StreamController<Object?>.broadcast();
             addTearDown(looks.close);
-            held = _Held();
             world = await PauseWorld.start(
               builder,
               hooksDirectory: hooks,
               roles: Roles(directory: folder.path),
               relaunching: true,
               roleLooks: looks.stream,
-              backgroundRunning: held.call,
             );
             old = await grokIn(
               world,
@@ -226,7 +219,7 @@ void main() {
           });
 
           group(
-            'when its role\'s file is edited by hand to leave out run_terminal_cmd, its wakes from before are spent, and a look comes,',
+            'when its role\'s file is edited by hand to leave out run_terminal_cmd, a look comes, and you send it "Go on.",',
             () {
               late List<String> resumed;
 
@@ -235,8 +228,8 @@ void main() {
                   '---\nagent: grok\ntools-off: run_terminal_cmd\n'
                   '---\nYou build.\n',
                 );
-                await held.spend(() => looks.add(null));
                 looks.add(null);
+                await workFor(world, old);
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
@@ -270,7 +263,6 @@ void main() {
           late PauseWorld world;
           late File role;
           late StreamController<Object?> looks;
-          late _Held held;
           late AgentView old;
 
           setUpAll(() async {
@@ -280,14 +272,12 @@ void main() {
             await role.writeAsString('---\nagent: grok\n---\nYou build.\n');
             looks = StreamController<Object?>.broadcast();
             addTearDown(looks.close);
-            held = _Held();
             world = await PauseWorld.start(
               builder,
               hooksDirectory: hooks,
               roles: Roles(directory: folder.path),
               relaunching: true,
               roleLooks: looks.stream,
-              backgroundRunning: held.call,
             );
             old = await grokIn(
               world,
@@ -298,7 +288,7 @@ void main() {
           });
 
           group(
-            'when its role\'s file is edited by hand to turn its connectors off, and nothing else, its wakes from before are spent, and a look comes,',
+            'when its role\'s file is edited by hand to turn its connectors off, and nothing else, a look comes, and you send it "Go on.",',
             () {
               late List<String> resumed;
               late Map<Object?, Object?> env;
@@ -307,8 +297,8 @@ void main() {
                 await role.writeAsString(
                   '---\nagent: grok\nconnectors: off\n---\nYou build.\n',
                 );
-                await held.spend(() => looks.add(null));
                 looks.add(null);
+                await workFor(world, old);
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
@@ -355,7 +345,6 @@ void main() {
           late PauseWorld world;
           late File role;
           late StreamController<Object?> looks;
-          late _Held held;
           late AgentView old;
 
           setUpAll(() async {
@@ -376,14 +365,12 @@ void main() {
             );
             looks = StreamController<Object?>.broadcast();
             addTearDown(looks.close);
-            held = _Held();
             world = await PauseWorld.start(
               builder,
               hooksDirectory: hooks,
               roles: Roles(directory: folder.path),
               relaunching: true,
               roleLooks: looks.stream,
-              backgroundRunning: held.call,
               homes: {AgentKind.antigravity: home.path},
             );
             old = await antigravityIn(
@@ -397,7 +384,7 @@ void main() {
           });
 
           group(
-            'when its role\'s file is edited by hand to leave out mcp(github/*), its wakes from before are spent, and a look comes,',
+            'when its role\'s file is edited by hand to leave out mcp(github/*), a look comes, and you send it "Go on.",',
             () {
               late List<String> resumed;
 
@@ -406,8 +393,8 @@ void main() {
                   '---\nagent: antigravity\ntools-off: mcp(github/*)\n'
                   '---\nYou scout.\n',
                 );
-                await held.spend(() => looks.add(null));
                 looks.add(null);
+                await workFor(world, old);
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
@@ -452,7 +439,6 @@ void main() {
           late String role;
           late Roles roles;
           late StreamController<Object?> looks;
-          late _Held held;
           late AgentView old;
 
           setUpAll(() async {
@@ -463,14 +449,12 @@ void main() {
             roles = Roles(directory: File(role).parent.path);
             looks = StreamController<Object?>.broadcast();
             addTearDown(looks.close);
-            held = _Held();
             world = await PauseWorld.start(
               builder,
               hooksDirectory: hooks,
               roles: roles,
               relaunching: true,
               roleLooks: looks.stream,
-              backgroundRunning: held.call,
             );
             old = await claudeIn(
               world,
@@ -481,7 +465,7 @@ void main() {
           });
 
           group(
-            'when its role\'s file is edited by hand to leave out pdf too, its wakes from before are spent, and Roles and teams then saves the role as it is,',
+            'when its role\'s file is edited by hand to leave out pdf too, Roles and teams then saves the role as it is, and you send it "Go on.",',
             () {
               late List<String> resumed;
 
@@ -489,7 +473,6 @@ void main() {
                 await File(role).writeAsString(
                   _text(skillsOff: 'dataviz, pdf', body: 'You implement.'),
                 );
-                await held.spend(() => looks.add(null));
                 await roles.write(
                   RoleTemplate(
                     role: AgentRole(
@@ -501,6 +484,7 @@ void main() {
                     body: 'You implement.',
                   ),
                 );
+                await workFor(world, old);
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
@@ -511,7 +495,7 @@ void main() {
               });
 
               test(
-                'then its agent comes back at once on its session, with dataviz and pdf off.',
+                'then its agent comes back on its session, with dataviz and pdf off.',
                 () {
                   expect(
                     [
@@ -532,28 +516,30 @@ void main() {
       );
 
       group(
-        'Given an idle chat on Claude in the implementer role, which leaves out dataviz, launched by a server with its own hooks whose looks at its chats in a role come as told, reporting session "s474-kept", its role\'s file then edited by hand to leave out pdf too, and a look at it held at its background task,',
+        'Given an idle chat on Claude in the implementer role, which leaves out dataviz, launched by a server with its own hooks whose looks at its chats in a role come as told, reporting session "s474-kept", a look at it held once it read its role\'s file, and that file then edited by hand to leave out pdf too,',
         () {
           late PauseWorld world;
           late StreamController<Object?> looks;
-          late _Held held;
           late AgentView old;
+          late HeldRoleRead read;
 
           setUpAll(() async {
             final role = await _roleFile(
               skillsOff: 'dataviz',
               body: 'You implement.',
             );
+            read = HeldRoleRead();
+            addTearDown(read.release);
             looks = StreamController<Object?>.broadcast();
             addTearDown(looks.close);
-            held = _Held();
-            world = await PauseWorld.start(
-              builder,
-              hooksDirectory: hooks,
-              roles: Roles(directory: File(role).parent.path),
-              relaunching: true,
-              roleLooks: looks.stream,
-              backgroundRunning: held.call,
+            world = await read.run(
+              () => PauseWorld.start(
+                builder,
+                hooksDirectory: hooks,
+                roles: Roles(directory: File(role).parent.path),
+                relaunching: true,
+                roleLooks: looks.stream,
+              ),
             );
             old = await claudeIn(
               world,
@@ -561,21 +547,24 @@ void main() {
               role: 'implementer',
               state: 'done',
             );
+            read.arm(role);
+            looks.add(null);
+            await until(() => read.reached, what: 'a look at its role\'s file');
             await File(role).writeAsString(
               _text(skillsOff: 'dataviz, pdf', body: 'You implement.'),
             );
-            await held.hold(() => looks.add(null));
           });
 
           group(
-            'when a look comes while it is held, and the held look then goes, told its task ran,',
+            'when a look comes while it is held, the held look then goes, and you send it "Go on.",',
             () {
               late List<String> resumed;
 
               setUpAll(() async {
                 looks.add(null);
                 await pumpEventQueue();
-                held.letGo();
+                read.release();
+                await workFor(world, old);
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
@@ -587,7 +576,7 @@ void main() {
               });
 
               test(
-                'then the look that came meanwhile relaunches its agent on its session, with dataviz and pdf off (S474).',
+                'then the look that came meanwhile has its agent come back on its session, with dataviz and pdf off (S474).',
                 () {
                   expect(
                     [
@@ -753,7 +742,6 @@ void main() {
           late PauseWorld world;
           late String role;
           late StreamController<Object?> looks;
-          late _Held held;
           late AgentView old;
 
           setUpAll(() async {
@@ -763,14 +751,12 @@ void main() {
             );
             looks = StreamController<Object?>.broadcast();
             addTearDown(looks.close);
-            held = _Held();
             world = await PauseWorld.start(
               builder,
               hooksDirectory: hooks,
               roles: Roles(directory: File(role).parent.path),
               relaunching: true,
               roleLooks: looks.stream,
-              backgroundRunning: held.call,
             );
             world.agents.taughtSkills = _skills;
             old = await codexIn(
@@ -782,7 +768,7 @@ void main() {
           });
 
           group(
-            'when its role\'s file is edited by hand to leave out image_generation too, its wakes from before are spent, a look comes, and its agent is back and ready,',
+            'when its role\'s file is edited by hand to leave out image_generation too, a look comes, you send it "Go on.", and its agent is back and ready,',
             () {
               late List<String> resumed;
               late String? skillsHash;
@@ -795,8 +781,8 @@ void main() {
                     body: 'You review.',
                   ),
                 );
-                await held.spend(() => looks.add(null));
                 looks.add(null);
+                await workFor(world, old);
                 await until(
                   () =>
                       world.resumedAgentOf(old) != null &&
@@ -912,7 +898,7 @@ void main() {
 
           test(
             'when the server\'s skills change, '
-            'then its agent isn\'t owed a relaunch, as they are typed into its session.',
+            'then its agent isn\'t owed a relaunch, as they go in with its next work.',
             () async {
               world.agents.taughtSkills = const TaughtSkills(
                 ruddr: '## ruddr: Run your team through Ruddr.\n\nUse it.',
@@ -960,53 +946,6 @@ String _codexText({
 }) =>
     '---\nagent: codex\nfeatures-off: $featuresOff\n'
     '${toolsOff == null ? '' : 'tools-off: $toolsOff\n'}---\n$body\n';
-
-/// A resting agent's background task, as Relaunches asks of it
-/// (backgroundRunning), which orders a test's wakes: [hold] holds the
-/// first look that reaches it, and Relaunches looks at a chat once at a
-/// time, so while it holds, every other wake of the chat is kept for one
-/// look more once it ends (S474). [spend] lets the held look go, still
-/// told its task ran, and the kept look then told so too: no wake from
-/// before is left, and each look after is told none runs.
-final class _Held {
-  final _first = Completer<bool>();
-  var _calls = 0;
-  var _spent = false;
-
-  Future<bool> call(int chatId) {
-    _calls++;
-    if (_calls == 1) return _first.future;
-    return Future.value(!_spent);
-  }
-
-  /// Holds the first look that reaches the task, which [look] makes, or a
-  /// wake from before, while the event queue drains.
-  Future<void> hold(void Function() look) async {
-    look();
-    await until(() => _calls > 0, what: 'a look at its task');
-    await pumpEventQueue();
-  }
-
-  /// Spends the wakes from before: holds the first look ([hold]); [look]
-  /// makes one more while it holds, so one is always kept, with every
-  /// wake that came meanwhile; then the held look goes, told its task ran,
-  /// and the kept one, once it reaches the task, is told so too.
-  Future<void> spend(void Function() look) async {
-    await hold(look);
-    look();
-    await pumpEventQueue();
-    _first.complete(true);
-    await until(() => _calls > 1, what: 'the kept look at its task');
-    _spent = true;
-  }
-
-  /// Lets the held look go, told its task ran; each look after is told
-  /// none runs.
-  void letGo() {
-    _spent = true;
-    _first.complete(true);
-  }
-}
 
 /// An implementer role's file, in a roles folder of its own, as [_text]
 /// writes it; returns its path.

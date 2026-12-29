@@ -50,7 +50,7 @@ void main() {
           });
 
           group(
-            'when its turn ends, it follows the launch, and you send it "Still there?" once it is ready,',
+            'when its turn ends, your "Go on." has it follow the launch, and you send it "Still there?" once it is ready,',
             () {
               late AgentView resumed;
               late Chat stored;
@@ -58,13 +58,20 @@ void main() {
 
               setUpAll(() async {
                 await after.status(old.id, 'done');
+                await workFor(after, old);
                 await until(
-                  () => after.logLines.contains(
-                    'chat ${old.chatId} relaunched under the launch now',
-                  ),
+                  () =>
+                      after.resumedAgentOf(old) != null &&
+                      after.stateOf(old.chatId).hcAddress ==
+                          after.resumedAgentOf(old)!.id,
+                  what: 'its agent back',
                 );
                 resumed = after.resumedAgentOf(old)!;
                 await after.status(resumed.id, 'idle');
+                await until(
+                  () => after.typedInto(resumed.id).isNotEmpty,
+                  what: 'your first message in',
+                );
                 stored = (await Chat.db.findById(
                   builder.build(),
                   old.chatId,
@@ -88,15 +95,18 @@ void main() {
                 },
               );
 
-              test('then your message is typed into its new terminal.', () {
-                expect(
-                  [refusal, after.typedInto(resumed.id)],
-                  [
-                    null,
-                    ['Still there?'],
-                  ],
-                );
-              });
+              test(
+                'then both your messages are typed into its new terminal, once each.',
+                () {
+                  expect(
+                    [refusal, after.typedInto(resumed.id)],
+                    [
+                      null,
+                      ['Go on.', 'Still there?'],
+                    ],
+                  );
+                },
+              );
             },
           );
         },

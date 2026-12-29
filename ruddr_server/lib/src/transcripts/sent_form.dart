@@ -1,14 +1,13 @@
 import '../generated/protocol.dart';
 import '../threads/words_quoted.dart' show wordsUpToQuote;
 import 'adapter.dart';
-import 'handover_note.dart' show handoverNoteIn;
 import 'thread_routing.dart' show threadTagIn;
 
 // A message typed into an agent and its line in the transcript are one when
 // their words are (S207), whatever the server put around them as it typed
 // them, and whatever its line's reading took off again to draw them: a
 // thread's tag before your words, the words it's on after them, the note of
-// a move ahead of them, its images' paths. So both are read into the same
+// a move or what its agent was owed ahead of them, its images' paths. So both are read into the same
 // words here, and nowhere else (S740): [typedWords] of what was typed, and
 // [takenWords] of its line's item, compared as a line is ([lineForm]).
 
@@ -18,7 +17,7 @@ import 'thread_routing.dart' show threadTagIn;
 /// `[image]` for each image; one of the server's own as its line reads
 /// ([takenWords]). As its agent's own queue recorded it, the same.
 String typedWords(String text, {int images = 0}) {
-  final words = handoverNoteIn(text).words;
+  final words = sentWords(text, withImages: images > 0);
   if (isRoleNote(words)) return roleLine;
   if (isSkillsNote(words)) return skillsLine;
   if (routineRunIn(words) case final run?) {

@@ -14,6 +14,7 @@ import 'line_machine.dart';
 import 'pager.dart';
 import 'thread_routing.dart';
 import 'transcript_place.dart';
+import 'turn_opener.dart';
 import 'whole_at.dart';
 
 /// What the live tail of a chat tells (SPEC §9.3).
@@ -262,9 +263,14 @@ final class TailTurnInterrupted extends TailEvent {
 /// why: Claude's API error line, after its item, or Codex's failed turn's
 /// end, before its [TailTurnFinished].
 final class TailTurnFailed extends TailEvent {
-  const TailTurnFailed(this.failure, {this.place});
+  const TailTurnFailed(this.failure, {this.place, this.unasked = false});
 
   final TurnFailure failure;
+
+  /// Whether nobody asked anything of its agent in it (S782): what Ruddr had
+  /// for the agent is all that began it ([TurnBeginnings]), so nothing of it
+  /// is resumed. False where none of its lines says who began it.
+  final bool unasked;
 
   /// Where its line stands; null for a failure hc told, no line of it.
   final TranscriptPlace? place;
@@ -637,6 +643,13 @@ final class ChatTail {
   /// Where each line that started a turn stands, of those it read (S674).
   final _begun = <int>[];
 
+  /// Who began the turn under way, or the one cut short last (S782).
+  var _beginnings = TurnBeginnings();
+
+  /// Whether nobody asked anything of its agent in the turn under way, or in
+  /// the one cut short last, as it read it so far (S782).
+  bool get unasked => _beginnings.unasked;
+
   /// Where the end of a turn on the line at [offset] stands: there, or, for
   /// one read late, before the messages it comes [before]
   /// ([TurnFinished.before]), past the line above the first of them.
@@ -872,6 +885,7 @@ final class ChatTail {
     _startedAt = 0;
     _starts = false;
     _begun.clear();
+    _beginnings = TurnBeginnings();
     // [ready] is the new transcript's before the switch is told, so
     // whatever the telling sets going waits for where the tail starts
     // there; the reading begins after it, so nothing read there comes
@@ -1061,6 +1075,7 @@ final class ChatTail {
       } else if (endsTurn(entry) && !endsEarlier(entry)) {
         begun = null;
       }
+      _beginnings.take(entry);
       _turn.takeEntry(entry);
       _takeStep(entry);
       // The thread whose run the turn under way is, if any (S94); its
@@ -1360,6 +1375,8 @@ final class ChatTail {
         line.offset,
       );
       _takeStep(entry);
+      final unasked = _beginnings.unasked;
+      _beginnings.take(entry);
       // Which thread its items go to (S94), its items as it draws them,
       // and the calls it ends (S279).
       final routed = entry is ItemEntry
@@ -1433,7 +1450,7 @@ final class ChatTail {
           // its end, below, when its line ends its turn.
           if (failure != null && !endsTurn) {
             flush();
-            _tell(TailTurnFailed(failure, place: place));
+            _tell(TailTurnFailed(failure, place: place, unasked: unasked));
           }
         case ContextEntry(reading: final read):
           reading = (reading: read, place: place);
@@ -1513,7 +1530,9 @@ final class ChatTail {
         if (entry is! ItemEntry) ended.addAll(_calls.turnEnded());
         flush();
         turnEnded(line, withIt: entry is ItemEntry, failed: failure != null);
-        if (failure != null) _tell(TailTurnFailed(failure, place: place));
+        if (failure != null) {
+          _tell(TailTurnFailed(failure, place: place, unasked: unasked));
+        }
         _tell(
           TailTurnFinished(
             at: at,

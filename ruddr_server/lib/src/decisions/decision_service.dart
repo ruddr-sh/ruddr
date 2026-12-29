@@ -4,7 +4,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
-
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:pool/pool.dart';
 import 'package:ruddr_client/message_words.dart'
@@ -14,7 +13,6 @@ import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart';
 import 'package:ruddr_client/standing.dart';
 import 'package:serverpod/serverpod.dart' show Column, Session;
-
 import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart'
     show AgentService, ChatChange, WithSession;
@@ -146,7 +144,6 @@ final class DecisionService {
     this.handovers,
     this.notSent,
     this.wakes,
-    this.skills,
     this.saves,
     this.notSeen,
     this.runs,
@@ -249,10 +246,6 @@ final class DecisionService {
   /// (S712); none without it.
   final UnreadReviews? wakes;
 
-  /// The lines owed to the sessions whose skills changed since they loaded
-  /// them (S289; SkillLines), as your notes are; none without it.
-  final OwedLines? skills;
-
   /// The lines your saves of a Markdown page owe its chat (S408), as a
   /// wake's are, never held with your notes; none without it.
   final SaveLines? saves;
@@ -268,7 +261,7 @@ final class DecisionService {
   final OwedRuns? runs;
 
   /// The sources of lines owed beside your notes: [asks], [units],
-  /// [freshes], [handovers], [notSent], [wakes], [skills], [saves] and
+  /// [freshes], [handovers], [notSent], [wakes], [saves] and
   /// [notSeen].
   late final List<OwedLines> _lineSources = [
     ?asks,
@@ -277,7 +270,6 @@ final class DecisionService {
     ?handovers,
     ?notSent,
     ?wakes,
-    ?skills,
     ?saves,
     ?notSeen,
   ];

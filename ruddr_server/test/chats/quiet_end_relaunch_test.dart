@@ -32,41 +32,40 @@ void main() {
             await before.close();
           });
 
-          group('when the server starts with the launch now,', () {
-            late List<String> resumed;
+          group(
+            'when the server starts with the launch now, and you send it "Go on.",',
+            () {
+              late List<String> resumed;
 
-            setUpAll(() async {
-              final after = await PauseWorld.start(
-                builder,
-                hooksDirectory: '/srv/ruddr/hooks',
-                core: before.core,
-                terminals: before.terminals,
-                relaunching: true,
-              );
-              await until(
-                () =>
-                    after.resumedAgentOf(old) != null &&
-                    after.stateOf(old.chatId).hcAddress ==
-                        after.resumedAgentOf(old)!.id,
-              );
-              resumed = after.runsOf(old.chatId).last;
-            });
-
-            test(
-              'then its agent comes back on its session with the quiet skill\'s plugin.',
-              () {
-                expect(
-                  resumed,
-                  containsAllInOrder([
-                    '--plugin-dir',
-                    '/srv/ruddr/hooks/quiet',
-                    '--resume',
-                    's53-old',
-                  ]),
+              setUpAll(() async {
+                final after = await PauseWorld.start(
+                  builder,
+                  hooksDirectory: '/srv/ruddr/hooks',
+                  core: before.core,
+                  terminals: before.terminals,
+                  relaunching: true,
                 );
-              },
-            );
-          });
+                await workFor(after, old);
+                await backAgain(after, old);
+                resumed = after.runsOf(old.chatId).last;
+              });
+
+              test(
+                'then its agent comes back on its session with the quiet skill\'s plugin.',
+                () {
+                  expect(
+                    resumed,
+                    containsAllInOrder([
+                      '--plugin-dir',
+                      '/srv/ruddr/hooks/quiet',
+                      '--resume',
+                      's53-old',
+                    ]),
+                  );
+                },
+              );
+            },
+          );
         },
       );
 

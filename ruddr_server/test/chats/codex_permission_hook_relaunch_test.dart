@@ -14,9 +14,9 @@ import 'support/relaunch_fixtures.dart';
 /// Codex's permission hook (S189), which the installer adds to Codex's
 /// `hooks.json` with your OK, at any time, and which Codex reads only as it
 /// starts: a Codex launched without it is behind its home once it's there,
-/// and relaunches at its next idle moment, a resting one within the
-/// minute's look (SPEC §8.6). One launched with it runs on, and no Claude
-/// is relaunched for it.
+/// and relaunches with its next work, a resting one's launch known within
+/// the minute's look (SPEC §8.6, S782). One launched with it runs on, and no
+/// Claude is relaunched for it.
 void main() {
   withServerpod(
     'Codex\'s permission hook reaches running Codex agents',
@@ -56,7 +56,7 @@ void main() {
           });
 
           group(
-            'when the installer adds Ruddr\'s entries to that hooks.json as both rest, and the minute\'s look comes,',
+            'when the installer adds Ruddr\'s entries to that hooks.json as both rest, the minute\'s look comes, and you send each "Go on.",',
             () {
               late List<String> resumed;
               late Map<String, String> labels;
@@ -67,6 +67,8 @@ void main() {
                   entries: const [codexSessionStartEntry, codexPermissionEntry],
                 );
                 looks.add(null);
+                await workFor(world, codex);
+                await world.agents.send(claude.id, 'Go on.');
                 await until(
                   () =>
                       world.resumedAgentOf(codex) != null &&

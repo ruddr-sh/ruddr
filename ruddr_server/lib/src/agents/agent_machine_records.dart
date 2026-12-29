@@ -1534,6 +1534,7 @@ final class HeldBatch extends AgentRec {
   const HeldBatch(
     super.id, {
     this.messages = 1,
+    this.asItStands = 0,
     this.yours = true,
     this.phase = BatchPhase.collecting,
     this.ask,
@@ -1544,6 +1545,10 @@ final class HeldBatch extends AgentRec {
   });
 
   final int messages;
+
+  /// How many of its messages begin no work ([YourMessage.asItStands]; S782):
+  /// the rest are work, which waits for what Ruddr has for its agent.
+  final int asItStands;
 
   /// Whether its messages are yours, which a pausing agent still takes
   /// (S685): any other's wait until it's back, and so does one of yours
@@ -1598,6 +1603,7 @@ final class HeldBatch extends AgentRec {
 
   HeldBatch copyWith({
     int? messages,
+    int? asItStands,
     BatchPhase? phase,
     Object? ask = _keep,
     Object? waitsOn = _keep,
@@ -1607,6 +1613,7 @@ final class HeldBatch extends AgentRec {
   }) => HeldBatch(
     id,
     messages: messages ?? this.messages,
+    asItStands: asItStands ?? this.asItStands,
     yours: yours,
     phase: phase ?? this.phase,
     ask: identical(ask, _keep) ? this.ask : ask as int?,
@@ -1620,6 +1627,7 @@ final class HeldBatch extends AgentRec {
   Map<String, Object?> toJson() => {
     'id': id,
     'messages': messages,
+    if (asItStands != 0) 'asItStands': asItStands,
     if (!yours) 'yours': false,
     'phase': phase.name,
     'ask': ?ask,
@@ -1632,6 +1640,7 @@ final class HeldBatch extends AgentRec {
   static HeldBatch fromJson(Map<String, Object?> json) => HeldBatch(
     json['id']! as int,
     messages: json['messages']! as int,
+    asItStands: json['asItStands'] as int? ?? 0,
     yours: json['yours'] != false,
     phase: BatchPhase.values.byName(json['phase']! as String),
     ask: json['ask'] as int?,
@@ -2563,12 +2572,6 @@ final class VersionRec extends AgentRec {
   @override
   bool get open =>
       phase == VersionPhase.asked || phase == VersionPhase.launched;
-
-  /// Whether it's due at a rest of [t], its live terminal: Update all now
-  /// asked, or its transcript marked a turn's end after [foundAt], by
-  /// that line's own time.
-  bool dueOn(TerminalRec t) =>
-      now || (t.endedAt != null && t.endedAt!.isAfter(foundAt));
 
   VersionRec copyWith({
     VersionPhase? phase,

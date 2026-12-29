@@ -16,11 +16,10 @@ void main() {
     'Relaunch choice reads across reconnect',
     (builder, _) {
       group(
-        'Given an idle Claude chat being relaunched with its first choices read still waiting on its transcript,',
+        'Given an idle Claude chat being relaunched for your "Go on.", with its first choices read still waiting on its transcript,',
         () {
           late PauseWorld world;
           late AgentView old;
-          late Future<bool> relaunch;
           final release = Completer<void>();
 
           setUpAll(() async {
@@ -41,17 +40,15 @@ void main() {
               if (first) {
                 first = false;
                 reading.complete();
-                await release.future;
+                await untilDone(release.future, 'the read let go');
               }
               return read(chatId, after: after);
             };
             addTearDown(() {
               if (!release.isCompleted) release.complete();
             });
-            relaunch = world.agents.relaunch(
-              old.chatId,
-              m.RelaunchCause.newCli,
-            );
+            await world.agents.owe(old.chatId, m.OwedLaunch.behind);
+            await world.agents.send(old.id, 'Go on.');
             await reading.future.timeout(hangAfter);
           });
 
@@ -74,12 +71,12 @@ void main() {
                       world.agents.gateway.connected,
                 );
                 release.complete();
-                await until(() => world.resumedAgentOf(old) != null);
+                await backAgain(world, old);
                 final resumed = world.resumedAgentOf(old)!;
                 await until(
                   () => world.stateOf(old.chatId).hcAddress == resumed.id,
+                  what: 'its row on the agent that came back',
                 );
-                await relaunch;
                 replacement = world.agents.agentOf(old.chatId);
                 stored = (await Chat.db.findById(builder.build(), old.chatId))!;
               });

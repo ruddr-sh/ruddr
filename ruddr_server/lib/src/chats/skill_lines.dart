@@ -1,9 +1,6 @@
-import 'dart:async';
 import 'dart:io';
 
 import '../agents/taught_skills.dart';
-import '../decisions/owed_lines.dart';
-import '../server_clock.dart';
 import '../transcripts/launch_reads.dart' show SkillsHeld;
 
 /// A running Claude told that a skill of Ruddr's changed since it loaded it
@@ -17,8 +14,10 @@ import '../transcripts/launch_reads.dart' show SkillsHeld;
 /// its session holds, as its transcript tells (TranscriptService
 /// .skillsHeld), that is Ruddr's, and whose file's body hashes otherwise
 /// now (TaughtSkills.bodyOf), owes it one line (TaughtSkills.changedLine),
-/// typed in as a line of the `<ruddr-watch>` message, as your notes are
-/// ([OwedLines]). A skill is Ruddr's when its folder is a plugin's in the
+/// which goes in ahead of its agent's next work, in the same message, and
+/// never as one of its own (S782; AgentService.changedSkills): each look
+/// says anew what it's owed, so the work carries the newest, once. A skill
+/// is Ruddr's when its folder is a plugin's in the
 /// hooks' folder, by its real path: one loaded through the former
 /// service's folder, a link to the hooks' folder since the rename (SPEC
 /// §16), is Ruddr's too, and the same skill as through the hooks' own:
@@ -26,19 +25,17 @@ import '../transcripts/launch_reads.dart' show SkillsHeld;
 /// holds.
 ///
 /// Once for each copy a session holds, each time a line puts it in its
-/// context: a look after its line was owed owes none until the session
+/// context: a look after its line went in owes none until the session
 /// holds another copy, or a compaction puts the old one back, which leaves
 /// out the line that told it (L348); and neither does a server started
 /// after it, once the session's transcript holds the line after the copy,
 /// as it does once the session took it. A session that never loaded the
 /// skill, or loaded the text it has now, is owed none.
-final class SkillLines implements OwedLines {
+final class SkillLines implements ChangedSkills {
   SkillLines({
     required this.hooksDirectory,
-    DateTime Function()? now,
     void Function(String message)? log,
-  }) : _now = now ?? serverNow,
-       _log = log ?? ((_) {});
+  }) : _log = log ?? ((_) {});
 
   /// The hooks' folder, whose plugins' skills are Ruddr's.
   final String hooksDirectory;
@@ -54,22 +51,19 @@ final class SkillLines implements OwedLines {
   /// line owed.
   Future<String?> Function(int chatId, String folder)? nameOf;
 
-  final DateTime Function() _now;
   final void Function(String message) _log;
 
-  final _owed = StreamController<int>.broadcast();
+  /// By chat, the lines its latest look found it owed.
+  final _owed = <int, List<ChangedSkill>>{};
 
-  /// The lines owed and not given yet, by their ids, each with its chat.
-  final _lines = <int, ({int chatId, OwedLine line})>{};
-
-  /// The copies a line was owed for since the server started: each one's
+  /// The copies whose line went in since the server started: each one's
   /// chat, real folder, hash and the place of the line that put it in its
   /// session's context.
   final _told = <String>{};
-  var _ids = 0;
 
   /// Owes chat [chatId] a line for each of Ruddr's skills its session
-  /// holds whose file's text is another now, once for each copy held. The
+  /// holds whose file's text is another now, once for each copy held, and
+  /// none any more for one that isn't. The
   /// files are read before what it holds is taken (S392): a turn it ran
   /// while they were read is in what the look compares with them, so a
   /// copy a compaction replaced meanwhile owes no line, and the copy it
@@ -79,7 +73,11 @@ final class SkillLines implements OwedLines {
     final read = held;
     if (read == null) return;
     final began = await _heldIn(read, chatId);
-    if (began == null || began.held.isEmpty) return;
+    if (began == null) return;
+    if (began.held.isEmpty) {
+      _owed.remove(chatId);
+      return;
+    }
     final hooks = await _realPath(hooksDirectory);
     if (hooks == null) return;
     // The real folder of each of Ruddr's skills it came to hold, by the
@@ -94,7 +92,10 @@ final class SkillLines implements OwedLines {
     for (final real in reals.values.toSet()) {
       if (await _skillAt(chatId, real) case final skill?) files[real] = skill;
     }
-    if (files.isEmpty) return;
+    if (files.isEmpty) {
+      _owed.remove(chatId);
+      return;
+    }
     final skills = await _heldIn(read, chatId);
     if (skills == null) return;
     // The copy it holds now of each, by the skill's real folder: the
@@ -107,27 +108,23 @@ final class SkillLines implements OwedLines {
       if (real == null) continue;
       if ((copies[real]?.at ?? -1) < copy.at) copies[real] = copy;
     }
-    var owes = false;
-    for (final MapEntry(key: folder, value: (:hash, :at)) in copies.entries) {
-      final now = files[folder];
-      if (now == null || now.hash == hash) continue;
-      // Told since this copy was last put in its context, as its
-      // transcript has it: by a server before this one too.
-      if ((skills.told[now.name] ?? -1) > at) continue;
-      if (!_told.add([chatId, folder, hash, at].join('\n'))) continue;
-      final id = ++_ids;
-      _lines[id] = (
-        chatId: chatId,
-        line: (
-          id: id,
-          at: _now().toUtc(),
-          line: TaughtSkills.changedLine(now.name),
-        ),
-      );
-      owes = true;
-    }
-    if (owes && !_owed.isClosed) _owed.add(chatId);
+    _owed[chatId] = [
+      for (final MapEntry(key: folder, value: (:hash, :at)) in copies.entries)
+        if (files[folder] case final now?
+            when now.hash != hash &&
+                // Told since this copy was last put in its context, as its
+                // transcript has it: by a server before this one too.
+                (skills.told[now.name] ?? -1) <= at &&
+                !_told.contains(_copyOf(chatId, folder, hash, at)))
+          (
+            copy: _copyOf(chatId, folder, hash, at),
+            line: TaughtSkills.changedLine(now.name),
+          ),
+    ];
   }
+
+  static String _copyOf(int chatId, String folder, String hash, int at) =>
+      [chatId, folder, hash, at].join('\n');
 
   /// The skills chat [chatId]'s session holds, as [read] tells them now;
   /// null for a read that fails, which is logged.
@@ -178,24 +175,12 @@ final class SkillLines implements OwedLines {
   }
 
   @override
-  Stream<int> get owed => _owed.stream;
+  List<ChangedSkill> owedTo(int chatId) => [...?_owed[chatId]];
 
   @override
-  bool owes(int chatId) => _lines.values.any((it) => it.chatId == chatId);
-
-  @override
-  List<OwedLine> owedTo(int chatId) => [
-    for (final it in _lines.values)
-      if (it.chatId == chatId) it.line,
-  ];
-
-  @override
-  Future<void> given(Iterable<int> ids) async {
-    for (final id in ids) {
-      _lines.remove(id);
-    }
+  void given(int chatId, Iterable<ChangedSkill> lines) {
+    final went = {for (final it in lines) it.copy};
+    _told.addAll(went);
+    _owed[chatId]?.removeWhere((it) => went.contains(it.copy));
   }
-
-  /// Ends [owed].
-  Future<void> close() => _owed.close();
 }

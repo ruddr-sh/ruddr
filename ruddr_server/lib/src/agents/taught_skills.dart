@@ -97,9 +97,28 @@ final class TaughtSkills {
   static Iterable<String> changedIn(String text) =>
       _changed.allMatches(text).map((line) => line[1]!);
 
+  /// Whether [text]'s every line is a [changedLine].
+  static bool isChanged(String text) =>
+      text.split('\n').every((line) => _changed.stringMatch(line) == line);
+
   static final _changed = RegExp(
     r"^Ruddr's `([^`\n]+)` skill changed since you loaded it: load it again "
     r'with the Skill tool\.$',
     multiLine: true,
   );
+}
+
+/// The line that tells a session one of Ruddr's skills changed, and the copy
+/// of that skill it holds, as its transcript tells it.
+typedef ChangedSkill = ({String copy, String line});
+
+/// The lines that tell chats' sessions which of Ruddr's skills changed since
+/// they loaded them (S289; SkillLines): each goes ahead of its agent's next
+/// work, never as a message of its own (S782).
+abstract interface class ChangedSkills {
+  /// The lines chat [chatId]'s session is owed now.
+  List<ChangedSkill> owedTo(int chatId);
+
+  /// Keeps that [lines] went into chat [chatId]'s agent.
+  void given(int chatId, Iterable<ChangedSkill> lines);
 }

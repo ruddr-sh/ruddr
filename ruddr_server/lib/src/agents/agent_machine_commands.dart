@@ -19,6 +19,7 @@ abstract final class _Commands {
     ),
     final NextTry _ => _nextTry(s),
     final GiveUp move => _giveUp(s, move),
+    final NobodyAsked _ => _nobodyAsked(s),
     final Pause move => _pause(
       s,
       move.why,
@@ -52,6 +53,8 @@ abstract final class _Commands {
     final HeldCancelled _ => _heldCancelled(s),
     final DropPick _ => _dropPick(s),
     final DropRelaunch _ => _dropRelaunch(s),
+    final Owes move => _owes(s, move),
+    final WorkCame _ => _workCame(s),
     final TakeRole move => _takeRole(s, move),
     final Stop _ => _stop(s),
     final Delete _ => _delete(s),
@@ -76,6 +79,29 @@ abstract final class _Commands {
     );
     return null;
   }
+
+  /// What Ruddr has for it, a launch of its own, kept for its next work
+  /// (S782): the latest look's word, whole.
+  static Refused? _owes(_Step s, Owes move) {
+    if (move.launch != null && s.record.liveTerminal == null) {
+      return const Refused(
+        'it runs nothing now: its next launch is the latest',
+      );
+    }
+    if (s.record.choices.owes == move.launch) {
+      return const Refused('it owes that already', kind: Refusal.shares);
+    }
+    s.record = s.record.copyWith(
+      choices: s.record.choices.copyWith(owes: move.launch),
+    );
+    return null;
+  }
+
+  /// Work came for it that waits elsewhere (S782): the launch Ruddr has for
+  /// it goes first ([_Rules._pending]).
+  static Refused? _workCame(_Step s) => _Rules.launchesFirst(s)
+      ? null
+      : const Refused('nothing goes ahead of its work', kind: Refusal.shares);
 
   /// A move onto a newer version (S147): asked of a live agent on an older
   /// one; a newer target takes an asked one's place; Update all now makes
@@ -317,6 +343,17 @@ abstract final class _Commands {
     s.pass();
     _open(s, MoveKind.tryAgain, from: from, step: MoveStep.launching);
     launch(s);
+    return null;
+  }
+
+  /// Its interruption, of a turn nobody asked for, goes (S782): never while
+  /// a try of it is under way, whose turn tells what becomes of it.
+  static Refused? _nobodyAsked(_Step s) {
+    if (s.record.openInterruption == null ||
+        s.record.openMove?.kind == MoveKind.tryAgain) {
+      return const Refused('not interrupted');
+    }
+    s.closeInterruption();
     return null;
   }
 
@@ -940,6 +977,17 @@ abstract final class _Commands {
       s.effect(Launch(first.attempt, LaunchKind.first));
       return;
     }
+    // A role's fresh start owed for its skills goes with this launch where
+    // work brings it back, a message, a unit or a routine's run: a Resume of
+    // yours alone, or your `/compact`, goes on in its session, and owes it on
+    // (SPEC §21). Nor does it ever go over what its session goes on with: a
+    // turn cut short, or commands its terminal's end stopped (S782).
+    final fresh =
+        s.record.choices.fresh ||
+        (s.record.choices.owes == OwedLaunch.fresh &&
+            (s.record.workHeld || s.move.bringsWork) &&
+            s.record.openInterruption == null &&
+            _Reports.endedBefore(s.record) == null);
     // What a restart's pause kept and waits for you is yours now, as you
     // came (S233).
     if (s.record.openInterruption?.phase == InterruptionPhase.waiting) {
@@ -956,7 +1004,7 @@ abstract final class _Commands {
     // fresh (S125).
     _open(
       s,
-      s.record.choices.fresh ? MoveKind.fresh : MoveKind.resume,
+      fresh ? MoveKind.fresh : MoveKind.resume,
       from: from,
       step: MoveStep.launching,
     );
@@ -1060,6 +1108,9 @@ abstract final class _Commands {
         role: move.role == null ? null : choices.role,
         relaunch: null,
         relaunchWhy: null,
+        // Its role's fresh start is owed until its new agent is in, as
+        // yours is (S125): any other launch leaves it its session.
+        owes: choices.owes == OwedLaunch.fresh ? choices.owes : null,
       ),
     );
     if (role != null &&
@@ -1197,6 +1248,10 @@ abstract final class _Commands {
       case Starting() || Stopped() when live?.loading ?? false:
         // Nor into an agent that hasn't loaded the session it brings in
         // (S693): it goes in once the session is in.
+        hold(s, yours: true);
+      case Running() when !move.asItStands && _Rules.launchesFirst(s):
+        // What Ruddr has for it goes first, and yours goes in once it's
+        // back, as after a resume (S782).
         hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null && (record.held > 0 || live.blockedOnYou):
@@ -1513,6 +1568,9 @@ abstract final class _Commands {
       // (S693), as yours.
       case Starting() || Stopped() when live?.loading ?? false:
         hold(s, yours: false);
+      // What Ruddr has for it goes first, as ahead of yours (S782).
+      case Running() when _Rules.launchesFirst(s):
+        hold(s, yours: false);
       // One hc says is blocked takes none, whatever of yours waits there
       // (S755): hc refuses it, and its sender is told.
       case Running() || Compacting() || Interrupted() || Stopped()
@@ -1603,15 +1661,33 @@ abstract final class _Commands {
   /// Holds the message just asked, [yours] or another's: it joins the
   /// batch still collecting of the same, or opens one, as a pause lets
   /// yours in and not theirs (S685). With [kept], it's kept already, and no
-  /// [Hold] is asked.
-  static void hold(_Step s, {required bool yours, bool kept = false}) {
+  /// [Hold] is asked. One its agent runs as it stands counts as no work
+  /// ([HeldBatch.asItStands]): [asItStands], else as the move says.
+  static void hold(
+    _Step s, {
+    required bool yours,
+    bool kept = false,
+    bool? asItStands,
+  }) {
+    final noWork =
+        asItStands ??
+        switch (s.move) {
+          YourMessage(:final asItStands) ||
+          Held(:final asItStands) => asItStands,
+          _ => false,
+        };
     final collecting = s.record.batches
         .where((it) => it.phase == BatchPhase.collecting && it.yours == yours)
         .lastOrNull;
     if (collecting != null) {
-      s.batch(collecting.copyWith(messages: collecting.messages + 1));
+      s.batch(
+        collecting.copyWith(
+          messages: collecting.messages + 1,
+          asItStands: collecting.asItStands + (noWork ? 1 : 0),
+        ),
+      );
     } else {
-      s.batch(HeldBatch(s.id(), yours: yours));
+      s.batch(HeldBatch(s.id(), yours: yours, asItStands: noWork ? 1 : 0));
     }
     if (!kept) s.effect(const Hold());
   }
@@ -1634,8 +1710,13 @@ abstract final class _Commands {
       }
     }
     if (s.stand is Ended) return null;
-    for (final yours in move.yours) {
-      hold(s, yours: yours, kept: true);
+    for (final (index, yours) in move.yours.indexed) {
+      hold(
+        s,
+        yours: yours,
+        kept: true,
+        asItStands: move.asItStands.contains(index),
+      );
     }
     return null;
   }
@@ -1766,6 +1847,7 @@ abstract final class _Commands {
         relaunch: null,
         relaunchWhy: null,
         fresh: false,
+        owes: null,
         next: null,
         handover: false,
       ),

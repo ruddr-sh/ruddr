@@ -13,10 +13,10 @@ import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 import 'support/version_moves.dart';
 
-/// Moves onto a newer Claude Code go a minute apart, in the order they
-/// came due (S147; agents.md, Onto a new Claude Code or Codex), and Update
-/// all now moves every agent resting on an older one, those working at
-/// their rest. Each group's clock is on a day of its own: the records of
+/// Update all now moves every agent resting on an older Claude Code, a
+/// minute apart, in the order their turns ended, those working at their
+/// rest (S147; agents.md, Onto a new Claude Code or Codex); one that moves
+/// for its own work waits for no minute (S782). Each group's clock is on a day of its own: the records of
 /// the groups before it, which share its database, count their starts too.
 void main() {
   withServerpod('Moves a minute apart', (builder, _) {
@@ -46,73 +46,6 @@ void main() {
       addTearDown(changes.cancel);
       return ended;
     }
-
-    group(
-      'Given Claude "s147-first", "s147-second" and "s147-third", resting on Claude Code 2.1.300, 2.1.330 found since, and the clock at 17:00,',
-      () {
-        late FakeClock clock;
-        late PauseWorld world;
-        late List<AgentView> agents;
-
-        setUpAll(() async {
-          clock = FakeClock(DateTime.utc(2026, 11, 21, 17));
-          final programs = InstalledPrograms(
-            claude: '2.1.300 (Claude Code)',
-            codex: 'codex-cli 0.169.0',
-          );
-          world = await PauseWorld.start(
-            builder,
-            relaunching: true,
-            versions: await versionsOf(programs),
-            moveClock: clock,
-          );
-          agents = [
-            await resting(world, 's147-first'),
-            await resting(world, 's147-second'),
-            await resting(world, 's147-third'),
-          ];
-          programs.claude = '2.1.330 (Claude Code)';
-          await world.versions!.read();
-        });
-
-        group(
-          'when their turns end in that order, and the clock moves on a minute at a time as each next move waits,',
-          () {
-            late Map<String, DateTime> ended;
-
-            setUpAll(() async {
-              ended = endsOf(world, clock, agents);
-              for (final agent in agents) {
-                await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
-              }
-              for (final minute in [1, 2]) {
-                final next = DateTime.utc(2026, 11, 21, 17, minute);
-                await until(
-                  () => clock.waiting.contains(next),
-                  what: 'the next move to wait for $next',
-                );
-                clock.moveTo(next);
-              }
-              await until(() => ended.length == 3, what: 'three moves');
-            });
-
-            test(
-              'then each was stopped a minute after the one before: at 17:00, 17:01 and 17:02.',
-              () {
-                expect(
-                  [for (final agent in agents) ended[agent.id]],
-                  [
-                    DateTime.utc(2026, 11, 21, 17),
-                    DateTime.utc(2026, 11, 21, 17, 1),
-                    DateTime.utc(2026, 11, 21, 17, 2),
-                  ],
-                );
-              },
-            );
-          },
-        );
-      },
-    );
 
     group(
       'Given Claude "s147-behind-a" and "s147-behind-b" working on Claude Code 2.1.300 under launch 1, behind the launch, 2.1.330 found since, and the clock at 17:00,',
@@ -150,7 +83,7 @@ void main() {
         });
 
         group(
-          'when their turns end in that order, and the clock moves on to 17:01 as the second move waits,',
+          'when their turns end in that order, you Update all now, and the clock moves on to 17:01 as the second move waits,',
           () {
             late Map<String, DateTime> ended;
             late List<String?> launches;
@@ -160,6 +93,7 @@ void main() {
               for (final agent in agents) {
                 await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
               }
+              await world.versionMoves!.updateAll();
               final next = DateTime.utc(2026, 11, 22, 17, 1);
               await until(
                 () => clock.waiting.contains(next),
@@ -370,13 +304,14 @@ void main() {
         });
 
         group(
-          'when their turns end in that order, the clock moves on to 17:03 while hc stops nothing, and hc then stops it,',
+          'when their turns end in that order, you Update all now, the clock moves on to 17:03 while hc stops nothing, and hc then stops it,',
           () {
             late DateTime? started;
 
             setUpAll(() async {
               await turnEnds(world, slow, replyModel: 'claude-opus-5-5');
               await turnEnds(world, next, replyModel: 'claude-opus-5-5');
+              await world.versionMoves!.updateAll();
               await until(
                 () => world.agents.recordOf(next.chatId)?.admissible != null,
                 what: 'the second move to be due',
@@ -395,6 +330,73 @@ void main() {
               'then "s147-next"\'s move started as "s147-slow"\'s old terminal stopped, at 17:03, not at 17:01.',
               () {
                 expect(started, DateTime.utc(2026, 11, 25, 17, 3));
+              },
+            );
+          },
+        );
+      },
+    );
+
+    // Last, as its moves start by the server's own clock, which the groups
+    // before it, on theirs, would wait on.
+    group(
+      'Given Claude "s147-first", "s147-second" and "s147-third", resting on Claude Code 2.1.300, 2.1.330 found since, and the clock at 17:00,',
+      () {
+        late FakeClock clock;
+        late PauseWorld world;
+        late List<AgentView> agents;
+
+        setUpAll(() async {
+          clock = FakeClock(DateTime.utc(2026, 11, 26, 17));
+          final programs = InstalledPrograms(
+            claude: '2.1.300 (Claude Code)',
+            codex: 'codex-cli 0.169.0',
+          );
+          world = await PauseWorld.start(
+            builder,
+            relaunching: true,
+            versions: await versionsOf(programs),
+            moveClock: clock,
+          );
+          agents = [
+            await resting(world, 's147-first'),
+            await resting(world, 's147-second'),
+            await resting(world, 's147-third'),
+          ];
+          programs.claude = '2.1.330 (Claude Code)';
+          await world.versions!.read();
+        });
+
+        group(
+          'when their turns end, and you send each of them "And now?",',
+          () {
+            late Map<String, DateTime> ended;
+
+            setUpAll(() async {
+              ended = endsOf(world, clock, agents);
+              for (final agent in agents) {
+                await turnEnds(world, agent, replyModel: 'claude-opus-5-5');
+              }
+              for (final agent in agents) {
+                await workFor(world, agent, words: 'And now?');
+              }
+              await until(() => ended.length == 3, what: 'three moves');
+              for (final agent in agents) {
+                await world.readyResumed(agent);
+              }
+            });
+
+            test(
+              'then each was stopped at once, at 17:00, with no minute between them (S782).',
+              () {
+                expect(
+                  [for (final agent in agents) ended[agent.id]],
+                  [
+                    DateTime.utc(2026, 11, 26, 17),
+                    DateTime.utc(2026, 11, 26, 17),
+                    DateTime.utc(2026, 11, 26, 17),
+                  ],
+                );
               },
             );
           },

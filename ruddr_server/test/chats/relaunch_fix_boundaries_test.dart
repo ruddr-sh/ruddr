@@ -114,7 +114,7 @@ void main() {
     );
 
     group(
-      'Given an old Claude agent whose replacement was reported before its revival write completes,',
+      'Given an old Claude agent, your "Go on." sent to it, whose replacement was reported before its revival write completes,',
       () {
         late PauseWorld world;
         late AgentView old;
@@ -156,6 +156,7 @@ void main() {
               return action(builder.build());
             },
           );
+          await workFor(world, old);
           await writing.future;
           await hcHolds(world.agents.gateway, address: replacement);
         });

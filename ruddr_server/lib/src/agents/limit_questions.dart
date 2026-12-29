@@ -20,6 +20,11 @@ abstract interface class LimitQuestion {
   /// none, or one whose options hold no such answer.
   LimitAnswer? waitOn(String screen);
 
+  /// The answer that stops there, for one nobody asked for (S782): the agent
+  /// is at its prompt again, and goes on with nothing at the reset. Null when
+  /// [screen] shows no question open, or one with no such answer.
+  LimitAnswer? stopOn(String screen);
+
   /// Whether [screen] shows the limit's question open at its foot, whatever
   /// its options: one that holds no answer that waits too, as a limit with
   /// no reset asks it (S219), the limit's, never a dialog of the agent's.

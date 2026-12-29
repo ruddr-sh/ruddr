@@ -251,8 +251,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final joined = joinedIn(sent, withImages: images > 0);
     final notesOwn = joined == null
         ? isTypedNote(sent)
-        : joined.words.isEmpty &&
-              !joined.notes.any((note) => hcMessageIn(note) != null);
+        : !imagesAreYours(joined);
     // Its text as its enqueue records it, its placeholders first, proves
     // the turn ask that typed it (S296).
     if (notesOwn) return Skipped(typedAt: at, sentAs: SentAs(sentText(text)));
@@ -553,10 +552,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
         final sent = text.substring(marks.length);
         final joined = joinedIn(sent, withImages: marks.isNotEmpty);
         final mails = joined?.notes.any((note) => hcMessageIn(note) != null);
-        // Your images alone, beside another agent's message, are yours too.
+        // Your images alone, beside another agent's message or what Ruddr
+        // had for its agent, are yours too.
         final yours =
             joined != null &&
-            (joined.words.isNotEmpty || marks.isNotEmpty && mails!);
+            (joined.words.isNotEmpty ||
+                marks.isNotEmpty && imagesAreYours(joined));
         final typed = switch (joined) {
           (:final notes, words: _) => notes.where(isTypedNote).toList(),
           null => [if (isTypedNote(sent)) text],

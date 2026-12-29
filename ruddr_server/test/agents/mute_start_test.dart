@@ -207,17 +207,12 @@ void main() {
           );
 
           test(
-            'when it relaunches for a newer version, and another agent sends it "Merge it.", '
+            'when another agent sends it "Merge it.", and it relaunches first, its launch behind, '
             'then "Merge it." goes into the agent that tells it rests, once.',
             () async {
-              await held(
-                () => world.agents.relaunch(
-                  agent.chatId,
-                  m.RelaunchCause.newCli,
-                ),
-              );
-              final mute = await upIn(world, agent.chatId, after: agent.id);
+              await world.agents.owe(agent.chatId, m.OwedLaunch.behind);
               await mailed(world);
+              final mute = await upIn(world, agent.chatId, after: agent.id);
               final next = await foundMute(world, mute);
               await world.status(next.id, 'idle');
               await until(() => typed.isNotEmpty, what: 'its mail typed');

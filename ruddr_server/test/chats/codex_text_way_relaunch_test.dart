@@ -46,73 +46,77 @@ void main() {
             await before.close();
           });
 
-          group('when the server starts with launch 42 or a later one,', () {
-            late PauseWorld after;
-            late List<String> resumed;
-            late String? launch;
-            late Object? textWay;
+          group(
+            'when the server starts with launch 42 or a later one, and you send it "Go on.",',
+            () {
+              late PauseWorld after;
+              late List<String> resumed;
+              late String? launch;
+              late Object? textWay;
 
-            setUpAll(() async {
-              after = await PauseWorld.start(
-                builder,
-                core: before.core,
-                terminals: before.terminals,
-                relaunching: true,
-              );
-              await until(
-                () =>
-                    after.resumedAgentOf(codex) != null &&
-                    after.stateOf(codex.chatId).hcAddress ==
-                        after.resumedAgentOf(codex)!.id,
-                what: 'the Codex chat back on a new launch',
-              );
-              resumed = after.runsOf(codex.chatId).last;
-              launch = after
-                  .agents
-                  .gateway
-                  .terminals[after.resumedAgentOf(codex)!.id]
-                  ?.labels['ruddr.launch'];
-              textWay =
-                  (runOf(after.core, codex.chatId)['env']!
-                      as Map)['RUDDR_TEXT_WAY'];
-            });
-
-            test(
-              'then its Codex comes back on its thread, on gpt-6-astra at effort xhigh.',
-              () {
-                expect(
-                  resumed,
-                  containsAllInOrder([
-                    'codex',
-                    '-m',
-                    'gpt-6-astra',
-                    '-c',
-                    'model_reasoning_effort=xhigh',
-                    'resume',
-                    's609-codex',
-                  ]),
+              setUpAll(() async {
+                after = await PauseWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  relaunching: true,
                 );
-              },
-            );
+                await workFor(after, codex);
+                await until(
+                  () =>
+                      after.resumedAgentOf(codex) != null &&
+                      after.stateOf(codex.chatId).hcAddress ==
+                          after.resumedAgentOf(codex)!.id,
+                  what: 'the Codex chat back on a new launch',
+                );
+                resumed = after.runsOf(codex.chatId).last;
+                launch = after
+                    .agents
+                    .gateway
+                    .terminals[after.resumedAgentOf(codex)!.id]
+                    ?.labels['ruddr.launch'];
+                textWay =
+                    (runOf(after.core, codex.chatId)['env']!
+                        as Map)['RUDDR_TEXT_WAY'];
+              });
 
-            test('then its terminal is labelled launch 42 or later.', () {
-              expect(int.parse(launch ?? ''), greaterThanOrEqualTo(42));
-            });
-
-            test('then its launch says it gives a text in a file.', () {
-              expect(textWay, 'file');
-            });
-
-            test('then the Claude runs on, untouched.', () {
-              expect(
-                (
-                  after.callsTo(claude.id).contains('terminal.kill'),
-                  after.runsOf(claude.chatId).length,
-                ),
-                (false, 1),
+              test(
+                'then its Codex comes back on its thread, on gpt-6-astra at effort xhigh.',
+                () {
+                  expect(
+                    resumed,
+                    containsAllInOrder([
+                      'codex',
+                      '-m',
+                      'gpt-6-astra',
+                      '-c',
+                      'model_reasoning_effort=xhigh',
+                      'resume',
+                      's609-codex',
+                    ]),
+                  );
+                },
               );
-            });
-          });
+
+              test('then its terminal is labelled launch 42 or later.', () {
+                expect(int.parse(launch ?? ''), greaterThanOrEqualTo(42));
+              });
+
+              test('then its launch says it gives a text in a file.', () {
+                expect(textWay, 'file');
+              });
+
+              test('then the Claude runs on, untouched.', () {
+                expect(
+                  (
+                    after.callsTo(claude.id).contains('terminal.kill'),
+                    after.runsOf(claude.chatId).length,
+                  ),
+                  (false, 1),
+                );
+              });
+            },
+          );
         },
       );
     },

@@ -3,7 +3,6 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/pause_world.dart';
@@ -74,12 +73,8 @@ void main() {
                     hc: '/home/you/.local/bin/hc',
                   ),
                 );
-                await until(
-                  () =>
-                      after.resumedAgentOf(old) != null &&
-                      after.stateOf(old.chatId).hcAddress ==
-                          after.resumedAgentOf(old)!.id,
-                );
+                await workFor(after, old);
+                await backAgain(after, old);
                 resumed = runOf(after.core, old.chatId);
               });
 

@@ -72,7 +72,7 @@ void main() {
           });
 
           group(
-            'when hc refuses the first teaching at resume and the agent becomes ready again,',
+            'when hc refuses the question, its skills ahead of it, at resume, and the agent becomes ready again,',
             () {
               late StateBlock stored;
 

@@ -110,29 +110,32 @@ void main() {
             addTearDown(changes.cancel);
           });
 
-          group('when its turn ends, and it follows the launch,', () {
-            setUpAll(() async {
-              // Its turn's end, which the relaunch acts on at once: its
-              // terminal may go before the fleet is seen to show it.
-              after.terminals.status(old.id, 'done');
-              // Back in a terminal of its own: the last the rail is told.
-              await until(
-                () =>
-                    after.resumedAgentOf(old) != null &&
-                    told.isNotEmpty &&
-                    told.last.agentId == after.resumedAgentOf(old)!.id,
-              );
-            });
+          group(
+            'when its turn ends, and it follows the launch for your "Go on.",',
+            () {
+              setUpAll(() async {
+                after.terminals.status(old.id, 'done');
+                await workFor(after, old);
+                // Back in a terminal of its own: the last the rail is told.
+                await until(
+                  () =>
+                      after.resumedAgentOf(old) != null &&
+                      told.isNotEmpty &&
+                      told.last.agentId == after.resumedAgentOf(old)!.id,
+                  what: 'the rail told of its agent back',
+                );
+              });
 
-            test('then no row the rail is told says its agent stopped.', () {
-              expect(
-                [for (final row in told) row.stopped],
-                [
-                  for (final _ in told) null,
-                ],
-              );
-            });
-          });
+              test('then no row the rail is told says its agent stopped.', () {
+                expect(
+                  [for (final row in told) row.stopped],
+                  [
+                    for (final _ in told) null,
+                  ],
+                );
+              });
+            },
+          );
         },
       );
 

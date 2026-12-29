@@ -48,7 +48,7 @@ void main() {
           });
 
           group(
-            'when the server starts again and resumes the one behind,',
+            'when the server starts with launch 43, and you send it "Go on." and resumes the one behind,',
             () {
               late PauseWorld after;
 
@@ -59,6 +59,7 @@ void main() {
                   terminals: before.terminals,
                   relaunching: true,
                 );
+                await workFor(after, behind);
                 await until(
                   () =>
                       after.resumedAgentOf(behind) != null &&

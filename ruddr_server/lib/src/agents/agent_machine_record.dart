@@ -684,6 +684,7 @@ final class Choices {
     this.roleBy = Asker.you,
     this.next,
     this.handover = false,
+    this.owes,
   });
 
   final RunsOn? pick;
@@ -710,6 +711,10 @@ final class Choices {
   final String? relaunchWhy;
   final bool fresh;
 
+  /// The launch Ruddr has for it, which goes with its next work alone
+  /// (S782): none of your choices, and nothing at its rest.
+  final OwedLaunch? owes;
+
   /// Another agent picked to take it over with its next message (S650).
   final NextChoice? next;
 
@@ -731,6 +736,7 @@ final class Choices {
     Asker? roleBy,
     Object? next = _keep,
     bool? handover,
+    Object? owes = _keep,
   }) => Choices(
     pick: identical(pick, _keep) ? this.pick : pick as RunsOn?,
     pickWaitsOn: identical(pickWaitsOn, _keep)
@@ -751,6 +757,7 @@ final class Choices {
     roleBy: roleBy ?? this.roleBy,
     next: identical(next, _keep) ? this.next : next as NextChoice?,
     handover: handover ?? this.handover,
+    owes: identical(owes, _keep) ? this.owes : owes as OwedLaunch?,
   );
 
   Map<String, Object?> toJson() => {
@@ -767,18 +774,21 @@ final class Choices {
     if (roleBy != Asker.you) 'roleBy': roleBy.name,
     'next': ?next?.toJson(),
     if (handover) 'handover': true,
+    'owes': ?owes?.name,
   };
 
+  /// Choices as stored: a relaunch of Ruddr's own that a server before S782
+  /// kept for its agent's rest goes with its next work.
   static Choices fromJson(Map<String, Object?> json) => Choices(
     pick: _runsOn(json['pick']),
     pickWaitsOn: json['pickWaitsOn'] as String?,
     pickWaitsAfter: json['pickWaitsAfter'] as int? ?? 0,
     role: _role(json['role']),
-    relaunch: switch (json['relaunch']) {
-      final String relaunch => RelaunchCause.values.byName(relaunch),
-      _ => null,
-    },
-    relaunchWhy: json['relaunchWhy'] as String?,
+    relaunch: _relaunches[json['relaunch']],
+    relaunchWhy: _relaunches.containsKey(json['relaunch'])
+        ? json['relaunchWhy'] as String?
+        : null,
+    owes: _owed[json['owes']] ?? _owed[json['relaunch']],
     fresh: json['fresh'] == true,
     pickFrom: json['pickFrom'] as int? ?? 0,
     pickCompacted: json['pickCompacted'] == true,
@@ -787,6 +797,9 @@ final class Choices {
     next: NextChoice.fromJson(json['next']),
     handover: json['handover'] == true,
   );
+
+  static final _relaunches = RelaunchCause.values.asNameMap();
+  static final _owed = OwedLaunch.values.asNameMap();
 }
 
 /// One row of an agent's log (S156): a move that moved its record, with
@@ -1134,34 +1147,61 @@ final class AgentRecord {
   /// none live, or none known.
   String? get runningVersion => liveTerminal?.version;
 
-  /// Its version move the fleet may admit now (S147; [StartMove]): asked,
-  /// due on its live terminal, or at its current rest for the relaunch it
-  /// owes the launch, which goes with it; at its rest as a relaunch at rest
-  /// is ([restsForLaunch]). Null otherwise.
+  /// Its version move the fleet may admit now (S147; [StartMove]): asked by
+  /// Update all now, or with a relaunch that goes at its rest, your pick of
+  /// a subscription, which it goes with; at its rest as a relaunch at rest
+  /// is ([restsForLaunch]). Null otherwise: any other goes with its next
+  /// work ([launchesFirst]; S782).
   VersionRec? get admissible {
     final it = openVersionMove;
-    final live = liveTerminal;
-    if (it == null || it.phase != VersionPhase.asked || live == null) {
-      return null;
-    }
+    if (it == null || it.phase != VersionPhase.asked) return null;
     if (!restsForLaunch ||
-        !(it.dueOn(live) ||
-            (choices.relaunch != null && choices.role == null))) {
+        !(it.now || (choices.relaunch != null && choices.role == null))) {
       return null;
     }
     return it;
   }
+
+  /// Whether Ruddr has a launch for it, which its next work brings (S782):
+  /// its launch behind, its role's, its tab's latest ([Choices.owes]), or a
+  /// newer version of its program.
+  bool get owesLaunch =>
+      choices.owes != null || openVersionMove?.phase == VersionPhase.asked;
+
+  /// Whether work that comes now waits for that launch to go first (S782;
+  /// startup.md, *The agents after a restart*): it rests, but for what's held
+  /// for it, as [restsForLaunch] reads rest. One with a command it left
+  /// running, or a wake it set, takes its work as it stands, and owes its
+  /// launch on. Nor does it go ahead of what goes at its rest anyway: your
+  /// role, your pick of a subscription or a Start fresh.
+  bool get launchesFirst =>
+      owesLaunch &&
+      choices.role == null &&
+      choices.relaunch == null &&
+      !choices.fresh &&
+      _restsForLaunch(held: 0);
+
+  /// Whether work waits for it here, held for its agent: a message of yours
+  /// or of another agent's, but for a command its agent runs as it stands
+  /// ([HeldBatch.asItStands]).
+  bool get workHeld => batches.any(
+    (it) =>
+        (it.phase == BatchPhase.collecting || it.phase == BatchPhase.waiting) &&
+        it.messages > it.asItStands,
+  );
 
   /// Whether it rests for a launch of its own to go in now (compaction.md,
   /// *At rest*), a relaunch or a fresh start for its routine's run (S705):
   /// its turn ended, nothing waiting or held for it, with a session, and
   /// nothing it started still running, as this server read its tasks
   /// (S239), its wakes pending included (S452; [TerminalRec.holdsLaunch]).
-  bool get restsForLaunch {
+  bool get restsForLaunch => _restsForLaunch(held: held);
+
+  bool _restsForLaunch({required int held}) {
     final live = liveTerminal;
     return live != null &&
         stand is Running &&
-        settled &&
+        settledWith(held: held) &&
         openMove == null &&
         openPause == null &&
         hasSession &&

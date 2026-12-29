@@ -13,19 +13,19 @@ import 'agent_versions.dart';
 /// Each live agent on an older version than the one installed ([versions])
 /// is asked to move ([m.MoveTo]), with the time that version was found: as
 /// the version is found, and as its terminal's version comes to be known.
-/// Its record makes the move due at a rest after a turn's end its
-/// transcript marked after that time, or at its current rest for Update
-/// all now ([updateAll]).
+/// Its record keeps the move for its agent's next work, which it goes ahead
+/// of, at once and with whatever else its launch owes (S782;
+/// [m.AgentRecord.launchesFirst]): none goes at a rest of its own, but for
+/// Update all now ([updateAll]), and for one whose subscription you picked,
+/// which goes with that relaunch.
 ///
-/// The fleet admits the moves one at a time ([m.StartMove]), [apart] from
-/// the latest start any record holds, so the minute holds between actual
+/// Those the fleet admits one at a time ([m.StartMove]), [apart] from the
+/// latest start any record holds, so the minute holds between actual
 /// starts, across a restart too, and once that move's old terminal has
 /// stopped. The records are the whole queue: the move whose agent's turn
 /// ended first goes first, its record checking it again as it's admitted;
 /// a coordinator's once no member of its team is away
-/// ([AgentService.membersAway]), members first, as its relaunch waits for
-/// them. An agent behind the launch too goes in this same queue: its
-/// relaunch is its move's (§8.6, agents/p12 A). Why not AutoResume's
+/// ([AgentService.membersAway]), members first. Why not AutoResume's
 /// slots: those plan each try's time ahead, where a move's minute counts
 /// from the start before it.
 final class VersionMoves {
@@ -100,7 +100,7 @@ final class VersionMoves {
   }
 
   /// Update all now (S147): every live agent on an older version is asked
-  /// to move at its current rest, one asked already too; those resting now
+  /// to move at its rest, one asked already too; those resting now
   /// go a minute apart, those mid-turn at their rest. Returns the chats
   /// resting now that move, in the order they go.
   Future<List<int>> updateAll() async {

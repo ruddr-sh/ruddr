@@ -5,7 +5,6 @@ import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -46,92 +45,92 @@ void main() {
             await before.close();
           });
 
-          group('when the server starts with launch 23 or a later one,', () {
-            late PauseWorld after;
-            late List<String> resumed;
-            late String? launch;
-            late String skill;
-            late Object? allowed;
+          group(
+            'when the server starts with launch 23 or a later one, and you send it "Go on.",',
+            () {
+              late PauseWorld after;
+              late List<String> resumed;
+              late String? launch;
+              late String skill;
+              late Object? allowed;
 
-            setUpAll(() async {
-              after = await PauseWorld.start(
-                builder,
-                hooksDirectory: hooks,
-                core: before.core,
-                terminals: before.terminals,
-                relaunching: true,
-              );
-              await until(
-                () =>
-                    after.resumedAgentOf(old) != null &&
-                    after.stateOf(old.chatId).hcAddress ==
-                        after.resumedAgentOf(old)!.id,
-              );
-              resumed = after.runsOf(old.chatId).last;
-              launch = after
-                  .agents
-                  .gateway
-                  .terminals[after.resumedAgentOf(old)!.id]
-                  ?.labels['ruddr.launch'];
-              final plugin = resumed[resumed.indexOf('--plugin-dir') + 1];
-              skill = await File(
-                '$plugin/skills/ruddr/SKILL.md',
-              ).readAsString();
-              final settings = resumed[resumed.indexOf('--settings') + 1];
-              allowed = switch (jsonDecode(
-                await File(settings).readAsString(),
-              )) {
-                {'permissions': {'allow': final List<Object?> allow}} => allow,
-                _ => null,
-              };
-            });
-
-            test(
-              'then its Claude comes back on its session with the plugins of launch 23 or later.',
-              () {
-                expect(int.parse(launch ?? ''), greaterThanOrEqualTo(23));
-                expect(
-                  resumed,
-                  containsAllInOrder([
-                    '--plugin-dir',
-                    '$hooks/plugin',
-                    '--resume',
-                    's122-old',
-                  ]),
+              setUpAll(() async {
+                after = await PauseWorld.start(
+                  builder,
+                  hooksDirectory: hooks,
+                  core: before.core,
+                  terminals: before.terminals,
+                  relaunching: true,
                 );
-              },
-            );
+                await workFor(after, old);
+                await backAgain(after, old);
+                resumed = after.runsOf(old.chatId).last;
+                launch = after
+                    .agents
+                    .gateway
+                    .terminals[after.resumedAgentOf(old)!.id]
+                    ?.labels['ruddr.launch'];
+                final plugin = resumed[resumed.indexOf('--plugin-dir') + 1];
+                skill = await File(
+                  '$plugin/skills/ruddr/SKILL.md',
+                ).readAsString();
+                final settings = resumed[resumed.indexOf('--settings') + 1];
+                allowed = switch (jsonDecode(
+                  await File(settings).readAsString(),
+                )) {
+                  {'permissions': {'allow': final List<Object?> allow}} =>
+                    allow,
+                  _ => null,
+                };
+              });
 
-            test(
-              'then the skill it comes back with is the core, sending anything else to `ruddr --help`.',
-              () {
+              test(
+                'then its Claude comes back on its session with the plugins of launch 23 or later.',
+                () {
+                  expect(int.parse(launch ?? ''), greaterThanOrEqualTo(23));
+                  expect(
+                    resumed,
+                    containsAllInOrder([
+                      '--plugin-dir',
+                      '$hooks/plugin',
+                      '--resume',
+                      's122-old',
+                    ]),
+                  );
+                },
+              );
+
+              test(
+                'then the skill it comes back with is the core, sending anything else to `ruddr --help`.',
+                () {
+                  expect(
+                    skill.trimRight(),
+                    allOf(
+                      contains('## Each unit\'s calls'),
+                      endsWith('Anything else: `ruddr --help`.'),
+                    ),
+                  );
+                },
+              );
+
+              test(
+                'then its settings let it run `ruddr --help`, where the skill sends it, with no prompt.',
+                () {
+                  expect(allowed, contains('Bash(ruddr --help)'));
+                },
+              );
+
+              test('then the Codex runs on, untouched.', () {
                 expect(
-                  skill.trimRight(),
-                  allOf(
-                    contains('## Each unit\'s calls'),
-                    endsWith('Anything else: `ruddr --help`.'),
+                  (
+                    after.callsTo(codex.id).contains('terminal.kill'),
+                    after.runsOf(codex.chatId).length,
                   ),
+                  (false, 1),
                 );
-              },
-            );
-
-            test(
-              'then its settings let it run `ruddr --help`, where the skill sends it, with no prompt.',
-              () {
-                expect(allowed, contains('Bash(ruddr --help)'));
-              },
-            );
-
-            test('then the Codex runs on, untouched.', () {
-              expect(
-                (
-                  after.callsTo(codex.id).contains('terminal.kill'),
-                  after.runsOf(codex.chatId).length,
-                ),
-                (false, 1),
-              );
-            });
-          });
+              });
+            },
+          );
         },
       );
     },

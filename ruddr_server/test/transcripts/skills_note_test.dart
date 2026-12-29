@@ -11,7 +11,8 @@ import '../chats/support/compaction_world.dart' show claudePrompt;
 /// The server types the skills a Codex agent's session lacks into it as one
 /// message, `<ruddr-skills>`, the skills' text, then `</ruddr-skills>`
 /// (S45): a message that is one whole such block reads as an information
-/// line saying so, never as your bubble. Text that only quotes one stays
+/// line saying so, never as your bubble. A message sent after one, in the
+/// same message, is owed_ahead_test's (S782); text that only quotes one stays
 /// yours.
 void main() {
   const claude = ClaudeAdapter();
@@ -71,17 +72,17 @@ void main() {
   );
 
   test(
-    'Given a message of yours that goes on after a ruddr-skills block, '
+    'Given a message of yours that quotes a ruddr-skills block after its first words, '
     'when Codex\'s line for it is read, '
     'then it stays yours, as written.',
     () {
       final item =
-          (codex.parse(codexLine('$typed\nWhat do they say?')) as ItemEntry)
+          (codex.parse(codexLine('What do they say?\n$typed')) as ItemEntry)
               .item;
 
       expect(
         (item.kind, item.text),
-        (ChatItemKind.userText, '$typed\nWhat do they say?'),
+        (ChatItemKind.userText, 'What do they say?\n$typed'),
       );
     },
   );

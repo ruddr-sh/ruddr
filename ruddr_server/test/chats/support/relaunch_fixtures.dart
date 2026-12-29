@@ -329,3 +329,43 @@ Future<AgentView> memberIn(
   await until(() => world.agents.heldOf(chat.id!).isEmpty);
   return member;
 }
+
+/// Gives [agent], at rest in [world], work: your message [words], once the
+/// server knows of the launch it has for that agent, which goes ahead of it
+/// (S782).
+Future<void> workFor(
+  PauseWorld world,
+  AgentView agent, {
+  String words = 'Go on.',
+}) async {
+  await owesLaunch(world, agent);
+  await world.agents.send(agent.id, words);
+}
+
+/// Has a line come for [agent], at rest in [world], as a wake's does, once
+/// the server knows of the launch it has for that agent: that launch goes,
+/// and the line waits with whom it's of, typed again by nobody here (S782).
+Future<void> lineFor(PauseWorld world, AgentView agent) async {
+  await owesLaunch(world, agent);
+  await world.agents.typeFor(
+    agent.chatId,
+    '<ruddr-watch>\nIt is 17:00.\n</ruddr-watch>',
+  );
+}
+
+/// Waits until the server knows of a launch it has for [agent], which goes
+/// with its next work (S782).
+Future<void> owesLaunch(PauseWorld world, AgentView agent) => until(
+  () => world.agents.recordOf(agent.chatId)?.launchesFirst ?? false,
+  what: 'the launch chat ${agent.chatId} owes',
+);
+
+/// Waits until [old]'s agent is back in [world], in a terminal of its own
+/// that its chat's row names.
+Future<void> backAgain(PauseWorld world, AgentView old) => until(
+  () => switch (world.resumedAgentOf(old)) {
+    final back? => world.stateOf(old.chatId).hcAddress == back.id,
+    null => false,
+  },
+  what: 'chat ${old.chatId}\'s agent back',
+);

@@ -178,9 +178,10 @@ abstract final class _Rules {
   /// A version move asked is over once its agent's terminal is (a pause,
   /// an archive, a fresh start or a try on a new process ended it, and its
   /// next launch runs the version installed) or runs its target already
-  /// (S147). One admitted goes as its relaunch move goes: settled once
-  /// that's done, kept failed once it failed, with why, and cancelled once
-  /// another move took it over.
+  /// (S147). One admitted goes as the move that launches on it goes, a
+  /// relaunch, or its role's fresh start that its work brought too (S782):
+  /// settled once that's done, kept failed once it failed, with why, and
+  /// cancelled once another move took it over.
   static void _versionMoves(_Step s) {
     final it = s.record.openVersionMove;
     if (it == null) return;
@@ -198,7 +199,10 @@ abstract final class _Rules {
     final attempt = it.attempt;
     if (attempt == null) return;
     final move = s.record.moves
-        .where((each) => each.kind == MoveKind.relaunch)
+        .where(
+          (each) =>
+              each.kind == MoveKind.relaunch || each.kind == MoveKind.fresh,
+        )
         .where((each) => each.attempt == attempt)
         .lastOrNull;
     switch (move?.phase) {
@@ -486,9 +490,14 @@ abstract final class _Rules {
   /// Its attempt's terminal reported: the move's last steps.
   static void _join(_Step s, MoveRec move, TerminalRec t) {
     // Its role's fresh start is in: owed no longer (S125).
-    if (move.kind == MoveKind.fresh && s.record.choices.fresh) {
+    final choices = s.record.choices;
+    if (move.kind == MoveKind.fresh &&
+        (choices.fresh || choices.owes == OwedLaunch.fresh)) {
       s.record = s.record.copyWith(
-        choices: s.record.choices.copyWith(fresh: false),
+        choices: choices.copyWith(
+          fresh: false,
+          owes: choices.owes == OwedLaunch.fresh ? null : choices.owes,
+        ),
       );
     }
     // A Resume that succeeds supersedes its pause.
@@ -2091,8 +2100,9 @@ abstract final class _Rules {
     final record = s.record;
     final live = record.liveTerminal;
     final stand = s.stand;
-    // What's held is the next agent's once a message moves it (S650).
-    if (record.handsOver) return;
+    // What's held is the next agent's once a message moves it (S650), and
+    // work waits for the launch Ruddr has for its agent ([_pending]; S782).
+    if (record.handsOver || (launchesFirst(s) && record.workHeld)) return;
     // A pick due goes in first ([_pending]).
     if (record.choices.pick != null && !record.pickWaits) return;
     // A compaction waits for what's held to go in first, as your message
@@ -2186,12 +2196,50 @@ abstract final class _Rules {
       (programOf(record.kind)?.commandsBringItBack ?? true) &&
       (!live.tasksRead || live.holdsLaunch);
 
-  /// At rest, what waits for it: its role's Start fresh, a role, a
-  /// relaunch, then a pick; a launch never while a background task runs or
-  /// a wake it set is pending (S452; [TerminalRec.holdsLaunch]), before
-  /// this server read its tasks (S239), or while a rename holds its
-  /// project. A Start fresh owed, its role's or yours, waits on its
-  /// agent's own work as [_workHoldsFresh] reads it (S368, L445).
+  /// Whether what comes for its agent, at rest, waits for the launch Ruddr
+  /// has for it ([AgentRecord.launchesFirst]; S782): never while a rename
+  /// holds its project, as nothing launches there.
+  static bool launchesFirst(_Step s) =>
+      s.record.launchesFirst && !s.world.projectHeld;
+
+  /// Work waits for its agent at rest, held for it or elsewhere
+  /// ([WorkCame]): the launch Ruddr has for it goes now, once, its version's
+  /// move and its pick with it, and the work goes in once it's back (S782).
+  static void _launchForWork(_Step s) {
+    final live = s.record.liveTerminal!;
+    final owes = s.record.choices.owes;
+    final version = s.record.openVersionMove;
+    s.pass();
+    _Commands._open(
+      s,
+      owes == OwedLaunch.fresh ? MoveKind.fresh : MoveKind.relaunch,
+      from: const Running(),
+      step: MoveStep.stopping,
+      stops: live.address,
+    );
+    if (version != null) {
+      s.versionMove(
+        version.copyWith(
+          phase: VersionPhase.launched,
+          attempt: s.record.attempt,
+          startedAt: s.now,
+        ),
+      );
+    }
+    s.cause = Cause(
+      Asker.server,
+      version == null ? owes!.why : 'new CLI ${version.target}',
+    );
+    s.effect(EndTerminal(live.address));
+  }
+
+  /// At rest, what waits for it: the launch Ruddr has for it, once work
+  /// waits (S782); then its Start fresh, a role, a relaunch, then a pick; a
+  /// launch never while a background task runs or a wake it set is pending
+  /// (S452; [TerminalRec.holdsLaunch]), before this server read its tasks
+  /// (S239), or while a rename holds its project. A Start fresh owed, its
+  /// role's or yours, waits on its agent's own work as [_workHoldsFresh]
+  /// reads it (S368, L445).
   static void _pending(_Step s) {
     final record = s.record;
     // A message came for another agent (S650): at its rest, what came
@@ -2209,6 +2257,10 @@ abstract final class _Rules {
           !_workHoldsFresh(record, live)) {
         _Commands.handOver(s);
       }
+      return;
+    }
+    if (launchesFirst(s) && (record.workHeld || s.move is WorkCame)) {
+      _launchForWork(s);
       return;
     }
     // A pick goes ahead of what's held: what you sent meanwhile goes in on

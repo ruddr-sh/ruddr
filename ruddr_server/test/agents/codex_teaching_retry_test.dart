@@ -11,13 +11,14 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 
 void main() {
-  withServerpod('Readiness during teaching', (builder, _) {
+  withServerpod('Skills hc refused', (builder, _) {
     group(
-      'Given an old Codex session with its first teaching awaiting an hc answer,',
+      'Given an old Codex session at rest, your "Look at the parser." with its skills ahead of it awaiting hc\'s answer,',
       () {
         late ChatWorld world;
         late AgentView agent;
         late Completer<void> release;
+        late Future<Object?> first;
         const skills = TaughtSkills(
           ruddr: 'Use ruddr.',
           quiet: 'Work quietly.',
@@ -27,46 +28,48 @@ void main() {
           world = await ChatWorld.start(builder);
           agent = await world.launch(kind: AgentKind.codex);
           world.agents.taughtSkills = skills;
+          world.terminals.status(agent.id, 'idle');
+          await until(
+            () =>
+                world.agents.agents[agent.id]?.status?.state == AgentState.idle,
+            what: 'its agent idle',
+          );
           release = Completer<void>();
           addTearDown(() {
             if (!release.isCompleted) release.complete();
           });
           final arrived = Completer<void>();
           final answer = world.core.onCall;
-          var first = true;
+          var asked = false;
           world.core.onCall = (method, params) async {
-            if (method == 'terminal.send' && first) {
-              first = false;
+            if (method == 'terminal.send' && !asked) {
+              asked = true;
               arrived.complete();
               await release.future;
-              throw FakeHcError('unavailable', 'nothing typed');
+              throw FakeHcError('internal', 'nothing typed');
             }
             return answer(method, params);
           };
-          world.terminals.status(agent.id, 'idle');
+          first = world.agents
+              .send(agent.id, 'Look at the parser.')
+              .then<Object?>((_) => null, onError: (Object error) => error);
           await arrived.future;
         });
 
         group(
-          'when the agent becomes ready again before hc refuses the first attempt,',
+          'when you send "And at its tests." before hc refuses the first, and "Then at its docs." after it,',
           () {
+            late Object? refused;
             late List<Object?> typed;
             late Chat stored;
 
             setUpAll(() async {
-              world.terminals.status(agent.id, 'working');
-              await until(
-                () =>
-                    world.agents.agents[agent.id]?.status?.state ==
-                    AgentState.working,
-              );
-              world.terminals.status(agent.id, 'idle');
-              await until(
-                () =>
-                    world.agents.agents[agent.id]?.status?.state ==
-                    AgentState.idle,
-              );
+              final second = world.agents.send(agent.id, 'And at its tests.');
+              await pumpEventQueue();
               release.complete();
+              refused = await first;
+              await second;
+              await world.agents.send(agent.id, 'Then at its docs.');
               await until(
                 () => world.agents.chat(agent.chatId)?.skillsHash != null,
               );
@@ -78,16 +81,18 @@ void main() {
             });
 
             test(
-              'then the refused skills are retried without another readiness event.',
+              'then the second takes the skills hc refused with the first, and the third goes in alone.',
               () {
+                expect(refused, isA<AgentException>());
                 expect(typed, [
-                  '<ruddr-skills>\nUse ruddr.\n\nWork quietly.\n</ruddr-skills>',
-                  '<ruddr-skills>\nUse ruddr.\n\nWork quietly.\n</ruddr-skills>',
+                  '<ruddr-skills>\nUse ruddr.\n\nWork quietly.\n</ruddr-skills>\nLook at the parser.',
+                  '<ruddr-skills>\nUse ruddr.\n\nWork quietly.\n</ruddr-skills>\nAnd at its tests.',
+                  'Then at its docs.',
                 ]);
               },
             );
 
-            test('then only the accepted attempt leaves its hash on disk.', () {
+            test('then only the accepted one leaves its hash on disk.', () {
               expect(
                 stored.skillsHash,
                 TaughtSkills.hashOf('Use ruddr.\n\nWork quietly.'),

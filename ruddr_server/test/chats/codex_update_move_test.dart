@@ -52,7 +52,7 @@ void main() {
           });
 
           group(
-            'when the server starts its versions, and the agent\'s next turn ends,',
+            'when the server starts its versions, the agent\'s next turn ends, and you send it "And now?",',
             () {
               late DateTime ended;
               late AgentView back;
@@ -65,6 +65,7 @@ void main() {
                   what: 'Codex 0.177.3 to be found',
                 );
                 ended = await codexTurnEnds(world, agent);
+                await workFor(world, agent, words: 'And now?');
                 back = await world.readyResumed(agent);
                 moves = await VersionMove.db.find(
                   builder.build(),
@@ -73,7 +74,7 @@ void main() {
               });
 
               test(
-                'then it moved once onto 0.177.3, as that turn had ended (S436).',
+                'then it moved once onto 0.177.3, for your message (S436).',
                 () {
                   expect(
                     [

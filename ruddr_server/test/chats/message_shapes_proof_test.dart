@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -53,6 +56,72 @@ void main() {
         (record) => record.liveTerminal?.endedAt == end,
         timeout: hangAfter,
       ))?.phase;
+
+      group(
+        'Given a resting Codex chat, its session given no skills yet,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(sentAt),
+              images: ChatImages(
+                directory: '${(await scratchFolder()).path}/images',
+              ),
+            );
+            world.chats.agents.taughtSkills = TaughtSkills(
+              ruddr: '## ruddr: Run your team.',
+              quiet: '## quiet: Work quietly.',
+            );
+            agent = await world.idleAgent(
+              's782-image',
+              kind: AgentKind.codex,
+            );
+          });
+
+          test(
+            'when you send it blue.png with no words, its skills going in ahead of it, and its transcript shows it taken and its turn ended, '
+            'then it rests.',
+            () async {
+              await world.chats.agents.sendToChat(
+                agent.chatId,
+                '',
+                images: [
+                  ChatImage(name: 'blue.png', bytes: png([1])),
+                ],
+              );
+              final [typed] = world.typedInto(agent.agentId);
+              final path = typed.trimRight().split('\n').last;
+              await world.writes(agent.path, [
+                jsonEncode({
+                  'timestamp': tookAt.toIso8601String(),
+                  'type': 'event_msg',
+                  'payload': {
+                    'type': 'item_completed',
+                    'item': {
+                      'type': 'UserMessage',
+                      'id': 'prompt-1',
+                      'content': [
+                        {
+                          'type': 'text',
+                          'text': typed.replaceFirst(path, '[Image #1]'),
+                        },
+                        {'type': 'local_image', 'path': path},
+                      ],
+                    },
+                  },
+                }),
+                codexTurnEnd(endedAt),
+              ]);
+              final phase = await phaseOnceResting(world, agent.chatId);
+
+              expect(phase, m.AgentPhase.resting);
+            },
+          );
+        },
+      );
 
       group(
         'Given a resting Claude chat whose agent answered "The answer is in.",',

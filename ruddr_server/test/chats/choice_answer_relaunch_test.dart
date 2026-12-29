@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -29,91 +28,90 @@ void main() {
             await before.close();
           });
 
-          group('when the server starts with launch 14 or a later one,', () {
-            late List<String> resumed;
-            late String? launch;
-            late String quietSkill;
-            late String ruddrSkill;
+          group(
+            'when the server starts with launch 14 or a later one, and you send it "Go on.",',
+            () {
+              late List<String> resumed;
+              late String? launch;
+              late String quietSkill;
+              late String ruddrSkill;
 
-            setUpAll(() async {
-              final after = await PauseWorld.start(
-                builder,
-                hooksDirectory: hooks,
-                core: before.core,
-                terminals: before.terminals,
-                relaunching: true,
+              setUpAll(() async {
+                final after = await PauseWorld.start(
+                  builder,
+                  hooksDirectory: hooks,
+                  core: before.core,
+                  terminals: before.terminals,
+                  relaunching: true,
+                );
+                await workFor(after, old);
+                await backAgain(after, old);
+                resumed = after.runsOf(old.chatId).last;
+                launch = after
+                    .agents
+                    .gateway
+                    .terminals[after.resumedAgentOf(old)!.id]
+                    ?.labels['ruddr.launch'];
+                final plugins = [
+                  for (var i = 0; i < resumed.length - 1; i++)
+                    if (resumed[i] == '--plugin-dir') resumed[i + 1],
+                ];
+                ruddrSkill = await File(
+                  '${plugins.first}/skills/ruddr/SKILL.md',
+                ).readAsString();
+                quietSkill = await File(
+                  '${plugins.last}/skills/quiet/SKILL.md',
+                ).readAsString();
+              });
+
+              test(
+                'then its agent comes back on its session with the settings and plugins of launch 14 or later.',
+                () {
+                  expect(int.parse(launch ?? ''), greaterThanOrEqualTo(14));
+                  expect(
+                    resumed,
+                    containsAllInOrder([
+                      '--settings',
+                      '$hooks/claude-settings.json',
+                      '--plugin-dir',
+                      '$hooks/plugin',
+                      '--plugin-dir',
+                      '$hooks/quiet',
+                      '--resume',
+                      'l108-old',
+                    ]),
+                  );
+                },
               );
-              await until(
-                () =>
-                    after.resumedAgentOf(old) != null &&
-                    after.stateOf(old.chatId).hcAddress ==
-                        after.resumedAgentOf(old)!.id,
+
+              test(
+                'then the quiet skill it comes back with makes an answer that ends in a choice its decision, the turn ending with `·` alone.',
+                () {
+                  expect(
+                    quietSkill.contains(
+                      '- When your answer ends in a choice, the decision is the '
+                      'answer: its context holds the why, the numbers and the '
+                      'options. End your turn with `·` alone, its code unsaid.',
+                    ),
+                    isTrue,
+                  );
+                },
               );
-              resumed = after.runsOf(old.chatId).last;
-              launch = after
-                  .agents
-                  .gateway
-                  .terminals[after.resumedAgentOf(old)!.id]
-                  ?.labels['ruddr.launch'];
-              final plugins = [
-                for (var i = 0; i < resumed.length - 1; i++)
-                  if (resumed[i] == '--plugin-dir') resumed[i + 1],
-              ];
-              ruddrSkill = await File(
-                '${plugins.first}/skills/ruddr/SKILL.md',
-              ).readAsString();
-              quietSkill = await File(
-                '${plugins.last}/skills/quiet/SKILL.md',
-              ).readAsString();
-            });
 
-            test(
-              'then its agent comes back on its session with the settings and plugins of launch 14 or later.',
-              () {
-                expect(int.parse(launch ?? ''), greaterThanOrEqualTo(14));
-                expect(
-                  resumed,
-                  containsAllInOrder([
-                    '--settings',
-                    '$hooks/claude-settings.json',
-                    '--plugin-dir',
-                    '$hooks/plugin',
-                    '--plugin-dir',
-                    '$hooks/quiet',
-                    '--resume',
-                    'l108-old',
-                  ]),
-                );
-              },
-            );
-
-            test(
-              'then the quiet skill it comes back with makes an answer that ends in a choice its decision, the turn ending with `·` alone.',
-              () {
-                expect(
-                  quietSkill.contains(
-                    '- When your answer ends in a choice, the decision is the '
-                    'answer: its context holds the why, the numbers and the '
-                    'options. End your turn with `·` alone, its code unsaid.',
-                  ),
-                  isTrue,
-                );
-              },
-            );
-
-            test(
-              'then the CLI\'s skill it comes back with makes an answer that ends in a choice its decision, the turn ending with `·` alone.',
-              () {
-                expect(
-                  ruddrSkill.contains(
-                    'When your answer ends in a choice, the decision is the\n'
-                    '  answer: end your turn with `·` alone, its code unsaid.',
-                  ),
-                  isTrue,
-                );
-              },
-            );
-          });
+              test(
+                'then the CLI\'s skill it comes back with makes an answer that ends in a choice its decision, the turn ending with `·` alone.',
+                () {
+                  expect(
+                    ruddrSkill.contains(
+                      'When your answer ends in a choice, the decision is the\n'
+                      '  answer: end your turn with `·` alone, its code unsaid.',
+                    ),
+                    isTrue,
+                  );
+                },
+              );
+            },
+          );
         },
       );
     },
