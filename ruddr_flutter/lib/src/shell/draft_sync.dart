@@ -43,6 +43,9 @@ var _sendIds = 0;
 /// types once: a send of it again, as Send again's, types nothing more.
 String newSendId() => '$_window-${_sendIds++}';
 
+/// Whether [sendId] is one this window made.
+bool sentFromHere(String sendId) => sendId.startsWith('$_window-');
+
 /// What you're writing in each chat, kept on the server for every device
 /// (SPEC §6), and the order this device's writes and sends to each chat go
 /// in: a send after the writes before it, a write after everything before

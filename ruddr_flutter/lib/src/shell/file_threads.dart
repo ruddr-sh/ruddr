@@ -26,7 +26,6 @@ import 'chat_draws.dart' show drawnOf;
 import 'chat_threads.dart';
 import 'decision_thread.dart' show CardOn;
 import 'decisions_state.dart' show agentNameProvider;
-import 'draft_sync.dart';
 import 'files_state.dart';
 import 'kept_boxes.dart';
 import 'mentions.dart';
@@ -338,9 +337,8 @@ void keepFileNoteOn(
 /// The lines of the note you'd begun on [path], a file in [worktree], whose
 /// card stood open; null for none.
 CodeLines? fileNoteBegun(WidgetRef ref, FilesWorktree worktree, String path) {
-  final box = fileNoteDraft(worktree, path);
-  if (!ref.read(draftSyncProvider).holds(box).holds) return null;
-  return switch (ref.read(boxBesideProvider.notifier).of(box, noteOn)) {
+  final begun = begunOn(ref.read, fileNoteDraft(worktree, path), taken: false);
+  return switch (begun) {
     {'first': final int first, 'last': final int last} => (
       file: path,
       first: first,

@@ -113,6 +113,7 @@ import 'message_images.dart' show PageImages, imageShowsWhole;
 import 'message_text.dart';
 import 'on_show.dart';
 import 'open_item.dart';
+import 'new_note_sent.dart';
 import 'page_acts.dart';
 import 'page_edit.dart';
 import 'page_life.dart';
@@ -479,6 +480,21 @@ class _PagePaneState extends ConsumerState<PagePane>
     ref.listenManual(boxesToldProvider, (_, told) {
       if (told > 0) _composeAgainSoon();
     }, fireImmediately: true);
+    // Its card goes as another of your devices sends the note, and holds the
+    // page's next version no longer.
+    hearNewNoteSent(
+      ref,
+      widget.page,
+      on: () => switch (_note) {
+        final on? when _composing => (
+          path: on.path,
+          address: on.address,
+          words: on.words,
+        ),
+        _ => null,
+      },
+      sent: _closeComposer,
+    );
     HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
       // Away, what comes waits until it's back.
@@ -657,6 +673,14 @@ class _PagePaneState extends ConsumerState<PagePane>
     // focused card.
     if (widget.goes != oldWidget.goes || widget.shows != oldWidget.shows) {
       _leaveOption();
+    }
+    if (widget.shows is! PageList) {
+      _elsewhere = true;
+    } else if (widget.goes != oldWidget.goes ||
+        widget.shows != oldWidget.shows ||
+        widget.threads != oldWidget.threads) {
+      if (widget.goes != oldWidget.goes) _elsewhere = false;
+      _composeAgainSoon();
     }
     _moveMargin();
   }
@@ -857,6 +881,8 @@ class _PagePaneState extends ConsumerState<PagePane>
       // Where the element a new note is on stands now, as the page
       // scrolls: what stands by it follows it, and nothing else builds.
       case PageRect(:final rect, :final viewport):
+        // You went to a thread or a question meanwhile: it waits again.
+        if (!_onList) _comesBack = null;
         if (_comesBack case final on?) {
           return _compose(
             on.standingAt(rect ?? Rect.zero, viewport),
@@ -1011,6 +1037,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     } else {
       setState(() => _listOpen = true);
       _spots.moved();
+      _composeAgainSoon();
     }
   }
 
@@ -1241,16 +1268,29 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// on and tells where that stands, its card level with it from the start.
   PageNoteClick? _comesBack;
 
+  /// Whether it showed a thread or a question.
+  late bool _elsewhere = widget.shows is! PageList;
+
+  /// Whether you're on its threads' list: as it opens on none of them, and
+  /// once you're back from one with the list still there.
+  bool get _onList =>
+      widget.shows is PageList &&
+      (!_elsewhere || (_sheeted ? _listOpen : widget.threads));
+
   /// Opens the note you'd begun here again, on what it was on, as the page
-  /// next shows, with what you wrote (A533); you stay where you type.
+  /// next shows its list, with what you wrote (A533); you stay where you type.
+  /// Opened on a thread or a question, the page shows that, and the note waits
+  /// till you're back on the list (L692).
   Future<void> _composeAgain() async {
-    if (!mounted || !_here || _composing || _life.shown == null) return;
+    if (!mounted || !_here || _life.shown == null) return;
     if (_comesBack != null) return;
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
-    final box = newNoteDraft(widget.page);
-    if (!ref.read(draftSyncProvider).holds(box).holds) return;
     final on = _comesBack = PageNoteClick.ofKept(
-      ref.read(boxBesideProvider.notifier).of(box, noteOn),
+      begunOn(
+        ref.read,
+        newNoteDraft(widget.page),
+        taken: _composing || !_onList,
+      ),
     );
     if (on == null) return;
     final surface = _life.surface;

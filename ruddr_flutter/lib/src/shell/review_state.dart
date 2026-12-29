@@ -16,7 +16,6 @@ import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
 import '../widgets/glide_list.dart' show GlideRows;
 import '../widgets/wheel_glide.dart' show ScrollSpot;
-import 'draft_sync.dart';
 import 'kept_boxes.dart';
 import 'page_pane.dart' show newNoteDraft;
 import 'pages_state.dart' show pageViewProvider;
@@ -332,19 +331,21 @@ class ReviewCardOpen extends Notifier<ReviewCard?> {
   /// Opens [card] in place of the one open, with no moment between them
   /// that lets the head go.
   void open(ReviewCard card) {
+    final was = state;
     state = card;
-    _keepsOn();
+    // One you'd begun waits while another card opens first, on what it's on.
+    if (was is ReviewNoteBox || card is ReviewNoteBox) _keepsOn();
   }
 
   /// Opens the note you'd begun again, on what it was on, with none open, as
   /// the review next shows (A533).
   void openBegun() {
-    if (state != null) return;
-    final box = newNoteDraft(page);
-    if (!ref.read(draftSyncProvider).holds(box).holds) return;
-    state = ReviewNoteBox.ofKept(
-      ref.read(boxBesideProvider.notifier).of(box, noteOn),
-    );
+    if (ReviewNoteBox.ofKept(
+          begunOn(ref.read, newNoteDraft(page), taken: state != null),
+        )
+        case final box?) {
+      state = box;
+    }
   }
 
   /// The new note's box keeps what its note is on while it's open.
@@ -360,8 +361,9 @@ class ReviewCardOpen extends Notifier<ReviewCard?> {
   /// Closes the card open; with [card], only while it's the one open.
   void close([ReviewCard? card]) {
     if (card != null && state != card) return;
+    final was = state;
     state = null;
-    _keepsOn();
+    if (was is ReviewNoteBox) _keepsOn();
   }
 }
 

@@ -50,6 +50,7 @@ import 'message_text.dart'
 import 'on_show.dart';
 import 'page_acts.dart';
 import 'page_pane.dart';
+import 'new_note_sent.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
 import 'code_blame.dart';
@@ -1007,6 +1008,28 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ref.read(reviewCardProvider(widget.page).notifier).openBegun();
       });
     }, fireImmediately: true);
+    // Its card goes as another of your devices sends the note.
+    hearNewNoteSent(
+      ref,
+      widget.page,
+      on: () => switch (_card) {
+        ReviewNoteBox(onItself: true) => (
+          path: reviewItselfPath,
+          address: '',
+          words: null,
+        ),
+        ReviewNoteBox(:final lines?, :final at?) => (
+          path: reviewPathOf(lines.file, lines.first, lines.last),
+          address: at,
+          words: null,
+        ),
+        _ => null,
+      },
+      sent: () {
+        _closeComposer();
+        if (_phone) _putThreadAway();
+      },
+    );
     _listWidth = AnimationController(
       vsync: this,
       value: ref.read(sideWidthsProvider).reviewList,
