@@ -113,7 +113,10 @@
 #   order - while a run of a higher GUARD_CPU_WEIGHT waits for room, as a land's check does, no run of a lower one
 #     starts, so the many members' runs can't take the CPUs that free up before the land can. A waiting run keeps its
 #     place in $GUARD_STATE/waiting, renewed as it polls and dropped once it starts or ends; a place not renewed for
-#     20 s, a guard killed outright, holds no one. Runs of the same weight start as their room comes, a small one
+#     20 s, a guard killed outright, holds no one. While others stand before it, a run looks at that file alone, every
+#     3 s with up to three of them and every 10 s from ten on: it sizes itself and reads the machine once none does
+#     (S872: on 28 December, 109 waiting runs that did both at each look took 3 CPUs, and started most of the thousand
+#     programs a second this machine started). Runs of the same weight start as their room comes, a small one
 #     passing a large one that has no room yet, until one of them has waited GUARD_DUE_SECONDS: that one is due, and no
 #     run of its weight that came after it starts before it does, the oldest of several due first. A heavier run
 #     still goes before a due one. The line a waiting run prints says how many runs stand before it and when it is
@@ -1004,19 +1007,6 @@ runs_going() {
   awk -v now="$1" -v id="$id" '$5 != "group" && $3 >= now && $1 != id' "$ledger_file"
 }
 
-# Rewrites the ledger under its lock, dropping the runs no longer going. Each line is
-# `id expected_mb expiry cpu_cap group label started`; guards from before S765 write 0 for `group`, and those that
-# predate the machine-resource rule no `started`. Each run also keeps `expected_disk_mb disk_mb` in
-# $state/disk/<id>, and `boot pid since expected_mb cpu_cap started label` in $going/<id>, whose process group is pid's:
-# its guard's own process until its command starts. `reserve <idle hundredths>` adds this run when the machine has room
-# for it and prints its starting CPU cap, the idle CPUs unread with GUARD_CPU_WAIT=0; `renew` refreshes its lease and
-# `release` removes it, unless its command is still there.
-# The runs waiting for room keep `id weight expiry arrived due label` in $waiting_file, guards that predate the due rule
-# `id weight expiry label`: `reserve` refuses a run while one of a higher weight waits, or one of its own weight that
-# is due and came before it, and keeps a refused run's own line there for wait_seconds; a run that reserves or
-# releases drops it. `turn` changes nothing, and prints how many runs stop before this one when the memory is short,
-# each one going of a lower weight or of an older guard, each of its own weight that started later, and one that stopped
-# for it within a turn, and how many are going in all (S801).
 # Says how many runs, $1, stand before this one, and when it is due, or since when, at time $2.
 standing() {
   local who=none
@@ -1029,29 +1019,85 @@ standing() {
   fi
 }
 
+# Reads the line of the runs waiting for room as it stands at time $1, kept in $now: the places of the others that
+# still hold, in $waiters, a line each; until when this run's own does, in $place, 0 for none; and how many stand before
+# this run, those of a higher weight in $heavier, and those of its own that are due and came before it, by the second
+# they came and then by id, in $due. Every run that waits reads it over and over, so it starts no program (S872). The
+# file is only ever replaced whole, so it can be read without the lock.
+read_line() {
+  local oid oweight oexpiry oarrived odue words
+  now=$1
+  waiters=""; place=0; heavier=0; due=0
+  while read -r oid oweight oexpiry oarrived odue words; do
+    [[ -n $oexpiry && $oweight$oexpiry != *[!0-9]* ]] || continue
+    if [[ $oid == "$id" ]]; then
+      place=$oexpiry
+      continue
+    fi
+    (( oexpiry >= now )) || continue
+    waiters+="$oid $oweight $oexpiry $oarrived $odue $words"$'\n'
+    if (( oweight > weight )); then
+      heavier=$(( heavier + 1 ))
+    elif (( oweight == weight )) && [[ -n $odue && $oarrived$odue != *[!0-9]* ]] && (( odue <= now )) \
+      && { (( oarrived < arrived )) || { (( oarrived == arrived )) && [[ $oid < $id ]]; }; }; then
+      due=$(( due + 1 ))
+    fi
+  done 2>/dev/null < "$waiting_file"
+}
+
+# Whether another run stands before this one, in the line as read_line read it.
+behind() { (( heavier + due )); }
+
+# Says which run stands before this one.
+why_behind() {
+  if (( heavier )); then
+    echo "a land waits for room first; $(standing $(( heavier + due )) "$now")"
+  else
+    echo "a run that came before it is due; $(standing "$due" "$now")"
+  fi
+}
+
+# Rewrites the ledger under its lock, dropping the runs no longer going. Each line is
+# `id expected_mb expiry cpu_cap group label started`; guards from before S765 write 0 for `group`, and those that
+# predate the machine-resource rule no `started`. Each run also keeps `expected_disk_mb disk_mb` in
+# $state/disk/<id>, and `boot pid since expected_mb cpu_cap started label` in $going/<id>, whose process group is pid's:
+# its guard's own process until its command starts. `reserve <idle hundredths>` adds this run when the machine has room
+# for it and prints its starting CPU cap, the idle CPUs unread with GUARD_CPU_WAIT=0; `renew` refreshes its lease and
+# `release` removes it, unless its command is still there.
+# The runs waiting for room keep `id weight expiry arrived due label` in $waiting_file, guards that predate the due rule
+# `id weight expiry label`: `reserve` refuses a run while one of a higher weight waits, or one of its own weight that
+# is due and came before it ([read_line]), and keeps a refused run's own line there for wait_seconds; a run that
+# reserves or releases drops it. `place` only keeps this run's line there, for wait_seconds more (S872). `turn` changes
+# nothing, and prints how many runs stop before this one when the memory is short, each one going of a lower weight or
+# of an older guard, each of its own weight that started later, and one that stopped for it within a turn, and how many
+# are going in all (S801).
 ledger() {
   (
     lock_8
-    touch "$ledger_file" "$waiting_file"
-    now=$(date +%s)
+    : >> "$ledger_file"
+    : >> "$waiting_file"
+    # Keeps the waiting runs' places, with this run's own when it waits.
+    wait_here() {
+      {
+        printf '%s' "$waiters"
+        (( $1 )) && echo "$id $weight $((now + wait_seconds)) $arrived $due_at $label"
+      } > "$waiting_file.tmp"
+      mv "$waiting_file.tmp" "$waiting_file"
+    }
+    if [[ $1 == place ]]; then
+      read_line "${EPOCHSECONDS:-$(date +%s)}"
+      wait_here 1
+      exit 0
+    fi
+    read_line "$(date +%s)"
     others=$(runs_going "$now")
-    waiters=$(awk -v now="$now" -v id="$id" '$3 >= now && $1 != id' "$waiting_file")
-    # Writes the ledger: the other runs going, and this one's line when it's given.
+    # Writes the ledger: the other runs going, and this one's line when it's given, as a run that waits has none.
     write_ledger() {
       {
         [[ -n $others ]] && printf '%s\n' "$others"
         [[ -n ${1:-} ]] && printf '%s\n' "$1"
       } > "$ledger_file.tmp"
       mv "$ledger_file.tmp" "$ledger_file"
-    }
-    # Keeps the waiting runs' places, with this run's own when it waits, which has no line in the ledger.
-    wait_here() {
-      (( $1 )) && write_ledger
-      {
-        [[ -n $waiters ]] && printf '%s\n' "$waiters"
-        (( $1 )) && echo "$id $weight $((now + wait_seconds)) $arrived $due_at $label"
-      } > "$waiting_file.tmp"
-      mv "$waiting_file.tmp" "$waiting_file"
     }
     if [[ $1 == turn ]]; then
       # Later by the second each started in its line here, this one's too, as every guard reads it, and then by id. One
@@ -1080,25 +1126,11 @@ ledger() {
       echo "$sooner $runs"
       exit 0
     fi
-    if [[ $1 == reserve ]] && (( wait_room )); then
-      # The waiting runs that stand before this one: each of a higher weight, and each of its own that is due and came
-      # before it, by the second it came and then by id.
-      read -r heavier due < <(awk -v w="$weight" -v arrived="$arrived" -v id="$id" -v now="$now" '
-        $2 > w { heavier++ }
-        $2 == w && $4 ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ && $5 <= now && ($4 < arrived || ($4 == arrived && $1 < id)) {
-          due++
-        }
-        END { print heavier + 0, due + 0 }' <<< "$waiters")
-      if (( heavier )); then
-        echo "a land waits for room first; $(standing $(( heavier + due )) "$now")"
-        wait_here 1
-        exit 1
-      fi
-      if (( due )); then
-        echo "a run that came before it is due; $(standing "$due" "$now")"
-        wait_here 1
-        exit 1
-      fi
+    if [[ $1 == reserve ]] && (( wait_room )) && behind; then
+      why_behind
+      write_ledger
+      wait_here 1
+      exit 1
     fi
     if [[ $1 == reserve ]]; then
       growth=0
@@ -1135,6 +1167,7 @@ ledger() {
       if (( wait_room )) && { (( avail < expect_mb + growth + min_mb || cpus_short \
         || room < expect_disk_mb + writing + min_disk_mb )) || [[ -n $over ]]; }; then
         echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; ${cpu_need}needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}; $(standing 0 "$now")"
+        write_ledger
         wait_here 1
         exit 1
       fi
@@ -1205,22 +1238,34 @@ prune_memory
 next_note=0
 boot=$(boot_now)
 group_since=$(started_at "$group")
-# A guard that ends while it waits gives up its place at once.
-trap 'ledger release' EXIT
 # The run comes into the line now, and is due once it has waited due_seconds.
 arrived=$(date +%s)
 due_at=$(( arrived + due_seconds ))
 due_clock=$(clock_at "$due_at")
+# A guard that ends while it waits gives up its place at once.
+trap 'ledger release' EXIT
 while :; do
-  size_run
-  idle=0
-  (( cpu_wait )) && idle=$(idle_now)
-  note=$(ledger reserve "$idle") && break
+  nap=3
+  # The time comes from bash itself where it tells it, from 5.0 on: a Mac's 3.2 asks date.
+  if (( wait_room )) && { read_line "${EPOCHSECONDS:-$(date +%s)}"; behind; }; then
+    # Others stand before it: it looks again, the later the more they are, and keeps its place with ten seconds left of
+    # it at the least by then (S872).
+    nap=$(( heavier + due ))
+    (( nap < 3 )) && nap=3
+    (( nap > 10 )) && nap=10
+    (( place < now + nap + 10 )) && ledger place
+    (( SECONDS >= next_note )) && note=$(why_behind)
+  else
+    size_run
+    idle=0
+    (( cpu_wait )) && idle=$(idle_now)
+    note=$(ledger reserve "$idle") && break
+  fi
   if (( SECONDS >= next_note )); then
     echo "GUARD: waiting for room: ${note}" | tee -a "$log" >&2
     next_note=$((SECONDS + 60))
   fi
-  sleep 3
+  sleep "$nap"
 done
 cpu_cap=$note
 read_drives
