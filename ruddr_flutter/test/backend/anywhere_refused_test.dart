@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show NoWayIn;
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
+import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
@@ -75,7 +76,7 @@ void main() {
         );
         addTearDown(ways.end);
         networkChanges = StreamController(sync: true);
-        ways.hear(networkChanges.stream);
+        ways.hear(networkChanges.stream, Reach());
       });
 
       test('when it looks for its PC at 10:00:59, '

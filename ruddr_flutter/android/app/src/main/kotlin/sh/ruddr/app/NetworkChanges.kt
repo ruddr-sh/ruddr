@@ -12,9 +12,11 @@ import io.flutter.plugin.common.EventChannel
  * Tells the app, while it listens, each time the network its connections go
  * by changes (A435): another becomes the phone's, or the same one goes over
  * another, as a tailnet's VPN stays the phone's network while the Wi-Fi
- * comes under it in mobile data's place. Android says more of a network than
- * that, as each change of its signal or its speed, many a minute on mobile
- * data, and none of it is told.
+ * comes under it in mobile data's place; and each time the same one is back
+ * (A566), as mobile data whose signal went in a lift, or a Wi-Fi whose
+ * router lost the internet. Android says more of a network than that, as
+ * each change of its signal or its speed, many a minute on mobile data, and
+ * none of it is told, nor that it went.
  */
 class NetworkChanges(context: Context) : EventChannel.StreamHandler {
     private val networks = context.getSystemService(ConnectivityManager::class.java)
@@ -25,15 +27,16 @@ class NetworkChanges(context: Context) : EventChannel.StreamHandler {
         onCancel(null)
         // Where the phone stands as the app listens is no change.
         val first = networks.activeNetwork
-        var at = first?.let { it to over(networks.getNetworkCapabilities(it)) }
+        var at = first?.let { Stand(it, networks.getNetworkCapabilities(it)) }
         val hears = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(
                 network: Network,
                 capabilities: NetworkCapabilities,
             ) {
-                val now = network to over(capabilities)
-                if (now == at) return
+                val was = at
+                val now = Stand(network, capabilities)
                 at = now
+                if (was != null && !now.isNewSince(was)) return
                 main.post { if (hearing === this) events.success(null) }
             }
 
@@ -50,9 +53,15 @@ class NetworkChanges(context: Context) : EventChannel.StreamHandler {
         hearing = null
     }
 
-    /** What a network with [capabilities] goes over, a VPN's own network under it included. */
-    private fun over(capabilities: NetworkCapabilities?): List<Int> =
-        TRANSPORTS.filter { capabilities?.hasTransport(it) == true }
+    /** How a network stands: what it goes over, a VPN's own network under it included, and whether it carries. */
+    private class Stand(private val network: Network, capabilities: NetworkCapabilities?) {
+        private val over = TRANSPORTS.filter { capabilities?.hasTransport(it) == true }
+        private val carries = CARRIES.filter { capabilities?.hasCapability(it) == true }
+
+        /** Whether it's another network than [was], goes over another, or carries where it didn't. */
+        fun isNewSince(was: Stand) =
+            network != was.network || over != was.over || !was.carries.containsAll(carries)
+    }
 
     companion object {
         const val CHANNEL = "ruddr/network"
@@ -62,6 +71,12 @@ class NetworkChanges(context: Context) : EventChannel.StreamHandler {
             NetworkCapabilities.TRANSPORT_CELLULAR,
             NetworkCapabilities.TRANSPORT_ETHERNET,
             NetworkCapabilities.TRANSPORT_VPN,
+        )
+
+        /** What Android says of a network that has its signal, and of one that reaches the internet. */
+        private val CARRIES = listOf(
+            NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED,
+            NetworkCapabilities.NET_CAPABILITY_VALIDATED,
         )
     }
 }

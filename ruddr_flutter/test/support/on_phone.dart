@@ -66,9 +66,12 @@ Future<T> onPhone<T>(
 /// ([reconnecting]), and its network changing when the test says
 /// ([networkChanges]; [PhoneWays.hear]).
 final class StandingPhone {
-  StandingPhone._(this._asks);
+  StandingPhone._(this._asks, this._broke);
 
   final SendPort _asks;
+
+  /// The error nobody caught there, which ended its isolate.
+  final Future<Object?> _broke;
 
   /// One that keeps [keep] and dials the way through Anywhere [anywhere]
   /// makes there, once its watch heard the machine. It ends as the test
@@ -84,15 +87,18 @@ final class StandingPhone {
       (keep: keep, anywhere: anywhere, stands: stands.sendPort),
       onExit: gone.sendPort,
       onError: stands.sendPort,
-      // As the app's own isolate, which an error nobody caught never ends.
-      errorsAreFatal: false,
     );
-    final said = await stands.first;
+    final (first, broke) = (Completer<Object?>(), Completer<Object?>());
+    stands.listen(
+      (said) => first.isCompleted ? broke.complete(said) : first.complete(said),
+    );
+    final said = await first.future;
     if (said is! SendPort) throw StateError('The phone never stood: $said');
-    final phone = StandingPhone._(said);
+    final phone = StandingPhone._(said, broke.future);
     addTearDown(() async {
       said.send(null);
       await gone.first;
+      stands.close();
     });
     return phone;
   }
@@ -100,7 +106,7 @@ final class StandingPhone {
   Future<T> _ask<T>(Future<T> Function(_Standing phone) what) async {
     final answers = ReceivePort();
     _asks.send((what: what, answers: answers.sendPort));
-    switch (await answers.first) {
+    switch (await Future.any([answers.first, _broke])) {
       case (answer: final T answer):
         return answer;
       case final failed:
@@ -117,6 +123,9 @@ final class StandingPhone {
   /// whether it ever read its PC as out of reach, or a look as finding
   /// none; and how many times it left Anywhere.
   Future<PhoneStands> stands() => _ask(_stands);
+
+  /// How many times it dialled Anywhere.
+  Future<int> dialsOfAnywhere() => _ask(_dialsOfAnywhere);
 
   /// The build of the server that answers its next call.
   Future<String> answeredBy() => _ask(_answeredBy);
@@ -176,6 +185,8 @@ Future<PhoneStands> _stands(_Standing phone) async => (
   leftAnywhere: _Left.times,
 );
 
+Future<int> _dialsOfAnywhere(_Standing phone) async => _Left.dials;
+
 Future<String> _answeredBy(_Standing phone) async =>
     (await phone.api.changes()).build;
 
@@ -225,13 +236,13 @@ Future<void> _standing(_Stand stand) async {
     anywhere: way == null ? null : _Left(way),
   );
   final moves = StreamController<void>.broadcast(sync: true);
-  ways.hear(moves.stream);
+  final reach = Reach();
+  ways.hear(moves.stream, reach);
   final phone = _Standing(
     ways,
     ClientApi.local(ways.server)..pairedTokenLoading = stand.keep.read(),
     moves,
   );
-  final reach = Reach();
   reach.addListener(() => phone.everLost |= reach.value.lost);
   ways.server.finds.addListener(
     () => phone.everLost |= !ways.server.finds.value,
@@ -268,13 +279,14 @@ Future<void> _standing(_Stand stand) async {
   Isolate.exit();
 }
 
-/// A way through Anywhere that counts how many times the phone left it, in
-/// its isolate.
+/// A way through Anywhere that counts how many times the phone dialled it
+/// and left it, in its isolate.
 final class _Left implements AnywhereWay {
   _Left(this._way);
 
   final AnywhereWay _way;
 
+  static var dials = 0;
   static var times = 0;
 
   @override
@@ -287,7 +299,13 @@ final class _Left implements AnywhereWay {
   void tryNow() => _way.tryNow();
 
   @override
-  Future<bool> reach(PairedPc pc) => _way.reach(pc);
+  void networkChanged() => _way.networkChanged();
+
+  @override
+  Future<bool> reach(PairedPc pc) {
+    dials++;
+    return _way.reach(pc);
+  }
 
   @override
   Future<Socket> open(PairedPc pc) => _way.open(pc);

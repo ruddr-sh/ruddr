@@ -9,16 +9,19 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 /// reaches the PC's server while [reaches] holds, each reach told in
 /// [reached]; opens each connection to 127.0.0.1's [behind], as a stream
 /// of its connection reaches the server's Wi-Fi listener, through the
-/// phone's own loopback pair ([pairedOver]); and admits a pairing's ticket
+/// phone's own loopback pair ([pairedOver]), or fails each, its connection
+/// closed ([opens]); and admits a pairing's ticket
 /// while [admits] holds, each ticket told in [admitted]. Each reach
 /// answers once [answering] has, as a dial that takes its time; it says a
 /// server doesn't admit the phone ([refusedBy]); and it tells whether it was
 /// [closed], how many times the phone [left] it, and how many times it was
-/// told to dial at its next reach ([triedNow]).
+/// told to dial at its next reach, a change of the phone's network included
+/// ([triedNow]).
 final class StandInAnywhere implements AnywhereWay {
   StandInAnywhere({
     required this.behind,
     this.reaches = true,
+    this.opens = true,
     this.admits = true,
     this.answering,
   });
@@ -41,6 +44,9 @@ final class StandInAnywhere implements AnywhereWay {
   /// Whether it reaches the server, as a relay that admits the phone.
   bool reaches;
 
+  /// Whether a connection stands to open a stream on once it was reached.
+  final bool opens;
+
   /// Whether ruddr.sh admits the phone by a ticket.
   bool admits;
 
@@ -58,9 +64,13 @@ final class StandInAnywhere implements AnywhereWay {
   }
 
   @override
-  Future<Socket> open(PairedPc pc) async => pairedOver(
-    socketSide(await Socket.connect(InternetAddress.loopbackIPv4, behind)),
-  );
+  Future<Socket> open(PairedPc pc) async => opens
+      ? pairedOver(
+          socketSide(
+            await Socket.connect(InternetAddress.loopbackIPv4, behind),
+          ),
+        )
+      : throw const SocketException('Its connection closed');
 
   @override
   Future<bool> admit(PairedPc pc, String ticket) async {
@@ -82,6 +92,9 @@ final class StandInAnywhere implements AnywhereWay {
 
   @override
   void tryNow() => triedNow++;
+
+  @override
+  void networkChanged() => tryNow();
 
   @override
   void leave() => left++;

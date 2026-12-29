@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 
 import '../../../ruddr_client/test/support/free_ports.dart';
+import 'phone_network.dart';
 import 'served_endpoint.dart';
 
 // Anywhere's pieces as the phone's tests run them (A332), each the server's
@@ -125,30 +126,38 @@ final class RelayGate {
 /// endpoint that connects; started once it serves, and stopped by its pid
 /// as the test ends.
 final class LocalRelay {
-  LocalRelay._(this.url, this._config);
+  LocalRelay._(this.url, this.phonesUrl, this._config);
 
   /// Its address, as an endpoint's relays name it.
   final String url;
 
+  /// Its address as a phone's endpoint names it, over the phone's network;
+  /// [url] where it has none of its own.
+  final String phonesUrl;
+
   final String _config;
   late Process _relay;
 
-  static Future<LocalRelay> start(RelayGate gate) async {
+  /// One that phones reach over [over], when given, at [phonesUrl].
+  static Future<LocalRelay> start(RelayGate gate, {PhoneNetwork? over}) async {
     final folder = await Directory.systemTemp.createTemp('iroh-relay.');
     addTearDown(() => folder.delete(recursive: true));
     final [port] = await freePorts(1);
     final url = 'http://127.0.0.1:$port/';
+    final phonesUrl = await over?.urlOf(url) ?? url;
     final config = File('${folder.path}/relay.toml');
     await config.writeAsString('''
 http_bind_addr = "127.0.0.1:$port"
 enable_quic_addr_discovery = false
 enable_metrics = false
-relay_urls = ["$url"]
+relay_urls = ${jsonEncode([
+      ...{url, phonesUrl},
+    ])}
 
 [access.http]
 url = "${gate.url}"
 ''');
-    final relay = LocalRelay._(url, config.path);
+    final relay = LocalRelay._(url, phonesUrl, config.path);
     await relay.serves();
     addTearDown(relay.goes);
     return relay;
@@ -249,6 +258,10 @@ final class StandInRuddrSh {
   /// Each call it took, in order.
   final calls = <String>[];
 
+  /// Done once it took one.
+  Future<void> get called => _called.future;
+  final _called = Completer<void>();
+
   /// Each admission asked, in order.
   final admissions = <({String server, String ticket, String phone})>[];
 
@@ -268,6 +281,7 @@ final class StandInRuddrSh {
     final arguments =
         jsonDecode(await utf8.decodeStream(request)) as Map<String, dynamic>;
     calls.add(call);
+    if (!_called.isCompleted) _called.complete();
     final Object? answer;
     switch (call) {
       case 'anywhere.homeRelay':

@@ -36,8 +36,9 @@ class ServerReach {
 /// dropped, since that drop; and reached again as soon as any stream hears
 /// the server, when every stream still waiting to open again opens at once.
 /// [tryNow] cuts every stream's wait short, as you ask, and says so first
-/// ([asked]). A stop the server said it
-/// makes, as it restarts, is no loss for [restartWithin] ([restarting]).
+/// ([asked]); [tryAnew] does as the phone is back, their waits beginning
+/// anew. A stop the server said it makes, as it restarts, is no loss for
+/// [restartWithin] ([restarting]).
 /// It tells time by its own clock, when given one, else by the zone's.
 class Reach extends ValueNotifier<ServerReach> {
   Reach({this.clock}) : super(const ServerReach.reached());
@@ -161,6 +162,19 @@ class Reach extends ValueNotifier<ServerReach> {
   /// Opens every stream waiting to open again, at once, as you ask it to.
   void tryNow() {
     asked.value++;
+    _openWaiting();
+  }
+
+  /// How many times their waits began anew ([tryAnew]), for each stream to
+  /// know whether they did since its last.
+  int get anew => _anew;
+  var _anew = 0;
+
+  /// The phone is back in sight, or its network is (A566): every stream
+  /// waiting to open again opens at once, and the waits of each, one that
+  /// tries as it's told included, begin anew at the shortest.
+  void tryAnew() {
+    _anew++;
     _openWaiting();
   }
 

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
+import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
@@ -333,6 +334,57 @@ void main() {
       );
     },
   );
+
+  test(
+    "Given a phone away from home whose connection to Studio-PC through Anywhere closes as soon as it's reached, "
+    'when the phone starts, '
+    'then its look finds none, and the failure is told to nobody else.',
+    () async {
+      final [port] = await freePorts(1);
+
+      // A failure nobody caught would fail the test by itself.
+      final ways = await PhoneWays.start(
+        keep: MemoryTokens(
+          'phone-token',
+          PairedPc(
+            addresses: const ['127.0.0.2', '127.0.0.1'],
+            port: port,
+            key: testPcKey,
+            name: 'Studio-PC',
+            endpointId: testServerId,
+          ),
+        ),
+        built: null,
+        anywhere: StandInAnywhere(behind: 1, opens: false),
+      );
+
+      expect(ways.server.found, isFalse);
+    },
+  );
+
+  test('Given a phone whose stream lost its PC and waits 4 s to try again, '
+      'when the phone comes back in sight, '
+      'then the stream tries at once.', () async {
+    final ways = await PhoneWays.start(
+      keep: MemoryTokens('phone-token', null),
+      built: null,
+    );
+    final moves = StreamController<void>(sync: true);
+    final reach = Reach();
+    ways.hear(moves.stream, reach);
+    addTearDown(ways.end);
+    var tried = 0;
+    reach.waits(
+      'the stream',
+      after: const Duration(seconds: 4),
+      again: true,
+      now: () => tried++,
+    );
+
+    moves.add(null);
+
+    expect(tried, 1);
+  });
 
   group(
     "Given the phone keeping the PC Studio-PC, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1 on one port, the PC answering at the tailnet's, "

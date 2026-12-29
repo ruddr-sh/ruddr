@@ -29,7 +29,9 @@ Duration backoff(int attempt) {
 /// stream after it: there's nothing to open again.
 ///
 /// It tells [reach] each wait, and each event, as the server heard
-/// (loading.md, *Out of reach*); [Reach.tryNow] ends its wait at once.
+/// (loading.md, *Out of reach*); [Reach.tryNow] ends its wait at once, and
+/// [Reach.tryAnew] does and has the waits after it grow from the first
+/// again.
 ///
 /// With [repaired], the server's refusal of the app's token
 /// ([isTokenRefusal]) is no drop (S446): the server is there, and the app
@@ -53,6 +55,10 @@ Stream<T> reconnecting<T>(
   StreamSubscription<T>? current;
   Timer? waiting;
   var attempt = 0;
+  // The attempt its waits grow from, and how many times [reach] had begun
+  // them anew by then.
+  var first = 0;
+  var anew = 0;
   var over = false;
   late final void Function() connect;
 
@@ -62,7 +68,11 @@ Stream<T> reconnecting<T>(
   void again() {
     if (over) return;
     if (dropped != null) listener.add(dropped());
-    final after = wait(attempt);
+    if (reach != null && reach.anew != anew) {
+      anew = reach.anew;
+      first = attempt;
+    }
+    final after = wait(attempt - first);
     // A drop alone may be the server's own end of a watch; a second in a
     // row, an opening that brought nothing, is the server out of reach.
     reach?.waits(
@@ -103,7 +113,7 @@ Stream<T> reconnecting<T>(
     }
     current = stream.listen(
       (event) {
-        attempt = 0;
+        attempt = first = 0;
         reach?.answered(listener);
         listener.add(event);
         if (last?.call(event) ?? false) end();
