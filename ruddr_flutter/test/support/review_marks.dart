@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'chat_menu.dart' show rightClick;
 import 'pages.dart';
 import 'review_fixtures.dart';
+import 'descendant.dart';
 import 'reviews.dart';
 
 // What marks the whole of what a review's code shows, or of what a row of its
@@ -40,7 +41,7 @@ String? headMarkSays(WidgetTester tester) {
       return '$label, in words';
     case IconButtonGhost(:final label):
       final check = tester.widget<Glyph>(
-        find.descendant(of: headMark, matching: find.byType(Glyph)),
+        descendant(of: headMark, matching: find.byType(Glyph)),
       );
       final green =
           check.color == Palette.of(tester.element(headMark)).positive;
@@ -60,7 +61,7 @@ Future<void> pressHeadMark(WidgetTester tester) async {
 /// sheet's title and what stands under it, then its items' words.
 List<String> rowMenuSays(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byType(MenuPanel), matching: find.byType(Text)),
+    descendant(of: find.byType(MenuPanel), matching: find.byType(Text)),
   ))
     text.data ?? text.textSpan!.toPlainText(),
 ];
@@ -81,7 +82,7 @@ Future<void> askRow(WidgetTester tester, Finder row) async {
 
 /// The words of the row of the list's reading [name], never those of the
 /// chip that stands over the list's keys for the unit it shows.
-Finder listedRow(String name) => find.descendant(
+Finder listedRow(String name) => descendant(
   of: inReviewList(find.byType(GlideList)),
   matching: find.text(name),
 );
@@ -96,7 +97,7 @@ Future<void> openListGroup(WidgetTester tester, String name) async {
 /// Picks [item] in the row's menu that shows, and waits out what it moves.
 Future<void> pickInRowMenu(WidgetTester tester, String item) async {
   await tester.tap(
-    find.descendant(of: find.byType(MenuPanel), matching: find.text(item)),
+    descendant(of: find.byType(MenuPanel), matching: find.text(item)),
   );
   await letPageSettle(tester);
 }

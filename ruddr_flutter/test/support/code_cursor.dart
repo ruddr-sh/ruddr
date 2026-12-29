@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import 'pages.dart' show letPageSettle;
+import 'descendant.dart';
 import 'reviews.dart' show lineTextReading, wordIn;
 
 // The code's cursor as its tests read it (A152), the review's code and
@@ -27,17 +28,21 @@ import 'reviews.dart' show lineTextReading, wordIn;
 
 /// The rows of the code [code] finds, each a line as it draws, the scopes
 /// kept over it left out.
-Iterable<ReviewLineRow> _linesIn(WidgetTester tester, Finder code) {
-  final kept = find
-      .descendant(of: keptScopes, matching: find.byType(ReviewLineRow))
-      .evaluate()
-      .toSet();
+Iterable<ReviewLineRow> _linesIn(WidgetTester tester, Finder code) =>
+    _rowsIn(code).map((element) => element.widget as ReviewLineRow);
+
+/// The same as they stand in the tree.
+List<Element> _rowsIn(Finder code) {
+  final kept = descendant(
+    of: keptScopes,
+    matching: find.byType(ReviewLineRow),
+  ).evaluate().toSet();
   return [
-    for (final element
-        in find
-            .descendant(of: code, matching: find.byType(ReviewLineRow))
-            .evaluate())
-      if (!kept.contains(element)) element.widget as ReviewLineRow,
+    for (final element in descendant(
+      of: code,
+      matching: find.byType(ReviewLineRow),
+    ).evaluate())
+      if (!kept.contains(element)) element,
   ];
 }
 
@@ -90,26 +95,28 @@ String selectedIn(WidgetTester tester, Finder code) => [
 ].join('\n');
 
 /// The one piece that draws [row], a line of the code.
-RenderCodeLine _pieceOf(WidgetTester tester, ReviewLineRow row) =>
+RenderCodeLine _pieceOf(WidgetTester tester, Element row) =>
     tester.renderObject<RenderCodeLine>(
-      find.descendant(of: find.byWidget(row), matching: find.byType(LinePaint)),
+      descendant(of: itself(row), matching: find.byType(LinePaint)),
     );
 
-/// The rows [row]'s text stands in, in order: each one's paragraph, and the
-/// code units of the line it draws, from [from] to before [to].
+/// The rows the text of [element], a line of the code, stands in, in order:
+/// each one's paragraph, and the code units of the line it draws, from
+/// [from] to before [to].
 List<({RenderParagraph paragraph, int from, int to})> _textRowsOf(
   WidgetTester tester,
-  ReviewLineRow row,
+  Element element,
 ) {
-  final texts = find.descendant(
-    of: find.byWidget(row),
+  final row = element.widget as ReviewLineRow;
+  final texts = descendant(
+    of: itself(element),
     matching: find.byType(RichText),
-  );
+  ).evaluate().toList();
   return [
     for (var at = 0; at < row.rows.count; at++)
       if (row.rows.rangeOf(at, row.row.line.text) case (final from, final to))
         (
-          paragraph: tester.renderObject<RenderParagraph>(texts.at(at)),
+          paragraph: texts[at].renderObject! as RenderParagraph,
           from: from,
           to: to,
         ),
@@ -174,20 +181,21 @@ double _paintedOver(RenderCodeLine line, Rect over, Color colour) {
 /// places at the box's ends read them, the box's fill and its edge.
 List<({ReviewLineRow row, String words, Color fill, Color edge})>
 _paintedBoxesIn(WidgetTester tester, Finder code) => [
-  for (final row in _linesIn(tester, code)) ..._paintedBy(tester, row),
+  for (final row in _rowsIn(code)) ..._paintedBy(tester, row),
 ];
 
-/// The boxes [row] paints over its text's rows: each a filled rounded
-/// rectangle, then its edge stroked.
+/// The boxes [element], a line of the code, paints over its text's rows:
+/// each a filled rounded rectangle, then its edge stroked.
 List<({ReviewLineRow row, String words, Color fill, Color edge})> _paintedBy(
   WidgetTester tester,
-  ReviewLineRow row,
+  Element element,
 ) {
-  final line = _pieceOf(tester, row);
+  final row = element.widget as ReviewLineRow;
+  final line = _pieceOf(tester, element);
   final drawn = paintsOf(line, #drawRRect);
   final text = row.row.line.text;
   return [
-    for (final (:paragraph, :from, to: _) in _textRowsOf(tester, row))
+    for (final (:paragraph, :from, to: _) in _textRowsOf(tester, element))
       for (var at = 0; at + 1 < drawn.length; at++)
         if (drawn[at].paint.style == PaintingStyle.fill &&
             drawn[at + 1].paint.style == PaintingStyle.stroke &&
@@ -229,9 +237,9 @@ int _placeAt(RenderParagraph paragraph, RenderCodeLine line, Offset point) =>
 /// finds reads (A153), past the room before it; none while that line ends
 /// with none, whatever another line ends with.
 String? blameOn(WidgetTester tester, Finder code, String text) {
-  final blame = find.descendant(
+  final blame = descendant(
     of: find.ancestor(
-      of: find.descendant(of: code, matching: lineTextReading(text)),
+      of: descendant(of: code, matching: lineTextReading(text)),
       matching: find.byType(ReviewLineRow),
     ),
     matching: find.byType(CodeBlameEnd),
@@ -239,7 +247,7 @@ String? blameOn(WidgetTester tester, Finder code, String text) {
   if (blame.evaluate().isEmpty) return null;
   return [
     for (final text in tester.widgetList<RichText>(
-      find.descendant(of: blame, matching: find.byType(RichText)),
+      descendant(of: blame, matching: find.byType(RichText)),
     ))
       text.text.toPlainText(),
   ].join(' ').trim();
@@ -266,13 +274,13 @@ Future<void> moveClickedMouseOff(WidgetTester tester) async {
 
 /// The blame at the end of the cursor's line in the code [code] finds.
 Finder blameEndIn(Finder code) =>
-    find.descendant(of: code, matching: find.byType(CodeBlameEnd));
+    descendant(of: code, matching: find.byType(CodeBlameEnd));
 
 /// The type and ink the blame at the end of the cursor's line in the code
 /// [code] finds is drawn in.
 TextStyle blameStyleIn(WidgetTester tester, Finder code) => tester
     .widget<RichText>(
-      find.descendant(of: blameEndIn(code), matching: find.byType(RichText)),
+      descendant(of: blameEndIn(code), matching: find.byType(RichText)),
     )
     .text
     .style!;
@@ -282,7 +290,7 @@ TextStyle blameStyleIn(WidgetTester tester, Finder code) => tester
 /// the blame at its end, as both are drawn.
 double blameGapIn(WidgetTester tester, Finder code, String text) {
   final line = tester.renderObject<RenderParagraph>(
-    find.descendant(of: code, matching: lineTextReading(text)).first,
+    descendant(of: code, matching: lineTextReading(text)).first,
   );
   double lineAt(int offset) => line
       .localToGlobal(
@@ -292,7 +300,7 @@ double blameGapIn(WidgetTester tester, Finder code, String text) {
   final end = lineAt(text.length);
   final column = end - lineAt(text.length - 1);
   final blame = tester.renderObject<RenderParagraph>(
-    find.descendant(of: blameEndIn(code), matching: find.byType(RichText)),
+    descendant(of: blameEndIn(code), matching: find.byType(RichText)),
   );
   final said = blame.text.toPlainText();
   final words = said.length - said.trimLeft().length;
@@ -313,11 +321,11 @@ double blameGapIn(WidgetTester tester, Finder code, String text) {
   Finder code,
   String text,
 ) {
-  final kept = find
-      .descendant(of: keptScopes, matching: find.byType(ReviewLineRow))
-      .evaluate()
-      .toSet();
-  final row = find.descendant(
+  final kept = descendant(
+    of: keptScopes,
+    matching: find.byType(ReviewLineRow),
+  ).evaluate().toSet();
+  final row = descendant(
     of: code,
     matching: find.byElementPredicate(
       (element) =>
@@ -326,7 +334,7 @@ double blameGapIn(WidgetTester tester, Finder code, String text) {
           !kept.contains(element),
     ),
   );
-  final piece = find.descendant(of: row, matching: find.byType(LinePaint));
+  final piece = descendant(of: row, matching: find.byType(LinePaint));
   final line = tester.renderObject<RenderBox>(piece);
   // It draws in its own pixels, as large as it stands on the screen.
   final own = line.size / tester.widget<LinePaint>(piece).zoom;
@@ -368,17 +376,14 @@ double blameGapIn(WidgetTester tester, Finder code, String text) {
 /// Each of the blame's card's words, in its order, as it reads them.
 List<String> blameCardWords(WidgetTester tester) => [
   for (final text in tester.widgetList<RichText>(
-    find.descendant(
-      of: find.byType(CodeBlameCard),
-      matching: find.byType(RichText),
-    ),
+    descendant(of: find.byType(CodeBlameCard), matching: find.byType(RichText)),
   ))
     if (text.text.toPlainText().trim() case final words when words.isNotEmpty)
       words,
 ];
 
 /// The blame's card's one button, Open the commit in History.
-Finder get blameHistoryButton => find.descendant(
+Finder get blameHistoryButton => descendant(
   of: find.byType(CodeBlameCard),
   matching: find.byType(IconButtonGhost),
 );
@@ -390,7 +395,7 @@ Color painted(Color colour) => Color(colour.toARGB32());
 /// What scrolls the code [code] finds across while its lines don't wrap;
 /// none while they do.
 ScrollController? codeAcrossIn(WidgetTester tester, Finder code) {
-  final across = find.descendant(of: code, matching: find.byType(CodeAcross));
+  final across = descendant(of: code, matching: find.byType(CodeAcross));
   if (across.evaluate().isEmpty) return null;
   return tester.widget<CodeAcross>(across.first).controller;
 }
@@ -458,13 +463,14 @@ List<({Rect rect, Color colour})> rectsPaintedOn(
   Finder code,
   String text,
 ) => [
-  for (final row in _linesIn(tester, code))
-    if (row.row.line.text == text) ..._rectsPaintedBy(tester, row),
+  for (final row in _rowsIn(code))
+    if ((row.widget as ReviewLineRow).row.line.text == text)
+      ..._rectsPaintedBy(tester, row),
 ];
 
 List<({Rect rect, Color colour})> _rectsPaintedBy(
   WidgetTester tester,
-  ReviewLineRow row,
+  Element row,
 ) {
   final line = _pieceOf(tester, row);
   final toWindow = line.getTransformTo(null);
@@ -531,9 +537,18 @@ List<Rect> guideRunsOn(
 /// Where the code unit at [offset] of the code's line reading [text]
 /// stands, in the code [code] finds, in the window's coordinates, on the
 /// row of the line that holds it.
-Rect characterIn(WidgetTester tester, Finder code, String text, int offset) {
-  for (final row in _linesIn(tester, code)) {
-    if (row.row.line.text != text) continue;
+Rect characterIn(WidgetTester tester, Finder code, String text, int offset) =>
+    _characterOf(tester, _rowsIn(code), text, offset);
+
+/// The same on [rows], those of the code ([_rowsIn]).
+Rect _characterOf(
+  WidgetTester tester,
+  List<Element> rows,
+  String text,
+  int offset,
+) {
+  for (final row in rows) {
+    if ((row.widget as ReviewLineRow).row.line.text != text) continue;
     for (final (:paragraph, :from, :to) in _textRowsOf(tester, row)) {
       if (offset < from || offset >= to) continue;
       final box = paragraph
@@ -556,10 +571,13 @@ Rect characterIn(WidgetTester tester, Finder code, String text, int offset) {
 /// The tops of the rows the code's line reading [text] stands in, as it
 /// wraps, in the code [code] finds, in the window's coordinates, the first
 /// first.
-List<double> rowTopsOf(WidgetTester tester, Finder code, String text) => {
-  for (var at = 0; at < text.length; at++)
-    characterIn(tester, code, text, at).top,
-}.toList()..sort();
+List<double> rowTopsOf(WidgetTester tester, Finder code, String text) {
+  final rows = _rowsIn(code);
+  return {
+    for (var at = 0; at < text.length; at++)
+      _characterOf(tester, rows, text, at).top,
+  }.toList()..sort();
+}
 
 /// The box of the character the caret stands before, in the code [code]
 /// finds, in the window's coordinates, on the row it stands on.
@@ -573,14 +591,14 @@ Rect caretBoxIn(WidgetTester tester, Finder code) {
 Set<String> linesInSight(WidgetTester tester, Finder code) {
   final sight = tester.getRect(code);
   return {
-    for (final row
-        in find
-            .descendant(of: code, matching: find.byType(ReviewLineRow))
-            .evaluate())
-      if (!find
-          .descendant(of: keptScopes, matching: find.byType(ReviewLineRow))
-          .evaluate()
-          .contains(row))
+    for (final row in descendant(
+      of: code,
+      matching: find.byType(ReviewLineRow),
+    ).evaluate())
+      if (!descendant(
+        of: keptScopes,
+        matching: find.byType(ReviewLineRow),
+      ).evaluate().contains(row))
         if (row.renderObject case final RenderBox box
             when sight.contains(
               box.localToGlobal(box.size.center(Offset.zero)),
@@ -593,7 +611,7 @@ Set<String> linesInSight(WidgetTester tester, Finder code) {
 /// symbols.
 List<String> pathBarIn(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: thePathBar, matching: find.byType(Text)),
+    descendant(of: thePathBar, matching: find.byType(Text)),
   ))
     text.data!,
 ];
@@ -601,7 +619,7 @@ List<String> pathBarIn(WidgetTester tester) => [
 /// The path bar over the code, and its segment [label].
 Finder get thePathBar => find.byType(CodePathBar);
 Finder pathSegment(String label) =>
-    find.descendant(of: thePathBar, matching: find.text(label));
+    descendant(of: thePathBar, matching: find.text(label));
 
 /// The scopes kept over the code, and each one's line's text, the
 /// outermost first.
@@ -612,7 +630,7 @@ Finder get keptScopes => find.byWidgetPredicate(
 );
 List<String> keptIn(WidgetTester tester) => [
   for (final row in tester.widgetList<ReviewLineRow>(
-    find.descendant(of: keptScopes, matching: find.byType(ReviewLineRow)),
+    descendant(of: keptScopes, matching: find.byType(ReviewLineRow)),
   ))
     row.row.line.text,
 ];
@@ -626,11 +644,7 @@ Future<void> clickWord(
   String word,
 ) async {
   await tester.tapAt(
-    wordIn(
-      tester,
-      find.descendant(of: code, matching: lineTextReading(text)),
-      word,
-    ),
+    wordIn(tester, descendant(of: code, matching: lineTextReading(text)), word),
     kind: PointerDeviceKind.mouse,
   );
   await letPageSettle(tester);
@@ -649,7 +663,7 @@ Future<void> dragWords(
 }) async {
   Offset at(String text, String word) => wordIn(
     tester,
-    find.descendant(of: code, matching: lineTextReading(text)),
+    descendant(of: code, matching: lineTextReading(text)),
     word,
   );
   final mouse = await tester.startGesture(

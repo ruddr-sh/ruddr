@@ -39,7 +39,7 @@ void main() {
   }
 
   group(
-    'Given a repository whose server part runs ruddr_server/test/chats\' 16 test files, on 4 machines in a check, and whose app part runs ruddr_flutter/test/shell\'s 39, on 39,',
+    'Given a repository whose server part runs ruddr_server/test/chats\' 16 test files, on 4 machines in a check, and whose app part runs ruddr_flutter/test/shell\'s 480, on 5,',
     () {
       late String repository;
 
@@ -50,7 +50,7 @@ void main() {
           files: [
             for (var n = 10; n < 26; n++)
               'ruddr_server/test/chats/s${n}_test.dart',
-            for (var n = 10; n < 49; n++)
+            for (var n = 10; n < 490; n++)
               'ruddr_flutter/test/shell/a${n}_test.dart',
           ],
         );
@@ -91,7 +91,7 @@ void main() {
 
       test(
         'when a try of the app\'s whole folder and one server file is dealt, 5 machines at most, '
-        'then it takes 5, the app\'s 39 files over 4 of them, each file once.',
+        'then it takes 5, the app\'s 480 files over 4 of them, each file once.',
         () {
           final (:jobs, left: _) = _dealt(repository, (
             machines: 5,
@@ -107,11 +107,11 @@ void main() {
               for (final MapEntry(:key, :value) in files.entries)
                 '$key ${value.length}',
             ],
-            ['app-1 10', 'app-2 10', 'app-3 10', 'app-4 9', 'server-1 1'],
+            ['app-1 120', 'app-2 120', 'app-3 120', 'app-4 120', 'server-1 1'],
           );
           expect(
             {for (final each in files.values) ...each},
-            hasLength(40),
+            hasLength(481),
           );
         },
       );

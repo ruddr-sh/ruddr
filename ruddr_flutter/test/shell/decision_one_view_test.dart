@@ -12,6 +12,7 @@ import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
+import '../support/descendant.dart';
 import '../support/motion.dart';
 import '../support/phone_decision.dart';
 import '../support/semantics.dart';
@@ -110,7 +111,7 @@ Set<String> _shown(
 }) {
   final words = wordsIn(tester, within);
   for (final part in without) {
-    final inside = find.descendant(of: within, matching: part);
+    final inside = descendant(of: within, matching: part);
     if (inside.evaluate().isEmpty) continue;
     wordsIn(tester, inside).forEach(words.remove);
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'descendant.dart';
 import 'package:ruddr_flutter/src/shell/path_tree.dart';
 
 // A tree's rows as the review's list and Files' tree draw them (A149), as
@@ -13,7 +14,7 @@ import 'package:ruddr_flutter/src/shell/path_tree.dart';
 /// where none is drawn; none on a row with no line. Read from what its
 /// painter draws on a recording canvas, as the row lays it out.
 List<String> linesDrawnIn(WidgetTester tester, Finder row) {
-  final painted = find.descendant(
+  final painted = descendant(
     of: row,
     matching: find.byWidgetPredicate(
       (widget) => widget is CustomPaint && widget.painter is TreeLinesPainter,

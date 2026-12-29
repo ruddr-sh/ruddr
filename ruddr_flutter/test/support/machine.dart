@@ -236,19 +236,12 @@ Finder windowName(String name, {bool first = false, bool last = false}) {
 /// The eye in Providers on the row whose name [name] finds ([windowName]):
 /// the icon button on its line, whether it shows or waits for the pointer
 /// to rest on the row.
-Finder eyeOn(WidgetTester tester, Finder name) {
-  final line = tester.getRect(name);
-  return find.byElementPredicate((element) {
-    if (element.widget is! IconButtonGhost ||
-        element.findAncestorWidgetOfExactType<ProvidersPanel>() == null) {
-      return false;
-    }
-    final y = tester
-        .getCenter(find.byElementPredicate((each) => each == element))
-        .dy;
-    return y >= line.top && y <= line.bottom;
-  });
-}
+Finder eyeOn(WidgetTester tester, Finder name) => _onLine(
+  tester.getRect(name),
+  inProvidersPanel(
+    find.byWidgetPredicate((widget) => widget is IconButtonGhost),
+  ),
+);
 
 /// Rests the pointer on the row whose name [name] finds in Providers
 /// ([windowName]), so that its eye shows, and clicks the eye, letting what
@@ -265,16 +258,10 @@ final addSubscriptionButton = iconInProviders('Add a subscription');
 
 /// The + on [vendor]'s head in Providers, Add a subscription, where more
 /// than one agent takes subscriptions.
-Finder addOn(WidgetTester tester, String vendor) {
-  final head = tester.getRect(inProvidersPanel(find.text(vendor)));
-  return find.byElementPredicate((element) {
-    if (!addSubscriptionButton.evaluate().contains(element)) return false;
-    final y = tester
-        .getCenter(find.byElementPredicate((each) => each == element))
-        .dy;
-    return y >= head.top && y <= head.bottom;
-  });
-}
+Finder addOn(WidgetTester tester, String vendor) => _onLine(
+  tester.getRect(inProvidersPanel(find.text(vendor))),
+  addSubscriptionButton,
+);
 
 /// What [finder] finds in Add a subscription.
 Finder inAdding(Finder finder) =>
@@ -510,20 +497,41 @@ List<String> machineWordsFrom(WidgetTester tester, String from) {
 
 /// The chevrons in the Machine panel on the row of [label]: one where the
 /// row opens, none where it doesn't.
-Finder chevronsOn(WidgetTester tester, String label) {
-  final row = tester.getRect(inMachinePanel(find.text(label)));
-  return find.byElementPredicate((element) {
-    if (element.widget case Glyph(data: Glyphs.chevronRight)) {
-      if (element.findAncestorWidgetOfExactType<MachinePanel>() == null) {
-        return false;
-      }
-      final y = tester
-          .getCenter(find.byElementPredicate((each) => each == element))
-          .dy;
-      return y >= row.top && y <= row.bottom;
-    }
-    return false;
-  });
+Finder chevronsOn(WidgetTester tester, String label) => _onLine(
+  tester.getRect(inMachinePanel(find.text(label))),
+  inMachinePanel(
+    find.byWidgetPredicate(
+      (widget) => widget is Glyph && widget.data == Glyphs.chevronRight,
+    ),
+  ),
+);
+
+/// Of what [finder] finds, each whose middle stands within the height of
+/// [line], where a row's words stood as this was called. [finder] looks
+/// once a lookup, and each it finds is measured where it is: looking the
+/// window through again for each took a capture of Providers 28 s (A581).
+Finder _onLine(Rect line, Finder finder) => _OnLineFinder(finder, line);
+
+class _OnLineFinder extends ChainedFinder {
+  _OnLineFinder(super.parent, this.line);
+
+  final Rect line;
+
+  @override
+  String get description => describeMatch(Plurality.many);
+
+  @override
+  String describeMatch(Plurality plurality) =>
+      '${parent.describeMatch(plurality)} from ${line.top} to ${line.bottom} '
+      'down the window';
+
+  @override
+  Iterable<Element> filter(Iterable<Element> parentCandidates) =>
+      parentCandidates.where((element) {
+        final box = element.renderObject! as RenderBox;
+        final y = box.localToGlobal(box.size.center(Offset.zero)).dy;
+        return y >= line.top && y <= line.bottom;
+      });
 }
 
 /// Clicks [finder] in the Providers panel, as Reset now, or in what it

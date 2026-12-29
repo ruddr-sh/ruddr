@@ -217,4 +217,103 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Given texts in an outer part, two of them in an inner part within it, and others outside both, '
+    "when the outer part's texts are found and counted, and then the parts are taken away, "
+    'then what descendant found still counts the four, as what find.descendant found does (A581).',
+    (tester) async {
+      await showParts(tester);
+
+      final ours = descendant(
+        of: find.byKey(_outer),
+        matching: find.byType(Text),
+      ).evaluate();
+      final theirs = find
+          .descendant(of: find.byKey(_outer), matching: find.byType(Text))
+          .evaluate();
+      final counted = (ours: ours.length, theirs: theirs.length);
+      await tester.pumpWidget(const SizedBox());
+
+      expect(
+        (counted, (ours: ours.length, theirs: theirs.length)),
+        ((ours: 4, theirs: 4), (ours: 4, theirs: 4)),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a text offstage in a part, '
+    'when it is found within what holds it offstage, that itself found offstage, '
+    'then descendant finds none, as find.descendant does (A581).',
+    (tester) async {
+      await showParts(tester);
+
+      expect(
+        compared(
+          descendant(
+            of: find.byType(Offstage, skipOffstage: false),
+            matching: find.text('hidden'),
+            skipOffstage: false,
+          ),
+          find.descendant(
+            of: find.byType(Offstage, skipOffstage: false),
+            matching: find.text('hidden'),
+            skipOffstage: false,
+          ),
+        ),
+        (same: true, found: 0),
+      );
+    },
+  );
+
+  testWidgets('Given a text offstage in a part, '
+      'when it is found within that part, what is offstage looked through too, '
+      'then descendant finds it, as find.descendant does (A581).', (
+    tester,
+  ) async {
+    await showParts(tester);
+
+    expect(
+      compared(
+        descendant(
+          of: find.byKey(_outer),
+          matching: find.text('hidden', skipOffstage: false),
+          skipOffstage: false,
+        ),
+        find.descendant(
+          of: find.byKey(_outer),
+          matching: find.text('hidden', skipOffstage: false),
+          skipOffstage: false,
+        ),
+      ),
+      (same: true, found: 1),
+    );
+  });
+
+  testWidgets('Given an element in hand, the inner part, '
+      'when it is asked for itself, '
+      'then it alone is found, where it stands (A581).', (tester) async {
+    await showParts(tester);
+    final inner = tester.element(find.byKey(_inner));
+
+    expect(
+      (
+        found: itself(inner).evaluate().single,
+        stands: tester.getRect(itself(inner)),
+      ),
+      (found: inner, stands: tester.getRect(find.byKey(_inner))),
+    );
+  });
+
+  testWidgets('Given an element in hand, the inner part, '
+      'when the parts are taken away and it is asked for itself, '
+      'then none is found (A581).', (tester) async {
+    await showParts(tester);
+    final inner = tester.element(find.byKey(_inner));
+
+    await tester.pumpWidget(const SizedBox());
+
+    expect(itself(inner), findsNothing);
+  });
 }

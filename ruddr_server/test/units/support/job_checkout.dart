@@ -138,6 +138,7 @@ final class JobCheckout {
     for (final script in [
       '../tool/ci/tests.sh',
       '../tool/ci/app.sh',
+      '../tool/ci/app_program.py',
       '../tool/ci/client.sh',
       '../tool/ci/server.sh',
       '../tool/ci/hc.sh',
