@@ -19,11 +19,17 @@ final class Room {
     this.fiveHourWindow,
     this.model,
     this.modelOutUntil,
+    this.confirmed = true,
   });
 
   /// Its id; null for Main.
   final int? id;
   final String name;
+
+  /// Whether its login took its token (S779): until it did, Ruddr starts no
+  /// chat on it and moves none there, whatever room it has, as a wrong
+  /// token would stop them. Your own pick of it goes there.
+  final bool confirmed;
 
   /// Until when its week is out; null while it has room.
   final DateTime? weekOutUntil;
@@ -115,6 +121,7 @@ final class Room {
   String toString() =>
       'Room($name, week $weekOutUntil, 5h $fiveHoursOutUntil, '
       'all $outUntil, has 5h $fiveHourWindow'
+      '${confirmed ? '' : ', not confirmed'}'
       '${model == null ? '' : ', $model\'s week $modelOutUntil'})';
 }
 

@@ -449,9 +449,13 @@ final class AutoResume {
     }
     // A subscription added, removed or given its plan (S391): one added
     // again under a removed one's name takes up its chats, whose login is
-    // read again now.
+    // read again now; one gone with none in its place lets its chats go,
+    // and those a usage limit holds are decided again (S779).
     if (agents.subscriptions?.changes case final changes?) {
-      follow(changes, (_) => _track(_readSubscriptions()));
+      follow(changes, (_) {
+        unawaited(_inTurn(agents.leaveGoneSubscriptions));
+        _track(_readSubscriptions());
+      });
     }
     try {
       await agents.ready;
@@ -465,6 +469,7 @@ final class AutoResume {
     final reading = _readLosses();
     await _inTurn(() async {
       await reading;
+      await agents.leaveGoneSubscriptions();
       await _takeUp();
     });
     _watchLogins();

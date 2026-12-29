@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_folders.dart';
@@ -8,6 +10,7 @@ import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
+import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 
 /// Claude's subscriptions besides Main as the server keeps them (S203),
@@ -16,12 +19,14 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 /// machine with no Claude to check one; its log in [log]. Closed, and its
 /// rows gone, after the test or group that started it. With [logins], a
 /// subscription removed takes the folder Ruddr signed it in in (S351);
-/// with [signOut], its login is signed out first (S411).
+/// with [signOut], its login is signed out first (S411). [timer] times how
+/// long it waits for a check (S779), a real one's when not given.
 Future<Subscriptions> keptSubscriptions(
   TestSessionBuilder builder, {
   Future<TokenCheck> Function(String token)? check,
   List<String>? log,
   DateTime Function()? now,
+  Timer Function(Duration after, void Function() then)? timer,
   LoginFolders? logins,
   Future<void> Function(AgentKind kind, String file)? signOut,
 }) async {
@@ -46,6 +51,7 @@ Future<Subscriptions> keptSubscriptions(
     logins: logins,
     signOut: signOut,
     now: now,
+    timer: timer,
     log: log?.add,
   );
   await subscriptions.start();
@@ -104,6 +110,35 @@ Future<Subscriptions> keptAgain(
   await again.start();
   addTearDown(again.close);
   return again;
+}
+
+/// Claude's login as a test has it answer the checks of its subscriptions'
+/// tokens (S779): each [check] waits until the test [answers].
+final class HeldClaude {
+  /// Each token it was asked about, in order.
+  final asked = <String>[];
+  final _waiting = <Completer<TokenCheck>>[];
+
+  Future<TokenCheck> check(String token) {
+    asked.add(token);
+    final answer = Completer<TokenCheck>();
+    _waiting.add(answer);
+    return answer.future;
+  }
+
+  /// Waits until it was asked about a token [times] times.
+  Future<void> untilAsked([int times = 1]) => until(
+    () => asked.length >= times,
+    what: 'Claude to be asked about a token $times times',
+  );
+
+  /// Answers each check that waits with [answer].
+  void answers(TokenCheck answer) {
+    for (final waiting in _waiting) {
+      waiting.complete(answer);
+    }
+    _waiting.clear();
+  }
 }
 
 /// Accounts whose token check runs a Claude that takes every token, its

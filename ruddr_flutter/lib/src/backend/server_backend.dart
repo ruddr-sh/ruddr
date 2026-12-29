@@ -4729,12 +4729,25 @@ final class ServerBackend implements Backend {
   Future<void> resetUsage(AgentKind agent) =>
       _refusedIn(() => _api.resetUsage(wireKindOf(agent)));
 
+  /// A server from before S779, as a phone newer than its PC meets, keeps
+  /// one without telling what it kept.
   @override
-  Future<void> addSubscription({
+  Future<Subscription?> addSubscription({
     required String name,
     required String token,
     required SubscriptionPlan plan,
-  }) => _refusedIn(() => _api.addSubscription(name, token, wirePlanOf(plan)));
+  }) => _refusedIn(() async {
+    final on = wirePlanOf(plan);
+    try {
+      return subscriptionOf(
+        await _api.keepSubscription(name, token, on),
+        vendor: AgentKind.claude,
+      );
+    } on wire.ServerpodClientNotFound {
+      await _api.addSubscription(name, token, on);
+      return null;
+    }
+  });
 
   @override
   Future<void> setSubscriptionPlan(int id, SubscriptionPlan plan) =>

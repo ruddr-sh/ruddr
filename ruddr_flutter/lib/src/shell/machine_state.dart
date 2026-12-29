@@ -777,9 +777,14 @@ class CombinedWindow {
 /// reading names (A220): the week stands while one is out of it, though none
 /// read it, unless its account's last read failed, which says it's not
 /// reported ([notReported]). One that hasn't read a window stands out of
-/// it. Those that stand apart take no part ([combining]; S411).
+/// it. Those that stand apart take no part ([combining]; S411), nor does
+/// one whose token isn't confirmed yet (S779), whose room no rule of
+/// Ruddr's uses.
 List<CombinedWindow> combinedOf(Machine machine, AgentDescriptor agent) {
-  final subscriptions = combining(machine, agent);
+  final subscriptions = [
+    for (final each in combining(machine, agent))
+      if (each.unconfirmedSince == null) each,
+  ];
   bool hasWeek(Subscription each) => each.weekOutUntil == null;
   UsageWindow? windowOf(Subscription each, String name) =>
       windowsOfSubscription(

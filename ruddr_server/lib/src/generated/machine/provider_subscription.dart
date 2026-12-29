@@ -37,6 +37,8 @@ abstract class ProviderSubscription
     this.plan,
     this.lookingSince,
     this.lookedAt,
+    this.unconfirmedSince,
+    this.refusedWith,
   });
 
   factory ProviderSubscription({
@@ -54,6 +56,8 @@ abstract class ProviderSubscription
     _idjx4ap3.SubscriptionPlan? plan,
     DateTime? lookingSince,
     DateTime? lookedAt,
+    DateTime? unconfirmedSince,
+    int? refusedWith,
   }) = _ProviderSubscriptionImpl;
 
   factory ProviderSubscription.fromJson(
@@ -110,6 +114,12 @@ abstract class ProviderSubscription
       lookedAt: jsonSerialization['lookedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['lookedAt']),
+      unconfirmedSince: jsonSerialization['unconfirmedSince'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['unconfirmedSince'],
+            ),
+      refusedWith: jsonSerialization['refusedWith'] as int?,
     );
   }
 
@@ -186,6 +196,15 @@ abstract class ProviderSubscription
   /// says; null otherwise, and from a server before S663.
   DateTime? lookedAt;
 
+  /// Since when its token waits for Claude to confirm it (S779), added while
+  /// Claude didn't answer, which Providers says as "not confirmed yet"; null
+  /// once Claude took it, for Main, and from a server before S779.
+  DateTime? unconfirmedSince;
+
+  /// The status Claude refused its token with, as 401 (S779), for one of
+  /// ProviderReading.refusedSubscriptions; null for any other.
+  int? refusedWith;
+
   /// Returns a shallow copy of this [ProviderSubscription]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -206,6 +225,8 @@ abstract class ProviderSubscription
     _idjx4ap3.SubscriptionPlan? plan,
     DateTime? lookingSince = const _is.$UndefinedDateTime(),
     DateTime? lookedAt = const _is.$UndefinedDateTime(),
+    DateTime? unconfirmedSince = const _is.$UndefinedDateTime(),
+    int? refusedWith,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -229,6 +250,9 @@ abstract class ProviderSubscription
       if (plan != null) 'plan': plan?.toJson(),
       if (lookingSince != null) 'lookingSince': lookingSince?.toJson(),
       if (lookedAt != null) 'lookedAt': lookedAt?.toJson(),
+      if (unconfirmedSince != null)
+        'unconfirmedSince': unconfirmedSince?.toJson(),
+      if (refusedWith != null) 'refusedWith': refusedWith,
     };
   }
 
@@ -254,6 +278,9 @@ abstract class ProviderSubscription
       if (plan != null) 'plan': plan?.toJson(),
       if (lookingSince != null) 'lookingSince': lookingSince?.toJson(),
       if (lookedAt != null) 'lookedAt': lookedAt?.toJson(),
+      if (unconfirmedSince != null)
+        'unconfirmedSince': unconfirmedSince?.toJson(),
+      if (refusedWith != null) 'refusedWith': refusedWith,
     };
   }
 
@@ -281,6 +308,8 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     _idjx4ap3.SubscriptionPlan? plan,
     DateTime? lookingSince,
     DateTime? lookedAt,
+    DateTime? unconfirmedSince,
+    int? refusedWith,
   }) : super._(
          id: id,
          name: name,
@@ -296,6 +325,8 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
          plan: plan,
          lookingSince: lookingSince,
          lookedAt: lookedAt,
+         unconfirmedSince: unconfirmedSince,
+         refusedWith: refusedWith,
        );
 
   /// Returns a shallow copy of this [ProviderSubscription]
@@ -319,6 +350,8 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     Object? plan = _Undefined,
     DateTime? lookingSince = const _is.$UndefinedDateTime(),
     DateTime? lookedAt = const _is.$UndefinedDateTime(),
+    DateTime? unconfirmedSince = const _is.$UndefinedDateTime(),
+    Object? refusedWith = _Undefined,
   }) {
     return ProviderSubscription(
       id: id is int? ? id : this.id,
@@ -355,6 +388,10 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
           ? this.lookingSince
           : lookingSince,
       lookedAt: lookedAt is _is.UndefinedSentinel ? this.lookedAt : lookedAt,
+      unconfirmedSince: unconfirmedSince is _is.UndefinedSentinel
+          ? this.unconfirmedSince
+          : unconfirmedSince,
+      refusedWith: refusedWith is int? ? refusedWith : this.refusedWith,
     );
   }
 }

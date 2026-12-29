@@ -167,9 +167,13 @@ final class ClaudeAccount extends AccountPart {
   ];
 
   /// The answers that refuse a token (S203): its login refused, 401, or
-  /// forbidden, 403. Any other, as a week out's 429, comes from an account
-  /// that took it.
+  /// forbidden, 403.
   static const refusing = {401, 403};
+
+  /// The answer of an account that took the token and has no usage left, as
+  /// a week out's (S203). Any other error tells nothing of the token, as a
+  /// server's 500 or a network out of reach, which carries no status (S779).
+  static const usedUp = 429;
 
   @override
   List<String> get flags => readFlags;
@@ -227,8 +231,10 @@ final class ClaudeAccount extends AccountPart {
   }
 
   /// One turn of Haiku's under the token, [checkPrompt] in, its result out:
-  /// the status its login refused the token with ([refusing]), never
-  /// Claude's words, which can echo the token.
+  /// taken by a turn that ended well, or by an account out of its usage
+  /// ([usedUp]); the status its login refused the token with ([refusing]),
+  /// never Claude's words, which can echo the token; and untold by any
+  /// other error (S779).
   @override
   Future<TokenCheck> check(AccountTalk talk) async {
     talk.say({
@@ -236,13 +242,13 @@ final class ClaudeAccount extends AccountPart {
       'message': {'role': 'user', 'content': checkPrompt},
     });
     final result = await talk.next((message) => message['type'] == 'result');
-    return TokenCheck(
-      refused: switch (result['api_error_status']) {
-        final int status
-            when result['is_error'] == true && refusing.contains(status) =>
-          status,
-        _ => null,
-      },
-    );
+    if (result['is_error'] == false) return const TokenCheck();
+    return switch (result['api_error_status']) {
+      final int status when refusing.contains(status) => TokenCheck(
+        refused: status,
+      ),
+      usedUp => const TokenCheck(),
+      _ => const TokenCheck.untold(),
+    };
   }
 }

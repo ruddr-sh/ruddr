@@ -41,3 +41,15 @@ fields:
   ### whose own week it is, by the name that week goes by, "its Fable
   ### week"; null for the others.
   model: String?
+  ### A removal's ([ChatItemKind.subscriptionChoice]; S779): true where
+  ### [subscription] went while the chat was on it, removed by you with the
+  ### chat pinned there, or [refused]; the chat's pin went with it, [pinned]
+  ### false for one that had one. Null for every other line.
+  removed: bool?
+  ### A removal's: true where [subscription] went as Claude refused its
+  ### token, added before Claude answered; null where you removed it.
+  refused: bool?
+  ### A removal's: the subscription the chat runs on from its next launch,
+  ### by its name; null while a usage limit holds it, whose rules say where
+  ### it goes in a line of their own.
+  goesOnWith: String?

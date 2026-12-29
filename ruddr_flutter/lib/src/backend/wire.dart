@@ -2721,6 +2721,18 @@ ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
         },
         failure: reading.failure,
         failedAt: reading.failedAt,
+        refused: List.unmodifiable([
+          for (final each
+              in reading.refusedSubscriptions ??
+                  const <wire.ProviderSubscription>[])
+            if ((each.id, each.name) case (final id?, final name?))
+              (
+                id: id,
+                name: name,
+                plan: planOf(each.plan),
+                status: each.refusedWith,
+              ),
+        ]),
       ),
       null => null,
     };
@@ -2765,17 +2777,21 @@ Subscription? subscriptionOf(
     // None from a server before A378.
     modelsOutUntil: Map.unmodifiable(subscription.modelsOutUntil ?? const {}),
     startsNew: subscription.startsNew ?? false,
-    plan: switch (subscription.plan) {
-      wire.SubscriptionPlan.pro => SubscriptionPlan.pro,
-      wire.SubscriptionPlan.max => SubscriptionPlan.max,
-      wire.SubscriptionPlan.ultra => SubscriptionPlan.ultra,
-      // Unset, or a plan a newer server names: none.
-      wire.SubscriptionPlan.unknown || null => null,
-    },
+    plan: planOf(subscription.plan),
     lookingSince: subscription.lookingSince,
     lookedAt: subscription.lookedAt,
+    unconfirmedSince: subscription.unconfirmedSince,
   );
 }
+
+/// Claude's [plan] as the wire carries it (S222): none unset, or for one a
+/// newer server names.
+SubscriptionPlan? planOf(wire.SubscriptionPlan? plan) => switch (plan) {
+  wire.SubscriptionPlan.pro => SubscriptionPlan.pro,
+  wire.SubscriptionPlan.max => SubscriptionPlan.max,
+  wire.SubscriptionPlan.ultra => SubscriptionPlan.ultra,
+  wire.SubscriptionPlan.unknown || null => null,
+};
 
 /// [plan] as the server takes it (S222): Claude's, set on a token's row;
 /// Grok's and Codex's, read as its tier and never set (S411, A449), as one
@@ -3446,6 +3462,25 @@ ThreadItem? itemOf(wire.ChatItem item) {
     // the server's records (S221; subscriptions.md, *Pin a subscription*);
     // one that says neither is none.
     wire.ChatItemKind.subscriptionChoice => switch (item.subscriptionLine) {
+      // Its subscription went from under it (S779), a pin there with it.
+      wire.SubscriptionLine(
+        :final subscription?,
+        removed: true,
+        :final refused,
+        :final goesOnWith,
+      ) =>
+        SubscriptionChange(
+          id: id,
+          at: at,
+          runId: item.runId,
+          runAt: item.runAt,
+          ranOut: false,
+          subscription: subscription,
+          went: refused ?? false
+              ? SubscriptionWent.refused
+              : SubscriptionWent.removed,
+          runsNextOn: goesOnWith,
+        ),
       wire.SubscriptionLine(:final subscription?, :final pinned, :final by)
           when pinned != null =>
         SubscriptionChange(

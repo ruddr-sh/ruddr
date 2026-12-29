@@ -39,6 +39,9 @@ abstract class AgentSubscription
     this.loginFile,
     required this.addedAt,
     this.tokenEndsAt,
+    this.unconfirmedSince,
+    this.refusedAt,
+    this.refusedWith,
     this.removedAt,
     this.windows,
     this.readAt,
@@ -55,6 +58,9 @@ abstract class AgentSubscription
     String? loginFile,
     required DateTime addedAt,
     DateTime? tokenEndsAt,
+    DateTime? unconfirmedSince,
+    DateTime? refusedAt,
+    int? refusedWith,
     DateTime? removedAt,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
@@ -80,6 +86,15 @@ abstract class AgentSubscription
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['tokenEndsAt'],
             ),
+      unconfirmedSince: jsonSerialization['unconfirmedSince'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['unconfirmedSince'],
+            ),
+      refusedAt: jsonSerialization['refusedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['refusedAt']),
+      refusedWith: jsonSerialization['refusedWith'] as int?,
       removedAt: jsonSerialization['removedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['removedAt']),
@@ -140,6 +155,22 @@ abstract class AgentSubscription
   /// refreshes itself.
   DateTime? tokenEndsAt;
 
+  /// When it was kept with its token not confirmed (S779): Claude hadn't
+  /// answered its check as Add had to answer you. Null once Claude took
+  /// it, for a login file, which its own login confirms, and for one from
+  /// before S779.
+  DateTime? unconfirmedSince;
+
+  /// When Claude refused its token after it was kept unconfirmed (S779):
+  /// it's removed from then ([removedAt]), and Providers says why in its
+  /// place, until you remove that too or add one again under its name.
+  /// Null for any other.
+  DateTime? refusedAt;
+
+  /// The status Claude refused its token with, as 401 (S779); null as
+  /// [refusedAt] is.
+  int? refusedWith;
+
   /// When you removed it; null while it's kept. Its name is free again
   /// from then.
   DateTime? removedAt;
@@ -183,6 +214,9 @@ abstract class AgentSubscription
     String? loginFile,
     DateTime? addedAt,
     DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
+    DateTime? unconfirmedSince = const _is.$UndefinedDateTime(),
+    DateTime? refusedAt = const _is.$UndefinedDateTime(),
+    int? refusedWith,
     DateTime? removedAt = const _is.$UndefinedDateTime(),
     List<_iig8yivk.UsageWindow>? windows =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
@@ -202,6 +236,10 @@ abstract class AgentSubscription
       if (loginFile != null) 'loginFile': loginFile,
       'addedAt': addedAt.toJson(),
       if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
+      if (unconfirmedSince != null)
+        'unconfirmedSince': unconfirmedSince?.toJson(),
+      if (refusedAt != null) 'refusedAt': refusedAt?.toJson(),
+      if (refusedWith != null) 'refusedWith': refusedWith,
       if (removedAt != null) 'removedAt': removedAt?.toJson(),
       if (windows != null)
         'windows': windows?.toJson(valueToJson: (v) => v.toJson()),
@@ -256,6 +294,9 @@ class _AgentSubscriptionImpl extends AgentSubscription {
     String? loginFile,
     required DateTime addedAt,
     DateTime? tokenEndsAt,
+    DateTime? unconfirmedSince,
+    DateTime? refusedAt,
+    int? refusedWith,
     DateTime? removedAt,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
@@ -270,6 +311,9 @@ class _AgentSubscriptionImpl extends AgentSubscription {
          loginFile: loginFile,
          addedAt: addedAt,
          tokenEndsAt: tokenEndsAt,
+         unconfirmedSince: unconfirmedSince,
+         refusedAt: refusedAt,
+         refusedWith: refusedWith,
          removedAt: removedAt,
          windows: windows,
          readAt: readAt,
@@ -290,6 +334,9 @@ class _AgentSubscriptionImpl extends AgentSubscription {
     Object? loginFile = _Undefined,
     DateTime? addedAt,
     DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
+    DateTime? unconfirmedSince = const _is.$UndefinedDateTime(),
+    DateTime? refusedAt = const _is.$UndefinedDateTime(),
+    Object? refusedWith = _Undefined,
     DateTime? removedAt = const _is.$UndefinedDateTime(),
     List<_iig8yivk.UsageWindow>? windows =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
@@ -308,6 +355,13 @@ class _AgentSubscriptionImpl extends AgentSubscription {
       tokenEndsAt: tokenEndsAt is _is.UndefinedSentinel
           ? this.tokenEndsAt
           : tokenEndsAt,
+      unconfirmedSince: unconfirmedSince is _is.UndefinedSentinel
+          ? this.unconfirmedSince
+          : unconfirmedSince,
+      refusedAt: refusedAt is _is.UndefinedSentinel
+          ? this.refusedAt
+          : refusedAt,
+      refusedWith: refusedWith is int? ? refusedWith : this.refusedWith,
       removedAt: removedAt is _is.UndefinedSentinel
           ? this.removedAt
           : removedAt,
@@ -363,6 +417,23 @@ class AgentSubscriptionUpdateTable
         table.tokenEndsAt,
         value,
       );
+
+  _is.ColumnValue<DateTime, DateTime> unconfirmedSince(DateTime? value) =>
+      _is.ColumnValue(
+        table.unconfirmedSince,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> refusedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.refusedAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> refusedWith(int? value) => _is.ColumnValue(
+    table.refusedWith,
+    value,
+  );
 
   _is.ColumnValue<DateTime, DateTime> removedAt(DateTime? value) =>
       _is.ColumnValue(
@@ -431,6 +502,18 @@ class AgentSubscriptionTable extends _is.Table<int?> {
       'tokenEndsAt',
       this,
     );
+    unconfirmedSince = _is.ColumnDateTime(
+      'unconfirmedSince',
+      this,
+    );
+    refusedAt = _is.ColumnDateTime(
+      'refusedAt',
+      this,
+    );
+    refusedWith = _is.ColumnInt(
+      'refusedWith',
+      this,
+    );
     removedAt = _is.ColumnDateTime(
       'removedAt',
       this,
@@ -488,6 +571,22 @@ class AgentSubscriptionTable extends _is.Table<int?> {
   /// refreshes itself.
   late final _is.ColumnDateTime tokenEndsAt;
 
+  /// When it was kept with its token not confirmed (S779): Claude hadn't
+  /// answered its check as Add had to answer you. Null once Claude took
+  /// it, for a login file, which its own login confirms, and for one from
+  /// before S779.
+  late final _is.ColumnDateTime unconfirmedSince;
+
+  /// When Claude refused its token after it was kept unconfirmed (S779):
+  /// it's removed from then ([removedAt]), and Providers says why in its
+  /// place, until you remove that too or add one again under its name.
+  /// Null for any other.
+  late final _is.ColumnDateTime refusedAt;
+
+  /// The status Claude refused its token with, as 401 (S779); null as
+  /// [refusedAt] is.
+  late final _is.ColumnInt refusedWith;
+
   /// When you removed it; null while it's kept. Its name is free again
   /// from then.
   late final _is.ColumnDateTime removedAt;
@@ -526,6 +625,9 @@ class AgentSubscriptionTable extends _is.Table<int?> {
     loginFile,
     addedAt,
     tokenEndsAt,
+    unconfirmedSince,
+    refusedAt,
+    refusedWith,
     removedAt,
     windows,
     readAt,

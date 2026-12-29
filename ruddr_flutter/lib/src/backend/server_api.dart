@@ -1376,7 +1376,16 @@ abstract interface class ServerApi {
   /// `machine.resetUsage(agent)` (S180).
   Future<void> resetUsage(wire.AgentKind agent);
 
-  /// `machine.addSubscription(name, token, plan: plan)` (S222).
+  /// `machine.keepSubscription(name, token, plan: plan)` (S779): what the
+  /// server kept.
+  Future<wire.ProviderSubscription> keepSubscription(
+    String name,
+    String token,
+    wire.SubscriptionPlan plan,
+  );
+
+  /// `machine.addSubscription(name, token, plan: plan)` (S222), as a server
+  /// from before S779 takes one.
   Future<void> addSubscription(
     String name,
     String token,
@@ -3747,6 +3756,13 @@ class ClientApi implements ServerApi {
   @override
   Future<void> resetUsage(wire.AgentKind agent) =>
       client.machine.resetUsage(agent);
+
+  @override
+  Future<wire.ProviderSubscription> keepSubscription(
+    String name,
+    String token,
+    wire.SubscriptionPlan plan,
+  ) => client.machine.keepSubscription(name, token, plan: plan);
 
   @override
   Future<void> addSubscription(

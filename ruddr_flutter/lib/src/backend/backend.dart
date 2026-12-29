@@ -2247,10 +2247,13 @@ abstract interface class Backend {
 
   /// Adds a Claude subscription (S203; subscriptions.md, *Providers*), by
   /// its [name], its [token] from `claude setup-token` and its [plan]
-  /// (S222), which a token can't say: the server checks the token once, and
-  /// the new subscription comes on [watchMachine]. A token it refuses is
-  /// [Refused], with why.
-  Future<void> addSubscription({
+  /// (S222), which a token can't say: the server has Claude check the token,
+  /// and the new subscription comes on [watchMachine]. Gives what it kept,
+  /// within the time a call waits (S779): unconfirmed
+  /// ([Subscription.unconfirmedSince]) where Claude hadn't answered by then,
+  /// the server asking on; null from a server before S779, which kept it.
+  /// A token Claude refuses is [Refused], with why.
+  Future<Subscription?> addSubscription({
     required String name,
     required String token,
     required SubscriptionPlan plan,
@@ -2278,7 +2281,9 @@ abstract interface class Backend {
   /// Removes subscription [id] (S203, S411), any agent's but Main: a login
   /// file's signed out first, then forgotten; a token just goes. Its chats
   /// start on Main from their next launch, and [watchMachine] tells it
-  /// gone. One the server refuses, as one removed already, is [Refused].
+  /// gone. One its agent refused ([ProviderReading.refused]) is gone
+  /// already, and its row goes. One the server refuses, as one removed
+  /// already, is [Refused].
   Future<void> removeSubscription(int id);
 
   /// Each call made while the app watches (SPEC §24; calls.md), from

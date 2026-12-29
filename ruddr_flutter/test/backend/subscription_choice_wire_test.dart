@@ -120,6 +120,70 @@ void main() {
   );
 
   test(
+    "Given a line of the chat's subscription that says Second was removed, its pin with it, and the chat runs on Main next, "
+    'when the app maps it, '
+    'then it is Second removed, Main next, and no unpin.',
+    () {
+      final item = itemOf(
+        subscriptionItem(
+          wire.ChatItemKind.subscriptionChoice,
+          wire.SubscriptionLine(
+            subscription: 'Second',
+            pinned: false,
+            removed: true,
+            goesOnWith: 'Main',
+          ),
+        ),
+      );
+
+      expect(
+        switch (item) {
+          SubscriptionChange(
+            :final subscription,
+            :final went,
+            :final runsNextOn,
+            :final pinned,
+          ) =>
+            (subscription, went, runsNextOn, pinned),
+          _ => null,
+        },
+        ('Second', SubscriptionWent.removed, 'Main', null),
+      );
+    },
+  );
+
+  test(
+    "Given a line of the chat's subscription that says Claude refused Second's token, a usage limit holding the chat, "
+    'when the app maps it, '
+    'then it is Second refused, with nowhere it runs next.',
+    () {
+      final item = itemOf(
+        subscriptionItem(
+          wire.ChatItemKind.subscriptionChoice,
+          wire.SubscriptionLine(
+            subscription: 'Second',
+            removed: true,
+            refused: true,
+          ),
+        ),
+      );
+
+      expect(
+        switch (item) {
+          SubscriptionChange(
+            :final subscription,
+            :final went,
+            :final runsNextOn,
+          ) =>
+            (subscription, went, runsNextOn),
+          _ => null,
+        },
+        ('Second', SubscriptionWent.refused, null),
+      );
+    },
+  );
+
+  test(
     "Given a line of the chat's subscription that picks Main for it, by its coordinator, "
     'when the app maps it, '
     'then it is a pick of Main, by the coordinator.',

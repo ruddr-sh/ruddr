@@ -174,17 +174,41 @@ class MachineEndpoint extends Endpoint {
   /// S222 adds one, and the server asks it once a chat on it reads its
   /// windows. Providers tells it through [watch].
   ///
+  /// Returns what it kept, its id, its name and its plan, within 15 s,
+  /// less than a call waits (S779): with no answer of Claude's by then,
+  /// it's kept unconfirmed, since when in `unconfirmedSince`, and Claude is
+  /// asked on. The same call again meanwhile adds nothing more, and is
+  /// answered as the first.
+  ///
   /// Throws [AgentException] `unauthorized` for an agent's process, and
   /// `invalid` for no name, Main's or one taken, no token, or a token
-  /// Claude refused, with its words.
-  Future<void> addSubscription(
+  /// Claude refused, with its status.
+  Future<ProviderSubscription> keepSubscription(
     Session session,
     String name,
     String token, {
     SubscriptionPlan? plan,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.subscriptions.add(name, token, plan: plan);
+    final kept = await RuddrServices.subscriptions.add(name, token, plan: plan);
+    return ProviderSubscription(
+      id: kept.id,
+      name: kept.name,
+      plan: kept.plan,
+      tokenEndsAt: kept.tokenEndsAt,
+      unconfirmedSince: kept.unconfirmedSince,
+    );
   });
+
+  /// [keepSubscription], telling nothing of what it kept: kept as the last
+  /// release's app calls it, as the wire only grows (startup.md).
+  Future<void> addSubscription(
+    Session session,
+    String name,
+    String token, {
+    SubscriptionPlan? plan,
+  }) async {
+    await keepSubscription(session, name, token, plan: plan);
+  }
 
   /// Signs a new subscription of [agent]'s in from Ruddr (S351;
   /// subscriptions.md, One machine for every agent, and Grok's
@@ -249,6 +273,10 @@ class MachineEndpoint extends Endpoint {
   /// owner alone: its credential goes, a token, or a login file, signed
   /// out first (S411), with its folder; its chats launch on Main from
   /// their next launch, and those running keep their process until then.
+  ///
+  /// One Claude refused after it was added (S779;
+  /// ProviderReading.refusedSubscriptions) is gone already, and Providers
+  /// stops telling it.
   ///
   /// Throws [AgentException] `unauthorized` for an agent's process, and
   /// `notFound` for no such subscription.

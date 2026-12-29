@@ -13392,9 +13392,12 @@ final class AgentService {
         !LaunchRecipe.takesCredential(chat.agentKind)) {
       return null;
     }
-    final id =
-        _roomOf(chat.agentKind)?.keptOf(chat.subscriptionId) ??
-        chat.subscriptionId;
+    final picked = chat.subscriptionId;
+    // One that went meanwhile, with none that stands for it, launches on
+    // Main (S779): it's what the pick waits for from then on.
+    final id = subscriptions?.goneOf(chat.agentKind, picked) != null
+        ? null
+        : _roomOf(chat.agentKind)?.keptOf(picked) ?? picked;
     return (id: id, name: _subscriptionName(chat.agentKind, id));
   }
 
@@ -13796,6 +13799,79 @@ final class AgentService {
     if (!_pins.isClosed) _pins.add(chatId);
   }
 
+  /// Has each chat whose subscription went, with none that stands for it
+  /// (S779; Subscriptions.goneOf), say so in one line, once: the one picked
+  /// for it while that waits, which its pin holds it on, else the one its
+  /// process runs on. A pin there goes with it ([pins]), and its line comes
+  /// with that: "`Second` is removed. This chat runs on Main from its next
+  /// launch." A pin made since stays: it holds the chat on Main. One whose login refused its token tells each chat on it,
+  /// pinned or not: "Claude refused `Second`'s token. …". A chat a usage
+  /// limit holds is told the first of the two sentences alone, as its
+  /// limit's rules move it now, or have it wait, in a line of their own.
+  /// Called as the subscriptions change, and as the server starts, for one
+  /// that went before its chats were told.
+  Future<void> leaveGoneSubscriptions() async {
+    await loaded;
+    for (final chatId in _chats.keys.toList()) {
+      final chat = _chats[chatId];
+      if (chat == null || !LaunchRecipe.takesCredential(chat.agentKind)) {
+        continue;
+      }
+      final gone = subscriptions?.goneOf(
+        chat.agentKind,
+        chat.subscriptionPickedAt != null
+            ? chat.subscriptionId
+            : subscriptionRunning(chatId),
+      );
+      if (gone == null) continue;
+      final (:name, at: goneAt, :refused) = gone;
+      final pinnedAt = chat.pinnedAt;
+      final pinGoes = pinnedAt != null && !pinnedAt.isAfter(goneAt);
+      if (!pinGoes && !refused) continue;
+      final told = (_switches[chatId] ?? const <ChatSwitch>[]).any(
+        (each) =>
+            (each.removed ?? false) &&
+            each.subscription == name &&
+            !each.at.isBefore(goneAt),
+      );
+      if (told && !pinGoes) continue;
+      // A pin's line comes before the pin goes, which waits for it: a server
+      // stopped in between, or that couldn't keep the line, lets go of the
+      // pin the next time, with its one line.
+      if (!told) {
+        final held =
+            _moves.recordOf(chatId)?.interruption?.cause ==
+            InterruptionCause.usageLimit;
+        final kept = await _keepSwitch(
+          ChatSwitch(
+            chatId: chatId,
+            at: _now().toUtc(),
+            ranOut: false,
+            subscription: name,
+            pinned: pinGoes ? false : null,
+            removed: true,
+            refused: refused ? true : null,
+            goesOnWith: held ? null : Subscriptions.main,
+          ),
+        );
+        if (!kept) continue;
+      }
+      if (pinGoes) {
+        await _writeRow(
+          chatId,
+          (row) => row.copyWith(pinnedAt: null, pinnedBy: null),
+          (t) => [t.pinnedAt, t.pinnedBy],
+        );
+        if (_chats[chatId] case final now?) _announce(now);
+      }
+      _log(
+        'chat $chatId\'s subscription $name is gone'
+        '${pinGoes ? ', and its pin with it' : ''}',
+      );
+      if (pinGoes && !_pins.isClosed) _pins.add(chatId);
+    }
+  }
+
   /// Keeps what Claude's own queue holds for [chatId]'s agent as its
   /// process ends for its restart on another subscription (S204), where its
   /// limit's question held it: yours, another agent's and the server's
@@ -13979,8 +14055,9 @@ final class AgentService {
 
   /// Keeps [record], one of its chat's switch lines, and tells its
   /// watchers its line. One met in a turn a message of yours in one of the
-  /// chat's threads started is that thread's too ([_threadOf]; S549).
-  Future<void> _keepSwitch(ChatSwitch record) async {
+  /// chat's threads started is that thread's too ([_threadOf]; S549). Whether
+  /// it was kept: a failure is logged.
+  Future<bool> _keepSwitch(ChatSwitch record) async {
     final ChatSwitch kept;
     try {
       kept = await withSession(
@@ -13991,10 +14068,11 @@ final class AgentService {
       );
     } on Object catch (error) {
       _log('could not record chat ${record.chatId}\'s switch line: $error');
-      return;
+      return false;
     }
     (_switches[record.chatId] ??= []).add(kept);
     _tellSwitch(kept);
+    return true;
   }
 
   /// The chat's thread whose turn [record] was met in, about to be kept
@@ -14006,11 +14084,11 @@ final class AgentService {
   /// its new process before that process's tail reads it; or cut short
   /// by a failure's end, waiting for Ruddr's resume to go on with it, as
   /// its tail routes it ([threadRunning]), as Codex's failed task ends it.
-  /// None for one met in a turn of the chat's, nor for a pin or a pick,
-  /// which you made.
+  /// None for one met in a turn of the chat's, nor for a pin, a pick or a
+  /// removal, which came from outside its turns.
   int? _threadOf(ChatSwitch record) {
     final chatId = record.chatId;
-    if (record.pinned != null || record.picked != null) return null;
+    if (_besideTurns(record)) return null;
     final running = threadRunning?.call(chatId);
     if (record.ranOut) return running;
     final limit = _switches[chatId]?.where((each) => each.ranOut).lastOrNull;
@@ -14025,6 +14103,11 @@ final class AgentService {
     );
     return open || running == threadId ? threadId : null;
   }
+
+  /// Whether [record] came from outside its chat's turns: a pin or a pick,
+  /// which you made, or its subscription's going (S779).
+  static bool _besideTurns(ChatSwitch record) =>
+      record.pinned != null || record.picked != null || record.removed != null;
 
   /// Tells [record]'s line to its watchers: its chat's, and its thread's
   /// copy, marked with it, for one met in a thread's turn (S549).
@@ -14065,7 +14148,9 @@ final class AgentService {
         ? ChatItemKind.limitReached
         : record.waitsFor != null
         ? ChatItemKind.limitWait
-        : record.pinned != null || (record.picked ?? false)
+        : record.pinned != null ||
+              (record.picked ?? false) ||
+              (record.removed ?? false)
         ? ChatItemKind.subscriptionChoice
         : ChatItemKind.switchedSubscription,
     subscriptionLine: SubscriptionLine(
@@ -14078,6 +14163,9 @@ final class AgentService {
       },
       pinned: record.pinned,
       picked: record.picked,
+      removed: record.removed,
+      refused: record.refused,
+      goesOnWith: record.goesOnWith,
       by: record.by,
       waitsFor: record.waitsFor,
       goesOnAt: record.goesOnAt,
@@ -14113,7 +14201,8 @@ final class AgentService {
   /// the chat's next limit, none recorded for a thread either. A thread's
   /// page takes each whose transcript line it holds, in that line's place,
   /// with those of the lines after it that came before its agent's words
-  /// went on with its turn. A pin or a pick, which you made, is none.
+  /// went on with its turn. One from outside its turns is none
+  /// ([_besideTurns]).
   List<({ChatItem limit, List<ChatItem> after})> unplacedLimitsOf(
     int chatId,
   ) {
@@ -14125,9 +14214,7 @@ final class AgentService {
         if (each.line != null && each.threadId == null) {
           limits.add((limit: _switchLine(each), after: after = []));
         }
-      } else if (each.threadId == null &&
-          each.pinned == null &&
-          each.picked == null) {
+      } else if (each.threadId == null && !_besideTurns(each)) {
         after?.add(_switchLine(each));
       }
     }

@@ -24,14 +24,23 @@ enum UsageReset {
 }
 
 /// What a check of one of Claude's subscriptions' tokens came to (S203):
-/// the status its login refused it with. A token's windows come from
-/// status lines alone (S223), never its check's turn.
+/// its login took it, or refused it, with the status it answered; or the
+/// check couldn't tell (S779). A token's windows come from status lines
+/// alone (S223), never its check's turn.
 final class TokenCheck {
-  const TokenCheck({this.refused});
+  /// Its login's answer: it took the token, or [refused] it.
+  const TokenCheck({this.refused}) : told = true;
+
+  /// No answer of its login's, as with its program not here, out of reach,
+  /// or too slow: the token may be good or bad (S779).
+  const TokenCheck.untold() : refused = null, told = false;
 
   /// The status Claude's login refused the token with, as 401; null when
   /// it took it, or the check couldn't tell.
   final int? refused;
+
+  /// Whether its login answered at all.
+  final bool told;
 }
 
 /// A login's status as its program reads it, with no model call (S371;
@@ -360,9 +369,9 @@ final class ProviderAccounts implements AccountReads {
   /// subscriptions.md), as its part checks it (AccountPart.check): for
   /// Claude, one turn of Haiku's under it, the cheapest way that tells a
   /// bad one from a good one, as its account's usage read answers no
-  /// windows under any token. Not refused when the check couldn't run, as
-  /// with no command that checks it or a program that didn't answer,
-  /// logged: only a refusal tells the token is bad.
+  /// windows under any token. Untold when the check couldn't run, as with
+  /// no command that checks it or a program that didn't answer, logged:
+  /// only its login's own answer tells a good token or a bad one (S779).
   /// The token goes in the check's own environment, as its program's
   /// variable ([AgentProgram.credentialVariable]), never in its command
   /// line or a log.
@@ -375,7 +384,7 @@ final class ProviderAccounts implements AccountReads {
         program == null ||
         part == null ||
         variable == null) {
-      return const TokenCheck();
+      return const TokenCheck.untold();
     }
     try {
       return await _talk(
@@ -386,7 +395,7 @@ final class ProviderAccounts implements AccountReads {
       );
     } on AccountException catch (error) {
       _log('${program.name}\'s token couldn\'t be checked: ${error.message}');
-      return const TokenCheck();
+      return const TokenCheck.untold();
     }
   }
 

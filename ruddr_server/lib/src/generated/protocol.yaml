@@ -187,6 +187,7 @@ machine:
   - measureDisk:
   - startLoop:
   - readProviders:
+  - keepSubscription:
   - addSubscription:
   - signInSubscription:
   - signIn:

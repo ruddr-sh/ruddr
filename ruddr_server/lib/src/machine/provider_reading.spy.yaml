@@ -39,3 +39,10 @@ fields:
   ### from [subscriptions], which an app from before S383 reads as
   ### Claude's.
   loginSubscriptions: List<ProviderSubscription>?
+  ### Its subscriptions whose token Claude refused after they were added
+  ### unconfirmed (S779), each its id, its name, its plan and the status it
+  ### was refused with alone: Ruddr forgot their tokens, and Providers says
+  ### why in their place, until you remove that or add one again under its
+  ### name. Apart from [subscriptions], which an app from before S779 would
+  ### offer a chat. Null for none.
+  refusedSubscriptions: List<ProviderSubscription>?
