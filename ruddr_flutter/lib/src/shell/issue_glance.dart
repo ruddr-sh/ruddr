@@ -736,17 +736,18 @@ class IssueReplyBox extends KeptBox {
   /// None once the project reads another repository: the server would keep
   /// them for that one's issue of this number.
   @override
-  Future<ChatDraft> Function(BoxDraft draft)? keeper(Ref ref) {
+  KeepsDraft? keeper(Ref ref) {
     if (ref.read(projectGitHubProvider(project)) != repository) return null;
     final backend = ref.read(backendProvider);
     final note = ref.read(issueBoxSideProvider(this)) == ReviewBox.note;
-    return (draft) => backend.setIssueDraft(
+    return (draft, typed) => backend.setIssueDraft(
       project,
       number,
       draft.text,
       note: note,
       images: draft.images,
       chips: draft.chips,
+      typed: typed,
     );
   }
 

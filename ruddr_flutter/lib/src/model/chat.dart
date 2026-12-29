@@ -828,8 +828,8 @@ class ChatDraft {
   /// or discard, from any device.
   final int version;
 
-  /// When it was last written, by the server's clock; null where the server
-  /// didn't say.
+  /// When you last typed or cleared what it holds, by the server's clock;
+  /// null where the server didn't say.
   final DateTime? at;
 
   /// Its pictures, each in its place, and the skills, commands and files you

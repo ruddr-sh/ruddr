@@ -284,6 +284,7 @@ class FailsDrafts extends FakeBackend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) async => throw const Refused('the server is out of reach');
 }
 
@@ -376,6 +377,7 @@ class HoldsDraftsThenFails extends FakeBackend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) async {
     await _held.future;
     throw const Refused('the server is out of reach');
@@ -431,6 +433,7 @@ class FailsTheFirstDraft extends FakeBackend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) async {
     if (!_first) {
       return super.setDraft(
@@ -439,6 +442,7 @@ class FailsTheFirstDraft extends FakeBackend {
         images: images,
         chips: chips,
         extra: extra,
+        typed: typed,
       );
     }
     _first = false;

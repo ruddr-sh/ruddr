@@ -593,8 +593,9 @@ abstract interface class Backend {
   /// its [images] in their places, its [chips] and what the app keeps beside
   /// them, [extra] (S748; [BoxDraft]), empty for nothing: with none, as from
   /// an app before it, what stood there stays. None of text or pictures
-  /// clears it.
-  /// Answers with the draft the server stored, with its number. Each device
+  /// clears it. What this device held for a while says when it was [typed].
+  /// Answers with the draft the server stored, with its number, or the one
+  /// that stands, typed after it on another device. Each device
   /// watching the chat's thread gets it too (SPEC §6).
   Future<ChatDraft> setDraft(
     ChatId chat,
@@ -602,6 +603,7 @@ abstract interface class Backend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   });
 
   /// What you're writing in every box but a chat's own and an issue's
@@ -611,9 +613,15 @@ abstract interface class Backend {
   Stream<DraftsTold> watchDrafts();
 
   /// Keeps [draft] as what the box at [place] holds, for every device
-  /// (S748): the last write wins. One that holds nothing clears it. Answers
-  /// with the draft stored, with its number, one count for every box's.
-  Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft);
+  /// (S748): the last write wins, or the words typed last ([setDraft]'s
+  /// [typed]). One that holds nothing clears it. Answers with the draft
+  /// stored, or the one that stands, with its number, one count for every
+  /// box's.
+  Future<ChatDraft> setBoxDraft(
+    DraftPlace place,
+    BoxDraft draft, {
+    DraftTyped? typed,
+  });
 
   /// Puts up [image], one you put in a box, for its draft and what you send
   /// from it to name (S748), and answers with its id. Asked for again while
@@ -1434,7 +1442,7 @@ abstract interface class Backend {
   /// waits in the box, on all your devices"), one text for its Note and
   /// its Comment, and answers with the draft the server kept, numbered as
   /// a chat's is ([setDraft]); the issue's watch tells it to every device.
-  /// Empty [text] clears it.
+  /// Empty [text] clears it. [typed] is as [setDraft] takes it.
   /// [note] says the side it's written on, the box's Note's, sent with
   /// each write and as the side alone changes: words meant for your agent
   /// never come up on another device ready to post on GitHub.
@@ -1445,6 +1453,7 @@ abstract interface class Backend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    DraftTyped? typed,
   });
 
   // ---- What you haven't posted on GitHub (A398; S709; github.md, *Drafts

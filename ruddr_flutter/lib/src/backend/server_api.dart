@@ -293,20 +293,24 @@ abstract interface class ServerApi {
   /// `chats.setAutoCompact(chatId, on)`.
   Future<void> setAutoCompact(int chatId, bool on);
 
-  /// `chat.setDraft(chatId, text)`: the draft stored, with its number.
+  /// `chat.setDraft(chatId, text, typedAgo:, typedOver:)`: the draft stored,
+  /// or the one that stands, with its number.
   Future<wire.ChatDraft> setDraft(
     int chatId,
     String text, {
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   });
 
   /// `drafts.watch()` (S748): a snapshot of your boxes, then each change.
   Stream<wire.DraftsEvent> watchDrafts();
 
-  /// `drafts.set(place, text, images:, chips:, title:, newChat:, extra:)`
-  /// (S748): the draft stored, with its number.
+  /// `drafts.set(place, text, images:, chips:, title:, newChat:, extra:,
+  /// typedAgo:, typedOver:)` (S748): the draft stored, or the one that
+  /// stands, with its number.
   Future<wire.ChatDraft> setBoxDraft(
     wire.DraftPlace place,
     String text, {
@@ -315,6 +319,8 @@ abstract interface class ServerApi {
     String? title,
     wire.NewChatDraft? newChat,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   });
 
   /// Puts up the picture that [bytes] are, called [name], what the server
@@ -806,8 +812,9 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
   });
 
-  /// `issues.setDraft(projectId, number, text, note:)` (S591): the draft
-  /// stored, with its number.
+  /// `issues.setDraft(projectId, number, text, note:, typedAgo:,
+  /// typedOver:)` (S591): the draft stored, or the one that stands, with its
+  /// number.
   Future<wire.ChatDraft> setIssueDraft(
     int projectId,
     int number,
@@ -815,6 +822,8 @@ abstract interface class ServerApi {
     required bool note,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
+    Duration? typedAgo,
+    int? typedOver,
   });
 
   /// `issues.takeBack(projectId, number)` (S579).
@@ -2508,12 +2517,16 @@ class ClientApi implements ServerApi {
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) => client.chat.setDraft(
     chatId,
     text,
     images: images,
     chips: chips,
     extra: extra,
+    typedAgo: typedAgo,
+    typedOver: typedOver,
   );
 
   @override
@@ -2529,6 +2542,8 @@ class ClientApi implements ServerApi {
     String? title,
     wire.NewChatDraft? newChat,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) => client.drafts.set(
     place,
     text,
@@ -2537,6 +2552,8 @@ class ClientApi implements ServerApi {
     title: title,
     newChat: newChat,
     extra: extra,
+    typedAgo: typedAgo,
+    typedOver: typedOver,
   );
 
   /// The calls that carry a picture's bytes, wherever [client] is by then.
@@ -3217,6 +3234,8 @@ class ClientApi implements ServerApi {
     required bool note,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
+    Duration? typedAgo,
+    int? typedOver,
   }) => client.issues.setDraft(
     projectId,
     number,
@@ -3224,6 +3243,8 @@ class ClientApi implements ServerApi {
     note: note,
     images: images,
     chips: chips,
+    typedAgo: typedAgo,
+    typedOver: typedOver,
   );
 
   @override

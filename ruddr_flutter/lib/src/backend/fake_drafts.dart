@@ -6,6 +6,18 @@ import '../model/chat.dart' show ChatDraft;
 import '../model/thread.dart' show YourImage;
 import 'backend.dart' show Refused;
 
+/// When what a box takes was typed, by the server's clock, which reads [now]:
+/// then, or as long ago as [typed] says; null where [held], the draft that
+/// stands, was typed or cleared after it on another device, and stays, as the
+/// server has it.
+DateTime? typedWhen(ChatDraft? held, DraftTyped? typed, DateTime now) {
+  if (typed == null) return now;
+  final then = now.subtract(typed.ago);
+  final stands = held?.at;
+  if (held == null || stands == null || !stands.isAfter(then)) return then;
+  return held.version > (typed.over ?? 0) ? null : stands;
+}
+
 /// Your boxes' drafts and their pictures, as the server keeps them (S748):
 /// each box's by its place, all numbered by one count, and each picture by
 /// its id.
@@ -15,6 +27,9 @@ class FakeDrafts {
   final DateTime Function() _now;
 
   final _held = <DraftPlace, ChatDraft>{};
+
+  /// Each box emptied, as it was left: its number, and when.
+  final _emptied = <DraftPlace, ChatDraft>{};
   final _told = StreamController<DraftsTold>.broadcast(sync: true);
   var _count = 0;
 
@@ -45,6 +60,11 @@ class FakeDrafts {
   /// was asked to take.
   String? neverTakes;
   int askedToTake = 0;
+
+  /// Why the server takes no picture of a name, by that name, and the names
+  /// of those lost on their way once, each let through from then on.
+  final putUpsRefused = <String, String>{};
+  final putUpsLost = <String>{};
 
   /// What the box at [place] holds; none for one that's empty.
   ChatDraft? heldAt(DraftPlace place) => _held[place];
@@ -82,30 +102,36 @@ class FakeDrafts {
     unawaited(wait.then((_) => start()));
   });
 
-  /// This device writes [draft] in the box at [place].
-  ChatDraft set(DraftPlace place, BoxDraft draft) {
+  /// This device writes [draft] in the box at [place], [typed] before now
+  /// where it held it for a while.
+  ChatDraft set(DraftPlace place, BoxDraft draft, {DraftTyped? typed}) {
     written.add((place, draft));
-    return write(place, draft);
+    return write(place, draft, typed: typed);
   }
 
   /// [draft] is written in the box at [place], as from any device: with
   /// nothing of yours in it, and no new chat's settings, it holds none.
-  ChatDraft write(DraftPlace place, BoxDraft draft) {
+  ChatDraft write(DraftPlace place, BoxDraft draft, {DraftTyped? typed}) {
     for (final image in draft.images) {
       if (!pictures.containsKey(image.id)) {
         throw Refused('no picture ${image.id}');
       }
     }
+    final stands = _held[place] ?? _emptied[place];
+    final at = typedWhen(stands, typed, _now());
+    if (at == null) return stands!;
     final holds = draft.holds || draft.newChat != null;
     final stored = ChatDraft.of(
       holds ? draft : BoxDraft.none,
       version: ++_count,
-      at: _now(),
+      at: at,
     );
     if (holds) {
       _held[place] = stored;
+      _emptied.remove(place);
     } else {
       _held.remove(place);
+      _emptied[place] = stored;
     }
     _told.add(DraftsTold([(place, stored)]));
     return stored;
@@ -123,6 +149,10 @@ class FakeDrafts {
     askedToTake++;
     if (putUpsWait.isNotEmpty) await putUpsWait.removeAt(0);
     if (neverTakes case final why?) throw Refused(why);
+    if (putUpsRefused[image.name] case final why?) throw Refused(why);
+    if (putUpsLost.remove(image.name)) {
+      throw StateError('The connection closed.');
+    }
     final id = 'picture-${pictures.length + 1}';
     pictures[id] = YourImage(name: image.name, bytes: image.bytes, id: id);
     return id;

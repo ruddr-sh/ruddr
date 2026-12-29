@@ -6537,13 +6537,14 @@ final class AgentService {
   /// (SPEC §6), its [images] in their places, its [chips] and what the app
   /// keeps beside them, [extra] (S748; an app from before gives none of the
   /// three, and what it held of them stays, [BoxHeld.over]): the last write
-  /// wins, from any device. A chat's writes are
+  /// wins, from any device, and of words a device held, [typed] before now,
+  /// those typed last ([BoxDrafts.write]). A chat's writes are
   /// stored one at a time, in the order they came, each numbered one more
   /// than the last and dated by the server's clock, its text and number on
   /// disk together; empty text clears it, numbered as any write is. Its
   /// staged messages stay as they are. Returns the draft stored, which
-  /// [draftChanges] tells the chat's watchers. A write the database refuses
-  /// changes nothing, and fails.
+  /// [draftChanges] tells the chat's watchers, or the one that stands. A write
+  /// the database refuses changes nothing, and fails.
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's, or a picture it keeps no more.
@@ -6553,11 +6554,13 @@ final class AgentService {
     List<DraftImage>? images,
     List<MessageChip>? chips,
     String? extra,
+    DraftTyped? typed,
   }) async {
     await _hasChat(chatId);
     this.images?.checkHeld([...?images?.map((image) => image.id)]);
     return _changeBox(
       chatId,
+      typed: typed,
       (held, _, _) => BoxHeld.over(
         held,
         text,
@@ -6686,14 +6689,15 @@ final class AgentService {
   }
 
   /// Discards chat [chatId]'s staged message [stagedId] (S118): it leaves
-  /// the staged list, and the draft stays. One change of the chat's box, as
-  /// [stage] says; returns the draft stored.
+  /// the staged list, and the draft stays, as you typed it when you did. One
+  /// change of the chat's box, as [stage] says; returns the draft stored.
   ///
   /// Throws [AgentException] `notFound` as [bringBack] does.
   Future<ChatDraft> discardStaged(int chatId, int stagedId) async {
     await _hasChat(chatId);
     return _changeBox(
       chatId,
+      asTyped: true,
       (held, _, _) =>
           _heldIn(held, staged: _unstaged(chatId, held, stagedId).$2),
     );
@@ -6749,7 +6753,8 @@ final class AgentService {
   /// Changes chat [chatId]'s box, its draft and its staged messages (§6;
   /// S118), once the chat's changes before it are stored: [change] gives
   /// both from the box as it stands, the change's time by the server's
-  /// clock and its number, one more than the last. Both are stored in one
+  /// clock and its number, one more than the last, by when its words were
+  /// [typed], or [asTyped] before ([BoxDrafts.write]). Both are stored in one
   /// row write, with the time and number, then told to [draftChanges]; with
   /// [taken], the id of the call that asked is kept in that write too, with
   /// the draft it's answered. A change [change] refuses, or the database
@@ -6758,10 +6763,14 @@ final class AgentService {
     int chatId,
     BoxHeld Function(ChatDraft held, DateTime at, int version) change, {
     KeepsCall? taken,
+    DraftTyped? typed,
+    bool asTyped = false,
   }) {
     late Chat chat;
     return _drafts.write(
       chatId,
+      typed: typed,
+      asTyped: asTyped,
       held: () {
         final held = _chats[chatId];
         if (held == null) {

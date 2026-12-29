@@ -6,11 +6,12 @@ import 'chat_images.dart';
 /// ([ChatDraft]): a chat's (SPEC §6), an issue's (S591; github.md, *An
 /// issue, opened*), and any other's by its place (S748; PlaceDrafts): its
 /// words, the pictures and chips in them, and what else the box holds. The
-/// last write wins, whichever device it came from. A box's writes are
-/// stored one at a time, in the order they came, each numbered past the last
-/// and dated by the server's clock, so a device that hears an older one late
-/// drops it by its number; one of a box that holds nothing clears it,
-/// numbered as any write is.
+/// last write wins, whichever device it came from, and of words a device held
+/// while it couldn't reach the server, those typed last ([DraftTyped]). A
+/// box's writes are stored one at a time, in the order they came, each
+/// numbered past the last and dated by the server's clock, so a device that
+/// hears an older one late drops it by its number; one of a box that holds
+/// nothing clears it, numbered and dated as any write is.
 final class BoxDrafts<K> {
   /// Its writes' waits count for the lock [name] ([KeyedSerial.name]). Its
   /// pictures are among [images]' own for drafts, whose use each write that
@@ -37,17 +38,34 @@ final class BoxDrafts<K> {
   /// null to leave it as it is; [store] keeps the draft, then tells of it. A
   /// write [held], [change] or [store] refuses changes nothing, and fails.
   /// Returns the draft stored, or the one that stands.
+  ///
+  /// Words a device held for a while say when they were [typed]: the draft
+  /// that stands stays where it was typed or cleared after them, on another
+  /// device, and else theirs is dated by then. With [asTyped], what the box
+  /// holds isn't yours typed again, as you discard a message staged from it,
+  /// and its time stays.
   Future<ChatDraft> write(
     K key, {
     required ChatDraft Function() held,
     required BoxHeld? Function(ChatDraft held, DateTime at, int version) change,
     required Future<void> Function(ChatDraft draft) store,
     int Function()? number,
+    DraftTyped? typed,
+    bool asTyped = false,
   }) => _writes.run(key, () async {
     // The answer is what the database stores.
     final before = held();
+    final now = toMillis(_now());
+    final DateTime at;
+    if (typed case (:final ago, :final over)) {
+      final then = ago.isNegative ? now : toMillis(now.subtract(ago));
+      final later = then.isBefore(before.at);
+      if (later && before.version > (over ?? 0)) return before;
+      at = later ? before.at : then;
+    } else {
+      at = asTyped ? before.at : now;
+    }
     final version = number?.call() ?? before.version + 1;
-    final at = toMillis(_now());
     final holds = change(before, at, version);
     if (holds == null) return before;
     final draft = ChatDraft(
@@ -83,6 +101,17 @@ final class BoxDrafts<K> {
       image.id,
   };
 }
+
+/// When a device typed what it writes in a box, as it held it for a while
+/// with the server out of its reach: how long [ago], which says it whatever
+/// its clock reads, and [over] which of the box's drafts, by its number, null
+/// for one it knew none of. A draft past that one was written meanwhile.
+typedef DraftTyped = ({Duration ago, int? over});
+
+/// What a write of a box says of when it was typed, as the app's calls give
+/// it: null for one typed now, as from an app that says neither.
+DraftTyped? draftTyped(Duration? ago, int? over) =>
+    ago == null ? null : (ago: ago, over: over);
 
 /// What a box holds: its words, [text], the pictures and chips in them, and
 /// what the app keeps beside them; a new thread's title, a new chat's

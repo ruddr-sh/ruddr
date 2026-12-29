@@ -1,10 +1,29 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
+
+import '../model/box_draft.dart';
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 
 // Your words' pictures and chips as this device's files keep them, a send's
 // that waits for the server and a box's alike (A515, A533).
+
+/// How a write in the same box reads back from the server (A589, A607),
+/// without keeping its words. Pictures are compared by their server ids
+/// and positions.
+String draftDigest(BoxDraft box) {
+  final reads = jsonEncode([
+    box.text,
+    box.title,
+    box.extra ?? '',
+    [
+      for (final image in box.images) [image.id, image.at],
+    ],
+    [for (final chip in box.chips) chipToJson(chip)],
+  ]);
+  return sha256.convert(utf8.encode(reads)).toString();
+}
 
 /// [image] as JSON: by its bytes, while this device has them, and by the id
 /// the server keeps it by, once it does.

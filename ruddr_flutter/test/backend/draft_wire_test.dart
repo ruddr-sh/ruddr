@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/model/box_draft.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/fake_api.dart';
@@ -88,4 +90,54 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given words this device held, typed 20 minutes ago over the draft numbered 4,',
+    () {
+      const typed = (ago: Duration(minutes: 20), over: 4);
+      late FakeApi api;
+
+      setUp(() {
+        api = FakeApi();
+      });
+
+      test(
+        "when they're written as Search's draft, "
+        'then the server is told when they were typed, and over which.',
+        () async {
+          await backendOver(
+            api,
+          ).setDraft(ChatState.search.id, 'Both widths', typed: typed);
+
+          expect(api.draftsTyped, [(const Duration(minutes: 20), 4)]);
+        },
+      );
+
+      test(
+        "when they're written in a decision's note, "
+        'then the server is told when they were typed, and over which.',
+        () async {
+          await backendOver(api).setBoxDraft(
+            const DraftPlace(DraftPlaceKind.decision, 42),
+            const BoxDraft(text: 'Both widths'),
+            typed: typed,
+          );
+
+          expect(api.draftsTyped, [(const Duration(minutes: 20), 4)]);
+        },
+      );
+
+      test(
+        "when they're written in issue #5's box, "
+        'then the server is told when they were typed, and over which.',
+        () async {
+          await backendOver(
+            api,
+          ).setIssueDraft(const ProjectId(1), 5, 'Both widths', typed: typed);
+
+          expect(api.draftsTyped, [(const Duration(minutes: 20), 4)]);
+        },
+      );
+    },
+  );
 }

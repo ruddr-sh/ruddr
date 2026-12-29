@@ -643,6 +643,7 @@ final class ReviewService {
     List<DraftImage>? images,
     List<MessageChip>? chips,
     String? extra,
+    DraftTyped? typed,
   }) => _issueBoxes.setDraft(
     projectId,
     number,
@@ -652,6 +653,7 @@ final class ReviewService {
     images: images,
     chips: chips,
     extra: extra,
+    typed: typed,
   );
 
   /// The ids of the pictures the issues' boxes hold (S748;

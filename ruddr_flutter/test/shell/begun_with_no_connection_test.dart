@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart' show Clock;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
@@ -45,18 +46,20 @@ CutOff atRest({Duration ahead = Duration.zero}) => CutOff(
 );
 
 /// Opens Search on [backend] on [device]'s desktop, with the images [given]
-/// has where any.
+/// has where any. A restarted desktop can keep using the same [clock].
 Future<void> openSearchOn(
   WidgetTester tester,
   CutOff backend,
   Device device, {
   GivenImages? given,
+  Clock? clock,
 }) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
     frame: FakeFrame(),
+    clock: clock,
     overrides: [
       ...cutOffStart(backend, sends: device.file),
       ?given?.override,

@@ -687,8 +687,9 @@ final class _IssueBoxes {
   /// [text], written on its Note side with [note], else on its Comment side,
   /// and its [images], [chips] and [extra] as a chat's draft takes them
   /// (S748; [AgentService.setDraft]). The last write wins, from any device,
-  /// as a chat's draft's does. Returns the draft stored, which each glance is
-  /// told.
+  /// or the words typed last where a device held them, [typed] before now, as
+  /// a chat's draft's does. Returns the draft stored, which each glance is
+  /// told, or the one that stands.
   ///
   /// Throws [AgentException]: `invalid` for a project with no repository on
   /// GitHub; `notFound` for a picture the server keeps no more.
@@ -701,6 +702,7 @@ final class _IssueBoxes {
     List<DraftImage>? images,
     List<MessageChip>? chips,
     String? extra,
+    DraftTyped? typed,
   }) async {
     final key = await _glances.keyOf(
       projectId,
@@ -715,6 +717,7 @@ final class _IssueBoxes {
       images: images,
       chips: chips,
       extra: extra,
+      typed: typed,
     );
   }
 
@@ -727,10 +730,12 @@ final class _IssueBoxes {
     List<DraftImage>? images,
     List<MessageChip>? chips,
     String? extra,
+    DraftTyped? typed,
   }) async {
     await of(key);
     return _drafts.write(
       key,
+      typed: typed,
       held: () => draftOf(key),
       change: (held, _, _) => BoxHeld.over(
         held,

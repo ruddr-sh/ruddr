@@ -75,6 +75,21 @@ class CutOff extends FakeBackend {
   /// a connection that hangs.
   Completer<void>? holdsBoxes;
 
+  ({Completer<void> reached, Completer<void> release, bool loseAnswer})?
+  _nextDraft;
+
+  /// Holds the next draft request at the server, after it was sent and
+  /// before it can write the box. Other devices can still write there. With
+  /// [loseAnswer], the request stores the draft but its answer is lost.
+  ({Completer<void> reached, Completer<void> release}) holdNextDraft({
+    bool loseAnswer = false,
+  }) {
+    final reached = Completer<void>();
+    final release = Completer<void>();
+    _nextDraft = (reached: reached, release: release, loseAnswer: loseAnswer);
+    return (reached: reached, release: release);
+  }
+
   /// The connection goes: the app hears nothing of the server, its chats'
   /// stream dropped.
   void goAway() {
@@ -98,6 +113,20 @@ class CutOff extends FakeBackend {
     return write();
   }
 
+  Future<ChatDraft> _writeDraft(Future<ChatDraft> Function() write) => _reach(
+    () async {
+      if (_nextDraft case (:final reached, :final release, :final loseAnswer)) {
+        _nextDraft = null;
+        reached.complete();
+        await release.future;
+        final stored = await write();
+        if (loseAnswer) throw StateError('The connection closed.');
+        return stored;
+      }
+      return write();
+    },
+  );
+
   @override
   Future<ChatDraft> setDraft(
     ChatId chat,
@@ -105,14 +134,24 @@ class CutOff extends FakeBackend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
-  }) => _reach(
-    () =>
-        super.setDraft(chat, text, images: images, chips: chips, extra: extra),
+    DraftTyped? typed,
+  }) => _writeDraft(
+    () => super.setDraft(
+      chat,
+      text,
+      images: images,
+      chips: chips,
+      extra: extra,
+      typed: typed,
+    ),
   );
 
   @override
-  Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft) =>
-      _reach(() => super.setBoxDraft(place, draft));
+  Future<ChatDraft> setBoxDraft(
+    DraftPlace place,
+    BoxDraft draft, {
+    DraftTyped? typed,
+  }) => _writeDraft(() => super.setBoxDraft(place, draft, typed: typed));
 
   @override
   Future<String?> putUpImage(YourImage image) =>

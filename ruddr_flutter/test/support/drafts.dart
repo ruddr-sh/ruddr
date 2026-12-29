@@ -25,6 +25,7 @@ class HeldDrafts extends FakeBackend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) async {
     await _gate.future;
     reached.add(('draft', text));
@@ -34,6 +35,7 @@ class HeldDrafts extends FakeBackend {
       images: images,
       chips: chips,
       extra: extra,
+      typed: typed,
     );
   }
 
@@ -83,6 +85,7 @@ class HangingDraft extends FakeBackend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) async {
     if (!_hung) {
       _hung = true;
@@ -95,6 +98,7 @@ class HangingDraft extends FakeBackend {
       images: images,
       chips: chips,
       extra: extra,
+      typed: typed,
     );
   }
 
@@ -145,6 +149,7 @@ class UnreachableDrafts extends FakeBackend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) async {
     if (!reachable) throw StateError('The server is out of reach.');
     return super.setDraft(
@@ -153,6 +158,7 @@ class UnreachableDrafts extends FakeBackend {
       images: images,
       chips: chips,
       extra: extra,
+      typed: typed,
     );
   }
 }
@@ -176,6 +182,7 @@ class HeldSends extends FakeBackend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) {
     reached.add(('draft', text));
     return super.setDraft(
@@ -184,6 +191,7 @@ class HeldSends extends FakeBackend {
       images: images,
       chips: chips,
       extra: extra,
+      typed: typed,
     );
   }
 

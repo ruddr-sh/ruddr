@@ -1,5 +1,6 @@
 import 'package:serverpod/serverpod.dart';
 
+import '../chats/box_drafts.dart' show draftTyped;
 import '../decisions/decision_service.dart' show FirstNote;
 import '../generated/protocol.dart';
 import '../services.dart';
@@ -397,9 +398,9 @@ class IssuesEndpoint extends Endpoint {
   /// device and through a restart, the last write winning, empty text
   /// clearing it. [note] says their side: true for the box's Note, to your
   /// agent, false for its Comment, on GitHub. Its [images], [chips] and
-  /// [extra] are as `chat.setDraft` takes them (S748). Returns the draft
-  /// stored, numbered, which each glance is told. An agent's process is
-  /// refused.
+  /// [extra] are as `chat.setDraft` takes them (S748), and [typedAgo] and
+  /// [typedOver] too. Returns the draft stored, numbered, which each glance is
+  /// told, or the one that stands. An agent's process is refused.
   Future<ChatDraft> setDraft(
     Session session,
     int projectId,
@@ -410,6 +411,8 @@ class IssuesEndpoint extends Endpoint {
     List<DraftImage>? images,
     List<MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.setIssueDraft(
       projectId,
@@ -420,6 +423,7 @@ class IssuesEndpoint extends Endpoint {
       images: images,
       chips: chips,
       extra: extra,
+      typed: draftTyped(typedAgo, typedOver),
     );
   });
 }

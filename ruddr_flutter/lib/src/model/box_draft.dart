@@ -248,6 +248,13 @@ final class BoxDraft {
       'newChat: ${newChat != null}, extra: $extra)';
 }
 
+/// When this device typed what it writes in a box, as it held it for a while
+/// with the server out of its reach: how long [ago], which says it whatever
+/// its clock reads, and [over] which of the box's drafts, by its number, null
+/// for one it knew none of. The server keeps the one typed last: a draft past
+/// that one, typed or cleared since on another device, stays.
+typedef DraftTyped = ({Duration ago, int? over});
+
 /// What the server tells of your boxes ([DraftPlace]): each of [drafts]
 /// changed, or, [whole], every box that holds something, as of that number:
 /// one it doesn't name holds nothing.

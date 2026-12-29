@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 import '../generated/protocol.dart';
 import '../services.dart';
 import '../pairing/pairing.dart' show Pairing;
+import 'box_drafts.dart' show draftTyped;
 
 /// One chat's history, live stream and draft (SPEC §6, §12.3, §12.4).
 /// Errors are [AgentException]s.
@@ -165,9 +166,12 @@ class ChatEndpoint extends Endpoint {
   /// places, its [chips] and what the app keeps beside them, [extra], as
   /// `drafts.set` takes them (S748); with no words and no picture, it's
   /// cleared: the last write wins, from any device. An app from before gives
-  /// none of the three, and what the draft held of them stays. Answers with
+  /// none of the three, and what the draft held of them stays. Words a device
+  /// held say how long ago you typed them, [typedAgo], and over which draft,
+  /// [typedOver], as `drafts.set` takes them. Answers with
   /// the draft stored and its number, which the chat's watchers get as a
-  /// `draft` event; `notFound` for a picture the server keeps no more.
+  /// `draft` event, or with the one that stands, typed or cleared after them;
+  /// `notFound` for a picture the server keeps no more.
   Future<ChatDraft> setDraft(
     Session session,
     int chatId,
@@ -175,12 +179,15 @@ class ChatEndpoint extends Endpoint {
     List<DraftImage>? images,
     List<MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) => RuddrServices.agents.setDraft(
     chatId,
     text,
     images: images,
     chips: chips,
     extra: extra,
+    typed: draftTyped(typedAgo, typedOver),
   );
 
   /// Stages [text], the words of chat [chatId]'s box, with its [images],

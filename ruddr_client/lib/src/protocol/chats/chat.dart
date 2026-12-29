@@ -189,9 +189,9 @@ abstract class Chat
   /// ChatDraft.
   String? draft;
 
-  /// When the server stored the last write or clear of [draft], or the
-  /// last change of [staged], by its own clock; null for a chat never
-  /// written to.
+  /// When [draft] was last written or cleared, by the server's own clock,
+  /// a message staged from it or brought back into it too ([ChatDraft.at]);
+  /// null for a chat never written to.
   DateTime? draftAt;
 
   /// How many times [draft] was written or cleared, or [staged] changed:

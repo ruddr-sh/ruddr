@@ -360,8 +360,8 @@ void main() {
       );
 
       testWidgets(
-        "when you click the tab, then the picture doesn't make it up, "
-        'then it waits in the box again, with the words.',
+        "when you click the tab and the picture doesn't make it up, "
+        'then the picture stays alone in the box and the message stays staged.',
         (tester) async {
           final up = await open(tester);
 
@@ -373,9 +373,10 @@ void main() {
           });
           await settle(tester);
 
-          expect(written(tester), contains(efforts));
+          expect(withoutImageMarks(written(tester)).trim(), isEmpty);
           expect(waitingInBox(tester), ['gauge.png']);
-          expect(stack, findsNothing);
+          expect(stagedOnServer(backend), [(efforts, '')]);
+          expect(stack, findsOneWidget);
         },
       );
     },

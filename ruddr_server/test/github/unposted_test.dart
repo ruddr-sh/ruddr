@@ -1311,6 +1311,36 @@ void main() {
         );
 
         test(
+          'when you clear "Soon." from harbor-dev/harbor\'s #5\'s box on your phone, and the desktop writes "Soon, in May." typed there a minute before with no connection, '
+          'then its box stays empty.',
+          () async {
+            Future<ChatDraft> write(
+              String words, {
+              Duration? typedAgo,
+              int? typedOver,
+            }) => endpoints.issues.setDraft(
+              asOwner(sessionBuilder),
+              harbor.projectId,
+              5,
+              words,
+              repository: repository,
+              typedAgo: typedAgo,
+              typedOver: typedOver,
+            );
+            final soon = await write('Soon.');
+            await write('');
+
+            final answer = await write(
+              'Soon, in May.',
+              typedAgo: const Duration(minutes: 1),
+              typedOver: soon.version,
+            );
+
+            expect(answer.text, '');
+          },
+        );
+
+        test(
           'when you type "Soon." in harbor-dev/harbor\'s #5\'s box and it becomes your reply, by its repository, '
           'then your reply to that one alone is "Soon.".',
           () async {

@@ -4,6 +4,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import 'box_drafts.dart' show draftTyped;
 
 /// What you're writing in every box of Ruddr's but a chat's own, whose words
 /// go by `chat.setDraft`, and an issue's, by `issues.setDraft` (S748;
@@ -29,6 +30,13 @@ class DraftsEndpoint extends Endpoint {
   /// goes once [newChat] is null. Returns the draft stored, numbered, which
   /// [watch] tells every device.
   ///
+  /// What a device held while it couldn't reach the server says how long ago
+  /// you typed it, [typedAgo], and over which draft of the box, by its
+  /// number, [typedOver], null for none it knew: one written meanwhile and
+  /// typed or cleared after it, on another device, stays, and is what this
+  /// returns. A write the device didn't hold, or one from an older app,
+  /// gives neither.
+  ///
   /// A new chat's box whose chat started is that chat's own: a write that
   /// comes late, as from your other device, is its chat's draft
   /// (`chat.setDraft`), and is answered as one, its number past any the box
@@ -46,6 +54,8 @@ class DraftsEndpoint extends Endpoint {
     String? title,
     NewChatDraft? newChat,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.drafts.set(
       place,
@@ -55,6 +65,7 @@ class DraftsEndpoint extends Endpoint {
       title: title,
       newChat: newChat,
       extra: extra,
+      typed: draftTyped(typedAgo, typedOver),
     );
   });
 

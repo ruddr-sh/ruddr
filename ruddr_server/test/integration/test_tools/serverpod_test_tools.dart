@@ -2864,6 +2864,8 @@ class _ChatEndpoint {
     List<_iqihcwyl.DraftImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -2882,6 +2884,8 @@ class _ChatEndpoint {
             'images': images,
             'chips': chips,
             'extra': extra,
+            'typedAgo': typedAgo,
+            'typedOver': typedOver,
           }),
           serializationManager: _serializationManager,
         );
@@ -3522,6 +3526,8 @@ class _DraftsEndpoint {
     String? title,
     _i6b8v68g.NewChatDraft? newChat,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -3542,6 +3548,8 @@ class _DraftsEndpoint {
             'title': title,
             'newChat': newChat,
             'extra': extra,
+            'typedAgo': typedAgo,
+            'typedOver': typedOver,
           }),
           serializationManager: _serializationManager,
         );
@@ -6282,6 +6290,8 @@ class _IssuesEndpoint {
     List<_iqihcwyl.DraftImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -6303,6 +6313,8 @@ class _IssuesEndpoint {
             'images': images,
             'chips': chips,
             'extra': extra,
+            'typedAgo': typedAgo,
+            'typedOver': typedOver,
           }),
           serializationManager: _serializationManager,
         );

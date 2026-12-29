@@ -5,6 +5,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadBox;
@@ -390,14 +391,16 @@ void main() {
     () {
       late CutOff backend;
       late SendsOnDevice sends;
+      late Clock clock;
 
       setUp(() {
-        backend = _atRest();
+        clock = drawingClock();
+        backend = _atRest(clock: clock);
         sends = SendsOnDevice();
       });
 
       Future<void> sendDraftOutOfReach(WidgetTester tester) async {
-        await _open(tester, backend, sends: sends);
+        await _open(tester, backend, sends: sends, clock: clock);
         await tester.enterText(find.byType(EditableText).last, 'Both widths');
         await tester.pump(const Duration(seconds: 2));
         backend.goAway();
@@ -468,10 +471,17 @@ void main() {
           await sendDraftOutOfReach(tester);
 
           await closeWindow(tester);
+          await tester.pump(const Duration(minutes: 1));
+          final clear = backend.holdNextDraft();
           backend.comeBack();
-          await _open(tester, backend, sends: sends);
+          await _open(tester, backend, sends: sends, clock: clock);
+          await settle(tester);
+          final beforeClear = backend.draftOf(_search)?.text;
+          final clearReached = clear.reached.isCompleted;
+          clear.release.complete();
           await settle(tester);
 
+          expect((clearReached, beforeClear), (true, 'Both widths'));
           expect(
             (
               sent: '${backend.sent}',
@@ -479,6 +489,139 @@ void main() {
               box: written(tester),
             ),
             (sent: '${[(_search, 'Both widths')]}', draft: '', box: ''),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the window restarts with the server back and the desktop saves "Check the footer." before the sent message clears its draft, '
+        'then Search has the message and keeps "Check the footer." in the draft.',
+        (tester) async {
+          await sendDraftOutOfReach(tester);
+
+          await closeWindow(tester);
+          await tester.pump(const Duration(minutes: 1));
+          final clear = backend.holdNextDraft();
+          backend.comeBack();
+          await _open(tester, backend, sends: sends, clock: clock);
+          await settle(tester);
+          final clearReached = clear.reached.isCompleted;
+          backend.writeDraftElsewhere(_search, 'Check the footer.');
+          clear.release.complete();
+          await settle(tester);
+
+          expect(clearReached, isTrue);
+          expect(backend.sent, [(_search, 'Both widths')]);
+          expect(
+            (written(tester), backend.draftOf(_search)?.text),
+            ('Check the footer.', 'Check the footer.'),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given "Both, please." kept as the draft of "A context with no window" and sent as a reply with the server out of reach,',
+    () {
+      late CutOff backend;
+      late SendsOnDevice sends;
+      late Clock clock;
+      final place = DraftPlace(
+        DraftPlaceKind.thread,
+        Threaded.context.id.value,
+      );
+      final field = find.descendant(
+        of: find.byType(ThreadBox),
+        matching: find.byType(EditableText),
+      );
+
+      setUp(() {
+        clock = drawingClock(threadsTime);
+        backend = CutOff(
+          chats: [Threaded.chat],
+          projects: Projects.all,
+          threads: {Threaded.chat.id: Threaded.items},
+          chatThreads: {Threaded.chat.id: Threaded.threads},
+          threadItems: Threaded.threadItems,
+          clock: clock,
+        );
+        sends = SendsOnDevice();
+      });
+
+      Future<void> openReply(WidgetTester tester) async {
+        await startThreaded(
+          tester,
+          backend,
+          overrides: cutOffStart(backend, sends: sends),
+          clock: clock,
+        );
+        await tester.tap(pillOf(Threaded.context));
+        await settle(tester);
+      }
+
+      Future<void> holdReply(WidgetTester tester, String words) async {
+        await openReply(tester);
+        await tester.enterText(field, words);
+        await tester.pump(draftPause);
+        await deliver(tester);
+        backend.goAway();
+        await ctrlEnter(tester);
+        await settle(tester);
+      }
+
+      testWidgets(
+        'when the window restarts with the server back and no newer draft was written, '
+        'then the reply goes and its box empties.',
+        (tester) async {
+          await holdReply(tester, 'Both, please.');
+
+          await closeWindow(tester);
+          await tester.pump(const Duration(minutes: 1));
+          final clear = backend.holdNextDraft();
+          backend.comeBack();
+          await openReply(tester);
+          final beforeClear = backend.boxDrafts.heldAt(place)?.text;
+          final clearReached = clear.reached.isCompleted;
+          clear.release.complete();
+          await settle(tester);
+
+          expect((clearReached, beforeClear), (true, 'Both, please.'));
+          expect(backend.threadWrites.map((write) => write.$2), [
+            'Both, please.',
+          ]);
+          expect(backend.boxDrafts.heldAt(place), isNull);
+          expect(tester.widget<EditableText>(field).controller.text, '');
+        },
+      );
+
+      testWidgets(
+        'when the window restarts with the server back and the desktop saves "And the footer." before the reply clears its draft, '
+        'then the reply goes and its box keeps "And the footer.".',
+        (tester) async {
+          await holdReply(tester, 'Both, please.');
+
+          await closeWindow(tester);
+          await tester.pump(const Duration(minutes: 1));
+          final clear = backend.holdNextDraft();
+          backend.comeBack();
+          await openReply(tester);
+          final clearReached = clear.reached.isCompleted;
+          backend.boxDrafts.write(
+            place,
+            const BoxDraft(text: 'And the footer.'),
+          );
+          clear.release.complete();
+          await settle(tester);
+
+          expect(clearReached, isTrue);
+          expect(backend.threadWrites.map((write) => write.$2), [
+            'Both, please.',
+          ]);
+          expect(backend.boxDrafts.heldAt(place)?.text, 'And the footer.');
+          expect(
+            tester.widget<EditableText>(field).controller.text,
+            'And the footer.',
           );
         },
       );
