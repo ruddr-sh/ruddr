@@ -530,11 +530,8 @@ class _Thread extends HookConsumerWidget {
     // will come, and what comes rises in under it as it leaves (design page
     // 57). The line of what its agent does now isn't history, and stands at
     // its foot under the face (design page 57, 3).
-    final agent = wait == null
-        ? null
-        : ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final face = useHistoryFace(
-      chat: agent,
+      chat: chat,
       wait: goesFar ? null : wait,
       failed: thread.failed,
       again: () => ref.read(threadProvider(chat).notifier).readAgain(),
@@ -1273,7 +1270,7 @@ class _Thread extends HookConsumerWidget {
       hold: hold,
       whole: whole,
       atOnce: atOnce,
-      middle: (wait: face.middle, goesFar: goesFar, agent: agent),
+      middle: (wait: face.middle, goesFar: goesFar, chat: chat),
       leavingFace: face.leaving,
       loaded: thread.loaded,
       roomAbove: thread.loaded && !thread.atStart,
@@ -1413,7 +1410,7 @@ class _ThreadTells extends InheritedModel<Object> {
   /// What the face in its middle says while it draws none of its history,
   /// whether it stands there for a place far from what it draws, and whose
   /// it is.
-  final ({ViewWait? wait, bool goesFar, Chat? agent}) middle;
+  final ({ViewWait? wait, bool goesFar, ChatId chat}) middle;
 
   /// The face that stood at its top, as it leaves.
   final Widget leavingFace;
@@ -1807,17 +1804,17 @@ class _FaceOver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _ThreadTells(:atOnce, middle: (:wait, :goesFar, :agent)) =
+    final _ThreadTells(:atOnce, middle: (:wait, :goesFar, :chat)) =
         _ThreadTells.of(context, _Part.middle);
     return _AtOnce(
       atOnce: atOnce,
       child: WaitsFor(
         wait: wait,
-        chat: agent,
+        chat: chat,
         rises: true,
         builder: (_) => WaitsFor(
           wait: goesFar ? const ViewReading('Reading the history') : null,
-          chat: agent,
+          chat: chat,
           keeps: true,
           builder: (_) =>
               IgnorePointer(ignoring: goesFar, child: const _Scroll()),
@@ -2572,7 +2569,7 @@ class BubbleView extends StatefulWidget {
   final BubbleLook look;
 
   /// The chat whose agent's face leads the agent's words as a note.
-  final Chat? face;
+  final ChatId? face;
 
   /// As a note, the face that leads its words in [face]'s place, as a
   /// person's from GitHub ([AgentNote.avatar]); and what stands after its
@@ -3163,8 +3160,8 @@ class ThreadNote extends ConsumerWidget {
 
   final Bubble bubble;
 
-  /// The chat, whose agent's face, name and team the note draws.
-  final Chat? face;
+  /// The chat whose agent's face and name lead the agent's words.
+  final ChatId? face;
 
   final DateTime now;
 

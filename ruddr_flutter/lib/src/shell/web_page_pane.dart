@@ -14,7 +14,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../backend/backend.dart' show chatsProvider;
 import '../model/chat.dart';
 import '../model/links.dart';
 import '../model/page.dart' show PageId;
@@ -267,29 +266,14 @@ class LiveSiteView extends ConsumerWidget {
               Positioned.fill(
                 child: ColoredBox(
                   color: Palette.of(context).page,
-                  child: OnItsWayFace(
-                    wait: wait,
-                    chat: ref.watch(
-                      chatsProvider.select(
-                        (chats) => chats.value
-                            ?.where((each) => each.id == chat)
-                            .firstOrNull,
-                      ),
-                    ),
-                  ),
+                  child: OnItsWayFace(wait: wait, chat: chat),
                 ),
               ),
             Positioned.fill(
               child: PagesElsewhere(
                 open: () => openElsewhere(ref.read, () => url),
                 ground: Palette.of(context).page,
-                chat: ref.watch(
-                  chatsProvider.select(
-                    (chats) => chats.value
-                        ?.where((each) => each.id == chat)
-                        .firstOrNull,
-                  ),
-                ),
+                chat: chat,
               ),
             ),
           ],

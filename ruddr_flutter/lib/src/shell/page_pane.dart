@@ -23,8 +23,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show LineRun;
 import '../backend/acts.dart';
 import '../backend/backend.dart';
+import '../model/agents.dart' show AgentDescriptor;
 import '../model/box_draft.dart' show DraftPlace;
-import '../model/chat.dart' show AgentKind, Chat, ChatId, DrawnChats, Member;
+import '../model/chat.dart' show AgentKind, Chat, ChatId;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart' show ProjectId;
@@ -46,12 +47,11 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/still_bars.dart';
-import '../widgets/avatar.dart';
-import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/chips.dart' show Tabs;
 import 'chat_area.dart' show viewRise;
+import 'chat_draws.dart' show drawnOf;
 import '../widgets/count_pill.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
@@ -1817,10 +1817,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                     color: palette.well,
                                     child: face,
                                   ),
-                                  chat: ref
-                                      .watch(drawnChatOf(page?.chat))
-                                      .chats
-                                      .firstOrNull,
+                                  chat: page?.chat,
                                   builder: (_) => const SizedBox(),
                                 ),
                               ),
@@ -1837,10 +1834,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                   ),
                                   page: widget.page,
                                   ground: palette.well,
-                                  chat: ref
-                                      .watch(drawnChatOf(page?.chat))
-                                      .chats
-                                      .firstOrNull,
+                                  chat: page?.chat,
                                 ),
                               ),
                           ],

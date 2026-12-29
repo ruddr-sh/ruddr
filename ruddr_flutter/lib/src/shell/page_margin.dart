@@ -1299,35 +1299,7 @@ class NoteFold extends ConsumerWidget {
     final row = ref.watch(agentPageProvider(page));
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
-    final chat = note.agents
-        ? writerOf(ref, note.first)
-        // As it draws ([DrawnChats]), so that the server telling you saw
-        // it builds nothing (A280).
-        : ref
-              .watch(
-                chatsProvider.select((chats) {
-                  final all = chats.value ?? const <Chat>[];
-                  final holder = all
-                      .where((each) => each.id == row?.chat)
-                      .firstOrNull;
-                  // A finding's reviewer, by its name in the holder's team
-                  // (S131).
-                  if (note.first case PageEntry(
-                    kind: PageEntryKind.finding,
-                    :final by?,
-                  )) {
-                    final member = (holder?.members ?? const <Member>[])
-                        .where((each) => each.name == by)
-                        .firstOrNull;
-                    return DrawnChats([
-                      ?all.where((each) => each.id == member?.chat).firstOrNull,
-                    ]);
-                  }
-                  return DrawnChats([?holder]);
-                }),
-              )
-              .chats
-              .firstOrNull;
+    final chat = noteChatOf(ref, row?.chat, note.first);
     final latest = note.thread
         .where((entry) => entry.kind == PageEntryKind.reply)
         .lastOrNull
@@ -1378,13 +1350,7 @@ class NoteFold extends ConsumerWidget {
                       size: 14,
                       color: palette.ink3,
                     ),
-                    if (chat != null)
-                      Avatar(
-                        seed: chat.avatarSeed,
-                        colors: AvatarPalettes.of(chat.palette),
-                        size: 16,
-                        ring: palette.page,
-                      ),
+                    if (chat != null) NoteFace(chat: chat),
                     if (note.open) ...[
                       Flexible(child: words),
                       Expanded(
@@ -1613,32 +1579,14 @@ List<Widget> _usePageEntries(
     }
     return soonest;
   });
-  final chat = ref.watch(drawnChatOf(row?.chat)).chats.firstOrNull;
+  final chat = row?.chat;
+  final agent = _agentOf(ref, chat);
+  final away = ref.watch(drawnOf(chat, awayNameOf));
   final latest = row?.latestVersion;
-  // A finding's reviewer, by its name in the team of the chat whose page
-  // it is (S131), and its unit, by its lines' path.
-  final reviewer = switch (note.first) {
-    PageEntry(kind: PageEntryKind.finding, :final by?) =>
-      ref
-          .watch(
-            chatsProvider.select((chats) {
-              final members = chat?.members ?? const <Member>[];
-              final member = members
-                  .where((each) => each.name == by)
-                  .firstOrNull;
-              return DrawnChats([
-                ?chats.value
-                    ?.where((each) => each.id == member?.chat)
-                    .firstOrNull,
-              ]);
-            }),
-          )
-          .chats
-          .firstOrNull,
-    _ => null,
-  };
-  // Its agent's own note's chat, whose agent wrote it (S333).
-  final writer = writerOf(ref, note.first);
+  // Whose face leads its first words, where its page's agent didn't write
+  // them: a finding's reviewer (S131), or its agent's own note's writer
+  // (S333); and its unit, by its lines' path.
+  final writer = noteChatOf(ref, chat, note.first);
   final unit = !note.finding
       ? null
       : ref.watch(
@@ -1667,7 +1615,7 @@ List<Widget> _usePageEntries(
                     entry.images.isEmpty =>
               WaitingToSend(
                 waits: row?.waits(entryNumberOf(entry.id)) ?? false,
-                queued: queued(entry) ? queuedLabel(chat) : null,
+                queued: queued(entry) ? queuedLabel(away) : null,
                 saysQueued: !sharing.contains(entry),
                 onDelete: switch (entry.id) {
                   final id? =>
@@ -1684,7 +1632,7 @@ List<Widget> _usePageEntries(
             PageEntryKind.note || PageEntryKind.write => WaitingToSend(
               waits: row?.waits(entryNumberOf(entry.id)) ?? false,
               // Then Queued until its agent is given it (L96).
-              queued: queued(entry) ? queuedLabel(chat) : null,
+              queued: queued(entry) ? queuedLabel(away) : null,
               saysQueued: !sharing.contains(entry),
               onDelete: switch (entry.id) {
                 final id? =>
@@ -1742,7 +1690,7 @@ List<Widget> _usePageEntries(
               // images under its words (S84; AGENTS.md, Code: one core),
               // read once its row names the chat that keeps them.
               child: ThreadNote(
-                chat: row?.chat,
+                chat: chat,
                 bubble: Bubble([
                   YourMessage(
                     id: entry.id ?? '',
@@ -1750,11 +1698,7 @@ List<Widget> _usePageEntries(
                     // The skills and files you picked in it as its
                     // agent gets them, which your words draw back as
                     // their chips (A175).
-                    text: writtenFor(
-                      entry.words ?? '',
-                      entry.chips,
-                      ref.watch(agentProvider(chat?.kind ?? AgentKind.unknown)),
-                    ),
+                    text: writtenFor(entry.words ?? '', entry.chips, agent),
                     images: entry.images,
                   ),
                 ]),
@@ -1763,7 +1707,7 @@ List<Widget> _usePageEntries(
               ),
             ),
             PageEntryKind.reply => ThreadNote(
-              chat: row?.chat,
+              chat: chat,
               bubble: Bubble([
                 AgentMessage(
                   id: entry.id ?? '',
@@ -1802,7 +1746,7 @@ List<Widget> _usePageEntries(
             // Its agent's own note (S333), as its reply is drawn, by the
             // chat whose agent wrote it, never yours to edit or delete.
             PageEntryKind.agentNote => ThreadNote(
-              chat: row?.chat,
+              chat: chat,
               bubble: Bubble([
                 AgentMessage(
                   id: entry.id ?? '',
@@ -1811,16 +1755,13 @@ List<Widget> _usePageEntries(
                 ),
               ]),
               face: writer,
-              // The agent's name over its words (threads.md, *The panel
-              // is a page's margin*), the chat's that wrote it.
-              name: writerNameOf(ref, entry),
               now: now,
               unread: unread.contains(entry.id),
             ),
             // A unit's reviewer's finding (S131): its name and round
             // over its words, its face its chat's in the team.
             PageEntryKind.finding => ThreadNote(
-              chat: row?.chat,
+              chat: chat,
               bubble: Bubble([
                 AgentMessage(
                   id: entry.id ?? '',
@@ -1828,7 +1769,7 @@ List<Widget> _usePageEntries(
                   text: entry.words ?? '',
                 ),
               ]),
-              face: reviewer,
+              face: writer,
               name: entry.by,
               detail: switch (entry.round) {
                 final round? => 'round $round',
@@ -1888,8 +1829,7 @@ List<Widget> _usePageEntries(
     ref,
     noteBoxOf(page, note),
     entries,
-    chat: row?.chat,
-    face: chat,
+    chat: chat,
     now: now,
   );
   if (onSeen == null) return [...shown, ...going];
@@ -1919,6 +1859,14 @@ Key _entryKeyOf(PageEntry entry) => switch (entry.sendId) {
   null => ValueKey((entry.kind, entry.id, entry.at)),
 };
 
+/// The agent of chat [chat], whose skills and files your words name as it
+/// gets them.
+AgentDescriptor _agentOf(WidgetRef ref, ChatId? chat) => ref.watch(
+  agentProvider(
+    ref.watch(drawnOf(chat, (chat) => chat.kind)) ?? AgentKind.unknown,
+  ),
+);
+
 /// Your words on their way from [box], a thread's box, that none of its
 /// [entries] took the place of yet (A338): each drawn at the thread's
 /// foot as the entry it will be, a message of yours in [chat]'s thread
@@ -1930,11 +1878,10 @@ List<Widget> _goingIn(
   Object box,
   List<PageEntry> entries, {
   required ChatId? chat,
-  required Chat? face,
   required DateTime now,
 }) {
   final taken = {for (final entry in entries) ?entry.sendId};
-  final agent = ref.watch(agentProvider(face?.kind ?? AgentKind.unknown));
+  final agent = _agentOf(ref, chat);
   final context = ref.context;
   // Words for GitHub as it gets them, whichever agent the thread's is.
   final posts = WordsForGitHub.of(context) != null;
@@ -1954,7 +1901,7 @@ List<Widget> _goingIn(
                       : writtenFor(going.words, going.chips, agent),
                 ),
               ]),
-              face: face,
+              face: chat,
               now: now,
             ),
           ),
@@ -2206,7 +2153,6 @@ class NewNoteCard extends StatelessWidget {
                     known,
                     const [],
                     chat: chat,
-                    face: ref.watch(drawnChatOf(chat)).chats.firstOrNull,
                     now: ref.watch(clockProvider).now(),
                   ).lastOrNull,
                   null => null,

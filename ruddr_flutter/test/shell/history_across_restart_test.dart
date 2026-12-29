@@ -4,7 +4,6 @@ import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -16,9 +15,10 @@ import '../support/kept_chats.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/phone.dart' show setWindowSize;
+import '../support/wait_faces.dart' show agentFaceWorks;
 import 'chat_fill_test.dart' show fillEnding, holdRead, lineTop, tallWindow;
 import 'decision_card_test.dart' show showChatOn;
-import 'history_face_test.dart' show historyFaceAvatar, historyFaceSays;
+import 'history_face_test.dart' show historyFace, historyFaceSays;
 import 'opens_from_memory_test.dart' show startOnSearch;
 
 // A219: a chat whose history the server has always draws it. The window's
@@ -243,7 +243,7 @@ void main() {
               why: historyFaceSays(
                 "The server didn't answer in 20 s",
               ).evaluate().length,
-              working: tester.widget<ChatAvatar>(historyFaceAvatar).moving,
+              working: agentFaceWorks(tester, historyFace),
             ),
             (says: 1, why: 1, working: false),
           );

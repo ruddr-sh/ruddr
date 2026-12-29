@@ -20,7 +20,8 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
-import 'chat_avatar.dart' show ChatAvatar;
+import 'chat_avatar.dart' show FaceOf;
+import 'chat_draws.dart' show drawnOf;
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'page_pane.dart'
@@ -837,13 +838,15 @@ class DraftedBy extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final face = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
+    final chat = this.chat;
+    // Whether the window has it: its face reads the rest.
+    final listed = ref.watch(drawnOf(chat, (_) => true)) ?? false;
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 5,
       children: [
         const Text('drafted by'),
-        if (face != null) ChatAvatar(chat: face, size: faceSize, dot: false),
+        if (chat != null && listed) FaceOf(chat: chat, size: faceSize),
         Flexible(
           child: Text(
             agent ?? 'its agent',

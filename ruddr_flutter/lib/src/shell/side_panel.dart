@@ -2110,15 +2110,7 @@ class _CodeShows extends ConsumerWidget {
           key: const ValueKey(#reviewing),
           child: WaitsFor(
             wait: const ViewReading('Reading the review'),
-            chat: chat == null
-                ? null
-                : ref.watch(
-                    chatsProvider.select(
-                      (chats) => chats.value
-                          ?.where((each) => each.id == chat)
-                          .firstOrNull,
-                    ),
-                  ),
+            chat: chat,
             builder: (_) => const SizedBox(),
           ),
         ),

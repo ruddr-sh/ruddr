@@ -307,7 +307,7 @@ class WaitFace extends StatelessWidget {
     required this.working,
   });
 
-  final Chat? chat;
+  final ChatId? chat;
 
   /// With no [chat], the face drawn: Ruddr's own, or one a place draws of
   /// its own, as New project's first face (agents.md).
@@ -321,15 +321,23 @@ class WaitFace extends StatelessWidget {
   static const ruddrSeed = 'ruddr';
 
   @override
-  Widget build(BuildContext context) => switch (chat) {
-    final chat? => ChatAvatar(
-      chat: chat,
+  Widget build(BuildContext context) {
+    final own = Avatar(
+      seed: seed,
+      colors: colors,
       size: size,
-      dot: false,
-      moving: working,
-    ),
-    null => Avatar(seed: seed, colors: colors, size: size, working: working),
-  };
+      working: working,
+    );
+    return switch (chat) {
+      final chat? => FaceOf(
+        chat: chat,
+        size: size,
+        moving: working,
+        orElse: own,
+      ),
+      null => own,
+    };
+  }
 }
 
 /// [words] as a line under way ends them, beside a face that moves: in one
@@ -366,7 +374,7 @@ class OnItsWayFace extends HookConsumerWidget {
   });
 
   final ViewWait wait;
-  final Chat? chat;
+  final ChatId? chat;
   final bool lifted;
 
   /// How big the face stands: 40 points on the desktop and 48 on the
@@ -665,7 +673,7 @@ class OnItsWayLine extends HookConsumerWidget {
 
   final String what;
   final ViewFailed? failed;
-  final Chat? chat;
+  final ChatId? chat;
   final DateTime? retryAt;
 
   @override
@@ -752,7 +760,7 @@ class WaitsFor extends HookWidget {
   });
 
   final ViewWait? wait;
-  final Chat? chat;
+  final ChatId? chat;
   final bool expand;
 
   /// Whether it's the view's own, which waits in its [FacePlace].
@@ -1045,7 +1053,7 @@ class LeavingFaces extends ChangeNotifier {
 
   /// Each face leaving, by its id: where it stood in [over], and what it
   /// said.
-  final _leaving = <Object, ({Rect at, ViewWait wait, Chat? chat})>{};
+  final _leaving = <Object, ({Rect at, ViewWait wait, ChatId? chat})>{};
 
   /// Each id's motion as its face leaves, made as its face first leaves and
   /// kept for the next, so that a hook's one ticker serves a place's one
@@ -1056,7 +1064,7 @@ class LeavingFaces extends ChangeNotifier {
   /// agent's, or Ruddr's own, at the size a view's face stands in its
   /// middle, over what [wait] says, at the top of its room
   /// ([OnItsWayFace], not lifted).
-  Widget standing(Object id, {required ViewWait wait, Chat? chat}) =>
+  Widget standing(Object id, {required ViewWait wait, ChatId? chat}) =>
       _StandingFace(faces: this, id: id, wait: wait, chat: chat);
 
   /// What the faces leave over, filling what holds them, as in a [Stack]'s
@@ -1140,7 +1148,7 @@ class _StandingFace extends StatefulWidget {
   final LeavingFaces faces;
   final Object id;
   final ViewWait wait;
-  final Chat? chat;
+  final ChatId? chat;
 
   @override
   State<_StandingFace> createState() => _StandingFaceState();
@@ -1254,7 +1262,7 @@ class WaitsInPlace extends HookWidget {
   });
 
   final ViewWait? wait;
-  final Chat? chat;
+  final ChatId? chat;
   final EdgeInsets room;
   final WidgetBuilder builder;
 

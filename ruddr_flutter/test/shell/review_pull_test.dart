@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show FaceOf;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy, YourReviewCard;
 import 'package:ruddr_flutter/src/shell/review_history.dart'
@@ -32,6 +32,7 @@ import '../support/review_details.dart'
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/wait_faces.dart' show agentFacesIn;
 import 'review_itself_test.dart' show cardInList, itselfLine, openItsThread;
 import 'review_threads_test.dart' show line13, tall;
 
@@ -675,12 +676,7 @@ void main() {
                 .descendant(of: by, matching: find.text('Design pages'))
                 .evaluate()
                 .length,
-            face: tester
-                .widget<ChatAvatar>(
-                  find.descendant(of: by, matching: find.byType(ChatAvatar)),
-                )
-                .chat
-                .id,
+            face: tester.widget<FaceOf>(agentFacesIn(by)).chat,
           ),
           (name: 1, face: ReviewPage.chat.id),
         );

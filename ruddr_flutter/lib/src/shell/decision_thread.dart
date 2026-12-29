@@ -21,6 +21,7 @@ import '../widgets/glyph.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/whole_pixels.dart';
+import 'chat_draws.dart' show drawnOf;
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
@@ -111,12 +112,7 @@ class DecisionThread extends HookConsumerWidget {
       }
       return soonest;
     });
-    final chat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == decision.chat).firstOrNull,
-      ),
-    );
+    final away = ref.watch(drawnOf(decision.chat, awayNameOf));
     // The note it came from counts once, copied or not.
     final talk = view.talk + (from != null && copied == null ? 1 : 0);
     // A page's question's notes wait with its page's while they go
@@ -140,7 +136,6 @@ class DecisionThread extends HookConsumerWidget {
       decision: decision,
       view: view,
       entry: entry,
-      chat: chat,
       now: now,
       unread: unread.contains(entry.id),
       box: box,
@@ -152,7 +147,7 @@ class DecisionThread extends HookConsumerWidget {
         DecisionEntry(kind: DecisionEntryKind.note, :final id?) =>
           WaitingToSend(
             waits: waitsWithNotes(decision, page, entry),
-            queued: queued(entry) ? queuedLabel(chat) : null,
+            queued: queued(entry) ? queuedLabel(away) : null,
             saysQueued: !sharing.contains(entry),
             onDelete: () => ref
                 .read(pageActionsProvider)
@@ -293,7 +288,6 @@ class DecisionThread extends HookConsumerWidget {
                   text: going.words,
                 ),
                 going: going,
-                chat: chat,
                 now: now,
               ),
             ),
@@ -317,7 +311,6 @@ class _EntryOf extends StatelessWidget {
     required this.decision,
     required this.view,
     required this.entry,
-    required this.chat,
     required this.now,
     this.unread = false,
     this.box,
@@ -338,9 +331,6 @@ class _EntryOf extends StatelessWidget {
   /// The box a note's words are edited in, in their place (S136).
   final Widget? box;
 
-  /// The decision's chat, whose agent replies.
-  final Chat? chat;
-
   final DateTime now;
 
   /// Your note or answer as a message of yours in a thread, [over] leading
@@ -358,7 +348,7 @@ class _EntryOf extends StatelessWidget {
             images: entry.images,
           ),
     ]),
-    face: chat,
+    face: decision.chat,
     now: now,
     over: over,
     detail: switch (entry.version) {
@@ -397,7 +387,7 @@ class _EntryOf extends StatelessWidget {
             text: entry.text ?? '',
           ),
         ]),
-        face: chat,
+        face: decision.chat,
         now: now,
         unread: unread,
       ),
@@ -871,15 +861,19 @@ class NoteEditBox extends HookWidget {
   }
 }
 
-/// What the line under your words on their way to [agent], its chat, says
-/// once they went and it wasn't given them yet (L96): that they wait for it
-/// to be back while it is paused or pausing or has no terminal, which never
-/// resumes for them, else Queued, as a message it hasn't taken says.
-String queuedLabel(Chat? agent) => switch (agent) {
-  final agent? when awayFromNotes(agent) =>
-    'Queued till ${teamNameOf(agent)} is back',
-  _ => 'Queued',
+/// What the line under your words on their way to an agent says once they
+/// went and it wasn't given them yet (L96): that they wait for it to be back
+/// while it's [away], by its name ([awayNameOf]), else Queued, as a message
+/// it hasn't taken says.
+String queuedLabel(String? away) => switch (away) {
+  final name? => 'Queued till $name is back',
+  null => 'Queued',
 };
+
+/// The name of [agent], a chat's, in its team, while it takes none of your
+/// notes until it is back ([awayFromNotes]); null while it takes them.
+String? awayNameOf(Chat agent) =>
+    awayFromNotes(agent) ? teamNameOf(agent) : null;
 
 /// Whether [agent], a chat's, takes none of your notes until it is back,
 /// which never resumes for them: it is paused or pausing, or has no

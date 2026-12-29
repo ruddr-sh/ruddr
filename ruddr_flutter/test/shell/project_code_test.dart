@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/model/review.dart' show ReviewClose;
 import 'package:ruddr_flutter/src/model/work.dart' show WorkWaits;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/list_groups.dart';
@@ -34,6 +33,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
+import '../support/wait_faces.dart' show agentsIn;
 import '../support/work_fixtures.dart';
 import 'chat_doors_test.dart' show doorRead;
 import 'projects_rail_test.dart' show projectView, showView;
@@ -830,12 +830,7 @@ void main() {
               .descendant(of: face, matching: find.text('Reading the review…'))
               .evaluate()
               .length,
-          whose: tester
-              .widgetList<ChatAvatar>(
-                find.descendant(of: face, matching: find.byType(ChatAvatar)),
-              )
-              .map((avatar) => avatar.chat.name)
-              .join(', '),
+          whose: agentsIn(tester, face).join(', '),
         ),
         (says: 1, whose: 'Brief'),
       );

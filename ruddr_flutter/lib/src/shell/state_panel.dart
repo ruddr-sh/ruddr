@@ -210,21 +210,18 @@ class StateOverThread extends HookConsumerWidget {
                 alignment: Alignment.bottomCenter,
                 // Each opening starts afresh, though it was still folding
                 // away.
-                child: OfChat(
+                child: StatePanel(
                   key: ValueKey(openings.value),
                   chat: chat,
-                  builder: (context, chat) => StatePanel(
-                    chat: chat,
-                    state: shown.state,
-                    coming: shown.coming,
-                    open: shows,
-                    opened: opened.id,
-                    kept: kept,
-                    onOpened: (id, seen) => picked.value = (
-                      opening: openings.value,
-                      id: id,
-                      seen: seen,
-                    ),
+                  state: shown.state,
+                  coming: shown.coming,
+                  open: shows,
+                  opened: opened.id,
+                  kept: kept,
+                  onOpened: (id, seen) => picked.value = (
+                    opening: openings.value,
+                    id: id,
+                    seen: seen,
                   ),
                 ),
               ),
@@ -265,7 +262,7 @@ class StatePanel extends HookConsumerWidget {
     required this.onOpened,
   });
 
-  final Chat chat;
+  final ChatId chat;
   final StateView state;
 
   /// Whether its state is on its way, [state] empty until it comes.
@@ -297,13 +294,13 @@ class StatePanel extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final reads = ref.watch(stateReadsProvider(chat.id));
-    final reader = ref.read(stateReadsProvider(chat.id).notifier);
+    final reads = ref.watch(stateReadsProvider(chat));
+    final reader = ref.read(stateReadsProvider(chat).notifier);
     useEffect(() {
       if (open) {
         unawaited(
           toldOfState(
-            ref.read(backendProvider).openState(chat.id),
+            ref.read(backendProvider).openState(chat),
             "while opening a chat's state",
           ),
         );
@@ -315,19 +312,28 @@ class StatePanel extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => lineTimeLabelChanges(updated ?? now, now),
     );
+    // All it draws of its chat, so that none of its chat's news builds it
+    // (A547): whether it's in a team, and whether it leads one.
+    final draws = useDrawn(
+      ref,
+      drawnOf(
+        chat,
+        (chat) => (team: chat.inTeam, leads: chat.members.isNotEmpty),
+      ),
+    );
     // A team's chat has nothing to read here (state-r3/p1 A).
-    final team = chat.inTeam;
+    final team = draws?.team ?? false;
     final unread = team ? const <StateBlock>[] : unreadOf(state, reads);
     // In the phone's frame from the desktop's width, as a phone turned
     // sideways, a button at Mark all read's right puts it full screen.
     final sideways = phone && FormFactor.wideOf(context);
-    final full = fullStateIn(context, ref, chat.id);
+    final full = fullStateIn(context, ref, chat);
     // A coordinator's chat draws Today and Next whether its team has units
     // or not (A288), and a chat with units does (state.md); its units'
     // items aren't rows of the list under it: on the desktop a click on a
     // unit opens its item's row there, with its history, and on the phone
     // a tap opens its unit as a sheet.
-    final today = chat.members.isNotEmpty || state.units.isNotEmpty;
+    final today = (draws?.leads ?? false) || state.units.isNotEmpty;
     final unitItems = today
         ? {for (final unit in state.units) ?unit.item}
         : const <String>{};
@@ -355,18 +361,17 @@ class StatePanel extends HookConsumerWidget {
       }
       reader.read(block);
     };
-    // Today and Next as it stands until its chat, its team or its state
-    // changes: each line the coordinator writes builds this panel again,
-    // and leaves Today and Next as it is (A244).
+    // Today and Next as it stands until its chat or its state changes: what
+    // you open or read builds this panel again, and leaves Today and Next as
+    // it is (A244).
     final todayAndNext = useMemoized(
       () => TodayAndNext(
         key: const ValueKey(TodayAndNext),
-        chat: chat.id,
-        members: chat.members,
+        chat: chat,
         state: state,
         onOpen: (unit) => openUnit.value(unit),
       ),
-      [chat.id, state, ...chat.members],
+      [chat, state],
     );
     // A team's chat's foot holds Installed alone, which the install scripts
     // write; its other facts stay out of its panel (state-r3/p1 A; A288).
@@ -393,7 +398,7 @@ class StatePanel extends HookConsumerWidget {
       onRead: () => reader.read(block),
     );
     return ReadSelection(
-      chat: chat.id,
+      chat: chat,
       child: Container(
         decoration: BoxDecoration(
           color: palette.page,
@@ -425,9 +430,8 @@ class StatePanel extends HookConsumerWidget {
                           now: now,
                           onReadAll: () => reader.readAll(state),
                           full: sideways ? full : null,
-                          onFull: () => ref
-                              .read(fullStateProvider.notifier)
-                              .toggle(chat.id),
+                          onFull: () =>
+                              ref.read(fullStateProvider.notifier).toggle(chat),
                         ),
                       if (today) todayAndNext,
                       ?switch (openedUnit) {
@@ -671,7 +675,7 @@ class _Item extends ConsumerWidget {
     required this.onRead,
   });
 
-  final Chat chat;
+  final ChatId chat;
   final StateBlock block;
   final bool unread;
   final bool historyOpen;
@@ -684,14 +688,13 @@ class _Item extends ConsumerWidget {
     // Open, its history and its thread read whole as they come, its newest
     // line standing meanwhile (S154).
     final whole = historyOpen
-        ? ref.watch(stateBlockProvider((chat.id, block.id))).value
+        ? ref.watch(stateBlockProvider((chat, block.id))).value
         : null;
     final thread = whole?.thread ?? block.thread;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         StateRow(
-          chat: chat,
           block: block,
           unread: unread,
           open: historyOpen,
@@ -707,7 +710,7 @@ class _Item extends ConsumerWidget {
                     StateHistory(lines: whole?.lines ?? block.lines, now: now),
                     _Thread(chat: chat, block: block.id, thread: thread),
                     if (block.droppedAt == null && block.kind.isWork)
-                      _Ask(chat: chat.id, block: block),
+                      _Ask(chat: chat, block: block),
                   ],
                 )
               : null,
@@ -773,7 +776,6 @@ class ItemHistory extends ConsumerWidget {
 class StateRow extends HookConsumerWidget {
   const StateRow({
     super.key,
-    required this.chat,
     required this.block,
     required this.unread,
     required this.open,
@@ -782,7 +784,6 @@ class StateRow extends HookConsumerWidget {
     required this.onRead,
   });
 
-  final Chat chat;
   final StateBlock block;
   final bool unread;
 
@@ -1441,7 +1442,7 @@ class _Thread extends HookConsumerWidget {
     required this.thread,
   });
 
-  final Chat chat;
+  final ChatId chat;
 
   /// The block, by its id.
   final String block;
@@ -1463,7 +1464,7 @@ class _Thread extends HookConsumerWidget {
     // shows once*).
     Widget message(Object key, ThreadItem words) => ThreadNote(
       key: ValueKey(key),
-      chat: chat.id,
+      chat: chat,
       bubble: Bubble([words]),
       face: chat,
       now: now,
@@ -1489,7 +1490,7 @@ class _Thread extends HookConsumerWidget {
             ),
           },
         ),
-      for (final going in goingFrom(ref, _askBoxOf(chat.id, block)))
+      for (final going in goingFrom(ref, _askBoxOf(chat, block)))
         if (!taken.contains(going.sendId))
           message(('sent', going.sendId), going.message(going.words)),
     ];

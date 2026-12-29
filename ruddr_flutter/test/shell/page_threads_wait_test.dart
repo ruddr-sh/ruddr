@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
@@ -13,6 +12,7 @@ import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
+import '../support/wait_faces.dart' show agentsIn;
 import 'waits_for_test.dart' show faceSays;
 
 // A page's Threads says how many there are, or that there are none, only
@@ -64,15 +64,10 @@ int inSheet(Finder finder) =>
     find.descendant(of: theSheet, matching: finder).evaluate().length;
 
 /// Whose face stands in what [finder] finds, by its chat's name.
-String facesIn(WidgetTester tester, Finder finder) => tester
-    .widgetList<ChatAvatar>(
-      find.descendant(
-        of: find.descendant(of: finder, matching: find.byType(OnItsWayFace)),
-        matching: find.byType(ChatAvatar),
-      ),
-    )
-    .map((avatar) => avatar.chat.name)
-    .join('; ');
+String facesIn(WidgetTester tester, Finder finder) => agentsIn(
+  tester,
+  find.descendant(of: finder, matching: find.byType(OnItsWayFace)),
+).join('; ');
 
 /// What the margin says with no threads.
 const marginNone =

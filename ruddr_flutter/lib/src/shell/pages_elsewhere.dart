@@ -7,7 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart' show backendProvider;
-import '../model/chat.dart' show Chat;
+import '../model/chat.dart' show ChatId;
 import '../model/page.dart' show AgentPageView, PageId;
 import '../theme/palette.dart';
 import '../widgets/window_focus.dart';
@@ -126,7 +126,7 @@ class PagesElsewhere extends HookConsumerWidget {
   /// The page of Ruddr's it stands for, whose words are by whether it went to
   /// your browser ([pagesThereProvider]); null for any other.
   final PageId? page;
-  final Chat? chat;
+  final ChatId? chat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

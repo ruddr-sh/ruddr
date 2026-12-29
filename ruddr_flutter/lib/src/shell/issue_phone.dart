@@ -17,7 +17,8 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import 'ask_agent.dart' show FirstNoteOn, StartIssueButton, StartIssueSheet;
-import 'chat_avatar.dart' show ChatAvatar;
+import 'chat_avatar.dart' show FaceOf;
+import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'composer.dart' show composerDraftsProvider;
 import 'decisions_state.dart' show agentNameProvider;
 import 'issue_glance.dart';
@@ -137,7 +138,7 @@ class IssueFoot extends HookConsumerWidget {
   final ValueChanged<String> onNoted;
 
   /// Opens the chat that works on the issue.
-  final ValueChanged<Chat> onChat;
+  final ValueChanged<ChatId> onChat;
 
   /// How tall its two stand (page 120's `.isf`), and the room between and
   /// around them.
@@ -165,14 +166,7 @@ class IssueFoot extends HookConsumerWidget {
     // Another device's words show here, its box not open.
     useIssueDraft(ref, box, issue?.draft);
     final works = issue?.chat;
-    final chat = works == null
-        ? null
-        : ref.watch(
-            chatsProvider.select(
-              (chats) =>
-                  chats.value?.where((each) => each.id == works).firstOrNull,
-            ),
-          );
+    final listed = ref.watch(drawnOf(works, (_) => true)) ?? false;
     // The box's sheet, asked for by a tap, or by the pencil of your reply.
     final typeIn = useState<Object>(0);
     final boxAsks = useMemoized(PopoverAsks.new);
@@ -250,11 +244,11 @@ class IssueFoot extends HookConsumerWidget {
               Fold(
                 axis: Axis.horizontal,
                 fades: true,
-                child: chat == null
+                child: works == null || !listed
                     ? null
                     : Padding(
                         padding: const EdgeInsetsDirectional.only(end: _gap),
-                        child: _Face(chat: chat, onTap: () => onChat(chat)),
+                        child: _Face(chat: works, onTap: () => onChat(works)),
                       ),
               ),
               Expanded(
@@ -323,19 +317,20 @@ class IssueFoot extends HookConsumerWidget {
 
 /// The face of the [chat] that works on an issue, in Start's place at its
 /// foot (page 120's `.st1.fc`), which opens it.
-class _Face extends StatelessWidget {
+class _Face extends HookConsumerWidget {
   const _Face({required this.chat, required this.onTap});
 
-  final Chat chat;
+  final ChatId chat;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final name = useDrawn(ref, drawnOf(chat, (chat) => chat.name)) ?? '';
     return Control(
       onTap: onTap,
       says: ControlSays.label,
-      label: 'Open ${chat.name}',
+      label: 'Open $name',
       child: Container(
         width: IssueFoot._height,
         height: IssueFoot._height,
@@ -344,7 +339,7 @@ class _Face extends StatelessWidget {
           color: palette.page,
           border: Border.all(color: palette.line2),
         ),
-        child: ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+        child: FaceOf(chat: chat, size: 24, ring: palette.page),
       ),
     );
   }

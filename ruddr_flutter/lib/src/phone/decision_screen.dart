@@ -61,8 +61,15 @@ class DecisionScreen extends HookConsumerWidget {
     // Once Back takes it off, it sees nothing as it slides out.
     final showing = PanelHere.showsIn(context);
     useDecisionSeen(ref, id, showing: showing);
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final chat = chats.where((each) => each.id == decision?.chat).firstOrNull;
+    // The name of the chat that lists its agent's, read alone, so that no
+    // other news of it builds the decision (A547).
+    final listedAs = ref.watch(
+      chatsProvider.select((chats) {
+        final all = chats.value ?? const <Chat>[];
+        final chat = all.where((each) => each.id == decision?.chat).firstOrNull;
+        return chat == null ? null : listedChatOf(chat, all).name;
+      }),
+    );
     // An @ in its words and its thread names its chat, then its team, first.
     final screen = OverKeyboard(
       child: Column(
@@ -75,10 +82,7 @@ class DecisionScreen extends HookConsumerWidget {
             onBack: () => PhoneRoute.of(context).leave(),
             title: decision == null
                 ? const ScreenHeadLines.unnamed()
-                : _Title(
-                    decision: decision,
-                    chat: chat == null ? null : listedChatOf(chat, chats).name,
-                  ),
+                : _Title(decision: decision, chat: listedAs),
             actions: [?(decision == null ? null : _More(decision: decision))],
           ),
           Expanded(

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueButton;
-import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show FaceOf;
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
@@ -23,6 +23,7 @@ import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_requests.dart';
+import '../support/wait_faces.dart' show agentFacesIn;
 import 'project_prs_test.dart' show pr;
 
 // An issue opened in its list's place (A432; github.md, *An issue,
@@ -768,12 +769,7 @@ void main() {
                   .descendant(of: by, matching: find.text('Docs pass'))
                   .evaluate()
                   .length,
-              face: tester
-                  .widget<ChatAvatar>(
-                    find.descendant(of: by, matching: find.byType(ChatAvatar)),
-                  )
-                  .chat
-                  .id,
+              face: tester.widget<FaceOf>(agentFacesIn(by)).chat,
             ),
             (name: 1, face: MadeUp.docsPass.id),
           );

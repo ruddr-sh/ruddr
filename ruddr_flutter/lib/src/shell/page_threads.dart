@@ -26,14 +26,24 @@ String threadLabelOf(WidgetRef ref, PageNote note, String element) =>
       _ => 'Your note on $element',
     };
 
-/// The chat whose agent wrote [entry], its own note (S333), as the window
-/// lists it: the one whose face it keeps; null for any other entry, or a
-/// chat the window doesn't list.
-Chat? writerOf(WidgetRef ref, PageEntry entry) => switch (entry) {
-  PageEntry(kind: PageEntryKind.agentNote, :final byChat?) =>
-    ref.watch(drawnChatOf(byChat)).chats.firstOrNull,
-  _ => null,
-};
+/// The chat whose agent's face leads [first], a thread's first words on a page
+/// of chat [holder]'s: the one whose agent wrote its own note (S333); a
+/// finding's reviewer, by its name in the holder's team (S131); else the
+/// holder. Null for one the window doesn't list. It's told by its id alone,
+/// so that none of these chats' news builds the thread (A547).
+ChatId? noteChatOf(WidgetRef ref, ChatId? holder, PageEntry first) => ref.watch(
+  chatsProvider.select((chats) {
+    final all = chats.value ?? const <Chat>[];
+    Chat? of(ChatId? id) => all.where((each) => each.id == id).firstOrNull;
+    return switch (first) {
+      PageEntry(kind: PageEntryKind.agentNote, :final byChat) => of(byChat)?.id,
+      PageEntry(kind: PageEntryKind.finding, :final by?) => of(
+        of(holder)?.members.where((each) => each.name == by).firstOrNull?.chat,
+      )?.id,
+      _ => of(holder)?.id,
+    };
+  }),
+);
 
 /// What the agent that wrote [entry], its own note (S333), is named by, as
 /// its replies under it are and as everywhere ([Chat.agentName]; L454): the
@@ -287,7 +297,7 @@ class SheetThreadList extends HookWidget {
   final int toSend;
 
   final ViewWait? wait;
-  final Chat? chat;
+  final ChatId? chat;
 
   final List<SheetListed> questions;
   final List<SheetListed> threads;
@@ -440,7 +450,7 @@ List<String> openThreadsOf(WidgetRef ref, PageId page) {
 /// are: its view, read with its notes ([pageViewProvider]), on its way or
 /// failed; and its chat, whose agent's face stands in their place while
 /// they wait (loading.md, *Whose face*).
-({ViewWait? wait, Chat? chat}) threadsWaitOf(WidgetRef ref, PageId page) {
+({ViewWait? wait, ChatId? chat}) threadsWaitOf(WidgetRef ref, PageId page) {
   final holder = ref.watch(agentPageProvider(page).select((row) => row?.chat));
   return (
     wait: waitOf(
@@ -449,7 +459,7 @@ List<String> openThreadsOf(WidgetRef ref, PageId page) {
       failed: "Couldn't read the threads",
       again: () => readPageViewAgain(ref, page),
     ),
-    chat: ref.watch(drawnChatOf(holder)).chats.firstOrNull,
+    chat: holder,
   );
 }
 

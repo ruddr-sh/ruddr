@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
@@ -31,6 +32,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
+import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'decision_view.dart' show BackButtonGhost;
 import 'time.dart';
 import '../widgets/unselected.dart';
@@ -1376,7 +1378,7 @@ class YourNote extends StatelessWidget {
 /// [detail], when given, and when, [at], over [child] beside it, a dot
 /// before it while [unread]. Its message's Copy stands after its name,
 /// when and [mark], which [stamp], its frame's key, keys.
-class AgentNote extends StatelessWidget {
+class AgentNote extends HookConsumerWidget {
   const AgentNote({
     super.key,
     required this.chat,
@@ -1392,7 +1394,9 @@ class AgentNote extends StatelessWidget {
     this.end,
   });
 
-  final Chat? chat;
+  /// The chat whose agent's face and name lead it, each read where it's
+  /// drawn, so that its chat's news builds no note (A547).
+  final ChatId? chat;
 
   /// The face that leads its words in [chat]'s place, as a person's from
   /// GitHub (review.md, *Threads inline*: "people from GitHub keep their
@@ -1422,15 +1426,11 @@ class AgentNote extends StatelessWidget {
   final String? detail;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final chat = this.chat;
+    final agent = useDrawn(ref, drawnOf(chat, (chat) => chat.agentName));
     final head = Text(
-      [
-        name ?? chat?.agentName ?? 'its agent',
-        ?detail,
-        stampLabel(at, now),
-      ].join(' · '),
+      [name ?? agent ?? 'its agent', ?detail, stampLabel(at, now)].join(' · '),
       style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
     );
     final mark = this.mark;
@@ -1459,16 +1459,10 @@ class AgentNote extends StatelessWidget {
         Padding(
           // In the middle of its name's line, as tall as what ends it.
           padding: EdgeInsets.only(top: end == null ? 2 : 4),
-          child: avatar != null
-              ? SizedBox.square(dimension: 16, child: avatar)
-              : chat == null
-              ? const SizedBox.square(dimension: 16)
-              : Avatar(
-                  seed: chat.avatarSeed,
-                  colors: AvatarPalettes.of(chat.palette),
-                  size: 16,
-                  ring: palette.page,
-                ),
+          child: switch (avatar) {
+            final avatar? => SizedBox.square(dimension: 16, child: avatar),
+            null => NoteFace(chat: chat),
+          },
         ),
         Expanded(
           child: Column(
@@ -1503,6 +1497,34 @@ class AgentNote extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// The face of chat [chat]'s agent, as it leads its words in a thread
+/// ([AgentNote]) and stands in the line a thread folds to: 16 px, ringed by
+/// the page, never moving. It reads its own chat; its room is empty while
+/// the window has none.
+class NoteFace extends HookConsumerWidget {
+  const NoteFace({super.key, required this.chat});
+
+  final ChatId? chat;
+
+  static const _size = 16.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final face = useDrawn(
+      ref,
+      drawnOf(chat, (chat) => (seed: chat.avatarSeed, palette: chat.palette)),
+    );
+    return face == null
+        ? const SizedBox.square(dimension: _size)
+        : Avatar(
+            seed: face.seed,
+            colors: AvatarPalettes.of(face.palette),
+            size: _size,
+            ring: Palette.of(context).page,
+          );
   }
 }
 

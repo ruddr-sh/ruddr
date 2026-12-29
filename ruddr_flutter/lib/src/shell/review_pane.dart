@@ -10,7 +10,7 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
-import '../model/chat.dart' show Chat, ChatId;
+import '../model/chat.dart' show ChatId;
 import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
@@ -4613,8 +4613,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final palette = Palette.of(context);
     final page = ref.watch(agentPageProvider(widget.page));
     // Its chat, whose agent's face stands where what it reads is on its way
-    // (loading.md): each wait watches it alone, so that what its agent
-    // writes builds nothing here (A211).
+    // (loading.md), and reads it by itself (A211, A547).
     final ofChat = page?.chat;
     final reviewRead = ref.watch(reviewScopedProvider(widget.page));
     // Its notes come with its page's own read as it opens (S527;
@@ -5359,17 +5358,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                                 // Its lens on its way (S224): its agent's
                                 // face in the code's middle, its code
                                 // fading in as it comes (loading.md).
-                                _ => _WithChat(
-                                  ofChat,
-                                  watches: lensWait != null,
-                                  (chat) => WaitsFor(
-                                    wait: lensWait,
-                                    chat: chat,
-                                    builder: (_) => _stands(
-                                      code,
-                                      review: review,
-                                      shows: shows,
-                                    ),
+                                _ => WaitsFor(
+                                  wait: lensWait,
+                                  chat: ofChat,
+                                  builder: (_) => _stands(
+                                    code,
+                                    review: review,
+                                    shows: shows,
                                   ),
                                 ),
                               },
@@ -5678,16 +5673,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                               alignment: Alignment.topLeft,
                               minWidth: width,
                               maxWidth: width,
-                              // Its chat watched only while the review waits,
-                              // for the face it draws (A211).
-                              child: _WithChat(
-                                wait == null ? null : ofChat,
-                                (chat) => WaitsFor(
-                                  placed: true,
-                                  wait: wait,
-                                  chat: chat,
-                                  builder: (_) => body,
-                                ),
+                              child: WaitsFor(
+                                placed: true,
+                                wait: wait,
+                                chat: ofChat,
+                                builder: (_) => body,
                               ),
                             ),
                           ),
@@ -5875,61 +5865,57 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 // The review's Tests in the code's place (A364).
                 (ReviewTestsShows(), final review?) => _testsOf(review),
                 // Its lens on its way (S224), as on the desktop.
-                _ => _WithChat(
-                  ofChat,
-                  watches: lensWait != null,
-                  (chat) => WaitsFor(
-                    wait: lensWait,
-                    chat: chat,
-                    builder: (_) => _stands(
-                      ReviewPhoneCode(
-                        ground: palette.codeInks.ground,
-                        comingOf: (path) => (
-                          shown: _shownOf(path),
-                          failed: _comingFailedOf(review, path),
-                        ),
-                        onFold: (fold, how) => unawaited(_openFold(fold, how)),
-                        riseOf: _riseOf,
-                        textOf: _textOf,
-                        layout: _layout,
-                        pulse: _pulsed,
-                        wraps: ref.watch(codeWrapsProvider),
-                        across: _phoneAcross,
-                        scroll: _scroll,
-                        lightOf: _lightOf,
-                        diffOf: _diffOf,
-                        language: _language,
-                        // The server reads a file's code as it's shown (S161).
-                        onShown: _shownFile,
-                        marked: marked,
-                        bright: review == null || shows == null
-                            ? null
-                            : brightOf(review, shows),
-                        written: _writtenOf(review),
-                        notes: noted,
-                        taken: _composing ? _new : null,
-                        sheetTop: _sheetTop,
-                        replyOn: switch (widget.shows) {
-                          PageNoteShows(:final note) when review != null =>
-                            switch (_threadNamed(note)) {
-                              final thread? => reviewThreadLinesOf(
-                                thread,
-                                review,
-                              ),
-                              null => null,
-                            },
-                          _ => null,
-                        },
-                        takenKind: _kindOf(review),
-                        onMark: (change, marked) => _mark([change.id], marked),
-                        onDiff: _showDiff,
-                        onNote: _startNote,
-                        onThread: _openThread,
-                        onOpen: (fold) => unawaited(_open(fold)),
+                _ => WaitsFor(
+                  wait: lensWait,
+                  chat: ofChat,
+                  builder: (_) => _stands(
+                    ReviewPhoneCode(
+                      ground: palette.codeInks.ground,
+                      comingOf: (path) => (
+                        shown: _shownOf(path),
+                        failed: _comingFailedOf(review, path),
                       ),
-                      review: review,
-                      shows: shows,
+                      onFold: (fold, how) => unawaited(_openFold(fold, how)),
+                      riseOf: _riseOf,
+                      textOf: _textOf,
+                      layout: _layout,
+                      pulse: _pulsed,
+                      wraps: ref.watch(codeWrapsProvider),
+                      across: _phoneAcross,
+                      scroll: _scroll,
+                      lightOf: _lightOf,
+                      diffOf: _diffOf,
+                      language: _language,
+                      // The server reads a file's code as it's shown (S161).
+                      onShown: _shownFile,
+                      marked: marked,
+                      bright: review == null || shows == null
+                          ? null
+                          : brightOf(review, shows),
+                      written: _writtenOf(review),
+                      notes: noted,
+                      taken: _composing ? _new : null,
+                      sheetTop: _sheetTop,
+                      replyOn: switch (widget.shows) {
+                        PageNoteShows(:final note) when review != null =>
+                          switch (_threadNamed(note)) {
+                            final thread? => reviewThreadLinesOf(
+                              thread,
+                              review,
+                            ),
+                            null => null,
+                          },
+                        _ => null,
+                      },
+                      takenKind: _kindOf(review),
+                      onMark: (change, marked) => _mark([change.id], marked),
+                      onDiff: _showDiff,
+                      onNote: _startNote,
+                      onThread: _openThread,
+                      onOpen: (fold) => unawaited(_open(fold)),
                     ),
+                    review: review,
+                    shows: shows,
                   ),
                 ),
               },
@@ -6054,15 +6040,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       // desktop; then the list until a pick opens its code,
                       // the one cross-fading into the other (motion.md,
                       // *Phone*).
-                      // As on the desktop, its chat watched only while
-                      // the review waits (A211).
-                      _WithChat(
-                        wait == null ? null : ofChat,
-                        (chat) => WaitsFor(
-                          wait: wait,
-                          chat: chat,
-                          builder: (_) => phoneBody,
-                        ),
+                      WaitsFor(
+                        wait: wait,
+                        chat: ofChat,
+                        builder: (_) => phoneBody,
                       ),
                       Positioned.fill(
                         child: PageSheet(
@@ -7480,33 +7461,6 @@ class _HeadMark extends StatelessWidget {
               small: true,
               onPressed: press,
             ),
-    );
-  }
-}
-
-/// What [builder] builds with chat [id] as it is now, watched here alone,
-/// so that its news, as each line its agent writes, builds what shows its
-/// agent's face and nothing around it (A211); with none, nothing watched.
-/// One that [watches] none, as the code while no face of its agent shows
-/// over it, takes the chat as it is when it's built, and builds for none
-/// of its news.
-class _WithChat extends ConsumerWidget {
-  const _WithChat(this.id, this.builder, {this.watches = true});
-
-  final ChatId? id;
-  final Widget Function(Chat? chat) builder;
-  final bool watches;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final id = this.id;
-    if (id == null) return builder(null);
-    Chat? of(AsyncValue<List<Chat>> chats) =>
-        chats.value?.where((each) => each.id == id).firstOrNull;
-    return builder(
-      watches
-          ? ref.watch(chatsProvider.select(of))
-          : of(ref.read(chatsProvider)),
     );
   }
 }

@@ -80,50 +80,56 @@ const said = (
 );
 
 /// Opens the thread of [words], one of [threads] on the decisions page, whole
-/// in the phone's sheet over it.
-Future<void> openOverPage(
+/// in the phone's sheet over it. Its backend.
+Future<FakeBackend> openOverPage(
   WidgetTester tester,
   List<Same> threads,
   String words,
 ) async {
-  await startPhoneWithPage(tester, pageWith(threads), pageWebWith(threads));
+  final backend = pageWith(threads);
+  await startPhoneWithPage(tester, backend, pageWebWith(threads));
   await showChat(tester, PagesPage.chat.id);
   await tester.tap(find.text('Open page'));
   await letPageSettle(tester);
   await openThreads(tester);
   await tester.tap(find.descendant(of: anySheet, matching: find.text(words)));
   await letPageSettle(tester);
+  return backend;
 }
 
 /// Opens the thread of [words], one of [threads] on socket_path.dart, whole
-/// in the phone's sheet over it.
-Future<void> openOverFile(
+/// in the phone's sheet over it. Its backend.
+Future<FakeBackend> openOverFile(
   WidgetTester tester,
   List<Same> threads,
   String words,
 ) async {
-  await showFilesOnPhone(tester, fileWith(threads));
+  final backend = fileWith(threads);
+  await showFilesOnPhone(tester, backend);
   await openInTree(tester, socketPathRows);
   await tester.tap(inFileScreen(findTip('Threads')));
   await letPageSettle(tester);
   await tester.tap(fileThreadRow(words));
   await letPageSettle(tester);
+  return backend;
 }
 
 /// Opens the thread of [words], one of [threads] on the review's picker,
-/// whole in the phone's sheet over its code.
-Future<void> openOverReview(
+/// whole in the phone's sheet over its code. Its backend.
+Future<FakeBackend> openOverReview(
   WidgetTester tester,
   List<Same> threads,
   String words,
 ) async {
-  await openReviewOnPhone(tester, reviewWith(threads));
+  final backend = reviewWith(threads);
+  await openReviewOnPhone(tester, backend);
   await tester.tap(phoneThreads);
   await letPageSettle(tester);
   await tester.tap(
     inReviewList(find.textContaining(words, findRichText: true)),
   );
   await letPageSettle(tester);
+  return backend;
 }
 
 /// Where the parts of the thread whole in the phone's sheet stand, from its
