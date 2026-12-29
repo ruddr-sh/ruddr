@@ -19,6 +19,7 @@ import '../transcripts/chat_links.dart' show tellsArtifact;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/last_words.dart';
 import '../transcripts/launch_reads.dart' show BackgroundCommand;
+import '../transcripts/packed_transcript.dart';
 import '../transcripts/pager.dart';
 import '../transcripts/session_titles.dart';
 import '../transcripts/summary.dart';
@@ -2844,7 +2845,7 @@ final class ChatList {
       final told = switch ((summary.title, summary.stoppedIn)) {
         (final title?, _) => title,
         (null, final stopped?) when index == null => await titleAtStart(
-          File(stopped),
+          transcriptAt(stopped),
           files
               .firstWhere((file) => file.path == stopped)
               .readBy(adapter, adapterOf),
@@ -3165,7 +3166,7 @@ final class ChatList {
     List<TranscriptFile> files,
   ) async => [
     for (final file in files)
-      switch (await FileStat.stat(file.path)) {
+      switch (await transcriptAt(file.path).stat()) {
         FileStat(type: FileSystemEntityType.notFound) => (
           path: file.path,
           size: null,

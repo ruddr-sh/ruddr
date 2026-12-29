@@ -135,6 +135,8 @@ import 'src/team/worktrees.dart';
 import 'src/terminals/chat_terminals.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
+import 'src/transcripts/handover_note.dart' show sizeWords;
+import 'src/transcripts/packed_transcript.dart' show brokenTranscript;
 import 'src/transcripts/transcript_mirrors.dart';
 import 'src/transcripts/chat_tokens.dart';
 import 'src/transcripts/goal_reader.dart';
@@ -462,6 +464,12 @@ Future<Serverpod> _start(
   final sessionFiles = SessionFiles(
     outside: outside,
     log: (message) => stderr.writeln('sessions: $message'),
+  );
+  // One an agent packed away is read as it was (S780), what's before its
+  // break where it breaks off.
+  brokenTranscript = (path, read) => stderr.writeln(
+    'sessions: $path breaks off: what it holds after ${sizeWords(read)} '
+    "can't be read",
   );
   // With the sessions each SessionStart hook tells on its terminals as
   // they came, stamped as the server takes them (S268), those told while

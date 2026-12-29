@@ -13,6 +13,7 @@ import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
 import 'launch_reads.dart' show ScanNeedles;
+import 'packed_transcript.dart';
 import 'pager.dart';
 
 /// How a search reads and tells (S758).
@@ -437,7 +438,7 @@ final class FindScan {
       if (_stopped || _full) break;
       final RandomAccessFile raf;
       try {
-        raf = await File(file.path).open();
+        raf = await transcriptAt(file.path).open();
       } on FileSystemException {
         // Gone since: it holds nothing any more.
         continue;

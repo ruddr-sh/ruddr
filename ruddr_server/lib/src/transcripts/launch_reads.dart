@@ -12,6 +12,7 @@ import '../timing/call_timing.dart';
 import '../server_clock.dart';
 import 'file_tail.dart';
 import 'line_machine.dart';
+import 'packed_transcript.dart';
 import 'pager.dart';
 
 /// The model, effort and permission mode an agent ran with, as its
@@ -39,7 +40,7 @@ Future<LaunchChoices> launchNamedIn(
   int from = 0,
 }) async {
   const none = (model: null, effort: null, permissionMode: null);
-  final file = File(path);
+  final file = transcriptAt(path);
   final reader = programOf(kind)?.choicesReader();
   if (reader == null || !await file.exists()) return none;
   final raf = await file.open();
@@ -88,7 +89,7 @@ Future<VersionNamed?> versionNamedIn(
   String path, {
   int scan = 1024 * 1024,
 }) async {
-  final file = File(path);
+  final file = transcriptAt(path);
   final program = programOf(kind);
   if (program == null || !await file.exists()) return null;
   final adapter = program.adapter();
@@ -258,7 +259,7 @@ abstract base class BackgroundReader {
   }
 
   Future<void> _readOn() async {
-    final file = File(path);
+    final file = transcriptAt(path);
     if (!await file.exists()) return;
     final keeper = _keeper;
     if (keeper != null && !_looked) {
@@ -477,7 +478,7 @@ abstract base class TranscriptScan {
   /// This scan once it has read the transcript at [path] from [offset] up
   /// to [end], a megabyte at a time.
   TranscriptScan readTo(String path, int end) {
-    final raf = File(path).openSync();
+    final raf = transcriptAt(path).openSync();
     try {
       raf.setPositionSync(offset);
       // The bytes read past [offset]: a line not ended yet.

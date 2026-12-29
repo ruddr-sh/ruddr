@@ -5,6 +5,7 @@ import '../generated/protocol.dart' show ChatItemKind;
 import 'adapter.dart';
 import 'entry.dart';
 import 'file_tail.dart';
+import 'packed_transcript.dart';
 import 'pager.dart';
 import 'summary.dart' show summaryScan;
 
@@ -145,7 +146,7 @@ Future<bool> begunByRuddrAlone(
   final budget = ReadBudget(maxScan);
   final RandomAccessFile raf;
   try {
-    raf = await File(file.path).open();
+    raf = await transcriptAt(file.path).open();
   } on FileSystemException {
     return false;
   }

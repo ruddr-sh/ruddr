@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles;
+import '../transcripts/support/packed.dart';
 import 'support/handover_fixtures.dart';
 import 'support/pause_world.dart';
 import 'support/pick_fixtures.dart';
@@ -272,6 +273,51 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given Codex in a chat, idle after a turn on session "s780-packed", which Codex packed away since, with Claude picked to take it over,',
+        () {
+          late PauseWorld world;
+          late AgentView first;
+          late String file;
+
+          setUp(() async {
+            (world, first, file) = await picked(
+              AgentKind.codex,
+              AgentKind.claude,
+              session: 's780-packed',
+            );
+            await packsAway(file);
+          });
+
+          test(
+            'when your message "Look again." goes, and Claude comes in, '
+            'then the note it\'s typed names the packed file, the one there to search.',
+            () async {
+              await world.agents.sendToChat(first.chatId, 'Look again.');
+              final next = await movedAgentIn(
+                world,
+                first.chatId,
+                left: first,
+                session: 's780-packed-next',
+                path: await newTranscript('s780-packed-next'),
+              );
+              await until(
+                () => world.typedInto(next.id).isNotEmpty,
+                what: 'the next agent\'s first message',
+              );
+
+              expect(
+                world.typedInto(next.id).single,
+                contains(
+                  'Codex\'s own transcript, with every command\'s '
+                  'output:\n  $file.zst  1 KB\n',
+                ),
+              );
+            },
+          );
         },
       );
 

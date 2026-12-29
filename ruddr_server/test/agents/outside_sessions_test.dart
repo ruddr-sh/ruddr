@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/folder_moves.dart';
 import 'package:test/test.dart';
 
+import '../transcripts/support/packed.dart';
 import 'support/outside_homes.dart';
 
 /// The sessions that ran outside the app (SPEC §8.5), read from scratch
@@ -478,6 +479,44 @@ void main() {
         ).list(AgentKind.claude, folder, held: (_) => false);
 
         expect(sessions.single.state, SessionState.unknown);
+      },
+    );
+  });
+
+  group('Given a Codex rollout of a folder, packed away,', () {
+    late OutsideHomes homes;
+    late String folder;
+
+    setUp(() async {
+      homes = await OutsideHomes.create();
+      folder = await homes.folder('codex-packed');
+      await packsAway(
+        await homes.codexRollout(a, cwd: folder, firstMessage: 'Older'),
+      );
+    });
+
+    test(
+      'when the folder\'s are listed, '
+      'then it comes with its first message.',
+      () async {
+        final sessions = await sessionsOf(
+          homes,
+        ).list(AgentKind.codex, folder, held: (_) => false);
+
+        expect(
+          [for (final session in sessions) (session.id, session.firstMessage)],
+          [(a, 'Older')],
+        );
+      },
+    );
+
+    test(
+      'when it\'s looked for by its thread id, '
+      'then its rollout is found by the name it was written by.',
+      () async {
+        final found = await sessionsOf(homes).find(AgentKind.codex, folder, a);
+
+        expect(found?.path, endsWith('-$a.jsonl'));
       },
     );
   });

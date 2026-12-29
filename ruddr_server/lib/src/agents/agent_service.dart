@@ -54,6 +54,7 @@ import '../transcripts/goal_book.dart'
     show GoalStands, goalResumeCommand, loopCommandOf, typedGoalOf;
 import '../transcripts/handover_note.dart' show NotedTranscript, handoverNote;
 import '../transcripts/launch_reads.dart';
+import '../transcripts/packed_transcript.dart';
 import '../transcripts/said_files.dart' show SaidMark;
 import '../transcripts/sent_form.dart';
 import '../transcripts/thread_routing.dart' show ThreadIndex, markedWithThread;
@@ -5301,15 +5302,18 @@ final class AgentService {
           .where((it) => it.sessionId == each.fromSession)
           .firstOrNull;
       if (row == null) continue;
+      // Where its agent packed it away, the packed one, as that's the file
+      // there to search.
+      final file = await fileHolding(row.path);
       final int size;
       try {
-        size = await File(row.path).length();
+        size = await file.length();
       } on FileSystemException {
         continue;
       }
       transcripts.insert(0, (
         agent: programOf(each.from)?.name ?? each.from.name,
-        path: row.path,
+        path: file.path,
         size: size,
       ));
     }
@@ -11373,8 +11377,9 @@ final class AgentService {
   /// have, or a subscription its agent has none of by that name; `invalid`
   /// for an agent Ruddr runs none of, a model or an effort its lists don't
   /// have, a role neither its project nor you have, a subscription for an
-  /// agent that takes none, or one with no week left; and, picked while a
-  /// move goes on, one that can't take the chat now.
+  /// agent that takes none, or one with no week left; for its coordinator's
+  /// pick against your pin ([_keepYourPin]), which names one of your plans;
+  /// and, picked while a move goes on, one that can't take the chat now.
   Future<void> pickAgent(
     int chatId,
     NextAgent next, {
@@ -11416,6 +11421,9 @@ final class AgentService {
     }
     if (choice == null && _moves.recordOf(chatId)?.choices.next == null) {
       return;
+    }
+    if (by == Asker.agent && next.agentKind != chat.agentKind) {
+      _keepYourPin(chatId, _coordinatorBy);
     }
     final asked = await _moves.ask(chatId, m.PickAgent(choice, by: by));
     if (asked case m.Refused(:final reason, kind: m.Refusal.refused)) {
@@ -19879,7 +19887,8 @@ final class AgentService {
         ),
       );
       for (final row in rows) {
-        if (!onDisk || (row.path.isNotEmpty && await File(row.path).exists())) {
+        if (!onDisk ||
+            (row.path.isNotEmpty && await transcriptAt(row.path).exists())) {
           return row.sessionId;
         }
       }

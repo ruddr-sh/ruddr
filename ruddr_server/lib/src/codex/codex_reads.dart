@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import '../generated/protocol.dart';
@@ -8,6 +7,7 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart' show RunsOnEntry;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/line_machine.dart';
+import '../transcripts/packed_transcript.dart';
 import 'codex_adapter.dart';
 
 // What Codex's transcript tells beside its items (S180): its work, its
@@ -220,7 +220,9 @@ final class _CommandScan extends TranscriptScan {
   @override
   void tookOver(TranscriptScan before, String path) {
     final kept = (before as _CommandScan)._ledger;
-    if (kept.readTo > _ledger.readTo) readTo(path, File(path).lengthSync());
+    if (kept.readTo > _ledger.readTo) {
+      readTo(path, transcriptAt(path).lengthSync());
+    }
     kept.adopt(_ledger);
     _ledger = kept;
   }

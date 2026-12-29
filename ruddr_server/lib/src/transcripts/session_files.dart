@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import '../agents/agent_programs.dart' show programOf;
 import '../agents/outside_sessions.dart';
 import '../generated/protocol.dart';
+import 'packed_transcript.dart';
 
 /// Which file a session's transcript is in now (S778; SPEC §9.1): the one
 /// its agent named, while it's there, else the one its agent keeps that
@@ -35,11 +34,10 @@ final class SessionFiles {
   /// the one found, null for none.
   final _said = <String, (String, String?)>{};
 
-  /// The file [kind]'s [session] is in, named at [told]; null while it's
-  /// nowhere, as a new session's before its first message, which is no news
-  /// ([awaited]), or one its agent packed away, as Codex does a rollout it
-  /// hasn't written in days, which Ruddr doesn't read. One [found] before,
-  /// and there still, isn't looked for again.
+  /// The file [kind]'s [session] is in, named at [told], packed away or not
+  /// ([transcriptAt]); null while it's nowhere, as a new session's before its
+  /// first message, which is no news ([awaited]). One [found] before, and
+  /// there still, isn't looked for again.
   Future<String?> of(
     AgentKind kind,
     String session,
@@ -48,13 +46,12 @@ final class SessionFiles {
     bool awaited = false,
   }) async {
     if (programOf(kind)?.mirror != null) return told;
-    if (await File(told).exists()) {
+    if (await transcriptAt(told).exists()) {
       _said.remove(session);
       return told;
     }
-    if (found != null && await File(found).exists()) return found;
+    if (found != null && await transcriptAt(found).exists()) return found;
     final kept = await outside?.fileOf(kind, session, told: told);
-    final packed = kept != null && !kept.endsWith(_read);
     if (!awaited || kept != null) {
       if (_said[session] != (told, kept)) {
         _said[session] = (told, kept);
@@ -62,15 +59,11 @@ final class SessionFiles {
           'session $session isn\'t at $told: '
           '${switch (kept) {
             null => 'none of ${kind.name}\'s folders holds it',
-            _ when packed => 'it\'s packed, in $kept',
             _ => 'it\'s in $kept',
           }}',
         );
       }
     }
-    return packed ? null : kept;
+    return kept;
   }
-
-  /// How each transcript Ruddr reads ends its name.
-  static const _read = '.jsonl';
 }

@@ -7,6 +7,7 @@ import '../machine/disk_writes.dart';
 import '../serial.dart';
 import 'file_tail.dart';
 import 'launch_reads.dart' show inlineBytes, readApart;
+import 'packed_transcript.dart';
 
 /// What a reading of one transcript holds (S103, S130): what its lines
 /// told so far, up to [readTo], the end of the last whole line it read.
@@ -283,7 +284,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
     LineTaker Function(T reading, AgentKind kind) takerOf,
   ) async {
     final take = takerOf(reading, kind);
-    final lines = File(path)
+    final lines = transcriptAt(path)
         .openRead(reading.readTo, end)
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter());

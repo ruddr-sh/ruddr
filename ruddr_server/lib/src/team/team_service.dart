@@ -948,7 +948,8 @@ final class TeamService {
   /// Throws [AgentException]: `invalid` for a caller that's a member, an
   /// agent Ruddr runs none of, or a model or an effort its lists don't
   /// have; `notFound` for no member [name]; and what
-  /// [AgentService.pickAgent] throws.
+  /// [AgentService.pickAgent] throws, `invalid` for a member the owner
+  /// pinned to a subscription (S780).
   Future<String> pickAgent(
     String token,
     String name,

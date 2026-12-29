@@ -10,6 +10,7 @@ import '../machine/system_reader.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
+import '../transcripts/packed_transcript.dart';
 import '../transcripts/session_titles.dart';
 import '../transcripts/file_tail.dart' show FileTail;
 import '../transcripts/summary.dart' show TitleRead, titleOf;
@@ -274,7 +275,7 @@ final class OutsideSessions {
     try {
       final file = path == null
           ? await store.transcriptOf(FolderPaths.plain(folder), session)
-          : File(path);
+          : transcriptAt(path);
       final int size;
       try {
         size = await file?.length() ?? -1;
@@ -295,9 +296,8 @@ final class OutsideSessions {
   }
 
   /// The file [kind] keeps [session]'s transcript in now, whichever folder
-  /// it's in, where it was named at [told] (S778; SessionStore.fileOf): a
-  /// transcript its agent packed away as that packed file. Null for none,
-  /// and for an agent with no home here.
+  /// it's in, where it was named at [told] (S778; SessionStore.fileOf).
+  /// Null for none, and for an agent with no home here.
   Future<String?> fileOf(
     AgentKind kind,
     String session, {

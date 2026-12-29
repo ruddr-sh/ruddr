@@ -11,6 +11,7 @@ import 'entry.dart';
 import 'file_tail.dart';
 import 'launch_reads.dart' show BackgroundCommand, VersionNamed;
 import 'line_machine.dart';
+import 'packed_transcript.dart';
 import 'pager.dart';
 import 'thread_routing.dart';
 import 'transcript_place.dart';
@@ -719,7 +720,7 @@ final class ChatTail {
     );
     try {
       final lines = <TailLine>[];
-      final raf = await File(path).open();
+      final raf = await transcriptAt(path).open();
       try {
         await for (final line in linesBefore(raf, to, budget: budget)) {
           if (line.offset <= after) break;
@@ -995,7 +996,7 @@ final class ChatTail {
     DateTime? workingSince,
   }) async {
     final hints = adapter.queueHints;
-    final raf = await File(path).open();
+    final raf = await transcriptAt(path).open();
     final operations = <({int offset, TranscriptEntry entry})>[];
     final answers = <({int offset, TranscriptEntry entry})>[];
     // A failure's end, as Codex gives a turn its lost connection, is read
@@ -1578,7 +1579,7 @@ final class ChatTail {
     final path = _path;
     if (lines.isEmpty || path == null) return;
     try {
-      _tell(TailWrote(File(path).lastModifiedSync().toUtc()));
+      _tell(TailWrote(transcriptAt(path).lastModifiedSync().toUtc()));
     } on FileSystemException catch (error) {
       _log('could not read when $path was written: $error');
     }

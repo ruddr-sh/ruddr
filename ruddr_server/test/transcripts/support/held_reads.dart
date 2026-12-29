@@ -424,6 +424,15 @@ final class _HeldFile implements File {
   @override
   Future<bool> exists() => file.exists();
 
+  @override
+  bool existsSync() => file.existsSync();
+
+  @override
+  Future<FileStat> stat() => file.stat();
+
+  @override
+  FileStat statSync() => file.statSync();
+
   /// How long it is, as a background reader looks before it reads on
   /// (S354): a look, never held.
   @override

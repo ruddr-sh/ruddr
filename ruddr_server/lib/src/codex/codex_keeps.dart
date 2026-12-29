@@ -7,6 +7,7 @@ import '../agents/launch_recipe.dart' show tomlString;
 import '../generated/protocol.dart';
 import '../projects/agent_keeps.dart';
 import '../projects/folder_moves.dart';
+import '../transcripts/packed_transcript.dart';
 import 'codex_sessions.dart';
 
 /// Codex's home, as Codex finds it in [environment], the server's, and
@@ -315,7 +316,7 @@ final class _CodexOnDisk implements SessionsOnDisk {
       final ran = rollout.folder;
       if (ran == null || !_ranIn.heldBy(folders, ran)) continue;
       try {
-        codex += await rollout.file.length();
+        codex += await (await fileHolding(rollout.file.path)).length();
       } on FileSystemException {
         // A rollout gone since the listing holds nothing.
       }

@@ -29,6 +29,7 @@ import 'launch_reads.dart';
 import 'line_machine.dart';
 import '../keyed_reads.dart';
 import 'lost_connection_lines.dart';
+import 'packed_transcript.dart';
 import 'page_lead.dart';
 import 'pager.dart';
 import 'session_files.dart';
@@ -815,7 +816,7 @@ final class TranscriptService {
     if (newest == null) return null;
     final path = (await _standing(chatId, newest, chat!.agentKind)).path;
     try {
-      return (path: path, offset: await File(path).length());
+      return (path: path, offset: await transcriptAt(path).length());
     } on FileSystemException {
       return null;
     }
@@ -1869,7 +1870,7 @@ final class TranscriptService {
     int offset, {
     required int max,
   }) async {
-    final source = File(path);
+    final source = transcriptAt(path);
     if (!await source.exists()) return null;
     final raf = await source.open();
     try {
@@ -2298,7 +2299,7 @@ final class TranscriptService {
     final holds = kept.holdsTo;
     if (await _lineEndOf(kept.path) < holds) return true;
     for (final MapEntry(key: path, value: was) in kept.touched.entries) {
-      final now = await File(path).stat();
+      final now = await transcriptAt(path).stat();
       if (now.type == FileSystemEntityType.notFound ||
           now.size != was.size ||
           now.modified != was.modified) {
@@ -2672,7 +2673,7 @@ final class TranscriptService {
     return {
       for (final row in rows.sublist(from, max(from, rows.length - 1)))
         if (row.path != newest)
-          if (File(row.path).statSync() case final stat
+          if (transcriptAt(row.path).statSync() case final stat
               when stat.type != FileSystemEntityType.notFound)
             row.path: (size: stat.size, modified: stat.modified),
     };
@@ -4073,7 +4074,7 @@ final class TranscriptService {
       // Each read by the agent that wrote it (S648).
       final adapter = adapters(row.writtenBy(chat.agentKind));
       final mark = adapter.lineMarkOf(itemId);
-      final source = File(row.path);
+      final source = transcriptAt(row.path);
       if (!await source.exists()) continue;
       final raf = await source.open();
       try {
@@ -4131,7 +4132,7 @@ final class TranscriptService {
   }) async {
     final chat = chatOf(chatId);
     if (chat == null) return null;
-    final source = File(path);
+    final source = transcriptAt(path);
     if (!await source.exists()) return null;
     // Read by the agent that wrote it (S648).
     final adapter = _adapterOf(chat, agent: await _agentAt(chat, path));
