@@ -213,7 +213,12 @@ class _DropsHeardState extends ConsumerState<DropsHeard> {
         _goOver(null);
       case Dropped(:final at, :final what):
         _goOver(null);
-        if (what.isNotEmpty) _placeAt(at)?.takes?.call(what);
+        final takes = _placeAt(at)?.takes;
+        if (what.isEmpty) return;
+        if (takes != null) return takes(what);
+        for (final each in what) {
+          unawaited(forgetDropped(each));
+        }
     }
   }
 
@@ -273,6 +278,73 @@ Future<String> pathForAgents(String path, {Wsl? wsl, String? distro}) async {
 bool isAddress(String dropped) => _scheme.hasMatch(dropped);
 
 final _scheme = RegExp('^[A-Za-z][A-Za-z0-9+.-]+:');
+
+/// Where this desktop's drops write what comes with no path, as a picture
+/// from a browser, a folder a drop, each [named] so (third_party/desktop_drop):
+/// in one of theirs in the system's temporary folder, or on Linux, whose
+/// `/tmp` everyone on the computer shares, right in it.
+({Directory within, String named}) get _dropFolders {
+  final temporary = Directory.systemTemp;
+  return defaultTargetPlatform == TargetPlatform.linux
+      ? (within: temporary, named: 'ruddr-drop-')
+      : (within: Directory('${temporary.path}/ruddr-drops'), named: '');
+}
+
+/// Takes what was [dropped] away where its drop itself wrote it, and its
+/// drop's folder with the last in it (L681). A file of your own stays.
+Future<void> forgetDropped(String dropped) async {
+  if (isAddress(dropped)) return;
+  final file = File(dropped);
+  final folder = file.parent;
+  final drops = _dropFolders;
+  try {
+    if (!_nameOf(folder).startsWith(drops.named) ||
+        !await FileSystemEntity.identical(
+          folder.parent.path,
+          drops.within.path,
+        )) {
+      return;
+    }
+    await file.delete();
+    await folder.delete();
+  } on FileSystemException {
+    // Another of its drop's is still in the folder, or a program holds the
+    // file: [clearOldDrops] takes what's left.
+  }
+}
+
+/// How long what a drop wrote stays for your agents, whose words hold its
+/// path where it's no picture, and may be a draft's still.
+const _dropsKept = Duration(days: 7);
+
+/// Takes away what drops wrote and left, [_dropsKept] before [now] or
+/// earlier (L681): a file that went in a box by its path, or one the app
+/// ended before reading.
+Future<void> clearOldDrops(DateTime now) async {
+  final drops = _dropFolders;
+  try {
+    await for (final folder in drops.within.list(followLinks: false)) {
+      if (folder is! Directory || !_nameOf(folder).startsWith(drops.named)) {
+        continue;
+      }
+      try {
+        final written = (await folder.stat()).modified;
+        if (now.difference(written) < _dropsKept) continue;
+        await folder.delete(recursive: true);
+      } on FileSystemException {
+        // Another account's, or a program holds a file of it.
+      }
+    }
+  } on FileSystemException {
+    // No drop has written here.
+  }
+}
+
+/// What [folder] is called.
+String _nameOf(Directory folder) => folder.uri.pathSegments.lastWhere(
+  (part) => part.isNotEmpty,
+  orElse: () => '',
+);
 
 /// The most a picture's web address may give, and how long it may take.
 const _mostFetched = 32 * 1024 * 1024;

@@ -111,7 +111,9 @@ class DropTarget: NSView {
 
   /// Create a per-drop destination for promised files (avoids name collisions).
   private func uniqueDropDestination() -> URL {
-    let base = FileManager.default.temporaryDirectory.appendingPathComponent("Drops", isDirectory: true)
+    // Ruddr (L681): a name of Ruddr's own, since the temporary folder is
+    // every app's, and Ruddr empties this one.
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("ruddr-drops", isDirectory: true)
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "yyyyMMdd_HHmmss_SSS'Z'"
@@ -130,7 +132,6 @@ class DropTarget: NSView {
 
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
     let pb = sender.draggingPasteboard
-    let dest = uniqueDropDestination()
     var items: [[String: Any]] = []
     var seen = Set<String>()
     let group = DispatchGroup()
@@ -181,6 +182,8 @@ class DropTarget: NSView {
       // 3) Handle file promises (e.g., VS Code, browsers, Mail)
       if let receivers = pb.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver],
          !receivers.isEmpty {
+        // Ruddr (L681): made for what's promised alone, not at each drop.
+        let dest = uniqueDropDestination()
         for r in receivers {
           group.enter()
           r.receivePromisedFiles(atDestination: dest, options: [:], operationQueue: self.workQueue) { url, error in
