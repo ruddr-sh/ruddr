@@ -124,6 +124,21 @@ Win32Window::Win32Window()
                        window_handle_, MONITOR_DEFAULTTONEAREST));
           },
           [this] { return IsZoomed(window_handle_) != FALSE; },
+      }),
+      keys_({
+          [this] { return GetForegroundWindow() == window_handle_; },
+          [this] { return IsIconic(window_handle_) != FALSE; },
+          [] { return static_cast<void*>(GetFocus()); },
+          [this](void* holder) {
+            // A web page's window stays while its page sleeps, and takes no
+            // keys then: the web view's fork disables the one it's in.
+            return IsChild(window_handle_, static_cast<HWND>(holder)) != FALSE;
+          },
+          [this](void* holder) {
+            const auto window =
+                holder == nullptr ? child_content_ : static_cast<HWND>(holder);
+            if (window != nullptr) SetFocus(window);
+          },
       }) {
   ++g_active_window_count;
 }
@@ -217,14 +232,19 @@ Win32Window::MessageHandler(HWND hwnd,
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
       }
-      GiveKeys(Told::kSized);
+      keys_.After(Told::kSized);
       return 0;
     }
 
     case WM_ACTIVATE:
-      GiveKeys(LOWORD(wparam) == WA_INACTIVE ? Told::kDeactivated
-                                             : Told::kActivated);
+      keys_.After(LOWORD(wparam) == WA_INACTIVE ? Told::kDeactivated
+                                                : Told::kActivated);
       return 0;
+
+    case WM_SYSCOMMAND:
+      // By its button, the taskbar or Win+Down; the low bits are Windows' own.
+      if ((wparam & 0xFFF0) == SC_MINIMIZE) keys_.After(Told::kMinimizing);
+      break;
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);
@@ -260,18 +280,6 @@ void Win32Window::SetChildContent(HWND content) {
              frame.bottom - frame.top, true);
 
   SetFocus(child_content_);
-}
-
-void Win32Window::GiveKeys(Told told) {
-  if (child_content_ == nullptr) return;
-  GiveKeysAfter(told, {
-                          [this] {
-                            return GetForegroundWindow() == window_handle_;
-                          },
-                          [this] { return IsIconic(window_handle_) != FALSE; },
-                          [] { return GetFocus() != nullptr; },
-                          [this] { SetFocus(child_content_); },
-                      });
 }
 
 RECT Win32Window::GetClientArea() {
