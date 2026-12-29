@@ -60,6 +60,32 @@ Future<void> openSearchWith(WidgetTester tester, GivenImages images) =>
       at: DateTime(2026, 11, 6, 14, 32),
     );
 
+/// Search's chat open on the phone, [images] in place of its picker's.
+Future<void> openSearchOnThePhone(
+  WidgetTester tester,
+  GivenImages images,
+) async {
+  setWindowSize(tester, phoneScreen);
+  await pumpApp(
+    tester,
+    backend: FakeBackend(chats: ChatState.atRest),
+    overrides: [images.override],
+  );
+  await tester.tap(rowOf('Search · Larch'));
+  await settle(tester);
+}
+
+/// What an iPhone's picker answers when it could fetch none of the [photos]
+/// picked, as file_picker_darwin's `load_failed` has it: why, for each.
+PlatformException noneFetched({required int photos}) => PlatformException(
+  code: 'load_failed',
+  message: 'None of the picked items could be loaded.',
+  details: [
+    for (var at = 0; at < photos; at++)
+      {'index': at, 'domain': 'PHPhotosErrorDomain', 'code': 3169},
+  ],
+);
+
 void main() {
   readsSemantics();
 
@@ -150,6 +176,63 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    "Given Search open, and a picker that gives harbor.jpg, IMG_0415.HEIC that can't be read and tide.gif over 20 MB, "
+    'when you click Attach an image, '
+    'then harbor.jpg waits in the box, and the clip says how many could not come, with why the first did not.',
+    (tester) async {
+      await openSearchWith(
+        tester,
+        GivenImages(
+          files: [YourImage(name: 'harbor.jpg', bytes: searchScreen())],
+          refused: const [
+            FormatException("IMG_0415.HEIC can't be read"),
+            FormatException('tide.gif is over 20 MB'),
+          ],
+        ),
+      );
+
+      await tester.tap(findGlyph(Glyphs.clip));
+      await tester.pump();
+      await settle(tester);
+
+      expect(
+        (
+          waits: chipOf('harbor.jpg').evaluate().length,
+          why: find
+              .text(
+                "2 images couldn't be attached: IMG_0415.HEIC can't be read",
+              )
+              .evaluate()
+              .length,
+        ),
+        (waits: 1, why: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Search open, and a picture over 20 MB alone on the clipboard, '
+    'when you paste it, '
+    'then the clip says so, and nothing waits in the box.',
+    (tester) async {
+      await openSearchWith(
+        tester,
+        GivenImages(refused: const [FormatException("It's over 20 MB")]),
+      );
+
+      await tester.tap(composerField);
+      await pasteWithCtrlV(tester);
+      await settle(tester);
+
+      expect(
+        find.text("The image couldn't be attached: It's over 20 MB"),
+        findsOneWidget,
+      );
+      expect(imagesHeld(tester), isEmpty);
+    },
+  );
 
   group('Given Search open, '
       "and Linux's file dialog refused over /proc/1421/root,", () {
@@ -302,14 +385,7 @@ void main() {
     'when you tap Attach an image, '
     'then why stands whole between the top of the screen and the keyboard.',
     (tester) async {
-      setWindowSize(tester, phoneScreen);
-      await pumpApp(
-        tester,
-        backend: FakeBackend(chats: ChatState.atRest),
-        overrides: [noDialog().override],
-      );
-      await tester.tap(rowOf('Search · Larch'));
-      await settle(tester);
+      await openSearchOnThePhone(tester, noDialog());
       await raiseKeyboard(tester, 300);
       await settle(tester);
 
@@ -322,6 +398,80 @@ void main() {
           overTheKeyboard: said.bottom <= phoneScreen.height - 300,
         ),
         (underTheTop: true, overTheKeyboard: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat on the phone, and an iPhone's picker that can fetch none of the three photos you pick, "
+    'when you tap Attach an image, '
+    "then the clip says in the app's words that none of the 3 could be loaded.",
+    (tester) async {
+      await openSearchOnThePhone(
+        tester,
+        GivenImages(refusal: noneFetched(photos: 3)),
+      );
+
+      await pressClip(tester, findGlyph(Glyphs.clip));
+
+      expect(
+        (
+          ours: find
+              .text('None of the 3 photos could be loaded')
+              .evaluate()
+              .length,
+          thePickers: find.textContaining('picked items').evaluate().length,
+        ),
+        (ours: 1, thePickers: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat on the phone, and an iPhone's picker that can't fetch the one photo you pick, "
+    'when you tap Attach an image, '
+    "then the clip says in the app's words that the photo couldn't be loaded.",
+    (tester) async {
+      await openSearchOnThePhone(
+        tester,
+        GivenImages(refusal: noneFetched(photos: 1)),
+      );
+
+      await pressClip(tester, findGlyph(Glyphs.clip));
+
+      expect(
+        (
+          ours: find.text("The photo couldn't be loaded").evaluate().length,
+          thePickers: find.textContaining('picked items').evaluate().length,
+        ),
+        (ours: 1, thePickers: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat on the phone, and Android's picker that can fetch nothing you pick, and says not how many, "
+    'when you tap Attach an image, '
+    "then the clip says in the app's words that the photo couldn't be loaded.",
+    (tester) async {
+      await openSearchOnThePhone(
+        tester,
+        GivenImages(
+          refusal: PlatformException(
+            code: 'unknown_path',
+            message: 'Failed to retrieve path.',
+          ),
+        ),
+      );
+
+      await pressClip(tester, findGlyph(Glyphs.clip));
+
+      expect(
+        (
+          ours: find.text("The photo couldn't be loaded").evaluate().length,
+          thePickers: find.textContaining('retrieve path').evaluate().length,
+        ),
+        (ours: 1, thePickers: 0),
       );
     },
   );

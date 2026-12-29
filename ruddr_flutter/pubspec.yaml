@@ -55,6 +55,10 @@ dependencies:
   # Pinned, as each brings you what you send.
   file_picker: 13.3.2
   pasteboard: 0.6.0
+  # A photo's JPEG, as Flutter encodes no picture but a PNG (A584): its
+  # encoder, on every system the app runs on, and its reader of which way up
+  # a photo was taken, pure Dart, MIT. Pinned, as it draws what you send.
+  image: 4.14.0
   # What's dropped on a chat from another app (A541), as the app forks it.
   desktop_drop: 0.8.0
   # A page in the app (decisions.md, *A page in the app*; pages.md, K4):

@@ -10,6 +10,7 @@ import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/photos.dart';
 
 /// Pushes Search on the phone, the size of the page's phone drawing, on
 /// [backend] at [at], with [images] as the clipboard's and the picker's.
@@ -52,6 +53,36 @@ void main() {
       );
 
       expect(chipOf('pasted-1432.gif'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Search pushed on the phone at 14:32, its composer's field taking the keyboard, "
+    'when the keyboard inserts a photo that holds its place, '
+    'then it waits as pasted-1432.jpg, its picture alone, without the place.',
+    (tester) async {
+      final picture = jpegOf(photographed(64, 48));
+      await pushSearch(
+        tester,
+        FakeBackend(chats: ChatState.atRest),
+        at: DateTime(2026, 11, 6, 14, 32),
+      );
+      await tester.showKeyboard(composerField);
+      await tester.pump();
+
+      await insertFromKeyboard(
+        tester,
+        mimeType: 'image/jpeg',
+        bytes: keptByPhone(
+          picture,
+          says: [exif(camera: 'Kestrel 9', latitude: 12, orientation: 1)],
+        ),
+        uri: 'content://com.google.android.inputmethod.latin/photo.jpg',
+      );
+
+      final [image] = imagesHeld(tester);
+      expect(image.name, 'pasted-1432.jpg');
+      expect(image.bytes, picture);
     },
   );
 

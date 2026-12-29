@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:dbus/dbus.dart' show DBusMethodResponseException;
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show compute, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -28,6 +28,7 @@ import 'dialog_folders.dart';
 import 'draft_sync.dart' show draftSyncProvider;
 import 'image_marks.dart';
 import 'message_images.dart';
+import 'photo.dart';
 import 'system_drops.dart' show fetched, isAddress;
 import 'wsl.dart' show firstLineOf;
 
@@ -349,15 +350,39 @@ abstract interface class ImageSources {
   /// those among the files you copied, each by its name; with none, its
   /// image, when it holds no text, named by [at] ([pastedImageName]); else
   /// none, and the field pastes its text.
-  Future<List<YourImage>> pasted(DateTime at);
+  Future<CameImages> pasted(DateTime at);
 
   /// The image files you pick, each by its name, as ones the server takes:
   /// none when you pick none.
-  Future<List<YourImage>> picked();
+  Future<CameImages> picked();
 
   /// What you dropped, [what], a file's path or an address ([isAddress]), as
   /// a picture the server takes; null when it isn't one (A541).
+  ///
+  /// Throws why for a picture the server wouldn't take ([yourImageOf]).
   Future<YourImage?> dropped(String what);
+}
+
+/// What came of several pictures at once, in their order: those the server
+/// takes, and why each of the others can't go to it ([yourImageOf]).
+typedef CameImages = ({List<YourImage> images, List<FormatException> refused});
+
+/// What [read] makes of each of [all], a picture, none, or why it can't go:
+/// one after another, as a photo's pixels take a phone's memory.
+Future<CameImages> _cameOf<T>(
+  Iterable<T> all,
+  Future<YourImage?> Function(T each) read,
+) async {
+  final images = <YourImage>[];
+  final refused = <FormatException>[];
+  for (final each in all) {
+    try {
+      if (await read(each) case final image?) images.add(image);
+    } on FormatException catch (why) {
+      refused.add(why);
+    }
+  }
+  return (images: images, refused: refused);
 }
 
 /// The system's clipboard and file picker: Windows' clipboard through
@@ -384,28 +409,31 @@ class SystemImageSources implements ImageSources {
   /// from a sheet or a document that puts a picture of itself on the
   /// clipboard too, pastes its words.
   @override
-  Future<List<YourImage>> pasted(DateTime at) async {
+  Future<CameImages> pasted(DateTime at) async {
     final copied = await _copied();
-    if (copied.isNotEmpty) return copied;
-    if (await Clipboard.hasStrings()) return const [];
-    final bytes = switch (await Pasteboard.image) {
-      final bytes? => await sendableImage(bytes),
-      null => null,
-    };
-    return [
-      if (bytes != null)
-        YourImage(name: pastedImageName(at, bytes), bytes: bytes),
-    ];
+    if (copied.images.isNotEmpty || copied.refused.isNotEmpty) return copied;
+    if (await Clipboard.hasStrings()) {
+      return _cameOf(const <File>[], _pictureAt);
+    }
+    return _cameOf(
+      [?await Pasteboard.image],
+      (bytes) => yourImageOf(
+        bytes,
+        name: pastedImageName(at, bytes),
+        named: false,
+        ofClipboard: true,
+      ),
+    );
   }
 
   /// The pictures among the files you copied; a phone copies none.
-  Future<List<YourImage>> _copied() async {
-    if (isPhone(defaultTargetPlatform)) return const [];
-    return [
-      for (final path in await Pasteboard.files())
-        ?await _pictureAt(File(path)),
-    ];
-  }
+  Future<CameImages> _copied() async => _cameOf([
+    if (!isPhone(defaultTargetPlatform))
+      for (final path in await Pasteboard.files()) File(path),
+  ], (file) => _opened(_nameOf(file), () => _pictureAt(file)));
+
+  /// What [file] is called; nothing for a disk's root.
+  static String _nameOf(File file) => file.uri.pathSegments.lastOrNull ?? '';
 
   @override
   Future<YourImage?> dropped(String what) async {
@@ -418,31 +446,30 @@ class SystemImageSources implements ImageSources {
           'http' || 'https' => await fetched(address!),
           _ => null,
         };
-    final bytes = came == null ? null : await sendableImage(came);
+    final own = inline == null ? address!.pathSegments.lastOrNull ?? '' : '';
+    final picture = came == null
+        ? null
+        : await yourImageOf(
+            came,
+            name: own.isEmpty ? 'dropped' : own,
+            named: own.isNotEmpty,
+          );
     // An inline one's address is all of its bytes, and no words to send.
-    if (bytes == null && inline != null) {
+    if (picture == null && inline != null) {
       throw const FormatException("It isn't a picture");
     }
-    if (bytes == null) return null;
-    final name = inline == null ? address!.pathSegments.lastOrNull ?? '' : '';
-    return YourImage(
-      name: imageNameAs(name.isEmpty ? 'dropped' : name, bytes),
-      bytes: bytes,
-    );
+    return picture;
   }
 
   /// [file] as a picture, null for any that isn't one, read only where its
   /// name says it may be; and for none there, as the path of a link you
   /// copied, which macOS gives among the files, `/` for a site's own.
   Future<YourImage?> _pictureAt(File file) async {
-    final name = file.uri.pathSegments.lastOrNull ?? '';
+    final name = _nameOf(file);
     final extension = name.split('.').last.toLowerCase();
     if (!_pictureExtensions.contains(extension)) return null;
     if (!await file.exists()) return null;
-    final bytes = await sendableImage(await file.readAsBytes());
-    return bytes == null
-        ? null
-        : YourImage(name: imageNameAs(name, bytes), bytes: bytes);
+    return yourImageOf(await file.readAsBytes(), name: name);
   }
 
   /// The pictures Flutter reads, on the systems that read them.
@@ -458,7 +485,7 @@ class SystemImageSources implements ImageSources {
   /// A desktop's opens on the folder you last took a picture from, first on
   /// your Pictures ([DialogFolders]); a phone's picker has its own places.
   @override
-  Future<List<YourImage>> picked() async {
+  Future<CameImages> picked() async {
     final desktop = !isPhone(defaultTargetPlatform);
     await FilePicker.skipEntitlementsChecks();
     final files = await FilePicker.pickFiles(
@@ -471,13 +498,42 @@ class SystemImageSources implements ImageSources {
     if (files.firstOrNull?.path case final path? when desktop) {
       await folders.took(_kind, path);
     }
-    return [
-      for (final file in files)
-        if (await sendableImage(await file.readAsBytes()) case final bytes?)
-          YourImage(name: imageNameAs(file.name, bytes), bytes: bytes),
-    ];
+    return _cameOf(files, (file) async {
+      final bytes = await _opened(file.name, file.readAsBytes);
+      return await yourImageOf(bytes, name: file.name) ??
+          (throw _unread(file.name));
+    });
   }
 }
+
+/// Reports [error], for a picture that couldn't be read while [doing]:
+/// nothing waits for it.
+void reportImageError(Object error, StackTrace stack, String doing) =>
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    );
+
+/// What [open] gives of the file called [name].
+///
+/// Throws why it can't go ([_unread]) for one that doesn't open, as a file
+/// that stands in the cloud alone, or was deleted since, so those beside it
+/// still come ([_cameOf]).
+Future<T> _opened<T>(String name, Future<T> Function() open) async {
+  try {
+    return await open();
+  } on IOException catch (error, stack) {
+    reportImageError(error, stack, 'while opening a picture');
+    throw _unread(name);
+  }
+}
+
+/// Why the picture called [name], which nothing here reads, can't go.
+FormatException _unread(String name) => FormatException("$name can't be read");
 
 /// The formats the server takes by their bytes, as both agents read them
 /// (S72): PNG, JPEG, GIF and WebP, each by the extension its name gets.
@@ -500,12 +556,53 @@ String? imageExtensionOf(Uint8List bytes) {
   };
 }
 
-/// [bytes] as an image the server takes: as they are when they are one,
-/// else drawn again as a PNG by Flutter's own codec, as the bitmap Windows'
-/// clipboard holds, which pasteboard hands over as a BMP; null when they
-/// aren't an image Flutter reads.
-Future<Uint8List?> sendableImage(Uint8List bytes) async {
-  if (imageExtensionOf(bytes) != null) return bytes;
+/// The most a picture the server takes may hold, 20 MB, as its own
+/// `ChatImages.maxBytes` says.
+const mostImageBytes = 20 * 1024 * 1024;
+
+/// [bytes] as a picture of yours the server takes ([sendableImage]), called
+/// [name]: its own, or, for one not [named], what the app calls it; null
+/// when nothing here reads it.
+///
+/// Throws a [FormatException] for one over [mostImageBytes] even so.
+Future<YourImage?> yourImageOf(
+  Uint8List bytes, {
+  required String name,
+  bool named = true,
+  bool ofClipboard = false,
+}) async {
+  final sendable = await sendableImage(bytes, ofClipboard: ofClipboard);
+  if (sendable == null) return null;
+  if (sendable.length > mostImageBytes) {
+    throw FormatException(named ? '$name is over 20 MB' : "It's over 20 MB");
+  }
+  return YourImage(name: imageNameAs(name, sendable), bytes: sendable);
+}
+
+/// [bytes] as an image the server takes, over [mostImageBytes] or not; null
+/// when they aren't an image Flutter reads.
+///
+/// One it takes goes as it is, a JPEG with nothing it says of itself
+/// ([uprightJpeg]). Any other is drawn again, by Flutter's own codec, as the
+/// HEIC of a phone's camera, or the bitmap Windows' clipboard holds, which
+/// pasteboard hands over as a BMP; and so are a JPEG that isn't the right
+/// way up, one over [mostImageBytes], and a large PNG [ofClipboard], since
+/// pasteboard makes one of a photo too: a photo as a JPEG ([photoJpeg]),
+/// what a PNG holds better as a PNG.
+Future<Uint8List?> sendableImage(
+  Uint8List bytes, {
+  bool ofClipboard = false,
+}) async {
+  final kind = imageExtensionOf(bytes);
+  final asItIs = kind == 'jpg' ? uprightJpeg(bytes) : bytes;
+  final most = kind == 'png' && ofClipboard ? _smallPng : mostImageBytes;
+  final goes = switch (kind) {
+    null => false,
+    // Drawn again, one that moves would stand still.
+    'gif' || 'webp' => true,
+    _ => asItIs != null && asItIs.length <= most,
+  };
+  if (goes) return asItIs;
   final ui.Codec codec;
   try {
     codec = await ui.instantiateImageCodec(bytes);
@@ -513,15 +610,54 @@ Future<Uint8List?> sendableImage(Uint8List bytes) async {
     return null;
   }
   try {
-    final frame = await codec.getNextFrame();
-    final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-    frame.image.dispose();
-    return png?.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+    final image = (await codec.getNextFrame()).image;
+    try {
+      return await _drawnAgain(image, kind: kind, was: bytes);
+    } finally {
+      image.dispose();
+    }
   } on Exception {
     return null;
   } finally {
     codec.dispose();
   }
+}
+
+/// The most a PNG of the clipboard's holds that goes as it is, photo or not.
+const _smallPng = 1024 * 1024;
+
+/// [image], drawn from [was], a [kind] the server takes or none of them, as
+/// a JPEG or a PNG: a PNG's own bytes where it stays one. What a PNG can't
+/// hold in [mostImageBytes] goes as a JPEG where it can.
+Future<Uint8List?> _drawnAgain(
+  ui.Image image, {
+  required String? kind,
+  required Uint8List was,
+}) async {
+  final pixels = await image.toByteData();
+  if (pixels == null) return null;
+  final (width, height) = (image.width, image.height);
+  Future<Uint8List?> jpeg({required bool evenFlat}) => compute(_photoJpeg, (
+    Uint8List.sublistView(pixels),
+    width,
+    height,
+    evenFlat,
+  ));
+  if (await jpeg(evenFlat: kind == 'jpg') case final photo?) return photo;
+  final png = kind == 'png'
+      ? was
+      : switch (await image.toByteData(format: ui.ImageByteFormat.png)) {
+          final drawn? => Uint8List.sublistView(drawn),
+          null => null,
+        };
+  if (png == null || png.length <= mostImageBytes) return png;
+  return await jpeg(evenFlat: true) ?? png;
+}
+
+/// [photoJpeg] of [of], as an isolate of its own is given it.
+Uint8List? _photoJpeg((Uint8List, int, int, bool) of) {
+  final (rgba, width, height, evenFlat) = of;
+  return photoJpeg(rgba, width, height, evenFlat: evenFlat);
 }
 
 /// [name], a file's, for its [bytes], an image the server takes: its own
@@ -546,15 +682,29 @@ String pastedImageName(DateTime at, Uint8List bytes) {
 }
 
 /// What the clip says of [error], for which it attached nothing, with the
-/// error's own first line as why.
+/// error's own first line as why; with [count], of so many that didn't go,
+/// [error] the first one's.
 ///
 /// Linux's file dialog is another program's, asked for over D-Bus: what
 /// comes back from there when it doesn't open, as "Unable to open
 /// /proc/1421/root", is for the log alone, and the clip says what helps, as
 /// a paste needs no dialog.
-String notAttached(Object error) {
+///
+/// A phone's picker says in its own words that it could fetch none of the
+/// photos you picked, as those that stand in the cloud alone: the clip says
+/// so in ours, with how many where the picker tells, as an iPhone's does.
+String notAttached(Object error, {int count = 1}) {
   if (error is DBusMethodResponseException) {
     return "The file dialog didn't open. Paste the picture instead.";
+  }
+  if (error case PlatformException(
+    code: 'load_failed' || 'unknown_path',
+    :final details,
+  )) {
+    final photos = details is List ? details.length : 1;
+    return photos > 1
+        ? 'None of the $photos photos could be loaded'
+        : "The photo couldn't be loaded";
   }
   final why = firstLineOf(switch (error) {
     PlatformException(:final message?) => message,
@@ -563,9 +713,10 @@ String notAttached(Object error) {
     FormatException(:final message) => message,
     _ => '$error',
   });
+  final which = count == 1 ? 'The image' : '$count images';
   return why == null
-      ? "The image couldn't be attached"
-      : "The image couldn't be attached: $why";
+      ? "$which couldn't be attached"
+      : "$which couldn't be attached: $why";
 }
 
 /// The clip, which picks image files into a box: its own, or the one its

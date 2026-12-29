@@ -82,7 +82,7 @@ void main() {
       final harbor = await write('harbor.png', screen);
       putOnClipboard(files: [harbor.path], text: 'harbor.png');
 
-      final pasted = await sources.pasted(at1432);
+      final pasted = (await sources.pasted(at1432)).images;
 
       expect(namesOf(pasted), ['harbor.png']);
       expect(bytesOf(pasted), [screen]);
@@ -102,7 +102,7 @@ void main() {
       text: 'harbor.png\rtide.png',
     );
 
-    final pasted = await sources.pasted(at1432);
+    final pasted = (await sources.pasted(at1432)).images;
 
     expect(namesOf(pasted), ['harbor.png', 'tide.png']);
     expect(bytesOf(pasted), [light, dark]);
@@ -118,10 +118,30 @@ void main() {
       final harbor = await write('harbor.png', screen);
       putOnClipboard(files: [harbor.path]);
 
-      final pasted = await sources.pasted(at1432);
+      final pasted = (await sources.pasted(at1432)).images;
 
       expect(namesOf(pasted), ['harbor.png']);
       expect(bytesOf(pasted), [screen]);
+    },
+  );
+
+  test(
+    "Given harbor.png and tide.png copied in the Explorer of Windows, harbor.png one that doesn't open, "
+    'when the pictures are pasted, '
+    "then tide.png comes, and harbor.png is refused by its name, as one that can't be read.",
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final harbor = await write('harbor.png', searchScreen());
+      final tide = await write('tide.png', searchScreen(dark: true));
+      await Process.run('chmod', ['000', harbor.path]);
+      putOnClipboard(files: [harbor.path, tide.path]);
+
+      final came = await sources.pasted(at1432);
+
+      expect(
+        [...namesOf(came.images), for (final why in came.refused) why.message],
+        ['tide.png', "harbor.png can't be read"],
+      );
     },
   );
 
@@ -138,7 +158,7 @@ void main() {
         image: searchScreen(),
       );
 
-      final pasted = await sources.pasted(at1432);
+      final pasted = (await sources.pasted(at1432)).images;
 
       expect(pasted, isEmpty);
     },
@@ -151,7 +171,7 @@ void main() {
     final harbor = await write('harbor.png', 'No picture'.codeUnits);
     putOnClipboard(files: [harbor.path], text: 'harbor.png');
 
-    final pasted = await sources.pasted(at1432);
+    final pasted = (await sources.pasted(at1432)).images;
 
     expect(pasted, isEmpty);
   });
@@ -167,7 +187,7 @@ void main() {
         text: 'https://example.com/harbor.png',
       );
 
-      final pasted = await sources.pasted(at1432);
+      final pasted = (await sources.pasted(at1432)).images;
 
       expect(pasted, isEmpty);
     },
@@ -181,7 +201,7 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       putOnClipboard(files: ['/'], text: 'https://example.com/');
 
-      final pasted = await sources.pasted(at1432);
+      final pasted = (await sources.pasted(at1432)).images;
 
       expect(pasted, isEmpty);
     },
@@ -193,7 +213,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     putOnClipboard(text: 'atlas\t4', image: searchScreen());
 
-    final pasted = await sources.pasted(at1432);
+    final pasted = (await sources.pasted(at1432)).images;
 
     expect(pasted, isEmpty);
   });
@@ -205,7 +225,7 @@ void main() {
     final screen = searchScreen();
     putOnClipboard(image: screen);
 
-    final pasted = await sources.pasted(at1432);
+    final pasted = (await sources.pasted(at1432)).images;
 
     expect(namesOf(pasted), ['pasted-1432.png']);
     expect(bytesOf(pasted), [screen]);
@@ -225,7 +245,7 @@ void main() {
               : Future.value(),
         );
 
-    final pasted = await sources.pasted(at1432);
+    final pasted = (await sources.pasted(at1432)).images;
 
     expect(pasted, isEmpty);
   }, timeout: const Timeout(Duration(seconds: 5)));
@@ -236,7 +256,7 @@ void main() {
     final screen = searchScreen();
     FakeFileDialog.inPlace([PickedFile('${folder.path}/harbor.png', screen)]);
 
-    final picked = await sources.picked();
+    final picked = (await sources.picked()).images;
 
     expect(namesOf(picked), ['harbor.png']);
     expect(bytesOf(picked), [screen]);

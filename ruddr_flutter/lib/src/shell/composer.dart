@@ -2272,17 +2272,6 @@ class MessageBox extends HookConsumerWidget {
       }
     }
 
-    // An image that couldn't be read is reported; nothing waits for it.
-    void reportImageError(Object error, StackTrace stack, String doing) =>
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription(doing),
-          ),
-        );
-
     // The images that come in wait in the box they came to, whichever is
     // open once they are read, their markers where you write, in place of
     // what you selected, or after the words when the box is gone. Each
@@ -2316,6 +2305,15 @@ class MessageBox extends HookConsumerWidget {
       for (final image in images.mark(to, came)) image.mark,
     ];
     void place(Object? to, List<YourImage> came) => put(to, marksOf(to, came));
+
+    // The pictures that came for [to] wait in it, and why any of them can't
+    // is said by the clip, as they come and not once they're sent.
+    void came(Object? to, CameImages all) {
+      place(to, all.images);
+      final refused = all.refused;
+      if (refused.isEmpty || !context.mounted || to != draft) return;
+      refuse(notAttached(refused.first, count: refused.length));
+    }
 
     // An image's ×: its marker leaves the words, with the space beside it
     // that would be left doubled, or alone at its line's start, and the
@@ -2393,7 +2391,7 @@ class MessageBox extends HookConsumerWidget {
     // from here as their markers again.
     Future<bool> pasteImage() async {
       final to = draft;
-      final List<YourImage> pasted;
+      final CameImages pasted;
       try {
         pasted = await ref
             .read(imageSourcesProvider)
@@ -2402,8 +2400,8 @@ class MessageBox extends HookConsumerWidget {
         reportImageError(error, stack, 'while pasting an image');
         return false;
       }
-      if (pasted.isEmpty) return pasteTokens();
-      place(to, pasted);
+      if (pasted.images.isEmpty && pasted.refused.isEmpty) return pasteTokens();
+      came(to, pasted);
       return true;
     }
 
@@ -2412,7 +2410,7 @@ class MessageBox extends HookConsumerWidget {
     Future<void> pickImages() async {
       final to = draft;
       try {
-        place(to, await ref.read(imageSourcesProvider).picked());
+        came(to, await ref.read(imageSourcesProvider).picked());
       } catch (error, stack) {
         reportImageError(error, stack, 'while picking images');
         if (context.mounted && to == draft) refuse(notAttached(error));
@@ -2437,7 +2435,7 @@ class MessageBox extends HookConsumerWidget {
       refuse(null);
       focus.requestFocus();
       final came = <List<String> Function()>[];
-      Object? failure;
+      final failures = <Object>[];
       for (final each in what) {
         try {
           final picture = await sources.dropped(each);
@@ -2453,12 +2451,12 @@ class MessageBox extends HookConsumerWidget {
           }
         } catch (error, stack) {
           reportImageError(error, stack, 'while reading what was dropped');
-          failure = error;
+          failures.add(error);
         }
       }
       put(to, [for (final marks in came) ...marks()]);
-      if (failure != null && context.mounted && to == draft) {
-        refuse(notAttached(failure));
+      if (failures.isNotEmpty && context.mounted && to == draft) {
+        refuse(notAttached(failures.first, count: failures.length));
       }
     }
 
@@ -2553,11 +2551,17 @@ class MessageBox extends HookConsumerWidget {
     }, [pick]);
 
     // An image the phone's keyboard inserts, named as a pasted one.
-    void inserted(KeyboardInsertedContent content) {
+    Future<void> inserted(KeyboardInsertedContent content) async {
+      final to = draft;
       final bytes = content.data;
       if (bytes == null || imageExtensionOf(bytes) == null) return;
-      final at = ref.read(clockProvider).now();
-      place(draft, [YourImage(name: pastedImageName(at, bytes), bytes: bytes)]);
+      final name = pastedImageName(ref.read(clockProvider).now(), bytes);
+      try {
+        final image = await yourImageOf(bytes, name: name, named: false);
+        place(to, [?image]);
+      } on FormatException catch (why) {
+        if (context.mounted && to == draft) refuse(notAttached(why));
+      }
     }
 
     // Up on the desktop, with nothing written while something you sent
