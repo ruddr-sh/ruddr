@@ -123,6 +123,10 @@ final class SendOnce {
         sync: true,
       );
 
+  /// The line that came late for each send that stood with none (S752), by
+  /// the send's id ([drawnNow]).
+  final _lateLines = <String, String>{};
+
   /// Each chat's sends that went in with no line that draws them (S752), in
   /// the order they did ([unseen]).
   final _unseen = <int, List<UnseenSend>>{};
@@ -893,9 +897,11 @@ final class SendOnce {
   /// that's a line of its own.
   void _drawnBy(int chatId, String sendId, String item) {
     _sendOfItem[item] = sendId;
-    if (item != unseenItem(sendId)) {
-      _unseen[chatId]?.removeWhere((it) => it.sendId == sendId);
-    }
+    if (item == unseenItem(sendId)) return;
+    final stand = _unseen[chatId];
+    final stood = stand?.length ?? 0;
+    stand?.removeWhere((it) => it.sendId == sendId);
+    if (stood > (stand?.length ?? 0)) _lateLines[sendId] = item;
   }
 
   /// An id for a message of yours the app gave none, as a new chat's first,
@@ -904,7 +910,22 @@ final class SendOnce {
 
   /// The chat item that draws the send [sendId] once it went in with no line
   /// that does (S752).
-  static String unseenItem(String sendId) => 'sent:$sendId';
+  static String unseenItem(String sendId) => '$_unseenAs$sendId';
+
+  static const _unseenAs = 'sent:';
+
+  /// Whether chat item [item] stands for a send that went in with no line that
+  /// draws it ([unseenItem]).
+  static bool isUnseenItem(String item) => item.startsWith(_unseenAs);
+
+  /// The chat item that draws now the message that [item] drew: its own line,
+  /// for one that stood with none and whose line came since (S752, S805), here
+  /// or under a server before; any other, [item] itself.
+  Future<String> drawnNow(String item) async {
+    if (!isUnseenItem(item)) return item;
+    final sendId = item.substring(_unseenAs.length);
+    return _lateLines[sendId] ?? (await _rowOf(sendId))?.typedItem ?? item;
+  }
 
   /// Chat [chatId]'s [send] went in with no line that draws it (S752), as
   /// the store of its record or of what the server held wrote it

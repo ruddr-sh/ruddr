@@ -28,8 +28,9 @@ typedef ThreadChat = ({
 
 /// The chat services of a [ChatWorld] with the chats' threads, as `run`
 /// wires them (S94): read once the agents start, before the rail's rows
-/// start their tails; their lines on the chats' pages, and in a chat's live
-/// stream. Stopped after the test or group that started it.
+/// start their tails; their lines on the chats' pages, with your messages that
+/// went in with no line of their own (S752), and in a chat's live stream.
+/// Stopped after the test or group that started it.
 final class ThreadWorld {
   ThreadWorld._(this.chats, this.threads, this.directory, this.told)
     : streams = ChatStreams(
@@ -55,7 +56,9 @@ final class ThreadWorld {
   /// messages' images are kept there, and one with images holds its
   /// agent's lane for [pasteHold] at most (ChatWorld.start). The agents' own
   /// reads and writes run through [agentSessions] when given, and the
-  /// threads' through [threadSessions]. With [outside], each session is read
+  /// threads' through [threadSessions]. A message of yours typed at its
+  /// agent's rest that no line shows is looked for [settleAfter] later (S752).
+  /// With [outside], each session is read
   /// in the file it's in there (S778); its threads start once [beforeThreads]
   /// is done, when given, as hc's first snapshot may come before them.
   static Future<ThreadWorld> start(
@@ -65,6 +68,7 @@ final class ThreadWorld {
     List<Map<String, Object?>> hcTerminals = const [],
     ChatImages? images,
     Duration pasteHold = const Duration(seconds: 10),
+    Duration settleAfter = const Duration(seconds: 10),
     WithSession? agentSessions,
     WithSession? threadSessions,
     OutsideSessions? outside,
@@ -73,16 +77,22 @@ final class ThreadWorld {
     final folder = directory ?? await scratchFolder();
     final told = <({int chatId, TailEvent event})>[];
     ThreadService? threads;
+    ChatWorld? its;
     final chats = await ChatWorld.start(
       sessionBuilder,
       images: images,
       pasteHold: pasteHold,
+      settleAfter: settleAfter,
       agentSessions: agentSessions,
       now: now,
       hcTerminals: hcTerminals,
       outside: outside,
-      recordedLines: (chatId) => threads?.chatLinesOf(chatId) ?? const [],
+      recordedLines: (chatId) => [
+        ...?its?.agents.sentLinesOf(chatId),
+        ...?threads?.chatLinesOf(chatId),
+      ],
       beforeRows: (world) async {
+        its = world;
         world.list.tailEvents.listen(told.add);
         await beforeThreads?.call(world);
         threads = ThreadService(

@@ -201,6 +201,9 @@ final class CodexProgram extends AgentProgram {
   );
 
   @override
+  String? get wordsInFileMark => codexGoalFile;
+
+  @override
   LineWork? workOf(String line) => codexWork(line);
 
   @override

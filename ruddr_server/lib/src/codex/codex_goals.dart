@@ -27,6 +27,9 @@ import 'codex_homes.dart';
 // where its agent's script prints it: once its turn is over, a goal met that
 // none said is told from its row too (GoalBook.standOver).
 
+/// The file Codex keeps a long goal's words in ([_wordsOf]), by its name.
+const codexGoalFile = 'goal-objective.md';
+
 /// The words Codex's `/goal` takes for itself rather than an objective.
 const codexGoalWords = {'clear', 'edit', 'pause', 'resume'};
 
@@ -59,7 +62,7 @@ String _wordsOf(
 }) {
   final named = _inFile.firstMatch(objective);
   if (named == null) return objective;
-  final own = '/attachments/${named[2]}/goal-objective.md';
+  final own = '/attachments/${named[2]}/$codexGoalFile';
   try {
     final file = File(named[1]!).resolveSymbolicLinksSync();
     if (!file.endsWith(own)) return objective;
@@ -74,7 +77,8 @@ String _wordsOf(
 
 final _inFile = RegExp(
   r'^Read the Codex goal objective file at '
-  r'(/.*/attachments/([0-9a-f-]{36})/goal-objective\.md) before continuing\.$',
+  '(/.*/attachments/([0-9a-f-]{36})/${RegExp.escape(codexGoalFile)}) '
+  r'before continuing\.$',
 );
 
 /// Whether Codex asks `Resume paused goal?` as it resumes a session whose

@@ -370,12 +370,12 @@ void main() {
 
           group('when Codex\'s first message is sought, '
               'and read whole at its place,', () {
-            late ({String path, int start, int end, DateTime at})? line;
+            late ({String path, int start, int end})? line;
             late ChatItem? whole;
 
             setUpAll(() async {
               const id = '01a252aa-105e-7b51-a964-25d76268c905';
-              line = await moves.service.lineOf(moves.chat.id!, id);
+              line = (await moves.service.messageAt(moves.chat.id!, id))?.line;
               whole = await moves.service.item(
                 moves.chat.id!,
                 wholeAtOf('c-1', line!.start, id),

@@ -39,7 +39,7 @@ abstract interface class TranscriptAdapter {
 
   /// What a line that holds item [itemId], or an item after its first,
   /// holds as written: a cheap test before [parse] when an item is sought
-  /// by its id (TranscriptService.lineOf, S94: the message a thread starts
+  /// by its id (TranscriptService.messageAt, S94: the message a thread starts
   /// from). Its id, where its line writes it, as Claude's uuid or Codex's
   /// item's id; Antigravity's, which it makes of its step's time and
   /// index, the time alone.
@@ -76,6 +76,10 @@ TranscriptAdapter adapterFor(
       logins: logins,
     ) ??
     const _NoAdapter();
+
+/// An agent's own home, Main's, and the folder its subscriptions' own are in,
+/// each null where the server knows none ([adapterFor]).
+typedef AgentFolders = ({String? home, String? logins});
 
 /// The adapter a read of several transcripts reads those of [agent] by
 /// (S648): each the agent's that wrote it, as a chat's may hold two

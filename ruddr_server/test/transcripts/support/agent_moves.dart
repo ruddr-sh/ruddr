@@ -64,6 +64,8 @@ final class AgentMoves {
     List<ChatItem> Function(int chatId)? recordedLines,
     ChatImages? images,
     Map<String, Chat> others = const {},
+    Map<AgentKind, String> homes = const {},
+    String Function(AgentKind kind)? loginsOf,
   }) async {
     final folder = await Directory.systemTemp.createTemp('moves.');
     addTearDown(() => folder.delete(recursive: true));
@@ -95,6 +97,8 @@ final class AgentMoves {
       maps: itsMaps ? MapKeeper(directory: maps) : null,
       recordedLines: recordedLines,
       images: images,
+      homes: homes,
+      loginsOf: loginsOf,
       senderChat: (terminal, at) => others[terminal]?.id,
       teamTarget: (_, _, printed) =>
           others.values.any((chat) => chat.id == printed) ? printed : null,

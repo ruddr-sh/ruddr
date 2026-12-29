@@ -333,6 +333,8 @@ final class ChatWorld {
       typedByRuddr: typedByRuddr ?? agents.typedQueued,
       // Its proven sends' ids, as the server's (S307).
       withSendId: agents.sendOnce.withSendId,
+      // And the late lines of those its record drew, as the server's (S805).
+      drawnNow: agents.sendOnce.drawnNow,
       scans: scans,
       links: links,
       work: work,

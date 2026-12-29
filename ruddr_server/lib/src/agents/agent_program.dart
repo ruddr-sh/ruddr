@@ -336,6 +336,12 @@ abstract base class AgentProgram {
     String? logins,
   });
 
+  /// What a line of its transcript that leaves what was said in a file of its
+  /// agent's holds, as written, which [adapter] reads it from (S786): a cheap
+  /// test, for a search of its lines' own bytes (S805; FindScan). Null for an
+  /// agent whose lines hold all that was said.
+  String? get wordsInFileMark => null;
+
   /// What [line] of its transcript tells of its work (S130; workOf).
   LineWork? workOf(String line);
 

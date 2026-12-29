@@ -495,7 +495,8 @@ final class ChatLinkReader {
 
   /// The artifacts and links of chat [chatId], whose transcripts at
   /// [paths] each the agent [agents] names for it wrote (S648), else its
-  /// own, of [kind], each once, the newest first; none of the links in
+  /// own, of [kind], and what was said that only its record holds,
+  /// [recorded] (S805), each once, the newest first; none of the links in
   /// [removed], by address with when you removed it, unless it went by
   /// after that. A chat's listings run one at a time.
   Future<ChatLinks> read(
@@ -504,13 +505,26 @@ final class ChatLinkReader {
     List<String> paths, {
     Map<String, DateTime>? removed,
     Map<String, AgentKind> agents = const {},
+    List<ChatItem> recorded = const [],
   }) => _readings.read(
     chatId,
     kind,
     paths,
-    (readings) => _listOf(chatId, readings, removed),
+    (readings) => _listOf(chatId, [...readings, _toldBy(recorded)], removed),
     agents: agents,
   );
+
+  /// What [recorded] tell: messages of yours, and the words an agent ended a
+  /// turn with, each on its own.
+  static _Told _toldBy(List<ChatItem> recorded) {
+    final told = _Told();
+    for (final line in recorded) {
+      told
+        ..take(line)
+        ..turnEnded();
+    }
+    return told;
+  }
 
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
   /// Delete).
