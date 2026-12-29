@@ -242,7 +242,7 @@ void main() {
               file: theirs,
               box: yours,
               says:
-                  "Its file changed at 14:31. Yours isn't saved. · Save mine · Show the file's",
+                  "Its file changed at 14:31. Your changes aren't saved. · Save my changes · Use the file's version",
             ),
           );
         },
@@ -260,11 +260,11 @@ void main() {
             await agentWrites(tester, theirs);
           }
 
-          testWidgets('when you click Save mine, '
+          testWidgets('when you click Save my changes, '
               'then its file holds yours, and the line goes.', (tester) async {
             await showBoth(tester);
 
-            await tester.tap(inRolesView(find.text('Save mine')));
+            await tester.tap(inRolesView(find.text('Save my changes')));
             await settle(tester);
 
             expect(
@@ -278,12 +278,14 @@ void main() {
           });
 
           testWidgets(
-            "when you click Show the file's, "
+            "when you click Use the file's version, "
             "then its box shows the agent's, nothing is written, and the line goes.",
             (tester) async {
               await showBoth(tester);
 
-              await tester.tap(inRolesView(find.text("Show the file's")));
+              await tester.tap(
+                inRolesView(find.text("Use the file's version")),
+              );
               await settle(tester);
 
               expect(
@@ -326,7 +328,7 @@ void main() {
               (
                 box: yours,
                 says:
-                    "Its file changed at 14:31. Yours isn't saved. · Save mine · Show the file's",
+                    "Its file changed at 14:31. Your changes aren't saved. · Save my changes · Use the file's version",
               ),
             );
           });
@@ -354,14 +356,14 @@ void main() {
           );
 
           testWidgets(
-            'when you click Save mine and an agent has changed it once more as your save goes, '
+            'when you click Save my changes and an agent has changed it once more as your save goes, '
             "then it waits again, its file the agent's.",
             (tester) async {
               final saving = Completer<void>();
               await showBoth(tester);
 
               backend.roleSavesWait.add(saving.future);
-              await tester.tap(inRolesView(find.text('Save mine')));
+              await tester.tap(inRolesView(find.text('Save my changes')));
               await tester.pump();
               backend.agentWritesRole(
                 RoleFile(role: TemplatesPage.reviewer, body: 'Start anew.'),
@@ -397,7 +399,10 @@ void main() {
             ),
             project: Projects.kestrel.id,
           );
-          await framesUntilFound(tester, inRolesView(find.text('Save mine')));
+          await framesUntilFound(
+            tester,
+            inRolesView(find.text('Save my changes')),
+          );
           await tester.pump();
           await tester.pump(midMotion);
           final line = inRolesView(find.byType(UnsavedLine));
@@ -438,7 +443,7 @@ void main() {
 
       testWidgets(
         'when you write in them, an agent deletes its file and a second passes, '
-        'then yours stays in its box, its row in the list, and the line under it says its file is gone, with Save mine alone.',
+        "then yours stays in its box, its row in the list, and the line under it says the role's file is missing, with Save my changes alone.",
         (tester) async {
           await show(tester);
 
@@ -460,7 +465,8 @@ void main() {
             (
               box: 'You review slowly.',
               reviewers: 2,
-              says: "Its file is gone. Yours isn't saved. · Save mine",
+              says:
+                  "The role's file is missing. Your changes aren't saved. · Save my changes",
             ),
           );
         },
@@ -470,7 +476,8 @@ void main() {
         'and "You review slowly." written in them as an agent deleted its file,',
         () {
           const yours = 'You review slowly.';
-          const says = "Its file is gone. Yours isn't saved. · Save mine";
+          const says =
+              "The role's file is missing. Your changes aren't saved. · Save my changes";
 
           Future<void> showGone(WidgetTester tester) async {
             await show(tester);
@@ -483,11 +490,11 @@ void main() {
             await settle(tester);
           }
 
-          testWidgets('when you click Save mine, '
+          testWidgets('when you click Save my changes, '
               'then its file is there again, holding yours.', (tester) async {
             await showGone(tester);
 
-            await tester.tap(inRolesView(find.text('Save mine')));
+            await tester.tap(inRolesView(find.text('Save my changes')));
             await settle(tester);
 
             expect(
@@ -536,7 +543,7 @@ void main() {
           );
 
           testWidgets(
-            'when you pick navigator, come back to it and click Save mine, '
+            'when you pick navigator, come back to it and click Save my changes, '
             'then its file is there again, holding yours.',
             (tester) async {
               await showGone(tester);
@@ -545,7 +552,7 @@ void main() {
               await settle(tester);
               await tester.tap(listRowSaying('reviewer').first);
               await settle(tester);
-              await tester.tap(inRolesView(find.text('Save mine')));
+              await tester.tap(inRolesView(find.text('Save my changes')));
               await settle(tester);
 
               expect((await fileNow()).body, yours);
@@ -692,19 +699,19 @@ void main() {
                 row: 0,
                 file: true,
                 says:
-                    "Its file changed at 14:31. Yours isn't saved. · Save mine · Show the file's",
+                    "Its file changed at 14:31. Your changes aren't saved. · Save my changes · Use the file's version",
               ),
             );
           },
         );
 
-        testWidgets('when you click Save mine, '
+        testWidgets('when you click Save my changes, '
             'then its file has no server-reviewer, and the line goes.', (
           tester,
         ) async {
           await showBoth(tester);
 
-          await tester.tap(inRolesView(find.text('Save mine')));
+          await tester.tap(inRolesView(find.text('Save my changes')));
           await settle(tester);
 
           expect(
@@ -716,13 +723,13 @@ void main() {
           );
         });
 
-        testWidgets("when you click Show the file's, "
+        testWidgets("when you click Use the file's version, "
             'then server-reviewer is back on Claude, and the line goes.', (
           tester,
         ) async {
           await showBoth(tester);
 
-          await tester.tap(inRolesView(find.text("Show the file's")));
+          await tester.tap(inRolesView(find.text("Use the file's version")));
           await settle(tester);
 
           expect(

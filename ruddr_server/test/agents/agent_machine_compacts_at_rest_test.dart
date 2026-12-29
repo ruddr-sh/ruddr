@@ -192,7 +192,7 @@ void main() {
             isA<Refused>().having(
               (it) => it.reason,
               'why',
-              'no agent running at rest or at work to compact',
+              'no agent is running to compact',
             ),
           );
           expect(launchesOf(run), hasLength(1));

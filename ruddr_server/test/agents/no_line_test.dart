@@ -182,6 +182,8 @@ void main() {
             world,
             session: 's752-${clock.microsecondsSinceEpoch}',
             state: 'idle',
+            // By the server's clock: its row names the newest by its time.
+            at: clock.subtract(const Duration(seconds: 5)),
           );
           await settled(world, agent, screen: codexScreen(''));
         });
@@ -1059,8 +1061,8 @@ void main() {
 
               expect(
                 refusal,
-                'Codex\'s box still holds your message that wasn\'t sent: send '
-                'it again, or clear it in its terminal',
+                'a message you sent before still stands in Codex\'s terminal: '
+                'send it again, or clear it there',
               );
             },
           );

@@ -780,7 +780,7 @@ void main() {
             test('then the reply reads refused, saying why.', () {
               expect(
                 (fate.kind, fate.reason),
-                (SendFateKind.refused, 'its terminal has ended'),
+                (SendFateKind.refused, 'the agent\'s terminal has ended'),
               );
             });
 

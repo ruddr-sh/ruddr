@@ -269,8 +269,7 @@ abstract final class _Commands {
     }
   }
 
-  static const _nothingToCompact =
-      'no agent running at rest or at work to compact';
+  static const _nothingToCompact = 'no agent is running to compact';
 
   /// The compaction [record] has open that an ask joins: on its live
   /// terminal, or kept through a pause or a relaunch with none yet.

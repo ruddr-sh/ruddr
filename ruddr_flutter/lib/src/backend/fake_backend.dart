@@ -6415,7 +6415,7 @@ class FakeBackend implements Backend {
     }
     final kept = _keptOf(chat, message);
     if (kept == null || kept.message.notSent == null) {
-      throw Refused('no message $message not sent in chat ${chat.value}');
+      throw const Refused("this message can't be sent again");
     }
     final (message: was, :thread) = kept;
     if (sendAgainRefusal case final why?) {

@@ -833,7 +833,7 @@ class Subscription {
 
   /// Since when its token waits for its agent to confirm it (S779; wire's
   /// ProviderSubscription.unconfirmedSince), added while its agent didn't
-  /// answer, which its row says as "not confirmed yet"; null once it's
+  /// answer, which its row says as "token not confirmed yet"; null once it's
   /// confirmed, for Main, and from a server before S779.
   final DateTime? unconfirmedSince;
 

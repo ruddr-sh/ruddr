@@ -760,7 +760,7 @@ void main() {
 
               expect(
                 await world.agents.whyNotBack(held.chatId),
-                'couldn\'t come back: its program ended as it started, code 1; '
+                'couldn\'t resume: it ended as it started, code 1; '
                 '1 message waits for it',
               );
             },

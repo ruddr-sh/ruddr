@@ -191,8 +191,7 @@ const notFromThisPcWords = "This code didn't come from this PC.";
 
 /// What a pairing says when its PC takes no such code (A571).
 const codeRefusedWords =
-    "That code doesn't pair: it's wrong, already used, or older than "
-    '5 minutes.';
+    'That code is wrong, already used, or more than 5 minutes old.';
 
 /// What a pairing says when its PC takes no code from this phone for a
 /// minute, the right one neither, as too many came wrong (A571).
@@ -207,16 +206,16 @@ const heldOffFor = Duration(minutes: 1);
 /// its server failed (A571). It asks for a new code, as Scan reads no code
 /// twice and the one it sent may be used.
 const claimBrokeWords =
-    "Your computer answered, but the pairing didn't finish. Open Pair a "
-    'phone there again.';
+    "Pairing didn't finish. Open Pair a phone on your computer and try "
+    'again.';
 
 /// What a pairing says when the phone's keychain couldn't keep it (A571).
 const notKeptWords =
-    "This phone couldn't keep the pairing. Open Pair a phone on your "
-    'computer again.';
+    "This phone couldn't save the pairing. Open Pair a phone on your "
+    'computer and try again.';
 
 /// What Type it says under an address that can't be one (A571).
-const notAnAddressWords = "That isn't an address, such as 192.168.1.23.";
+const notAnAddressWords = 'Enter an address, such as 192.168.1.23.';
 
 /// What Scan and the moved foot say when none of a PC's ways in answers:
 /// [name] isn't at its Wi-Fi's [address] (design page 84, #phone-moved).

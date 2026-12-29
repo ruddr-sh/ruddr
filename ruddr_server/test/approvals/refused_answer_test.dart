@@ -48,7 +48,7 @@ void main() {
 
         test(
           'when you allow it, and hc refuses the answer as its launch settles, '
-          'then you\'re told its terminal isn\'t ready yet, in Ruddr\'s words.',
+          'then you\'re told the agent\'s terminal isn\'t ready yet, in Ruddr\'s words.',
           () async {
             answersWrites(
               'unavailable',
@@ -59,14 +59,14 @@ void main() {
 
             expect(told, (
               AgentErrorKind.failed,
-              'its terminal isn\'t ready yet',
+              'the agent\'s terminal isn\'t ready yet',
             ));
           },
         );
 
         test(
           'when you allow it, and hc refuses the answer as its terminal finished, '
-          'then you\'re told its terminal has ended, in Ruddr\'s words.',
+          'then you\'re told the agent\'s terminal has ended, in Ruddr\'s words.',
           () async {
             answersWrites(
               'finished',
@@ -75,7 +75,10 @@ void main() {
 
             final told = await toldOf(world.approvals.answer(ask, allow: true));
 
-            expect(told, (AgentErrorKind.stopped, 'its terminal has ended'));
+            expect(told, (
+              AgentErrorKind.stopped,
+              'the agent\'s terminal has ended',
+            ));
           },
         );
 
@@ -101,7 +104,7 @@ void main() {
               [
                 (
                   AgentErrorKind.unavailable,
-                  'hc\'s answer was lost, so it may have gone through',
+                  'its answer was lost, so it may have gone through',
                 ),
                 (ApprovalOutcome.alreadyAnswered, true),
               ],
@@ -113,7 +116,7 @@ void main() {
       test(
         'Given a Claude chat at its trust dialog, '
         'when you allow its card, and hc refuses the keys as its launch settles, '
-        'then you\'re told its terminal isn\'t ready yet, in Ruddr\'s words.',
+        'then you\'re told the agent\'s terminal isn\'t ready yet, in Ruddr\'s words.',
         () async {
           final world = await ApprovalWorld.start(sessionBuilder);
           final agent = await world.launch();
@@ -148,7 +151,7 @@ void main() {
             isA<AgentException>().having(
               (error) => error.message,
               'message',
-              'its terminal isn\'t ready yet',
+              'the agent\'s terminal isn\'t ready yet',
             ),
           );
         },

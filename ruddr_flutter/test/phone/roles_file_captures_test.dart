@@ -140,10 +140,7 @@ void main() {
 
       await captureWindow(tester, 'phone-new-team-role-gone.light');
 
-      expect(
-        phoneTeamRowsOf(tester).last,
-        "dock-tester · dock-tester's role is gone",
-      );
+      expect(phoneTeamRowsOf(tester).last, "dock-tester · Role file missing");
     },
   );
 
@@ -190,10 +187,7 @@ void main() {
 
       await captureWindow(tester, 'phone-new-team-role-gone.dark');
 
-      expect(
-        phoneTeamRowsOf(tester).last,
-        "dock-tester · dock-tester's role is gone",
-      );
+      expect(phoneTeamRowsOf(tester).last, "dock-tester · Role file missing");
     },
   );
 }

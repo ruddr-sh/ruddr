@@ -278,7 +278,7 @@ void main() {
           expect(
             (
               words: inSaveTemplateSheet(
-                find.text('Letters, digits, - and _, up to 32'),
+                find.text('Up to 32 letters, digits, - or _'),
               ).evaluate().length,
               saved: backend.teamsSavedFrom.length,
             ),

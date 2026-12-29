@@ -322,7 +322,7 @@ void main() {
               .having(
                 (it) => it.reason,
                 'reason',
-                'no agent running at rest or at work to compact',
+                'no agent is running to compact',
               ),
         );
         expect(run.record.toFullJson(), before);
@@ -2459,7 +2459,7 @@ void main() {
                 .having(
                   (it) => it.reason,
                   'reason',
-                  'no agent running at rest or at work to compact',
+                  'no agent is running to compact',
                 ),
           );
           expect(run.record.toFullJson(), before);
@@ -2481,7 +2481,7 @@ void main() {
                 .having(
                   (it) => it.reason,
                   'reason',
-                  'no agent running at rest or at work to compact',
+                  'no agent is running to compact',
                 ),
           );
           expect(run.record.toFullJson(), before);

@@ -163,7 +163,7 @@ class SaveTemplateSheet extends HookConsumerWidget {
       final made = memberNameOf(field.text);
       if (made == null) {
         asked.value = null;
-        refusal.value = 'Letters, digits, - and _, up to 32';
+        refusal.value = namesTakeWords;
         return;
       }
       final request = (name: made, place: place.value);

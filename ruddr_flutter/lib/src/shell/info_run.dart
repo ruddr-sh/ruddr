@@ -421,19 +421,20 @@ String? agentSwitchDetail(AgentSwitch change) => switch (change.runsOn) {
 /// Main subscription at its next rest"; what a limit's hold waits for, as
 /// the chat's row says it ([limitWaitSays]): "Waits for Second's 5 hours",
 /// "No subscription has room"; where its subscription went from under the
-/// chat (S779), "Second is removed. This chat runs on Main from its next
-/// launch.", or "Claude refused Second's token." before it, the first
+/// chat (S779), "The subscription Second was removed. This chat runs on Main
+/// from its next start.", or "Claude refused Second's token." before it, the first
 /// sentence alone while a limit holds the chat; else "Switched session to
 /// Second subscription".
 String subscriptionLabel(SubscriptionChange change, String agent) =>
     switch (change) {
       SubscriptionChange(:final went?, :final subscription) => [
         switch (went) {
-          SubscriptionWent.removed => '$subscription is removed.',
+          SubscriptionWent.removed =>
+            'The subscription $subscription was removed.',
           SubscriptionWent.refused => "$agent refused $subscription's token.",
         },
         if (change.runsNextOn case final next?)
-          'This chat runs on $next from its next launch.',
+          'This chat runs on $next from its next start.',
       ].join(' '),
       SubscriptionChange(ranOut: true, :final subscription) =>
         "$agent's usage limit ran out on $subscription",

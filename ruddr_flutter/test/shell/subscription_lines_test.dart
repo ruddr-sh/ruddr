@@ -79,7 +79,7 @@ void main() {
   test(
     'Given the line where you removed Second, which the chat was pinned to, '
     'when it is drawn, '
-    'then it reads Second is removed. This chat runs on Main from its next launch., after the two arrows (S779).',
+    'then it reads The subscription Second was removed. This chat runs on Main from its next start., after the two arrows (S779).',
     () {
       final line = lineOf(
         SubscriptionChange(
@@ -94,7 +94,7 @@ void main() {
 
       expect(line, (
         Glyphs.swap,
-        'Second is removed. This chat runs on Main from its next launch.',
+        'The subscription Second was removed. This chat runs on Main from its next start.',
         'Second',
         null,
       ));
@@ -104,7 +104,7 @@ void main() {
   test(
     "Given the line where Claude refused Second's token, which the chat ran on, "
     'when it is drawn, '
-    "then it reads Claude refused Second's token. This chat runs on Main from its next launch., after the two arrows (S779).",
+    "then it reads Claude refused Second's token. This chat runs on Main from its next start., after the two arrows (S779).",
     () {
       final line = lineOf(
         SubscriptionChange(
@@ -119,7 +119,7 @@ void main() {
 
       expect(line, (
         Glyphs.swap,
-        "Claude refused Second's token. This chat runs on Main from its next launch.",
+        "Claude refused Second's token. This chat runs on Main from its next start.",
         'Second',
         null,
       ));
@@ -129,7 +129,7 @@ void main() {
   test(
     'Given the line where you removed Second, which the chat was pinned to, a usage limit holding it, '
     'when it is drawn, '
-    'then it reads Second is removed. alone (S779).',
+    'then it reads The subscription Second was removed. alone (S779).',
     () {
       final line = lineOf(
         SubscriptionChange(
@@ -141,7 +141,12 @@ void main() {
         ),
       );
 
-      expect(line, (Glyphs.swap, 'Second is removed.', 'Second', null));
+      expect(line, (
+        Glyphs.swap,
+        'The subscription Second was removed.',
+        'Second',
+        null,
+      ));
     },
   );
 

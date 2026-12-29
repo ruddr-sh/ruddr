@@ -125,7 +125,7 @@ void main() {
         await _enter(tester);
 
         expect(
-          listRowSaying('Letters, digits, - and _, up to 32'),
+          listRowSaying('Up to 32 letters, digits, - or _'),
           findsOneWidget,
         );
       });

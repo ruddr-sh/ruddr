@@ -74,8 +74,9 @@ Future<AgentView> claudeIn(
 
 /// Launches Codex with [model] and [effort], in [role] when given, in a
 /// folder of its own, reporting thread [session], its rollout's one turn
-/// that ended, hc saying [state]; returns its agent once its chat's row
-/// has read that turn's end.
+/// that ended [at], five seconds ago when not given, hc saying [state]; returns
+/// its agent once its chat's row has read that turn's end. A server whose clock
+/// the test holds takes [at] by that clock: the machine's goes on meanwhile.
 Future<AgentView> codexIn(
   PauseWorld world, {
   required String session,
@@ -83,6 +84,7 @@ Future<AgentView> codexIn(
   String? effort,
   String? role,
   required String state,
+  DateTime? at,
 }) async {
   final folder = await Directory.systemTemp.createTemp('work.');
   addTearDown(() => folder.delete(recursive: true));
@@ -97,15 +99,17 @@ Future<AgentView> codexIn(
   );
   await until(() => world.agents.agents.containsKey(agent.id));
   final path = '${(await scratchFolder()).path}/$session.jsonl';
-  final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+  final ended =
+      at?.toUtc() ??
+      DateTime.now().toUtc().subtract(const Duration(seconds: 5));
   await writeLines(path, [
-    codexPrompt('prompt-$session', 'Ready?', at),
-    codexReply('reply-$session', 'Ready.', at),
-    codexTurnEnd(at),
+    codexPrompt('prompt-$session', 'Ready?', ended),
+    codexReply('reply-$session', 'Ready.', ended),
+    codexTurnEnd(ended),
   ]);
   await world.labelSession(agent.id, sessionId: session, path: path);
   await world.status(agent.id, state);
-  await _turnRead(world, agent, at);
+  await _turnRead(world, agent, ended);
   return agent;
 }
 

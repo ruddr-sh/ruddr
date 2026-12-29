@@ -133,7 +133,7 @@ void main() {
   testWidgets(
     "Given kestrel's reviewer open in Roles and teams on the desktop, in the light theme, "
     'when you write in its instructions, an agent deletes its file and the window is captured, '
-    'then the capture holds yours in its box, and that its file is gone under it.',
+    "then the capture holds yours in its box, and that the role's file is missing under it.",
     (tester) async {
       final backend = TemplatesPage.backend();
       await showRoles(tester, backend, Brightness.light);
@@ -142,7 +142,10 @@ void main() {
 
       await captureWindow(tester, 'roles-file-gone.light');
 
-      expect(unsavedIn(tester, rolesView), startsWith('Its file is gone'));
+      expect(
+        unsavedIn(tester, rolesView),
+        startsWith("The role's file is missing"),
+      );
     },
   );
 
@@ -187,10 +190,7 @@ void main() {
 
       await captureWindow(tester, 'new-team-role-gone.light');
 
-      expect(
-        inTeamSheet(find.text("dock-tester's role is gone")),
-        findsOneWidget,
-      );
+      expect(inTeamSheet(find.text('Role file missing')), findsOneWidget);
     },
   );
 
@@ -213,7 +213,7 @@ void main() {
   testWidgets(
     "Given kestrel's reviewer open in Roles and teams on the desktop, in the dark theme, "
     'when you write in its instructions, an agent deletes its file and the window is captured, '
-    'then the capture holds yours in its box, and that its file is gone under it.',
+    "then the capture holds yours in its box, and that the role's file is missing under it.",
     (tester) async {
       final backend = TemplatesPage.backend();
       await showRoles(tester, backend, Brightness.dark);
@@ -222,7 +222,10 @@ void main() {
 
       await captureWindow(tester, 'roles-file-gone.dark');
 
-      expect(unsavedIn(tester, rolesView), startsWith('Its file is gone'));
+      expect(
+        unsavedIn(tester, rolesView),
+        startsWith("The role's file is missing"),
+      );
     },
   );
 
@@ -267,10 +270,7 @@ void main() {
 
       await captureWindow(tester, 'new-team-role-gone.dark');
 
-      expect(
-        inTeamSheet(find.text("dock-tester's role is gone")),
-        findsOneWidget,
-      );
+      expect(inTeamSheet(find.text('Role file missing')), findsOneWidget);
     },
   );
 }

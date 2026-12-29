@@ -1147,8 +1147,8 @@ base class LostEnter {
   /// Why a message of yours is refused while its box still holds one of
   /// yours that wasn't sent (S335), as typed after it, it would join it.
   String get stillInBox =>
-      '$agent\'s box still holds your message that wasn\'t sent: send it '
-      'again, or clear it in its terminal';
+      'a message you sent before still stands in $agent\'s terminal: send it '
+      'again, or clear it there';
 }
 
 /// A kind of account an agent's own login signs in with (S580;
