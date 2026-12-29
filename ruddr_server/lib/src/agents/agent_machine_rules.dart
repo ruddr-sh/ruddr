@@ -1800,6 +1800,11 @@ abstract final class _Rules {
       dropLeft(s);
       return;
     }
+    // Let go of past its mark with nothing under way (S783).
+    if (pause.letGo && pause.goal == PauseGoal.resume && s.nothingToResume) {
+      _Commands.letRest(s);
+      return;
+    }
     if (pause.goal == PauseGoal.resume &&
         !(s.world.projectHeld && pause.cause != PauseCause.rename)) {
       // One it stopped in its turn to compact it goes on with that turn, its

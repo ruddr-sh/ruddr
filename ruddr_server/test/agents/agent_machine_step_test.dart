@@ -513,39 +513,45 @@ void main() {
     },
   );
 
-  group('Given a Claude Pause all paused from "t1",', () {
-    late AgentRun run;
+  group(
+    'Given a Claude Pause all paused from "t1" with `sleep 300` left running,',
+    () {
+      late AgentRun run;
 
-    setUp(() {
-      run = AgentRun.pausedFrom('t1', why: PauseCause.pauseAll)
-        ..allPaused = false;
-    });
+      setUp(() {
+        run = AgentRun.pausedFrom(
+          't1',
+          why: PauseCause.pauseAll,
+          leftRunning: 'sleep 300',
+        )..allPaused = false;
+      });
 
-    test(
-      'when Resume all lets go of it, its resume not begun, '
-      'then its row says it resumes, held no longer.',
-      () {
-        run.ask(const LetGo());
+      test(
+        'when Resume all lets go of it, its resume not begun, '
+        'then its row says it resumes, held no longer.',
+        () {
+          run.ask(const LetGo());
 
-        final row = AgentMachine.rowOf(run.record);
-        expect([row.resuming, row.inPauseAll], [true, false]);
-      },
-    );
+          final row = AgentMachine.rowOf(run.record);
+          expect([row.resuming, row.inPauseAll], [true, false]);
+        },
+      );
 
-    test(
-      'when Resume all lets go of it, and it can\'t come back, '
-      'then its row says it\'s paused, resuming no longer.',
-      () {
-        run
-          ..ask(const LetGo())
-          ..ask(const NotBack());
+      test(
+        'when Resume all lets go of it, and it can\'t come back, '
+        'then its row says it\'s paused, resuming no longer.',
+        () {
+          run
+            ..ask(const LetGo())
+            ..ask(const NotBack());
 
-        final row = AgentMachine.rowOf(run.record);
-        expect(
-          [row.resuming, row.inPauseAll, row.pausedAt != null],
-          [false, false, true],
-        );
-      },
-    );
-  });
+          final row = AgentMachine.rowOf(run.record);
+          expect(
+            [row.resuming, row.inPauseAll, row.pausedAt != null],
+            [false, false, true],
+          );
+        },
+      );
+    },
+  );
 }

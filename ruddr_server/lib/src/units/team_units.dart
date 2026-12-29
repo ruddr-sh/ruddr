@@ -8,6 +8,10 @@ abstract interface class TeamUnits {
   /// were added.
   List<TeamUnit> unitsOf(int chatId);
 
+  /// Whether member chat [chatId] is to be handed a unit next, none in its
+  /// hand (S783): work that waits for it, before any line of it is written.
+  bool handsNext(int chatId);
+
   /// Each unit as it's written: a step of it, or its place.
   Stream<TeamUnit> get changes;
 

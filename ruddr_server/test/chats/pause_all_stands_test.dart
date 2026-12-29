@@ -259,8 +259,8 @@ void main() {
 
                 await second.pauses.resumeAll();
                 await until(
-                  () => ranAfter(second, resumed).length == 5,
-                  what: 'all five launched',
+                  () => ranAfter(second, resumed).length == 4,
+                  what: 'all four launched',
                 );
                 ranAfterwards = ranAfter(second, resumed);
                 yoursPausedAt = second.chats.list.rowOf(yours.chatId)?.pausedAt;
@@ -284,9 +284,20 @@ void main() {
                 expect(liveAtLast, isEmpty);
               });
 
-              test('then Resume all brings each of the five back, once.', () {
-                expect(ranAfterwards, unorderedEquals(chats.values));
-              });
+              test(
+                'then Resume all brings back each but the one at rest, once.',
+                () {
+                  expect(
+                    ranAfterwards,
+                    unorderedEquals([
+                      chats['coordinator'],
+                      chats['cut short'],
+                      chats['launching'],
+                      chats['member'],
+                    ]),
+                  );
+                },
+              );
 
               test(
                 'then the member starts after its coordinator is back.',

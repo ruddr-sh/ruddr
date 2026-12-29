@@ -112,6 +112,12 @@ fields:
   ### everything else, or paused so, until its agent is back. Pause all's
   ### bar counts these rows, and its sheet shows their steps.
   inPauseAll: bool?
+  ### Whether its agent is at rest with no process (S783): Pause all or a
+  ### restart ended it with nothing under way, so its chat reads as it did
+  ### before, at rest, though pausedAt is set, which an app before this reads
+  ### as Paused. It starts as work comes for it, or as you resume it. Null
+  ### from a server before it.
+  asleep: bool?
   ### When its agent's session began, the first time its newest transcript
   ### tells (S95): how long it has run, on Pause all's sheet; null while
   ### unread.

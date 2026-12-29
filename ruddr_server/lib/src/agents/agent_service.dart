@@ -1340,6 +1340,8 @@ final class AgentService {
       final pausedAt = state.pausedAt;
       // A relaunch records no pause (§8.6).
       if (pausedAt == null || state.relaunching) continue;
+      // Nor does one at rest that Pause all or a restart took (S783).
+      if (!(_moves.recordOf(chat.id!)?.tellsPause ?? true)) continue;
       final kept =
           _pauses[chat.id]?.any((p) => p.pausedAt.isAtSameMomentAs(pausedAt)) ??
           false;
@@ -1594,6 +1596,11 @@ final class AgentService {
   /// Whether chat `chatId`'s session has had a turn, as its transcripts
   /// tell (S85): the list's, set once it's made. None has without it.
   bool Function(int chatId)? hadTurn;
+
+  /// Whether work waits for chat `chatId`'s agent beside what's held for it
+  /// (S783; [m.AgentWorld.workWaits]), as what it's owed tells
+  /// (DecisionService): none while nothing tells.
+  bool Function(int chatId)? workWaits;
 
   /// Whether chat `chatId`'s transcripts were read, so [hadTurn] tells:
   /// the list's, set once it's made. All are without it.
@@ -1864,6 +1871,7 @@ final class AgentService {
           } &&
           pauseAllStands,
       pull: _pullOfAll,
+      workWaits: workWaits?.call(chatId) ?? false,
       hadTurn: hadTurn?.call(chatId) ?? false,
       turnsRead: turnsRead?.call(chatId) ?? true,
       compacts: chat == null || compactsOn(chat),
@@ -2046,6 +2054,25 @@ final class AgentService {
 
   /// Chat [chatId]'s record as it stands, or null for none.
   m.AgentRecord? recordOf(int chatId) => _moves.recordOf(chatId);
+
+  /// Whether chat [chatId]'s agent is at rest with no process (S783;
+  /// [m.AgentRecord.asleep]).
+  bool asleep(int chatId) => _moves.recordOf(chatId)?.asleep ?? false;
+
+  /// Whether Resume all has nothing to bring back of chat [chatId]'s agent,
+  /// which Pause all took at rest, no work waiting for it (S783).
+  bool restsOn(int chatId) => switch (_moves.recordOf(chatId)) {
+    final record? => record.nothingToResume(
+      workWaits: workWaits?.call(chatId) ?? false,
+    ),
+    null => false,
+  };
+
+  /// Starts chat [chatId]'s agent for work that came for it, when it's at
+  /// rest with no process (S783); while Pause all stands it's held for it.
+  void startsForWork(int chatId) {
+    if (asleep(chatId)) _resumeLogged(chatId, why: m.ResumeCause.work);
+  }
 
   /// Chat [chatId]'s record once it took every move asked of it by now
   /// (S422), or null for none: what hc, its transcripts and its asks told
@@ -2619,7 +2646,10 @@ final class AgentService {
     final now = after.stand;
     // A block of its own: its screen tells whether it's a limit's (S219).
     _lookAtBlock(chatId, after);
-    if (now is m.Paused && was is! m.Paused) {
+    if (now is m.Paused &&
+        (was is! m.Paused ||
+            // Yours, of one at rest with no process (S783).
+            (before!.asleep && now.cause == m.PauseCause.you))) {
       final pausing = _pausedNow(chatId, after);
       _pausesKept[chatId] = pausing;
       unawaited(pausing);
@@ -2806,21 +2836,33 @@ final class AgentService {
     // A move onto a newer version kept failed says so in its own line: its
     // relaunch is no pause of yours, with none (S147 r3, §8.6).
     final stopped = record.endedComingBack;
-    final pause = record.moveFailure == null && !stopped
-        ? await _recordPause(chatId, at, reason: reason)
-        : null;
+    Future<void> tellsIt() async {
+      final pause = await _recordPause(chatId, at, reason: reason);
+      if (pause != null) _tellPause(chatId, pause, resumed: false);
+    }
+
+    if (record.moveFailure == null && !stopped && record.tellsPause) {
+      await tellsIt();
+    }
     await _backToWaiting(chatId);
     if (stopped) {
       _log('chat $chatId ${await whyNotBack(chatId)}');
       return;
     }
-    if (pause != null) _tellPause(chatId, pause, resumed: false);
     final session = _chats[chatId]?.sessionId;
     _log(
       'chat $chatId paused, to '
       '${session == null ? 'start' : 'resume session $session'}',
     );
     await _removeEnded(record.latestTerminal?.address);
+    // A restart's has its line once what its terminal ended was read, and
+    // none for one at rest (S783).
+    if (record.moveFailure != null || !record.lossToRead) return;
+    final read = await _moves.until(
+      chatId,
+      (record) => record.stand is! m.Paused || !record.lossToRead,
+    );
+    if (!_closed && (read?.tellsPause ?? false)) await tellsIt();
   }
 
   /// Chat [chatId]'s agent ended (§12.3): what it held never goes in, and
@@ -15259,20 +15301,25 @@ final class AgentService {
     // it came back, never as late as that record took (S233), so what its
     // agent was given since reads after it.
     await _pausesKept.remove(chatId);
+    // One taken at rest has no line, and none of its return (S783).
     final pause = _pauses[chatId]?.lastOrNull;
-    if (pause == null || pause.resumedAt != null) return;
-    final resumed = pause.copyWith(resumedAt: at);
-    try {
-      await withSession(
-        (db) =>
-            ChatPause.db.updateRow(db, resumed, columns: (t) => [t.resumedAt]),
-      );
-    } on Object catch (error) {
-      _log('could not record chat $chatId\'s resume: $error');
+    if (pause != null && pause.resumedAt == null) {
+      final resumed = pause.copyWith(resumedAt: at);
+      try {
+        await withSession(
+          (db) => ChatPause.db.updateRow(
+            db,
+            resumed,
+            columns: (t) => [t.resumedAt],
+          ),
+        );
+      } on Object catch (error) {
+        _log('could not record chat $chatId\'s resume: $error');
+      }
+      final pauses = _pauses[chatId]!;
+      pauses[pauses.indexWhere((each) => each.id == pause.id)] = resumed;
+      _tellPause(chatId, resumed, resumed: true);
     }
-    final pauses = _pauses[chatId]!;
-    pauses[pauses.indexWhere((each) => each.id == pause.id)] = resumed;
-    _tellPause(chatId, resumed, resumed: true);
     // Ready already, as it reported before its resume's record was in:
     // told ready again, and what waited for it in other chats goes in, as
     // before (§21).

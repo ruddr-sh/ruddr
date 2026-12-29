@@ -49,16 +49,26 @@ final class AgentRun {
   }
 
   /// A launched one whose terminal [terminal] reported idle, its session
-  /// known: Resting.
+  /// known: Resting; with [leftRunning], that command of its running in the
+  /// background still, which is work a pause ends (S783).
   factory AgentRun.restingOn(
     String terminal, {
     AgentKind kind = AgentKind.claude,
+    String? leftRunning,
   }) => AgentRun.launched(kind: kind)
     ..askAll([
       Launched(1, terminal),
       SessionKnown(terminal),
       Reported(terminal, AgentState.idle),
+      if (leftRunning != null) leaves(terminal, leftRunning),
     ]);
+
+  /// [command] left running on [terminal], as its transcript's read tells it.
+  static BackgroundRead leaves(String terminal, String command) =>
+      BackgroundRead(
+        terminal,
+        running: {'${machineEpoch.toIso8601String()} $command'},
+      );
 
   /// A resting one on [terminal] given a task, which it works on.
   factory AgentRun.workingOn(
@@ -84,14 +94,20 @@ final class AgentRun {
         Reported(terminal, AgentState.idle),
       ]);
 
-  /// A resting one on [terminal] paused for [why]: its pause compacted
-  /// nothing, and its terminal ended.
+  /// A resting one on [terminal] paused for [why], with [leftRunning] as
+  /// [AgentRun.restingOn] has it: its pause compacted nothing, and its
+  /// terminal ended.
   factory AgentRun.pausedFrom(
     String terminal, {
     PauseCause why = PauseCause.you,
     AgentKind kind = AgentKind.claude,
+    String? leftRunning,
   }) {
-    final run = AgentRun.restingOn(terminal, kind: kind)..ask(Pause(why: why));
+    final run = AgentRun.restingOn(
+      terminal,
+      kind: kind,
+      leftRunning: leftRunning,
+    )..ask(Pause(why: why));
     return run..askAll([
       PauseCompacts(run.attempt, compacts: false),
       ProcessEnded(terminal),
@@ -136,6 +152,10 @@ final class AgentRun {
 
   /// Pause all's latest pull, by its count (S776).
   int pull = 0;
+
+  /// Whether work waits for it outside its record: a unit, a member's ask, a
+  /// wake or a routine (S783).
+  bool workWaits = false;
 
   /// Whether its session has had a turn, as its transcripts tell.
   bool hadTurn = false;
@@ -194,6 +214,7 @@ final class AgentRun {
     // It stands while it holds this one, whatever else it holds.
     allPaused: allPaused || AgentMachine.rowOf(record).inPauseAll,
     pull: pull,
+    workWaits: workWaits,
     hadTurn: hadTurn,
     compacts: compacts,
     compactionOff: compactionOff,

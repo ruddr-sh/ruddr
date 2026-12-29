@@ -394,18 +394,22 @@ void main() {
       );
 
       /// Launches Claude in [world] reporting [session], at a transcript of
-      /// one turn at [tokens] that ended 5 seconds ago, idle. Returns its
-      /// agent and its transcript's path.
+      /// one turn at [tokens] that ended just now with [leftRunning] left
+      /// running in the background, idle. Returns its agent and its
+      /// transcript's path.
       Future<(AgentView, String)> idlePausable(
         PauseWorld world, {
         required String session,
         required int tokens,
+        required String leftRunning,
       }) async {
         final agent = await world.launch();
-        final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+        final at = DateTime.now().toUtc();
         final path = '${(await scratchFolder()).path}/$session.jsonl';
         await writeLines(path, [
           claudeReply('reply', 'Ready.', at, tokens: tokens),
+          claudeBackgroundCall('left', leftRunning, at),
+          claudeTaskStarted('left', at),
           claudeTurnEnd('end', at),
         ]);
         await world.labelSession(agent.id, sessionId: session, path: path);
@@ -415,11 +419,17 @@ void main() {
           (row) => row.lastTurnEndedAt == at,
         );
         await world.status(agent.id, 'idle');
+        await until(
+          () =>
+              world.agents.recordOf(agent.chatId)?.liveTerminal?.leftRunning ??
+              false,
+          what: 'what it left running in its record',
+        );
         return (agent, path);
       }
 
       group(
-        'Given an idle Claude chat at 160000 tokens reporting session "s-full",',
+        'Given an idle Claude chat at 160000 tokens reporting session "s-full", `sleep 600` left running,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -432,6 +442,7 @@ void main() {
               world,
               session: 's-full',
               tokens: 160000,
+              leftRunning: 'sleep 600',
             );
           });
 
@@ -466,7 +477,7 @@ void main() {
       );
 
       group(
-        'Given an idle Claude chat at 160000 tokens reporting session "s-full", whose /compact went in by a Pause all that compacts large contexts first, and hc telling it working,',
+        'Given an idle Claude chat at 160000 tokens reporting session "s-full", `sleep 600` left running, whose /compact went in by a Pause all that compacts large contexts first, and hc telling it working,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -480,6 +491,7 @@ void main() {
               world,
               session: 's-full',
               tokens: 160000,
+              leftRunning: 'sleep 600',
             );
             await world.pauses.pauseAll(compactFirst: true);
             await goneIn(

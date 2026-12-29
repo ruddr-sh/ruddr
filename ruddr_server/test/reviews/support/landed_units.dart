@@ -16,6 +16,9 @@ final class LandedUnits implements TeamUnits {
   final asked = <Set<String>>[];
 
   @override
+  bool handsNext(int chatId) => false;
+
+  @override
   Future<Map<String, List<({TeamUnit unit, String patch})>>> landedIn(
     Set<String> commits,
   ) async {

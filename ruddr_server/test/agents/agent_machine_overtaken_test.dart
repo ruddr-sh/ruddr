@@ -10,69 +10,80 @@ void main() {
   /// How many launches [run] asked of hc (mechanics only).
   int launchesOf(AgentRun run) => run.effects.whereType<Launch>().length;
 
-  group('Given an agent the first Pause all paused,', () {
-    late AgentRun run;
-    late int launched;
+  group(
+    'Given an agent the first Pause all paused with `sleep 300` left running,',
+    () {
+      late AgentRun run;
+      late int launched;
 
-    setUp(() {
-      run = AgentRun.pausedFrom('t1', why: PauseCause.pauseAll)..pull = 1;
-      launched = launchesOf(run);
-    });
+      setUp(() {
+        run = AgentRun.pausedFrom(
+          't1',
+          why: PauseCause.pauseAll,
+          leftRunning: 'sleep 300',
+        )..pull = 1;
+        launched = launchesOf(run);
+      });
 
-    test(
-      'when Resume all lets it go, Pause all is pulled again, and that Resume all then brings it back, '
-      'then it stays paused by Pause all, nothing launched.',
-      () {
-        run
-          ..ask(const LetGo(pull: 1))
-          ..pull = 2
-          ..ask(const Pause(why: PauseCause.pauseAll))
-          ..ask(const Resume(why: ResumeCause.all, pull: 1));
+      test(
+        'when Resume all lets it go, Pause all is pulled again, and that Resume all then brings it back, '
+        'then it stays paused by Pause all, nothing launched.',
+        () {
+          run
+            ..ask(const LetGo(pull: 1))
+            ..pull = 2
+            ..ask(const Pause(why: PauseCause.pauseAll))
+            ..ask(const Resume(why: ResumeCause.all, pull: 1));
 
-        expect(
-          (run.record.stand, run.record.heldByAll, launchesOf(run) - launched),
-          (const Paused(PauseCause.pauseAll), true, 0),
-        );
-      },
-    );
+          expect(
+            (
+              run.record.stand,
+              run.record.heldByAll,
+              launchesOf(run) - launched,
+            ),
+            (const Paused(PauseCause.pauseAll), true, 0),
+          );
+        },
+      );
 
-    test(
-      'when Pause all is pulled again before the first\'s Resume all lets it go, '
-      'then Pause all holds it still.',
-      () {
-        run
-          ..pull = 2
-          ..ask(const LetGo(pull: 1));
+      test(
+        'when Pause all is pulled again before the first\'s Resume all lets it go, '
+        'then Pause all holds it still.',
+        () {
+          run
+            ..pull = 2
+            ..ask(const LetGo(pull: 1));
 
-        expect(run.record.heldByAll, isTrue);
-      },
-    );
+          expect(run.record.heldByAll, isTrue);
+        },
+      );
 
-    test(
-      'when Pause all is pulled again, and its own Resume all brings it back, '
-      'then it launches.',
-      () {
-        run
-          ..pull = 2
-          ..ask(const LetGo(pull: 2))
-          ..ask(const Resume(why: ResumeCause.all, pull: 2));
+      test(
+        'when Pause all is pulled again, and its own Resume all brings it back, '
+        'then it launches.',
+        () {
+          run
+            ..pull = 2
+            ..ask(const LetGo(pull: 2))
+            ..ask(const Resume(why: ResumeCause.all, pull: 2));
 
-        expect(launchesOf(run) - launched, 1);
-      },
-    );
+          expect(launchesOf(run) - launched, 1);
+        },
+      );
 
-    test(
-      'when Pause all is pulled again, and you resume its chat alone, '
-      'then it launches.',
-      () {
-        run
-          ..pull = 2
-          ..ask(const Resume());
+      test(
+        'when Pause all is pulled again, and you resume its chat alone, '
+        'then it launches.',
+        () {
+          run
+            ..pull = 2
+            ..ask(const Resume());
 
-        expect(launchesOf(run) - launched, 1);
-      },
-    );
-  });
+          expect(launchesOf(run) - launched, 1);
+        },
+      );
+    },
+  );
 
   group('Given an agent you archived at rest, its terminal ended,', () {
     late AgentRun run;

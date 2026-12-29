@@ -260,159 +260,177 @@ void main() {
         );
       });
 
-      group('Given three chats at rest that Pause all paused,', () {
-        late AgentView one;
-        late AgentView two;
-        late AgentView three;
+      group(
+        'Given three chats with `sleep 600` left running that Pause all paused,',
+        () {
+          late AgentView one;
+          late AgentView two;
+          late AgentView three;
 
-        setUp(() async {
-          (one, _) = await idleChat(world, 'pt-first');
-          (two, _) = await idleChat(world, 'pt-second');
-          (three, _) = await idleChat(world, 'pt-third');
-          await world.pauses.pauseAll();
-          await untilPaused([one, two, three]);
-        });
-
-        test(
-          'when Resume all is pulled on another device, and all are back, '
-          'then an open sheet is told of all three at every step.',
-          () async {
-            final counted = countedFromNow();
-            await toldNow();
-            await world.pauses.resumeAll();
-            await world.readyResumed(one);
-            await world.readyResumed(two);
-            await world.readyResumed(three);
-            await toldOnce((told) => told.returning.isEmpty, what: 'all back');
-            await pumpEventQueue();
-
-            expect(
-              counted,
-              everyElement([one.chatId, two.chatId, three.chatId]),
+          setUp(() async {
+            (one, _) = await idleChat(
+              world,
+              'pt-first',
+              leftRunning: 'sleep 600',
             );
-          },
-        );
-
-        test(
-          'when Resume all is pulled on another device, '
-          'then the watch names all three as coming back before the first row is let go.',
-          () async {
-            final coming = watchOnce((told) => told.returning.isNotEmpty);
-            await world.pauses.resumeAll();
-            final (:told, :heldRows) = await coming;
-
-            expect(told.returning, [one.chatId, two.chatId, three.chatId]);
-            expect(heldRows, 3);
-          },
-        );
-
-        test(
-          'when Resume all is pulled, and each is in its new terminal, none having reported yet, '
-          'then the watch names all three as coming back, and as those Pause all would take.',
-          () async {
-            await world.pauses.resumeAll();
-            await until(
-              () => [one, two, three].every((chat) {
-                final record = world.agents.recordOf(chat.chatId);
-                return record?.stand is m.Moving &&
-                    record?.liveTerminal != null;
-              }),
-              what: 'each in its new terminal',
+            (two, _) = await idleChat(
+              world,
+              'pt-second',
+              leftRunning: 'sleep 600',
             );
-            final told = await toldNow();
-
-            expect(told.returning, [one.chatId, two.chatId, three.chatId]);
-            expect(told.takes, [one.chatId, two.chatId, three.chatId]);
-          },
-        );
-
-        test(
-          'when you archive the third, '
-          'then the watch says that Pause all holds the first two.',
-          () async {
-            await world.pauses.archive(three.chatId);
-            final told = await toldNow();
-
-            expect(told.holds, [one.chatId, two.chatId]);
-          },
-        );
-
-        test(
-          'when you delete the third, '
-          'then an open sheet is told that Pause all holds the first two.',
-          () async {
-            final counted = countedFromNow();
-            await toldNow();
-            await world.agents.forget([three.chatId]);
-            await pumpEventQueue();
-
-            expect(counted, [
-              [one.chatId, two.chatId, three.chatId],
-              [one.chatId, two.chatId],
-            ]);
-          },
-        );
-
-        test(
-          'when you delete all three, '
-          'then the watch says that Pause all holds none.',
-          () async {
-            await world.agents.forget([one.chatId, two.chatId, three.chatId]);
-            final told = await toldNow();
-
-            expect(told.holds, isEmpty);
-          },
-        );
-
-        test(
-          'when Resume all is pulled, and you delete the third once it\'s back, the other two on their way, '
-          'then the watch says that the first two come back.',
-          () async {
-            await world.pauses.resumeAll();
-            await world.readyResumed(three);
-            await until(
-              () => world.agents.recordOf(three.chatId)?.stand is m.Running,
-              what: 'the third back',
+            (three, _) = await idleChat(
+              world,
+              'pt-third',
+              leftRunning: 'sleep 600',
             );
-            await world.agents.forget([three.chatId]);
-            final told = await toldNow();
-
-            expect(told.returning, [one.chatId, two.chatId]);
-          },
-        );
-
-        test(
-          'when you resume the third by itself, '
-          'then the watch says that Pause all holds the first two.',
-          () async {
-            await world.agents.resume(three.chatId);
-            await world.readyResumed(three);
-            final told = await toldNow();
-
-            expect(told.holds, [one.chatId, two.chatId]);
-          },
-        );
-
-        test(
-          'when Resume all is pulled, and Pause all again before any is back, '
-          'then the watch says that Pause all holds all three, never that they come back too.',
-          () async {
-            final both = <PauseAllTold>[];
-            final watch = world.pauses.watchAll().listen((told) {
-              if (told.holds!.isEmpty || told.returning.isEmpty) return;
-              both.add(told);
-            });
-            addTearDown(watch.cancel);
-            await world.pauses.resumeAll();
             await world.pauses.pauseAll();
-            await pumpEventQueue();
-            final told = await toldNow();
+            await untilPaused([one, two, three]);
+          });
 
-            expect(told.holds, [one.chatId, two.chatId, three.chatId]);
-            expect(both, isEmpty);
-          },
-        );
-      });
+          test(
+            'when Resume all is pulled on another device, and all are back, '
+            'then an open sheet is told of all three at every step.',
+            () async {
+              final counted = countedFromNow();
+              await toldNow();
+              await world.pauses.resumeAll();
+              await world.readyResumed(one);
+              await world.readyResumed(two);
+              await world.readyResumed(three);
+              await toldOnce(
+                (told) => told.returning.isEmpty,
+                what: 'all back',
+              );
+              await pumpEventQueue();
+
+              expect(
+                counted,
+                everyElement([one.chatId, two.chatId, three.chatId]),
+              );
+            },
+          );
+
+          test(
+            'when Resume all is pulled on another device, '
+            'then the watch names all three as coming back before the first row is let go.',
+            () async {
+              final coming = watchOnce((told) => told.returning.isNotEmpty);
+              await world.pauses.resumeAll();
+              final (:told, :heldRows) = await coming;
+
+              expect(told.returning, [one.chatId, two.chatId, three.chatId]);
+              expect(heldRows, 3);
+            },
+          );
+
+          test(
+            'when Resume all is pulled, and each is in its new terminal, none having reported yet, '
+            'then the watch names all three as coming back, and as those Pause all would take.',
+            () async {
+              await world.pauses.resumeAll();
+              await until(
+                () => [one, two, three].every((chat) {
+                  final record = world.agents.recordOf(chat.chatId);
+                  return record?.stand is m.Moving &&
+                      record?.liveTerminal != null;
+                }),
+                what: 'each in its new terminal',
+              );
+              final told = await toldNow();
+
+              expect(told.returning, [one.chatId, two.chatId, three.chatId]);
+              expect(told.takes, [one.chatId, two.chatId, three.chatId]);
+            },
+          );
+
+          test(
+            'when you archive the third, '
+            'then the watch says that Pause all holds the first two.',
+            () async {
+              await world.pauses.archive(three.chatId);
+              final told = await toldNow();
+
+              expect(told.holds, [one.chatId, two.chatId]);
+            },
+          );
+
+          test(
+            'when you delete the third, '
+            'then an open sheet is told that Pause all holds the first two.',
+            () async {
+              final counted = countedFromNow();
+              await toldNow();
+              await world.agents.forget([three.chatId]);
+              await pumpEventQueue();
+
+              expect(counted, [
+                [one.chatId, two.chatId, three.chatId],
+                [one.chatId, two.chatId],
+              ]);
+            },
+          );
+
+          test(
+            'when you delete all three, '
+            'then the watch says that Pause all holds none.',
+            () async {
+              await world.agents.forget([one.chatId, two.chatId, three.chatId]);
+              final told = await toldNow();
+
+              expect(told.holds, isEmpty);
+            },
+          );
+
+          test(
+            'when Resume all is pulled, and you delete the third once it\'s back, the other two on their way, '
+            'then the watch says that the first two come back.',
+            () async {
+              await world.pauses.resumeAll();
+              await world.readyResumed(three);
+              await until(
+                () => world.agents.recordOf(three.chatId)?.stand is m.Running,
+                what: 'the third back',
+              );
+              await world.agents.forget([three.chatId]);
+              final told = await toldNow();
+
+              expect(told.returning, [one.chatId, two.chatId]);
+            },
+          );
+
+          test(
+            'when you resume the third by itself, '
+            'then the watch says that Pause all holds the first two.',
+            () async {
+              await world.agents.resume(three.chatId);
+              await world.readyResumed(three);
+              final told = await toldNow();
+
+              expect(told.holds, [one.chatId, two.chatId]);
+            },
+          );
+
+          test(
+            'when Resume all is pulled, and Pause all again before any is back, '
+            'then the watch says that Pause all holds all three, never that they come back too.',
+            () async {
+              final both = <PauseAllTold>[];
+              final watch = world.pauses.watchAll().listen((told) {
+                if (told.holds!.isEmpty || told.returning.isEmpty) return;
+                both.add(told);
+              });
+              addTearDown(watch.cancel);
+              await world.pauses.resumeAll();
+              await world.pauses.pauseAll();
+              await pumpEventQueue();
+              final told = await toldNow();
+
+              expect(told.holds, [one.chatId, two.chatId, three.chatId]);
+              expect(both, isEmpty);
+            },
+          );
+        },
+      );
 
       test(
         'Given no Pause all, '
@@ -565,14 +583,18 @@ void main() {
       });
 
       group(
-        'Given a coordinator and its member "implementer", both at rest and paused by Pause all, the coordinator\'s launch held as Resume all is pulled,',
+        'Given a coordinator and its member "implementer", both with `sleep 600` left running and paused by Pause all, the coordinator\'s launch held as Resume all is pulled,',
         () {
           late AgentView coordinator;
           late AgentView member;
           late void Function() release;
 
           setUp(() async {
-            (coordinator, member) = await teamOf(world, 'pt-team');
+            (coordinator, member) = await teamOf(
+              world,
+              'pt-team',
+              leftRunning: 'sleep 600',
+            );
             await world.pauses.pauseAll();
             await untilPaused([coordinator, member]);
             final reached = Completer<void>();
@@ -635,15 +657,23 @@ void main() {
       );
 
       group(
-        'Given two Claude chats at rest that Pause all paused, the first\'s launch held and hc refusing the second\'s as Resume all is pulled,',
+        'Given two Claude chats with `sleep 600` left running that Pause all paused, the first\'s launch held and hc refusing the second\'s as Resume all is pulled,',
         () {
           late AgentView held;
           late AgentView refused;
           late void Function() release;
 
           setUp(() async {
-            (held, _) = await idleChat(world, 'pt-held');
-            (refused, _) = await idleChat(world, 'pt-refused');
+            (held, _) = await idleChat(
+              world,
+              'pt-held',
+              leftRunning: 'sleep 600',
+            );
+            (refused, _) = await idleChat(
+              world,
+              'pt-refused',
+              leftRunning: 'sleep 600',
+            );
             await world.pauses.pauseAll();
             await untilPaused([held, refused]);
             final reached = Completer<void>();
@@ -698,14 +728,22 @@ void main() {
       );
 
       group(
-        'Given two Claude chats at rest that Pause all paused, the first\'s launch held as Resume all is pulled, the second back,',
+        'Given two Claude chats with `sleep 600` left running that Pause all paused, the first\'s launch held as Resume all is pulled, the second back,',
         () {
           late AgentView held;
           late AgentView back;
 
           setUp(() async {
-            (held, _) = await idleChat(world, 'pt-late');
-            (back, _) = await idleChat(world, 'pt-back');
+            (held, _) = await idleChat(
+              world,
+              'pt-late',
+              leftRunning: 'sleep 600',
+            );
+            (back, _) = await idleChat(
+              world,
+              'pt-back',
+              leftRunning: 'sleep 600',
+            );
             await world.pauses.pauseAll();
             await untilPaused([held, back]);
             final reached = Completer<void>();

@@ -177,8 +177,8 @@ void main() {
 
       test(
         'Given a Codex chat at rest, '
-        'when Pause all is pulled at 18:42 and Resume all brings it back, at rest, '
-        'then no line of Ruddr\'s goes in there.',
+        'when Pause all is pulled at 18:42 and then Resume all, '
+        'then it reads at rest without another process or a pause line.',
         () async {
           final agent = await world.atRest(
             's699-codex-rest',
@@ -193,9 +193,11 @@ void main() {
           await world.untilPaused(agent);
           world.moveTo(backAt);
           await world.resumeAll();
-          final told = await world.toldBack(agent, count: 0);
+          final row = await world.rowOf(agent, (row) => row.asleep == true);
+          final runs = await world.runsInTime(agent);
+          final lines = await world.pauseLinesOf(agent);
 
-          expect(told.where((line) => line.startsWith('You were')), isEmpty);
+          expect((row.asleep, runs, lines.length), (true, 1, 0));
         },
       );
 
@@ -301,8 +303,8 @@ void main() {
 
       test(
         'Given a Grok chat at rest, '
-        'when Pause all is pulled at 18:42 and Resume all brings it back, at rest, '
-        'then no line of Ruddr\'s goes in there.',
+        'when Pause all is pulled at 18:42 and then Resume all, '
+        'then it reads at rest without another process or a pause line.',
         () async {
           final agent = await world.atRest(
             's699-grok-rest',
@@ -317,9 +319,11 @@ void main() {
           await world.untilPaused(agent);
           world.moveTo(backAt);
           await world.resumeAll();
-          final told = await world.toldBack(agent, count: 0);
+          final row = await world.rowOf(agent, (row) => row.asleep == true);
+          final runs = await world.runsInTime(agent);
+          final lines = await world.pauseLinesOf(agent);
 
-          expect(told.where((line) => line.startsWith('You were')), isEmpty);
+          expect((row.asleep, runs, lines.length), (true, 1, 0));
         },
       );
 

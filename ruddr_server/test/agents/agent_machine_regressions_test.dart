@@ -46,29 +46,32 @@ void main() {
     );
   });
 
-  group('Given a Pause all compacting its resting agent first,', () {
-    late AgentRun run;
+  group(
+    'Given a Pause all compacting first its agent at rest with `sleep 300` left running,',
+    () {
+      late AgentRun run;
 
-    setUp(() {
-      run = AgentRun.restingOn('t1')
-        ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
-      run.ask(PauseCompacts(run.attempt, compacts: true));
-    });
+      setUp(() {
+        run = AgentRun.restingOn('t1', leftRunning: 'sleep 300')
+          ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
+        run.ask(PauseCompacts(run.attempt, compacts: true));
+      });
 
-    test(
-      'when your message starts another turn before the compaction completes, '
-      'then the pause waits for that turn instead of ending its terminal.',
-      () {
-        run.ask(const YourMessage());
-        run.ask(LaneAnswered('t1', ask: run.lastAsk));
-        final mark = run.effects.length;
-        run.ask(const Compacted('t1'));
+      test(
+        'when your message starts another turn before the compaction completes, '
+        'then the pause waits for that turn instead of ending its terminal.',
+        () {
+          run.ask(const YourMessage());
+          run.ask(LaneAnswered('t1', ask: run.lastAsk));
+          final mark = run.effects.length;
+          run.ask(const Compacted('t1'));
 
-        expect(run.effects.sublist(mark).whereType<EndTerminal>(), isEmpty);
-        expect((run.record.stand as Pausing).marked, false);
-      },
-    );
-  });
+          expect(run.effects.sublist(mark).whereType<EndTerminal>(), isEmpty);
+          expect((run.record.stand as Pausing).marked, false);
+        },
+      );
+    },
+  );
 
   group('Given an interrupted agent whose retry note is being typed,', () {
     late AgentRun run;
@@ -1037,13 +1040,13 @@ void main() {
   );
 
   group(
-    'Given a Pause all compacting its agent first on "t1", your message typed in meanwhile, its transcript showing it taken,',
+    'Given a Pause all compacting its agent first on "t1", `sleep 300` left running there, your message typed in meanwhile, its transcript showing it taken,',
     () {
       late AgentRun run;
       late int compact;
 
       setUpAll(() {
-        run = AgentRun.restingOn('t1')
+        run = AgentRun.restingOn('t1', leftRunning: 'sleep 300')
           ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
         run.ask(PauseCompacts(run.attempt, compacts: true));
         compact = run.lastAsk;
@@ -2059,13 +2062,13 @@ void main() {
   );
 
   group(
-    'Given a cancelled Pause all with compact ask A still untold, your Compact now joining its compaction on "t1",',
+    'Given a cancelled Pause all with compact ask A still untold, your Compact now joining its compaction on "t1", `sleep 300` left running there,',
     () {
       late AgentRun run;
       late int first;
 
       setUpAll(() {
-        run = AgentRun.restingOn('t1')
+        run = AgentRun.restingOn('t1', leftRunning: 'sleep 300')
           ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
         run.ask(PauseCompacts(run.attempt, compacts: true));
         first = run.lastAsk;

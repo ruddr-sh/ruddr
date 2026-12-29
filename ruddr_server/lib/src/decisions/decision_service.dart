@@ -647,6 +647,7 @@ final class DecisionService {
       for (final source in [..._lineSources, ?runs]) {
         _linesOwed.add(source.owed.listen(_noteCame));
       }
+      agents?.workWaits = _workWaits;
       // What a paused agent was owed goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
         _waitsReady.remove(chatId);
@@ -2173,6 +2174,14 @@ final class DecisionService {
       _lineSources.any((source) => source.owes(chatId)) ||
       (runs?.owes(chatId) ?? false);
 
+  /// Whether what chat [chatId]'s agent is owed is work (S783), or a unit
+  /// it's to be handed next. It starts one at rest with no process.
+  bool _workWaits(int chatId) =>
+      _owesYours(chatId) ||
+      _lineSources.any((source) => source.owes(chatId)) ||
+      (runs?.owes(chatId) ?? false) ||
+      (teamUnits?.handsNext(chatId) ?? false);
+
   /// Whether chat [chatId]'s agent is owed one of yours: a note or an
   /// answer on its decisions, one not typed in yet, that doesn't wait to
   /// be sent with its page's notes (S81), or a note or a write on its page
@@ -2192,6 +2201,7 @@ final class DecisionService {
   /// What chat [chatId]'s agent is owed came, a member's ask or a unit's
   /// line, or yours ([_yoursCame]): it's typed in.
   void _noteCame(int chatId) => _inOrder.tell(() {
+    if (_workWaits(chatId)) agents?.startsForWork(chatId);
     unawaited(_typeOwed(chatId));
   });
 

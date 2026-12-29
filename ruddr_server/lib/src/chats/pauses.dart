@@ -477,8 +477,10 @@ final class Pauses {
       for (final chatId in _returning) {
         final record = agents.recordOf(chatId);
         if (record == null || record.deleted || record.archived) continue;
-        // Pulled again since.
+        // Pulled again since; or at rest with nothing to come back to, which
+        // Resume all starts not (S783).
         if (_pull?.takes.contains(chatId) ?? false) continue;
+        if (record.asleep) continue;
         if (_lettingGo.contains(chatId)) {
           still.add(chatId);
           waits = true;
@@ -691,7 +693,9 @@ final class Pauses {
   /// team yet to start one after the other. [afterStart], as the server
   /// starts, each waits for what its last terminal ended to be read, which
   /// it's told as it's back (S683): the reads begin as this does, and end
-  /// within their own bound (AutoResume.lossReadWithin). Resume all's
+  /// within their own bound (AutoResume.lossReadWithin). One hc lost, as
+  /// with this PC, waits for it whenever it's resumed: that read alone tells
+  /// whether it has anything to come back to (S783). Resume all's
   /// answers the pull it began under, whichever of them it's at (S776).
   Future<Map<int, String>> _resumeInOrder(
     List<int> chatIds,
@@ -706,7 +710,7 @@ final class Pauses {
         chatId,
         (record) =>
             record.stand is! m.Pausing &&
-            !(afterStart && (record.latestTerminal?.lossUnread ?? false)),
+            !_unread(record, afterStart: afterStart),
       );
       if (record == null) return;
       final moves = record.movesLetGo;
@@ -766,6 +770,15 @@ final class Pauses {
 
   static bool _isPaused(m.AgentRecord record) => record.stand is m.Paused;
 
+  /// Whether [record]'s resume waits for the read of what its last terminal
+  /// ended ([_resumeInOrder]).
+  static bool _unread(m.AgentRecord record, {required bool afterStart}) =>
+      switch (record.latestTerminal) {
+        final t? =>
+          t.lossUnread && (afterStart || t.phase == m.TerminalPhase.lost),
+        null => false,
+      };
+
   /// What blocks [chatId]'s agent from pausing, as Pause all names it, or
   /// null: an Allow?, whoever has it, or hc's word that it's blocked, on
   /// its own dialog. Either holds its turn, and refuses its keys.
@@ -824,8 +837,14 @@ final class Pauses {
     ];
     // It answers the paused ones, past their marks too: one pausing short
     // of its mark is called off.
-    final shown = [
+    // One at rest has nothing to come back to (S783): let go of, it isn't
+    // started, nor counted among those it brings back.
+    final starts = [
       for (final chatId in held)
+        if (!agents.restsOn(chatId)) chatId,
+    ];
+    final shown = [
+      for (final chatId in starts)
         if (agents.recordOf(chatId) case final record?
             when record.stand is m.Paused ||
                 (record.stand is m.Pausing && record.openPause!.marked))
@@ -838,7 +857,7 @@ final class Pauses {
       ..._returning,
       ...back,
       ...letGo,
-      ...held,
+      ...starts,
     });
     _readReturning();
     // Its pauses short of their marks go back at once, all together, and
@@ -857,7 +876,11 @@ final class Pauses {
     if (pull != agents.pullOfAll) return shown;
     _lettingGo.removeAll(held);
     _bringBack(
-      [...letGo, ...held],
+      [
+        ...letGo,
+        for (final chatId in held)
+          if (!agents.asleep(chatId)) chatId,
+      ],
       also: also,
       back: back,
       afterStart: afterStart,

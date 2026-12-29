@@ -111,7 +111,7 @@ void main() {
       ];
 
       group(
-        'Given a coordinator, its member and a chat alone that Pause all paused,',
+        'Given a coordinator, its member and a chat alone, each with `sleep 600` left running, that Pause all paused,',
         () {
           late AgentView lead;
           late AgentView member;
@@ -120,8 +120,16 @@ void main() {
           late List<int> all;
 
           setUp(() async {
-            (lead, member) = await teamOf(world, 's776');
-            (alone, _) = await idleChat(world, 's776-alone');
+            (lead, member) = await teamOf(
+              world,
+              's776',
+              leftRunning: 'sleep 600',
+            );
+            (alone, _) = await idleChat(
+              world,
+              's776-alone',
+              leftRunning: 'sleep 600',
+            );
             chats = [lead, member, alone];
             all = [for (final chat in chats) chat.chatId];
             await world.pauses.pauseAll();
@@ -290,7 +298,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator and its two members that Pause all paused,',
+        'Given a coordinator and its two members, each with `sleep 600` left running, that Pause all paused,',
         () {
           late AgentView lead;
           late AgentView first;
@@ -298,12 +306,17 @@ void main() {
           late List<AgentView> chats;
 
           setUp(() async {
-            (lead, first) = await teamOf(world, 's776-two');
+            (lead, first) = await teamOf(
+              world,
+              's776-two',
+              leftRunning: 'sleep 600',
+            );
             final chat = await idleMember(
               world,
               lead,
               'second',
               's776-two-second',
+              leftRunning: 'sleep 600',
             );
             second = world.agentOf(chat.id!)!;
             chats = [lead, first, second];

@@ -2173,6 +2173,7 @@ final class PauseRec extends AgentRec {
     this.deadline,
     this.took,
     this.letGo = false,
+    this.rests = false,
     this.hurriedAt,
     this.at,
     this.pulledIn,
@@ -2283,6 +2284,13 @@ final class PauseRec extends AgentRec {
   /// a Pause all's that holds its chat no longer, resumed in its turn.
   final bool letGo;
 
+  /// Whether what it ended was at rest, with nothing under way to come back
+  /// to (S783; startup.md, The agents after a restart): a restart's, once
+  /// what its terminal ended was read, or Pause all's, once Resume all let
+  /// go of it. Nothing starts its agent but work that comes for it
+  /// ([AgentRecord.asleep]).
+  final bool rests;
+
   /// Its check's answer, `PauseCompacts`, while its step asks it.
   final bool? compacts;
 
@@ -2320,6 +2328,7 @@ final class PauseRec extends AgentRec {
     Object? deadline = _keep,
     int? took,
     bool? letGo,
+    bool? rests,
     int? hurriedAt,
     bool? turnOver,
     bool? cuts,
@@ -2342,6 +2351,7 @@ final class PauseRec extends AgentRec {
     attempt: attempt,
     cause: cause ?? this.cause,
     letGo: letGo ?? this.letGo,
+    rests: rests ?? this.rests,
     hurriedAt: hurriedAt ?? this.hurriedAt,
     at: at,
     pulledIn: pulledIn,
@@ -2386,6 +2396,7 @@ final class PauseRec extends AgentRec {
     'compaction': ?compaction,
     if (compacted) 'compacted': true,
     if (letGo) 'letGo': true,
+    if (rests) 'rests': true,
     'phase': phase.name,
     'deadline': ?deadline?.toJson(),
     'took': ?took,
@@ -2423,6 +2434,7 @@ final class PauseRec extends AgentRec {
     deadline: _deadline(json['deadline']),
     took: json['took'] as int?,
     letGo: json['letGo'] == true,
+    rests: json['rests'] == true,
     hurriedAt: json['hurriedAt'] as int?,
     at: _time(json['at']),
     pulledIn: Place.fromJson(json['pulledIn']),

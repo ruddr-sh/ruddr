@@ -1542,6 +1542,8 @@ final class TeamService {
     final status = agent?.status;
     // Its program ended as it was to come back (S770).
     if (record?.endedComingBack ?? false) return 'stopped';
+    // At rest with no process, it reads as it did before (S783).
+    if (record?.asleep ?? false) return 'idle';
     if (record?.stand is Paused) return 'paused';
     if (record?.endedAt != null || (agent != null && !agent.live)) {
       return 'ended';
