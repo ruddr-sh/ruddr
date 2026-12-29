@@ -1821,6 +1821,17 @@ abstract final class _Rules {
       _Commands.letRest(s);
       return;
     }
+    // Or with its turn cut there, unless that had ended by itself: it's let go
+    // of as one paused is, and its transcript tells first (S852).
+    if (s.record.latestTerminal case final t?
+        when pause.letGo &&
+            pause.goal == PauseGoal.resume &&
+            pause.cutByItsEnd &&
+            !_tookWait(t, pause)) {
+      s.pause(s.record.donePause!.copyWith(goal: PauseGoal.paused));
+      s.terminal(t.copyWith(lossUnread: true));
+      return;
+    }
     if (pause.goal == PauseGoal.resume &&
         !(s.world.projectHeld && pause.cause != PauseCause.rename)) {
       // One it stopped in its turn to compact it goes on with that turn, its

@@ -1,8 +1,11 @@
 import 'package:ruddr_server/src/agents/agent_machine.dart';
-import 'package:ruddr_server/src/generated/protocol.dart' show AgentStop;
+import 'package:ruddr_server/src/generated/protocol.dart'
+    show AgentState, AgentStop;
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:test/test.dart';
 
 import 'support/agent_run.dart';
+import 'support/paused_runs.dart';
 
 /// An agent at rest has nothing to come back to (S783; startup.md, The
 /// agents after a restart; shell.md, A handbrake, not a button): Resume all,
@@ -170,6 +173,151 @@ void main() {
       },
     );
   });
+
+  group('Given a chat at work whose terminal Pause all ends in its turn,', () {
+    late AgentRun run;
+
+    /// Its transcript, read once its terminal has gone, ends at rest, its turn
+    /// ended [byItself], by a line past those told so far, or by an
+    /// interrupt's (mechanics only).
+    void readsAtRest({required bool byItself}) => run.ask(
+      TranscriptsRead(
+        lost: 't1',
+        atRest: true,
+        endedIn: byItself
+            ? const TranscriptPlace(AgentRun.transcript, 8000)
+            : null,
+        forLoss: true,
+      ),
+    );
+
+    setUp(() {
+      run = atWorkOn('t1');
+      run
+        ..ask(
+          Pause(
+            why: PauseCause.pauseAll,
+            by: run.now.add(const Duration(minutes: 1)),
+          ),
+        )
+        ..ask(PauseStepOver(run.attempt));
+    });
+
+    test(
+      'when that turn ends by itself before its terminal has gone, and Resume all lets go of it, '
+      'then it\'s at rest with no process, not started.',
+      () {
+        run
+          ..pass(const Duration(seconds: 1))
+          ..ask(TurnEnded('t1', at: run.now, byItself: true))
+          ..ask(const ProcessEnded('t1', killed: true))
+          ..ask(const LetGo());
+
+        expect(standsAs(run), ('at rest, no process', 1));
+      },
+    );
+
+    test(
+      'when its transcript shows, its terminal gone, that the turn had ended by itself, and Resume all lets go of it, '
+      'then it\'s at rest with no process, not started.',
+      () {
+        run.ask(const ProcessEnded('t1', killed: true));
+        readsAtRest(byItself: true);
+        run.ask(const LetGo());
+
+        expect(standsAs(run), ('at rest, no process', 1));
+      },
+    );
+
+    test(
+      'when Resume all lets go of it, and its transcript then shows that the turn had ended by itself, '
+      'then it\'s at rest with no process, not started.',
+      () {
+        run
+          ..ask(const ProcessEnded('t1', killed: true))
+          ..ask(const LetGo());
+        readsAtRest(byItself: true);
+
+        expect(standsAs(run), ('at rest, no process', 1));
+      },
+    );
+
+    test(
+      'when Resume all is pulled as its terminal ends, and its transcript then shows that the turn had ended by itself, '
+      'then it\'s at rest with no process, not started.',
+      () {
+        run
+          ..ask(const Resume(why: ResumeCause.all))
+          ..ask(const ProcessEnded('t1', killed: true));
+        readsAtRest(byItself: true);
+
+        expect(standsAs(run), ('at rest, no process', 1));
+      },
+    );
+
+    test(
+      'when Resume all is pulled as its terminal ends, and its transcript then shows the turn open, '
+      'then it\'s to come back.',
+      () {
+        run.ask(const Resume(why: ResumeCause.all));
+        endsInTurn(run, 't1');
+
+        expect(standsAs(run), ('coming back', 1));
+      },
+    );
+
+    test(
+      'when an interrupt\'s line ends that turn, and Resume all lets go of it, '
+      'then it\'s to come back.',
+      () {
+        run.ask(const ProcessEnded('t1', killed: true));
+        readsAtRest(byItself: false);
+        run.ask(const LetGo());
+
+        expect(standsAs(run), ('coming back', 1));
+      },
+    );
+  });
+
+  test(
+    'Given a chat resumed after a turn that ended by itself, its `/compact` typed by you running since, '
+    'when Pause all\'s minute ends its terminal, its transcript shows that turn\'s end alone, and Resume all lets go of it, '
+    'then it\'s to come back.',
+    () {
+      final run = AgentRun.pausedFrom('t1')..ask(const Resume());
+      run
+        ..askAll([
+          Launched(
+            run.attempt,
+            't2',
+            resumedAt: (path: AgentRun.transcript, offset: 8000),
+          ),
+          const SessionKnown('t2'),
+          const Reported('t2', AgentState.idle),
+        ])
+        ..ask(const CompactNow())
+        ..ask(const LaneAnswered('t2'))
+        ..ask(const Reported('t2', AgentState.working));
+
+      final by = run.now.add(const Duration(minutes: 1));
+      run
+        ..ask(Pause(why: PauseCause.pauseAll, by: by))
+        ..pass(const Duration(minutes: 1))
+        ..askAll([
+          PauseDue(by),
+          const ProcessEnded('t2', killed: true),
+          const TranscriptsRead(
+            lost: 't2',
+            atRest: true,
+            endedIn: TranscriptPlace(AgentRun.transcript, 7000),
+            forLoss: true,
+          ),
+          const LetGo(),
+        ]);
+
+      expect(standsAs(run), ('coming back', 2));
+    },
+  );
 
   test(
     'Given a chat at rest that you paused by itself, '

@@ -66,6 +66,7 @@ final class Pauses {
     this.restart,
     this.sessionWithin = const Duration(minutes: 1),
     this.stopWithin = const Duration(minutes: 1),
+    this.cutReadWithin = const Duration(seconds: 10),
     this.autoAfter = const Duration(days: 7),
     this.autoEvery = const Duration(hours: 1),
     DateTime Function()? now,
@@ -98,6 +99,10 @@ final class Pauses {
 
   /// How long after its pull an agent stops at the latest (S699).
   final Duration stopWithin;
+
+  /// How long Resume all waits, at most, to be told whether a turn its pause
+  /// cut had ended by itself (S852; [_untilCutRead]).
+  final Duration cutReadWithin;
 
   /// How long without a turn before a chat's agents pause on their own.
   final Duration autoAfter;
@@ -700,7 +705,8 @@ final class Pauses {
   /// it's told as it's back (S683): the reads begin as this does, and end
   /// within their own bound (AutoResume.lossReadWithin). One hc lost, as
   /// with this PC, waits for it whenever it's resumed: that read alone tells
-  /// whether it has anything to come back to (S783). Resume all's
+  /// whether it has anything to come back to (S783); and so does one whose
+  /// turn its pause cut (S852). Resume all's
   /// answers the pull it began under, whichever of them it's at (S776).
   Future<Map<int, String>> _resumeInOrder(
     List<int> chatIds,
@@ -711,6 +717,10 @@ final class Pauses {
     final failed = <int, String>{};
     final pull = agents.pullOfAll;
     Future<void> back(int chatId) async {
+      if (!afterStart) {
+        await agents.until(chatId, (record) => record.stand is! m.Pausing);
+        await _untilCutRead(chatId);
+      }
       final record = await agents.until(
         chatId,
         (record) =>
@@ -778,11 +788,58 @@ final class Pauses {
   /// Whether [record]'s resume waits for the read of what its last terminal
   /// ended ([_resumeInOrder]).
   static bool _unread(m.AgentRecord record, {required bool afterStart}) =>
-      switch (record.latestTerminal) {
-        final t? =>
-          t.lossUnread && (afterStart || t.phase == m.TerminalPhase.lost),
-        null => false,
-      };
+      record.lossToRead ||
+      (afterStart && (record.latestTerminal?.lossUnread ?? false));
+
+  /// Whether [record]'s agent is paused, and its transcript is still to tell
+  /// whether the turn its terminal's end cut had ended by itself (S852). One
+  /// hc lost is told of as it comes back.
+  static bool _cutUnread(m.AgentRecord record) =>
+      record.stand is m.Paused &&
+      record.lossToRead &&
+      record.latestTerminal!.phase == m.TerminalPhase.ended;
+
+  /// Completes once chat [chatId]'s cut turn was read ([_cutUnread]), or
+  /// [cutReadWithin] passed, whatever became of that read: its record goes by
+  /// what it last heard then, so its agent comes back.
+  Future<void> _untilCutRead(int chatId) async {
+    final record = agents.recordOf(chatId);
+    if (record == null || !_cutUnread(record)) return;
+    final terminal = record.latestTerminal!.address;
+    final bound = Completer<void>();
+    final timer = _timer(cutReadWithin, bound.complete);
+    try {
+      await Future.any([
+        agents.until(chatId, (record) => !_cutUnread(record)),
+        bound.future,
+      ]);
+    } finally {
+      timer.cancel();
+    }
+    if (agents.recordOf(chatId) case final record? when _cutUnread(record)) {
+      await agents.tellLossUnread(chatId, terminal);
+    }
+  }
+
+  /// Calls off each pause of Pause all's still short of its mark, whose agent
+  /// runs on, and returns those chats.
+  Future<List<int>> _callOff() async {
+    final pull = agents.pullOfAll;
+    final short = _chatsWhere(
+      (record) =>
+          AgentService.inPauseAll(record) &&
+          record.stand is m.Pausing &&
+          !record.openPause!.marked,
+    );
+    await agents.pullingAll(
+      holds: false,
+      () => Future.wait([
+        for (final chatId in short)
+          _ask(chatId, m.Resume(why: m.ResumeCause.all, pull: pull)),
+      ]),
+    );
+    return short;
+  }
 
   /// What blocks [chatId]'s agent from pausing, as Pause all names it, or
   /// null: an Allow?, whoever has it, or hc's word that it's blocked, on
@@ -809,15 +866,24 @@ final class Pauses {
   /// back after its stop (rule 4). Each interrupted agent takes its try.
   /// One that can't come back stays paused. One you pulled Pause all again
   /// after brings back nobody (S776): each step of it answers its own pull
-  /// ([m.AgentMove.answers]). Returns the chats Pause all
-  /// held, paused or pausing, as they stood, at once, for the app to
-  /// reopen their panels; the resumes go on, each failure logged.
+  /// ([m.AgentMove.answers]). Where a turn Pause all just cut is still to be
+  /// read, those short of their marks run on at once, and it says who had work
+  /// under way once that read is in (S852; [_untilCutRead]). Returns the chats
+  /// Pause all held, paused or pausing, as they stood, for the app to reopen
+  /// their panels; the resumes go on, each failure logged.
   Future<List<int>> resumeAll() async {
     final pulled = _pulled;
     await agents.untilRead();
     await pulled;
     if (!identical(pulled, _pulled)) return const [];
+    final cut = _chatsWhere(
+      (record) => AgentService.inPauseAll(record) && _cutUnread(record),
+    );
+    final calledOff = cut.isEmpty ? const <int>[] : await _callOff();
+    await Future.wait(cut.map(_untilCutRead));
+    if (!identical(pulled, _pulled)) return const [];
     return _lift(
+      back: calledOff,
       also: [
         for (final chat in agents.chats.values)
           if (agents.recordOf(chat.id!)?.stand is m.Interrupted) chat.id!,

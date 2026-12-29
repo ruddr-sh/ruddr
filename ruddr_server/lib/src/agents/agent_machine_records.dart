@@ -531,15 +531,19 @@ final class TerminalRec extends AgentRec {
   /// Whether a turn that ended at [end], its line at [place], ended outside
   /// Ruddr before this terminal: before its session came in ([cameInAt]), or
   /// while no agent of its chat's ran here ([awayFrom]).
-  bool endedElsewhere(DateTime end, TranscriptPlace? place) {
-    bool before(({String path, int offset})? at) =>
-        at != null &&
-        place != null &&
-        place.path == at.path &&
-        place.offset < at.offset;
-    return before(cameInAt) ||
-        before(resumedAt) && (awayFrom?.isBefore(end) ?? false);
-  }
+  bool endedElsewhere(DateTime end, TranscriptPlace? place) =>
+      _isBefore(cameInAt, place) ||
+      _isBefore(resumedAt, place) && (awayFrom?.isBefore(end) ?? false);
+
+  /// Whether [place] stands before [at], where its transcript ended once.
+  static bool _isBefore(
+    ({String path, int offset})? at,
+    TranscriptPlace? place,
+  ) =>
+      at != null &&
+      place != null &&
+      place.path == at.path &&
+      place.offset < at.offset;
 
   /// The [awayFrom] of the terminal that comes after it: its own end, or,
   /// with nothing said here on it, its own [awayFrom].
@@ -838,6 +842,12 @@ final class TerminalRec extends AgentRec {
     final nth = transcripts.lastIndexOf(line.path);
     return nth < 0 || Place(nth, line.offset).isAfter(place);
   }
+
+  /// Whether [end], where its transcript has a turn's end, is a newer one of
+  /// its own (S852): past the newest its record heard ([endedIn]), and none
+  /// from before its launch resumed its session ([resumedAt]).
+  bool endsAnew(TranscriptPlace end) =>
+      isPast(endedIn, end) && !_isBefore(resumedAt, end);
 
   /// Whether its agent left its own work running past its turn, as its
   /// record kept it once hc lost it (S452; startup.md, The agents after a
@@ -2289,7 +2299,8 @@ final class PauseRec extends AgentRec {
   /// Whether its mark cut its agent's turn, at its step's end or its minute
   /// (S699), or one that began since, of a command that reported back or a
   /// message that was in its agent already (S685): its resume tells its
-  /// agent so, and it goes on there.
+  /// agent so, and it goes on there. Taken back as that turn turns out to have
+  /// ended by itself ([cutByItsEnd]).
   final bool cuts;
 
   /// Whether Pause all was pulled with its agent on its way (S696), its
@@ -2384,6 +2395,13 @@ final class PauseRec extends AgentRec {
   final int? took;
 
   bool get marked => step == PauseStep.stop;
+
+  /// Whether its terminal's end alone cut the turn it [cuts], as far as it
+  /// knew at its mark (S852): its agent may have ended that one by itself
+  /// meanwhile, as its transcript tells, which takes it back
+  /// ([TurnEnded.byItself], [TranscriptsRead.endedIn]). Not one it stopped
+  /// to compact its agent ([cut]).
+  bool get cutByItsEnd => cuts && !cut;
 
   /// Paused for: an archive's goal reads Archive.
   PauseCause get pausedFor =>

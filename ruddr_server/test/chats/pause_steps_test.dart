@@ -602,6 +602,51 @@ void main() {
         },
       );
 
+      group(
+        'Given a Claude chat at rest that you paused and resumed, its `/compact` typed by you running since as Pause all was pulled at 18:42,',
+        () {
+          late PulledAgent agent;
+
+          setUp(() async {
+            final before = await world.atRest(
+              's852-compacting',
+              lines: turnOf([
+                claudeReply(
+                  'r1',
+                  'It reads each line.',
+                  startedAt,
+                  tokens: 40000,
+                ),
+                claudeTurnEnd('e1', startedAt),
+              ]),
+            );
+            await world.pause(before);
+            await world.untilPaused(before);
+            await world.resume(before);
+            agent = await world.backUp(before);
+            await world.untilBack(agent);
+            await world.namesItsSession(agent);
+            await world.compactsNow(agent);
+            await world.pullAt(pulledAt);
+          });
+
+          test(
+            'when its minute cuts it and you pull Resume all, '
+            'then it comes back.',
+            () async {
+              world.moveTo(minuteAt);
+              await world.untilPaused(agent);
+              world.moveTo(backAt);
+              await world.resumeAll();
+              final back = await world.backUp(agent, runs: 3);
+              await world.untilBack(back);
+
+              expect(world.standOf(back), isA<m.Running>());
+            },
+          );
+        },
+      );
+
       group('Given a Claude chat at rest that Pause all paused at 18:42,', () {
         late PulledAgent agent;
 

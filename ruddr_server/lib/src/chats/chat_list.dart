@@ -228,8 +228,18 @@ final class ChatList {
   /// Whether each chat's session's transcript ends at rest (S233), or in a
   /// turn nobody asked anything in (S782), for the session named, as its tail
   /// or its read last told; with where the turn open there began, as this
-  /// server's read found it (S732).
-  final _atRest = <int, ({bool atRest, TranscriptPlace? turnIn, String? of})>{};
+  /// server's read found it (S732), and where its agent ended the newest by
+  /// itself, as this server heard it (S852).
+  final _atRest =
+      <
+        int,
+        ({
+          bool atRest,
+          TranscriptPlace? endedIn,
+          TranscriptPlace? turnIn,
+          String? of,
+        })
+      >{};
 
   /// When each chat's newest turn ended short, as its tail or its read
   /// last told.
@@ -588,6 +598,7 @@ final class ChatList {
       if (read.atRest case final atRest?) {
         _atRest[chatId] = (
           atRest: atRest,
+          endedIn: null,
           turnIn: null,
           of: read.restOf,
         );
@@ -2179,8 +2190,13 @@ final class ChatList {
           case TailTurnFinished(failed: false, :final at, :final place):
             agents.tellTurn(
               chatId,
-              (terminal) =>
-                  m.TurnEnded(terminal, at: at, place: place, read: true),
+              (terminal) => m.TurnEnded(
+                terminal,
+                at: at,
+                place: place,
+                read: true,
+                byItself: true,
+              ),
             );
           default:
         }
@@ -2268,6 +2284,10 @@ final class ChatList {
         when ofTurn || atRest != _atRest[chatId]?.atRest) {
       _atRest[chatId] = (
         atRest: atRest,
+        endedIn: switch (event) {
+          TailTurnFinished(failed: false, :final place) when atRest => place,
+          _ => null,
+        },
         turnIn: null,
         of: agents.chat(chatId)?.sessionId,
       );
@@ -2598,11 +2618,18 @@ final class ChatList {
           (terminal) =>
               m.TurnBegan(terminal, at: at, place: place, yours: yours),
         );
+      // An interrupt's cut its turn short, where its agent's own end got it
+      // through (S852).
       case TailTurnFinished(failed: false, :final at, :final place) ||
           TailTurnInterrupted(:final at, :final place):
         agents.tellTurn(
           chatId,
-          (terminal) => m.TurnEnded(terminal, at: at, place: place),
+          (terminal) => m.TurnEnded(
+            terminal,
+            at: at,
+            place: place,
+            byItself: event is TailTurnFinished,
+          ),
         );
       // The version its program's newest line names (S147).
       case TailVersion(:final named):
@@ -3018,9 +3045,14 @@ final class ChatList {
       Future<void> tellsTurns() {
         final kept = _atRest[chat.id];
         final rest = switch (summary.sessionAtRest) {
-          final atRest? => (atRest: atRest, turnIn: summary.sessionTurnIn),
+          final atRest? => (
+            atRest: atRest,
+            endedIn: summary.sessionEndedIn,
+            turnIn: summary.sessionTurnIn,
+          ),
           null when (firstRead || afterLoss) && kept?.of == sessionId => (
             atRest: kept?.atRest,
+            endedIn: kept?.endedIn,
             turnIn: kept?.turnIn,
           ),
           null => null,
@@ -3029,6 +3061,7 @@ final class ChatList {
           chat.id!,
           lost: lost,
           atRest: rest?.atRest,
+          endedIn: rest?.endedIn,
           turnIn: rest?.turnIn,
         );
       }
@@ -3174,12 +3207,21 @@ final class ChatList {
           case (:final at, :final place)?) {
         agents.tellTurn(
           chat.id!,
-          (terminal) => m.TurnEnded(terminal, at: at, place: place, read: true),
+          (terminal) => m.TurnEnded(
+            terminal,
+            at: at,
+            place: place,
+            read: true,
+            byItself:
+                at == summary.lastTurnEndedAt &&
+                summary.lastTurnEnding?.kind == TurnEndKind.through,
+          ),
         );
       }
       if (summary.sessionAtRest case final atRest?) {
         _atRest[chat.id!] = (
           atRest: atRest,
+          endedIn: summary.sessionEndedIn,
           turnIn: summary.sessionTurnIn,
           of: sessionId,
         );

@@ -432,15 +432,20 @@ final class PullWorld {
   Future<void> writes(PulledAgent agent, List<String> lines) =>
       _world.writes(agent.path, lines);
 
-  /// [agent] writes [lines] as its terminal ends, before hc tells its end.
-  void writesAsItEnds(PulledAgent agent, List<String> lines) =>
-      _world.chats.terminals.onKill = (terminal) {
-        if (terminal != agent.agentId) return;
-        File(agent.path).writeAsStringSync(
-          [for (final line in lines) '$line\n'].join(),
-          mode: FileMode.append,
-        );
-      };
+  /// [agent] writes [lines] as its terminal ends, before hc tells its end, the
+  /// server's reads of them waiting from then on as [unread] says when given.
+  void writesAsItEnds(
+    PulledAgent agent,
+    List<String> lines, {
+    HeldReads? unread,
+  }) => _world.chats.terminals.onKill = (terminal) {
+    if (terminal != agent.agentId) return;
+    unread?.hold();
+    File(agent.path).writeAsStringSync(
+      [for (final line in lines) '$line\n'].join(),
+      mode: FileMode.append,
+    );
+  };
 
   /// [agent] rests, as your Esc stopped its turn, and writes [lines].
   Future<void> interrupted(PulledAgent agent, List<String> lines) async {
@@ -653,6 +658,15 @@ final class PullWorld {
     await _world.chats.agents.ask(agent.chatId, const m.CompactNow());
     await compacts(agent);
   }
+
+  /// [agent]'s terminal names the session it was resumed on, as its
+  /// SessionStart hook does as it starts.
+  Future<void> namesItsSession(PulledAgent agent) => _world.chats.labelSession(
+    agent.agentId,
+    sessionId: agent.path.split('/').last.replaceFirst('.jsonl', ''),
+    path: agent.path,
+    source: 'resume',
+  );
 
   /// Waits for [agent]'s `/compact`, which it then works on.
   Future<void> compacts(PulledAgent agent) async {

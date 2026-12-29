@@ -3,12 +3,16 @@ import 'package:ruddr_server/src/generated/protocol.dart' show ChatListRow;
 import 'package:ruddr_server/src/roles/roles.dart' show Roles;
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles;
 import '../transcripts/support/held_reads.dart' show HeldReads;
 import 'support/compaction_world.dart'
     show
         claudeBackgroundCall,
+        claudeCommandCall,
+        claudeCommandEnded,
+        claudeInterrupt,
         claudePrompt,
         claudeReply,
         claudeTaskStarted,
@@ -23,7 +27,8 @@ import 'support/pull_world.dart';
 /// all or a restart of this PC ends its process, and neither Resume all nor
 /// that restart starts it again. It reads as it did before, at rest, with no
 /// line of it in its chat, and starts as work comes for it or as you resume
-/// it. One you paused by itself stays paused. The machine's own cases are
+/// it. So does one whose turn ended by itself as its pause ended its process
+/// (S852). One you paused by itself stays paused. The machine's own cases are
 /// agent_machine_at_rest_test's, a unit's unit_at_rest_member_test's, and a
 /// pause that compacts first is pause_compacts_first_test's.
 void main() {
@@ -629,6 +634,154 @@ void main() {
               expect(
                 (runsUnread, runs, reading),
                 (1, 1, (true, false, 'idle', 0)),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat running `dart analyze` in its turn, which Pause all, pulled at 18:42, stops as that command ends,',
+        () {
+          late PulledAgent working;
+          late HeldReads reads;
+          final result = claudeCommandEnded('c1', 'No issues found!', pulledAt);
+          final itsEnd = [
+            claudeReply('r1', 'Nothing to fix.', pulledAt, tokens: 40000),
+            claudeTurnEnd('e1', pulledAt),
+          ];
+
+          setUp(() async {
+            working = await world.inTurn(
+              's852-ends',
+              lines: [
+                claudePrompt('u1', 'Check the parser.', startedAt),
+                claudeCommandCall('c1', 'dart analyze', startedAt),
+              ],
+              screen:
+                  '❯ Check the parser.\n\n✢ Pondering… (3s · ↓ 45 tokens)\n',
+            );
+            reads = HeldReads(working.path);
+            addTearDown(reads.release);
+            await reads.run(world.restart);
+            await world.pullAt(pulledAt);
+          });
+
+          test(
+            'when its agent ends its turn as its process ends, and you pull Resume all, '
+            'then it isn\'t started, and reads at rest with no line of it.',
+            () async {
+              world.writesAsItEnds(working, itsEnd);
+              await world.writes(working, [result]);
+              await world.untilPaused(working);
+              final answered = await world.resumeAll();
+              final reading = await readsAs(working);
+              final runs = await world.runsInTime(working);
+
+              expect(
+                [answered, runs, reading],
+                [isEmpty, 1, (true, false, 'idle', 0)],
+              );
+            },
+          );
+
+          test(
+            'when its agent ends its turn as its process ends, and you pull Resume all before the server has read that, '
+            'then it says once that is read that it brings back nobody, and starts none.',
+            () async {
+              world.writesAsItEnds(working, itsEnd, unread: reads);
+              await world.writes(working, [result]);
+              await world.untilLostUnread(working);
+              final answering = world.resumeAll();
+              final runsUnread = await world.runsInTime(working);
+              reads.release();
+              final answered = await untilDone(
+                answering,
+                'Resume all to answer',
+              );
+              final reading = await readsAs(working);
+              final runs = await world.runsInTime(working);
+
+              expect(
+                [runsUnread, answered, runs, reading],
+                [1, isEmpty, 1, (true, false, 'idle', 0)],
+              );
+            },
+          );
+
+          test(
+            'when an interrupt\'s line ends its turn as its process ends, and you pull Resume all, '
+            'then it comes back.',
+            () async {
+              world.writesAsItEnds(working, [claudeInterrupt('i1', pulledAt)]);
+              await world.writes(working, [result]);
+              await world.untilPaused(working);
+              await world.resumeAll();
+              await world.backUp(working);
+              await world.untilBack(working);
+
+              expect(world.standOf(working), isA<m.Running>());
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat Pause all cut in its turn at 18:42, how that turn ended not read yet, and another it still waits for, in `flutter test`,',
+        () {
+          late PulledAgent cut;
+          late PulledAgent testing;
+          late HeldReads reads;
+
+          setUp(() async {
+            cut = await world.inTurn(
+              's852-cut',
+              lines: [
+                claudePrompt('u1', 'Check the parser.', startedAt),
+                claudeCommandCall('c1', 'dart analyze', startedAt),
+              ],
+              screen:
+                  '❯ Check the parser.\n\n✢ Pondering… (3s · ↓ 45 tokens)\n',
+            );
+            testing = await world.inTurn(
+              's852-testing',
+              lines: [
+                claudePrompt('u1', 'Test the parser.', startedAt),
+                claudeCommandCall('c1', 'flutter test', startedAt),
+              ],
+              screen: '❯ Test the parser.\n\n✢ Pondering… (3s · ↓ 45 tokens)\n',
+            );
+            reads = HeldReads(cut.path);
+            addTearDown(reads.release);
+            await reads.run(world.restart);
+            await world.pullAt(pulledAt);
+            world.writesAsItEnds(cut, [
+              claudeReply('r1', 'Nothing to fix.', pulledAt, tokens: 40000),
+              claudeTurnEnd('e1', pulledAt),
+            ], unread: reads);
+            await world.writes(cut, [
+              claudeCommandEnded('c1', 'No issues found!', pulledAt),
+            ]);
+            await world.untilLostUnread(cut);
+          });
+
+          test(
+            'when you pull Resume all, '
+            'then the one in `flutter test` runs on before the other\'s turn is read.',
+            () async {
+              final answering = world.resumeAll();
+              await world.untilBack(testing);
+              final stands = [world.standOf(cut), world.standOf(testing)];
+              final runs = await world.runsInTime(testing);
+              reads.release();
+              await untilDone(answering, 'Resume all to answer');
+
+              expect(
+                [stands, runs],
+                [
+                  [isA<m.Paused>(), isA<m.Running>()],
+                  1,
+                ],
               );
             },
           );

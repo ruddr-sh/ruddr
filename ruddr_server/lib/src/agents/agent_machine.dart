@@ -397,6 +397,7 @@ abstract final class AgentMachine {
     } else if (move case TranscriptsRead(
       :final lost?,
       :final atRest?,
+      :final endedIn,
       :final turnIn,
       :final left,
       :final calls,
@@ -407,6 +408,7 @@ abstract final class AgentMachine {
         step,
         lost,
         atRest: atRest,
+        endedIn: endedIn,
         turnIn: turnIn,
         left: left,
         calls: calls,
@@ -453,6 +455,7 @@ abstract final class AgentMachine {
     _Step step,
     String lost, {
     bool? atRest,
+    TranscriptPlace? endedIn,
     TranscriptPlace? turnIn,
     WorkLeft? left,
     Set<String> calls = const {},
@@ -489,7 +492,14 @@ abstract final class AgentMachine {
     // with it too (S699), as it had them where it stopped that turn to
     // compact it, whose transcript ends at rest by then (S708).
     if (record.pauses.where((it) => it.took == heard.id).lastOrNull
-        case final pause?) {
+        case final took?) {
+      // The turn its end cut ended by itself (S852), unless that's the end of
+      // one before what it cut, as before your `/compact`.
+      final pause =
+          took.cutByItsEnd && endedIn != null && heard.endsAnew(endedIn)
+          ? took.copyWith(cuts: false)
+          : took;
+      if (!identical(pause, took)) step.pause(pause);
       step.terminal(
         t.copyWith(
           inTurn: !rest || pause.cut,

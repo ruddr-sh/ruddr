@@ -4789,12 +4789,14 @@ final class AgentService {
   /// was being stored is told as one not made for it
   /// ([m.TranscriptsRead.forLoss]), and the read made for it decides. A
   /// terminal that ended, or a loss decided before, has its transcript read
-  /// for nothing more. One not at rest says where the turn open there began,
-  /// where it was read ([turnIn]; S732). Returns once its record took it.
+  /// for nothing more. One at rest says where its agent ended its turn by
+  /// itself ([endedIn]; S852); one not, where the turn open there began, where
+  /// it was read ([turnIn]; S732). Returns once its record took it.
   Future<void> tellTurnsRead(
     int chatId, {
     String? lost,
     bool? atRest,
+    TranscriptPlace? endedIn,
     TranscriptPlace? turnIn,
   }) async {
     final record = _moves.recordOf(chatId);
@@ -4841,6 +4843,7 @@ final class AgentService {
       m.TranscriptsRead(
         lost: lost,
         atRest: atRest,
+        endedIn: endedIn,
         turnIn: turnIn,
         left: left,
         calls: calls,
