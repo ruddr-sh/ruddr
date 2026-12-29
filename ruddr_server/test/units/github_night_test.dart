@@ -303,13 +303,18 @@ void main() {
   /// How the night runs, as a nightly's check runs it, in a checkout whose
   /// server tests are [passing], which GitHub's runs of the night check,
   /// and [here], which holds a test that needs this machine and passes on
-  /// it: how the check reads it, and what ran here. GitHub's run of the
-  /// server's tests ends with the finding [server], and a release's
-  /// rehearsal with [release], each as finding.json holds it; null for a
-  /// run that fails and leaves none.
-  Future<({LandStepsRan steps, List<String> ranHere})> night({
+  /// it, as [installs], tagged service, do, the app's among them by their
+  /// paths from ruddr_server, each of which [appFails] with the words given,
+  /// when given: how the check reads it, what ran here, and the [calls] that
+  /// ran it. GitHub's run of the server's tests ends with the finding
+  /// [server], and a release's rehearsal with [release], each as finding.json
+  /// holds it; null for a run that fails and leaves none.
+  Future<({LandStepsRan steps, List<String> ranHere, List<String> calls})>
+  night({
     required List<String> away,
     required String here,
+    List<String> installs = const [],
+    String? appFails,
     required List<Object>? server,
     required List<Object>? release,
   }) async {
@@ -328,10 +333,15 @@ void main() {
     }
     final checkout = await nightCheckout(
       files: away,
-      texts: {here: "void main() => test('it', () {}, tags: 'here');\n"},
+      texts: {
+        here: "void main() => test('it', () {}, tags: 'here');\n",
+        for (final file in installs)
+          file: "@Tags(['service'])\nlibrary;\n\nvoid main() {}\n",
+      },
+      flutter: standInFlutter(calls: calls, fails: appFails),
       dart: standInDart('''
       *)
-        echo "\$*" >> "$calls"
+        echo "dart \$*" | sed -E 's/ --file-reporter [^ ]+//' >> "$calls"
         passed "\$@"
         exit 0 ;;
 '''),
@@ -344,11 +354,11 @@ void main() {
         'PATH': '${gh.folder}:${checkout.bin}:${Platform.environment['PATH']}',
       },
     );
+    final called = File(calls).readAsLinesSync();
     return (
       steps: ran.steps,
-      ranHere: [
-        for (final call in File(calls).readAsLinesSync()) call.split(' ').last,
-      ],
+      ranHere: [for (final call in called) call.split(' ').last],
+      calls: called,
     );
   }
 
@@ -381,7 +391,7 @@ void main() {
       late List<String> ranHere;
 
       setUpAll(() async {
-        (:steps, :ranHere) = await night(
+        (:steps, :ranHere, calls: _) = await night(
           away: ['test/notes/a_test.dart', 'test/notes/b_test.dart'],
           here: 'test/machine/loop_test.dart',
           server: [
@@ -411,6 +421,80 @@ void main() {
   );
 
   group(
+    "Given GitHub's runs that find test/notes/a_test.dart and each platform's app passing, "
+    "and two files tagged service, which install a real build: the server's test/service/build_test.dart, which passes, and the app's test/service/start_test.dart, whose \"the server answers\" gets a 401, "
+    "when the nightly's check runs the night,",
+    () {
+      late LandStepsRan steps;
+      late List<String> calls;
+
+      setUpAll(() async {
+        (:steps, ranHere: _, :calls) = await night(
+          away: ['test/notes/a_test.dart'],
+          here: 'test/machine/loop_test.dart',
+          installs: [
+            'test/service/build_test.dart',
+            '../ruddr_flutter/test/service/start_test.dart',
+          ],
+          appFails: 'Unauthorized, statusCode: 401',
+          server: [passes('test/notes/a_test.dart')],
+          release: [
+            passes('linux'),
+            passes('windows'),
+            passes('mac'),
+            passes('iphone'),
+          ],
+        );
+      });
+
+      test(
+        "then each ran on this machine, its tests not skipped, the app's once more by itself (L652).",
+        () {
+          const start =
+              'flutter test --tags service --run-skipped test/service/start_test.dart';
+          expect(calls, [
+            'dart test -j 1 -P service test/machine/loop_test.dart',
+            'dart test -j 1 -P service test/service/build_test.dart',
+            start,
+            start,
+          ]);
+        },
+      );
+
+      test(
+        "then the night didn't pass whole, for the app's file alone, which it names from ruddr_server (L652).",
+        () {
+          expect(
+            [steps.whole, steps.notWhole],
+            [
+              (passed: 4, listed: 5),
+              [
+                (
+                  file: '../ruddr_flutter/test/service/start_test.dart',
+                  failing: true,
+                ),
+              ],
+            ],
+          );
+        },
+      );
+
+      test('then it says what failed of it, with its words (L652).', () {
+        final failing = steps.failing.single;
+        expect(
+          (failing.name, steps.reruns.single.failureOf(failing)),
+          (
+            'the server answers',
+            '00:01 +0 -1: ../ruddr_flutter/test/service/start_test.dart: '
+                'the server answers [E]\n'
+                '  Unauthorized, statusCode: 401',
+          ),
+        );
+      });
+    },
+  );
+
+  group(
     "Given GitHub's run of the server's tests, in which test/notes/b_test.dart's \"a rest\" failed, then passed by itself, and a rehearsal that built each platform's app, "
     "when the nightly's check runs the night,",
     () {
@@ -418,7 +502,7 @@ void main() {
       late List<String> ranHere;
 
       setUpAll(() async {
-        (:steps, :ranHere) = await night(
+        (:steps, :ranHere, calls: _) = await night(
           away: ['test/notes/a_test.dart', 'test/notes/b_test.dart'],
           here: 'test/machine/loop_test.dart',
           server: [
@@ -473,7 +557,7 @@ void main() {
       late LandStepsRan steps;
 
       setUpAll(() async {
-        (:steps, ranHere: _) = await night(
+        (:steps, ranHere: _, calls: _) = await night(
           away: ['test/notes/a_test.dart', 'test/notes/b_test.dart'],
           here: 'test/machine/loop_test.dart',
           server: [
@@ -523,7 +607,7 @@ void main() {
       late LandStepsRan steps;
 
       setUpAll(() async {
-        (:steps, ranHere: _) = await night(
+        (:steps, ranHere: _, calls: _) = await night(
           away: ['test/notes/a_test.dart', 'test/notes/b_test.dart'],
           here: 'test/machine/loop_test.dart',
           server: null,

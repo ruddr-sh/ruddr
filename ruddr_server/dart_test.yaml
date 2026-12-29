@@ -17,7 +17,8 @@ tags:
   # minutes each: a live run's to its end. No land waits for them: the
   # nightly runs their files by themselves (tool/ci/nightly.sh, S639).
   suite: {}
-  # Tests that build the server for production: `dart test -P service`.
+  # Tests that build the server for production: `dart test -P service`. Each
+  # night runs them on the machine it's on (tool/ci/nightly.sh, L652).
   service:
     skip: 'builds the server for production; run with `dart test -P service`'
   # Tests that need this machine, which a CI runner can't give them

@@ -16,11 +16,13 @@
 //                             platform's app, from main as it stands.
 //
 // --files lists what the night checks, before it starts, a line each: the
-// test files that need this machine, those that hold a test tagged `here`,
-// which nightly.sh runs here meanwhile; then the two runs, each by the name
-// above, that of no file: a night's log is read by names that end so. A
-// run passes whole only when its finding shows each thing it was to check
-// passing, the server's each test file that isn't this machine's.
+// test files that need this machine, those that hold a test tagged `here`
+// and those that install a real build, tagged `service`, the server's and the
+// app's (L652), which nightly.sh runs here meanwhile; then the two runs,
+// each by the name above, that of no file: a night's log is read by names
+// that end so. A run passes whole only when its finding shows each thing it
+// was to check passing, the server's each test file that isn't this
+// machine's.
 //
 // With no argument, it's the night. A test that failed on GitHub and passed
 // there by itself is said under its own file, a flake; every other failure
@@ -429,12 +431,19 @@ List<String> suiteReport(String path, Map<String, bool?> tests) => [
 
 /// The night of the checkout this package is in.
 final class _Night {
-  /// The test files that need this machine.
-  late final List<String> here = testFilesTagged(
-    Directory.current.path,
-    ['test'],
-    'here',
-  );
+  /// The test files that need this machine, from ruddr_server: those tagged
+  /// `here`, and those that install a real build, in the server's tests and
+  /// the app's (L652).
+  late final List<String> here = [
+    ...{
+      for (final tag in ['here', 'service'])
+        ...testFilesTagged(Directory.current.path, ['test'], tag),
+    }.toList()..sort(),
+    for (final file in testFilesTagged('..', [
+      'ruddr_flutter/test/service',
+    ], 'service'))
+      '../$file',
+  ];
 
   /// The night's two runs, at [commit].
   List<NightRun> runsAt(String commit) => [

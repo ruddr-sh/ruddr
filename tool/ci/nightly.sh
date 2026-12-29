@@ -29,24 +29,26 @@
 # test/units as its part runs it (units.sh --here 1 1). Each runs to its
 # end whatever fails, and it fails when one does, with the first's exit.
 # Tests tagged hc or service stay skipped (dart_test.yaml), hc's running on
-# GitHub (tool/ci/hc.sh), but in the files tagged suite: each of those
-# runs the contract suite again, so no land waits for them, and they start
-# cores of their own on HC_BIN, which tool/ci/runner.sh gives a runner.
-# Without one they don't run, and no other run is given them, as they
-# would skip, and so read as passed whole.
+# GitHub (tool/ci/hc.sh) and service's by their file (below), but in the
+# files tagged suite: each of those runs the contract suite again, so no
+# land waits for them, and they start cores of their own on HC_BIN, which
+# tool/ci/runner.sh gives a runner. Without one they don't run, and no
+# other run is given them, as they would skip, and so read as passed whole.
 #
 # Given files, as the nightly's rerun line gives each one whose tests
 # failed, from ruddr_server as their output names them, each runs by
 # itself: a units one as its part runs it, one tagged suite as above, any
-# other in a dart test of its own. It fails when one does, with the first
-# such exit.
+# other in a dart test of its own, those tagged service among its tests,
+# which install a real build. The app's of those, given as
+# ../ruddr_flutter/test/…, runs in a flutter test, whose words and report
+# name it so too (L652). It fails when one does, with the first such exit.
 #
 # With --away, as on another machine, the tests tagged `here`, which need
-# this one, are left out (dart_test.yaml). With --shard, it runs its job
-# alone, of that many, of every folder's but units, whose jobs are
-# units.sh's own: the same 40 batches and the files beside them, dealt
-# whole as server.sh deals its own. With --suite, it runs the files tagged
-# suite alone, which no other job of it runs.
+# this one, are left out (dart_test.yaml), and those tagged service. With
+# --shard, it runs its job alone, of that many, of every folder's but
+# units, whose jobs are units.sh's own: the same 40 batches and the files
+# beside them, dealt whole as server.sh deals its own. With --suite, it
+# runs the files tagged suite alone, which no other job of it runs.
 #
 # With RUDDR_TESTS_REPORT, as the nightly's check gives its runs (S487),
 # each dart test's json report joins that file once it ended, and units.sh
@@ -73,9 +75,12 @@ files() {
 # test's for leaving them out.
 units_here=(--here)
 leave=()
+# A real build's install runs on this machine alone, by its file.
+installs=(-P service)
 if [ "${1:-}" = --away ]; then
   units_here=()
   leave=(-x here)
+  installs=()
   shift
 fi
 # The job of the tests it runs, all of them unless given.
@@ -110,6 +115,36 @@ tests() {
   return "$ran"
 }
 
+# Passes on what the run of the one test file given says, its test lines with
+# that file after their counts, as a folder's run writes them: a run of one
+# names none, and the check would say it never ran, not that it failed.
+named() {
+  awk -v file="$1" '
+    match($0, /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: /) {
+      said = substr($0, RLENGTH + 1)
+      if (index(said, file ": ") != 1) said = file ": " said
+      $0 = substr($0, 1, RLENGTH) said
+    }
+    { print; fflush() }
+  '
+}
+
+# Runs the app's test file given, from ruddr_server, whose tests install a
+# real build, its json report joining the check's once it ends. Flutter names
+# the file by its whole path, and the night's list as it was given.
+app_tests() {
+  tool/ci/fetch.sh ruddr_flutter || return 70
+  local report given="s#$PWD/ruddr_flutter/#../ruddr_flutter/#g"
+  report=$(mktemp) || return 70
+  (cd ruddr_flutter && flutter test --tags service --run-skipped \
+    --file-reporter "json:$report" "${1#../ruddr_flutter/}") 2>&1 |
+    sed -u "$given" | named "$1"
+  local ran=$?
+  [ -z "$report_to" ] || sed "$given" "$report" >> "$report_to"
+  rm -f -- "$report"
+  return "$ran"
+}
+
 # Each test file tagged suite, a line each, from ruddr_server.
 suite_files() {
   (cd ruddr_server && dart run tool/test_batches.dart --tagged suite test)
@@ -140,13 +175,14 @@ if [ $# -gt 0 ]; then
   status=0
   for file in "$@"; do
     case $file in
+      ../ruddr_flutter/*) app_tests "$file" ;;
       test/units/*) RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh "${units_here[@]}" 1 1 "$file" ;;
       *)
         tagged=$(suite_files) || exit 70
         if grep -qxF -- "$file" <<< "$tagged"; then
           suite_tests "$file"
         else
-          tests -j 1 "$file"
+          tests -j 1 "${installs[@]}" "$file" | named "$file"
         fi
         ;;
     esac
