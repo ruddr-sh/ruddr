@@ -375,6 +375,35 @@ void main() {
     expect(opened, ['Overview']);
   });
 
+  testWidgets(
+    'Given a list row, Overview, at the end of a line whose words join a selection around it, on the phone, '
+    'when its name is pressed long, '
+    'then nothing is selected (L144).',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      String? selected;
+      await pumpOnGround(
+        tester,
+        inSelection(
+          SizedBox(
+            width: 200,
+            child: ListRowGround(
+              padding: const EdgeInsets.all(4),
+              onTap: () {},
+              child: const Text('Overview'),
+            ),
+          ),
+          (words) => selected = words,
+        ),
+      );
+
+      await tester.longPress(find.text('Overview'));
+      await tester.pump();
+
+      expect(selected ?? '', isEmpty);
+    },
+  );
+
   group('Given a group row, Reviewed, folded, on the desktop,', () {
     final row = find.byType(GroupRow);
 

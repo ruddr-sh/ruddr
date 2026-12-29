@@ -577,6 +577,49 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given a button, Save, at the end of a row whose words join a selection around it, on the phone, '
+    'when it is pressed long, '
+    'then nothing is selected (L144).',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      String? selected;
+      await pumpOnGround(
+        tester,
+        inSelection(
+          Button(label: 'Save', onPressed: () {}),
+          (words) => selected = words,
+        ),
+      );
+
+      await tester.longPress(find.byType(Button));
+      await tester.pump();
+
+      expect(selected ?? '', isEmpty);
+    },
+  );
+
+  testWidgets('Given a line to read around a button, Save, on the phone, '
+      'when its first word is pressed long, '
+      'then the word is selected (L144).', (tester) async {
+    setPhoneDrawingSize(tester);
+    String? selected;
+    await pumpOnGround(
+      tester,
+      inSelection(
+        Button(label: 'Save', onPressed: () {}),
+        (words) => selected = words,
+      ),
+    );
+
+    await tester.longPressAt(
+      tester.getTopLeft(find.text('Before the row')) + const Offset(8, 8),
+    );
+    await tester.pump();
+
+    expect(selected, 'Before');
+  });
+
   testWidgets('Given a button, Save, on the phone, '
       'when you tap 20 px below its centre, '
       'then it is pressed.', (tester) async {

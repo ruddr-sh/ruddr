@@ -2,10 +2,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/chat_menu.dart' show ArchivedChats;
 
 import '../support/agents_page_fixtures.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
+import '../support/long_rail.dart' show homeList;
 import '../support/motion.dart';
 import 'chat_menu_test.dart' show chooseOnTriagesRow;
 
@@ -77,6 +79,30 @@ void main() {
         tester.widget<ChatRow>(archivedRowOf('Retry backoff')).selected,
         isTrue,
       );
+    },
+  );
+
+  testWidgets(
+    "Given design page 17's chats on the phone, three of them archived, "
+    'when Archived at the foot of Home is tapped, '
+    "then its three rows stand in Home's own list, the latest archived first.",
+    (tester) async {
+      await showAgentsPageOnPhone(tester, AgentsPage.backend());
+
+      await tester.ensureVisible(archivedFoot);
+      await settle(tester);
+      await tester.tap(archivedFoot);
+      await settle(tester);
+
+      expect(
+        find.descendant(of: homeList, matching: find.byType(ArchivedChats)),
+        findsOneWidget,
+      );
+      expect(archivedRows(tester), [
+        'Retry backoff',
+        "Probe Claude's resume",
+        'Brief, round 3',
+      ]);
     },
   );
 }
