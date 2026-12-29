@@ -1821,6 +1821,75 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given a Claude chat with no subscription but Main, whose turn on your thread "Licence"\'s "$question" met its usage limit, which Claude says resets at 19:30, and waits for it,',
+        () {
+          final reset = DateTime.utc(2026, 12, 20, 19, 30);
+          late ResumeWorld world;
+          late _Agent agent;
+          late ChatThread thread;
+
+          setUpAll(() async {
+            (:world, :agent, :thread) = await claudeThread('l689-thread');
+            await claudeMeetsLimit(world, agent, reset);
+          });
+
+          group(
+            'when your "$followUp" written there at 17:20 is refused by the same limit,',
+            () {
+              final again = limitAt.add(const Duration(minutes: 20));
+              late List<ChatItem> inThread;
+              late List<ChatItem> inChat;
+
+              setUpAll(() async {
+                await world.status(agent.agentId, 'working');
+                await world.writes(agent.path, [
+                  claudePrompt('p2', '[thread t1 · Licence] $followUp', again),
+                  weekLimit('again', again, reset),
+                ]);
+                await world.status(agent.agentId, 'error');
+                await until(
+                  () => world.chats.agents.keepsLimit(agent.chatId, at: again),
+                  what: 'its refusal',
+                );
+                await world.readThrough(agent.chatId, agent.path);
+                await world.threads!.written;
+                inThread = (await world.threads!.page(thread.id!)).items;
+                inChat = (await world.chats.transcripts.page(
+                  agent.chatId,
+                )).items;
+              });
+
+              test(
+                'then the thread holds the limit\'s line once, under the first of your words.',
+                () {
+                  expect(shown(inThread), [
+                    (ChatItemKind.userText, question, null, null, thread.id),
+                    (
+                      ChatItemKind.limitReached,
+                      null,
+                      Subscriptions.main,
+                      reset,
+                      thread.id,
+                    ),
+                    (ChatItemKind.userText, followUp, null, null, thread.id),
+                  ]);
+                },
+              );
+
+              test('then the chat holds the limit\'s line once.', () {
+                expect(
+                  inChat
+                      .where((item) => item.kind == ChatItemKind.limitReached)
+                      .map((item) => item.at),
+                  [limitAt],
+                );
+              });
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
