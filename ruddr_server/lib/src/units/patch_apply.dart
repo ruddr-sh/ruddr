@@ -567,23 +567,17 @@ Future<RemadePatch> _madeAgain(
   required bool cached,
   required String scratch,
 }) async {
-  final checkout = remakes.tree;
-  await Directory(checkout).create(recursive: true);
-  final at = ['--work-tree=$checkout'];
-  for (final args in [
-    [...at, 'read-tree', '-u', '--reset', tree],
-    [...at, 'clean', '-fdq'],
-  ]) {
-    final moved = await git(args, index: remakes.treeIndex);
-    if (moved.exitCode != 0) {
-      throw _cannot(
-        conflict,
-        remakes,
-        migration == null ? _itsGenerated : _itsMigration,
-        _words(moved),
-      );
-    }
-  }
+  await _laidOut(
+    git,
+    remakes,
+    tree,
+    (why) => _cannot(
+      conflict,
+      remakes,
+      migration == null ? _itsGenerated : _itsMigration,
+      why,
+    ),
+  );
   if (migration != null) {
     await _judged(
       git,
@@ -810,34 +804,9 @@ Future<RemadeMigration> _createdOver(
   PatchConflict cannot(String why) =>
       _cannot(conflict, remakes, _itsMigration, why);
   final own = migration.own;
-  final checkout = remakes.tree;
-  final registry = File('$checkout/${own.registry}');
-  final listed = await registry.readAsLines();
-  if (await remakes.create(own.package) case final why?) {
-    throw cannot(why);
-  }
-  final made = [
-    for (final line in await registry.readAsLines())
-      if (!listed.contains(line) && line.trim().isNotEmpty) line.trim(),
-  ];
-  final paths = [
-    own.registry,
-    for (final version in made)
-      for (final file in await Directory(
-        '$checkout/${own.folder}$version',
-      ).list(recursive: true).where((entry) => entry is File).toList())
-        file.path.substring(checkout.length + 1),
-  ];
+  final (:made, :paths) = await _created(remakes, own, cannot);
   for (final path in paths) {
-    final hashed = await git(['hash-object', '-w', '--', '$checkout/$path']);
-    if (hashed.exitCode != 0) throw cannot(_words(hashed));
-    final added = await git([
-      'update-index',
-      '--add',
-      '--cacheinfo',
-      '100644,${'${hashed.stdout}'.trim()},$path',
-    ]);
-    if (added.exitCode != 0) throw cannot(_words(added));
+    await _added(git, '${remakes.tree}/$path', path, cannot);
   }
   if (!cached) {
     // Its files' times noted in the index as they're written (`-u`), so a
@@ -852,6 +821,150 @@ Future<RemadeMigration> _createdOver(
     follows: migration.follows,
     version: made.isEmpty ? null : made.last,
   );
+}
+
+/// Checks [tree] out in [remakes]' own, to make a patch's generated files
+/// over it.
+///
+/// Throws what [cannot] makes of why not.
+Future<void> _laidOut(
+  PatchGit git,
+  MigrationRemakeFolder remakes,
+  String tree,
+  PatchConflict Function(String why) cannot,
+) async {
+  final checkout = remakes.tree;
+  await Directory(checkout).create(recursive: true);
+  final at = ['--work-tree=$checkout'];
+  for (final args in [
+    [...at, 'read-tree', '-u', '--reset', tree],
+    [...at, 'clean', '-fdq'],
+  ]) {
+    final moved = await git(args, index: remakes.treeIndex);
+    if (moved.exitCode != 0) throw cannot(_words(moved));
+  }
+}
+
+/// Makes the migration of [own]'s server package, its packages fetched, over
+/// the tree laid out in [remakes] ([_laidOut]), by the project's
+/// `create-migration`: the names of what it [made], none when it found
+/// nothing to make, and the [paths], from the top, of its registry and of
+/// each file it wrote.
+///
+/// Throws what [cannot] makes of why not.
+Future<({List<String> made, List<String> paths})> _created(
+  MigrationRemakeFolder remakes,
+  PatchMigration own,
+  PatchConflict Function(String why) cannot,
+) async {
+  final checkout = remakes.tree;
+  final registry = File('$checkout/${own.registry}');
+  final listed = await registry.readAsLines();
+  if (await remakes.create(own.package) case final why?) throw cannot(why);
+  final made = [
+    for (final line in await registry.readAsLines())
+      if (!listed.contains(line) && line.trim().isNotEmpty) line.trim(),
+  ];
+  return (
+    made: made,
+    paths: [
+      own.registry,
+      for (final version in made)
+        for (final file in await Directory(
+          '$checkout/${own.folder}$version',
+        ).list(recursive: true).where((entry) => entry is File).toList())
+          file.path.substring(checkout.length + 1),
+    ],
+  );
+}
+
+/// Adds the file [from] to [git]'s index as [path].
+///
+/// Throws what [cannot] makes of why not.
+Future<void> _added(
+  PatchGit git,
+  String from,
+  String path,
+  PatchConflict Function(String why) cannot,
+) async {
+  final hashed = await git(['hash-object', '-w', '--', from]);
+  if (hashed.exitCode != 0) throw cannot(_words(hashed));
+  final added = await git([
+    'update-index',
+    '--add',
+    '--cacheinfo',
+    '100644,${'${hashed.stdout}'.trim()},$path',
+  ]);
+  if (added.exitCode != 0) throw cannot(_words(added));
+}
+
+/// Null when the migration [own], which [tree] adds over the commit [from],
+/// is the one the project's own generator makes there (S806), as a land makes
+/// a migration again ([MigrationRemake.remake]): over [tree], its package's
+/// migrations as [from] has them, `create-migration` gives [tree] itself, but
+/// for the migration's name. So nothing in it, in its SQL, its definitions or
+/// its registry, is anybody's own. Else what it is instead. Through [git], on
+/// the index file it's given, in [remakes], which keeps the verdict;
+/// [scratch] is a folder of its caller's.
+///
+/// Throws [PatchConflict] for one that can't be made here, saying why, or
+/// for git's own failure; [RemakeStopped] when the server's stop ended it.
+Future<String?> generatedApart(
+  PatchGit git,
+  PatchMigration own, {
+  required String from,
+  required String tree,
+  required MigrationRemakeFolder remakes,
+  required String scratch,
+}) async {
+  PatchConflict cannot(String why) => PatchConflict(
+    'its migration can\'t be made again here: $why',
+    output: remakes.said,
+  );
+  final version = own.versions.singleOrNull;
+  if (version == null) {
+    return 'it adds ${own.versions.length} migrations, where the generator '
+        'makes one';
+  }
+  final key = sha256.convert(utf8.encode('$from $tree')).toString();
+  final verdict = await remakes.verdictOf(key);
+  if (verdict == MigrationRemakes.generated) return null;
+  if (verdict != null) return verdict;
+  final folder = own.folder.substring(0, own.folder.length - 1);
+  for (final args in [
+    ['read-tree', tree],
+    ['--literal-pathspecs', 'rm', '-rfq', '--cached', '--', folder],
+    ['read-tree', '--prefix=$folder/', '$from:$folder'],
+  ]) {
+    final ran = await git(args);
+    if (ran.exitCode != 0) throw PatchConflict.ofGit(_words(ran));
+  }
+  final without = await _treeOf(git);
+  return remakes.locked(() async {
+    await _laidOut(git, remakes, without, cannot);
+    if (await remakes.fetch(own.package) case final why?) throw cannot(why);
+    final (:made, :paths) = await _created(remakes, own, cannot);
+    if (made.singleOrNull case final again?) {
+      final named = File('$scratch/named');
+      for (final path in paths) {
+        final text = await File('${remakes.tree}/$path').readAsString();
+        await named.writeAsString(text.replaceAll(again, version));
+        await _added(
+          git,
+          named.path,
+          path.replaceAll(again, version),
+          cannot,
+        );
+      }
+    }
+    final same = await _treeOf(git) == tree;
+    final said = same
+        ? MigrationRemakes.generated
+        : 'its migration $version isn\'t what the project\'s generator makes '
+              'there';
+    await remakes.keepVerdict(key, said);
+    return same ? null : said;
+  });
 }
 
 /// Applies [patch] three-way through [git], [into] its index, or its

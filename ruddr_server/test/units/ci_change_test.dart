@@ -138,6 +138,42 @@ void main() {
   );
 
   group(
+    'Given a repository of two parts, server, of server/, and app, of app/, '
+    'and a pull request whose head is two commits over main, writing server/s80.txt and server/s81.txt,',
+    () {
+      late _Pull pull;
+
+      setUpAll(() async {
+        pull = await _Pull.start();
+        await pull.push([
+          {'server/s80.txt': 'S80\n'},
+          {'server/s81.txt': 'S81\n'},
+        ]);
+      });
+
+      test(
+        'when its checks take their parts, its branch line/3f1a of the repository itself, '
+        'then both parts run, as the units of a line have had no run there.',
+        () async {
+          final run = await pull.partsRun(branch: 'line/3f1a');
+
+          expect(run, ['server', 'app']);
+        },
+      );
+
+      test(
+        'when its checks take their parts, its branch line/3f1a of a fork, '
+        'then the server alone runs, as a fork\'s branch may take any name.',
+        () async {
+          final run = await pull.partsRun(branch: 'line/3f1a', fork: true);
+
+          expect(run, ['server']);
+        },
+      );
+    },
+  );
+
+  group(
     'Given a land\'s pull request from unit/S81, its head writing app/s81.txt over a commit writing server/s80.txt, whose checks passed, '
     'and server/s80.txt never merged,',
     () {
@@ -230,11 +266,14 @@ final class _Pull {
     return diff.split('\n');
   }
 
-  /// The parts that run, its branch unit/S81, pushed again from [before],
-  /// whose `checks` ended [checks].
+  /// The parts that run, its branch [branch], of a fork when [fork], pushed
+  /// again from [before], whose `checks` ended [checks], or just opened with
+  /// none.
   Future<List<String>> partsRun({
-    required String before,
-    required String checks,
+    String? before,
+    String? checks,
+    String branch = 'unit/S81',
+    bool fork = false,
   }) async {
     await _checkedOut();
     final server = Directory.current.path;
@@ -254,7 +293,7 @@ esac
     final printed = await _run([
       'tool/ci/parts.sh',
       '--pull',
-    ], await _event(branch: 'unit/S81', before: before));
+    ], await _event(branch: branch, fork: fork, before: before));
     return [
       for (final line in printed.split('\n'))
         if (line.endsWith('=true')) line.split('=').first,

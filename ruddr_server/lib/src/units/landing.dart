@@ -13,6 +13,7 @@ import '../shell_word.dart';
 import '../starts/starts.dart';
 import '../worktree_turns.dart';
 import 'job_flakes.dart';
+import 'land_line.dart' show CommitOfLine, FailedTest;
 import 'land_runner.dart';
 import 'part_paths.dart' show changedArguments, changedIn;
 import 'patch_apply.dart' show PatchConflict, squashedTree;
@@ -326,6 +327,148 @@ final class Landing {
           (commit: line.substring(0, tab), subject: line.substring(tab + 1)),
     ];
   }
+
+  /// The commit [named] is in [folder]'s repository, its whole id (S806);
+  /// null for none.
+  Future<String?> commitOf(String folder, String named) async {
+    final found = await _git(folder, [
+      'rev-parse',
+      '--verify',
+      '-q',
+      '--end-of-options',
+      '$named^{commit}',
+    ]);
+    return found.exitCode == 0 ? '${found.stdout}'.trim() : null;
+  }
+
+  /// Brings [commit], with what it stands on, from the repository of
+  /// [folder], on this PC, to [cwd]'s, on no branch (S806): a line laid in a
+  /// repository of its own. Nothing is read where it's there already.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<void> bring(String cwd, String folder, String commit) async {
+    if (await commitOf(cwd, commit) == commit) return;
+    final brought = await WorktreeTurns.here.fetch(
+      cwd,
+      () => _git(cwd, [
+        // Which any commit may be asked of, no branch's tip alone.
+        '-c',
+        'protocol.version=2',
+        'fetch',
+        '-q',
+        '--no-tags',
+        '--no-write-fetch-head',
+        folder,
+        commit,
+      ]),
+    );
+    if (brought.exitCode != 0) throw LandException(_words(brought));
+  }
+
+  /// The last commit [a] and [b] of [cwd]'s repository share (S806); null
+  /// for none.
+  Future<String?> meetOf(String cwd, String a, String b) async {
+    final met = await _git(cwd, ['merge-base', a, b]);
+    if (met.exitCode == 0) return '${met.stdout}'.trim();
+    if (met.exitCode == 1) return null;
+    throw LandException(_words(met));
+  }
+
+  /// The commits of [cwd]'s repository after [from] up to [to], each after
+  /// those it stands on (S806): a line's.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<CommitOfLine>> lineOf(String cwd, String from, String to) async {
+    final listed = await _git(cwd, [
+      'log',
+      '--reverse',
+      '--topo-order',
+      '--no-show-signature',
+      '--format=%H%x09%P%x09%T%x09%s',
+      '$from..$to',
+    ]);
+    if (listed.exitCode != 0) throw LandException(_words(listed));
+    return [
+      for (final line in const LineSplitter().convert('${listed.stdout}'))
+        if (line.split('\t') case [
+          final commit,
+          final parents,
+          final tree,
+          ...final subject,
+        ])
+          (
+            commit: commit,
+            parents: parents.split(' ').where((each) => each != '').toList(),
+            tree: tree,
+            subject: subject.join('\t'),
+          ),
+    ];
+  }
+
+  /// What `git patch-id --stable` gives the patch of each of [cwd]'s
+  /// repository's commits after [from] up to [to], by the commit, its patch
+  /// as [patchOf] gives it (S806): the same for the same change wherever its
+  /// lines stand. None for a commit that changes nothing, or a merge.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<Map<String, String>> patchIdsOf(
+    String cwd,
+    String from,
+    String to,
+  ) async {
+    final log = await _starts.start(git, [
+      '-C',
+      cwd,
+      'log',
+      '-p',
+      '--no-show-signature',
+      '--format=commit %H',
+      ..._wholePatch,
+      '$from..$to',
+    ], environment: environment);
+    unawaited(log.stdin.close());
+    final words = log.stderr.transform(utf8.decoder).join();
+    final read = await _patchIds(log.stdout);
+    if (await log.exitCode != 0) throw LandException((await words).trim());
+    return read;
+  }
+
+  /// [patchIdsOf]'s, for [patch] alone (S806); null for one that changes
+  /// nothing.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<String?> patchIdOf(List<int> patch) async =>
+      (await _patchIds(Stream.value(patch))).values.firstOrNull;
+
+  /// What `git patch-id --stable` says of [patches], each id by the commit
+  /// it's of, or by zeros for a patch that names none.
+  Future<Map<String, String>> _patchIds(Stream<List<int>> patches) async {
+    final reads = await _starts.start(git, [
+      'patch-id',
+      '--stable',
+    ], environment: environment);
+    final said = (
+      reads.stdout.transform(utf8.decoder).join(),
+      reads.stderr.transform(utf8.decoder).join(),
+    ).wait;
+    await reads.stdin.addStream(patches);
+    await reads.stdin.close();
+    final (out, err) = await said;
+    if (await reads.exitCode != 0) throw LandException(err.trim());
+    return {
+      for (final line in const LineSplitter().convert(out))
+        if (line.trim().split(' ') case [final id, final commit]) commit: id,
+    };
+  }
+
+  /// How git writes a patch whole: its binary files too, by no one's tool.
+  static const _wholePatch = [
+    '--binary',
+    '--full-index',
+    '--no-color',
+    '--no-ext-diff',
+    '--no-textconv',
+  ];
 
   /// Commits [worktree]'s index, the units' patches applied there, with
   /// [message], as your git commits: its signing and its hooks; returns
@@ -1167,11 +1310,7 @@ final class Landing {
         cwd,
         'diff',
         if (to == null) '--cached',
-        '--binary',
-        '--full-index',
-        '--no-color',
-        '--no-ext-diff',
-        '--no-textconv',
+        ..._wholePatch,
         from,
         ?to,
       ],
@@ -1543,6 +1682,26 @@ final class Landing {
           _failuresOf(name, conclusion, logs[name] ?? const [], failed),
     ]).join('\n').trim();
   }
+
+  /// The tests that failed in run [run] of [cwd]'s repository on GitHub, as
+  /// its failed jobs' logs name them ([failedLog]), each once (S806).
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<List<FailedTest>> failedTestsOf(String cwd, String run) async => {
+    for (final MapEntry(key: job, value: lines) in (await _failedLogs(
+      cwd,
+      run,
+    )).entries)
+      for (final line in lines)
+        if (_failedTest.firstMatch(line) case final test?)
+          (job: job, file: test[1]!, name: test[2] ?? ''),
+  }.toList();
+
+  /// A failed test's own line: its file, then its name, none for a file that
+  /// failed as it loaded.
+  static final _failedTest = RegExp(
+    r'^##\[group\]❌ (\S+_test\.dart)(?:: (.*?))?(?: \(failed\))?$',
+  );
 
   /// The lines of each failed job of run [run] of [cwd]'s repository on
   /// GitHub, by its name, as the job wrote them.
@@ -2178,6 +2337,43 @@ final class Landing {
       subject,
       '--body',
       body,
+      '--match-head-commit',
+      head,
+    ]);
+    if (merged.exitCode != 0) throw LandException(_words(merged));
+  }
+
+  /// Whether GitHub merges a pull request of [cwd]'s repository with its
+  /// commits kept, as its setting `allow_rebase_merge` says (S806).
+  ///
+  /// Throws [LandException] with gh's words, or for a setting it doesn't
+  /// tell.
+  Future<bool> keepsCommits(String cwd) async {
+    final read = await _gh(cwd, ['api', 'repos/{owner}/{repo}']);
+    if (read.exitCode != 0) throw LandException(_words(read));
+    try {
+      if (jsonDecode('${read.stdout}') case {
+        'allow_rebase_merge': final bool allowed,
+      }) {
+        return allowed;
+      }
+    } on FormatException {
+      // Told below.
+    }
+    throw const LandException('GitHub doesn\'t tell its allow_rebase_merge');
+  }
+
+  /// Merges pull request [number] of [cwd]'s repository with its commits
+  /// kept, each made again on the tip of the branch it goes to, once its
+  /// head is still [head], as [gh] does (S806).
+  ///
+  /// Throws [LandException] with gh's words.
+  Future<void> mergeKept(String cwd, int number, {required String head}) async {
+    final merged = await _gh(cwd, [
+      'pr',
+      'merge',
+      '$number',
+      '--rebase',
       '--match-head-commit',
       head,
     ]);

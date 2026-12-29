@@ -17,6 +17,16 @@ fields:
   readyAt: DateTime
   ### The commit it landed as, once made.
   commit: String?
+  ### Its commit in its line's pull request (S806), which GitHub makes again
+  ### as it merges; null for one that lands in no line.
+  made: String?
+  ### Who read its commit in its line (S806), joined by hand there or read
+  ### by mail; null for one as its pass gave it.
+  readBy: String?
+  ### Whether that reading was its unit's pass (S806), as a unit read by mail
+  ### stands on others and could be handed in on no branch: it lands from
+  ### wherever it stands; null for no.
+  byMail: bool?
   ### Whether its patch applied three-way on its land's tip as its check
   ### was made (S298): not as it stood, its lines moved under it, but by
   ### git's three-way merge, which a failed check's words say; null for

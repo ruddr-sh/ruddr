@@ -7751,6 +7751,30 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr unit land --line <commit>`, [commit] as the repository of
+  /// [folder], the one it's called from, names it, each unit's message
+  /// [message] piped in ([Units.landLine]; S806), with the text of the file
+  /// `--read` names, [reads], and with [dry], `--dry`, only what it lacks.
+  _ida.Future<String> landLine(
+    String token,
+    String folder,
+    String commit,
+    String message, {
+    String? reads,
+    bool? dry,
+  }) => caller.callServerEndpoint<String>(
+    'units',
+    'landLine',
+    {
+      'token': token,
+      'folder': folder,
+      'commit': commit,
+      'message': message,
+      'reads': reads,
+      'dry': dry,
+    },
+  );
+
   /// `ruddr unit commit`, the commit's message [message] piped in
   /// ([Units.commit], S227), by pull request with [pr], `--pr` (S425); a
   /// CLI from before it, as its place's settings say.

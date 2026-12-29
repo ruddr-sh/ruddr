@@ -1247,6 +1247,91 @@ void main() {
   );
 
   test(
+    "Given a line's messages piped in and a file of who read what, when unit land names a commit with --line and that file with --read, then its request lands that commit's line from the folder it's called from, and the server's line is printed.",
+    () async {
+      final folder = await Directory.systemTemp.createTemp("ruddr-reads.");
+      addTearDown(() => folder.delete(recursive: true));
+      final reads = File("${folder.path}/read.txt");
+      await reads.writeAsString("S81 41c0 server-reviewer\n");
+
+      final result = await cli.run(
+        ["unit", "land", "--line", "HEAD", "--read", reads.path],
+        replies: ["2 units · landing on main by pull request"],
+        input: "S80 feat: Add S80\nS81 fix: Add S81\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "2 units · landing on main by pull request\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/landLine",
+            "body": {
+              "token": "test-token",
+              "folder": Directory.current.path,
+              "commit": "HEAD",
+              "message": "S80 feat: Add S80\nS81 fix: Add S81",
+              "reads": "S81 41c0 server-reviewer",
+              "dry": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given nothing piped in, when unit land names a commit with --line and --dry, then its request only reads that line, and what the server says of it is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "land", "--line", "HEAD", "--dry"],
+        replies: ["2 commits from 1a2b3c4 to 5d6e7f8 · 2 ready"],
+        input: "",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "2 commits from 1a2b3c4 to 5d6e7f8 · 2 ready\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/landLine",
+            "body": {
+              "token": "test-token",
+              "folder": Directory.current.path,
+              "commit": "HEAD",
+              "message": "",
+              "reads": null,
+              "dry": true,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit named beside a line, when unit land is called, then the help of unit land is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run([
+        "unit",
+        "land",
+        "S80",
+        "--line",
+        "HEAD",
+      ], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "land"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
     "Given a commit's message piped in, when unit commit is called with --pr, then its request commits it by pull request, and the server's line is printed.",
     () async {
       final result = await cli.run(

@@ -366,7 +366,9 @@ Future<void> main(List<String> args) async {
 ///   as [MigrationRemakes.comparison] holds it, `<text>` from its sha256,
 ///   compiled once for each `serverpod_cli` version, those of an earlier
 ///   text gone (S769);
-/// - `verdicts/<sha256>`, the verdict on each patch judged, by its sha256:
+/// - `verdicts/<sha256>`, the verdict on each patch judged, by its sha256,
+///   and on each commit of a line of units whose migration was made again,
+///   by that of the commit under it and its own tree (S806):
 ///   [MigrationRemakes.generated], or the words that say why it isn't,
 ///   in the repository's folder, which its checks' folder shares.
 final class MigrationRemakeFolder {

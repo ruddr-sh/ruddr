@@ -225,6 +225,27 @@ class UnitsEndpoint extends Endpoint {
     pr: pr ?? false,
   );
 
+  /// `ruddr unit land --line <commit>`, [commit] as the repository of
+  /// [folder], the one it's called from, names it, each unit's message
+  /// [message] piped in ([Units.landLine]; S806), with the text of the file
+  /// `--read` names, [reads], and with [dry], `--dry`, only what it lacks.
+  Future<String> landLine(
+    Session session,
+    String token,
+    String folder,
+    String commit,
+    String message, {
+    String? reads,
+    bool? dry,
+  }) => RuddrServices.units.landLine(
+    token,
+    folder: folder,
+    commit: commit,
+    message: message,
+    reads: reads,
+    dry: dry ?? false,
+  );
+
   /// `ruddr unit commit`, the commit's message [message] piped in
   /// ([Units.commit], S227), by pull request with [pr], `--pr` (S425); a
   /// CLI from before it, as its place's settings say.
