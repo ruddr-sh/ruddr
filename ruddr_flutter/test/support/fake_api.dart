@@ -472,6 +472,19 @@ class FakeApi implements ServerApi {
         (throw StateError('no item at $wholeAt'));
   }
 
+  /// Each message, by its chat and its item's id, which [message] gives.
+  final messages = <(int, String), wire.ChatItem>{};
+
+  @override
+  Future<wire.ChatItem> message(int chatId, String itemId) async {
+    calls.add(['message', chatId, itemId]);
+    return messages[(chatId, itemId)] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no message $itemId in chat $chatId',
+        ));
+  }
+
   /// Each state block whole, by its chat and its id, which [stateBlock]
   /// gives.
   final wholeBlocks = <(int, String), wire.StateBlockView>{};

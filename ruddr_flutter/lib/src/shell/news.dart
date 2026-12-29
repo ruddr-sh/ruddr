@@ -266,7 +266,7 @@ Iterable<DateTime?> _newsOf(
       if (after(approval.requestedAt)) yield approval.requestedAt;
     }
     for (final decision in decisions ?? const <Decision>[]) {
-      final since = decision.waitsSince ?? decision.openedAt;
+      final since = decision.onYouSince;
       if (decision.chat == each.id && decision.needsYou && after(since)) {
         yield since;
       }

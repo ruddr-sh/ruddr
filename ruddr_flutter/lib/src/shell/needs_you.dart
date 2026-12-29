@@ -76,7 +76,7 @@ class Need {
   NeedEntry? get lead => entries.lastOrNull;
 
   /// Since when it has waited on you, when that is known: a chat's, since
-  /// its [lead] was asked, which a wait keeps.
+  /// its [lead] came to wait on you this time ([NeedEntry.since]).
   DateTime? get since => switch (lead) {
     final lead? => lead.since,
     null => approval?.requestedAt ?? chat.since,
@@ -147,13 +147,14 @@ class NeedEntry {
   /// head's badge counts them and the card lists them (L392).
   int get count => review == null ? decisions.length : 1;
 
-  /// When it was asked, when that is known: a page's, its first question;
-  /// a review's, since when it has waited on you.
+  /// Since when it has waited on you this time, when that is known
+  /// ([Decision.onYouSince]): a page's, its question that waited longest; a
+  /// review's, as the server says it.
   DateTime? get since => switch (review) {
     final review? => review.waitsOnYouSince,
     null =>
       decisions
-          .map((decision) => decision.openedAt)
+          .map((decision) => decision.onYouSince)
           .nonNulls
           .fold(
             null,
@@ -459,7 +460,7 @@ class ChatWaits {
     _ => null,
   };
 
-  /// Since when the newest of [notBlocking] was asked, as Not blocking's
+  /// Since when the newest of [notBlocking] has waited, as Not blocking's
   /// row says it, when that is known.
   DateTime? get notBlockingSince => notBlocking
       .map((entry) => entry.since)
@@ -1061,7 +1062,7 @@ class _CardQuestion extends StatelessWidget {
       under: under,
       onOpen: onOpen,
       child: _CardLines(
-        since: decision.decision.openedAt,
+        since: decision.decision.onYouSince,
         what: MessageLine(
           decision.question,
           maxLines: 1,

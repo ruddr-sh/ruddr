@@ -232,7 +232,8 @@ class BoxTitles extends Notifier<Map<Object?, String>> {
 /// ([boxTitlesProvider]): what you type in it is kept, and what another
 /// device typed, or what comes back as its thread didn't go, comes into it.
 /// It starts from [own] where the thread has a title of its own, as the first
-/// words of the message it's from, which is none of yours to keep.
+/// words of the message it's from, which is none of yours to keep, and takes
+/// it as it comes, unless you gave it a title meanwhile.
 TextEditingController useBoxTitle(
   WidgetRef ref,
   KeptBox box, {
@@ -243,11 +244,20 @@ TextEditingController useBoxTitle(
     text: ref.read(boxTitlesProvider)[box] ?? own,
     keys: [box],
   );
+  // Its own as it stands now, by which what the field holds is yours or not.
+  final owns = useRef(own);
   useEffect(() {
-    void typed() => titles.write(box, title.text == own ? '' : title.text);
+    void typed() =>
+        titles.write(box, title.text == owns.value ? '' : title.text);
     title.addListener(typed);
     return () => title.removeListener(typed);
-  }, [box, title, own]);
+  }, [box, title]);
+  useEffect(() {
+    final was = owns.value;
+    owns.value = own;
+    if (title.text == was && titles.of(box).isEmpty) title.text = own;
+    return null;
+  }, [own]);
   ref.listen(boxTitlesProvider.select((all) => all[box]), (_, told) {
     // One you emptied stays empty, though the thread has its own.
     if (told == null && own.isNotEmpty) return;

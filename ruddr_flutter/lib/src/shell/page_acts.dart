@@ -202,12 +202,12 @@ Touch<DecisionViewOf> deletingDecisionNote(
   shows: (held) => !held.view.thread.any((entry) => entry.id == note),
 );
 
-/// [decision] as your answer to it that waits, deleted [at], leaves it, as
-/// the server will (S136): waiting on you again, in [on], the decisions'
-/// list or the chats' models.
+/// [decision] as your answer to it that waits, deleted, leaves it, as the
+/// server will (S136): waiting on you again, since when it did before, which
+/// the server then says (A626), in [on], the decisions' list or the chats'
+/// models.
 Touch<Decision> takingAnswerBack(
   DecisionId decision, {
-  required DateTime at,
   required ActsOn<Decision> on,
 }) => Touch(
   on,
@@ -217,7 +217,7 @@ Touch<Decision> takingAnswerBack(
       : held.copyWith(
           waitsOn: () => WaitsOn.you,
           answered: () => null,
-          waitsSince: () => at,
+          waitsSince: () => null,
         ),
   shows: (held) => !held.open || held.answered == null,
 );
@@ -458,7 +458,7 @@ class PageActions {
       page ?? decision,
       [
         deletingDecisionNote(decision, entry, at: at, on: decisionViewActs),
-        if (answer) takingAnswerBack(decision, at: at, on: decisionActs),
+        if (answer) takingAnswerBack(decision, on: decisionActs),
         if (held != null) ...[
           deletingDecisionNote(
             decision,
@@ -466,7 +466,7 @@ class PageActions {
             at: at,
             on: chatDecisionViewActs,
           ),
-          if (answer) takingAnswerBack(decision, at: at, on: chatDecisionActs),
+          if (answer) takingAnswerBack(decision, on: chatDecisionActs),
         ],
       ],
       (backend) => backend.deleteDecisionNote(decision, entry),

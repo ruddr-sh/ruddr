@@ -69,6 +69,10 @@ abstract interface class ServerApi {
   /// `chat.item(chatId, wholeAt)`: an item whole, from where it is (S154).
   Future<wire.ChatItem> item(int chatId, String wholeAt);
 
+  /// `chat.message(chatId, itemId)`: a message whole, by its item's id
+  /// (A626).
+  Future<wire.ChatItem> message(int chatId, String itemId);
+
   /// `agents.sendToChat(chatId, text, images:, keepsDraft:, chips:,
   /// sendId:, stopsLoop:)`: whether it waits for the agent.
   Future<bool> sendToChat(
@@ -2312,6 +2316,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatItem> item(int chatId, String wholeAt) =>
       client.chat.item(chatId, wholeAt);
+
+  @override
+  Future<wire.ChatItem> message(int chatId, String itemId) =>
+      client.chat.message(chatId, itemId);
 
   @override
   Future<bool> sendToChat(

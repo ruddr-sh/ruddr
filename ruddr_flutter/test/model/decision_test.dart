@@ -109,6 +109,32 @@ void main() {
     expect(open.standsSince, p8Opened);
   });
 
+  test('Given P8 opened at 15:02 and put back on you at 16:10, '
+      'when what waits on you is ordered, '
+      'then it has waited since 16:10.', () {
+    final back = decisionOn(
+      'shell',
+      openedAt: p8Opened,
+    ).copyWith(waitsSince: () => DateTime(2026, 11, 5, 16, 10));
+
+    expect(
+      (back.onYouSince, back.standsSince),
+      (DateTime(2026, 11, 5, 16, 10), DateTime(2026, 11, 5, 16, 10)),
+    );
+  });
+
+  test('Given P8 opened at 15:02, waiting on its agent with your answer, '
+      'when the Decisions view orders it, '
+      'then it stands since 15:02.', () {
+    final answered = decisionOn('shell', openedAt: p8Opened).copyWith(
+      waitsOn: () => WaitsOn.agent,
+      waitsSince: () => null,
+      answered: () => const [TitledOption('A', 'Docked')],
+    );
+
+    expect(answered.standsSince, p8Opened);
+  });
+
   test('Given a decision on no topic, '
       'when its header names its topic, '
       'then it reads nothing.', () {

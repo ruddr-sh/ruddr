@@ -95,10 +95,7 @@ class StateOverThread extends HookConsumerWidget {
     if (open && lastOpened.value != (true, opensAt)) openings.value++;
     lastOpened.value = (open, opensAt);
     // The item whose history shows, one at a time, in the opening it shows
-    // in, and as a click on it saw it: a done one stays while its history
-    // shows, though the read that opened it took it out of the state
-    // (S367), and the panel with it, though nothing else is left, until its
-    // history closes or the panel does.
+    // in, and as a click on it saw it.
     final picked = useState<({int opening, String? id, StateBlock? seen})?>(
       null,
     );
@@ -106,12 +103,29 @@ class StateOverThread extends HookConsumerWidget {
       final picked? when picked.opening == openings.value => picked,
       _ => (opening: openings.value, id: opensAt, seen: null),
     };
-    final kept = switch (opened) {
-      (id: final id?, seen: final block?, opening: _)
-          when block.droppedAt != null && state?.blockOf(id) == null =>
-        block,
-      _ => null,
+    // It stays while its history shows, by its latest version, though it
+    // left the state: read once done, by the click that opened it or on
+    // another device (S367; A626). The panel stays with it, though nothing
+    // else is left, until its history closes or the panel does.
+    final latest = useRef<({int opening, String? id, StateBlock? block})?>(
+      null,
+    );
+    if ((latest.value?.opening, latest.value?.id) !=
+        (opened.opening, opened.id)) {
+      latest.value = (
+        opening: opened.opening,
+        id: opened.id,
+        block: opened.seen,
+      );
+    }
+    final told = switch (opened.id) {
+      final id? => state?.blockOf(id),
+      null => null,
     };
+    if (told != null) {
+      latest.value = (opening: opened.opening, id: opened.id, block: told);
+    }
+    final kept = state != null && told == null ? latest.value?.block : null;
     // Open before its state came (S511), it stands as bars until it does.
     final coming = ref.watch(partComingProvider((chat, ModelPart.state)));
     final shows =
@@ -246,11 +260,11 @@ class StateOverThread extends HookConsumerWidget {
 /// (A288). On a phone turned
 /// sideways, the button that puts it full screen stands at its top. A click
 /// on an item opens its history in place, one at a time ([opened]), and
-/// reads it: a done one stays while its history shows ([kept]), though the
-/// read takes it out of the list. Opening the panel reads nothing, and
-/// tells the server it opened. Open before its state came ([coming]), it
-/// stands as still bars where its blocks will be, which fade in over them
-/// as the state comes (loading.md, *Motion*; S511).
+/// reads it: one that leaves the list, done and read here or on another
+/// device, stays while its history shows ([kept]). Opening the panel reads
+/// nothing, and tells the server it opened. Open before its state came
+/// ([coming]), it stands as still bars where its blocks will be, which fade
+/// in over them as the state comes (loading.md, *Motion*; S511).
 class StatePanel extends HookConsumerWidget {
   const StatePanel({
     super.key,
@@ -275,8 +289,8 @@ class StatePanel extends HookConsumerWidget {
   /// The id of the item whose history shows, if any.
   final String? opened;
 
-  /// The done item whose history shows, as a click on it saw it, once the
-  /// read that opened it took it out of [state].
+  /// The item whose history shows, by its latest version, once it left
+  /// [state], done and read.
   final StateBlock? kept;
 
   /// Opens the history of the item [id], as a click saw it, [seen], or
@@ -339,15 +353,17 @@ class StatePanel extends HookConsumerWidget {
         ? {for (final unit in state.units) ?unit.item}
         : const <String>{};
     bool listed(StateBlock block) => !unitItems.contains(block.id);
+    // The one that left the state while its history shows stands where it
+    // stood.
+    final rows = switch (kept) {
+      final kept? => state.copyWith(blocks: [...state.blocks, kept]),
+      null => state,
+    };
     final openedUnit = switch (opened) {
-      final id? when unitItems.contains(id) => state.blockOf(id),
+      final id? when unitItems.contains(id) => rows.blockOf(id),
       _ => null,
     };
-    final kept = this.kept;
-    final done = team
-        ? const <StateBlock>[]
-        : ([...state.done.where(listed), ?kept]
-            ..sort((a, b) => b.droppedAt!.compareTo(a.droppedAt!)));
+    final done = team ? const <StateBlock>[] : rows.done.where(listed);
     // Opens a unit's item, as this build would.
     final openUnit = useRef<ValueChanged<StateUnit>>((_) {});
     openUnit.value = (unit) {
@@ -440,9 +456,9 @@ class StatePanel extends HookConsumerWidget {
                         null => null,
                       },
                       if (!team) ...[
-                        for (final block in state.underWay)
+                        for (final block in rows.underWay)
                           if (listed(block)) item(block),
-                        for (final block in state.upNext)
+                        for (final block in rows.upNext)
                           if (listed(block)) item(block),
                         // What's done, until you've read it, and while its history
                         // shows: then it folds away in place.

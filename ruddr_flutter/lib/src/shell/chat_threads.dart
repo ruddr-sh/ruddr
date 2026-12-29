@@ -46,6 +46,7 @@ import '../widgets/marked_words.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/still_bars.dart';
 import '../widgets/still_list.dart';
 import '../widgets/thread_keyboard.dart';
 import '../widgets/touch_target.dart';
@@ -56,6 +57,7 @@ import '../widgets/whole_line.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/zoom.dart' show inShortWindow;
 import 'box_first.dart';
+import 'card_comes.dart';
 import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'chat_draws.dart';
 import 'composer.dart';
@@ -1991,8 +1993,9 @@ Future<void> resolveThread(
 }
 
 /// Starts a thread in [chat] with your words, [text], with their [images]
-/// and [chips], titled [title], from the chat's message [from] or on the
-/// [quoted] words you selected in it, an act of yours ([starting]; A425):
+/// and [chips], titled [title], from the chat's message [fromItem], by its
+/// id, or on the [quoted] words you selected in it, an act of yours
+/// ([starting]; A425), [from] the message itself where this window has it:
 /// in the frame you send it, its card stands among the chat's threads with
 /// your words in it on their way ([threadStartsProvider]), open in the
 /// panel as the server's answer opened it, and the server's thread takes
@@ -2012,6 +2015,7 @@ Future<void> startThreadIn(
   String text, {
   KeptBox? written,
   String title = '',
+  String? fromItem,
   ThreadItem? from,
   QuotedWords? quoted,
   List<YourImage> images = const [],
@@ -2020,7 +2024,7 @@ Future<void> startThreadIn(
   final to = ToNewThread(
     chat,
     title: title,
-    from: from?.id,
+    from: fromItem,
     fromAt: from?.at,
     quoted: quoted,
   );
@@ -2034,7 +2038,7 @@ Future<void> startThreadIn(
     written: written,
     title: title,
     from: from,
-    fromItem: from?.id,
+    fromItem: fromItem,
     fromAt: from?.at,
     quoted: quoted,
   );
@@ -2170,10 +2174,10 @@ Future<void> _starts(
     final focus = container.read(sidePanelProvider).threadShows;
     if (focus is ThreadFocus &&
         (focus.thread == going || focus.thread == named)) {
-      if (from == null) {
+      if (fromItem == null) {
         panel.listThreads(chat);
       } else {
-        panel.replyInThread(chat, from.id, words: quoted);
+        panel.replyInThread(chat, fromItem, words: quoted);
       }
     }
     rethrow;
@@ -2712,6 +2716,11 @@ class ThreadBox extends ConsumerWidget {
 /// clear them (A499): while you're elsewhere among them, it isn't
 /// [focused], and a click in it takes you back into it.
 ///
+/// The message is the one the chat's thread holds, or, further back than
+/// this window has read, as for a reply begun on another device, the one the
+/// server gives by its id ([chatMessageProvider]; A626). Whether it came or
+/// not, the thread starts on it.
+///
 /// On [quoted] words you selected in the message, Start a thread's (docs.md,
 /// *A note on words*; design page 73's #chat-c), its head quotes them in
 /// the title's place, `On “…”`, cut to a line, those words alone stand
@@ -2735,13 +2744,29 @@ class ReplyCard extends HookConsumerWidget {
   /// Whether it's the card you're in among the chat's threads.
   final bool focused;
 
+  /// How tall the row of each bar is that stands for its message until it
+  /// comes, about a line of it.
+  static const _bar = 22.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final item = ref.watch(
+    final (:held, :read) = ref.watch(
       threadProvider(chat).select(
-        (shown) => shown.items.where((each) => each.id == from).firstOrNull,
+        (shown) => (
+          held: shown.items.where((each) => each.id == from).firstOrNull,
+          read: shown.loaded,
+        ),
       ),
     );
+    // Kept once read, though the thread lets go of it, as it reads its newest
+    // page again after a drop.
+    final had = useRef<ThreadItem?>(null);
+    if (had.value?.id != from) had.value = null;
+    had.value = held ?? had.value;
+    final asked = had.value == null && read
+        ? ref.watch(chatMessageProvider((chat, from)))
+        : null;
+    final item = had.value ?? asked?.value;
     final words = switch (item) {
       YourMessage(:final text) || AgentMessage(:final text) => text,
       _ => '',
@@ -2810,12 +2835,11 @@ class ReplyCard extends HookConsumerWidget {
     // The chat's message, as the thread's own are drawn, or, on words in it,
     // those words alone, quoted under the head (thread-words/p1 B).
     final message = switch (item) {
-      final ThreadItem _ when quoted != null && words.isNotEmpty =>
-        QuotedMessage(
-          key: ValueKey(from),
-          text: quotedWordsOf(quoted!),
-          said: saidIn(chat, at: item.at),
-        ),
+      _ when quoted != null => QuotedMessage(
+        key: ValueKey(from),
+        text: quotedWordsOf(quoted!),
+        said: saidIn(chat, at: item?.at),
+      ),
       final ThreadItem shown
           when shown is YourMessage || shown is AgentMessage =>
         ThreadNote(
@@ -2853,7 +2877,16 @@ class ReplyCard extends HookConsumerWidget {
                 onSubmitted: box.requestFocus,
               ),
             },
-            entries: [?message],
+            entries: [
+              // One asked for stands as bars until it comes.
+              if (message != null || asked != null)
+                CardComes(
+                  key: ValueKey(from),
+                  coming: asked?.isLoading ?? false,
+                  bars: const StillBars(count: 2, rowHeight: _bar),
+                  child: message,
+                ),
+            ],
             opensAtFoot: false,
             box: MessageBox(
               draft: draft,
@@ -2879,6 +2912,7 @@ class ReplyCard extends HookConsumerWidget {
                     text,
                     written: draft,
                     title: topic,
+                    fromItem: from,
                     from: item,
                     quoted: quoted,
                     images: images,
