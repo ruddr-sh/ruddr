@@ -662,10 +662,24 @@ class GlideItems {
   static int? _noMore(List<Key> opening) => null;
 }
 
-/// The motion of a list whose children glide, shared by [GlideColumn] and
-/// [GlideList]: its children's books ([GlideItems]), the glide that takes
-/// those that change place from where they were drawn, and the selection
-/// that glides from child to child, fading in from none and out to none.
+/// How a child glides to its place, on its list's glide
+/// ([GlideMotion.gliding]): from where it was drawn as the list last changed,
+/// so far from its place, which it was given then.
+extension GlideWay on Animation<double> {
+  /// How far from its place one that started [from] it is drawn now.
+  Offset leftOf(Offset from) => from * (1 - value);
+
+  /// How far from its place [now] one that had its place at [was] starts, to
+  /// glide on from where it's drawn: there, or on its way there from [from].
+  Offset turned(Offset from, {required Offset was, required Offset now}) =>
+      was + leftOf(from) - now;
+}
+
+/// The motion of a list whose children glide, shared by [GlideColumn],
+/// [GlideList] and a team's avatars: its children's books ([GlideItems]), the
+/// glide that takes those that change place from where they were drawn, and
+/// the selection that glides from child to child, fading in from none and out
+/// to none.
 class GlideMotion {
   GlideMotion({
     required TickerProvider vsync,

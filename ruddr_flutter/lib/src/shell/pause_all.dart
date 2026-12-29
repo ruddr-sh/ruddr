@@ -359,16 +359,13 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
   }
 }
 
-/// The chats of [ids] in [chats], in [ids]' order, those gone left out, and
+/// The chats of [ids] in [chats] that come back, as [chatsOf] gives them, but
 /// those let go of at rest ([Chat.asleep]), whom Resume all and a restart
 /// don't start.
-List<Chat> returningOf(List<ChatId> ids, List<Chat> chats) {
-  final byId = {
-    for (final chat in chats)
-      if (!chat.asleep) chat.id: chat,
-  };
-  return [for (final id in ids) ?byId[id]];
-}
+List<Chat> returningOf(List<ChatId> ids, List<Chat> chats) => [
+  for (final chat in chatsOf(ids, chats))
+    if (!chat.asleep) chat,
+];
 
 /// Pause all as it stands now ([PauseAll]).
 final pauseAllProvider = NotifierProvider<PauseAllStands, PauseAll>(

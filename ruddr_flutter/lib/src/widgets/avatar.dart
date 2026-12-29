@@ -48,6 +48,7 @@ class Avatar extends StatefulWidget {
     this.dim = false,
     this.dimTo = faded,
     this.ball,
+    this.dotApart = false,
   });
 
   final String seed;
@@ -64,6 +65,10 @@ class Avatar extends StatefulWidget {
   final double size;
 
   final AvatarMark? mark;
+
+  /// Whether what stacks it draws its dot ([AvatarDot]), over the avatar
+  /// that reaches over this one.
+  final bool dotApart;
 
   /// Whether its agent works. It moves, or wears a still ring under reduced
   /// motion, while the window isn't focused or nobody touches it
@@ -198,38 +203,26 @@ class _AvatarState extends State<Avatar> {
     super.dispose();
   }
 
-  /// The theme's colours at the last build, which tell a theme turning.
-  Palette? _palette;
-
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    // Its ring fades as its ground changes, a row's hover or choice; while
-    // the theme turns, it follows the theme at once, as StateFade's colours
-    // do, instead of chasing it.
-    final turning = _palette != null && !identical(palette, _palette);
-    _palette = palette;
     final moves = _moves;
     final mark = switch (widget.mark) {
-      AvatarMark.need => palette.accent,
-      AvatarMark.stop => palette.negative,
-      AvatarMark.interrupted => palette.ink3,
-      null => null,
+      final mark? when !widget.dotApart => _dotColour(mark, palette),
+      _ => null,
     };
     final short = Motion.of(context).short;
-    return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: widget.ring ?? palette.surface),
-      duration: turning ? Duration.zero : short,
-      curve: Motion.curve,
+    return _OnGround(
+      ground: widget.ring ?? palette.surface,
       // Its colours change as a small change of state does (motion.md), as
       // a colour tried or picked on its project draws it (A94): each part
       // goes from its old colour to its new one, the face staying.
-      builder: (context, ground, _) => TweenAnimationBuilder<_Colours>(
+      builder: (context, ground) => TweenAnimationBuilder<_Colours>(
         tween: _ColoursTween(end: _Colours(widget.colors)),
         duration: short,
         curve: Motion.curve,
         builder: (context, colours, _) => _marked(
-          ground!,
+          ground,
           mark,
           moves,
           listEquals(colours.list, widget.colors)
@@ -239,9 +232,6 @@ class _AvatarState extends State<Avatar> {
       ),
     );
   }
-
-  /// Whether it is as small as a team's avatars, whose dot is smaller.
-  bool get _small => widget.size <= 16;
 
   /// The avatar on [ground], with its [mark] and its loops, its [beam] in
   /// the colours it stands in: on whole pixels of the screen, so that its
@@ -346,25 +336,103 @@ class _AvatarState extends State<Avatar> {
           ),
         ),
       ),
-      if (mark != null)
-        // A dot over the corner, 2 px past it, ringed by the ground: 10
-        // px, or 7 on a team's avatars (app.css's `.av.xs .st`).
-        Positioned(
-          right: -2,
-          bottom: -2,
-          width: _small ? 7 : 10,
-          height: _small ? 7 : 10,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: mark,
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(color: ground, spreadRadius: _small ? 1.5 : 2),
-              ],
-            ),
+      if (mark != null) _dotOf(widget.size, mark, ground),
+    ],
+  );
+}
+
+/// What an avatar draws on the [ground] that rings it, which fades as it
+/// changes, a row's hover or choice; while the theme turns, it follows the
+/// theme at once, as StateFade's colours do, instead of chasing it.
+class _OnGround extends StatefulWidget {
+  const _OnGround({required this.ground, required this.builder});
+
+  final Color ground;
+  final Widget Function(BuildContext context, Color ground) builder;
+
+  @override
+  State<_OnGround> createState() => _OnGroundState();
+}
+
+class _OnGroundState extends State<_OnGround> {
+  /// The theme's colours at the last build, which tell a theme turning.
+  Palette? _palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final turning = _palette != null && !identical(palette, _palette);
+    _palette = palette;
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: widget.ground),
+      duration: turning ? Duration.zero : Motion.of(context).short,
+      curve: Motion.curve,
+      builder: (context, ground, _) => widget.builder(context, ground!),
+    );
+  }
+}
+
+/// What colour [mark]'s dot is.
+Color _dotColour(AvatarMark mark, Palette palette) => switch (mark) {
+  AvatarMark.need => palette.accent,
+  AvatarMark.stop => palette.negative,
+  AvatarMark.interrupted => palette.ink3,
+};
+
+/// The dot of an avatar [size] across, over its corner, 2 px past it, ringed
+/// by the [ground]: 10 px, or 7 on one as small as a team's avatars (app.css's
+/// `.av.xs .st`).
+Widget _dotOf(double size, Color colour, Color ground) {
+  final small = size <= 16;
+  return Positioned(
+    right: -2,
+    bottom: -2,
+    width: small ? 7 : 10,
+    height: small ? 7 : 10,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: colour,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: ground, spreadRadius: small ? 1.5 : 2)],
+      ),
+    ),
+  );
+}
+
+/// The dot of an avatar [size] across that wears [mark], where that avatar
+/// draws it on the same spot, for what stacks avatars to draw over them all
+/// ([Avatar.dotApart]). It takes no pointer: what's under it does.
+class AvatarDot extends StatelessWidget {
+  const AvatarDot({
+    super.key,
+    required this.mark,
+    required this.ring,
+    required this.size,
+  });
+
+  final AvatarMark mark;
+
+  /// The ground it sits on, which rings it.
+  final Color ring;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: SizedBox.square(
+      dimension: size,
+      child: WholePixelSquare(
+        child: _OnGround(
+          ground: ring,
+          builder: (context, ground) => Stack(
+            clipBehavior: Clip.none,
+            fit: StackFit.expand,
+            children: [
+              _dotOf(size, _dotColour(mark, Palette.of(context)), ground),
+            ],
           ),
         ),
-    ],
+      ),
+    ),
   );
 }
 

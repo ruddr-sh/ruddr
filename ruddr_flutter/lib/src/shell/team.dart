@@ -20,6 +20,7 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/fold.dart';
+import '../widgets/glide_items.dart';
 import '../widgets/leaving.dart';
 import '../widgets/middle_cut.dart';
 import '../widgets/own_layer.dart';
@@ -101,10 +102,15 @@ List<T> teamsFoundOf<T, K>(
 
 /// [coordinator]'s members as [chats] have them, the oldest first, ended ones
 /// too.
-List<Chat> membersOf(Chat coordinator, List<Chat> chats) {
-  if (coordinator.members.isEmpty) return const [];
+List<Chat> membersOf(Chat coordinator, List<Chat> chats) =>
+    chatsOf([for (final member in coordinator.members) member.chat], chats);
+
+/// The chats [ids] name, in their order, as [chats] have them, those gone left
+/// out.
+List<Chat> chatsOf(List<ChatId> ids, List<Chat> chats) {
+  if (ids.isEmpty) return const [];
   final byId = {for (final chat in chats) chat.id: chat};
-  return [for (final member in coordinator.members) ?byId[member.chat]];
+  return [for (final id in ids) ?byId[id]];
 }
 
 /// [member]'s name in its team (SPEC §20), as its row has it, or as its
@@ -131,8 +137,7 @@ AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
   final team = [
     chat,
     for (final member in members)
-      if (member.stopReachesYou || member.approvalsReachingYou.isNotEmpty)
-        member,
+      if (memberNeedsYou(member)) member,
   ];
   if (team.any((each) => each.state == AgentState.stopped)) {
     return AvatarMark.stop;
@@ -141,6 +146,13 @@ AvatarMark? teamMarkOf(Chat chat, List<Chat> members) {
   if (interruptedMarks(chat)) return AvatarMark.interrupted;
   return null;
 }
+
+/// Whether [member] needs you, as Needs you lists it (shell.md, *Needs you is
+/// what blocks*): its stop or an Allow? of its reaches you. It speaks for its
+/// team then: its dot marks its coordinator's row ([teamMarkOf]), and its face
+/// comes first in its team's button ([headFacesOf]).
+bool memberNeedsYou(Chat member) =>
+    member.stopReachesYou || member.approvalsReachingYou.isNotEmpty;
 
 /// Whether [chat]'s avatar wears the interrupted dot (agents.md, *Its
 /// mark*; L217): its agent's turn ended short and waits for its next try
@@ -224,13 +236,15 @@ class OpenTeamStrip extends Notifier<ChatId?> {
 
 /// A team's avatars, [size] across, each over the one before by [over] and
 /// ringed by [ring] (app.css's `.minis`): working ones move, one that
-/// stopped or waits on an Allow? carries its dot, and with [dimRest] the
+/// stopped or waits on an Allow? carries its dot, whole over the next one
+/// (small-r8/p1 D), and with [dimRest] the
 /// rest are faded. One that joins them opens in at its place, and one that
-/// leaves folds away where it was, while the rest glide aside (motion.md).
+/// leaves folds away where it was, while the rest glide aside, and one whose
+/// place among them changes glides there (motion.md).
 /// With [onTap], a click on one opens it, as a block's members do (the
 /// state's blocks). With [fitSize], where the room is short of them, each
-/// is [fitSize] across and they stack as close as fills it, as a long
-/// team's faces do in the phone's doors row (page 21, A long team). With
+/// is [fitSize] across and they stack as close as fills it, as on a phone
+/// whose doors leave their row less than they take (page 21). With
 /// [most], past that many it shows one fewer, then a ball in [ball]'s
 /// colour holding +N for the rest, moving while any of them works, as a
 /// chat's row does (shell.md, *A row shows up to nine working members'
@@ -280,114 +294,97 @@ class TeamAvatars extends StatefulWidget {
   State<TeamAvatars> createState() => _TeamAvatarsState();
 }
 
-/// One of a team's avatars, or the ball that holds the rest, and how far it
-/// has opened in: whole once it has, and back to nothing as it folds away.
-final class _Mini {
-  _Mini(this.member, {required TickerProvider vsync, required double open})
-    : controller = AnimationController(vsync: vsync, value: open);
-
-  /// Its member; null for the ball.
-  final ChatId? member;
-
-  /// The members the ball holds, as of the last it held, which it keeps as
-  /// it folds away.
-  List<ChatId> rest = const [];
-
-  /// What tells it from the others: its member, or the ball.
-  Object? get id => member ?? #rest;
-  final AnimationController controller;
-  late final CurvedAnimation open = Motion.curved(controller);
-
-  /// Whether it is on its way out.
-  var leaving = false;
-
-  void dispose() {
-    open.dispose();
-    controller.dispose();
-  }
-}
-
 class _TeamAvatarsState extends State<TeamAvatars>
     with TickerProviderStateMixin {
-  /// The avatars on show, those on their way out included.
-  late var _minis = [
-    for (final member in _shown) _mini(member, open: 1)..rest = _rest,
-  ];
+  /// The avatars as they come, go and change places, as a [GlideColumn]'s
+  /// children do ([GlideMotion]): those on their way out are among them, as
+  /// they stood.
+  late final _motion = GlideMotion(
+    vsync: this,
+    children: _avatars,
+    selected: null,
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
 
-  /// The members whose faces show, then null for the ball, when there are
-  /// more of them than [TeamAvatars.most].
-  List<ChatId?> get _shown {
-    final most = widget.most;
-    final members = widget.members;
-    if (most == null || members.length <= most) return members;
-    return [...members.take(most - 1), null];
+  /// How far from its place each started as the avatars last changed, in
+  /// faces.
+  var _from = <GlideItem, Offset>{};
+
+  /// Those whose faces wear a dot, or did as they left, which they keep as
+  /// they fold away.
+  var _dotted = <GlideItem>{};
+
+  /// The faces as last given, each kept as it is while its member shows, so
+  /// that a change of those that show, or of their order, builds only the
+  /// faces that come.
+  var _faces = <ChatId, _Face>{};
+
+  /// The faces that show, then the ball when there are more members than
+  /// [TeamAvatars.most].
+  List<Widget> get _avatars {
+    final TeamAvatars(:members, :most) = widget;
+    final faces = most == null || members.length <= most
+        ? members.length
+        : most - 1;
+    _faces = {
+      for (final member in members.take(faces))
+        member: _faces[member] ?? _Face(member: member),
+    };
+    return [
+      ..._faces.values,
+      if (faces < members.length)
+        _RestBall(
+          key: const ValueKey(#rest),
+          members: [...members.skip(faces)],
+          colour: widget.ball,
+        ),
+    ];
   }
 
-  /// The members the ball holds.
-  List<ChatId> get _rest => [...widget.members.skip((widget.most ?? 1) - 1)];
-
-  _Mini _mini(ChatId? member, {required double open}) {
-    final mini = _Mini(member, vsync: this, open: open);
-    mini.controller.addStatusListener((status) {
-      if (status.isDismissed && mini.leaving && mounted) {
-        setState(() => _drop(mini));
-      }
-    });
-    return mini;
+  /// Where each of [items] has its place, in faces from the first one's: as
+  /// far along as those before it have opened.
+  static Map<GlideItem, Offset> _placesOf(List<GlideItem> items) {
+    var along = 0.0;
+    final places = <GlideItem, Offset>{};
+    for (final item in items) {
+      places[item] = Offset(along, 0);
+      along += item.size.value;
+    }
+    return places;
   }
 
-  /// Takes [mini] off once it has folded away, and lets it go after the
-  /// frame, as nothing listens to it any more.
-  void _drop(_Mini mini) {
-    if (!_minis.remove(mini)) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => mini.dispose());
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motion.retime(Motion.of(context).medium);
   }
 
   @override
   void didUpdateWidget(TeamAvatars oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final had = {for (final mini in _minis) mini.id: mini};
-    final shown = _shown;
-    final stays = {for (final member in shown) member ?? #rest};
-    // Each member in its order, and each that left where it was: after the
-    // one it came after.
-    final next = [
-      for (final member in shown)
-        had[member ?? #rest] ?? _mini(member, open: 0),
-    ];
-    if (shown.contains(null)) {
-      for (final mini in next) {
-        if (mini.member == null) mini.rest = _rest;
-      }
-    }
-    for (final (index, mini) in _minis.indexed) {
-      if (stays.contains(mini.id)) continue;
-      next.insert(index == 0 ? 0 : next.indexOf(_minis[index - 1]) + 1, mini);
-    }
-    _minis = next;
-    final duration = Motion.of(context).medium;
-    for (final mini in [..._minis]) {
-      mini.controller.duration = duration;
-      if (!stays.contains(mini.id)) {
-        if (mini.leaving) continue;
-        mini.leaving = true;
-        mini.controller.reverse();
-        // Under reduced motion the reverse ends at once, and a controller
-        // that started open never reported it open, so its listener hears
-        // nothing.
-        if (mini.controller.isDismissed) _drop(mini);
-      } else if (mini.leaving || mini.controller.isDismissed) {
-        mini.leaving = false;
-        mini.controller.forward();
-      }
+    _motion.retime(Motion.of(context).medium);
+    final GlideMotion(:items, :gliding) = _motion;
+    final changes = items.changes;
+    final before = _placesOf(items.items);
+    items.update(_avatars);
+    if (items.changes == changes) return;
+    _from = {
+      for (final MapEntry(key: item, value: now) in _placesOf(
+        items.items,
+      ).entries)
+        if (before[item] case final was?)
+          item: gliding.turned(_from[item] ?? Offset.zero, was: was, now: now),
+    };
+    if (_from.values.any((from) => from != Offset.zero)) {
+      _motion.glideFromHere();
     }
   }
 
   @override
   void dispose() {
-    for (final mini in _minis) {
-      mini.dispose();
-    }
+    _motion.dispose();
     super.dispose();
   }
 
@@ -396,98 +393,160 @@ class _TeamAvatarsState extends State<TeamAvatars>
   static double _across(double opened, double size, double step) =>
       step * opened + (size - step) * math.min(1, opened);
 
+  /// The same of [opened] of them at their own size.
+  double _whole(int opened) =>
+      _across(opened.toDouble(), widget.size, widget.size - widget.over);
+
   @override
   Widget build(BuildContext context) {
-    if (_minis.isEmpty) return const SizedBox.shrink();
-    if (widget.fitSize == null) return _avatars(null);
-    // Its widest is the team's once each has opened or folded, whole: so a
-    // row that makes room for it reads where it is going (NameAndDoors).
-    return _Widest(
-      width: _across(
-        _shown.length.toDouble(),
-        widget.size,
-        widget.size - widget.over,
-      ),
-      child: LayoutBuilder(builder: (context, room) => _avatars(room.maxWidth)),
-    );
-  }
-
-  /// The avatars, as close as fills [room] where it is short of them.
-  Widget _avatars(double? room) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([for (final mini in _minis) mini.open]),
-      builder: (context, _) {
-        final opened = _minis.fold(0.0, (sum, mini) => sum + mini.open.value);
-        // From the first one's start to the last one's end, each [step]
-        // after the one before.
-        double across(double size, double step) => _across(opened, size, step);
-        var size = widget.size;
-        var step = widget.size - widget.over;
-        if (room != null &&
-            across(size, step) > room + precisionErrorTolerance) {
-          size = widget.fitSize!;
-          if (opened > 1) step = math.max(2, (room - size) / (opened - 1));
-        }
-        // Each after the one before, which it is drawn over, as far along as
-        // those before it have opened; one opening or folding shows as much
-        // of itself as it has opened.
-        var left = 0.0;
-        final placed = <Widget>[];
-        final onTap = widget.onTap;
-        for (final mini in _minis) {
-          final open = mini.open.value;
-          final member = mini.member;
-          final Widget avatar = member == null
-              ? _RestBall(
-                  members: mini.rest,
-                  colour: widget.ball ?? Palette.of(context).ink3,
-                  ring: widget.ring,
-                  size: size,
-                )
-              : _Face(
-                  member: member,
-                  ring: widget.ring,
-                  dim: widget.dimRest,
-                  size: size,
-                );
-          placed.add(
-            Positioned(
-              key: ValueKey(mini.id),
-              left: left,
-              top: 0,
-              child: ClipRect(
-                clipBehavior: open < 1 ? Clip.hardEdge : Clip.none,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: open,
-                  // It folds away as it stood.
-                  child: Leaving(
-                    leaves: mini.leaving,
-                    child: onTap == null || member == null
-                        ? avatar
-                        : GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onTap(member),
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: avatar,
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          );
-          left += step * open;
-        }
-        return SizedBox(
-          width: across(size, step),
-          height: size,
-          child: Stack(clipBehavior: Clip.none, children: placed),
+    final items = _motion.items.items;
+    if (items.isEmpty) return const SizedBox.shrink();
+    return HookConsumer(
+      builder: (context, ref, _) {
+        final team = ChatIds([
+          for (final item in items)
+            if (item.child case _Face(:final member)) member,
+        ]);
+        final dotted = {...?useDrawn(ref, dottedOf(team))?.ids};
+        _dotted = {
+          for (final item in items)
+            if (item.child case _Face(:final member))
+              if (item.leaving
+                  ? _dotted.contains(item)
+                  : dotted.contains(member))
+                item,
+        };
+        // Each drawn once for all the frames of a motion, which move it
+        // alone.
+        final faces = {for (final item in items) item: _faceOf(item)};
+        final dots = {
+          for (final item in _dotted)
+            if (item.child case _Face(:final dot))
+              item: Leaving(leaves: item.leaving, child: dot),
+        };
+        Widget placedIn(double? room) => AnimatedBuilder(
+          animation: Listenable.merge([
+            _motion.gliding,
+            for (final item in items) item.size,
+          ]),
+          builder: (context, _) => _placed(room, faces: faces, dots: dots),
+        );
+        final whole = placedIn(null);
+        if (widget.fitSize == null) return whole;
+        // Its widest is the team's once each has opened or folded, whole: so
+        // a row that makes room for it reads where it is going
+        // (NameAndDoors). While they fit whole they are the same in any
+        // room, as while a number folds in beside them.
+        return _Widest(
+          width: _whole(items.where((item) => !item.leaving).length),
+          child: LayoutBuilder(
+            builder: (context, room) => _fits(_whole(items.length), room)
+                ? whole
+                : placedIn(room.maxWidth),
+          ),
         );
       },
     );
   }
+
+  /// Whether what is [across] wide stands in [room].
+  static bool _fits(double across, BoxConstraints room) =>
+      across <= room.maxWidth + precisionErrorTolerance;
+
+  /// [item]'s avatar, which folds away as it stood.
+  Widget _faceOf(GlideItem item) => Leaving(
+    leaves: item.leaving,
+    child: switch ((item.child, widget.onTap)) {
+      (_Face(:final member) && final face, final onTap?) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(member),
+        child: MouseRegion(cursor: SystemMouseCursors.click, child: face),
+      ),
+      (final avatar, _) => avatar,
+    },
+  );
+
+  /// The avatars' [faces] and [dots], each in its place as its motion has it
+  /// now, as close as fills [room] where it is short of them.
+  Widget _placed(
+    double? room, {
+    required Map<GlideItem, Widget> faces,
+    required Map<GlideItem, Widget> dots,
+  }) {
+    final items = [...faces.keys];
+    final opened = items.fold(0.0, (sum, item) => sum + item.size.value);
+    var size = widget.size;
+    var step = widget.size - widget.over;
+    if (room != null &&
+        _across(opened, size, step) > room + precisionErrorTolerance) {
+      size = widget.fitSize!;
+      if (opened > 1) step = math.max(2, (room - size) / (opened - 1));
+    }
+    // Each after the one before, which it is drawn over, as far along as those
+    // before it have opened, and as far off as it has yet to glide; one opening
+    // or folding shows as much of itself as it has opened.
+    final places = _placesOf(items);
+    Widget at(GlideItem item, Key key, Widget child) {
+      final open = item.size.value;
+      final off = _motion.gliding.leftOf(_from[item] ?? Offset.zero);
+      return Positioned(
+        key: key,
+        left: step * (places[item]! + off).dx,
+        top: 0,
+        child: ClipRect(
+          clipBehavior: open < 1 ? Clip.hardEdge : Clip.none,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: open,
+            child: child,
+          ),
+        ),
+      );
+    }
+
+    return _FacesLook(
+      ring: widget.ring,
+      size: size,
+      dim: widget.dimRest,
+      child: SizedBox(
+        width: _across(opened, size, step),
+        height: size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            for (final MapEntry(key: item, value: face) in faces.entries)
+              at(item, item.key, face),
+            // Over them all, or the next one would hide most of each.
+            for (final MapEntry(key: item, value: dot) in dots.entries)
+              at(item, ValueKey((#dot, item.key)), dot),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// How a team's avatars are drawn now, wherever they stack: ringed by [ring],
+/// the ground they sit on, [size] across, and with [dim] those neither working
+/// nor marked faded.
+class _FacesLook extends InheritedWidget {
+  const _FacesLook({
+    required this.ring,
+    required this.size,
+    required this.dim,
+    required super.child,
+  });
+
+  final Color ring;
+  final double size;
+  final bool dim;
+
+  static _FacesLook of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FacesLook>()!;
+
+  @override
+  bool updateShouldNotify(_FacesLook oldWidget) =>
+      ring != oldWidget.ring || size != oldWidget.size || dim != oldWidget.dim;
 }
 
 /// What a member's face draws of its chat.
@@ -509,47 +568,67 @@ FaceDraws faceOf(Chat member) => (
 );
 
 /// One of a team's faces, [member]'s, which reads its own chat, and builds
-/// for no other.
+/// for no other, with its [dot], which what stacks it draws over the others.
 class _Face extends HookConsumerWidget {
-  const _Face({
-    required this.member,
-    required this.ring,
-    required this.dim,
-    required this.size,
-  });
+  _Face({required this.member})
+    : dot = _FaceDot(member: member),
+      super(key: ValueKey(member));
 
   final ChatId member;
-  final Color ring;
-  final bool dim;
-  final double size;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => switch (useDrawn(
-    ref,
-    drawnOf(member, faceOf),
-  )) {
-    final face? => MemberAvatar(face: face, ring: ring, dim: dim, size: size),
-    null => SizedBox.square(dimension: size),
-  };
-}
-
-/// The ball that holds the rest of a team's faces, [members], how many as
-/// +N, moving while any of them works.
-class _RestBall extends HookConsumerWidget {
-  const _RestBall({
-    required this.members,
-    required this.colour,
-    required this.ring,
-    required this.size,
-  });
-
-  final List<ChatId> members;
-  final Color colour;
-  final Color ring;
-  final double size;
+  final Widget dot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final _FacesLook(:ring, :size, :dim) = _FacesLook.of(context);
+    return switch (useDrawn(ref, drawnOf(member, faceOf))) {
+      final face? => MemberAvatar(
+        face: face,
+        ring: ring,
+        dim: dim,
+        size: size,
+        dotApart: true,
+      ),
+      null => SizedBox.square(dimension: size),
+    };
+  }
+}
+
+/// The dot [member]'s face wears, which reads its own chat as the face does
+/// ([_Face]); nothing while it wears none.
+class _FaceDot extends HookConsumerWidget {
+  const _FaceDot({required this.member});
+
+  final ChatId member;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final _FacesLook(:ring, :size) = _FacesLook.of(context);
+    return switch (useDrawn(
+      ref,
+      drawnOf(member, (member) => (mark: teamMarkOf(member, const []))),
+    )) {
+      (:final mark?) => AvatarDot(mark: mark, ring: ring, size: size),
+      _ => SizedBox.square(dimension: size),
+    };
+  }
+}
+
+/// The ball that holds the rest of a team's faces, [members], how many as
+/// +N, in [colour] or else a grey, moving while any of them works.
+class _RestBall extends HookConsumerWidget {
+  const _RestBall({
+    required super.key,
+    required this.members,
+    required this.colour,
+  });
+
+  final List<ChatId> members;
+  final Color? colour;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final _FacesLook(:ring, :size) = _FacesLook.of(context);
+    final colour = this.colour ?? Palette.of(context).ink3;
     final held = {...members};
     final works = useDrawn(
       ref,
@@ -583,12 +662,16 @@ class MemberAvatar extends StatelessWidget {
     required this.ring,
     this.dim = false,
     this.size = 16,
+    this.dotApart = false,
   });
 
   final FaceDraws face;
   final Color ring;
   final bool dim;
   final double size;
+
+  /// Whether what stacks it draws its dot ([Avatar.dotApart]).
+  final bool dotApart;
 
   @override
   Widget build(BuildContext context) {
@@ -602,13 +685,18 @@ class MemberAvatar extends StatelessWidget {
       ring: ring,
       ringed: true,
       dim: (dim || paused) && !works && mark == null,
+      dotApart: dotApart,
     );
   }
 }
 
-/// The header's team button (app.css's `.teambtn`): every member's avatar,
+/// The header's team button (app.css's `.teambtn`): its members' avatars,
 /// on no ground of its own until it is hovered, as a ghost button is
 /// (shell.md, The team button has no ground). It opens the team's strip.
+/// A team of eight or fewer shows whole; a longer one shows eight, those that
+/// need you first, then those at work ([headFacesOf]), then how many are at
+/// work, a plain number, while any is, and its tip says how many work and
+/// how many rest (shell.md, *A long team shows eight faces*; small-r8/p1 D).
 /// In the phone's doors row ([doors]), it is a pill as the doors are, its
 /// avatars 20 px across, and closer where the row is short of them (page
 /// 21, `.doors .door`).
@@ -624,6 +712,9 @@ class TeamButton extends StatefulWidget {
   final VoidCallback onTap;
   final bool doors;
 
+  /// How many faces it shows at most.
+  static const _most = 8;
+
   @override
   State<TeamButton> createState() => _TeamButtonState();
 }
@@ -634,54 +725,55 @@ class _TeamButtonState extends State<TeamButton> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final TeamButton(:doors) = widget;
+    final team = ChatIds(widget.members);
     return TouchTarget(
-      child: Tip(
-        tip: 'Team',
-        // Its faces alone say it, so the phone shows it too (L270).
-        onPhone: true,
-        excludeFromSemantics: true,
-        child: Semantics(
-          button: true,
-          label: 'Team',
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            onEnter: (_) => setState(() => _hovered = true),
-            onExit: (_) => setState(() => _hovered = false),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onTap,
-              child: StateFade(
-                on: _hovered,
-                builder: (context, t, _) => Container(
-                  height: widget.doors ? 32 : 28,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.doors ? 10 : 8,
+      child: _SaysTeam(
+        team: team,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: StateFade(
+              on: _hovered,
+              child: _AtWork(team: team),
+              builder: (context, t, atWork) => Container(
+                height: doors ? 32 : 28,
+                padding: EdgeInsets.symmetric(horizontal: doors ? 10 : 8),
+                decoration: BoxDecoration(
+                  color: Color.lerp(
+                    palette.hoverRaised.withValues(alpha: 0),
+                    palette.hoverRaised,
+                    t,
                   ),
-                  decoration: BoxDecoration(
-                    color: Color.lerp(
-                      palette.hoverRaised.withValues(alpha: 0),
-                      palette.hoverRaised,
-                      t,
-                    ),
-                    borderRadius: BorderRadius.circular(
-                      widget.doors ? Radii.float : Radii.control(28),
-                    ),
+                  borderRadius: BorderRadius.circular(
+                    doors ? Radii.float : Radii.control(28),
                   ),
-                  child: Center(
-                    widthFactor: 1,
-                    // Ringed on the header's ground at rest, the phone's as
-                    // the desktop's, and on the hover's under the pointer.
-                    child: TeamAvatars(
-                      members: widget.members,
-                      ring: Color.lerp(
-                        HeadGround.of(context),
-                        palette.hoverRaised,
-                        t,
-                      )!,
-                      size: widget.doors ? 20 : 16,
-                      over: widget.doors ? 6 : 4,
-                      fitSize: widget.doors ? 18 : null,
-                    ),
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        // Ringed on the header's ground at rest, the phone's
+                        // as the desktop's, and on the hover's under the
+                        // pointer.
+                        child: _HeadFaces(
+                          team: team,
+                          doors: doors,
+                          ring: Color.lerp(
+                            HeadGround.of(context),
+                            palette.hoverRaised,
+                            t,
+                          )!,
+                        ),
+                      ),
+                      ?atWork,
+                    ],
                   ),
                 ),
               ),
@@ -689,6 +781,104 @@ class _TeamButtonState extends State<TeamButton> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// How many of [team] work and how many don't, as its button in its chat's
+/// header says it, for a team longer than the faces it shows; null once it's
+/// no longer.
+({int atWork, int atRest})? _useWorkOf(WidgetRef ref, ChatIds team) {
+  final work = useDrawn(ref, workOf(team, most: TeamButton._most));
+  return team.ids.length > TeamButton._most ? work : null;
+}
+
+/// [child], [team]'s button, with what its tip and a screen reader say of it:
+/// how many of a long team are at work and how many at rest, else Team.
+class _SaysTeam extends HookConsumerWidget {
+  const _SaysTeam({required this.team, required this.child});
+
+  final ChatIds team;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final says = switch (_useWorkOf(ref, team)) {
+      null => 'Team',
+      (:final atWork, :final atRest) => [
+        if (atWork > 0) '$atWork at work',
+        if (atRest > 0) '$atRest at rest',
+      ].join(', '),
+    };
+    return Tip(
+      tip: says,
+      // Its faces alone say it, so the phone shows it too (L270).
+      onPhone: true,
+      excludeFromSemantics: true,
+      child: Semantics(button: true, label: says, child: child),
+    );
+  }
+}
+
+/// The faces [team]'s button shows, ringed by [ring] ([headFacesOf]).
+class _HeadFaces extends HookConsumerWidget {
+  const _HeadFaces({
+    required this.team,
+    required this.doors,
+    required this.ring,
+  });
+
+  final ChatIds team;
+
+  /// Whether they stand in the phone's doors row.
+  final bool doors;
+  final Color ring;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => TeamAvatars(
+    members:
+        (useDrawn(ref, headFacesOf(team, most: TeamButton._most)) ??
+                ChatIds.none)
+            .ids,
+    ring: ring,
+    size: doors ? 20 : 16,
+    over: doors ? 6 : 4,
+    fitSize: doors ? 18 : null,
+  );
+}
+
+/// How many of a long [team] are at work, after its button's faces: a number
+/// alone, which folds in as the first starts and away as the last ends.
+class _AtWork extends HookConsumerWidget {
+  const _AtWork({required this.team});
+
+  final ChatIds team;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final atWork = _useWorkOf(ref, team)?.atWork ?? 0;
+    return Fold(
+      axis: Axis.horizontal,
+      cutsOpen: false,
+      child: atWork == 0
+          ? null
+          : Padding(
+              padding: const EdgeInsetsDirectional.only(start: 6),
+              // The button's label says it.
+              child: ExcludeSemantics(
+                child: Text(
+                  '$atWork',
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    // Each figure one width, so that it stands as it changes.
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: Palette.of(context).ink2,
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }

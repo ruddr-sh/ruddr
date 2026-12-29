@@ -521,7 +521,7 @@ class _RenderGlideColumn extends RenderBox
   /// Where [row] is drawn now, partway through its glide.
   Offset _drawnAt(RenderBox row) {
     final data = _dataOf(row);
-    return data.laidOutAt! + data.from * (1 - _glide.value);
+    return data.laidOutAt! + _glide.leftOf(data.from);
   }
 
   /// Where the selection is drawn now: on its way from where it was to the
@@ -545,7 +545,6 @@ class _RenderGlideColumn extends RenderBox
   void performLayout() {
     final width = constraints.maxWidth;
     final measure = _measured != _changes;
-    final progress = _glide.value;
     final held = this.held;
     final heldAt = held == null ? null : _dataOf(held).laidOutAt;
     final glides = <_GlideParentData>[];
@@ -562,7 +561,7 @@ class _RenderGlideColumn extends RenderBox
           final was = data.laidOutAt;
           data.from = was == null
               ? Offset.zero
-              : was + data.from * (1 - progress) - at;
+              : _glide.turned(data.from, was: was, now: at);
           if (was != null) glides.add(data);
         }
         data

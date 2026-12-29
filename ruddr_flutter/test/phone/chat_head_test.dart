@@ -274,7 +274,7 @@ void main() {
   testWidgets(
     'Given Conflict resolution v2 on the phone, with its team of twenty, three pages, two threads and a decision waiting on you, '
     'when it opens, '
-    'then all twenty faces stand in the row before its doors, stacked closer to fit.',
+    'then eight of its faces stand in the row before its doors, none of them pressed closer (small-r8/p1 D).',
     (tester) async {
       await openTheChat(
         tester,
@@ -293,12 +293,20 @@ void main() {
           .map((face) => tester.getRect(find.byWidget(face)))
           .toList();
       final pages = tester.getRect(doorTo(PanelKind.pages));
+      final avatars = onScreen(
+        find.descendant(
+          of: find.byType(TeamButton),
+          matching: find.byType(TeamAvatars),
+        ),
+      );
+      final TeamAvatars(:size, :over) = tester.widget(avatars);
       expect(
         (
           faces: faces.length,
           before: faces.every((face) => face.right <= pages.left),
+          pressed: tester.getSize(avatars).width < 8 * size - 7 * over,
         ),
-        (faces: 20, before: true),
+        (faces: 8, before: true, pressed: false),
       );
     },
   );

@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell.dart' show Shell;
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentState;
 import 'package:ruddr_flutter/src/model/decision.dart' show DecisionState;
 import 'package:ruddr_flutter/src/model/live_terminal.dart' show ChatTerminal;
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
@@ -24,6 +25,7 @@ import 'package:ruddr_flutter/src/shell/team.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart' show Projects;
+import '../support/large_team.dart' show headFaces;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/phone_head_fixtures.dart';
@@ -170,6 +172,42 @@ void main() {
           cut: headName(tester, PhoneHead.alone.name).didExceedMaxLines,
         ),
         (two: false, cut: false),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Conflict resolution v2 with a team of twenty, twelve of them at work, and three doors, in a window 1280 wide, whose twenty faces took its head two rows, '
+    'when it opens, '
+    'then its head keeps one line, eight faces and 12 on it (small-r8/p1 D).',
+    (tester) async {
+      final backend = PhoneHead.backend(team: 20, doors: PhoneHead.allDoors);
+      backend.chats = [
+        for (final (index, chat) in backend.chats.indexed)
+          index < 1 || index > 12
+              ? chat
+              : chat.copyWith(
+                  state: AgentState.working,
+                  word: 'working',
+                  machineAtWork: true,
+                ),
+      ];
+
+      await openInWindow(tester, backend, width: 1280);
+
+      expect(
+        (
+          two: twoRows(),
+          faces: headFaces(tester).length,
+          atWork: find
+              .descendant(
+                of: find.byType(TeamButton),
+                matching: find.text('12'),
+              )
+              .evaluate()
+              .length,
+        ),
+        (two: false, faces: 8, atWork: 1),
       );
     },
   );

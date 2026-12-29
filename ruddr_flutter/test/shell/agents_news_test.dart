@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import '../support/app.dart';
 import '../support/builds.dart';
 import '../support/decision_panel.dart' show wordsIn;
+import '../support/face_dots.dart' show dotsIn;
 import '../support/large_team.dart';
 import '../support/motion.dart';
 import '../support/team_rows.dart';
@@ -236,39 +237,40 @@ void main() {
         );
       },
     );
-
-    testWidgets(
-      'when a member pauses, '
-      'then its row says paused and since when, and its face in the head fades.',
-      (tester) async {
-        final backend = await openLargeTeam(
-          tester,
-          largeTeam(atWork: 26, leadAtWork: false),
-        );
-
-        await changeChat(
-          tester,
-          backend,
-          memberAt(3),
-          (member) => member.copyWith(
-            state: AgentState.idle,
-            machineAtWork: false,
-            agentId: null,
-            pausedAt: largeTeamAt.toLocal(),
-          ),
-        );
-
-        expect(
-          (
-            word: rowWords(tester, 3)[2],
-            since: rowWords(tester, 3)[3].startsWith('Since '),
-            faded: headFace(tester, 3).dim,
-          ),
-          (word: 'paused', since: true, faded: true),
-        );
-      },
-    );
   });
+
+  testWidgets(
+    "Given a team of 26 in its chat's head and its open strip, its first four at work, "
+    'when the fourth pauses, '
+    'then its row says paused and since when, and its face in the head fades.',
+    (tester) async {
+      final backend = await openLargeTeam(
+        tester,
+        largeTeam(atWork: 4, leadAtWork: false),
+      );
+
+      await changeChat(
+        tester,
+        backend,
+        memberAt(3),
+        (member) => member.copyWith(
+          state: AgentState.idle,
+          machineAtWork: false,
+          agentId: null,
+          pausedAt: largeTeamAt.toLocal(),
+        ),
+      );
+
+      expect(
+        (
+          word: rowWords(tester, 3)[2],
+          since: rowWords(tester, 3)[3].startsWith('Since '),
+          faded: headFace(tester, 3).dim,
+        ),
+        (word: 'paused', since: true, faded: true),
+      );
+    },
+  );
 
   group(
     'Given the open chat of a team, and thirty more chats at work in a list that shows some of them,',
@@ -467,15 +469,7 @@ void main() {
         expect(
           (
             says: rowWords(tester, 3)[2],
-            dots: [
-              for (final face in tester.widgetList<Avatar>(
-                find.descendant(
-                  of: find.byType(ChatArea),
-                  matching: find.byType(Avatar),
-                ),
-              ))
-                if (face.mark case final mark?) '${face.seed} ${mark.name}',
-            ].join(' '),
+            dots: dotsIn(tester, find.byType(ChatArea)).join(' '),
           ),
           (says: 'blocked', dots: 'seed3 need seed3 need'),
         );
@@ -506,9 +500,9 @@ void main() {
           (
             word: rowWords(tester, 3)[2],
             why: rowWords(tester, 3)[3],
-            face: headFace(tester, 3).mark,
+            face: headShows(tester).dots,
           ),
-          (word: 'error', why: 'Stopped on an error', face: AvatarMark.stop),
+          (word: 'error', why: 'Stopped on an error', face: '3 stop'),
         );
       },
     );
@@ -618,6 +612,8 @@ void main() {
           members: Iterable.generate(26, (index) => 25 - index),
         ),
       );
+      await tester.pump(motionLimit);
+      await tester.pump();
 
       expect(
         (
@@ -627,70 +623,75 @@ void main() {
         ('member-25 member-24 member-23', 'seed25 seed24 seed23'),
       );
     });
-
-    testWidgets('when a member joins, '
-        'then its row and its face come last.', (tester) async {
-      final backend = await openLargeTeam(
-        tester,
-        largeTeam(atWork: 0, leadAtWork: false),
-      );
-
-      backend.chats = [
-        for (final chat in backend.chats)
-          chat.id == lead
-              ? largeTeamLead(atWork: false, members: Iterable.generate(27))
-              : chat,
-        largeTeamMember(26, atWork: true),
-      ];
-      await deliver(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
-
-      expect(
-        (
-          teamRowNames(tester).length,
-          teamRowNames(tester).last,
-          headFaces(tester).length,
-          headFaces(tester).last,
-        ),
-        (27, 'member-26', 27, 'seed26'),
-      );
-    });
-
-    testWidgets('when a member goes, '
-        'then its row and its face go, the rest in their order.', (
-      tester,
-    ) async {
-      final backend = await openLargeTeam(
-        tester,
-        largeTeam(atWork: 0, leadAtWork: false),
-      );
-
-      backend.chats = [
-        for (final chat in backend.chats)
-          if (chat.id == lead)
-            largeTeamLead(
-              atWork: false,
-              members: [
-                for (var i = 0; i < 26; i++)
-                  if (i != 1) i,
-              ],
-            )
-          else if (chat.id != memberAt(1))
-            chat,
-      ];
-      await deliver(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
-
-      expect(
-        (
-          teamRowNames(tester).take(2).join(' '),
-          headFaces(tester).take(2).join(' '),
-          headFaces(tester).length,
-        ),
-        ('member-0 member-2', 'seed0 seed2', 25),
-      );
-    });
   });
+
+  group(
+    "Given a team of seven at rest in its chat's head and its open strip,",
+    () {
+      testWidgets('when a member joins, '
+          'then its row and its face come last.', (tester) async {
+        final backend = await openLargeTeam(
+          tester,
+          largeTeam(of: 7, atWork: 0, leadAtWork: false),
+        );
+
+        backend.chats = [
+          for (final chat in backend.chats)
+            chat.id == lead
+                ? largeTeamLead(atWork: false, members: Iterable.generate(8))
+                : chat,
+          largeTeamMember(7, atWork: true),
+        ];
+        await deliver(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        expect(
+          (
+            teamRowNames(tester).length,
+            teamRowNames(tester).last,
+            headFaces(tester).length,
+            headFaces(tester).last,
+          ),
+          (8, 'member-7', 8, 'seed7'),
+        );
+      });
+
+      testWidgets('when a member goes, '
+          'then its row and its face go, the rest in their order.', (
+        tester,
+      ) async {
+        final backend = await openLargeTeam(
+          tester,
+          largeTeam(of: 7, atWork: 0, leadAtWork: false),
+        );
+
+        backend.chats = [
+          for (final chat in backend.chats)
+            if (chat.id == lead)
+              largeTeamLead(
+                atWork: false,
+                members: [
+                  for (var i = 0; i < 7; i++)
+                    if (i != 1) i,
+                ],
+              )
+            else if (chat.id != memberAt(1))
+              chat,
+        ];
+        await deliver(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+
+        expect(
+          (
+            teamRowNames(tester).take(2).join(' '),
+            headFaces(tester).take(2).join(' '),
+            headFaces(tester).length,
+          ),
+          ('member-0 member-2', 'seed0 seed2', 6),
+        );
+      });
+    },
+  );
 }
