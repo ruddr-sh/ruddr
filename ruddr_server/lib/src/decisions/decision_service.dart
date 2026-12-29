@@ -153,6 +153,7 @@ final class DecisionService {
     this.wakes,
     this.saves,
     this.notSeen,
+    this.notStarted,
     this.runs,
     this.images,
     this.pictures,
@@ -268,6 +269,10 @@ final class DecisionService {
   /// your notes are; none without it.
   final OwedLines? notSeen;
 
+  /// The members New team couldn't start (L698; NotStartedLines): each
+  /// coordinator is owed a line of each, as your notes are; none without it.
+  final OwedLines? notStarted;
+
   /// The runs of the routines an agent set (S682; Routines), owed as a
   /// wake's line is, each a message of its own, once nothing else is owed;
   /// none without it.
@@ -279,8 +284,8 @@ final class DecisionService {
   OwedQuestions? questions;
 
   /// The sources of lines owed beside your notes: [asks], [units],
-  /// [freshes], [handovers], [notSent], [wakes], [saves] and
-  /// [notSeen].
+  /// [freshes], [handovers], [notSent], [wakes], [saves],
+  /// [notSeen] and [notStarted].
   late final List<OwedLines> _lineSources = [
     ?asks,
     ?units,
@@ -290,6 +295,7 @@ final class DecisionService {
     ?wakes,
     ?saves,
     ?notSeen,
+    ?notStarted,
   ];
 
   /// The chats' images (S72): your notes' and answers' images, and your

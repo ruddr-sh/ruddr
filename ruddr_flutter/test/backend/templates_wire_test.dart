@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -241,4 +242,34 @@ void main() {
       );
     },
   );
+
+  test("Given a server that refuses a team as there's no role tester, "
+      'when the app starts one, '
+      "then it's refused in the server's words.", () async {
+    final api = FakeApi()
+      ..teamRefusal = wire.AgentException(
+        kind: wire.AgentErrorKind.invalid,
+        message: "there's no role tester",
+      );
+
+    final started = ServerBackend(api).startTeam(
+      '~/code/kestrel',
+      const TeamTemplate(
+        name: 'audit',
+        coordinator: TeamAgent(role: 'coordinator'),
+        members: [TeamAgent(role: 'tester')],
+      ),
+    );
+
+    await expectLater(
+      started,
+      throwsA(
+        isA<Refused>().having(
+          (refused) => refused.reason,
+          'reason',
+          "there's no role tester",
+        ),
+      ),
+    );
+  });
 }

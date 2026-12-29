@@ -25,6 +25,7 @@ import '../said_duration.dart';
 import '../serial.dart' show KeyedSerial;
 import '../transcripts/team_calls.dart'
     show chatNumberOf, freshAtRestLine, freshLine, startWaitsLine;
+import 'not_started_lines.dart';
 import 'worktrees.dart';
 
 /// The agents' team, as the agents' CLI drives it (SPEC §19, §20): a
@@ -59,6 +60,10 @@ final class TeamService {
   /// once it's made, after the team, and never on a server that reads no
   /// agents' homes.
   FoundAgents? found;
+
+  /// The members of a team New team started that couldn't start, told to
+  /// their coordinators (L698).
+  final notStarted = NotStartedLines();
 
   /// The name a member gives its coordinator.
   static const coordinator = 'coordinator';
@@ -1019,8 +1024,9 @@ final class TeamService {
   /// agent's [TeamTemplateAgent.avatarSeed] gives, the one New team's sheet
   /// showed it with, and the coordinator's chat [name] (S108), as a session
   /// coming in takes its own (S100); without them, a drawn face, and the
-  /// name its agent gives it. Returns the coordinator's agent; a member
-  /// that doesn't start is logged, and the rest go on.
+  /// name its agent gives it. Returns the coordinator's agent; the rest go on
+  /// past a member that doesn't start, which its coordinator is told, with
+  /// why ([notStarted]; L698).
   ///
   /// Throws [AgentException] `invalid` for a folder of a chat in no
   /// project (S353), a coordinator with neither a
@@ -1109,6 +1115,15 @@ final class TeamService {
         _log(
           'could not start $name in chat ${coordinator.chatId}\'s team: '
           '$error',
+        );
+        // One whose launch hc didn't answer keeps its chat: hc may have run
+        // it, and its record says how it ends.
+        if (_memberNamed(coordinator.chatId, name) != null) continue;
+        notStarted.tell(
+          coordinator.chatId,
+          name: name,
+          role: agent.role!,
+          why: error is AgentException ? error.message : '$error',
         );
       }
     }

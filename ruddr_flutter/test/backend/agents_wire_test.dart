@@ -549,7 +549,7 @@ void main() {
           'then its coordinator starts on Codex.', () async {
         answer.complete();
         await app.read(agentsProvider.future);
-        newTeam.start();
+        unawaited(newTeam.start());
         await pumpEventQueue();
 
         expect(_startedTeam(api).coordinator.agent, wire.AgentKind.codex);
@@ -557,7 +557,7 @@ void main() {
 
       test('when the team is started and then the registry answers, '
           'then its coordinator starts on Codex.', () async {
-        newTeam.start();
+        unawaited(newTeam.start());
         answer.complete();
         await pumpEventQueue();
 
@@ -573,7 +573,7 @@ void main() {
           newTeam.runOn(coordinator, AgentKind.claude);
           answer.complete();
           await app.read(agentsProvider.future);
-          newTeam.start();
+          unawaited(newTeam.start());
           await pumpEventQueue();
 
           expect(_startedTeam(api).coordinator.agent, wire.AgentKind.claude);
@@ -632,7 +632,7 @@ void main() {
 
       test('when the team is started, '
           'then no team starts while the registry hasn\'t answered.', () async {
-        newTeam.start();
+        unawaited(newTeam.start());
         await pumpEventQueue();
 
         expect(api.calls.where((call) => call.first == 'startTeam'), isEmpty);
@@ -640,7 +640,7 @@ void main() {
 
       test('when the team is started and then the registry answers, '
           'then its coordinator starts on Codex.', () async {
-        newTeam.start();
+        unawaited(newTeam.start());
         await pumpEventQueue();
         answer.complete();
         await pumpEventQueue();

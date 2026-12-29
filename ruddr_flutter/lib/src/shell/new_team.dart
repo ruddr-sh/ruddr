@@ -14,6 +14,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/ask_once.dart' show AskedWhy;
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
@@ -27,9 +28,10 @@ import 'agent_card.dart';
 import 'bring_in.dart';
 import 'chat_name.dart';
 import 'new_chat.dart';
-import 'open_chat.dart';
-import 'roles_view.dart';
 import 'on_its_way.dart';
+import 'open_chat.dart';
+import 'pc_press.dart' show pcPressProvider;
+import 'roles_view.dart';
 
 // New team (agents.md, *Templates*; design page 17, A team; agents/p4 A):
 // a team from a template, the project's own first, then yours everywhere,
@@ -59,6 +61,12 @@ class TeamRow {
       agentOn(agent.agent, agents) ?? AgentKind.unknown;
 
   TeamRow withAgent(TeamAgent agent) => TeamRow(key, agent);
+
+  /// This row on the agent its role's file names among [roles], where neither
+  /// its template nor you named one.
+  TeamRow inRole(List<Role> roles) => withAgent(
+    agent.copyWith(agent: agent.agent ?? _roleIn(roles, agent.role)?.agent),
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -91,9 +99,21 @@ const namesTakeWords = 'Up to 32 letters, digits, - or _';
 /// its coordinator first, named so unless the template names it, then its
 /// members, each named as the template names it, else after its role,
 /// numbered when taken; each on the agent the template names, else its
-/// role's, else [first], the registry's first (A147), with a face drawn by
-/// [seed], and its keys from [key] on.
+/// role's ([TeamRow.inRole]), else the registry's first (A147), with a face
+/// drawn by [seed], and its keys from [key] on.
 List<TeamRow> rowsOf(
+  TeamTemplate? team,
+  List<Role> roles, {
+  required String Function(int index, TeamAgent agent) seed,
+  required int key,
+}) => [
+  for (final row in _namedRowsOf(team, roles, seed: seed, key: key))
+    row.inRole(roles),
+];
+
+/// [rowsOf], each on the agent the template names alone, none for its
+/// role's.
+List<TeamRow> _namedRowsOf(
   TeamTemplate? team,
   List<Role> roles, {
   required String Function(int index, TeamAgent agent) seed,
@@ -118,7 +138,6 @@ List<TeamRow> rowsOf(
         key + index,
         agent.copyWith(
           name: names[index],
-          agent: agent.agent ?? _roleIn(roles, agent.role)?.agent,
           seed: agent.seed ?? seed(index, agent),
         ),
       ),
@@ -200,8 +219,10 @@ class NewTeam {
     this.templates,
     this.from,
     this.chosen = false,
-    this.rows = const [],
+    this.named = const [],
     this.failure,
+    this.starting = false,
+    this.refusal,
   });
 
   /// The project it starts in, its new chat's, and its folder; null with
@@ -220,14 +241,27 @@ class NewTeam {
   /// Whether you chose [from], which the templates coming leave as it is.
   final bool chosen;
 
-  /// Its agents, its coordinator first: none until its [roles] come, as
-  /// each row is drawn from its role, so that nothing stands, changes or
-  /// starts before them (A234).
-  final List<TeamRow> rows;
+  /// Its agents as the template and you named them, its coordinator first,
+  /// with no agent where a row runs on its role's: none until its [roles]
+  /// come, as each row is drawn from its role, so that nothing stands, changes
+  /// or starts before them (A234).
+  final List<TeamRow> named;
+
+  /// Its agents as they show and start, each on what its role's file says
+  /// now, unless the template or you named another (L698).
+  List<TeamRow> get rows => [
+    for (final row in named) row.inRole(roles ?? const []),
+  ];
 
   /// Why its roles and templates couldn't be read, while they couldn't;
   /// null while they come or came.
   final Object? failure;
+
+  /// Whether Start is on its way to the server.
+  final bool starting;
+
+  /// Why the team didn't start, until Start is pressed again.
+  final String? refusal;
 
   /// What a copyWith leaves as it is.
   static const _same = Object();
@@ -237,8 +271,10 @@ class NewTeam {
     List<TeamTemplate>? templates,
     Object? from = _same,
     bool? chosen,
-    List<TeamRow>? rows,
+    List<TeamRow>? named,
     Object? failure = _same,
+    bool? starting,
+    Object? refusal = _same,
   }) => NewTeam(
     project: project,
     folder: folder,
@@ -246,8 +282,10 @@ class NewTeam {
     templates: templates ?? this.templates,
     from: identical(from, _same) ? this.from : from as TeamTemplate?,
     chosen: chosen ?? this.chosen,
-    rows: rows ?? this.rows,
+    named: named ?? this.named,
     failure: identical(failure, _same) ? this.failure : failure,
+    starting: starting ?? this.starting,
+    refusal: identical(refusal, _same) ? this.refusal : refusal as String?,
   );
 }
 
@@ -327,7 +365,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
 
   List<TeamRow> _rowsOf(TeamTemplate? team, List<Role> roles) {
     final draw = ref.read(seedProvider);
-    final rows = rowsOf(team, roles, seed: (_, _) => draw(), key: _keys);
+    final rows = _namedRowsOf(team, roles, seed: (_, _) => draw(), key: _keys);
     _keys += rows.length;
     return rows;
   }
@@ -345,7 +383,8 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   /// than a change made there; one that fails says why in From's place,
   /// its rows waiting meanwhile. Its rows are made as its roles first come,
   /// from the template you chose or it opened on, else from their first;
-  /// a later reading leaves them as they are.
+  /// a later reading leaves them as they are, but for what a row takes from
+  /// its role ([NewTeam.rows]).
   Future<void> _read(ProjectId? project) async {
     final read = _reads.begin(#lists);
     final backend = ref.read(backendProvider);
@@ -377,7 +416,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
       roles: roles,
       templates: templates,
       from: from,
-      rows: _rowsOf(from, roles),
+      named: _rowsOf(from, roles),
     );
   }
 
@@ -390,7 +429,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     state = team.copyWith(
       from: template,
       chosen: true,
-      rows: roles == null ? null : _rowsOf(template, roles),
+      named: roles == null ? null : _rowsOf(template, roles),
     );
   }
 
@@ -398,12 +437,19 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     final team = state;
     if (team == null) return;
     state = team.copyWith(
-      rows: [
-        for (final row in team.rows)
+      named: [
+        for (final row in team.named)
           row.key == key ? row.withAgent(change(row.agent)) : row,
       ],
     );
   }
+
+  /// The agent the row [key] stands on now; null while the registry, whose
+  /// default it may stand on, is read.
+  AgentKind? _kindOf(int key) => agentOn(
+    state?.rows.where((row) => row.key == key).firstOrNull?.agent.agent,
+    ref.read(agentsProvider).value,
+  );
 
   /// Names the agent [key] [name], made a member's name, unless it can't be
   /// one or another agent of the team has it.
@@ -418,55 +464,60 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   }
 
   /// Puts the agent [key] in the role [name], or none, on the agent its
-  /// file names, in place of a pick.
+  /// file names, in place of a pick; with none, on the agent it stands on.
   void chooseRole(int key, String? name) {
-    final roles = state?.roles ?? const <Role>[];
+    final stays = name == null ? _kindOf(key) : null;
     _change(
       key,
-      (agent) => agent.copyWith(
-        role: name,
-        agent: _roleIn(roles, name)?.agent ?? agent.agent,
-        model: null,
-        effort: null,
-      ),
+      (agent) =>
+          agent.copyWith(role: name, agent: stays, model: null, effort: null),
     );
   }
 
   /// Runs the agent [key] on [kind], on what its role names for it, else
   /// its own, in place of a pick; the agent it stands on already leaves it
   /// as it is.
-  void runOn(int key, AgentKind kind) => _change(
-    key,
-    (agent) => agentOn(agent.agent, ref.read(agentsProvider).value) == kind
-        ? agent
-        : agent.copyWith(agent: kind, model: null, effort: null),
-  );
+  void runOn(int key, AgentKind kind) {
+    if (_kindOf(key) == kind) return;
+    _change(
+      key,
+      (agent) => agent.copyWith(agent: kind, model: null, effort: null),
+    );
+  }
 
   /// Runs the agent [key] on [model], picked by its tab's name, and keeps
   /// it by the id that tab showed, where its agent's lists tell one
   /// ([AgentModels.pickOf]; A350), as it starts on it; a template's file,
   /// in Roles and teams, keeps the name. At [effort] where it names one
-  /// ([TeamRows.onModel]): `''` for none, as a model that takes none.
-  void pickModel(int key, String model, String? effort) =>
-      _change(key, (agent) {
-        final kind = agentOn(agent.agent, ref.read(agentsProvider).value);
-        final lists = kind == null ? null : listsNow(ref, kind);
-        return agent.copyWith(
-          model: lists?.pickOf(model) ?? model,
-          effort: effort ?? agent.effort,
-        );
-      });
+  /// ([TeamRows.onModel]): `''` for none, as a model that takes none. It
+  /// stays on the agent whose model it is, whatever its role says next.
+  void pickModel(int key, String model, String? effort) {
+    final kind = _kindOf(key);
+    final lists = kind == null ? null : listsNow(ref, kind);
+    _change(
+      key,
+      (agent) => agent.copyWith(
+        agent: kind,
+        model: lists?.pickOf(model) ?? model,
+        effort: effort ?? agent.effort,
+      ),
+    );
+  }
 
-  void pickEffort(int key, String effort) =>
-      _change(key, (agent) => agent.copyWith(effort: effort));
+  /// Runs the agent [key] at [effort], on the agent whose effort it is, as
+  /// [pickModel] does.
+  void pickEffort(int key, String effort) {
+    final kind = _kindOf(key);
+    _change(key, (agent) => agent.copyWith(agent: kind, effort: effort));
+  }
 
   /// Leaves the member [key] out of this start; its coordinator stays.
   void leaveOut(int key) {
     final team = state;
-    if (team == null || team.rows.firstOrNull?.key == key) return;
+    if (team == null || team.named.firstOrNull?.key == key) return;
     state = team.copyWith(
-      rows: [
-        for (final row in team.rows)
+      named: [
+        for (final row in team.named)
           if (row.key != key) row,
       ],
     );
@@ -476,18 +527,16 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   void add(String name) {
     final team = state;
     if (team == null) return;
-    final roles = team.roles ?? const <Role>[];
     state = team.copyWith(
-      rows: [
-        ...team.rows,
+      named: [
+        ...team.named,
         TeamRow(
           _keys++,
           TeamAgent(
             name: numberedName(name, {
-              for (final row in team.rows) ?row.agent.name,
+              for (final row in team.named) ?row.agent.name,
             }),
             role: name,
-            agent: _roleIn(roles, name)?.agent,
             seed: ref.read(seedProvider)(),
           ),
         ),
@@ -500,7 +549,7 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   /// goes away whole, until it has gone ([gone]; A241, round 4).
   void leave() {
     _unwatch();
-    _reads.drop(#lists);
+    _reads.dropAll();
   }
 
   /// Its sheet has gone, its close ended: it goes with it.
@@ -511,31 +560,41 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
 
   /// Starts the team in its folder, its coordinator, then each member,
   /// idle, each in its role, and opens its coordinator's chat once the list
-  /// holds it. The server's refusal is reported.
-  void start() {
+  /// holds it. Answers whether the server took it, for its sheet to close: it
+  /// keeps what you chose until then, and says why where it didn't go, as a
+  /// question does with the PC out of reach ([PcPress.why]; L698). Once its
+  /// sheet has closed, the toast says it.
+  Future<bool> start() async {
     final team = state;
     final folder = team?.folder;
-    if (team == null || folder == null) return;
-    // It stays as it stood as its sheet goes away, until it has gone
-    // ([gone]): the sheet takes no click as it goes (PointerGate), so it
-    // starts once.
-    unawaited(
-      _launch(team, folder).then(
-        (chat) {
-          if (!ref.mounted) return;
-          _opening = chat;
-          _settle(ref.read(chatsProvider).value);
-        },
-        onError: (Object error, StackTrace stack) => FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while starting a team'),
-          ),
-        ),
-      ),
-    );
+    if (team == null || folder == null || team.starting) return false;
+    final press = ref.read(pcPressProvider);
+    if (press.why case final why?) {
+      state = team.copyWith(refusal: why);
+      return false;
+    }
+    final asked = _reads.begin(#start);
+    state = team.copyWith(starting: true, refusal: null);
+    final ChatId chat;
+    try {
+      chat = await _launch(team, folder);
+    } catch (error, stack) {
+      press.report(error, stack, 'while starting a team');
+      if (!ref.mounted) return false;
+      final why =
+          press.whyFailed(error) ??
+          ["Couldn't start the team", ?whyOf(error)].join(' · ');
+      if (asked.lands) {
+        state = state?.copyWith(starting: false, refusal: why);
+      } else {
+        press.says(why);
+      }
+      return false;
+    }
+    if (!ref.mounted) return false;
+    _opening = chat;
+    _settle(ref.read(chatsProvider).value);
+    return asked.lands;
   }
 
   /// Starts [team] in [folder], each row on the agent it stands on: the one
@@ -612,7 +671,9 @@ class NewTeamPopover extends ConsumerWidget {
 /// how many agents it starts or empty; each agent as the app draws one, its
 /// face, name, role and what it runs on, ✕ leaving a member out of this
 /// start; Add a member, or a session of yours brought in as one; and
-/// Start the team, its members idle until the coordinator gives them work.
+/// Start the team, its members idle until the coordinator gives them work. It
+/// closes once the server has taken the team; where it couldn't, it stays as
+/// you left it, and says why (L698).
 ///
 /// On the phone it is the phone's sheet (design page 68, `#ph-team`;
 /// agents.md, *New team is a sheet*), as tall as its members need, at the
@@ -640,21 +701,26 @@ class NewTeamSheet extends ConsumerWidget {
     final from = team.from;
     // How many it starts: the template's own until its rows come.
     final count = team.roles == null ? from?.size ?? 1 : team.rows.length;
-    final chip = Popover(
-      anchor: (context, toggle) => HeaderChip(
-        label: from?.label ?? 'Empty',
-        detail: from == null ? null : _whose(from, team.project),
-        outlined: true,
-        large: phone,
-        // On the phone, on the page's ground in its sheet.
-        ground: phone ? palette.page : null,
-        onTap: toggle,
-      ),
-      panel: (context, close) => _TemplateMenu(
-        onChosen: (template) {
-          notifier.startFrom(template);
-          close();
-        },
+    // While it starts, what it starts stays as it shows (L698).
+    Widget stands(Widget child) =>
+        IgnorePointer(ignoring: team.starting, child: child);
+    final chip = stands(
+      Popover(
+        anchor: (context, toggle) => HeaderChip(
+          label: from?.label ?? 'Empty',
+          detail: from == null ? null : _whose(from, team.project),
+          outlined: true,
+          large: phone,
+          // On the phone, on the page's ground in its sheet.
+          ground: phone ? palette.page : null,
+          onTap: toggle,
+        ),
+        panel: (context, close) => _TemplateMenu(
+          onChosen: (template) {
+            notifier.startFrom(template);
+            close();
+          },
+        ),
       ),
     );
     // How many it starts (agents.md, *New team is a sheet*): Empty its
@@ -670,52 +736,63 @@ class NewTeamSheet extends ConsumerWidget {
           ? TextOverflow.clip
           : TextOverflow.ellipsis,
     );
-    final rows = TeamRows(
-      // Until its roles come, the face where its rows will come, or why
-      // they couldn't be read (loading.md).
-      wait: switch (team) {
-        NewTeam(failure: final error?) => ViewFailed.of(
-          "Couldn't read the roles",
-          error,
-          again: notifier.readAgain,
-        ),
-        NewTeam(templates: null) => const ViewReading('Reading the roles'),
-        _ => null,
-      },
-      rows: team.rows,
-      roles: roles,
-      colors: AvatarPalettes.of(team.project?.palette ?? ProjectPalette.teal),
-      // What each member's card says it's in: the template, else, empty,
-      // the project, as a new chat's card says.
-      inside: switch ((from, team.project)) {
-        (final from?, _) => from.label,
-        (null, final project?) => project.name,
-        (null, null) => null,
-      },
-      onRename: notifier.rename,
-      onRole: notifier.chooseRole,
-      onKind: notifier.runOn,
-      onModel: notifier.pickModel,
-      onEffort: notifier.pickEffort,
-      onLeaveOut: notifier.leaveOut,
-      onAdd: notifier.add,
-      // Bringing a session in as a member stays on the desktop, as Bring
-      // in's drag does (agents.md, *On the phone*).
-      onBringIn: phone
-          ? null
-          : () {
-              close();
-              ref.read(bringInProvider.notifier).open();
-            },
-    );
-    final idle = Text(
-      'Members start idle, each in its role, until the coordinator gives '
-      'them work.',
-      style: TextStyle(
-        fontSize: phone ? FontSizes.m : FontSizes.xs,
-        height: 1.4,
-        color: palette.ink3,
+    final rows = stands(
+      TeamRows(
+        // Until its roles come, the face where its rows will come, or why
+        // they couldn't be read (loading.md).
+        wait: switch (team) {
+          NewTeam(failure: final error?) => ViewFailed.of(
+            "Couldn't read the roles",
+            error,
+            again: notifier.readAgain,
+          ),
+          NewTeam(templates: null) => const ViewReading('Reading the roles'),
+          _ => null,
+        },
+        rows: team.rows,
+        roles: roles,
+        colors: AvatarPalettes.of(team.project?.palette ?? ProjectPalette.teal),
+        // What each member's card says it's in: the template, else, empty,
+        // the project, as a new chat's card says.
+        inside: switch ((from, team.project)) {
+          (final from?, _) => from.label,
+          (null, final project?) => project.name,
+          (null, null) => null,
+        },
+        onRename: notifier.rename,
+        onRole: notifier.chooseRole,
+        onKind: notifier.runOn,
+        onModel: notifier.pickModel,
+        onEffort: notifier.pickEffort,
+        onLeaveOut: notifier.leaveOut,
+        onAdd: notifier.add,
+        // Bringing a session in as a member stays on the desktop, as Bring
+        // in's drag does (agents.md, *On the phone*).
+        onBringIn: phone
+            ? null
+            : () {
+                close();
+                ref.read(bringInProvider.notifier).open();
+              },
       ),
+    );
+    final muted = TextStyle(
+      fontSize: phone ? FontSizes.m : FontSizes.xs,
+      height: 1.4,
+      color: palette.ink3,
+    );
+    // Why it didn't start folds open under how its members start (L698).
+    final idle = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Members start idle, each in its role, until the coordinator gives '
+          'them work.',
+          style: muted,
+        ),
+        AskedWhy(team.refusal, style: muted),
+      ],
     );
     final cancel = Button(
       label: 'Cancel',
@@ -729,15 +806,15 @@ class NewTeamSheet extends ConsumerWidget {
       tall: phone,
       // It waits for the roles, which its rows' agents come from (A234), and
       // for each agent whose role is gone to be given another, or left out
-      // (A569).
+      // (A569); and while it's on its way, for the server to take it (L698).
       onPressed:
           team.folder == null ||
               team.roles == null ||
+              team.starting ||
               team.rows.any((row) => roleGone(row.agent, roles))
           ? null
-          : () {
-              notifier.start();
-              close();
+          : () async {
+              if (await notifier.start() && context.mounted) close();
             },
     );
     if (phone) {

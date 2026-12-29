@@ -2337,10 +2337,9 @@ final class ServerBackend implements Backend {
   @override
   Future<ChatId> startTeam(String folder, TeamTemplate team) async {
     // Its coordinator's chat named as the sheet named it (S108).
-    final coordinator = await _api.startTeam(
-      folder,
-      wireTeamOf(team),
-      name: team.coordinator.name,
+    final coordinator = await _refusedIn(
+      () =>
+          _api.startTeam(folder, wireTeamOf(team), name: team.coordinator.name),
     );
     // As a launch's, until the rows list it.
     if (!_rows.containsKey(coordinator.chatId)) {
