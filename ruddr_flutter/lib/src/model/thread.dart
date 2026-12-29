@@ -1514,6 +1514,17 @@ sealed class ThreadEntry {
 
   /// Its items, the oldest first.
   List<ThreadItem> get items;
+
+  /// The same as another of its kind that holds the same items, so that a
+  /// piece whose items stand as they did is drawn as it was (A524).
+  @override
+  bool operator ==(Object other) =>
+      other is ThreadEntry &&
+      other.runtimeType == runtimeType &&
+      listEquals(other.items, items);
+
+  @override
+  int get hashCode => Object.hash(runtimeType, Object.hashAll(items));
 }
 
 /// One message: yours, or the agent's blocks of one message in a turn of
@@ -1813,21 +1824,35 @@ final class StepWorking extends LiveStep {
   int get hashCode => Object.hash(StepWorking, thread, since);
 }
 
-/// What the agent does now, which ends the thread while it works, above what
-/// you queued (chat.md, *Thinking*): a line of no item of its own, which
-/// says Thinking while the agent's latest step is a thinking, and names the
-/// call it runs, or ran last, until its next step (*Its next step*).
+/// Where the thread's line of what the agent does now stands, which ends the
+/// thread while it works, above what you queued (chat.md, *Thinking*): a line
+/// of no item of its own. What it says is the line's own to read ([LiveSays];
+/// A524), so that a step moves no piece of the thread.
 final class NowLine extends ThreadEntry {
-  const NowLine({
+  const NowLine();
+
+  @override
+  String get id => 'now';
+
+  @override
+  List<ThreadItem> get items => const [];
+}
+
+/// What a thread's line of what the agent does now says ([liveSaysOf]):
+/// Thinking while the agent's latest step is a thinking, or the call it runs,
+/// or ran last, until its next step (chat.md, *Its next step*).
+@immutable
+class LiveSays {
+  const LiveSays({
     this.thinking = false,
     this.call,
     this.waitsOn,
     this.waitsOnCode,
     this.words,
-    this.left,
-    this.leftCode,
-    this.leftSince,
   });
+
+  /// It says nothing, as once its agent rests.
+  static const nothing = LiveSays();
 
   /// Whether the agent thinks now.
   final bool thinking;
@@ -1854,19 +1879,113 @@ final class NowLine extends ThreadEntry {
   /// (S426); null from a server before it.
   final bool? waitsOnCode;
 
-  /// The command the agent left running once its turn ended, as its card
-  /// names it (A162), whether its adapter marks it code (S426), and since
-  /// when, which counts from its own start; null within a turn, whose steps
-  /// the card never names (chat.md, *Its next step*).
-  final String? left;
-  final bool? leftCode;
-  final DateTime? leftSince;
+  /// What it goes on saying as it folds away: its words, but none of a call
+  /// it named, which has joined its run, or which the line opening in under a
+  /// message you queued names now.
+  LiveSays get leaving => LiveSays(thinking: thinking, words: words);
 
   @override
-  String get id => 'now';
+  bool operator ==(Object other) =>
+      other is LiveSays &&
+      other.thinking == thinking &&
+      other.words == words &&
+      other.call == call &&
+      other.waitsOn == waitsOn &&
+      other.waitsOnCode == waitsOnCode;
 
   @override
-  List<ThreadItem> get items => const [];
+  int get hashCode => Object.hash(thinking, words, call, waitsOn, waitsOnCode);
+}
+
+/// What the line of what the agent does now says in a [thread], its items the
+/// oldest first, while its agent works on a turn now, nothing underway: its
+/// latest step from the whole thread, what waits below what's drawn too, its
+/// calls counted since it went to work, [since], and a poll naming the
+/// command it waits on as the chat's row names it, [command] (S321), code as
+/// its adapter marks it, [commandCode] (S426), else words; its words the
+/// row's, [status].
+///
+/// Never the agent's state: only the thread tells what it runs within its
+/// turn, so that the line names a call once, in one form, and never one that
+/// ended, nor one its run shows, such as Codex's whose line went as its
+/// execution came.
+///
+/// With the [step] the server's one machine decides (S336; chat.md, *One
+/// machine decides it*), it says that step alone, read from no item, nor
+/// [status], [command] or [since]: the step of the thread whose view it is,
+/// the chat's when [sideThread] is null, a side thread's own in that thread's
+/// view, and Working while the turn is another thread's (rule 6). No step,
+/// from a server before S336, or one whose kind the app doesn't know, leaves
+/// it to the items, as above (rule 3; startup.md, *The wire only grows*).
+LiveSays liveSaysOf(
+  List<ThreadItem> thread, {
+  LiveStep? step,
+  ChatThreadId? sideThread,
+  DateTime? since,
+  String? command,
+  bool? commandCode,
+  String? status,
+}) {
+  if (step != null) {
+    return switch (step) {
+      _ when step.thread != sideThread => LiveSays.nothing,
+      StepThinking() => const LiveSays(thinking: true),
+      StepCall(:final item) => LiveSays(call: item),
+      StepWaits(:final command, :final code) => LiveSays(
+        waitsOn: command,
+        waitsOnCode: code,
+      ),
+      StepWords(:final text) => LiveSays(words: text),
+      StepWorking() => LiveSays.nothing,
+    };
+  }
+  // The agent's latest step at the foot of the thread, a poll or a late
+  // record no step of its own (S321): the call the line names, running, or
+  // ended since the agent went to work, until its next step (chat.md, *Its
+  // next step*, 3), or the line drawn in place of its call of the agents'
+  // CLI, a change to its chat's state or a call of its team (quiet.md).
+  // Before its first since then, the line says Working.
+  final foot = thread.reversed.where((item) => !_waitsAtFoot(item));
+  final now = switch (foot.where((item) => !_noStep(item)).firstOrNull) {
+    final ToolCall call when call.running => call,
+    final ThreadItem step
+        when (step is ToolCall || step is StateChange || step is TeamCall) &&
+            (since == null || !step.at.isBefore(since)) =>
+      step,
+    _ => null,
+  };
+  // While a poll of a command it left running is its latest call, among
+  // what is no step since its latest step, the line names that command:
+  // the one the poll names, else the chat's row's, the newest it left
+  // running (S58), [command], as when the call that left it running came
+  // before the server read the transcript, as after a restart.
+  final (waitsOn, waitsOnCode) = switch (foot
+      .takeWhile(_noStep)
+      .whereType<ToolCall>()
+      .where((call) => call.polls)
+      .firstOrNull) {
+    ToolCall(waitsOn: final waits?, :final waitsOnCode) => (waits, waitsOnCode),
+    _? => (command, commandCode),
+    null => (null, null),
+  };
+  return LiveSays(
+    // Its latest step, with only your queued messages, those the server
+    // keeps and those on their way, after it.
+    thinking:
+        thread.reversed
+                .where(
+                  (item) =>
+                      !_noStep(item) &&
+                      (item is! YourMessage ||
+                          (!item.queued && item.sending == null)),
+                )
+                .firstOrNull
+            is Thinking,
+    call: now,
+    waitsOn: waitsOn,
+    waitsOnCode: waitsOnCode,
+    words: status,
+  );
 }
 
 /// [items], the oldest first, as the thread draws them: each of your messages
@@ -1885,48 +2004,24 @@ final class NowLine extends ThreadEntry {
 ///
 /// Neither is a call it runs (chat.md, *Its next step*): one with no result
 /// yet at the foot, after its latest step that is no call, shows only on
-/// that line while the agent works, and joins its run once it ends. The line
-/// names the latest of them, unless one that ended came after it. Only the
-/// thread tells what it runs within its turn, never the agent's state, so
-/// that the line names a call once, in one form, and never one that ended,
-/// nor one its run shows, such as Codex's whose line went as its execution
-/// came.
+/// that line while the agent works, and joins its run once it ends.
 ///
 /// Once its turn ended with a command left running in the [background]
-/// (S58), the line shows too, under the turn's last words, naming that
-/// command, [left], since [leftSince], until it reports back: the call that
-/// started it ended, and the thread tells of nothing else it runs.
+/// (S58), the line shows too, under the turn's last words, until it reports
+/// back.
 ///
 /// While a pause or a compaction of the agent is [underway], the line says
-/// that over all else (S50), working or not: it names no call and no
-/// thinking, and a call it runs joins its run as one that ended does.
-/// While its turn that ended short is [interrupted], and Ruddr resumes it
-/// (S146; agents.md, *Auto resume*), the line shows too, saying why and
-/// when it tries again; and so it does while its agent is [starting]
-/// (A487).
+/// that over all else (S50), working or not: a call it runs joins its run as
+/// one that ended does. While its turn that ended short is [interrupted],
+/// and Ruddr resumes it (S146; agents.md, *Auto resume*), the line shows
+/// too, saying why and when it tries again; and so it does while its agent
+/// is [starting] (A487).
 ///
-/// Where the line stands and what it says part while you read further up
-/// (A185): [working], [background], [underway], [interrupted] and
-/// [starting] are as the view kept them at the foot, and place the line
-/// alone, so that it opens or folds only once you're back there. What it says is the agent's now:
-/// its step, the call and the thinking, from the whole thread, [latest],
-/// what waits below what's drawn too, while it works on a turn now,
-/// [atWork], nothing underway, its calls counted since it went to work,
-/// [atWorkSince], and a poll naming the command it waits on as the chat's
-/// row names it, [command] (S321), its words the row's, [status]; the
-/// command it left running, [left], given only while it runs it in the
-/// background now. Both default to the [items] and the line's place, as at
-/// the foot. Each command is code as its adapter marks it, [commandCode]
-/// and [leftCode] (S426), else words; null from a server before S426.
-///
-/// With the [step] the server's one machine decides (S336; chat.md, *One
-/// machine decides it*), what the line says is that step alone, read from
-/// no item, nor [status], [command] or [atWorkSince]: the step of the
-/// thread whose view it is, the chat's when [sideThread] is null, a side
-/// thread's own in that thread's view, and Working while the turn is
-/// another thread's (rule 6). No step, from a server before S336, or one
-/// whose kind the app doesn't know, leaves the line to the items, as above
-/// (rule 3; startup.md, *The wire only grows*).
+/// This places the line alone (A524), and what it says is the line's own to
+/// read ([liveSaysOf]). The two part while you read further up (A185):
+/// [working], [background], [underway], [interrupted] and [starting] are as
+/// the view kept them at the foot, so that the line opens or folds only once
+/// you're back there, and it says what the agent does now.
 ///
 /// Only your words and the agent's replies to them are bubbles (quiet.md,
 /// *Whose turn it is*): in a turn you didn't start, its words are lines of
@@ -1983,71 +2078,14 @@ List<ThreadEntry> entriesOf(
   bool fromStart = false,
   PageLead? lead,
   Set<String> untold = const {},
-  String? left,
-  bool? leftCode,
-  DateTime? leftSince,
-  List<ThreadItem>? latest,
-  bool? atWork,
-  DateTime? atWorkSince,
-  String? command,
-  bool? commandCode,
-  String? status,
-  LiveStep? step,
-  ChatThreadId? sideThread,
   DateTime? createdAt,
 }) {
   final entries = <ThreadEntry>[];
   final queued = <ThreadEntry>[];
-  // Whether the line stands, as kept, and whether the agent works on a turn
-  // now, which its step says, from the whole thread.
-  final stands = underway || interrupted || starting || working || background;
-  final stepping = atWork ?? (working && !underway);
-  final thread = latest ?? items;
   // The calls running at the foot of what's drawn, which its run leaves to
   // the line while the agent works on a turn as kept, so that what's drawn
   // stays as it is while you read further up (A185).
   final running = _runningAtFoot(working && !underway ? items : const []);
-  // The agent's latest step at the foot of the whole thread, while it works
-  // on a turn now, a poll or a late record no step of its own (S321): the
-  // call the line names, running, or ended since the agent went to work,
-  // [atWorkSince], until its next step (chat.md, *Its next step*, 3), or
-  // the line drawn in place of its call of the agents' CLI, a change to
-  // its chat's state or a call of its team (quiet.md). Before its first
-  // since then, the line says Working.
-  // With the step the server's machine decides (S336), the line says it
-  // alone, read from no item: the view's thread's step, the chat's for the
-  // chat's view and a side thread's for its own, Working while the turn is
-  // another thread's (chat.md, *One machine decides it*, 3 and 6). From a
-  // server that sends none, the line reads the items as below.
-  final foot = stepping && stands && step == null
-      ? thread.reversed.where((item) => !_waitsAtFoot(item))
-      : const Iterable<ThreadItem>.empty();
-  final said = switch (step) {
-    final step? when stepping && stands && step.thread == sideThread => step,
-    _ => null,
-  };
-  final now = switch (foot.where((item) => !_noStep(item)).firstOrNull) {
-    final ToolCall call when call.running => call,
-    final ThreadItem step
-        when (step is ToolCall || step is StateChange || step is TeamCall) &&
-            (atWorkSince == null || !step.at.isBefore(atWorkSince)) =>
-      step,
-    _ => null,
-  };
-  // While a poll of a command it left running is its latest call, among
-  // what is no step since its latest step, the line names that command:
-  // the one the poll names, else the chat's row's, the newest it left
-  // running (S58), [command], as when the call that left it running came
-  // before the server read the transcript, as after a restart.
-  final (waitsOn, waitsOnCode) = switch (foot
-      .takeWhile(_noStep)
-      .whereType<ToolCall>()
-      .where((call) => call.polls)
-      .firstOrNull) {
-    ToolCall(waitsOn: final waits?, :final waitsOnCode) => (waits, waitsOnCode),
-    _? => (command, commandCode),
-    null => (null, null),
-  };
   // Where [lead] holds from: the first item, or past what K2 reads.
   final leadAt = lead == null ? items.length : leadPast(items, untold);
   // Where the turns stand as the items begin, as their page says, unless
@@ -2199,53 +2237,8 @@ List<ThreadEntry> entriesOf(
   }
   return [
     ...entries,
-    if (stands && step != null)
-      NowLine(
-        thinking: said is StepThinking,
-        call: switch (said) {
-          StepCall(:final item) => item,
-          _ => null,
-        },
-        waitsOn: switch (said) {
-          StepWaits(:final command) => command,
-          _ => null,
-        },
-        waitsOnCode: switch (said) {
-          StepWaits(:final code) => code,
-          _ => null,
-        },
-        words: switch (said) {
-          StepWords(:final text) => text,
-          _ => null,
-        },
-        left: stepping ? null : left,
-        leftCode: stepping ? null : leftCode,
-        leftSince: stepping ? null : leftSince,
-      )
-    else if (stands)
-      NowLine(
-        // Its latest step, while it works on a turn, with only your queued
-        // messages, those the server keeps and those on their way, after
-        // it; never once that turn ended, whatever it left running (A162).
-        thinking:
-            stepping &&
-            thread
-                    .where(
-                      (item) =>
-                          !_noStep(item) &&
-                          (item is! YourMessage ||
-                              (!item.queued && item.sending == null)),
-                    )
-                    .lastOrNull
-                is Thinking,
-        call: now,
-        waitsOn: waitsOn,
-        waitsOnCode: waitsOnCode,
-        words: status,
-        left: stepping ? null : left,
-        leftCode: stepping ? null : leftCode,
-        leftSince: stepping ? null : leftSince,
-      ),
+    if (underway || interrupted || starting || working || background)
+      const NowLine(),
     ...queued,
   ];
 }

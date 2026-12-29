@@ -267,7 +267,7 @@ class EmergencyScreen extends HookConsumerWidget {
                             child: StagedOver(
                               chat: chat.id,
                               room: stagedRoom,
-                              child: ChatComposer(known: known, chat: chat),
+                              child: ChatComposer(known: known, chat: chat.id),
                             ),
                           ),
                         ),

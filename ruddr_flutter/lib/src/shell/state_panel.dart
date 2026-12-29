@@ -58,7 +58,7 @@ import 'sent_once.dart' show goingFrom, goingProvider;
 class StateOverThread extends HookConsumerWidget {
   const StateOverThread({super.key, required this.chat, required this.child});
 
-  final Chat chat;
+  final ChatId chat;
   final Widget child;
 
   /// How far past the thread's foot the state's room reaches: two points,
@@ -69,18 +69,18 @@ class StateOverThread extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final open = ref.watch(openStateProvider) == chat.id;
+    final open = ref.watch(openStateProvider) == chat;
     // Whether this chat's state or its team's strip shows under its header.
-    final under = open || ref.watch(openTeamStripProvider) == chat.id;
+    final under = open || ref.watch(openTeamStripProvider) == chat;
     void close() {
       ref.read(openStateProvider.notifier).close();
       ref.read(openTeamStripProvider.notifier).close();
     }
 
-    final state = ref.watch(stateViewProvider(chat.id));
+    final state = ref.watch(stateViewProvider(chat));
     // The item it opened at, as from a unit's dot in the team's strip.
     final opensAt = switch (ref.watch(stateOpensAtProvider)) {
-      (:final chat, :final item) when chat == this.chat.id => item,
+      (:final chat, :final item) when chat == this.chat => item,
       _ => null,
     };
     // Each opening starts afresh, at the item it opened at or at none, though
@@ -109,7 +109,7 @@ class StateOverThread extends HookConsumerWidget {
       _ => null,
     };
     // Open before its state came (S511), it stands as bars until it does.
-    final coming = ref.watch(partComingProvider((chat.id, ModelPart.state)));
+    final coming = ref.watch(partComingProvider((chat, ModelPart.state)));
     final shows =
         open && state != null && (coming || !state.isEmpty || kept != null);
     // Open with nothing left to show, as once the history of the done item
@@ -121,13 +121,13 @@ class StateOverThread extends HookConsumerWidget {
     useEffect(() {
       if (!emptied) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted && ref.read(openStateProvider) == chat.id) {
+        if (context.mounted && ref.read(openStateProvider) == chat) {
           ref.read(openStateProvider.notifier).close();
         }
       });
       return null;
     }, [emptied]);
-    final full = fullStateIn(context, ref, chat.id);
+    final full = fullStateIn(context, ref, chat);
     final duration = Motion.of(context).medium;
     final controller = useAnimationController(
       duration: duration,
@@ -207,18 +207,21 @@ class StateOverThread extends HookConsumerWidget {
                 alignment: Alignment.bottomCenter,
                 // Each opening starts afresh, though it was still folding
                 // away.
-                child: StatePanel(
+                child: OfChat(
                   key: ValueKey(openings.value),
                   chat: chat,
-                  state: shown.state,
-                  coming: shown.coming,
-                  open: shows,
-                  opened: opened.id,
-                  kept: kept,
-                  onOpened: (id, seen) => picked.value = (
-                    opening: openings.value,
-                    id: id,
-                    seen: seen,
+                  builder: (context, chat) => StatePanel(
+                    chat: chat,
+                    state: shown.state,
+                    coming: shown.coming,
+                    open: shows,
+                    opened: opened.id,
+                    kept: kept,
+                    onOpened: (id, seen) => picked.value = (
+                      opening: openings.value,
+                      id: id,
+                      seen: seen,
+                    ),
                   ),
                 ),
               ),

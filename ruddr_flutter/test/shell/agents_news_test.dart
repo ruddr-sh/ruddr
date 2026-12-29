@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
-import 'package:ruddr_flutter/src/shell/chat_draws.dart' show OfChat;
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
@@ -191,7 +190,7 @@ void main() {
 
     testWidgets(
       "when the open chat's latest line comes, "
-      'then its row in the list shows it, nothing beside that row and the thread builds, and the head and the strip lay out and paint nothing but the faces that move.',
+      'then its row in the list shows it, nothing beside that row builds, and the chat area lays out and paints nothing but the faces that move.',
       (tester) async {
         final backend = await openLargeTeam(
           tester,
@@ -204,16 +203,12 @@ void main() {
           apart: find.byWidgetPredicate(
             (widget) =>
                 widget is Avatar && widget.working ||
-                widget is OfChat ||
                 widget is ListedRow && widget.chat == lead,
           ),
           () async {
             inChat = await workUnder(
               find.byType(ChatArea),
-              apart: find.byWidgetPredicate(
-                (widget) =>
-                    widget is Avatar && widget.working || widget is OfChat,
-              ),
+              apart: workingFaces,
               () => tellChat(
                 tester,
                 backend,

@@ -20,6 +20,7 @@ import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
 import 'card_comes.dart' show CardSwap;
+import 'chat_draws.dart';
 import 'decision_card.dart' show CardRefusal;
 import 'info_run.dart';
 import 'interrupted.dart';
@@ -111,6 +112,30 @@ String tailOf(String screen, {int count = 12}) {
   return lines.skip(lines.length > count ? lines.length - count : 0).join('\n');
 }
 
+/// What an Allow?'s or a stop's card draws of its chat: its agent, which it
+/// names; whose member it is, whose face leads why it reaches you, and
+/// whether it does ([Chat.reachesYou]); and whether its agent has a terminal
+/// to watch.
+typedef _AskDraws = ({
+  ChatId id,
+  AgentKind kind,
+  ChatId? coordinator,
+  bool reachesYou,
+  bool terminal,
+});
+
+_AskDraws _askDrawsOf(Chat chat, ThreadItem item) => (
+  id: chat.id,
+  kind: chat.kind,
+  coordinator: chat.coordinator,
+  reachesYou: chat.reachesYou(switch (item) {
+    Asked(:final approval) => approval.forward,
+    Stopped(:final forward) => forward,
+    _ => null,
+  }),
+  terminal: hasLiveTerminal(chat),
+);
+
 /// An Allow? or a stop in the thread: its card while it lasts. A stop's
 /// folds into its information line once it went, the server's under the card's
 /// id ([Stopped.kept]; S747), which names the agent that stopped, whatever its
@@ -121,7 +146,10 @@ String tailOf(String screen, {int count = 12}) {
 /// names its agent as its descriptor does (A147). One whose hook asks after
 /// all is the same Allow?, still waiting (S657): its card turns into the
 /// hook's where it stands ([CardSwap]).
-class AttentionPiece extends ConsumerWidget {
+///
+/// It is handed its [chat]'s id, and reads what its card draws of it
+/// ([_AskDraws]; A524).
+class AttentionPiece extends HookConsumerWidget {
   const AttentionPiece({
     super.key,
     required this.item,
@@ -132,11 +160,16 @@ class AttentionPiece extends ConsumerWidget {
   /// An [Asked], an [ApprovalLine] or a [Stopped].
   final ThreadItem item;
 
-  final Chat chat;
+  final ChatId chat;
   final DateTime now;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final chat = useDrawn(
+      ref,
+      drawnOf(this.chat, (chat) => _askDrawsOf(chat, item)),
+    );
+    if (chat == null) return const SizedBox.shrink();
     final agent = ref.watch(
       agentProvider(switch (item) {
         Stopped(:final agent?) => agent,
@@ -322,7 +355,7 @@ class _AskCard extends StatelessWidget {
     required this.now,
   });
 
-  final Chat chat;
+  final _AskDraws chat;
   final Approval approval;
   final DateTime now;
 
@@ -396,7 +429,6 @@ class _AskCard extends StatelessWidget {
               _CardFoot(
                 chat: chat,
                 approval: approval,
-                forward: approval.forward,
                 at: approval.requestedAt,
                 now: now,
               ),
@@ -428,7 +460,7 @@ class _ScreenCard extends StatelessWidget {
 
   final String title;
   final String? screen;
-  final Chat chat;
+  final _AskDraws chat;
 
   /// The dialog's Allow?, which Allow and Deny answer.
   final Approval? approval;
@@ -547,14 +579,13 @@ class _ScreenCard extends StatelessWidget {
               _CardFoot(
                 chat: chat,
                 approval: approval,
-                forward: forward,
                 at: at,
                 now: now,
                 // Only while the agent has a terminal to watch, as Terminal
                 // in its menu and Ctrl+` ask: one a restart's pause or its
                 // program's exit took is gone, and the server refuses it
                 // (shell.md, *Only what the app can do*).
-                screen: hasLiveTerminal(chat),
+                screen: chat.terminal,
                 resumes: resumes,
                 picksModel: picksModel,
                 resumesStop: resumesStop,
@@ -578,20 +609,16 @@ class _CardFoot extends ConsumerWidget {
     required this.approval,
     required this.at,
     required this.now,
-    this.forward,
     this.resumes = false,
     this.picksModel = false,
     this.screen = false,
     this.resumesStop,
   });
 
-  final Chat chat;
+  final _AskDraws chat;
   final Approval? approval;
   final DateTime at;
   final DateTime now;
-
-  /// Why a member's reaches you, once its coordinator forwarded it.
-  final String? forward;
 
   /// Whether it offers Resume: an interruption Ruddr gave up on (S146).
   final bool resumes;
@@ -626,9 +653,7 @@ class _CardFoot extends ConsumerWidget {
           ),
         );
     // A member's waits on its coordinator until the coordinator forwards it.
-    final waits = chat.reachesYou(forward)
-        ? 'in Needs you'
-        : 'with its coordinator';
+    final waits = chat.reachesYou ? 'in Needs you' : 'with its coordinator';
     final larger = TextSize.larger(context);
     final stamp = Text(
       '${stampLabel(at, now)} · $waits',
@@ -807,7 +832,7 @@ class _Forward extends ConsumerWidget {
   });
 
   /// The member's chat.
-  final Chat chat;
+  final _AskDraws chat;
 
   final String note;
   final EdgeInsets padding;

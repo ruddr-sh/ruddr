@@ -261,7 +261,7 @@ class PhoneChat extends ConsumerWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: ThreadView(chat: open)),
+                Expanded(child: ThreadView(chat: open.id)),
                 Composer(
                   draft: open.id,
                   hint: 'Message ${open.name}…',

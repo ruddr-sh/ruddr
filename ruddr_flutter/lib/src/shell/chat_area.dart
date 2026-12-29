@@ -427,15 +427,11 @@ class _ChatView extends HookConsumerWidget {
     // team or its strip changes (A181).
     final body = useMemoized(
       () => OwnLayer(
-        child: OfChat(
+        child: ChatBody(
+          known: known,
           chat: chat,
-          draft: draft?.chat,
-          builder: (context, chat) => ChatBody(
-            known: known,
-            chat: chat,
-            draft: draft,
-            onBoxLaidOut: boxStands,
-          ),
+          draft: draft,
+          onBoxLaidOut: boxStands,
         ),
       ),
       [known, chat, draft],
@@ -999,7 +995,8 @@ class _RenderHeadForms extends RenderBox
 
 /// An open chat's thread, or a new chat's hint that your first message
 /// starts it in its place, over the composer: what a chat holds under its
-/// header, in the window's chat area as on the phone.
+/// header, in the window's chat area as on the phone. It is handed its
+/// [chat]'s id, and each of them reads what it draws of it (A524).
 class ChatBody extends HookConsumerWidget {
   const ChatBody({
     super.key,
@@ -1013,7 +1010,7 @@ class ChatBody extends HookConsumerWidget {
   /// what its composer holds.
   final Object? known;
 
-  final Chat chat;
+  final ChatId chat;
 
   /// The new chat it is, until its agent starts.
   final NewChat? draft;
@@ -1044,6 +1041,11 @@ class ChatBody extends HookConsumerWidget {
     // Whether one of its fields has the focus, as its model's search does
     // as you type in it.
     final inCard = useValueNotifier(false);
+    final row = useDrawn(
+      ref,
+      drawnOf(chat, (chat) => (archived: chat.archived)),
+    );
+    if (draft == null && row == null) return const SizedBox.shrink();
     final card = Fold(
       key: cardFold,
       child: draft == null || draft.starting != null
@@ -1166,8 +1168,7 @@ class ChatBody extends HookConsumerWidget {
       typeIn: draft == null
           ? ref.watch(
               typeInProvider.select(
-                (ask) =>
-                    ask?.chat == chat.id && ask?.thread == null ? ask : null,
+                (ask) => ask?.chat == chat && ask?.thread == null ? ask : null,
               ),
             )
           : null,
@@ -1191,7 +1192,7 @@ class ChatBody extends HookConsumerWidget {
     // on the foot without taking room, so that the foot's height is the
     // one coming's from the start; the composer's own growth is its own
     // glide.
-    final archived = draft == null && chat.archived;
+    final archived = draft == null && (row?.archived ?? false);
     final foot = GlideSize(
       alignment: Alignment.bottomCenter,
       glidesOn: archived,
@@ -1242,13 +1243,12 @@ class ChatBody extends HookConsumerWidget {
     );
     // What's staged waits in its tab on the box's top edge, drawn over the
     // thread, while the composer stands (design page 22, 2).
-    final tab =
-        draft == null && !archived && !fullStateIn(context, ref, chat.id)
-        ? StagedTab(chat: chat.id)
+    final tab = draft == null && !archived && !fullStateIn(context, ref, chat)
+        ? StagedTab(chat: chat)
         : null;
     // Where its agent answered you stands over the box with it, the
     // thread giving it its room (review-threads/p2 B).
-    final answered = tab == null ? null : AnsweredBar(chat: chat.id);
+    final answered = tab == null ? null : AnsweredBar(chat: chat);
     // Dimmed in its preview with the composer, and taking nothing.
     Widget quiet(Widget part) => IgnorePointer(
       ignoring: inert,
@@ -1260,7 +1260,7 @@ class ChatBody extends HookConsumerWidget {
       ),
     );
     return SeesChat(
-      chat: draft == null ? chat.id : draft.started,
+      chat: draft == null ? chat : draft.started,
       child: CustomMultiChildLayout(
         delegate: ComposerUnder(),
         children: [
@@ -1276,7 +1276,7 @@ class ChatBody extends HookConsumerWidget {
               onLaidOut: (size) => onBoxLaidOut?.call(size),
               child: BoxPlace(
                 child: _BoxFold(
-                  gone: draft == null && fullStateIn(context, ref, chat.id),
+                  gone: draft == null && fullStateIn(context, ref, chat),
                   inCard: inCard,
                   child: foot,
                 ),

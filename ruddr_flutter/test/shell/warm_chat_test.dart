@@ -54,8 +54,7 @@ bool _warmOrInSight(Element element) {
 /// [chat]'s thread, drawn warm out of sight or in sight.
 Finder threadOf(ChatId chat) => find.byElementPredicate(
   (element) => switch (element.widget) {
-    ThreadView(chat: Chat(id: final id)) =>
-      id == chat && _warmOrInSight(element),
+    ThreadView(chat: final id) => id == chat && _warmOrInSight(element),
     _ => false,
   },
   skipOffstage: false,
@@ -63,15 +62,14 @@ Finder threadOf(ChatId chat) => find.byElementPredicate(
 
 /// [chat]'s thread, in sight.
 Finder threadInSight(ChatId chat) => find.byWidgetPredicate(
-  (widget) => widget is ThreadView && widget.chat.id == chat,
+  (widget) => widget is ThreadView && widget.chat == chat,
 );
 
 /// [chat]'s composer's field, warm out of sight or in sight.
 Finder fieldOf(ChatId chat) => find.descendant(
   of: find.byElementPredicate(
     (element) => switch (element.widget) {
-      ChatBody(chat: Chat(id: final id)) =>
-        id == chat && _warmOrInSight(element),
+      ChatBody(chat: final id) => id == chat && _warmOrInSight(element),
       _ => false,
     },
     skipOffstage: false,

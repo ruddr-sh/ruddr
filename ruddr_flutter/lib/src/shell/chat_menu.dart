@@ -1554,7 +1554,7 @@ class FreshToastLayer extends ConsumerWidget {
 class ArchivedBar extends HookConsumerWidget {
   const ArchivedBar({super.key, required this.chat});
 
-  final Chat chat;
+  final ChatId chat;
 
   /// How wide it is at the most, as the thread's column.
   static const _most = 760.0;
@@ -1564,8 +1564,18 @@ class ArchivedBar extends HookConsumerWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final now = useTime(ref.watch(clockProvider), archivedLabelChanges);
-    final at = chat.archivedAt ?? now;
-    final team = chat.members.isNotEmpty;
+    // As it was, while it goes as its chat reopens.
+    final row = useDrawn(
+      ref,
+      drawnOf(
+        chat,
+        (chat) => chat.archived
+            ? (at: chat.archivedAt, team: chat.members.isNotEmpty)
+            : null,
+      ),
+    );
+    final at = row?.at ?? now;
+    final team = row?.team ?? false;
     return Padding(
       padding: EdgeInsets.fromLTRB(phone ? 12 : 24, 0, phone ? 12 : 24, 14),
       // As tall as it is, the thread taking the rest above it.
@@ -1599,8 +1609,7 @@ class ArchivedBar extends HookConsumerWidget {
                   label: 'Reopen',
                   look: ButtonLook.primary,
                   tall: phone,
-                  onPressed: () =>
-                      ref.read(chatActionsProvider).reopen(chat.id),
+                  onPressed: () => ref.read(chatActionsProvider).reopen(chat),
                 ),
               ],
             ),

@@ -313,7 +313,7 @@ class ScreenView extends HookConsumerWidget {
                                           ),
                                       child: ChatComposer(
                                         known: known,
-                                        chat: chat,
+                                        chat: chat.id,
                                         typeIn: up.value,
                                         floats: true,
                                         onSent: () => up.value = null,

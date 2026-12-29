@@ -312,12 +312,7 @@ class ChatScreen extends HookConsumerWidget {
             const ScreenHeadRule(),
           Expanded(
             child: OwnLayer(
-              child: OfChat(
-                chat: chat,
-                draft: draft?.chat,
-                builder: (context, chat) =>
-                    ChatBody(known: known, chat: chat, draft: draft),
-              ),
+              child: ChatBody(known: known, chat: chat, draft: draft),
             ),
           ),
         ],

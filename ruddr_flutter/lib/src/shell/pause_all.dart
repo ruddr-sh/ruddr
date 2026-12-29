@@ -27,6 +27,7 @@ import '../widgets/whole_pixels.dart';
 import 'interrupted.dart';
 import 'live_line.dart';
 import 'needs_you.dart';
+import 'chat_draws.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'pause.dart';
 import 'pause_steps.dart';
@@ -1554,16 +1555,27 @@ const _resumeNow = 'Resume now: it tries at once';
 /// paused (the shell page, paused, its pin 3): it paused with everything
 /// else, and Resume this chat brings it back alone, as its header's Resume
 /// does, off while it resumes.
-class PausedWithAll extends ConsumerWidget {
+class PausedWithAll extends HookConsumerWidget {
   const PausedWithAll({super.key, required this.chat});
 
-  final Chat chat;
+  final ChatId chat;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     // Your Resume on its way shows on the row ([resuming]; A426).
-    final resuming = chat.resuming;
+    final resuming =
+        useDrawn(
+          ref,
+          drawnOf(
+            chat,
+            // As it was, while it goes as the chat resumes.
+            (chat) => chat.inPauseAll && chat.paused
+                ? (resuming: chat.resuming)
+                : null,
+          ),
+        )?.resuming ??
+        false;
     return Row(
       spacing: 8,
       children: [
@@ -1587,7 +1599,7 @@ class PausedWithAll extends ConsumerWidget {
           small: true,
           onPressed: resuming
               ? null
-              : () => ref.read(chatActionsProvider).resume(chat.id),
+              : () => ref.read(chatActionsProvider).resume(chat),
         ),
       ],
     );
