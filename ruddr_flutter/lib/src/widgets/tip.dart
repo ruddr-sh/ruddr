@@ -216,8 +216,10 @@ const _tipOffset = 24.0;
 
 /// The window's one place a tip shows, over everything in it (A336): it
 /// shows the tip its [Tip]s tell it of, one at a time, at once as the
-/// pointer comes over one, and fades it out a moment after the pointer
-/// leaves both it and its tip, or at once on a press anywhere. A long
+/// pointer comes onto one, and fades it out a moment after the pointer
+/// leaves both it and its tip, or at once on a press anywhere. One that
+/// comes under a still pointer, as it opens, moves or takes another's
+/// place, shows once the pointer moves on it (L653). A long
 /// press's tip stays until a moment after the press lifts, and a tap's
 /// for a moment. Its timing is that of Flutter's tooltip, which each tip
 /// built before it; its fades are a small change of state's, in and out,
@@ -244,6 +246,13 @@ class _TipLayerState extends ConsumerState<TipLayer>
 
   /// The mice over its tip's control, or over its tip, which keep it.
   final _hovering = <int>{};
+
+  /// The control each mouse is over that it hasn't moved on yet, by its
+  /// kind and device. Flutter says a mouse is over a control both as the
+  /// mouse comes onto it and as a frame brings it under the mouse, in the
+  /// same words; the mouse's own event follows the first alone, so that is
+  /// what shows the tip ([_pointed]; L653).
+  final _unmoved = <(PointerDeviceKind, int), _RenderTip>{};
 
   /// Whether its tip is up, from the frame it starts to fade in until it
   /// has faded out.
@@ -308,11 +317,9 @@ class _TipLayerState extends ConsumerState<TipLayer>
     _timer?.cancel();
     _timer = null;
     if (tip != _target) {
-      // Another's tip goes at once, and this one fades in; one in place of
-      // a tip whose control went stands as that stood.
-      final was = _target;
+      // Another's tip goes at once, and this one fades in.
       _target = tip;
-      if (was != null && !_fade.isDismissed) _fade.value = 0;
+      if (!_fade.isDismissed) _fade.value = 0;
       _rebuild();
     }
     unawaited(_fade.forward());
@@ -336,9 +343,21 @@ class _TipLayerState extends ConsumerState<TipLayer>
     unawaited(_fade.reverse());
   }
 
-  /// A press that isn't one of its tip's own long press or tap hides it.
+  /// A mouse that comes into the window or moves shows the tip of what it
+  /// is over, once; a press that isn't one of its tip's own long press or
+  /// tap hides it. The engine sends no hover that stays in its place,
+  /// though a pressed mouse's move may.
   void _pointed(PointerEvent event) {
+    if (event is PointerAddedEvent ||
+        event is PointerHoverEvent ||
+        event is PointerMoveEvent && event.delta != Offset.zero) {
+      final tip = _unmoved.remove((event.kind, event.device));
+      if (tip != null) _rested(tip, event.device);
+      return;
+    }
     if (event is! PointerDownEvent) return;
+    // What it presses keeps its tip hidden until it comes onto it again.
+    _unmoved.remove((event.kind, event.device));
     if (_target?._triggers(event.pointer) ?? false) return;
     if (_timer == null && _fade.isDismissed) return;
     _pressedAway();
@@ -349,13 +368,21 @@ class _TipLayerState extends ConsumerState<TipLayer>
     _hovering.clear();
   }
 
-  void _entered(_RenderTip tip, PointerEnterEvent event) {
+  /// A mouse is over [tip]'s control, whichever of the two came: its tip
+  /// waits for the mouse to move.
+  void _entered(_RenderTip tip, PointerEnterEvent event) =>
+      _unmoved[(event.kind, event.device)] = tip;
+
+  /// The mouse [device] rests on [tip]'s control, or on its tip.
+  void _rested(_RenderTip tip, int device) {
     if (tip != _target) _hovering.clear();
-    _hovering.add(event.device);
+    _hovering.add(device);
     _show(tip);
   }
 
   void _exited(_RenderTip tip, PointerExitEvent event) {
+    final mouse = (event.kind, event.device);
+    if (_unmoved[mouse] == tip) _unmoved.remove(mouse);
     if (tip != _target || _hovering.isEmpty) return;
     _hovering.remove(event.device);
     if (_hovering.isEmpty) _dismiss(delay: _dismissDelay);
@@ -386,6 +413,7 @@ class _TipLayerState extends ConsumerState<TipLayer>
 
   /// [tip] shows no more: it went, or says nothing now.
   void _lost(_RenderTip tip) {
+    _unmoved.removeWhere((_, unmoved) => unmoved == tip);
     if (tip != _target) return;
     _timer?.cancel();
     _timer = null;
@@ -437,7 +465,8 @@ class _TipLayerState extends ConsumerState<TipLayer>
         // it, as Flutter's did.
         ignoring: plain,
         child: MouseRegion(
-          onEnter: (event) => _entered(target, event),
+          // Its tip comes under a mouse that already showed it.
+          onEnter: (event) => _rested(target, event.device),
           onExit: (event) => _exited(target, event),
           child: FadeTransition(
             opacity: _shown,
