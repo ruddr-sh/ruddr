@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart'
-    show Refused, backendProvider, chatDecisionActs;
+    show Refused, backendProvider, chatActs, chatDecisionActs, chatsProvider;
 import '../model/chat.dart' show ChatId;
 import '../model/decision.dart' show DecisionEntry;
 import '../model/page.dart' show PageEntry, PageId;
@@ -13,6 +13,7 @@ import '../model/pull_request.dart' show issueNotePath;
 import '../model/review.dart' show reviewDraftsOf;
 import '../model/state.dart' show StateEntry;
 import 'box_lists.dart' show givenPicksProvider;
+import 'changes_state.dart' show changesProvider;
 import 'chat_threads.dart' show threadGoesOn;
 import 'composer.dart' show composerDraftsProvider;
 import 'decisions_state.dart';
@@ -34,15 +35,21 @@ import 'thread_state.dart';
 
 /// Sends what waited for the server as the window last closed on (A515,
 /// A517; chat.md, *Your message shows as you send it*), in the order you
-/// sent it, once this app is paired and its server is one that takes each
-/// send's id once ([sendsAgainProvider]), as the app's root listens to it.
-/// Each stands on its way again where it stood, and comes back to its box,
-/// saying why, when the server refuses it or it's older than a day. What
-/// GitHub would get at once never goes by itself: its words come back to
-/// their box, saying that they weren't posted.
+/// sent it, once this app is paired and its server said what it runs, as the
+/// app's root listens to it. Each stands on its way again where it stood, and
+/// comes back to its box, saying why, when the server refuses it or it's
+/// older than a day. What GitHub would get at once never goes by itself: its
+/// words come back to their box, saying that they weren't posted. Nor does
+/// anything to a server that may take one twice ([sendsAgainProvider]), or a
+/// message that stood Not sent (A592): that message stands so again, one the
+/// server never got stands so too, and what else you wrote is back in its
+/// box, saying why.
 final sendsGoOnProvider = Provider<void>((ref) {
   final pairing = ref.watch(pairingNameProvider);
-  if (pairing == null || !ref.watch(sendsAgainProvider)) return;
+  final said = ref.watch(
+    changesProvider.select((known) => known.serverBuildNumber != null),
+  );
+  if (pairing == null || !said) return;
   final keeps = ref.read(keptSendsProvider);
   // A provider changes no other while it's built.
   scheduleMicrotask(() {
@@ -50,6 +57,17 @@ final sendsGoOnProvider = Provider<void>((ref) {
     for (final kept in keeps.left(pairing)) {
       unawaited(_goesOn(ref, kept));
     }
+    // One you delete stands until the server says it's deleted, as it may
+    // refuse.
+    ref.listen(chatsProvider, (_, chats) {
+      if (chats.value case final listed?) {
+        final there = {for (final chat in listed) chat.id};
+        final acts = ref.read(actsProvider.notifier);
+        keeps.keepsIn(
+          (chat) => there.contains(chat) || acts.tells(chatActs, chat),
+        );
+      }
+    }, fireImmediately: true);
   });
 });
 

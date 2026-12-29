@@ -8,12 +8,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
+import '../model/chat.dart' show ChatId;
 import '../model/pairing.dart' show AppPairing;
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart' show YourImage;
 import 'draft_sync.dart' show DraftAsSent, draftSyncProvider, newSendId;
 import 'kept_box_draft.dart';
 import 'kept_boxes.dart' show boxBesideProvider;
+import 'machine_state.dart' show machineCalledProvider;
 import 'pairing_state.dart' show appPairingProvider;
 import 'send_to.dart';
 import 'sent_once.dart';
@@ -25,7 +27,8 @@ import 'window_place.dart';
 // device keeps it, so that a window closed, or a phone's app its system
 // ended, sends it at its next start, under the same id. What you typed in a
 // box that the server doesn't have is kept beside them (A533), until it
-// does. They're the one thing of your chats that rests on a phone (chat.md,
+// does, and so is why what's back in one didn't go, while it stands there
+// (A592). They're the one thing of your chats that rests on a phone (chat.md,
 // *The phone keeps none of your chats on itself*), so only what waits is in
 // the file, it goes with its pairing, and no backup of the phone holds it.
 
@@ -36,10 +39,16 @@ const keptAfter = Duration(seconds: 1);
 
 /// What this device keeps of what waits for the server: the [sends], in the
 /// order they were kept, what you typed in each of the [boxes] that the
-/// server doesn't have (A533), and the [pairing] with it they go through.
+/// server doesn't have (A533), the [whys] of what stands Not sent in a box
+/// (A592), and the [pairing] with it they go through.
 @immutable
 final class KeptSends {
-  const KeptSends(this.pairing, this.sends, {this.boxes = const []});
+  const KeptSends(
+    this.pairing,
+    this.sends, {
+    this.boxes = const [],
+    this.whys = const [],
+  });
 
   /// Nothing waits.
   static const none = KeptSends(null, []);
@@ -47,9 +56,15 @@ final class KeptSends {
   final String? pairing;
   final List<KeptSend> sends;
   final List<KeptBoxDraft> boxes;
+  final List<KeptWhy> whys;
 
-  bool get isEmpty => sends.isEmpty && boxes.isEmpty;
+  bool get isEmpty => sends.isEmpty && boxes.isEmpty && whys.isEmpty;
 }
+
+/// Why what waited for [pc] over a restart is back in its box, where [pc] may
+/// take one twice.
+String closedFirst(String pc) =>
+    "$pc hadn't answered before Ruddr closed, so it may have it";
 
 /// The file this device keeps what waits for the server in: there only
 /// while something does. Its folder is in no backup of a phone's.
@@ -100,6 +115,10 @@ class KeptSendsFile with KeptWhole<KeptSends> {
             if (json['boxes'] case final List<Object?> boxes)
               for (final box in boxes) ?KeptBoxDraft.fromJson(box),
           ],
+          whys: [
+            if (json['whys'] case final List<Object?> whys)
+              for (final why in whys) ?KeptWhy.fromJson(why),
+          ],
         );
       }
     } on FormatException {
@@ -113,6 +132,8 @@ class KeptSendsFile with KeptWhole<KeptSends> {
     'sends': [for (final send in kept.sends) send.toJson()],
     if (kept.boxes.isNotEmpty)
       'boxes': [for (final box in kept.boxes) box.toJson()],
+    if (kept.whys.isNotEmpty)
+      'whys': [for (final why in kept.whys) why.toJson()],
   });
 }
 
@@ -178,6 +199,7 @@ class KeepsSends {
   /// The ids of those you took back while they go ([drop]).
   final _dropped = <String>{};
   final _boxes = <DraftPlace, KeptBoxDraft>{};
+  final _whys = <DraftPlace, KeptWhy>{};
   String? _pairing;
 
   /// What the last start left waiting through [pairing], this app's, in
@@ -214,6 +236,36 @@ class KeepsSends {
     _boxes[box.place] = box;
     _write();
   }
+
+  /// Keeps [why], in place of what it kept of its box's.
+  void keepWhy(KeptWhy why) {
+    if (_ref.read(pairingNameProvider) case final pairing?) _paired(pairing);
+    if (_pairing == null) return;
+    if (_whys[why.place] case final had?
+        when had.digest == why.digest && had.why == why.why) {
+      return;
+    }
+    _whys[why.place] = why;
+    _write();
+  }
+
+  /// What stood Not sent in the box at [place] went, or you cleared it.
+  void letWhyGo(DraftPlace place) {
+    if (_whys.remove(place) != null) _write();
+  }
+
+  /// Why [words], in the box at [place], didn't go; null for none, or for
+  /// others than those it kept it of, which lets go of it.
+  String? whyOf(DraftPlace place, String words) {
+    final kept = _whys[place];
+    if (kept == null) return null;
+    if (kept.digest == KeptWhy.digestOf(words)) return kept.why;
+    letWhyGo(place);
+    return null;
+  }
+
+  /// The boxes it keeps one of, by their places.
+  Iterable<DraftPlace> get whysAt => _whys.keys;
 
   /// The box at [place] is the server's, or went.
   void letBoxGo(DraftPlace place) {
@@ -253,7 +305,9 @@ class KeepsSends {
   /// box known by [from], which this device lets go of, and the [draft] of
   /// it they went by. It goes for a day ([KeptSend.lasts]). Nothing once it
   /// [ended]. The server's refusal throws, and so does a lost answer where
-  /// the server may take one twice ([sendsAgainProvider]). It never ends
+  /// the server may take one twice ([sendsAgainProvider]): one that [waited]
+  /// over a restart doesn't go to such a server at all, and one that [stays]
+  /// is kept still, until its sender lets go of it (A592). It never ends
   /// once the app closed on it, so that nothing goes on from it there. One
   /// this device never [keeps] is the server's to keep. One that never
   /// [SendTo.goesByItself] goes once, waiting for none before it, and a lost
@@ -267,6 +321,7 @@ class KeepsSends {
     Future<void>? ended,
     bool waited = false,
     bool keeps = true,
+    bool stays = false,
     void Function()? waits,
   }) {
     final never = Completer<({T made})?>();
@@ -278,6 +333,7 @@ class KeepsSends {
       ended: Future.any([?ended, _closed.future]),
       waited: waited,
       kept: keeps,
+      stays: stays,
       waits: waits,
     ).then(
       (sent) => _ref.mounted ? sent : never.future,
@@ -294,12 +350,17 @@ class KeepsSends {
     required Future<void> ended,
     required bool waited,
     required bool kept,
+    required bool stays,
     required void Function()? waits,
   }) async {
     bool takesOnce() => _ref.mounted && _ref.read(sendsAgainProvider);
     bool again() => send.to.goesByItself && takesOnce();
+    if (waited && !takesOnce()) {
+      letGo(send.sendId);
+      throw Refused(closedFirst(_ref.read(machineCalledProvider)));
+    }
     void keeps() {
-      if (!kept || !takesOnce()) return;
+      if (!kept || !_ref.mounted) return;
       keep(send.wroteAs(draft?.version));
       // Its words are the send's to keep now.
       if (from != null) _ref.read(draftSyncProvider).went(from);
@@ -335,9 +396,12 @@ class KeepsSends {
       );
       letGo(send.sendId);
       return sent;
-    } catch (_) {
-      // Refused, or lost where it goes no more.
+    } on Refused {
       letGo(send.sendId);
+      rethrow;
+    } catch (_) {
+      // Lost, where it goes no more by itself.
+      stays ? keeps() : letGo(send.sendId);
       rethrow;
     } finally {
       soon.cancel();
@@ -451,6 +515,32 @@ class KeepsSends {
     _write();
   }
 
+  /// [send] stands Not sent, by the draft it went by, if this device kept it
+  /// as it went, until you send it again or take it back.
+  void keepNotSent(KeptSend send) =>
+      keep((_sends[send.sendId] ?? send).standingNotSent());
+
+  /// What stands Not sent goes with its chat, in its thread and in its boxes,
+  /// once the server has deleted it: [stands] says of a chat whether it's
+  /// there.
+  void keepsIn(bool Function(ChatId chat) stands) {
+    final gone = [
+      for (final send in _sends.values)
+        if (send case KeptSend(
+          notSent: true,
+          to: ToChat(:final chat),
+        ) when !stands(chat))
+          send.sendId,
+    ];
+    gone.forEach(letGo);
+    final boxes = [
+      for (final place in _whys.keys)
+        if (place.kind == DraftPlaceKind.chat && !stands(ChatId(place.id)))
+          place,
+    ];
+    boxes.forEach(letWhyGo);
+  }
+
   /// The send [sendId] waits no more.
   void letGo(String sendId) {
     if (_sends.remove(sendId) != null) _write();
@@ -490,6 +580,9 @@ class KeepsSends {
     for (final box in _boxesLeft) {
       _boxes[box.place] = box;
     }
+    for (final why in started.whys) {
+      _whys[why.place] = why;
+    }
   }
 
   void _write() {
@@ -501,6 +594,7 @@ class KeepsSends {
             _pairing,
             List.unmodifiable(_sends.values),
             boxes: List.unmodifiable(_boxes.values),
+            whys: List.unmodifiable(_whys.values),
           ),
         );
   }

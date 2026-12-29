@@ -42,7 +42,9 @@ import 'composer_images.dart';
 import 'composer_text.dart';
 import 'draft_sync.dart' hide BoxSends;
 import 'image_marks.dart';
+import 'kept_box_draft.dart' show KeptWhy;
 import 'kept_boxes.dart';
+import 'kept_sends.dart' show keptSendsProvider;
 import 'keys_place.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
@@ -178,7 +180,8 @@ BoxSends sendsFrom(WidgetRef ref, Object? box) => (
 /// Why what came back to each message box didn't go, by the key its place
 /// is known by, as [ComposerDrafts.notSent] says, until you send from it
 /// again or clear it: what every box shows under itself ([MessageBox];
-/// A228, A499), kept with its words while its place is closed.
+/// A228, A499), kept with its words while its place is closed, and by this
+/// device over a restart (A592).
 final composerNotSentProvider =
     NotifierProvider<ComposerNotSent, Map<Object?, String>>(
       ComposerNotSent.new,
@@ -189,12 +192,48 @@ class ComposerNotSent extends Notifier<Map<Object?, String>> {
   Map<Object?, String> build() => const {};
 
   /// [chat]'s composer says [why] what came back to it didn't go.
-  void say(Object? chat, String why) => state = {...state, chat: why};
+  void say(Object? chat, String why) {
+    state = {...state, chat: why};
+    _keeps(chat, why);
+  }
+
+  /// [box]'s words, as you wrote them on, go to the server: why they didn't
+  /// go stands with them.
+  void wrote(Object? box) {
+    if (state[box] case final why?) _keeps(box, why);
+  }
+
+  /// [box] holds what the server or this device kept of it: why it didn't go
+  /// stands with it still, as this device kept it over a restart.
+  void heard(Object? box) {
+    if (state.containsKey(box)) return;
+    final sync = ref.read(draftSyncProvider);
+    final place = sync.placeOf(box);
+    if (place == null) return;
+    final why = ref.read(keptSendsProvider).whyOf(place, sync.holds(box).text);
+    if (why != null) state = {...state, box: why};
+  }
+
+  /// This device keeps [why] while [box] holds words of yours.
+  void _keeps(Object? box, String why) {
+    final sync = ref.read(draftSyncProvider);
+    final words = sync.holds(box).text;
+    final place = sync.placeOf(box);
+    if (place == null || words.trim().isEmpty) return;
+    ref
+        .read(keptSendsProvider)
+        .keepWhy(
+          KeptWhy(place: place, digest: KeptWhy.digestOf(words), why: why),
+        );
+  }
 
   /// [chat]'s composer sent again, or you cleared it: why the last didn't
   /// go folds away.
   void sent(Object? chat) {
     if (!state.containsKey(chat)) return;
+    if (ref.read(draftSyncProvider).placeOf(chat) case final place?) {
+      ref.read(keptSendsProvider).letWhyGo(place);
+    }
     state = {
       for (final MapEntry(:key, :value) in state.entries)
         if (key != chat) key: value,

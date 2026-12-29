@@ -540,8 +540,14 @@ class DraftSync {
   /// The box known by [key] is told [draft], as [heard] tells a chat's.
   /// What you typed that the server doesn't have stands against one written
   /// on another device by when each was typed: the last wins, as when two
-  /// devices write at once (chat.md, *Your draft follows you*).
+  /// devices write at once (chat.md, *Your draft follows you*). Why its
+  /// words didn't go stands with them ([ComposerNotSent.heard]).
   void heardIn(Object? key, ChatDraft draft) {
+    _hears(key, draft);
+    _ref.read(composerNotSentProvider.notifier).heard(key);
+  }
+
+  void _hears(Object? key, ChatDraft draft) {
     _takeLeft(key);
     final writes = _writesOf(key);
     final known = writes.known;
@@ -625,6 +631,8 @@ class DraftSync {
       for (final box in {
         ..._composers.keys.whereType<PlaceBox>(),
         ..._left.keys.map(PlaceBox.new),
+        for (final place in _ref.read(keptSendsProvider).whysAt)
+          if (keyAt(place) case final PlaceBox box) box,
       }) {
         if (!named.contains(box)) {
           hear(box, ChatDraft(text: '', version: version));
@@ -718,7 +726,10 @@ class DraftSync {
     }
     for (final place in [..._left.keys]) {
       // An issue's takes its own as the issue is next read.
-      if (keyAt(place) case final key?) _takeLeft(key);
+      if (keyAt(place) case final key?) {
+        _takeLeft(key);
+        _ref.read(composerNotSentProvider.notifier).heard(key);
+      }
     }
     _ref.read(boxesToldProvider.notifier).left();
   }
@@ -874,6 +885,7 @@ class DraftSync {
     writes.pause = null;
     final keep = _keeperOf(key);
     if (keep == null) return;
+    _ref.read(composerNotSentProvider.notifier).wrote(key);
     final held = holds(key).kept;
     // What the server has already, or a box no one wrote in, which it knows
     // nothing of.

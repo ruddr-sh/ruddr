@@ -1046,6 +1046,7 @@ final class KeptSend {
     this.box,
     this.draft,
     this.beside,
+    this.notSent = false,
   });
 
   final String sendId;
@@ -1067,6 +1068,10 @@ final class KeptSend {
   /// an answer's picks, or what a new note is on.
   final String? beside;
 
+  /// Whether it stands Not sent, a message of yours the server never got: it
+  /// goes by your Send again alone (A592).
+  final bool notSent;
+
   /// How long one goes by itself: the server lets go of a send's id after a
   /// day, so one it had taken would be typed twice.
   static const lasts = Duration(days: 1);
@@ -1076,6 +1081,10 @@ final class KeptSend {
 
   /// It with [draft], its box's as it first went.
   KeptSend wroteAs(int? draft) => _as(images: images, draft: draft);
+
+  /// It, standing Not sent.
+  KeptSend standingNotSent() =>
+      _as(images: images, draft: draft, notSent: true);
 
   /// It with [images], its own once the server keeps them.
   KeptSend withImages(List<YourImage> images) =>
@@ -1089,6 +1098,7 @@ final class KeptSend {
     required List<YourImage> images,
     required int? draft,
     List<MessageChip>? chips,
+    bool? notSent,
   }) => KeptSend(
     sendId: sendId,
     at: at,
@@ -1099,6 +1109,7 @@ final class KeptSend {
     box: box,
     draft: draft,
     beside: beside,
+    notSent: notSent ?? this.notSent,
   );
 
   Map<String, Object?> toJson() => {
@@ -1112,6 +1123,7 @@ final class KeptSend {
     if (box case final box?) 'box': placeToJson(box),
     'draft': ?draft,
     'beside': ?beside,
+    if (notSent) 'notSent': true,
   };
 
   static KeptSend? fromJson(Object? json) {
@@ -1146,6 +1158,7 @@ final class KeptSend {
           _ => null,
         },
         beside: json['beside'] as String?,
+        notSent: json['notSent'] == true,
       );
     }
     return null;
