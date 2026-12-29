@@ -48,7 +48,8 @@ final class GuardRun {
   /// with [settings] over [folder]'s ledger, temp root and no drive, an
   /// empty GUARD_TMP_ROOT naming none, as the guard reads it, and with no
   /// other of the guard's settings: a land's check sets them for the tests
-  /// it runs. [path], when given, is its PATH. [guard], when given, is
+  /// it runs. Its log is [logName] in [folder], or one of its own. [path],
+  /// when given, is its PATH. [guard], when given, is
   /// the guard it runs, else [guardScript]; GUARD_OWN_COPY is 1 unless
   /// [settings] say otherwise.
   static Future<GuardRun> start(
@@ -58,8 +59,9 @@ final class GuardRun {
     String? at,
     String? path,
     String? guard,
+    String? logName,
   }) async {
-    final log = '$folder/run-${_runs++}.log';
+    final log = '$folder/${logName ?? 'run-${_runs++}.log'}';
     final guardProcess = await Process.start(
       guard ?? guardScript,
       [log, ...command],
