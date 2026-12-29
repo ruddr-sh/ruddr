@@ -1667,6 +1667,30 @@ class Endpoints extends _is.EndpointDispatch {
                 params['wholeAt'],
               ),
         ),
+        'message': _is.MethodConnector(
+          name: 'message',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'itemId': _is.ParameterDescription(
+              name: 'itemId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).message(
+                session,
+                params['chatId'],
+                params['itemId'],
+              ),
+        ),
         'map': _is.MethodConnector(
           name: 'map',
           params: {

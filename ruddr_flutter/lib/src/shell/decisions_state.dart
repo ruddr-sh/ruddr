@@ -4272,18 +4272,19 @@ List<Decision> onYouNewestFirst(Iterable<Decision> decisions) => _newestFirst([
 ]);
 
 /// [decisions], the newest first (the owner, 2026-11-30: "Recent ones can
-/// be blocking current work"; L280): by when each opened, the later first,
-/// one whose time isn't known after those whose is, and of two at once the
-/// one the server opened later, by id.
+/// be blocking current work"; L280): by since when each waits on you
+/// ([Decision.onYouSince]), the later first, one whose time isn't known
+/// after those whose is, and of two at once the one the server opened later,
+/// by id.
 List<Decision> _newestFirst(List<Decision> decisions) =>
     decisions..sort((a, b) {
-      final opened = switch ((a.openedAt, b.openedAt)) {
+      final waits = switch ((a.onYouSince, b.onYouSince)) {
         (final a?, final b?) => b.compareTo(a),
         (null, null) => 0,
         (null, _) => 1,
         (_, null) => -1,
       };
-      return opened != 0 ? opened : b.id.value.compareTo(a.id.value);
+      return waits != 0 ? waits : b.id.value.compareTo(a.id.value);
     });
 
 /// Whether [a] opened before [b] (below 0), after it (above 0), or is it:

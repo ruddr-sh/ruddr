@@ -1323,6 +1323,21 @@ class EndpointChat extends _isc.EndpointRef {
     },
   );
 
+  /// Chat [chatId]'s message [itemId] whole, by its item's id, however far
+  /// back it was said (A626): what a thread you're about to start is on,
+  /// for a device whose pages don't hold it. `notFound` for no such message.
+  _ida.Future<_ixhwxsf3.ChatItem> message(
+    int chatId,
+    String itemId,
+  ) => caller.callServerEndpoint<_ixhwxsf3.ChatItem>(
+    'chat',
+    'message',
+    {
+      'chatId': chatId,
+      'itemId': itemId,
+    },
+  );
+
   /// The chat's map (S119; scroll.md, Build notes): its history in
   /// stretches of about a page, the oldest first, each with when it ran,
   /// what the thread draws of it (bubbles, folded runs, lines alone) and

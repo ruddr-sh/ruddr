@@ -135,6 +135,12 @@ abstract interface class Backend {
   /// as once Claude deleted its history, is refused.
   Future<ThreadItem> item(ChatId chat, String wholeAt);
 
+  /// [chat]'s message [id] whole, by its item's id, however far back it was
+  /// said (`chat.message`, A626): what a reply you began is on, where the
+  /// pages this window holds don't have it. One the chat doesn't have is
+  /// [Refused]; a server from before it has no such call, and fails.
+  Future<ThreadItem> message(ChatId chat, String id);
+
   /// A page of [chat]'s thread: its newest, or the one that ends where
   /// [before] says.
   Future<ThreadPage> page(ChatId chat, {String? before});

@@ -2029,6 +2029,29 @@ class FakeBackend implements Backend {
         (throw Refused('No such item: its line is gone.'));
   }
 
+  /// The messages asked for by their ids ([message]), in the order asked.
+  final messagesRead = <(ChatId, String)>[];
+
+  /// Whether the server answers [message], as one from before A626, which
+  /// has no such call, doesn't.
+  var hasMessage = true;
+
+  /// How long [message]'s answer takes; none when null.
+  Duration? messageAfter;
+
+  /// The chat's whole thread is looked through, whatever page of it was
+  /// read.
+  @override
+  Future<ThreadItem> message(ChatId chat, String id) async {
+    messagesRead.add((chat, id));
+    if (messageAfter case final wait?) await Future<void>.delayed(wait);
+    if (!hasMessage) throw StateError('no such call: chat.message');
+    return (_threads[chat] ?? const <ThreadItem>[])
+            .where((item) => item.id == id)
+            .firstOrNull ??
+        (throw Refused('no message $id in chat ${chat.value}'));
+  }
+
   /// Each state block's whole, by its chat and its id, where the model
   /// holds it with its newest line alone: what [stateBlock] reads.
   final wholeBlocks = <(ChatId, String), StateBlock>{};
@@ -7728,7 +7751,8 @@ class FakeBackend implements Backend {
 
   /// Deletes [note], a note or an answer, as the server does while it
   /// waits with its page's notes (S81, S136): its view's thread loses it,
-  /// and an answer taken back leaves the decision waiting on you again.
+  /// and an answer taken back leaves the decision waiting on you again,
+  /// since it opened.
   /// One that doesn't wait is refused, in the server's words.
   @override
   Future<void> deleteDecisionNote(DecisionId id, String note) async {
@@ -7756,7 +7780,7 @@ class FakeBackend implements Backend {
               ? each.copyWith(
                   waitsOn: () => WaitsOn.you,
                   answered: () => null,
-                  waitsSince: () => _clock.now(),
+                  waitsSince: () => each.openedAt,
                 )
               : each,
       ];

@@ -298,6 +298,12 @@ class Decision {
   /// holds (design page 2's round 2: it leaves as you answer).
   bool get needsYou => state == DecisionState.waiting && onYou;
 
+  /// Since when it has waited on you this time, as what waits on you is
+  /// ordered and dated everywhere (shell.md, *Needs you is what blocks*;
+  /// A626): since its agent last put it on you ([waitsSince]), else, where
+  /// the server doesn't say, since it opened. Null where neither is known.
+  DateTime? get onYouSince => waitsSince ?? openedAt;
+
   /// Whether its options are locked: it waits on its agent with your
   /// answer, and takes no other until its agent replies (the owner's note
   /// n3 on design page 2). Notes still go.
@@ -306,13 +312,15 @@ class Decision {
   /// When it came to stand where it does, as the Decisions view orders and
   /// stamps it (decisions-app.md, A38's answer 6): when it last got commits
   /// once built, when it settled once settled, when it was withdrawn once
-  /// withdrawn, and when it opened while it is open, each the one before
-  /// it where it isn't known.
+  /// withdrawn, and while it is open, since when it waits on you
+  /// ([onYouSince]), or when it opened while it waits on its agent; each the
+  /// one before it where it isn't known.
   DateTime? get standsSince => switch (state) {
     DecisionState.built => linkedAt ?? settledAt ?? openedAt,
     DecisionState.settled => settledAt ?? openedAt,
     DecisionState.withdrawn => withdrawnAt ?? openedAt,
-    DecisionState.waiting || DecisionState.notBlocking => openedAt,
+    DecisionState.waiting ||
+    DecisionState.notBlocking => onYou ? onYouSince : openedAt,
   };
 
   /// Its id as its project knows it, and the CLI writes it: `shell/p8`.

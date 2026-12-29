@@ -1260,6 +1260,32 @@ final wholeItemProvider = FutureProvider.autoDispose
       retry: (_, _) => null,
     );
 
+/// [ChatId]'s message by its item's id, [String], whole (A626): asked for
+/// where a reply you began is on one the pages this window holds don't have,
+/// and kept while its card shows. One asked for with no connection is asked
+/// for again as the chat comes back after the drop.
+final chatMessageProvider = FutureProvider.autoDispose
+    .family<ThreadItem, (ChatId, String)>((ref, of) async {
+      final (chat, id) = of;
+      var failed = false;
+      final comes = ref
+          .read(chatModelsProvider.notifier)
+          .changesOf(chat)
+          .where(
+            (change) => change is ChatModelWhole || change is ChatModelHeld,
+          )
+          .listen((_) {
+            if (failed) ref.invalidateSelf();
+          });
+      ref.onDispose(comes.cancel);
+      try {
+        return await ref.read(backendProvider).message(chat, id);
+      } catch (_) {
+        failed = true;
+        rethrow;
+      }
+    }, retry: (_, _) => null);
+
 /// The lines a run's rest stands for (A170; [RunRest]), read as its run
 /// shows them all, as a cut item reads its whole as it opens
 /// ([wholeItemProvider]), a page at a time (S598), and kept while the run

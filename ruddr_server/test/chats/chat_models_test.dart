@@ -879,6 +879,31 @@ void main() {
             );
           },
         );
+
+        test(
+          'when a message it never held is asked for by its id, '
+          'then it is refused as not found.',
+          () async {
+            final asked = world.models.message(chat.chatId, 'none-such');
+
+            await expectLater(
+              asked,
+              throwsA(
+                isA<AgentException>()
+                    .having(
+                      (error) => error.kind,
+                      'kind',
+                      AgentErrorKind.notFound,
+                    )
+                    .having(
+                      (error) => error.message,
+                      'message',
+                      'no message none-such in chat ${chat.chatId}',
+                    ),
+              ),
+            );
+          },
+        );
       },
     );
 

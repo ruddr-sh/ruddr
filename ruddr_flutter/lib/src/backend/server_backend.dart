@@ -1129,16 +1129,26 @@ final class ServerBackend implements Backend {
   /// One the server refuses comes as [Refused], in its words; one it can't
   /// draw, as of a kind the app doesn't know yet, fails it.
   @override
-  Future<ThreadItem> item(ChatId chat, String wholeAt) async {
+  Future<ThreadItem> item(ChatId chat, String wholeAt) =>
+      _itemBy(() => _api.item(chat.value, wholeAt), 'item at $wholeAt');
+
+  /// As [item] is.
+  @override
+  Future<ThreadItem> message(ChatId chat, String id) =>
+      _itemBy(() => _api.message(chat.value, id), 'message $id');
+
+  /// The item [ask] brings, [named] in what fails it.
+  Future<ThreadItem> _itemBy(
+    Future<wire.ChatItem> Function() ask,
+    String named,
+  ) async {
     final wire.ChatItem whole;
     try {
-      whole = await _api.item(chat.value, wholeAt);
+      whole = await ask();
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     }
-    final item = itemOf(whole);
-    if (item == null) throw StateError('item at $wholeAt draws nothing');
-    return item;
+    return itemOf(whole) ?? (throw StateError('$named draws nothing'));
   }
 
   /// The server's answer that ends the stream, such as that it has no such

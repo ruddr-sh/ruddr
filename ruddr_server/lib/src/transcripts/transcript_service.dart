@@ -4347,6 +4347,24 @@ final class TranscriptService {
     };
   }
 
+  /// Chat [chatId]'s message [itemId] whole, wherever it's kept
+  /// ([messageAt]): what only the record holds as it's recorded (S805), any
+  /// other from its line, as [item] reads it. Null when it isn't found.
+  Future<ChatItem?> message(int chatId, String itemId) async {
+    final found = await messageAt(chatId, itemId);
+    if (found == null) return null;
+    if (found.line case (:final path, :final start, end: _)) {
+      return item(chatId, wholeAtOf(path, start, found.itemId));
+    }
+    final kept = (await _recordedLinesOf(
+      chatId,
+    )).where((line) => line.id == found.itemId).firstOrNull;
+    return switch ((kept, withSendId)) {
+      (final kept?, final shown?) => shown(kept),
+      _ => kept,
+    };
+  }
+
   /// Where chat [chatId]'s item [itemId] lies in its transcripts: its line,
   /// from its start to the next line's, sought back from their end, the newest
   /// first, as far as [maxScan] bytes; null when it isn't found by then.

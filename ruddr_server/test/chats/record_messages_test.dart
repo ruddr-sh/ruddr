@@ -225,6 +225,51 @@ void main() {
           );
 
           test(
+            'when your "Are you there?" is asked for by its id, far back, '
+            'then it is given as its line has it.',
+            () async {
+              final message = await world.chats.transcripts.message(
+                chat.chatId,
+                'p1',
+              );
+
+              expect(
+                (message?.id, message?.kind, message?.text, message?.at),
+                ('p1', ChatItemKind.userText, 'Are you there?', at(1)),
+              );
+            },
+          );
+
+          test(
+            'when your "Look at the quay." is asked for by its id, '
+            'then it is given as it is recorded, with its picture.',
+            () async {
+              final message = await world.chats.transcripts.message(
+                chat.chatId,
+                picture,
+              );
+
+              expect(
+                (message?.id, message?.text, message?.images?.single),
+                (picture, 'Look at the quay.', harbour),
+              );
+            },
+          );
+
+          test(
+            'when a message it never held is asked for, '
+            'then none is given.',
+            () async {
+              final message = await world.chats.transcripts.message(
+                chat.chatId,
+                'none-such',
+              );
+
+              expect(message, isNull);
+            },
+          );
+
+          test(
             'when "harbour" is looked for, '
             'then your message is found by its picture\'s name.',
             () async {

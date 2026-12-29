@@ -445,6 +445,21 @@ final class ChatModels {
         ));
   }
 
+  /// Chat [chatId]'s message [itemId] whole, by its item's id, as
+  /// `chat.message` gives it (A626), found as a thread's start finds the
+  /// one it's on ([TranscriptService.messageAt]).
+  ///
+  /// Throws [AgentException] `notFound` for a chat this server doesn't have,
+  /// or no such message in it.
+  Future<ChatItem> message(int chatId, String itemId) async {
+    if (!agents.isLoaded) await agents.loaded;
+    return await transcripts.message(chatId, itemId) ??
+        (throw AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'no message $itemId in chat $chatId',
+        ));
+  }
+
   /// Chat [chatId]'s model whole, as `chat.model` gives it (S154): read
   /// as a device's stream reads one, once, for a chat the stream doesn't
   /// list, as an archived one, or hasn't brought yet (A455), and sent once
