@@ -49,7 +49,7 @@ void main() {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.retryFix.id);
       await tester.pump(motionLimit);
-      await tester.tap(inThread('Open screen'));
+      await tester.tap(inThread('Open its terminal'));
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
@@ -120,7 +120,7 @@ void main() {
       backend.chats = [stopped.resumed()];
       await deliver(tester);
 
-      expect(inThread('Open screen'), findsNothing);
+      expect(inThread('Open its terminal'), findsNothing);
       expect(inThread('Stopped on an error'), findsOneWidget);
       expect(countsOn(tester, 'Search'), '');
       expect(tester.hasRunningAnimations, isFalse);
@@ -156,7 +156,7 @@ void main() {
     await pumpApp(tester, backend: FakeBackend(chats: [FailedState.blocked]));
     await showChat(tester, ChatState.retryFix.id);
 
-    await tester.tap(inThread('Open screen'));
+    await tester.tap(inThread('Open its terminal'));
     await tester.pump();
 
     expect(find.byType(ThreadView), findsNothing);
@@ -171,7 +171,7 @@ void main() {
     setReducedMotion(tester);
     await pumpApp(tester, backend: FakeBackend(chats: [FailedState.blocked]));
     await showChat(tester, ChatState.retryFix.id);
-    await tester.tap(inThread('Open screen'));
+    await tester.tap(inThread('Open its terminal'));
     await tester.pump();
 
     await tester.tap(find.text('Chat'));
@@ -191,7 +191,7 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showChat(tester, ChatState.retryFix.id);
-    await tester.tap(inThread('Open screen'));
+    await tester.tap(inThread('Open its terminal'));
     await tester.pump();
     await tester.pump();
     await clickIntoTerminal(tester, find.byType(ScreenView));
@@ -212,7 +212,7 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showChat(tester, ChatState.retryFix.id);
-    await tester.tap(inThread('Open screen'));
+    await tester.tap(inThread('Open its terminal'));
     await tester.pump();
     await tester.pump();
     await clickIntoTerminal(tester, find.byType(ScreenView));

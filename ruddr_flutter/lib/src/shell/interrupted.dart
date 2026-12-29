@@ -18,8 +18,8 @@ import 'time.dart';
 
 /// Why an interruption of [agent] stopped it, its [cause], by its
 /// descriptor's name (A147): "Lost connection", "Claude is at capacity",
-/// "Codex's usage limit ran out", "Claude's login was refused"; a restart's
-/// "Stopped by a restart" (A180); a model its plan leaves out, [model], as
+/// "Codex's usage limit ran out", "Claude needs you to sign in again"; a
+/// restart's "Stopped by a restart" (A180); a model its plan leaves out, [model], as
 /// the agent names it, "GPT-6 Luna isn't in Grok's plan" (A348), as Pause
 /// all's panel heads them.
 String interruptionCause(
@@ -27,6 +27,15 @@ String interruptionCause(
   AgentDescriptor agent, {
   String? model,
 }) => interruptionCauseWords(cause, agent: agent.name, model: model);
+
+/// [interruptionCause] of an interruption told by its times, as a lost
+/// connection's line does: a login's is what was so then, not what it asks of
+/// you now, as "Claude was signed out at 14:02".
+String _causeThen(InterruptionCause cause, AgentDescriptor agent) =>
+    switch (cause) {
+      InterruptionCause.login => '${agent.name} was signed out',
+      _ => interruptionCause(cause, agent),
+    };
 
 /// What a chat's working line and its row say while its agent switches to
 /// subscription [name] at a limit (S204; subscriptions.md, *The switch, at
@@ -178,10 +187,10 @@ String? limitWindowWords(UsageWindowKind? window, {String? model}) =>
 /// cause: "trying again at 17:42", from its second try on with which it is,
 /// "trying again at 17:42 (3rd)"; a usage limit's "resumes Fri 00:10", at
 /// its reset once Ruddr answered its question, as its agent resumes then
-/// by itself (S182); a login's "resumes once you log in"; a restart's
+/// by itself (S182); a login's "resumes once you sign in"; a restart's
 /// "resumes at 14:36", from the pause the restart made (A180; startup/p2
 /// A); "Resuming…" for each once that minute is over (L619); past its 6
-/// hours, "tried for 6 hours"; for a model its plan leaves
+/// hours, "no success in 6 hours"; for a model its plan leaves
 /// out, which no try gets past, "pick another model" while it waits for
 /// you, and once you picked another, its try on it, "trying again at
 /// 16:11" (S506, A348). Null with no next try known.
@@ -189,12 +198,12 @@ String? nextTryWords(Interruption interruption, DateTime now) {
   if (interruption.waitsForYouSince case final gaveUp?) {
     return switch (interruption.cause) {
       InterruptionCause.notInPlan => pickAnotherModel,
-      _ => 'tried for ${hoursTried(interruption.since, gaveUp)}',
+      _ => 'no success in ${hoursTried(interruption.since, gaveUp)}',
     };
   }
   final next = interruption.resumesAt;
   return switch ((interruption.cause, next)) {
-    (InterruptionCause.login, null) => 'resumes once you log in',
+    (InterruptionCause.login, null) => 'resumes once you sign in',
     (_, null) => null,
     (_, final next?) when minuteOver(next, now) => resumingLabel,
     (InterruptionCause.usageLimit || InterruptionCause.login, final next?) =>
@@ -312,13 +321,13 @@ DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
   };
   if (until == null) {
     return (
-      what: '${interruptionCause(line.cause, agent)} at ${_clock(since)}',
+      what: '${_causeThen(line.cause, agent)} at ${_clock(since)}',
       detail: tries,
     );
   }
   final cause = switch (line.cause) {
     InterruptionCause.capacity => '${agent.name} was at capacity',
-    final cause => interruptionCause(cause, agent),
+    final cause => _causeThen(cause, agent),
   };
   return (
     what: '$cause from ${_clock(since)} to ${_clock(until)}',
@@ -343,9 +352,9 @@ String? lostConnectionTip(LostConnection line, AgentDescriptor agent) {
     LostConnectionEnd.ended => 'Its agent ended.',
     LostConnectionEnd.interrupted => 'Interrupted.',
     LostConnectionEnd.usageLimit => "${agent.name}'s usage limit ran out.",
-    LostConnectionEnd.login => "${agent.name}'s login was refused.",
+    LostConnectionEnd.login => '${agent.name} needed you to sign in again.',
     LostConnectionEnd.failed => 'Stopped by an error.',
-    LostConnectionEnd.gaveUp => 'Ruddr gave up.',
+    LostConnectionEnd.gaveUp => 'Ruddr stopped trying.',
     LostConnectionEnd.unknown => 'Ended.',
   };
   final said = switch ((line.words?.trim(), line.wordsAt)) {

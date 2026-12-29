@@ -45,6 +45,7 @@ import 'box_lists.dart' show listsForChat;
 import 'composer.dart';
 import 'composer_images.dart';
 import 'copy_button.dart';
+import 'count_label.dart';
 import 'find_field.dart';
 import 'input_while_shown.dart';
 import 'interrupted.dart';
@@ -96,8 +97,8 @@ String overviewSummary({
   required int agents,
   required String folder,
 }) => [
-  '$chats ${chats == 1 ? 'chat' : 'chats'}',
-  '$agents ${agents == 1 ? 'agent' : 'agents'}',
+  countLabel(chats, 'chat'),
+  countLabel(agents, 'agent'),
   homeShortened(folder),
 ].join(' · ');
 

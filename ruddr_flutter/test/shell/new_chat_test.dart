@@ -218,7 +218,7 @@ void main() {
           find.descendant(
             of: newChatCard,
             matching: find.text(
-              "No role: Claude's own. From your first message.",
+              "No role: uses Claude's default. From your first message.",
             ),
           ),
           findsOneWidget,

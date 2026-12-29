@@ -66,7 +66,7 @@ ChatId? _open(WidgetTester tester) =>
 void main() {
   testWidgets('Given Search in Chats on the desktop, '
       'when you open Find and type zzzquartz, '
-      'then it says Nothing found and offers Clear.', (tester) async {
+      'then it says No results and offers Clear.', (tester) async {
     setDesktopDrawingSize(tester);
     await pumpApp(tester, backend: FakeBackend(chats: [ChatState.search]));
 
@@ -74,13 +74,13 @@ void main() {
     await typeInRailFind(tester, 'zzzquartz');
     await settle(tester);
 
-    expect(find.text('Nothing found').hitTestable(), findsOneWidget);
+    expect(find.text('No results').hitTestable(), findsOneWidget);
     expect(find.widgetWithText(Button, 'Clear').hitTestable(), findsOneWidget);
   });
 
   testWidgets(
     'Given Search in Chats on the desktop and a Find for zzzquartz with no results, '
-    'when you click Clear under Nothing found, '
+    'when you click Clear under No results, '
     'then the chat list shows Search again.',
     (tester) async {
       setDesktopDrawingSize(tester);
@@ -104,7 +104,7 @@ void main() {
             .hitTestable(),
         findsOneWidget,
       );
-      expect(find.text('Nothing found'), findsNothing);
+      expect(find.text('No results'), findsNothing);
     },
   );
 

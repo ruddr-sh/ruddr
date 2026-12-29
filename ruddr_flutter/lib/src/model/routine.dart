@@ -17,6 +17,7 @@ class Routine {
     required this.name,
     required this.instructions,
     this.runs = '',
+    this.clockOffset,
     this.nextAt,
     this.active = true,
     this.startsFresh = false,
@@ -32,6 +33,10 @@ class Routine {
   /// When it runs, in Ruddr's words, on this PC's time: "Sundays at 10:00".
   /// Empty for times it has no words for, which say their next run alone.
   final String runs;
+
+  /// How far from UTC the PC's clock stands, which the time of day in [runs]
+  /// is on; null where they name none, and from a server before it.
+  final Duration? clockOffset;
 
   /// Its next run; none while it's off.
   final DateTime? nextAt;
@@ -53,6 +58,7 @@ class Routine {
           name: name,
           instructions: instructions,
           runs: runs,
+          clockOffset: clockOffset,
           active: active,
           startsFresh: startsFresh,
         );
@@ -65,6 +71,7 @@ class Routine {
       other.name == name &&
       other.instructions == instructions &&
       other.runs == runs &&
+      other.clockOffset == clockOffset &&
       other.nextAt == nextAt &&
       other.active == active &&
       other.startsFresh == startsFresh;
@@ -76,6 +83,7 @@ class Routine {
     name,
     instructions,
     runs,
+    clockOffset,
     nextAt,
     active,
     startsFresh,

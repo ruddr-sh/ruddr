@@ -3866,6 +3866,10 @@ Routine? routineOf(wire.Routine routine) => switch (routine.id) {
     name: routine.name,
     instructions: routine.instructions,
     runs: routine.runs ?? '',
+    clockOffset: switch (routine.clockOffset) {
+      final minutes? => Duration(minutes: minutes),
+      null => null,
+    },
     nextAt: routine.nextAt,
     active: routine.active,
     // A server from before it says nothing of it.
@@ -4611,7 +4615,7 @@ String saidOf(wire.AgentException error) => switch (error) {
 /// ended a chat's stream: in the window's words where it has them, else in the
 /// server's for you ([saidOf]).
 String refusalOf(wire.AgentException error) => switch (error.kind) {
-  wire.AgentErrorKind.notFound => 'The server has no such chat',
+  wire.AgentErrorKind.notFound => 'This chat is no longer on your PC',
   _ => saidOf(error),
 };
 

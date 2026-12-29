@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1311,6 +1312,27 @@ void main() {
               2,
               [...signInToCodex.take(2), 'Sign in, in your browser…', 'Cancel'],
             ],
+          );
+        },
+        variant: windows,
+      );
+
+      testWidgets(
+        "when the server's connection breaks as Sign in is clicked, "
+        "then it says the server couldn't be reached, and the error's own words go to the log alone (L700).",
+        (tester) async {
+          backend.agentSignInRefusal = const SocketException(
+            'Connection reset by peer',
+          );
+          await startFirst(tester, backend, overrides: [links.override]);
+          await answerWith(tester, backend, codexSignedOut());
+
+          await tester.tap(firstButton('Sign in'));
+          await letItMove(tester);
+
+          expect(
+            (firstSays(tester)[1], tester.takeException()),
+            ("Couldn't reach the server", backend.agentSignInRefusal),
           );
         },
         variant: windows,

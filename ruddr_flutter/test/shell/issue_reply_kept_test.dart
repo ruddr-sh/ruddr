@@ -82,7 +82,7 @@ void main() {
         expect(
           inIssue(
             find.textContaining(
-              "hadn't answered before Ruddr closed, so it may have it.",
+              'answered. Check the issue before you send it again.',
               findRichText: true,
             ),
           ),

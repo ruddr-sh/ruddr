@@ -476,7 +476,7 @@ class StatusBar extends HookConsumerWidget {
                         child: Center(
                           child: IconButtonGhost(
                             glyph: Glyphs.reload,
-                            label: 'Start again',
+                            label: 'Try again',
                             onPressed: () {
                               if (!ref.read(pcPressProvider).reaches()) return;
                               ref.read(backendProvider).startLoop().ignore();
@@ -1183,7 +1183,7 @@ class _PauseAllEnd extends HookConsumerWidget {
         // all of them*).
         if (interruptedLine != null)
           _Item(
-            tip: 'Show the agents interrupted',
+            tip: 'Show the interrupted agents',
             onTap: pulls.interrupted,
             children: [Text(interruptedLine, style: style)],
           ),
@@ -1196,13 +1196,13 @@ class _PauseAllEnd extends HookConsumerWidget {
             ),
             // The agents back, which opens their sheet (return/p1 A).
             PauseAllStep.resuming => _Item(
-              tip: 'Show the agents coming back',
+              tip: 'Show the agents that are resuming',
               onTap: pulls.sheet,
               children: [Text(words, style: style)],
             ),
             // Where its sheet stays, and its switch with it (A489).
             PauseAllStep.paused when stays => _Item(
-              tip: 'Show the agents paused',
+              tip: 'Show the paused agents',
               onTap: pulls.sheet,
               children: [
                 Glyph(Glyphs.pause, size: _Item.glyph, color: palette.ink2),

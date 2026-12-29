@@ -959,14 +959,14 @@ void main() {
         await showDesktop(tester, backend);
 
         final node = tester.getSemantics(
-          find.bySemanticsLabel('RAM: 44 of 80 GB really in use'),
+          find.bySemanticsLabel('Memory: 44 of 80 GB in use'),
         );
         semantics.dispose();
 
         expect(
           node,
           matchesSemantics(
-            label: 'RAM: 44 of 80 GB really in use',
+            label: 'Memory: 44 of 80 GB in use',
             isButton: true,
             hasTapAction: true,
           ),

@@ -354,7 +354,7 @@ void main() {
 
     testWidgets(
       'when Ctrl+/ is pressed, '
-      "then These keys reads Ctrl+/, A note Ctrl+Shift+N, the chat's four doors Ctrl+1 to 4 on one line, and Every key ?.",
+      "then Show the keys reads Ctrl+/, New note Ctrl+Shift+N, the chat's four doors Ctrl+1 to 4 on one line, and Show every key ?.",
       (tester) async {
         await openDesignPages(tester, withAllDoors());
 
@@ -362,10 +362,10 @@ void main() {
 
         expect(
           (
-            keys: keysOf(tester, 'These keys'),
-            note: keysOf(tester, 'A note'),
+            keys: keysOf(tester, 'Show the keys'),
+            note: keysOf(tester, 'New note'),
             doors: keysOf(tester, 'Pages, Decisions, Threads, Code'),
-            every: keysOf(tester, 'Every key'),
+            every: keysOf(tester, 'Show every key'),
           ),
           (
             keys: 'Ctrl+/',
@@ -494,7 +494,7 @@ void main() {
   testWidgets(
     "Given Design pages open on a Mac's desktop, "
     'when ⌘/ is pressed, '
-    "then These keys reads ⌘/, A note ⇧⌘N, and the chat's four doors ⌘1 to ⌘4.",
+    "then Show the keys reads ⌘/, New note ⇧⌘N, and the chat's four doors ⌘1 to ⌘4.",
     (tester) async {
       await openDesignPages(tester, withAllDoors());
 
@@ -502,8 +502,8 @@ void main() {
 
       expect(
         (
-          keys: keysOf(tester, 'These keys'),
-          note: keysOf(tester, 'A note'),
+          keys: keysOf(tester, 'Show the keys'),
+          note: keysOf(tester, 'New note'),
           doors: keysOf(tester, 'Pages, Decisions, Threads, Code'),
         ),
         (keys: '⌘/', note: '⇧⌘N', doors: '⌘1 to ⌘4'),

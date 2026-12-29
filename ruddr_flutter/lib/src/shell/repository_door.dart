@@ -209,7 +209,7 @@ class RepositoryMenu extends HookConsumerWidget {
   /// What [repository] is of [fork]'s two, as its row says under its name.
   static String whatOf(GitHubFork fork, String repository) => [
     repository == fork.source ? 'The source of your fork' : 'Your fork',
-    if (repository == fork.ghDefault) "gh's default in this folder",
+    if (repository == fork.ghDefault) "The GitHub CLI's default in this folder",
   ].join(' · ');
 
   @override

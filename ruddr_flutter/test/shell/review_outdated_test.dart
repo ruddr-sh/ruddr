@@ -73,7 +73,7 @@ Finder get card => inReviewCode(find.byType(NoteCard));
 /// you're in in its ring).
 bool inIt(WidgetTester tester) => tester.widget<NoteCard>(card).focused;
 Finder get pile =>
-    inReviewCode(find.text('1 outdated, its lines since changed'));
+    inReviewCode(find.text('1 outdated thread: its lines have changed'));
 
 /// The lines [card] quotes, each its number and its text, one a line.
 String quotedIn(WidgetTester tester, Finder card) => [
@@ -807,7 +807,7 @@ void main() {
         await openReviewExpanded(tester);
 
         tester.semantics.tap(
-          find.semantics.byLabel('1 outdated, its lines since changed'),
+          find.semantics.byLabel('1 outdated thread: its lines have changed'),
         );
         await letPageSettle(tester);
         semantics.dispose();

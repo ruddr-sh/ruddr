@@ -147,7 +147,7 @@ void main() {
     );
 
     testWidgets('when you hover RAM, '
-        'then its tip reads RAM: 44 of 80 GB really in use.', (tester) async {
+        'then its tip reads Memory: 44 of 80 GB in use.', (tester) async {
       await showDesktop(tester, backend);
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -157,7 +157,7 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(find.text('RAM: 44 of 80 GB really in use'), findsOneWidget);
+      expect(find.text('Memory: 44 of 80 GB in use'), findsOneWidget);
     });
 
     testWidgets(

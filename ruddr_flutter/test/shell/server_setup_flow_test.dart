@@ -669,13 +669,13 @@ void main() {
       );
       await tester.pump(const Duration(minutes: 6));
       setup.held!.completeError(
-        const SetupFailed("install.sh didn't end in 360 s"),
+        const SetupFailed('The installer took too long. Try again.'),
       );
       await deliver(tester);
 
       expect(
         footSays(tester),
-        "Couldn't update the server · install.sh didn't end in 360 s",
+        "Couldn't update the server · The installer took too long. Try again.",
       );
     },
   );

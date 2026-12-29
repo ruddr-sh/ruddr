@@ -23,6 +23,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart' show chatActionsProvider;
+import 'count_label.dart';
 import 'find_field.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
@@ -220,7 +221,7 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
             landedToday: row.landedToday ?? 0,
           ),
           WorkKind.team when units == 0 => 'a team',
-          WorkKind.team => 'a team · $units ${units == 1 ? 'unit' : 'units'}',
+          WorkKind.team => 'a team · ${countLabel(units, 'unit')}',
         }),
       if (hasEnded(chat)) const LineRun(' · ended'),
     ],
@@ -234,7 +235,7 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
 /// "a team · 4 units in flight, 3 landed today".
 String teamCountsOf({required int inFlight, required int landedToday}) {
   final counts = [
-    if (inFlight > 0) '$inFlight ${inFlight == 1 ? 'unit' : 'units'} in flight',
+    if (inFlight > 0) '${countLabel(inFlight, 'unit')} in flight',
     if (landedToday > 0) '$landedToday landed today',
   ];
   return ['a team', if (counts.isNotEmpty) counts.join(', ')].join(' · ');

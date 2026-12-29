@@ -806,6 +806,8 @@ List<(String, String)> sameChangesSaid(WidgetTester tester) => [
 
 /// The pill at the code's foot, and what it reads, as `1 of 2`.
 Finder get reviewPill => inReview(find.byType(ReviewPill));
+Finder inReviewPill(Finder finder) =>
+    find.descendant(of: reviewPill, matching: finder);
 String pillOf(WidgetTester tester) => tester
     .widget<Text>(
       descendant(
@@ -1212,12 +1214,12 @@ Finder get codeHeadRow =>
 /// view (page 93, rule 11).
 Finder get previousChange => inReview(
   find.byWidgetPredicate(
-    (widget) => widget is IconButtonGhost && widget.label == 'Previous change',
+    (widget) => widget is IconButtonGhost && widget.tip == previousChangeTip,
   ),
 );
 Finder get nextChange => inReview(
   find.byWidgetPredicate(
-    (widget) => widget is IconButtonGhost && widget.label == 'Next change',
+    (widget) => widget is IconButtonGhost && widget.tip == nextChangeTip,
   ),
 );
 

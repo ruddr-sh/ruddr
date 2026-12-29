@@ -139,7 +139,7 @@ void main() {
   testWidgets(
     'Given a new chat on the phone that Pause all stopped as it started, its first message waiting in its thread, and the clock at 15:12, '
     'when it is open, '
-    'then under your message, it says it goes in once New chat resumes.',
+    'then under your message, it says it is sent once New chat resumes.',
     (tester) async {
       final now = DateTime(2026, 11, 6, 15, 12);
       final chat = PauseOneState.search.copyWith(
@@ -169,10 +169,7 @@ void main() {
         row: 'New chat · Larch',
       );
 
-      expect(
-        heldLineSaying('Goes in once New chat resumes · '),
-        findsOneWidget,
-      );
+      expect(heldLineSaying('Sent once New chat resumes · '), findsOneWidget);
     },
   );
 

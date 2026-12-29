@@ -26,7 +26,7 @@ import 'thread_resync_test.dart'
 
 // A message that wakes a paused agent shows once (A73; the owner,
 // 2026-11-12: after "Resumed at 11:28", their message as a bubble and the
-// same message again under it, greyed, with "Waiting to go in · Cancel"):
+// same message again under it, greyed, with "Waiting to be sent · Cancel"):
 // from sending to taken, a message the server keeps for a paused agent is
 // one entry, held while the agent comes up, then the bubble, however the
 // resume, the server saying it went and the transcript's line arrive in
@@ -308,7 +308,7 @@ void main() {
           expect(
             (
               drawnWith(second).evaluate().length,
-              heldLineSaying('Waiting to go in · ').evaluate().length,
+              heldLineSaying('Waiting to be sent · ').evaluate().length,
             ),
             (1, 1),
           );

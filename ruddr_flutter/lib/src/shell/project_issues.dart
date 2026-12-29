@@ -427,7 +427,7 @@ class ProjectIssuesList extends HookConsumerWidget {
   static const noneLabel = 'No open issues';
 
   /// Its line for a Find that matched none in the tab (github.md).
-  static const nothingFoundLabel = 'Nothing found';
+  static const nothingFoundLabel = 'No results';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

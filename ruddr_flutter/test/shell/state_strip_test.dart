@@ -1230,7 +1230,7 @@ void main() {
 
     testWidgets(
       'when you ask Why not first? and the connection drops on its way, '
-      "then your words stay in the field, with Not sent under them, as the server didn't take it.",
+      "then your words stay in the field, with Not sent under them, as it didn't reach your PC.",
       (tester) async {
         backend.questionFailures[QuietPage.round2.id] = const SocketException(
           'Connection reset',
@@ -1260,7 +1260,9 @@ void main() {
           'Why not first?',
         );
         expect(
-          inState(find.text("Not sent · The server didn't take it.")),
+          inState(
+            find.text("Not sent · It didn't reach your PC. Send it again."),
+          ),
           findsOneWidget,
         );
       },

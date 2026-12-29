@@ -13,19 +13,30 @@ String? wordsOfCron(Cron cron) {
   if (days == null) return null;
   final minute = cron.minutes.single;
   final hours = cron.hours;
-  // Every so many hours of the day, from its first.
-  if (days == _everyDay && hours.length > 1 && 24 % hours.length == 0) {
-    final step = 24 ~/ hours.length;
-    if (hours.indexed.every((it) => it.$2 == it.$1 * step)) {
-      return [
-        step == 1 ? 'Every hour' : 'Every $step hours',
-        if (minute != 0) ' at :${_two(minute)}',
-      ].join();
-    }
+  if (_hoursApart(cron) case final step?) {
+    return [
+      step == 1 ? 'Every hour' : 'Every $step hours',
+      if (minute != 0) ' at :${_two(minute)}',
+    ].join();
   }
   if (hours.length > _listed) return null;
   return '$days at '
       '${_listOf([for (final hour in hours) '${_two(hour)}:${_two(minute)}'])}';
+}
+
+/// Whether [cron]'s words name times of day, on the PC's clock, and not how
+/// many hours apart it runs; false for one with no words.
+bool namesTimesOfDay(Cron cron) =>
+    wordsOfCron(cron) != null && _hoursApart(cron) == null;
+
+/// How many hours apart [cron] runs, every day from its first; null for one
+/// that runs at times of its own.
+int? _hoursApart(Cron cron) {
+  final hours = cron.hours;
+  if (_daysOf(cron) != _everyDay || hours.length < 2) return null;
+  if (24 % hours.length != 0) return null;
+  final step = 24 ~/ hours.length;
+  return hours.indexed.every((it) => it.$2 == it.$1 * step) ? step : null;
 }
 
 /// The most times of a day, and days of a month, its words list.

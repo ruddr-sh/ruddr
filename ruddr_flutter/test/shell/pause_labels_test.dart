@@ -101,46 +101,46 @@ void main() {
 
   test('Given a message waiting for Search, paused, '
       'when its line says what it waits for, '
-      "then it says Search resumes, and it goes in once it's up.", () {
+      "then it says Search resumes, and it's sent once that one is ready.", () {
     final search = TeamState.search.copyWith(
       agentId: null,
       pausedAt: DateTime(2026, 11, 6, 15, 10),
     );
 
-    expect(heldLabel(search), "Resuming Search; this goes in once it's up");
+    expect(heldLabel(search), "Resuming Search. This is sent once it's ready.");
   });
 
   test('Given a message waiting for Search, pausing, '
       'when its line says what it waits for, '
-      "then it says Search resumes, and it goes in once it's up.", () {
+      "then it says Search resumes, and it's sent once that one is ready.", () {
     final search = TeamState.search.copyWith(pausing: true);
 
-    expect(heldLabel(search), "Resuming Search; this goes in once it's up");
+    expect(heldLabel(search), "Resuming Search. This is sent once it's ready.");
   });
 
   test('Given a message waiting for Search, paused by Pause all, '
       'when its line says what it waits for, '
-      'then it says it goes in once Search resumes.', () {
+      'then it says it is sent once Search resumes.', () {
     final search = TeamState.search.copyWith(
       agentId: null,
       pausedAt: DateTime(2026, 11, 6, 15, 10),
       inPauseAll: true,
     );
 
-    expect(heldLabel(search), 'Goes in once Search resumes');
+    expect(heldLabel(search), 'Sent once Search resumes');
   });
 
   test('Given a message waiting for Search, still stopping for Pause all, '
       'when its line says what it waits for, '
-      'then it says it goes in once Search resumes.', () {
+      'then it says it is sent once Search resumes.', () {
     final search = TeamState.search.copyWith(pausing: true, inPauseAll: true);
 
-    expect(heldLabel(search), 'Goes in once Search resumes');
+    expect(heldLabel(search), 'Sent once Search resumes');
   });
 
   test('Given a message waiting for Search, paused by Pause all and resuming, '
       'when its line says what it waits for, '
-      "then it says Search resumes, and it goes in once it's up.", () {
+      "then it says Search resumes, and it's sent once that one is ready.", () {
     final search = TeamState.search.copyWith(
       agentId: null,
       pausedAt: DateTime(2026, 11, 6, 15, 10),
@@ -148,7 +148,7 @@ void main() {
       resuming: true,
     );
 
-    expect(heldLabel(search), "Resuming Search; this goes in once it's up");
+    expect(heldLabel(search), "Resuming Search. This is sent once it's ready.");
   });
 
   test("Given a message waiting for Search's reviewer, paused, "
@@ -156,20 +156,20 @@ void main() {
       'then it names the reviewer by its name in its team.', () {
     expect(
       heldLabel(PauseOneState.reviewer),
-      "Resuming reviewer; this goes in once it's up",
+      "Resuming reviewer. This is sent once it's ready.",
     );
   });
 
   test('Given a message waiting for Search, paused and resuming, '
       'when its line says what it waits for, '
-      "then it says Search resumes, and it goes in once it's up.", () {
+      "then it says Search resumes, and it's sent once that one is ready.", () {
     final search = TeamState.search.copyWith(
       agentId: null,
       pausedAt: DateTime(2026, 11, 6, 15, 10),
       resuming: true,
     );
 
-    expect(heldLabel(search), "Resuming Search; this goes in once it's up");
+    expect(heldLabel(search), "Resuming Search. This is sent once it's ready.");
   });
 
   test(
@@ -210,7 +210,7 @@ void main() {
   test('Given a message waiting behind others for Search, up again, '
       'when its line says what it waits for, '
       'then it says it waits to go in.', () {
-    expect(heldLabel(TeamState.search), 'Waiting to go in');
+    expect(heldLabel(TeamState.search), 'Waiting to be sent');
   });
 
   test(
@@ -268,14 +268,14 @@ void main() {
     () {
       final moving = TeamState.search.copyWith(pausing: true, handsOver: true);
 
-      expect(heldLabel(moving), 'Waiting to go in');
+      expect(heldLabel(moving), 'Waiting to be sent');
     },
   );
 
   test(
     'Given a message waiting for Search, which Pause all holds as it moves to another agent, '
     'when its line says what it waits for, '
-    'then it says it goes in once Search resumes.',
+    'then it says it is sent once Search resumes.',
     () {
       final held = TeamState.search.copyWith(
         agentId: null,
@@ -284,7 +284,7 @@ void main() {
         handsOver: true,
       );
 
-      expect(heldLabel(held), 'Goes in once Search resumes');
+      expect(heldLabel(held), 'Sent once Search resumes');
     },
   );
 

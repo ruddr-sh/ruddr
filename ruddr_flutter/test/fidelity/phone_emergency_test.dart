@@ -38,7 +38,7 @@ void main() {
     await deliver(tester);
     await tester.pump(motionLimit);
     await tester.pump();
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await tester.pump();
     await tester.pump(motionLimit);
     await tester.pump();
@@ -73,7 +73,7 @@ void main() {
     await deliver(tester);
     await tester.pump(motionLimit);
     await tester.pump();
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await tester.pump();
     await tester.pump(motionLimit);
     await tester.pump();

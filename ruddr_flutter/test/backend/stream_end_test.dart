@@ -35,7 +35,7 @@ void main() {
       );
       await pumpEventQueue();
 
-      expect(changes.last.ended, 'The server has no such chat');
+      expect(changes.last.ended, 'This chat is no longer on your PC');
     });
 
     test('when the server ends it for a reason the window has no words for, '

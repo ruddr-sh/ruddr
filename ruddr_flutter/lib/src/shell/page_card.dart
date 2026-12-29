@@ -22,6 +22,7 @@ import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'card_comes.dart';
 import 'chat_models.dart';
+import 'count_label.dart';
 import 'decision_card.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
@@ -163,7 +164,7 @@ class PageCardView extends ConsumerWidget {
                       if (count > 0)
                         DecisionPill(
                           words:
-                              '$count ${count == 1 ? 'question waits' : 'questions wait'}'
+                              '${countLabel(count, 'question waits', 'questions wait')}'
                               ' on you',
                           look: DecisionStands.waits,
                         ),
@@ -527,7 +528,7 @@ class PageLineView extends ConsumerWidget {
       ),
       PageEntryKind.back => InfoLineRow(
         glyph: resting ? Glyphs.chevronRight : Glyphs.pages,
-        what: '$label back',
+        what: 'Restored $label',
       ),
       // Another chat's agent opened it, which moved it there (S114): in the
       // chat it left, where it went; in the one it came to, from where.
@@ -536,7 +537,7 @@ class PageLineView extends ConsumerWidget {
       PageEntryKind.move when entry.fromChat == chat && entry.toChat == null =>
         InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.messageOut,
-          what: '$label given back to you',
+          what: '$label is with you again',
         ),
       PageEntryKind.move when entry.fromChat == chat => InfoLineRow(
         glyph: resting ? Glyphs.chevronRight : Glyphs.messageOut,
@@ -643,7 +644,7 @@ String _chatNameOf(WidgetRef ref, ChatId? chat) =>
 String? versionSummary(PageEntry entry) {
   final answers = entry.answers.length;
   final parts = [
-    if (answers > 0) 'answers $answers ${answers == 1 ? 'note' : 'notes'}',
+    if (answers > 0) 'answers ${countLabel(answers, 'note')}',
     if (entry.opened.isNotEmpty)
       '${entry.opened.map((code) => code.toUpperCase()).join(', ')} opened',
   ];

@@ -337,6 +337,25 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when ⋯ is tapped on an iPhone, '
+        "then its sheet says Open in Safari, whose own view it opens in (L700).",
+        (tester) async {
+          await openShared(tester);
+
+          await openMore(tester);
+
+          expect(
+            (
+              safari: find.text('Open in Safari').evaluate().length,
+              chrome: find.text('Open in Chrome').evaluate().length,
+            ),
+            (safari: 1, chrome: 0),
+          );
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
+
       testWidgets('when ⋯ and then Open in Chrome are tapped, '
           "then the share page opens in Chrome's tab.", (tester) async {
         await openShared(tester);

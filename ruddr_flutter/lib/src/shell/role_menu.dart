@@ -10,6 +10,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/still_bars.dart';
+import 'count_label.dart';
 import 'new_team.dart' show templatesToStart;
 import 'roles_view.dart';
 
@@ -185,7 +186,7 @@ class RoleMenuPanel extends StatelessWidget {
                 key: const ValueKey(#empty),
                 glyph: Glyphs.team,
                 label: 'Empty',
-                detail: 'Its coordinator, adding each member',
+                detail: 'Starts with the coordinator alone',
                 onTap: () => onTeam?.call(null),
               ),
             ],
@@ -228,7 +229,7 @@ class _Starts extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: 12),
     child: Text(
-      '$count ${count == 1 ? 'agent' : 'agents'}',
+      countLabel(count, 'agent'),
       style: TextStyle(
         fontSize: Popover.inSheet(context) ? FontSizes.m : FontSizes.xs,
         color: Palette.of(context).ink3,

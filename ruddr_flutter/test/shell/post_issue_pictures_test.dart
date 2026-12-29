@@ -22,8 +22,8 @@ import 'post_issue_test.dart';
 // the issue's page after its words. And what you type while the sheet still
 // reads is yours.
 
-const pictureStays = 'Its picture stays in the note: GitHub takes none.';
-const picturesStayed = 'Its pictures stay in the note: GitHub takes none.';
+const pictureStays = 'Its image stays in the note: GitHub takes none.';
+const picturesStayed = 'Its images stay in the note: GitHub takes none.';
 const issue41 = 'https://github.com/ruddr-sh/ruddr/issues/41';
 
 /// [on], on GitHub, with one note, Retry chip, reading [text], which carries

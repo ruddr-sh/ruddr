@@ -32,7 +32,7 @@ void main() {
 
       expect(firstSays(tester), [
         'Your keyring is locked',
-        'Your computer asks for its password.',
+        'Your PC asks for its password.',
       ]);
     },
     variant: linux,
@@ -70,7 +70,7 @@ void main() {
           expect(
             [
               says('Your keyring is locked'),
-              says('Your computer asks for its password.'),
+              says('Your PC asks for its password.'),
             ],
             [true, true],
           );
@@ -121,7 +121,7 @@ void main() {
           expect(
             [
               says('Your keyring is locked'),
-              says('Your computer asks for its password.'),
+              says('Your PC asks for its password.'),
             ],
             [true, true],
           );

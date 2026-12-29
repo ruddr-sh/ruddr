@@ -181,7 +181,7 @@ void main() {
         await sendFromComposer(tester, 'Keep checking the picker.');
         await opens(tester);
 
-        expect(heldLineSaying('Waiting to go in · '), findsOneWidget);
+        expect(heldLineSaying('Waiting to be sent · '), findsOneWidget);
       });
     },
   );

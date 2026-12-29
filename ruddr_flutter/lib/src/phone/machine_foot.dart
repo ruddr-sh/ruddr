@@ -12,6 +12,7 @@ import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../shell/bar_panel.dart';
 import '../shell/changes_state.dart';
+import '../shell/count_label.dart';
 import '../shell/disk_trouble.dart';
 import '../shell/feedback.dart'
     show AnswerSheet, FeedbackDoor, feedbackAsksProvider;
@@ -377,7 +378,7 @@ class _Figures extends ConsumerWidget {
       label: 'Machine',
       figures: [
         (Glyphs.cpu, 'CPU', cpuOf(machine)),
-        (Glyphs.ram, 'RAM', ramOf(machine)),
+        (Glyphs.ram, 'Memory', ramOf(machine)),
         (Glyphs.disk, 'Disk', diskOf(machine)),
       ],
       room: shown.isEmpty
@@ -577,7 +578,7 @@ class _MachineHold extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(pauseAllProvider);
     final press = ref.watch(pcPressProvider);
-    String agents(int count) => '· $count ${count == 1 ? 'agent' : 'agents'}';
+    String agents(int count) => '· ${countLabel(count, 'agent')}';
     final takes = ref.watch(pauseTakesProvider);
     // One pausing counts out of work from its first pausing row, its turn
     // going on (S379).

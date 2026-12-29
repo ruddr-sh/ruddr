@@ -154,7 +154,9 @@ void main() {
         await tester.pump(motionLimit);
 
         expect(
-          find.text('Idle rule: over 150k and idle 50 min. Not due.'),
+          find.text(
+            'Compacts after 50 minutes idle, once the context is over 150k tokens.',
+          ),
           findsOneWidget,
         );
       });

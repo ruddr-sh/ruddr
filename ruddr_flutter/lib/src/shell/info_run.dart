@@ -37,7 +37,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/whole_line.dart';
 import 'chat_draws.dart';
 import 'chat_models.dart';
-import 'context_donut.dart' show tokensLabel;
+import 'count_label.dart';
 import 'decision_card.dart';
 import 'decisions_state.dart' show sidePanelProvider;
 import 'page_card.dart';
@@ -757,7 +757,7 @@ class _RestLines extends HookConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 5),
                 child: OnItsWayLine.failed(
                   ViewFailed.of(
-                    "Couldn't read $unread ${unread == 1 ? 'line' : 'lines'}",
+                    "Couldn't read ${countLabel(unread, 'line')}",
                     failed,
                     again: readOn,
                   ),
@@ -1503,11 +1503,10 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       GoalStep.met => (
         'Goal met',
         switch ([
-          if (goal.checks case final checks?)
-            checks == 1 ? '1 check' : '$checks checks',
+          if (goal.checks case final checks?) countLabel(checks, 'check'),
           if (goal.durationMs case final ms?)
             spanLabel(Duration(milliseconds: ms)),
-          if (goal.tokens case final tokens?) '${tokensLabel(tokens)} tokens',
+          if (goal.tokens case final tokens?) tokenCount(tokens),
         ]) {
           [] => null,
           final parts => '· ${parts.join(' · ')}',

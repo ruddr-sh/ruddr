@@ -9,6 +9,7 @@ import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
 import '../theme/form_factor.dart' show onPhoneProvider;
+import 'count_label.dart';
 import 'pairing_state.dart' show pairedPcProvider;
 import 'time.dart';
 
@@ -223,6 +224,17 @@ int? _percentOf(int? part, int? whole) {
 
 /// [bytes] in whole GB, as Windows counts them (1024³).
 int gigabytes(int bytes) => (bytes / (1 << 30)).round();
+
+/// [bytes] in whole GB, as "105 GB", and under one in the unit below, as
+/// "500 MB", where it matters most.
+String wholeSizeLabel(int bytes) =>
+    bytes < 1 << 30 ? sizeLabel(bytes) : '${gigabytes(bytes)} GB';
+
+/// [used] of [total], both in GB, as "42 of 80 GB", or with less than one
+/// used, "500 MB of 80 GB".
+String usedOfLabel(int used, int total) =>
+    '${used < 1 << 30 ? wholeSizeLabel(used) : gigabytes(used)} of '
+    '${gigabytes(total)} GB';
 
 /// The agents Providers and the status bar show (other-agents.md, *Usage,
 /// read alike*), in the registry's order ([Agents]): each it lists, whether
@@ -1156,8 +1168,8 @@ String cpuTip(Machine machine) => switch (cpuOf(machine).shown) {
 String ramTip(Machine machine) =>
     switch ((machine.ramUsed, machine.ramTotal, ramOf(machine).shown)) {
       (final used?, final total?, _?) =>
-        'RAM: ${gigabytes(used)} of ${gigabytes(total)} GB really in use',
-      _ => _unread('RAM', machine),
+        'Memory: ${usedOfLabel(used, total)} in use',
+      _ => _unread('Memory', machine),
     };
 
 /// What the status bar's Disk says of itself, as its tip, by the disk's own
@@ -1167,7 +1179,7 @@ String diskTip(Machine machine) =>
     switch ((machine.diskFree, machine.diskTotal, diskOf(machine).shown)) {
       (final free?, final total?, final shown?) => [
         'Disk: ${[?mainDiskOf(machine), '$shown% in use'].join(', ')}',
-        '${gigabytes(free)} GB free of ${gigabytes(total)} GB',
+        '${wholeSizeLabel(free)} free of ${gigabytes(total)} GB',
       ].join(', '),
       _ => _unread('Disk', machine),
     };
@@ -1184,7 +1196,7 @@ String _unread(String name, Machine machine) =>
 
 /// What the machine says once Windows' figures stopped, as the status
 /// bar's figures' tips and Machine's line say it, why after it.
-const windowsStopped = "Windows' figures stopped";
+const windowsStopped = "Windows' figures stopped updating";
 
 /// [windowsStopped], then [why].
 String stoppedWords(String why) => '$windowsStopped · $why';
@@ -1566,12 +1578,13 @@ final _version = RegExp(r' \d\S*$');
 String? mainDiskOf(Machine machine) =>
     machine.diskName ?? (machine.vm == null ? null : 'C:');
 
-/// [bytes] as the Machine panel's lists write a size: MB under a GB, GB
+/// [bytes] as the Machine panel's lists write a size: KB under a MB, MB under a GB, GB
 /// with a tenth under 100, whole GB from there, as Windows counts them
 /// (1024³); – without it.
 String sizeLabel(int? bytes) {
   if (bytes == null) return '–';
-  const mb = 1 << 20, gb = 1 << 30;
+  const kb = 1 << 10, mb = 1 << 20, gb = 1 << 30;
+  if (bytes > 0 && bytes < mb) return '${(bytes / kb).ceil()} KB';
   if (bytes < gb) return '${(bytes / mb).round()} MB';
   if (bytes < 100 * gb) return '${(bytes / gb).toStringAsFixed(1)} GB';
   return '${(bytes / gb).round()} GB';
@@ -1584,24 +1597,19 @@ String busyLabel(double? busy) => switch (busy) {
   null => '–',
 };
 
-/// [count] [one]s, or [many] past one, as 23 processes or 1 worktree.
-String countLabel(int count, String one, [String? many]) =>
-    '$count ${count == 1 ? one : many ?? '${one}s'}';
-
 /// What a tile says beside its share: CPU busy, Memory as 42 of 80 GB,
 /// Disk as 105 GB free, or what's wrong with it while it keeps nothing
 /// (A536); none without its figures.
 String? tileFact(Machine machine, MachineTile tile) => switch (tile) {
   MachineTile.cpu => machine.cpu == null ? null : 'busy',
   MachineTile.memory => switch ((machine.ramUsed, machine.ramTotal)) {
-    (final used?, final total?) =>
-      '${gigabytes(used)} of ${gigabytes(total)} GB',
+    (final used?, final total?) => usedOfLabel(used, total),
     _ => null,
   },
   MachineTile.disk => switch ((machine.diskTrouble?.kind, machine.diskFree)) {
     (DiskTroubleKind.refuses, _) => 'takes no writes',
     (DiskTroubleKind.full, _) => 'full',
-    (_, final free?) => '${gigabytes(free)} GB free',
+    (_, final free?) => '${wholeSizeLabel(free)} free',
     _ => null,
   },
 };

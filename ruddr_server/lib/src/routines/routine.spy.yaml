@@ -18,6 +18,11 @@ fields:
   ### from its cron each time it's read; null for a cron Ruddr has no words
   ### for, whose next run alone says it.
   runs: String?, !persist
+  ### How many minutes the PC's clock, which its words' time of day is on,
+  ### stands from UTC at its next run, so that a phone in another zone says
+  ### whose time it is. Null where its words name no time of day, and from a
+  ### server before it.
+  clockOffset: int?, !persist
   ### When it runs next, in UTC; null while it's off.
   nextAt: DateTime?
   ### Whether it's on: its switch.

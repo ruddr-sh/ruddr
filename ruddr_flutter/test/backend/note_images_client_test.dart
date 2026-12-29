@@ -72,7 +72,7 @@ final class RecordingClient extends wire.Client {
         if (image.bytes.lengthInBytes == 0) {
           throw wire.AgentException(
             kind: wire.AgentErrorKind.invalid,
-            message: "it isn't a picture",
+            message: "It isn't an image",
           );
         }
         putUps.add(image);

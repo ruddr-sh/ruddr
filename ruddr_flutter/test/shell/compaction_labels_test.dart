@@ -39,8 +39,8 @@ void main() {
 
   test('Given a compaction Pause all ran, '
       'when its line says why, '
-      'then it says Compacted to pause.', () {
-    expect(compactionLabel(CompactionCause.pause), 'Compacted to pause');
+      'then it says Compacted before a pause.', () {
+    expect(compactionLabel(CompactionCause.pause), 'Compacted before a pause');
   });
 
   test('Given a compaction you asked for, '
@@ -60,23 +60,23 @@ void main() {
 
   test('Given a compaction for unit S163, before it was handed, '
       'when its line says why, '
-      'then it says Compacted for S163.', () {
+      'then it says Compacted before S163.', () {
     expect(
       compactionLabel(CompactionCause.unit, unit: 'S163'),
-      'Compacted for S163',
+      'Compacted before S163',
     );
   });
 
   test('Given a compaction for a pick, before its commands, '
       'when its line says why, '
-      'then it says Compacted for a pick.', () {
-    expect(compactionLabel(CompactionCause.pick), 'Compacted for a pick');
+      'then it says Compacted to change model.', () {
+    expect(compactionLabel(CompactionCause.pick), 'Compacted to change model');
   });
 
   test("Given a compaction for a Codex chat's role, "
       'when its line says why, '
-      'then it says Compacted for its role.', () {
-    expect(compactionLabel(CompactionCause.role), 'Compacted for its role');
+      'then it says Compacted to change role.', () {
+    expect(compactionLabel(CompactionCause.role), 'Compacted to change role');
   });
 
   test('Given a compaction of an agent back after more than an hour, '
@@ -242,7 +242,7 @@ void main() {
   test(
     'Given a compaction for a pick not seen within its limit, at 16:20, and the clock at 16:30 that day, '
     'when its marker says it, '
-    'then it reads 16:20 · Compaction for a pick not seen.',
+    'then it reads 16:20 · Compaction to change model not seen.',
     () {
       final notSeen = Compaction(
         id: 'compaction-1',
@@ -253,7 +253,7 @@ void main() {
 
       final words = compactionWords(notSeen, DateTime(2026, 11, 6, 16, 30));
 
-      expect(words, '16:20 · Compaction for a pick not seen');
+      expect(words, '16:20 · Compaction to change model not seen');
     },
   );
 
@@ -289,7 +289,10 @@ void main() {
 
       final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 15, 30));
 
-      expect(tip, 'Idle rule: over 150k and idle 50 min. Compacts in 49 min.');
+      expect(
+        tip,
+        'Compacts after 50 minutes idle, once the context is over 150k tokens. Compacts in 49 minutes.',
+      );
     },
   );
 
@@ -305,7 +308,10 @@ void main() {
 
       final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 16, 18, 30));
 
-      expect(tip, 'Idle rule: over 150k and idle 50 min. Compacts in 1 min.');
+      expect(
+        tip,
+        'Compacts after 50 minutes idle, once the context is over 150k tokens. Compacts in 1 minute.',
+      );
     },
   );
 
@@ -321,7 +327,10 @@ void main() {
 
       final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 15, 30));
 
-      expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
+      expect(
+        tip,
+        'Compacts after 50 minutes idle, once the context is over 150k tokens.',
+      );
     },
   );
 
@@ -334,7 +343,10 @@ void main() {
 
       final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 15, 30));
 
-      expect(tip, 'Idle rule: over 150k and idle 50 min. Not due.');
+      expect(
+        tip,
+        'Compacts after 50 minutes idle, once the context is over 150k tokens.',
+      );
     },
   );
 
@@ -350,7 +362,10 @@ void main() {
 
       final tip = ruleTip(chatOf(row), DateTime.utc(2026, 11, 6, 15, 30));
 
-      expect(tip, 'Idle rule: over 150k and idle 50 min.');
+      expect(
+        tip,
+        'Compacts after 50 minutes idle, once the context is over 150k tokens.',
+      );
     },
   );
 }

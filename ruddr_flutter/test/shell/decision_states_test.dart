@@ -160,7 +160,7 @@ void main() {
             inPanel(
               find.text(
                 'You answered A at 14:41, so its options are locked until '
-                'Design pages settles it or replies. Notes still go.',
+                'Design pages settles it or replies. You can still add notes.',
               ),
             ),
             findsOneWidget,
@@ -422,7 +422,7 @@ void main() {
           inPanel(
             find.text(
               'You answered Done at 14:41, so it waits on Observações until '
-              'it settles it or replies. Notes still go.',
+              'it settles it or replies. You can still add notes.',
             ),
           ),
           findsOneWidget,
@@ -494,7 +494,7 @@ void main() {
           inPanel(
             find.text(
               'You approved at 14:41, so it waits on Observações until it '
-              'settles it or replies. Notes still go.',
+              'settles it or replies. You can still add notes.',
             ),
           ),
           findsOneWidget,

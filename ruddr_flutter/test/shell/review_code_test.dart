@@ -367,7 +367,7 @@ void main() {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
-      await tester.tap(inReview(find.bySemanticsLabel('The change after')));
+      await tester.tap(inReviewPill(find.bySemanticsLabel('Next change')));
       await letPageSettle(tester);
 
       expect(
@@ -404,25 +404,25 @@ void main() {
     });
 
     testWidgets("when the pointer rests on the pill's ‹, "
-        'then its tip says The change before, naming K.', (tester) async {
+        'then its tip says Previous change, naming K.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
-      final before = inReview(iconNamed('The change before'));
+      final before = inReviewPill(iconNamed('Previous change'));
 
       await restOn(tester, before);
 
-      expect(tipSays(before, 'The change before', keys: 'K'), findsOneWidget);
+      expect(tipSays(before, 'Previous change', keys: 'K'), findsOneWidget);
     });
 
     testWidgets("when the pointer rests on the pill's ›, "
-        'then its tip says The change after, naming J.', (tester) async {
+        'then its tip says Next change, naming J.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
-      final after = inReview(iconNamed('The change after'));
+      final after = inReviewPill(iconNamed('Next change'));
 
       await restOn(tester, after);
 
-      expect(tipSays(after, 'The change after', keys: 'J'), findsOneWidget);
+      expect(tipSays(after, 'Next change', keys: 'J'), findsOneWidget);
     });
 
     testWidgets('when Mark and go to the next is clicked, '

@@ -98,7 +98,7 @@ void main() {
           'armProcessor': (onArm[0], onArm[1], null),
           'failed': (
             'Installing WSL',
-            "WSL couldn't be installed: ",
+            "WSL couldn't be installed · ",
             'Try again',
           ),
           'noSystemd': (
@@ -562,7 +562,7 @@ void main() {
 
         expect(firstSays(tester), [
           'Installing WSL',
-          "WSL couldn't be installed: Windows' installer ended with 1603",
+          "WSL couldn't be installed · Windows couldn't finish installing WSL (code 1603).",
           'Try again',
         ]);
       },
@@ -570,7 +570,7 @@ void main() {
     );
 
     testWidgets(
-      "when Windows' installer ended with 1603, and Try again is clicked, "
+      "when Windows' installer ends with 1603, and Try again is clicked, "
       'then Windows is asked for it again.',
       (tester) async {
         await openOn(tester, pc);
@@ -1037,7 +1037,7 @@ void main() {
 
           expect(firstSays(tester), [
             'Installing WSL',
-            "WSL couldn't be installed: Windows' installer ended with 0",
+            "WSL couldn't be installed · Windows couldn't finish installing WSL (code 0).",
             'Try again',
           ]);
         },
@@ -1366,7 +1366,7 @@ void main() {
 
       expect(firstSays(tester), [
         'Installing WSL',
-        "WSL couldn't be installed: The file system is in use by another "
+        "WSL couldn't be installed · The file system is in use by another "
             'program.',
         'Try again',
       ]);
@@ -1377,7 +1377,7 @@ void main() {
   testWidgets(
     "Given a PC with WSL and no distro in it, whose new Ubuntu goes in as WSL's version 1, "
     'when Install WSL is clicked and Ubuntu is in, '
-    'then it says so at once, with the command that changes it, and no wait for its systemd (A508).',
+    'then it says at once that Ruddr needs WSL 2, with Copy the command, and no wait for its systemd (A508, L700).',
     (tester) async {
       final pc = WslPc(defaultName: null)..ofVersion1.add('Ubuntu');
       await openAndInstall(tester, pc);
@@ -1389,13 +1389,40 @@ void main() {
         [firstSays(tester), pc.asked],
         [
           [
-            'Installing WSL',
-            "WSL couldn't be installed: Ubuntu came as WSL's version 1, which "
-                'has no systemd; wsl --set-version Ubuntu 2 changes that',
-            'Try again',
+            'Ruddr needs WSL 2',
+            'Ubuntu runs on WSL 1. This command converts it, in a few '
+                'minutes, and Ruddr continues automatically: wsl --set-version '
+                'Ubuntu 2',
+            'Copy the command',
           ],
           ['try its machine', 'download Ubuntu', 'ask whose Ubuntu is'],
         ],
+      );
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    "Given a PC whose new Ubuntu went in as WSL's version 1, its stop asking for the command, "
+    'when the command has converted Ubuntu, '
+    "then Ruddr continues by itself, and makes Ubuntu's user (L700).",
+    (tester) async {
+      final pc = WslPc(defaultName: null)..ofVersion1.add('Ubuntu');
+      await openAndInstall(tester, pc);
+      pc.ubuntuIsIn();
+      await letItMove(tester);
+
+      pc
+        ..ofVersion1.remove('Ubuntu')
+        ..aMomentPasses();
+      await letItMove(tester);
+
+      expect(
+        (
+          made: pc.asked.where((ask) => ask.startsWith('make the user')).length,
+          stops: firstSays(tester).contains('Copy the command'),
+        ),
+        (made: 1, stops: false),
       );
     },
     variant: windows,
@@ -1548,7 +1575,7 @@ void main() {
 
         expect(firstSays(tester), [
           'Installing WSL',
-          "WSL couldn't be installed: The server name or address couldn't be "
+          "WSL couldn't be installed · The server name or address couldn't be "
               'resolved.',
           'Try again',
         ]);
@@ -1622,7 +1649,7 @@ void main() {
 
         expect(firstSays(tester), [
           'Installing WSL',
-          "WSL couldn't be installed: Access is denied.",
+          "WSL couldn't be installed · Access is denied.",
           'Try again',
         ]);
       },
@@ -1670,7 +1697,7 @@ void main() {
           [
             [
               'Installing WSL',
-              "WSL couldn't be installed: Ubuntu's systemd didn't start",
+              "WSL couldn't be installed · Ubuntu's systemd didn't start",
               'Try again',
             ],
             isEmpty,

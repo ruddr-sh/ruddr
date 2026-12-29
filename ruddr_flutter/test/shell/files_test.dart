@@ -385,7 +385,7 @@ void main() {
 
       testWidgets(
         "when socket_path.dart is opened and its note's card clicked, "
-        'then the card reads its topic, its lines, your words and that Design pages answers, as it works here.',
+        'then the card reads its topic, its lines, your words and that Design pages answers: it works in this folder.',
         (tester) async {
           await showKestrelFiles(tester, backend);
           await openInTree(tester, socketPathRows);
@@ -401,7 +401,7 @@ void main() {
                 'On a Mac this throws: there’s no XDG_RUNTIME_DIR. Can hc '
                     'tell us where its socket is?',
                 'Design pages',
-                'answers, as it works here',
+                'answers: it works in this folder',
               ])
                 find
                     .descendant(
@@ -591,7 +591,7 @@ void main() {
               for (final text in [
                 'On “socket_path.dart 4”',
                 'Design pages',
-                'answers, as it works here',
+                'answers: it works in this folder',
               ])
                 find
                     .descendant(
@@ -1122,7 +1122,7 @@ void main() {
               asks: find
                   .descendant(
                     of: newNoteCard,
-                    matching: find.text('Pick the chat that answers'),
+                    matching: find.text('Choose which chat answers'),
                   )
                   .evaluate()
                   .length,

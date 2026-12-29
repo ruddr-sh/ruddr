@@ -48,7 +48,7 @@ void main() {
         expect(
           (
             why: saidIn('no folder at ~/code/kestrel'),
-            coming: saidIn('Stopping in herdr, then in'),
+            coming: saidIn('Stopping in herdr, then coming in'),
           ),
           (why: 0, coming: 1),
         );
@@ -67,7 +67,7 @@ void main() {
         expect(
           (
             asked: backend.bringIns.length,
-            coming: saidIn('Stopping in herdr, then in'),
+            coming: saidIn('Stopping in herdr, then coming in'),
             chats: backend.chats.length,
           ),
           (asked: 2, coming: 1, chats: 1),
@@ -84,7 +84,7 @@ void main() {
 
         await bringInRow(tester, 'Design pages');
         final said = (
-          coming: saidIn('Coming in…'),
+          coming: saidIn('Bringing in…'),
           bringIns: saidIn('Bring in'),
         );
         await connectionHolds(tester, backend);
@@ -105,7 +105,7 @@ void main() {
 
         expect(
           (
-            coming: saidIn('Stopping in herdr, then in'),
+            coming: saidIn('Stopping in herdr, then coming in'),
             chats: backend.chats.length,
           ),
           (coming: 1, chats: 1),

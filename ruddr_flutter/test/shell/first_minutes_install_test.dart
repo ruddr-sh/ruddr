@@ -156,7 +156,7 @@ void main() {
           [
             [
               'Install Ruddr',
-              "Ruddr couldn't be installed: No space left on device",
+              "Ruddr couldn't be installed · No space left on device",
               'Try again',
             ],
             isEmpty,
@@ -250,7 +250,7 @@ void main() {
 
           expect(firstSays(tester), [
             'Install Ruddr',
-            "Ruddr couldn't be installed: No space left on device",
+            "Ruddr couldn't be installed · No space left on device",
             'Try again',
             'Try a demo',
           ]);

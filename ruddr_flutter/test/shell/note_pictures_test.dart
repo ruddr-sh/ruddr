@@ -45,7 +45,7 @@ final belt = searchScreen(width: 320, height: 160);
 final dial = searchScreen(width: 200, height: 100);
 
 /// Why the server never takes a picture that isn't one.
-const why = "it isn't a picture";
+const why = "It isn't an image";
 
 /// kestrel's three notes on a server that takes a picture as Ruddr's does.
 FakeBackend kestrels() => FakeBackend(

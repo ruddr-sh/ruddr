@@ -277,7 +277,7 @@ void main() {
 
     testWidgets(
       'when its PRs show, '
-      'then the loads read 329 over 7 files · 38 gen., 1,800+ over 26 files · 85k gen. where GitHub left lines uncounted, and 225 over 1 file.',
+      'then the loads read 329 over 7 files · 38 generated, 1,800+ over 26 files · 85k generated where GitHub left lines uncounted, and 225 over 1 file.',
       (tester) async {
         await startOnHarbor(tester, backend);
 
@@ -288,8 +288,8 @@ void main() {
             scaleToZero: rowRead(tester, 6128).sublist(3, 5).join(' / '),
           ),
           (
-            dockId: '329 / 7 files · 38 gen.',
-            reactiveSchedules: '1,800+ / 26 files · 85k gen.',
+            dockId: '329 / 7 files · 38 generated',
+            reactiveSchedules: '1,800+ / 26 files · 85k generated',
             scaleToZero: '225 / 1 file',
           ),
         );
@@ -298,7 +298,7 @@ void main() {
 
     testWidgets(
       'when its PRs show, '
-      "then CI reads ✓ Passed over 480 checks on #5602, ✕ Concurrent integration tests over 3 of 501 failed on #6087, and No checks over none ran on #4863.",
+      "then CI reads ✓ Passed over 480 checks on #5602, ✕ Concurrent integration tests over 3 of 501 failed on #6087, and No checks over none have run on #4863.",
       (tester) async {
         await startOnHarbor(tester, backend);
 
@@ -311,7 +311,7 @@ void main() {
           (
             passed: '✓ Passed / 480 checks',
             failed: '✕ Concurrent integration tests / 3 of 501 failed',
-            none: 'No checks / none ran',
+            none: 'No checks / none have run',
           ),
         );
       },
@@ -361,7 +361,7 @@ void main() {
           expect(laneRead(tester), [
             '#1',
             '#2',
-            '1 upgrade, by dependabot · none fail CI',
+            '1 upgrade, by dependabot · none failing CI',
           ]);
         },
       );
@@ -437,7 +437,7 @@ void main() {
             '#13',
             '#17',
             '#16',
-            '1 upgrade, by dependabot · none fail CI',
+            '1 upgrade, by dependabot · none failing CI',
             '1 draft, never your move until marked ready',
           ]);
         },
@@ -576,13 +576,13 @@ void main() {
 
       testWidgets(
         'when its PRs show, '
-        'then the upgrades fold reads 3 upgrades, by dependabot · 1 fails CI, and the drafts fold 2 drafts, never your move until marked ready.',
+        'then the upgrades fold reads 3 upgrades, by dependabot · 1 failing CI, and the drafts fold 2 drafts, never your move until marked ready.',
         (tester) async {
           await startOnHarbor(tester, backend);
 
           expect(laneRead(tester), [
             '#1',
-            '3 upgrades, by dependabot · 1 fails CI',
+            '3 upgrades, by dependabot · 1 failing CI',
             '2 drafts, never your move until marked ready',
           ]);
         },
@@ -599,7 +599,7 @@ void main() {
 
         expect(laneRead(tester), [
           '#1',
-          '3 upgrades, by dependabot · 1 fails CI',
+          '3 upgrades, by dependabot · 1 failing CI',
           '#2',
           '#3',
           '#4',
@@ -637,7 +637,7 @@ void main() {
 
         expect(laneRead(tester), [
           '#1',
-          '3 upgrades, by dependabot · 1 fails CI',
+          '3 upgrades, by dependabot · 1 failing CI',
           '2 drafts, never your move until marked ready',
         ]);
       });
@@ -895,7 +895,7 @@ void main() {
             '#3',
             '#2',
             '#1',
-            '1 upgrade, by dependabot · none fail CI',
+            '1 upgrade, by dependabot · none failing CI',
             '1 draft, never your move until marked ready',
           ]);
         },
@@ -904,13 +904,13 @@ void main() {
   );
 
   testWidgets(
-    "Given harbor on GitHub with page 98's PRs, #5690's load over 32 files · 492 gen., "
+    "Given harbor on GitHub with page 98's PRs, #5690's load over 32 files · 492 generated, "
     "when its PRs show at the drawing's size, "
-    'then 32 files · 492 gen. reads whole, as Review load takes the room its widest line needs (A381, round 2).',
+    'then 32 files · 492 generated reads whole, as Review load takes the room its widest line needs (A381, round 2).',
     (tester) async {
       await startOnHarbor(tester, HarborPulls.backend(HarborPulls.all));
 
-      expect(cutShort(tester, '32 files · 492 gen.'), isFalse);
+      expect(cutShort(tester, '32 files · 492 generated'), isFalse);
     },
   );
 
@@ -1469,7 +1469,7 @@ void main() {
         HarborPulls.backend([pr(1, days: 9, dependabot: true)]),
       );
 
-      expect(laneRead(tester), ['1 upgrade, by dependabot · none fail CI']);
+      expect(laneRead(tester), ['1 upgrade, by dependabot · none failing CI']);
       expect(noPrs, findsNothing);
     },
   );

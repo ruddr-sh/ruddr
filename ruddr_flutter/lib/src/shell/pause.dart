@@ -94,15 +94,15 @@ String heldLabel(Chat? agent) => switch (agent) {
   Chat(paused: false, approvals: [_, ...]) => 'Waits for your Allow?',
   Chat(paused: false, stop: AgentStop.ownDialog) => 'Waits for your answer',
   Chat(inPauseAll: true, resuming: false) =>
-    'Goes in once ${teamNameOf(agent)} resumes',
-  Chat(handsOver: true) => 'Waiting to go in',
+    'Sent once ${teamNameOf(agent)} resumes',
+  Chat(handsOver: true) => 'Waiting to be sent',
   Chat(paused: true) || Chat(pausing: true) =>
-    "Resuming ${teamNameOf(agent)}; this goes in once it's up",
+    "Resuming ${teamNameOf(agent)}. This is sent once it's ready.",
   // At rest with no process, it resumes for it as a paused one does.
   Chat(asleep: true) =>
-    "Resuming ${teamNameOf(agent)}; this goes in once it's up",
+    "Resuming ${teamNameOf(agent)}. This is sent once it's ready.",
   null || Chat(agentId: null) || Chat(word: null) => 'Queued',
-  _ => 'Waiting to go in',
+  _ => 'Waiting to be sent',
 };
 
 /// What Pause offers for a chat, as its header's Pause and its menu show it.

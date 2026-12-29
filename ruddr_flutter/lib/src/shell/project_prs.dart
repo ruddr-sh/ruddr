@@ -32,6 +32,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart' show PixelLine;
 import '../widgets/width_builder.dart';
 import 'chat_area.dart' show viewRise;
+import 'count_label.dart';
 import 'github_reach.dart';
 import 'issue_glance.dart';
 import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
@@ -216,25 +217,25 @@ String thousandsLabel(int count) {
 
 /// What a row's review load says under its lines (the GitHub page's rule
 /// 4): its hand-written files, then its generated code's lines apart, as
-/// "17 files · 2 gen." or "1 file".
+/// "17 files · 2 generated" or "1 file".
 String loadFilesLabel(PullRequest row) => [
-  '${row.files} ${row.files == 1 ? 'file' : 'files'}',
-  if (row.generatedLines > 0) '${linesLabel(row.generatedLines)} gen.',
+  countLabel(row.files, 'file'),
+  if (row.generatedLines > 0) '${linesLabel(row.generatedLines)} generated',
 ].join(' · ');
 
 /// What a lane's upgrades fold says after how many it holds, with how many
 /// of them fail CI (github.md, *dependabot's upgrades fold*): "by
-/// dependabot · both fail CI".
+/// dependabot · both failing CI".
 String upgradesInfo(List<PullRequest> upgrades) {
   final failing = [
     for (final row in upgrades)
       if (row.failedChecks > 0) row,
   ].length;
   final fail = switch (failing) {
-    0 => 'none fail CI',
-    2 when upgrades.length == 2 => 'both fail CI',
-    1 => '1 fails CI',
-    _ => '$failing fail CI',
+    0 => 'none failing CI',
+    2 when upgrades.length == 2 => 'both failing CI',
+    1 => '1 failing CI',
+    _ => '$failing failing CI',
   };
   return ', by dependabot · $fail';
 }
@@ -1662,7 +1663,7 @@ class MoveTag extends StatelessWidget {
     return (
       mark: null,
       words: 'No checks',
-      under: 'none ran',
+      under: 'none have run',
       line: 'No checks',
     );
   }
@@ -1682,7 +1683,7 @@ class MoveTag extends StatelessWidget {
   return (
     mark: '✓',
     words: 'Passed',
-    under: '$checks ${checks == 1 ? 'check' : 'checks'}',
+    under: countLabel(checks, 'check'),
     line: 'Passed',
   );
 }

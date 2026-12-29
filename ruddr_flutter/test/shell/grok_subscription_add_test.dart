@@ -586,7 +586,7 @@ void main() {
 
       testWidgets(
         "when you open Providers from Grok's figure, "
-        "then Grok's row combines Main alone, 60% left, and Second stands apart under it on its own week, its tier as read and not combined (grok-subs/p2 A).",
+        "then Grok's row combines Main alone, 60% left, and Second stands apart under it on its own week, its tier as read and counted apart (grok-subs/p2 A).",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -602,7 +602,7 @@ void main() {
             'Main · no chats',
             'Second',
             'SuperGrok',
-            'not combined',
+            'counted apart',
             'no chats',
             'Week',
             '80% left',
@@ -612,16 +612,18 @@ void main() {
       );
 
       testWidgets(
-        "when you open Providers from Grok's figure and rest on not combined, "
-        "then its tip says Grok's pricing gives no room for SuperGrok.",
+        "when you open Providers from Grok's figure and rest on counted apart, "
+        "then its tip says Grok doesn't publish SuperGrok's limits, so it's counted apart.",
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, grokFigure);
 
-          await restOn(tester, inProvidersPanel(find.text('not combined')));
+          await restOn(tester, inProvidersPanel(find.text('counted apart')));
 
           expect(
-            find.text("Grok's pricing gives no room for SuperGrok"),
+            find.text(
+              "Grok doesn't publish the limits of SuperGrok, so it's counted apart",
+            ),
             findsOneWidget,
           );
         },

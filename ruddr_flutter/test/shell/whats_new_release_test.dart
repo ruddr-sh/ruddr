@@ -669,30 +669,29 @@ void main() {
 
         expect(inSheet('Changes'), findsOneWidget);
         expect(inSheet('Ruddr 1.1.0'), findsOneWidget);
-        expect(find.textContaining('the server runs'), findsNothing);
+        expect(find.textContaining('server on'), findsNothing);
       },
     );
 
-    testWidgets(
-      "when the app's name is clicked, with the server on 1.0.1, "
-      "then Changes' head says that the server runs 1.0.1, beside Ruddr 1.1.0.",
-      (tester) async {
-        await _startBeside(
-          tester,
-          changes,
-          version: '1.0.1',
-          change: 'Fixes a socket.',
-        );
+    testWidgets("when the app's name is clicked, with the server on 1.0.1, "
+        "then Changes' head says that server on 1.0.1, beside Ruddr 1.1.0.", (
+      tester,
+    ) async {
+      await _startBeside(
+        tester,
+        changes,
+        version: '1.0.1',
+        change: 'Fixes a socket.',
+      );
 
-        await _openChanges(tester);
+      await _openChanges(tester);
 
-        expect(inSheet('Ruddr 1.1.0'), findsOneWidget);
-        expect(
-          tester.getTopLeft(inSheet('the server runs 1.0.1')).dx,
-          greaterThan(tester.getTopRight(inSheet('Ruddr 1.1.0')).dx),
-        );
-      },
-    );
+      expect(inSheet('Ruddr 1.1.0'), findsOneWidget);
+      expect(
+        tester.getTopLeft(inSheet('server on 1.0.1')).dx,
+        greaterThan(tester.getTopRight(inSheet('Ruddr 1.1.0')).dx),
+      );
+    });
 
     testWidgets("when the app's name is clicked, with the server on 1.1.0 too, "
         "then Changes' head names Ruddr 1.1.0 alone.", (tester) async {
@@ -706,7 +705,7 @@ void main() {
       await _openChanges(tester);
 
       expect(inSheet('Ruddr 1.1.0'), findsOneWidget);
-      expect(find.textContaining('the server runs'), findsNothing);
+      expect(find.textContaining('server on'), findsNothing);
     });
 
     testWidgets(

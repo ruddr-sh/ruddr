@@ -343,7 +343,9 @@ void main() {
         await restOn(tester, find.byType(ToggleSwitch));
 
         expect(
-          find.text('Idle rule: over 150k and idle 50 min. Not due.'),
+          find.text(
+            'Compacts after 50 minutes idle, once the context is over 150k tokens.',
+          ),
           findsOneWidget,
         );
       });
@@ -859,7 +861,9 @@ void main() {
       await restOn(tester, find.byType(ToggleSwitch));
 
       expect(
-        find.text('Idle rule: over 150k and idle 50 min.'),
+        find.text(
+          'Compacts after 50 minutes idle, once the context is over 150k tokens.',
+        ),
         findsOneWidget,
       );
     });
@@ -904,7 +908,7 @@ void main() {
 
         expect(
           find.text(
-            'Idle rule: over 150k and idle 50 min. Compacts in 12 min.',
+            'Compacts after 50 minutes idle, once the context is over 150k tokens. Compacts in 12 minutes.',
           ),
           findsOneWidget,
         );
@@ -927,7 +931,7 @@ void main() {
 
         expect(
           find.text(
-            'Idle rule: over 150k and idle 50 min. Compacts in 11 min.',
+            'Compacts after 50 minutes idle, once the context is over 150k tokens. Compacts in 11 minutes.',
           ),
           findsOneWidget,
         );
@@ -958,7 +962,9 @@ void main() {
       await restOn(tester, find.byType(ToggleSwitch));
 
       expect(
-        find.text('Idle rule: over 150k and idle 50 min. Not due.'),
+        find.text(
+          'Compacts after 50 minutes idle, once the context is over 150k tokens.',
+        ),
         findsOneWidget,
       );
     },
@@ -993,7 +999,9 @@ void main() {
       await tester.pump(const Duration(seconds: 45));
 
       expect(
-        findTip('Idle rule: over 150k and idle 50 min. Not due.'),
+        findTip(
+          'Compacts after 50 minutes idle, once the context is over 150k tokens.',
+        ),
         findsOneWidget,
       );
     },

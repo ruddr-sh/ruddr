@@ -3,7 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
-import 'on_its_way.dart' show whyOf;
+import 'on_its_way.dart' show failureWords;
 
 /// Where this app stands with its server's pairing (S269; platform.md,
 /// *Answering as you*), as its backend tells it: the feet say when another
@@ -74,7 +74,7 @@ class PcAnswers extends Notifier<bool> {
 const lockedWords = 'Your keyring is locked';
 
 /// [lockedWords]' line under them.
-const lockedDetail = 'Your computer asks for its password.';
+const lockedDetail = 'Your PC asks for its password.';
 
 /// What the feet say while another holds this app's claim (the pairing
 /// page, 12): its words, and what to do.
@@ -113,8 +113,8 @@ class PairHere extends Notifier<PairingHere?> {
     PairingHere? ended;
     try {
       await ref.read(backendProvider).pairThisApp();
-    } on Object catch (error) {
-      ended = (refused: whyOf(error) ?? '$error');
+    } on Object catch (error, stack) {
+      ended = (refused: failureWords(error, stack, 'while pairing this app'));
     }
     if (ref.mounted && state == asked) state = ended;
   }

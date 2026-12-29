@@ -63,9 +63,18 @@ final class KeptSends {
 }
 
 /// Why what waited for [pc] over a restart is back in its box, where [pc] may
-/// take one twice.
-String closedFirst(String pc) =>
-    "$pc hadn't answered before Ruddr closed, so it may have it.";
+/// take one twice: it says to check where [to] would stand first, an issue, a
+/// note or a file where there's no chat.
+String closedFirst(String pc, SendTo to) {
+  final where = switch (to) {
+    ToIssueReply() || ToIssue() => 'issue',
+    ToNote() || ToNewIssue() => 'note',
+    ToFileLines(drawnIn: null) => 'file',
+    _ => 'chat',
+  };
+  return 'Ruddr closed before $pc answered. '
+      'Check the $where before you send it again.';
+}
 
 /// The file this device keeps what waits for the server in: there only
 /// while something does. Its folder is in no backup of a phone's.
@@ -390,7 +399,7 @@ class KeepsSends {
     bool again() => send.to.goesByItself && takesOnce();
     if (waited && !takesOnce()) {
       letGo(send.sendId);
-      throw Refused(closedFirst(_ref.read(machineCalledProvider)));
+      throw Refused(closedFirst(_ref.read(machineCalledProvider), send.to));
     }
     void keeps() {
       if (!kept || !_ref.mounted) return;

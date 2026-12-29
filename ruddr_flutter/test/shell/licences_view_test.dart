@@ -269,7 +269,7 @@ void main() {
 
       await typeInFind(tester, sheet, 'kestrel');
 
-      expect(inSheet('Nothing found'), findsOneWidget);
+      expect(inSheet('No results'), findsOneWidget);
       expect(tester.getRect(sheet), before);
     });
 

@@ -38,7 +38,7 @@ final beltDrawn = searchScreen(width: 600, height: 450);
 );
 
 /// What the clip says of the picture that isn't one.
-const noPicture = "The image couldn't be attached: it isn't a picture";
+const noPicture = "The image couldn't be attached · It isn't an image";
 
 /// How opaque the picture waiting in the composer is drawn.
 double chipShows(WidgetTester tester) =>
@@ -68,7 +68,7 @@ void main() {
       late Device desktop;
 
       setUp(() {
-        backend = atRest()..boxDrafts.neverTakes = "it isn't a picture";
+        backend = atRest()..boxDrafts.neverTakes = "It isn't an image";
         desktop = Device();
       });
 

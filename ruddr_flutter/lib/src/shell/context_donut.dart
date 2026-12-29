@@ -24,6 +24,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_menu.dart' show chatActionsProvider;
+import 'count_label.dart';
 import 'time.dart';
 import '../widgets/tip.dart';
 
@@ -72,13 +73,14 @@ String compactionLabel(CompactionCause? cause, {String? unit}) =>
 /// "Compacted" or "Compaction"; null for a cause unknown.
 String? _causeWords(CompactionCause? cause, {String? unit}) => switch (cause) {
   CompactionCause.idle => 'after ${AgentContext.idle.inMinutes} min idle',
-  CompactionCause.pause => 'to pause',
+  CompactionCause.pause => 'before a pause',
   CompactionCause.you => 'by you',
   CompactionCause.agent => 'by the coordinator',
   CompactionCause.fullWindow => 'as the window filled',
-  CompactionCause.unit => unit == null ? 'for a unit' : 'for $unit',
-  CompactionCause.pick => 'for a pick',
-  CompactionCause.role => 'for its role',
+  CompactionCause.unit =>
+    unit == null ? 'before its next unit' : 'before $unit',
+  CompactionCause.pick => 'to change model',
+  CompactionCause.role => 'to change role',
   CompactionCause.resume => 'to resume',
   null => null,
 };
@@ -183,12 +185,13 @@ DateTime? _compactsAt(Chat chat, DateTime now) => switch (chat.compactsAt) {
 /// §22), so it isn't due.
 String ruleTip(Chat chat, DateTime now) {
   final rule =
-      'Idle rule: over ${tokensLabel(AgentContext.rule)} and idle '
-      '${AgentContext.idle.inMinutes} min.';
+      'Compacts after ${AgentContext.idle.inMinutes} minutes idle, once the '
+      'context is over ${tokensLabel(AgentContext.rule)} tokens.';
   if (!chat.autoCompact) return rule;
   final at = _compactsAt(chat, now);
-  if (at == null) return '$rule Not due.';
-  return '$rule Compacts in ${_minutesIn(at.difference(now))} min.';
+  if (at == null) return rule;
+  final left = _minutesIn(at.difference(now));
+  return '$rule Compacts in ${countLabel(left, 'minute')}.';
 }
 
 /// When [ruleTip] of [chat] next changes after [now]: at each minute of its

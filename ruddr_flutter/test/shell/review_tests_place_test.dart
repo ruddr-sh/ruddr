@@ -858,7 +858,7 @@ void main() {
     ) async {
       await _openTests(tester, backend);
 
-      await tester.tap(inReview(find.bySemanticsLabel('The change after')));
+      await tester.tap(inReviewPill(find.bySemanticsLabel('Next change')));
       await letPageSettle(tester);
 
       expect(testsSelected(tester), [StopsTests.title(1, 2)]);

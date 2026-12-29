@@ -373,7 +373,7 @@ void main() {
 
     testWidgets(
       "when Ask an agent on PR #5602's row is clicked, Docs pass is clicked, Undo on its toast is clicked and Docs pass is opened, "
-      'then its thread reads Pr harbor dev harbor 5602 given back to you (A392).',
+      'then its thread reads Pr harbor dev harbor 5602 is with you again (A392).',
       (tester) async {
         await startOnHarbor(tester, backend);
         await askFromRow(tester, 5602);
@@ -387,7 +387,7 @@ void main() {
           find.byWidgetPredicate(
             (widget) =>
                 widget is InfoLineRow &&
-                widget.what == 'Pr harbor dev harbor 5602 given back to you',
+                widget.what == 'Pr harbor dev harbor 5602 is with you again',
           ),
           findsOneWidget,
         );

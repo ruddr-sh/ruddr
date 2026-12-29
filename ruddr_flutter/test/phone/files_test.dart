@@ -153,7 +153,7 @@ void main() {
 
       testWidgets(
         "when socket_path.dart's line 4 is long pressed, "
-        'then the sheet holds a new note on socket_path.dart 4 that Design pages answers, as it works here.',
+        'then the sheet holds a new note on socket_path.dart 4 that Design pages answers: it works in this folder.',
         (tester) async {
           await showFilesOnPhone(tester, backend);
           await openInTree(tester, [
@@ -177,7 +177,7 @@ void main() {
               for (final text in [
                 'On “socket_path.dart 4”',
                 'Design pages',
-                'answers, as it works here',
+                'answers: it works in this folder',
               ])
                 inFileSheet(
                   find.text(text, findRichText: true),
@@ -190,7 +190,7 @@ void main() {
 
       testWidgets(
         "when Optimizer has last written socket_path.dart, and its line 4 is long pressed, "
-        'then the sheet holds a new note that Optimizer answers, as it works here.',
+        'then the sheet holds a new note that Optimizer answers: it works in this folder.',
         (tester) async {
           backend.filesWriters[(CodeFiles.kestrel, CodeFiles.socketPath)] =
               CodeWork.optimizer.id;
@@ -213,7 +213,10 @@ void main() {
 
           expect(
             [
-              for (final text in ['Optimizer', 'answers, as it works here'])
+              for (final text in [
+                'Optimizer',
+                'answers: it works in this folder',
+              ])
                 inFileSheet(find.text(text)).evaluate().length,
             ],
             [1, 1],

@@ -37,7 +37,7 @@ void main() {
     await tester.enterText(leaving.composerOf('Message Retry fix…'), 'Hello');
     await tester.pump();
 
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await tester.idle();
     await ctrlEnter(tester);
     await emergency.pumpThrough(tester);
@@ -115,7 +115,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
     await emergency.pumpThrough(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await emergency.pumpThrough(tester);
     tester.view.viewInsets = const FakeViewPadding(bottom: 200);
     await tester.pump();
@@ -144,7 +144,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
     await emergency.pumpThrough(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await emergency.pumpThrough(tester);
     backend.write(ChatState.retryFix.id, [
       AgentMessage(id: 'm:9', at: DateTime(2026, 11, 6, 15, 29), text: words),
@@ -178,7 +178,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
     await emergency.pumpThrough(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await emergency.pumpThrough(tester);
     backend.write(
       ChatState.retryFix.id,

@@ -2486,7 +2486,8 @@ List<Widget> _pieceViews(
           TodayWork.wait when open => 'waits on you',
           TodayWork.review when open =>
             span.round >= 2 ? 're-review' : 'review',
-          TodayWork.review when span.askedFixes && allWords => 'asked fixes',
+          TodayWork.review when span.askedFixes && allWords =>
+            'asked for fixes',
           _ => null,
         };
   final which = (span.unit.name, span.work, span.round, piece.from);

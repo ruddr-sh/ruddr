@@ -465,7 +465,7 @@ void main() {
       );
 
       testWidgets('when the thread on line 11 is clicked, '
-          'then its box says that writing there opens the note again (L729).', (
+          'then its box says that writing there reopens the note (L729).', (
         tester,
       ) async {
         await startWithReview(tester, backend);
@@ -477,7 +477,7 @@ void main() {
         expect(
           inCard(
             noteCardOf(ReviewPage.line11Note.id!),
-            find.text('Write here and the note opens again'),
+            find.text('Write to reopen it'),
           ),
           findsOneWidget,
         );
@@ -829,7 +829,9 @@ void main() {
           await takeCodeToFoot(tester);
 
           await tester.tap(
-            inReviewCode(find.text('1 outdated, its lines since changed')),
+            inReviewCode(
+              find.text('1 outdated thread: its lines have changed'),
+            ),
           );
           await letPageSettle(tester);
 

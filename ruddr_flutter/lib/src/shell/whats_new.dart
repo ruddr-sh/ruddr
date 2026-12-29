@@ -719,7 +719,7 @@ class WhatsNewSheet extends HookConsumerWidget {
             title: 'Changes',
             about: [
               if (release != null) 'Ruddr $release',
-              if (known.serverRuns case final runs?) 'the server runs $runs',
+              if (known.serverRuns case final runs?) 'server on $runs',
             ],
             door: Button(
               label: 'Licences',

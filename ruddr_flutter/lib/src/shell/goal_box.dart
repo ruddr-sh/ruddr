@@ -267,7 +267,7 @@ class _AimMenu extends HookConsumerWidget {
                 MenuItem(
                   glyph: Glyphs.goal,
                   label: 'Set a goal',
-                  detail: 'It works until what you say is true',
+                  detail: 'Works until your goal is met',
                   onTap: () {
                     aims.set(box, const GoalAim());
                     close();
@@ -277,7 +277,7 @@ class _AimMenu extends HookConsumerWidget {
                 MenuItem(
                   glyph: Glyphs.loop,
                   label: 'Run on a loop',
-                  detail: 'Your words again, at an interval',
+                  detail: 'Sends your message again at an interval',
                   onTap: () => intervals.value = true,
                 ),
             ],

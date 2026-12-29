@@ -3433,7 +3433,8 @@ final class ReviewService {
     final lines = _linesIn(text);
     if (last > lines.length) {
       throw DecisionService._invalid(
-        '$file has ${lines.length} lines at ${_short(commit)}',
+        '$file has ${lines.length} ${lines.length == 1 ? 'line' : 'lines'} at '
+        '${_short(commit)}',
       );
     }
     return {

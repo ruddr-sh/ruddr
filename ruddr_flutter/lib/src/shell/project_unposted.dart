@@ -134,7 +134,7 @@ class UnpostedList extends HookConsumerWidget {
 
   /// What screen readers call it, and what it says where Find holds none.
   static const label = "What you haven't posted";
-  static const nothingFoundLabel = 'Nothing found';
+  static const nothingFoundLabel = 'No results';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

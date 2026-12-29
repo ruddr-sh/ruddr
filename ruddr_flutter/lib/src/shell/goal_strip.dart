@@ -13,7 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/whole_line.dart';
-import 'context_donut.dart' show tokensLabel;
+import 'count_label.dart';
 import 'draft_sync.dart' show newSendId;
 import 'time.dart';
 
@@ -51,7 +51,7 @@ StripSays? goalSays(ChatGoal goal) => switch (goal.state) {
   GoalState.overBudget => switch ((goal.tokens, goal.budget)) {
     (final tokens?, final budget?) => (
       lead: '',
-      strong: '${linesLabel(tokens)} of ${linesLabel(budget)} tokens',
+      strong: '${linesLabel(tokens)} of ${tokenCount(budget)}',
       bad: true,
     ),
     _ => null,
@@ -85,7 +85,7 @@ String _workingLabel(ChatGoal goal) {
     null => 'Working',
   };
   return switch (goal.tokens) {
-    final tokens? => '$working · ${tokensLabel(tokens)} tokens',
+    final tokens? => '$working · ${tokenCount(tokens)}',
     null => working,
   };
 }

@@ -431,11 +431,18 @@ DateTime soFarLabelChanges(DateTime since, DateTime now) {
 }
 
 /// [minutes] as Orca shows a span, as the status bar does a reset's: 2d
-/// 18h, then 2h 10m, then 45m.
+/// 18h, then 2h 10m, then 45m; a whole day or hour alone as [spanLabel] says
+/// one, 2 d and 1 h.
 String shortSpanLabel(int minutes) {
   const day = 24 * 60;
-  if (minutes >= day) return '${minutes ~/ day}d ${minutes % day ~/ 60}h';
-  if (minutes >= 60) return '${minutes ~/ 60}h ${minutes % 60}m';
+  if (minutes >= day) {
+    final (days, hours) = (minutes ~/ day, minutes % day ~/ 60);
+    return hours == 0 ? '$days d' : '${days}d ${hours}h';
+  }
+  if (minutes >= 60) {
+    final (hours, rest) = (minutes ~/ 60, minutes % 60);
+    return rest == 0 ? '$hours h' : '${hours}h ${rest}m';
+  }
   return '${minutes}m';
 }
 

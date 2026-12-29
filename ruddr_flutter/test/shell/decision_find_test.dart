@@ -312,7 +312,7 @@ void main() {
 
     await typeInFind(tester, 'xyz');
 
-    expect(inView(find.text('No decision holds “xyz”.')), findsOneWidget);
+    expect(inView(find.text('No results for “xyz”')), findsOneWidget);
     expect(inFind(find.text('0 found')), findsOneWidget);
   });
 

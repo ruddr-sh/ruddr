@@ -201,7 +201,7 @@ void main() {
       expect(
         [refused, mac.holds(mac.applications), mac.apps.asked],
         [
-          "quit the Ruddr that's open, then try again.",
+          "Quit the Ruddr that's open, then try again.",
           {'Ruddr.app': 'build 7'},
           ['quit $there'],
         ],
@@ -284,7 +284,7 @@ void main() {
 
     test("when it installs itself where build 7 is, "
         "and its copy's signature doesn't hold, "
-        "then it says so in macOS's words, "
+        "then it says why, "
         'and build 7 stays, whole, never asked to quit.', () async {
       await mac.ruddr('${mac.applications}/Ruddr.app', number: 7);
       await mac.stand(
@@ -297,7 +297,7 @@ void main() {
       expect(
         [refused, mac.holds(mac.applications), mac.apps.asked],
         [
-          'a sealed resource is missing or invalid',
+          'The copy was incomplete. Download Ruddr again.',
           {'Ruddr.app': 'build 7'},
           isEmpty,
         ],
@@ -318,14 +318,14 @@ void main() {
       expect(
         [refused, mac.holds(mac.applications)],
         [
-          "Apple's ticket didn't come with the copy",
+          'The copy was incomplete. Download Ruddr again.',
           {'Ruddr.app': 'build 7'},
         ],
       );
     });
 
     test('when it installs itself where build 7 is, and the disk fills up, '
-        "then it says so in macOS's words, "
+        "then it says the disk has no room, "
         'and build 7 stays, whole and alone.', () async {
       await mac.ruddr('${mac.applications}/Ruddr.app', number: 7);
       await mac.stand(
@@ -338,7 +338,7 @@ void main() {
       expect(
         [refused, mac.holds(mac.applications)],
         [
-          'No space left on device',
+          "There's no room left on the disk.",
           {'Ruddr.app': 'build 7'},
         ],
       );

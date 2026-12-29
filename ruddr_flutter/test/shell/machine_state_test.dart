@@ -55,7 +55,7 @@ void main() {
     expect(read(cpuOf(const Machine(cpu: 70.5))), ('71%', Level.bad));
   });
 
-  test('Given 89 GB of 100 really in use, '
+  test('Given 89 GB of 100 in use, '
       "when RAM's figure is read, "
       'then it reads 89%, green.', () {
     expect(read(ramOf(const Machine(ramTotal: 100 * gb, ramUsed: 89 * gb))), (
@@ -64,7 +64,7 @@ void main() {
     ));
   });
 
-  test('Given 90 GB of 100 really in use, '
+  test('Given 90 GB of 100 in use, '
       "when RAM's figure is read, "
       'then it reads 90%, orange.', () {
     expect(read(ramOf(const Machine(ramTotal: 100 * gb, ramUsed: 90 * gb))), (
@@ -73,7 +73,7 @@ void main() {
     ));
   });
 
-  test('Given 95 GB of 100 really in use, '
+  test('Given 95 GB of 100 in use, '
       "when RAM's figure is read, "
       'then it reads 95%, orange.', () {
     expect(read(ramOf(const Machine(ramTotal: 100 * gb, ramUsed: 95 * gb))), (
@@ -82,7 +82,7 @@ void main() {
     ));
   });
 
-  test('Given 96 GB of 100 really in use, '
+  test('Given 96 GB of 100 in use, '
       "when RAM's figure is read, "
       'then it reads 96%, red.', () {
     expect(read(ramOf(const Machine(ramTotal: 100 * gb, ramUsed: 96 * gb))), (
@@ -266,8 +266,8 @@ void main() {
     final now = MachinePage.readAt;
 
     test("when RAM's tip is read, "
-        'then it reads RAM: 44 of 80 GB really in use.', () {
-      expect(ramTip(MachinePage.drawn), 'RAM: 44 of 80 GB really in use');
+        'then it reads Memory: 44 of 80 GB in use.', () {
+      expect(ramTip(MachinePage.drawn), 'Memory: 44 of 80 GB in use');
     });
 
     test(
@@ -356,6 +356,36 @@ void main() {
     },
   );
 
+  test('Given a machine whose disk has 500 MB free of 1000 GB, '
+      "when Machine's Disk tile says what's left, "
+      'then it reads 500 MB free, never 0 GB (L700).', () {
+    const machine = Machine(diskTotal: 1000 * gb, diskFree: 500 << 20);
+
+    final fact = tileFact(machine, MachineTile.disk);
+
+    expect(fact, '500 MB free');
+  });
+
+  test('Given a machine whose disk has 300 KB free of 1000 GB, '
+      "when Machine's Disk tile says what's left, "
+      'then it reads 300 KB free (L700).', () {
+    const machine = Machine(diskTotal: 1000 * gb, diskFree: 300 << 10);
+
+    final fact = tileFact(machine, MachineTile.disk);
+
+    expect(fact, '300 KB free');
+  });
+
+  test('Given a machine with 700 MB of its 8 GB of memory in use, '
+      "when Machine's Memory tile says it, "
+      'then it reads 700 MB of 8 GB (L700).', () {
+    const machine = Machine(ramTotal: 8 * gb, ramUsed: 700 << 20);
+
+    final fact = tileFact(machine, MachineTile.memory);
+
+    expect(fact, '700 MB of 8 GB');
+  });
+
   test(
     "Given This Mac, its disk Macintosh HD, and a reading after it with none of its disk's figures, "
     "when Disk's tip is read, "
@@ -392,26 +422,29 @@ void main() {
       final machine = MachineDrawn.stopped;
 
       test("when CPU's tip is read, "
-          "then it reads CPU: Windows' figures stopped, then why.", () {
+          "then it reads CPU: Windows' figures stopped updating, then why.", () {
         expect(
           cpuTip(machine),
-          "CPU: Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
+          "CPU: Windows' figures stopped updating · ${MachineDrawn.stoppedWhy}",
         );
       });
 
-      test("when RAM's tip is read, "
-          "then it reads RAM: Windows' figures stopped, then why.", () {
-        expect(
-          ramTip(machine),
-          "RAM: Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
-        );
-      });
+      test(
+        "when RAM's tip is read, "
+        "then it reads Memory: Windows' figures stopped updating, then why.",
+        () {
+          expect(
+            ramTip(machine),
+            "Memory: Windows' figures stopped updating · ${MachineDrawn.stoppedWhy}",
+          );
+        },
+      );
 
       test("when Disk's tip is read, "
-          "then it reads Disk: Windows' figures stopped, then why.", () {
+          "then it reads Disk: Windows' figures stopped updating, then why.", () {
         expect(
           diskTip(machine),
-          "Disk: Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
+          "Disk: Windows' figures stopped updating · ${MachineDrawn.stoppedWhy}",
         );
       });
     },
@@ -426,8 +459,8 @@ void main() {
     });
 
     test("when RAM's tip is read, "
-        'then it reads RAM: no reading yet.', () {
-      expect(ramTip(machine), 'RAM: no reading yet');
+        'then it reads Memory: no reading yet.', () {
+      expect(ramTip(machine), 'Memory: no reading yet');
     });
 
     test("when Disk's tip is read, "

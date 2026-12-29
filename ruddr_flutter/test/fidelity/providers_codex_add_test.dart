@@ -161,7 +161,7 @@ void main() {
   testWidgets(
     "Given Search's chat with Codex's Main on Plus and Second on Pro 200, in the light theme, "
     "when Providers shows Codex's row and the window is captured, "
-    'then the capture shows Second apart under the row, not combined.',
+    'then the capture shows Second apart under the row, counted apart.',
     (tester) async {
       await openCodex(
         tester,
@@ -172,7 +172,7 @@ void main() {
 
       await captureWindow(tester, 'codex-apart.light');
 
-      expect(inProvidersPanel(find.text('not combined')), findsOneWidget);
+      expect(inProvidersPanel(find.text('counted apart')), findsOneWidget);
     },
   );
 

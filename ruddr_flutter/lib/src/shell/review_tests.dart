@@ -25,6 +25,7 @@ import 'code_layout.dart';
 import 'code_peek.dart' show CodePopups;
 import 'code_texts.dart' show CodeText;
 import 'code_wrap.dart' show codeWrapsProvider;
+import 'count_label.dart';
 import 'review_code.dart';
 import 'review_state.dart';
 import 'window_keys.dart';
@@ -375,7 +376,7 @@ String testsHeadOf(ReviewTests tests) {
       regrouped: sum((file) => file.regrouped),
       removed: sum((file) => file.removed),
     ),
-    '${shown.length} ${shown.length == 1 ? 'file' : 'files'}',
+    countLabel(shown.length, 'file'),
   ].join(' · ');
 }
 
@@ -2301,7 +2302,7 @@ class _Words extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.only(left: _dotAfter),
                   child: Semantics(
-                    label: 'Sets nothing up',
+                    label: 'No setup',
                     child: Container(
                       width: _dotSide,
                       height: _dotSide,
@@ -2341,7 +2342,7 @@ class _FoldLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final words = '$tests ${tests == 1 ? 'test' : 'tests'} reviewed';
+    final words = '${countLabel(tests, 'test')} reviewed';
     return Semantics(
       container: true,
       label: words,
@@ -2650,8 +2651,7 @@ class _SaysUnder extends StatelessWidget {
       _saysApart +
       IconButtonGhost.sideOf(small: true);
 
-  static String _expectsOf(int expects) =>
-      '$expects ${expects == 1 ? 'expect' : 'expects'}';
+  static String _expectsOf(int expects) => countLabel(expects, 'check');
 
   @override
   Widget build(BuildContext context) {

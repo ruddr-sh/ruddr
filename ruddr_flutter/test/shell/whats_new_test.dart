@@ -378,7 +378,7 @@ void main() {
     });
 
     testWidgets('when What\'s new is closed and the app\'s name clicked, '
-        'then Changes says the server runs 88be31a.', (tester) async {
+        'then Changes says server on 88be31a.', (tester) async {
       await startWith(tester, PageChanges.afterReopen, backend: backend);
 
       await tester.tap(
@@ -389,10 +389,7 @@ void main() {
       await settle(tester);
 
       expect(
-        find.descendant(
-          of: sheet,
-          matching: find.text('the server runs 88be31a'),
-        ),
+        find.descendant(of: sheet, matching: find.text('server on 88be31a')),
         findsOneWidget,
       );
     });

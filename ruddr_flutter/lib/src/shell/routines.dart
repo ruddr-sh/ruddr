@@ -42,21 +42,34 @@ String routineWhen(Routine routine, DateTime now) {
     Routine(:final nextAt?) => 'next ${nextRunLabel(nextAt, now)}',
     _ => '',
   };
-  if (routine.runs.isEmpty) {
+  final runs = _onWhoseClock(routine, now);
+  if (runs.isEmpty) {
     return next.isEmpty ? '' : next[0].toUpperCase() + next.substring(1);
   }
-  return next.isEmpty ? routine.runs : '${routine.runs}, $next';
+  return next.isEmpty ? runs : '$runs, $next';
+}
+
+/// [routine]'s times in Ruddr's words, which are on the PC's clock, saying so
+/// where this device's differs at its next run, whose time is this one's:
+/// "Every day at 08:00, your PC's time".
+String _onWhoseClock(Routine routine, DateTime now) {
+  final here = (routine.nextAt ?? now).toLocal().timeZoneOffset;
+  return switch (routine.clockOffset) {
+    final there? when there != here => "${routine.runs}, your PC's time",
+    _ => routine.runs,
+  };
 }
 
 /// When [routine] runs, as it says it opened: its times in Ruddr's words,
 /// and that each run starts its chat fresh where its agent set it so
 /// (L580; schedules/p2 A): "Sundays at 10:00, starts fresh". Empty for one
 /// that goes on from its last run, at times Ruddr has no words for.
-String routineRuns(Routine routine) => switch (routine) {
-  Routine(startsFresh: false, :final runs) => runs,
-  Routine(runs: '') => 'Starts fresh',
-  Routine(:final runs) => '$runs, starts fresh',
-};
+String routineRuns(Routine routine, DateTime now) =>
+    switch ((_onWhoseClock(routine, now), routine.startsFresh)) {
+      (final runs, false) => runs,
+      ('', true) => 'Starts fresh',
+      (final runs, true) => '$runs, starts fresh',
+    };
 
 /// What a routine's step, [line], says in the thread: whose it was where it
 /// was yours, its name, and when it runs where the step says it.
@@ -561,7 +574,7 @@ class RoutineOpened extends HookConsumerWidget {
           : row(label, Padding(padding: room, child: value));
     }
 
-    final runs = routineRuns(routine);
+    final runs = routineRuns(routine, now);
     final actions = ref.read(chatActionsProvider);
     return Column(
       mainAxisSize: MainAxisSize.min,

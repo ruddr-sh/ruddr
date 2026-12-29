@@ -265,7 +265,11 @@ void main() {
         await typeOver(tester, 'Address', '192.168.1.23', keyboard: 300);
 
         expect(
-          shownOf(tester, 'Address', 'Nothing answers at 192.168.1.23:8744'),
+          shownOf(
+            tester,
+            'Address',
+            'No answer from 192.168.1.23. Check that Ruddr is open on your PC, and that both are on the same Wi-Fi.',
+          ),
           (field: 1.0, words: 1.0),
         );
       },
@@ -313,7 +317,11 @@ void main() {
       await typeOver(tester, 'Address', '192.168.1.23', keyboard: 260);
 
       expect(
-        shownOf(tester, 'Address', 'Nothing answers at 192.168.1.23:8744'),
+        shownOf(
+          tester,
+          'Address',
+          'No answer from 192.168.1.23. Check that Ruddr is open on your PC, and that both are on the same Wi-Fi.',
+        ),
         (field: 1.0, words: 1.0),
       );
     },
@@ -362,7 +370,11 @@ void main() {
         await typeOver(tester, 'Address', '192.168.1.23', keyboard: 217);
 
         expect(
-          shownOf(tester, 'Address', 'Nothing answers at 192.168.1.23:8744'),
+          shownOf(
+            tester,
+            'Address',
+            'No answer from 192.168.1.23. Check that Ruddr is open on your PC, and that both are on the same Wi-Fi.',
+          ),
           (field: 1.0, words: 1.0),
         );
       },
@@ -429,7 +441,11 @@ void main() {
         await typeOver(tester, 'Address', '192.168.1.23', keyboard: 217);
 
         expect(
-          shownOf(tester, 'Address', 'Nothing answers at 192.168.1.23:8744'),
+          shownOf(
+            tester,
+            'Address',
+            'No answer from 192.168.1.23. Check that Ruddr is open on your PC, and that both are on the same Wi-Fi.',
+          ),
           (field: 1.0, words: 1.0),
         );
       },

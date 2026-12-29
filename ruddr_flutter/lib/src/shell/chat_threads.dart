@@ -2365,7 +2365,7 @@ class ResolvedBand extends ConsumerWidget {
           ),
           Expanded(
             child: Text(
-              '${resolvedLabel(ref, chat, thread)}. Writing opens it again.',
+              '${resolvedLabel(ref, chat, thread)}. Write to reopen it.',
               style: TextStyle(
                 fontSize: FontSizes.xs,
                 height: 1.4,

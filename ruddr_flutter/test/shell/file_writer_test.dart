@@ -71,7 +71,7 @@ void main() {
 
         expect(
           cardReads(tester).answers,
-          'Optimizer answers, as it works here',
+          'Optimizer answers: it works in this folder',
         );
       });
 
@@ -122,7 +122,7 @@ void main() {
 
           expect(
             cardReads(tester).answers,
-            'Optimizer answers, as it works here',
+            'Optimizer answers: it works in this folder',
           );
         },
       );
@@ -161,7 +161,10 @@ void main() {
       await backend.archive(CodeWork.optimizer.id);
       await letPageSettle(tester);
 
-      expect(cardReads(tester).answers, 'Brief answers, as it works here');
+      expect(
+        cardReads(tester).answers,
+        'Brief answers: it works in this folder',
+      );
     },
   );
 
@@ -177,7 +180,7 @@ void main() {
 
       expect(
         [backend.filesNotes.length, cardReads(tester).answers],
-        [0, 'Pick the chat that answers'],
+        [0, 'Choose which chat answers'],
       );
     },
   );
@@ -232,7 +235,7 @@ void main() {
 
           expect(
             [cardReads(tester).answers, tester.getRect(newNoteCard)],
-            ['Optimizer answers, as it works here', before],
+            ['Optimizer answers: it works in this folder', before],
           );
         },
       );
@@ -252,7 +255,7 @@ void main() {
 
       expect(
         cardReads(tester).answers,
-        'Design pages answers, as it works here',
+        'Design pages answers: it works in this folder',
       );
     },
   );
@@ -274,7 +277,7 @@ void main() {
 
       expect(
         [
-          for (final words in ['answers', 'answers, as it works here'])
+          for (final words in ['answers', 'answers: it works in this folder'])
             find
                 .descendant(of: noteCard, matching: find.text(words))
                 .evaluate()
@@ -306,7 +309,10 @@ void main() {
       await openInTree(tester, ['socket_path.dart']);
       await ctrlClickLine(tester, line4);
 
-      expect(cardReads(tester).answers, 'Optimizer answers, as it works here');
+      expect(
+        cardReads(tester).answers,
+        'Optimizer answers: it works in this folder',
+      );
     },
   );
 }

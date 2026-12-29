@@ -255,7 +255,7 @@ void main() {
             ).evaluate().length,
             isIn: inFoundRow(
               'Design pages',
-              find.text('✓ In, chat 21'),
+              find.text('✓ Brought in, chat 21'),
             ).evaluate().length,
           ),
           (said: 1, isIn: 0),

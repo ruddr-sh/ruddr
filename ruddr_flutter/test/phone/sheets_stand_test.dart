@@ -413,8 +413,8 @@ void main() {
             },
             {
               'words': [
-                "Reset Codex's windows?",
-                "This uses one of the 2 resets your account holds. Codex's windows start over now.",
+                "Reset Codex's limits?",
+                "This uses one of the 2 resets your account holds. Codex's limits start again from now.",
                 "Studio-PC can't be reached",
                 'Cancel',
                 'Reset now',

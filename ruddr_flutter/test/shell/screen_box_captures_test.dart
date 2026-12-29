@@ -41,7 +41,7 @@ Future<void> showDesktopScreen(WidgetTester tester, FakeBackend backend) async {
   );
   openChat(tester, ChatState.retryFix.id);
   await settle(tester);
-  await tester.tap(find.text('Open screen'));
+  await tester.tap(find.text('Open its terminal'));
   await settle(tester);
 }
 
@@ -57,7 +57,7 @@ Future<void> showPhoneScreen(WidgetTester tester, FakeBackend backend) async {
     ),
   );
   await settle(tester);
-  await tester.tap(find.text('Open screen'));
+  await tester.tap(find.text('Open its terminal'));
   await settle(tester);
 }
 

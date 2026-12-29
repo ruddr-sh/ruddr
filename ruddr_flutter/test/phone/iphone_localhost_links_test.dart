@@ -507,7 +507,7 @@ void main() {
 
       testWidgets(
         'when the sync demo at localhost:5173 opens, '
-        "then its place says it couldn't open localhost, as an iPhone reaches your PC's localhost from iOS 17 on, with nothing to try again (S552).",
+        "then its place says it couldn't open localhost, as this iPhone needs iOS 17 or later to open localhost links, with nothing to try again (S552).",
         (tester) async {
           IOSWebViewCreation().answer(tester);
           answerIPhoneProxy(takes: false);
@@ -523,7 +523,7 @@ void main() {
             (
               says: faceSays("Couldn't open localhost").evaluate().length,
               why: faceSays(
-                "an iPhone reaches your PC's localhost from iOS 17 on",
+                "this iPhone needs iOS 17 or later to open localhost links",
               ).evaluate().length,
               button: triesAgain.evaluate().length,
             ),

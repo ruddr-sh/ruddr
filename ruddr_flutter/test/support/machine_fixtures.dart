@@ -49,7 +49,7 @@ abstract final class MachinePage {
     resetsAt: readAt.add(const Duration(days: 2, hours: 16)),
   );
 
-  /// The machine as drawn: CPU at 48%, RAM 44 of 80 GB really in use (55%),
+  /// The machine as drawn: CPU at 48%, RAM 44 of 80 GB in use (55%),
   /// Windows' own at 67% with WSL holding 22 GB and using 13, C: 87% full
   /// with 124 of 930 GB free, and the windows above, in the server's order:
   /// Claude's five hours, its week and Fable's, then Codex's week, both

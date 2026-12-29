@@ -49,7 +49,7 @@ void main() {
   testWidgets(
     'Given Design pages open on the desktop, its agent stopped with no status 20 s after launch, '
     'when the thread shows, '
-    'then its card says No status 20 s after launch and offers Resume, then Open screen.',
+    'then its card says No status 20 s after launch and offers Resume, then Open its terminal.',
     (tester) async {
       await showOnDesktop(
         tester,
@@ -60,7 +60,7 @@ void main() {
 
       expect(cardOf(tester), (
         says: 'No status 20 s after launch',
-        offers: 'Resume / Open screen',
+        offers: 'Resume / Open its terminal',
       ));
     },
   );
@@ -200,7 +200,7 @@ void main() {
   testWidgets(
     'Given Design pages pushed on the phone, its agent stopped with no status 20 s after launch, '
     'when the thread shows, '
-    'then its card says No status 20 s after launch and offers Resume, then Open screen.',
+    'then its card says No status 20 s after launch and offers Resume, then Open its terminal.',
     (tester) async {
       await showOnPhone(
         tester,
@@ -211,7 +211,7 @@ void main() {
 
       expect(cardOf(tester), (
         says: 'No status 20 s after launch',
-        offers: 'Resume / Open screen',
+        offers: 'Resume / Open its terminal',
       ));
     },
   );

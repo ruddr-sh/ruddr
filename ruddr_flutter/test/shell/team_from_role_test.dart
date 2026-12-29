@@ -518,7 +518,7 @@ void main() {
                   tester.getBottomLeft(face).dy <=
                   tester.getTopLeft(inTeamSheet(find.text('Add a member'))).dy,
               from: inTeamSheet(
-                find.text('3 agents, each in its role · or empty, adding each'),
+                find.text('3 agents, each in its role · or start empty'),
               ).evaluate().length,
             ),
             (

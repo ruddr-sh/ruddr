@@ -21,7 +21,11 @@ import 'chat_find_state.dart' show chatFindProvider;
 import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
 import 'box_lists.dart' show givenPicksProvider;
 import 'composer.dart'
-    show boxSendsProvider, composerDraftsProvider, composerNotSentProvider;
+    show
+        boxSendsProvider,
+        composerDraftsProvider,
+        composerNotSentProvider,
+        neverReached;
 import 'composer_images.dart' show composerImagesProvider;
 import 'last_acted.dart';
 import 'new_chat.dart';
@@ -3586,7 +3590,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       // lost its answer stays on its way, saying so past its wait (A425's
       // answer 2).
       if (ref.mounted && !went) {
-        _refused(decision, back(), "The server didn't take it.", past: past);
+        _refused(decision, back(), neverReached, past: past);
       }
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -3686,7 +3690,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       // tells whether it waits with them: nothing went. One that went and
       // lost its answer stays on its way, saying so past its wait.
       if (ref.mounted && !went) {
-        _refused(check, null, "The server didn't take it.");
+        _refused(check, null, neverReached);
       }
       FlutterError.reportError(
         FlutterErrorDetails(

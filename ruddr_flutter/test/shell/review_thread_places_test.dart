@@ -323,7 +323,7 @@ void main() {
             inThreadAlone(
               findWords(
                 'Your note · Nov 6. '
-                'Its file left the review; its lines stand as written.',
+                'This file is no longer in the review. The lines are shown as they were.',
               ),
             ),
             findsOneWidget,
@@ -581,7 +581,7 @@ void main() {
             inThreadAlone(
               findWords(
                 "Design pages's note · Nov 6. "
-                'Its file left the review; its lines stand as written.',
+                'This file is no longer in the review. The lines are shown as they were.',
               ),
             ),
             findsOneWidget,
@@ -804,7 +804,7 @@ void main() {
             inThreadAlone(
               findWords(
                 'S121, round 1 · Nov 14. '
-                'Its file left the review when S121 landed; its lines stand as written.',
+                'This file left the review when S121 landed. The lines are shown as they were.',
               ),
             ),
             findsOneWidget,

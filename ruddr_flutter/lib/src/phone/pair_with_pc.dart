@@ -196,7 +196,7 @@ const codeRefusedWords =
 /// What a pairing says when its PC takes no code from this phone for a
 /// minute, the right one neither, as too many came wrong (A571).
 const heldOffWords =
-    'Too many wrong codes. Wait a minute, then use the one your computer '
+    'Too many wrong codes. Wait a minute, then use the one your PC '
     'shows.';
 
 /// How long a PC takes no code from a phone it holds off (S448).
@@ -206,20 +206,27 @@ const heldOffFor = Duration(minutes: 1);
 /// its server failed (A571). It asks for a new code, as Scan reads no code
 /// twice and the one it sent may be used.
 const claimBrokeWords =
-    "Pairing didn't finish. Open Pair a phone on your computer and try "
+    "Pairing didn't finish. Open Pair a phone on your PC and try "
     'again.';
 
 /// What a pairing says when the phone's keychain couldn't keep it (A571).
 const notKeptWords =
     "This phone couldn't save the pairing. Open Pair a phone on your "
-    'computer and try again.';
+    'PC and try again.';
 
 /// What Type it says under an address that can't be one (A571).
 const notAnAddressWords = 'Enter an address, such as 192.168.1.23.';
 
-/// What Scan and the moved foot say when none of a PC's ways in answers:
-/// [name] isn't at its Wi-Fi's [address] (design page 84, #phone-moved).
-String notAtWords(String name, String address) => "$name isn't at $address";
+/// What the moved foot says when none of a PC's ways in answers: [name], at
+/// its Wi-Fi's [address] (design page 84, #phone-moved).
+String notAtWords(String name, String address) =>
+    'No answer from $name at $address';
+
+/// What Scan and Type it say when nothing answers [from] there: what to look
+/// at on both.
+String noAnswerWords(String from) =>
+    'No answer from $from. Check that Ruddr is open on your PC, and that both '
+    'are on the same Wi-Fi.';
 
 /// The name a QR gives its PC, or Your PC for one that gives none.
 String _nameOf(PairingQr qr) => qr.name.isEmpty ? 'Your PC' : qr.name;
@@ -476,7 +483,7 @@ class ScanScreen extends HookConsumerWidget {
         tried.value = words;
         failed.value = pairingFailed(
           error,
-          noWayIn: notAtWords(_nameOf(qr), qr.addresses.first),
+          noWayIn: noAnswerWords('${_nameOf(qr)} at ${qr.addresses.first}'),
         );
         if (error is HeldOff) {
           heldOff.value ??= Timer(heldOffFor, () {
@@ -975,13 +982,12 @@ class TypeItScreen extends HookConsumerWidget {
     switch ((read.value, failed.value)) {
       case (null, _):
         underAddress = noAddress.value ? notAnAddressWords : null;
-      case ((final host, final port, null), _) ||
-          ((final host, final port, _), NoWayIn()):
-        underAddress = _nothingAt(host, port);
+      case ((final host, _, null), _) || ((final host, _, _), NoWayIn()):
+        underAddress = noAnswerWords(host);
       case (_, null):
         break;
-      case ((final host, final port, _), final error?):
-        final words = pairingFailed(error, noWayIn: _nothingAt(host, port));
+      case ((final host, _, _), final error?):
+        final words = pairingFailed(error, noWayIn: noAnswerWords(host));
         switch (error) {
           case CodeRefused() || HeldOff():
             underCode = words;
@@ -1069,10 +1075,6 @@ class TypeItScreen extends HookConsumerWidget {
       ),
     );
   }
-
-  /// What Type it says when nothing answers at [host] on [port].
-  static String _nothingAt(String host, int port) =>
-      'Nothing answers at $host:$port';
 
   /// An address as you type it: its host, an IPv6 one in brackets, then its
   /// port if it has one.

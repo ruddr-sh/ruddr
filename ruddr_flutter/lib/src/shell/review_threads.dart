@@ -768,11 +768,11 @@ final reviewScopedThreadsProvider = Provider.autoDispose
       .firstOrNull;
   final why = switch (file) {
     ReviewFile(status: ReviewFileStatus.removed) =>
-      'Its file is removed in the review',
-    ReviewFile(binary: true) => 'Its file is binary now',
+      'This file is removed in the review',
+    ReviewFile(binary: true) => 'This file is binary now',
     _ when landed && unitName != null =>
-      'Its file left the review when $unitName landed',
-    _ => 'Its file left the review',
+      'This file left the review when $unitName landed',
+    _ => 'This file is no longer in the review',
   };
-  return (who: '$who.', why: '$why; its lines stand as written.');
+  return (who: '$who.', why: '$why. The lines are shown as they were.');
 }

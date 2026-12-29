@@ -57,7 +57,9 @@ void main() {
           await takeCodeToFoot(tester);
 
           await tester.tap(
-            inReviewCode(find.text('1 outdated, its lines since changed')),
+            inReviewCode(
+              find.text('1 outdated thread: its lines have changed'),
+            ),
           );
           await letPageSettle(tester);
           await openGitHubThread(tester);

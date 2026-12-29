@@ -29,7 +29,7 @@ Finder inAdding(Finder finder) =>
 /// alone where Main's reading is minutes old, as the page draws it.
 List<String> secondSays(WidgetTester tester) => [
   for (final words in providersWords(tester))
-    if (words.startsWith('read') || words.startsWith('nothing')) words,
+    if (words.startsWith('read') || words.startsWith('no new')) words,
 ];
 
 /// Claude's subscription [name] on [plan], its week alone, [used] percent
@@ -574,7 +574,7 @@ void main() {
 
       testWidgets(
         'when you click Claude and its head, and rest the pointer on Second\'s "read 6 h ago", '
-        'then its tip says Ruddr looked at 14:29 and Claude gave no figures (S663).',
+        'then its tip says Ruddr checked at 14:29 and Claude reported no usage (S663).',
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, claudeMark);
@@ -586,7 +586,7 @@ void main() {
           await restOn(tester, read);
 
           expect(
-            tipSays(read, 'Ruddr looked at 14:29, and Claude gave no figures.'),
+            tipSays(read, 'Checked at 14:29. Claude reported no usage.'),
             findsOneWidget,
           );
         },
@@ -672,24 +672,24 @@ void main() {
 
         await tapInProviders(tester, claudeHead);
 
-        expect(secondSays(tester), ['nothing new']);
+        expect(secondSays(tester), ['no new figures']);
       });
 
       testWidgets(
-        'when you click Claude and its head, and rest the pointer on Second\'s "nothing new", '
-        'then its tip says Ruddr looked at 14:30 and Claude gave no figures (L660).',
+        'when you click Claude and its head, and rest the pointer on Second\'s "no new figures", '
+        'then its tip says Ruddr checked at 14:30 and Claude reported no usage (L660).',
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, claudeHead);
           final says = inProvidersPanel(
-            find.text('nothing new', findRichText: true),
+            find.text('no new figures', findRichText: true),
           );
 
           await restOn(tester, says);
 
           expect(
-            tipSays(says, 'Ruddr looked at 14:30, and Claude gave no figures.'),
+            tipSays(says, 'Checked at 14:30. Claude reported no usage.'),
             findsOneWidget,
           );
         },
@@ -708,7 +708,7 @@ void main() {
 
           expect(
             (before.join(), secondSays(tester).join()),
-            ('nothing new', ''),
+            ('no new figures', ''),
           );
         },
       );
@@ -742,7 +742,7 @@ void main() {
 
           await tapInProviders(tester, claudeHead);
 
-          expect(secondSays(tester), ['nothing new · read 2 h ago']);
+          expect(secondSays(tester), ['no new figures · read 2 h ago']);
         },
       );
 
@@ -759,7 +759,7 @@ void main() {
 
           expect(
             (before.join(), secondSays(tester).join()),
-            ('nothing new · read 2 h ago', 'read 2 h ago'),
+            ('no new figures · read 2 h ago', 'read 2 h ago'),
           );
         },
       );
@@ -872,7 +872,7 @@ void main() {
         '1',
         'In a terminal of yours, run claude setup-token.',
         '2',
-        'Sign in as the other account in the browser it opens.',
+        'Sign in with the other account in the browser it opens.',
         '3',
         'Paste the token it prints here. It lasts a year.',
         'Its name',

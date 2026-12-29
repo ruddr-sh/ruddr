@@ -330,13 +330,13 @@ class _MarginHead extends ConsumerWidget {
               style: MarginHead.styleOf(context),
             ),
             _StepButton(
-              label: 'The question before',
+              label: 'Previous question',
               back: true,
               small: true,
               onTap: () => step(-1),
             ),
             _StepButton(
-              label: 'The question after',
+              label: 'Next question',
               small: true,
               onTap: () => step(1),
             ),

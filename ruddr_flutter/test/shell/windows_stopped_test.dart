@@ -19,7 +19,7 @@ import '../support/threads.dart' show iconNamed, restOn;
 
 /// The Machine panel's line saying Windows' figures stopped, and why.
 Finder get stoppedLine =>
-    inMachinePanel(find.textContaining("Windows' figures stopped"));
+    inMachinePanel(find.textContaining("Windows' figures stopped updating"));
 
 /// How wide the fold around what [finder] finds stands now.
 double foldWidthOf(WidgetTester tester, Finder finder) => tester
@@ -65,17 +65,17 @@ void main() {
       setUp(() => backend = FakeBackend(machine: MachineDrawn.stopped));
 
       testWidgets('when the window shows, '
-          'then Start again stands on the bar after Disk.', (tester) async {
+          'then Try again stands on the bar after Disk.', (tester) async {
         await showWhole(tester, backend);
 
         expect(
-          tester.getTopLeft(onBar(iconNamed('Start again'))).dx,
+          tester.getTopLeft(onBar(iconNamed('Try again'))).dx,
           greaterThanOrEqualTo(tester.getTopRight(barFigure(Glyphs.disk)).dx),
         );
       });
 
       testWidgets('when the pointer rests on CPU, '
-          "then its tip says Windows' figures stopped, then why.", (
+          "then its tip says Windows' figures stopped updating, then why.", (
         tester,
       ) async {
         await showWhole(tester, backend);
@@ -85,17 +85,17 @@ void main() {
         expect(
           tipSays(
             barFigure(Glyphs.cpu),
-            "CPU: Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
+            "CPU: Windows' figures stopped updating · ${MachineDrawn.stoppedWhy}",
           ),
           findsOneWidget,
         );
       });
 
-      testWidgets('when Start again is clicked on the bar, '
+      testWidgets('when Try again is clicked on the bar, '
           'then the server is asked to start them once.', (tester) async {
         await showWhole(tester, backend);
 
-        await tester.tap(onBar(iconNamed('Start again')));
+        await tester.tap(onBar(iconNamed('Try again')));
         await tester.pump();
 
         expect(backend.loopStarts, 1);
@@ -103,7 +103,7 @@ void main() {
 
       testWidgets(
         'when CPU is clicked, '
-        "then Machine says Windows' figures stopped, then why, between its head and its tiles.",
+        "then Machine says Windows' figures stopped updating, then why, between its head and its tiles.",
         (tester) async {
           await showWhole(tester, backend);
 
@@ -121,7 +121,8 @@ void main() {
                   tester.getRect(inMachinePanel(find.text('CPU'))).top,
             ),
             (
-              says: "Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
+              says:
+                  "Windows' figures stopped updating · ${MachineDrawn.stoppedWhy}",
               under: true,
               over: true,
             ),
@@ -129,12 +130,12 @@ void main() {
         },
       );
 
-      testWidgets("when CPU and Machine's Start again are clicked, "
+      testWidgets("when CPU and Machine's Try again are clicked, "
           'then the server is asked to start them once.', (tester) async {
         await showWhole(tester, backend);
         await openMachinePanel(tester, barFigure(Glyphs.cpu));
 
-        await tester.tap(inMachinePanel(iconNamed('Start again')));
+        await tester.tap(inMachinePanel(iconNamed('Try again')));
         await tester.pump();
 
         expect(backend.loopStarts, 1);
@@ -142,7 +143,7 @@ void main() {
 
       testWidgets(
         'when the machine comes again with its figures, '
-        'then the bar reads CPU at 23%, RAM at 53% and Disk at 89%, with no Start again.',
+        'then the bar reads CPU at 23%, RAM at 53% and Disk at 89%, with no Try again.',
         (tester) async {
           await showWhole(tester, backend);
 
@@ -154,7 +155,7 @@ void main() {
               cpu: figureOn(tester, Glyphs.cpu),
               ram: figureOn(tester, Glyphs.ram),
               disk: figureOn(tester, Glyphs.disk),
-              start: onBar(iconNamed('Start again')).evaluate().length,
+              start: onBar(iconNamed('Try again')).evaluate().length,
             ),
             (cpu: '23%', ram: '53%', disk: '89%', start: 0),
           );
@@ -231,20 +232,20 @@ void main() {
 
     testWidgets(
       "when the machine comes with Windows' figures stopped and half a change of state passes, "
-      'then Start again stands on the bar partly folded in.',
+      'then Try again stands on the bar partly folded in.',
       (tester) async {
         await showDesktop(tester, backend);
 
         await tellMachine(tester, backend, MachineDrawn.stopped);
         await tester.pump(midMotion);
-        final folding = foldWidthOf(tester, onBar(iconNamed('Start again')));
+        final folding = foldWidthOf(tester, onBar(iconNamed('Try again')));
         await tester.pump(motionLimit);
 
         expect(
           folding,
           inExclusiveRange(
             0,
-            foldWidthOf(tester, onBar(iconNamed('Start again'))),
+            foldWidthOf(tester, onBar(iconNamed('Try again'))),
           ),
         );
       },
@@ -252,14 +253,14 @@ void main() {
 
     testWidgets(
       "when motion is reduced and the machine comes with Windows' figures stopped, "
-      'then Start again stands on the bar whole in the next frame.',
+      'then Try again stands on the bar whole in the next frame.',
       (tester) async {
         setReducedMotion(tester);
         await showDesktop(tester, backend);
 
         await tellMachine(tester, backend, MachineDrawn.stopped);
 
-        final start = onBar(iconNamed('Start again'));
+        final start = onBar(iconNamed('Try again'));
         expect(
           (
             width: foldWidthOf(tester, start),

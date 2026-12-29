@@ -124,9 +124,9 @@ void main() {
           expect(
             [asKept, asClaudeLeft, asCodexCame],
             [
-              ['Waiting to go in · ', 'Cancel'],
-              ['Waiting to go in · ', 'Cancel'],
-              ['Waiting to go in · ', 'Cancel'],
+              ['Waiting to be sent · ', 'Cancel'],
+              ['Waiting to be sent · ', 'Cancel'],
+              ['Waiting to be sent · ', 'Cancel'],
             ],
           );
         },
@@ -143,7 +143,7 @@ void main() {
           await chat.leavesItsAgentFor(tester, codex);
           await chat.liveThenOpenedAgain(tester);
 
-          expect(underKept(tester), ['Waiting to go in · ', 'Cancel']);
+          expect(underKept(tester), ['Waiting to be sent · ', 'Cancel']);
         },
       );
 
@@ -279,7 +279,7 @@ void main() {
           await chat.tells(tester, items: [kept('held:2', words, second: 10)]);
           await settle(tester);
 
-          expect(underKept(tester), ['Waiting to go in · ', 'Cancel']);
+          expect(underKept(tester), ['Waiting to be sent · ', 'Cancel']);
         },
       );
     },

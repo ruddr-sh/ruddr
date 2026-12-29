@@ -55,7 +55,7 @@ void main() {
     await pumpApp(tester, backend: backend, frame: FakeFrame());
     await tester.tap(rowOf('Retry fix · pebble_sync'));
     await settle(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await settle(tester);
 
     tester.view.physicalSize = phoneDrawing;
@@ -81,7 +81,7 @@ void main() {
     await pumpApp(tester, backend: backend, frame: FakeFrame());
     await tester.tap(rowOf('Retry fix · pebble_sync'));
     await settle(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await settle(tester);
 
     tester.view.physicalSize = phoneDrawing;
@@ -92,7 +92,7 @@ void main() {
     await tester.pump(motionLimit);
 
     expect(find.byType(EmergencyScreen), findsNothing);
-    expect(onChat(find.text('Open screen')), findsOneWidget);
+    expect(onChat(find.text('Open its terminal')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -109,7 +109,7 @@ void main() {
     await pumpApp(tester, backend: backend, frame: FakeFrame());
     await tester.tap(rowOf('Retry fix · pebble_sync'));
     await settle(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await settle(tester);
 
     tester.view.physicalSize = const Size(800, 915);
@@ -141,7 +141,7 @@ void main() {
     await tester.pump(motionLimit);
 
     expect(left, 0);
-    expect(onChat(find.text('Open screen')), findsOneWidget);
+    expect(onChat(find.text('Open its terminal')), findsOneWidget);
     expect(find.byType(Home), findsNothing);
     expect(find.byType(Home, skipOffstage: false), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -160,7 +160,7 @@ void main() {
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       await tester.enterText(typingOn(EmergencyScreen), 'status');
 
@@ -189,7 +189,7 @@ void main() {
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       await tester.enterText(typingOn(EmergencyScreen), 'status');
 
@@ -223,7 +223,7 @@ void main() {
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       await tester.enterText(typingOn(EmergencyScreen), 'status');
 
@@ -238,7 +238,7 @@ void main() {
       await tester.pump(motionLimit);
 
       expect(find.byType(EmergencyScreen), findsNothing);
-      expect(onChat(find.text('Open screen')), findsOneWidget);
+      expect(onChat(find.text('Open its terminal')), findsOneWidget);
       expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       expect(tester.takeException(), isNull);
     },
@@ -377,7 +377,7 @@ void main() {
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
 
       tester.view.physicalSize = phoneDrawing;
@@ -403,7 +403,7 @@ void main() {
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
 
       tester.view.physicalSize = desktopWindow;
@@ -426,7 +426,7 @@ void main() {
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       backend.printOnTerminal(
         ChatState.retryFix.id,
@@ -461,7 +461,7 @@ void main() {
       await pumpApp(tester, backend: backend, frame: FakeFrame());
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await settle(tester);
       backend.printOnTerminal(
         ChatState.retryFix.id,

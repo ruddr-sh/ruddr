@@ -193,7 +193,8 @@ class WifiBlocked extends StatelessWidget {
         const PairPanelTitle('Windows blocked Ruddr on your Wi-Fi'),
         const SizedBox(height: 2),
         Text(
-          "Your phone can't reach this PC until Ruddr may answer on it.",
+          "Your phone can't reach this PC until Windows lets Ruddr through its "
+          'firewall.',
           style: TextStyle(color: palette.ink3),
         ),
         const SizedBox(height: 12),

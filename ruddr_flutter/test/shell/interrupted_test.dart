@@ -176,22 +176,26 @@ void main() {
       },
     );
 
-    testWidgets("when its turn ends short on Claude's login, "
-        'with no next try, then its row says the login was refused, '
-        'and that it resumes once you log in.', (tester) async {
-      await pumpApp(tester, backend: backend);
+    testWidgets(
+      "when its turn ends short on Claude's login, with no next try, "
+      'then its row says Claude needs you to sign in again, and that it resumes once you sign in.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
 
-      backend.endsShort(
-        ChatState.designPages.id,
-        Interruption(cause: InterruptionCause.login, since: at(14, 30)),
-      );
-      await deliver(tester);
+        backend.endsShort(
+          ChatState.designPages.id,
+          Interruption(cause: InterruptionCause.login, since: at(14, 30)),
+        );
+        await deliver(tester);
 
-      expect(
-        rowLine("Claude's login was refused · resumes once you log in"),
-        findsOneWidget,
-      );
-    });
+        expect(
+          rowLine(
+            "Claude needs you to sign in again · resumes once you sign in",
+          ),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'when its turn ends short on Claude at capacity, '

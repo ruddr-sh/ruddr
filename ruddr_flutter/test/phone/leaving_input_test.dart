@@ -48,7 +48,7 @@ void main() {
     await pumpApp(tester, backend: backend);
     await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
     await emergency.pumpThrough(tester);
-    await tester.tap(find.text('Open screen'));
+    await tester.tap(find.text('Open its terminal'));
     await emergency.pumpThrough(tester);
     backend.chats = [];
     await tester.idle();

@@ -2485,8 +2485,8 @@ class RoleRunsOn extends HookConsumerWidget {
         onEffort: (effort) => onRunOn(effort: effort),
         foot: const TextSpan(
           text:
-              'Written to its file. Who runs in it takes it at their next '
-              'launch.',
+              'Saved to its file. Agents in this role use it from their next '
+              'start.',
         ),
       ),
     );
@@ -2702,7 +2702,7 @@ class RoleInUse extends ConsumerWidget {
         // On the phone its screen says In use by over it.
         if (!phone || using.isEmpty)
           Text(
-            using.isEmpty ? 'No one runs in it yet' : 'In use by',
+            using.isEmpty ? 'No agent uses it yet' : 'In use by',
             style: said,
           ),
         for (final chat in using)
@@ -2737,7 +2737,7 @@ class RoleInUse extends ConsumerWidget {
               ],
             ),
           ),
-        Text('· a change reaches them at their next launch', style: said),
+        Text('· they use a change from their next start', style: said),
       ],
     );
   }

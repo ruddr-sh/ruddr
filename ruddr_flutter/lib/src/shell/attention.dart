@@ -752,7 +752,7 @@ class _CardFoot extends ConsumerWidget {
                     ),
                   if (screen)
                     Button(
-                      label: 'Open screen',
+                      label: 'Open its terminal',
                       glyph: Glyphs.terminal,
                       look: ButtonLook.ghost,
                       small: true,

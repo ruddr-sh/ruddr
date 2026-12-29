@@ -650,7 +650,7 @@ void main() {
                   .descendant(
                     of: newNoteCard,
                     matching: find.text(
-                      "Not sent · The server didn't take it.",
+                      "Not sent · It didn't reach your PC. Send it again.",
                     ),
                   )
                   .evaluate()
@@ -717,7 +717,9 @@ void main() {
           why: find
               .descendant(
                 of: newNoteCard,
-                matching: find.text("Not sent · The server didn't take it."),
+                matching: find.text(
+                  "Not sent · It didn't reach your PC. Send it again.",
+                ),
               )
               .evaluate()
               .length,
@@ -1692,7 +1694,7 @@ void main() {
   testWidgets(
     "Given Round 2 working alone, its state open on S25, the server at build 1290, before the app's 1300, and the server's answer to the next question lost past the app's wait, "
     'when Why not first? is asked about S25, '
-    "then its field holds the words again, with Not sent under them, as the server didn't take it, the question sent once.",
+    "then its field holds the words again, with Not sent under them, as it didn't reach your PC, the question sent once.",
     (tester) async {
       final backend = QuietPage.backend(
         chats: QuietPage.alone(QuietPage.chatsAtRest),
@@ -1712,7 +1714,7 @@ void main() {
           lost: reported is TimeoutException,
           field: askedIn(tester),
           why: inState(
-            find.text("Not sent · The server didn't take it."),
+            find.text("Not sent · It didn't reach your PC. Send it again."),
           ).evaluate().length,
           sent: backend.noteSendIds.length,
         ),
@@ -1763,7 +1765,7 @@ void main() {
             (
               boxes: editBox.evaluate().length,
               words: tester.widget<EditableText>(editBox).controller.text,
-              notKept: find.textContaining('Not kept').evaluate().length,
+              notKept: find.textContaining('Not saved').evaluate().length,
             ),
             (boxes: 1, words: '', notKept: 0),
           );
@@ -1944,7 +1946,7 @@ void main() {
   testWidgets(
     "Given the decisions page going together, your note n4 on it waiting for Send notes, the server at the app's build, refusing your notes on the page as it moved to another chat, "
     "when n4's words are edited to Only who opened it., "
-    'then its box holds them again, with Not kept · the page moved to another chat under them, the edit sent once.',
+    'then its box holds them again, with Not saved · the page moved to another chat under them, the edit sent once.',
     (tester) async {
       final backend = PagesPage.backend(
         row: PagesPage.together,
@@ -1969,7 +1971,7 @@ void main() {
         (
           words: tester.widget<EditableText>(editBox).controller.text,
           why: find
-              .text('Not kept · the page moved to another chat')
+              .text('Not saved · the page moved to another chat')
               .evaluate()
               .length,
           sent: backend.noteSendIds.length,
@@ -1982,7 +1984,7 @@ void main() {
   testWidgets(
     "Given the decisions page going together, your note n4 on it waiting for Send notes, the server at build 1290, before the app's 1300, and the server's answer to the next edit lost past the app's wait, "
     "when n4's words are edited to Only who opened it., "
-    "then its box holds them again, with Not kept under them, as the server didn't take it, the edit sent once.",
+    "then its box holds them again, with Not saved under them, as it didn't reach your PC, the edit sent once.",
     (tester) async {
       final backend = PagesPage.backend(
         row: PagesPage.together,
@@ -2010,7 +2012,7 @@ void main() {
           lost: reported is TimeoutException,
           words: tester.widget<EditableText>(editBox).controller.text,
           why: find
-              .text("Not kept · The server didn't take it.")
+              .text("Not saved · It didn't reach your PC. Send it again.")
               .evaluate()
               .length,
           sent: backend.noteSendIds.length,
@@ -2109,7 +2111,7 @@ void main() {
             (
               boxes: editBox.evaluate().length,
               words: tester.widget<EditableText>(editBox).controller.text,
-              notKept: find.textContaining('Not kept').evaluate().length,
+              notKept: find.textContaining('Not saved').evaluate().length,
             ),
             (boxes: 1, words: '', notKept: 0),
           );
@@ -2214,7 +2216,7 @@ void main() {
   testWidgets(
     "Given the decisions page going together, P9 open on it in the panel with your note on its option A waiting, n2, the server at the app's build, refusing what you give P9 as it was settled meanwhile, "
     "when your note's words are edited to Would it keep its size?, "
-    'then its box holds them again, with Not kept · P9 is settled already under them, the edit sent once.',
+    'then its box holds them again, with Not saved · P9 is settled already under them, the edit sent once.',
     (tester) async {
       final backend =
           PagesPage.backend(
@@ -2242,7 +2244,7 @@ void main() {
       expect(
         (
           words: tester.widget<EditableText>(editBox).controller.text,
-          why: find.text('Not kept · P9 is settled already').evaluate().length,
+          why: find.text('Not saved · P9 is settled already').evaluate().length,
           sent: backend.noteSendIds.length,
         ),
         (words: 'Would it keep its size?', why: 1, sent: 1),
@@ -2253,7 +2255,7 @@ void main() {
   testWidgets(
     "Given the decisions page going together, P9 open on it in the panel with your note on its option A waiting, n2, the server at build 1290, before the app's 1300, and the server's answer to the next edit lost past the app's wait, "
     "when your note's words are edited to Would it keep its size?, "
-    "then its box holds them again, with Not kept under them, as the server didn't take it, the edit sent once.",
+    "then its box holds them again, with Not saved under them, as it didn't reach your PC, the edit sent once.",
     (tester) async {
       final backend = PagesPage.backend(
         row: PagesPage.together,
@@ -2282,7 +2284,7 @@ void main() {
           lost: reported is TimeoutException,
           words: tester.widget<EditableText>(editBox).controller.text,
           why: find
-              .text("Not kept · The server didn't take it.")
+              .text("Not saved · It didn't reach your PC. Send it again.")
               .evaluate()
               .length,
           sent: backend.noteSendIds.length,
@@ -2449,7 +2451,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, its Conversation open, your review holding the summary its agent drafted, the server at build 1290, before the app's 1300, and the server's answer to the next edit lost past the app's wait, "
     "when the pencil on your review's head is clicked and its words saved as The pick reads well., "
-    "then its box holds them again, with Not saved under them, as the server didn't take it, the edit sent once.",
+    "then its box holds them again, with Not saved under them, as it didn't reach your PC, the edit sent once.",
     (tester) async {
       final backend = PullReview.backend(
         thread: [PullReview.summaryAsked, PullReview.summaryDrafted],
@@ -2471,7 +2473,7 @@ void main() {
           lost: reported is TimeoutException,
           words: tester.widget<EditableText>(yourReviewBox).controller.text,
           why: yourReviewCard(
-            find.text("Not saved · The server didn't take it."),
+            find.text("Not saved · It didn't reach your PC. Send it again."),
           ).evaluate().length,
           sent: backend.noteSendIds.length,
         ),
@@ -2655,7 +2657,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, its choice on Comment, tvaldez's thread on GitHub open whole, the server at build 1290, before the app's 1300, and the server's answer to the next Comment lost past the app's wait, "
     'when "It keeps nothing." is sent from its box, '
-    "then its box holds the words again, with Not sent under them, as the server didn't take it, the Comment sent once.",
+    "then its box holds the words again, with Not sent under them, as it didn't reach your PC, the Comment sent once.",
     (tester) async {
       final backend = PullReview.backend();
       await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
@@ -2676,7 +2678,7 @@ void main() {
           lost: reported is TimeoutException,
           box: boxWords(tester),
           why: inGitHubCard(
-            find.text("Not sent · The server didn't take it."),
+            find.text("Not sent · It didn't reach your PC. Send it again."),
           ).evaluate().length,
           sent: backend.noteSendIds.length,
         ),

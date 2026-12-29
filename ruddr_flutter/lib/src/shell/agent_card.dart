@@ -1355,7 +1355,7 @@ class ModelMenuPanel extends StatelessWidget {
             if (latest.isEmpty && others.isEmpty)
               const MenuItem.line(
                 key: ValueKey(('none',)),
-                label: 'Nothing found',
+                label: 'No results',
               ),
           ],
         ),
@@ -2052,13 +2052,16 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     if (draft.role != null) {
       return TextSpan(
         text: draft.picked
-            ? 'The role names no $name model.$named'
-            : 'The role names no $name model, so it starts on '
-                  "$name's own. Each model at its latest only.$first",
+            ? 'This role sets no $name model.$named'
+            : 'This role sets no $name model, so it uses '
+                  "$name's default. Only each model's latest version is "
+                  'listed.$first',
       );
     }
     return TextSpan(
-      text: draft.picked ? named.trimLeft() : "No role: $name's own.$first",
+      text: draft.picked
+          ? named.trimLeft()
+          : "No role: uses $name's default.$first",
     );
   }
 }

@@ -52,6 +52,18 @@ final _freshPosts = Routine(
   startsFresh: true,
 );
 
+/// The same, as a device reads it whose clock stands three hours behind the
+/// PC's.
+final _postsFromAfar = Routine(
+  id: _posts.id,
+  chat: _posts.chat,
+  name: _posts.name,
+  instructions: _posts.instructions,
+  runs: _posts.runs,
+  clockOffset: _posts.nextAt!.timeZoneOffset + const Duration(hours: 3),
+  nextAt: _posts.nextAt,
+);
+
 /// One its agent named with a sentence, as long as a name can be.
 final _longNamed = Routine(
   id: const RoutineId(3),
@@ -211,6 +223,25 @@ void main() {
         '8 November, 10:00',
       ]);
     });
+
+    testWidgets(
+      "when the PC's clock turns out three hours ahead of this device's, "
+      "then its Runs line says whose time it is, over its next run in this one's (L700).",
+      (tester) async {
+        await startOnRoutines(tester, backend, chat: ChatState.search.id);
+        await openRoutines(tester);
+
+        backend.tellRoutine(_postsFromAfar);
+        await letRoutines(tester);
+
+        expect(textsIn(tester, routineOpened).sublist(1, 5), [
+          'Runs',
+          "Sundays at 10:00, your PC's time",
+          'Next run',
+          '8 November, 10:00',
+        ]);
+      },
+    );
 
     testWidgets('when its agent drops it while it shows, '
         'then the side panel closes, and the clock goes.', (tester) async {

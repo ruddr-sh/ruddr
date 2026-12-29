@@ -19,6 +19,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'chat_draws.dart';
+import 'count_label.dart';
 import 'found_words.dart';
 import 'in_turn.dart';
 import 'phone_line.dart' show PanelHereOf;
@@ -860,7 +861,7 @@ class _FoundList extends ConsumerWidget {
       children: [
         if (found.isEmpty)
           NoneFound(
-            'No decision holds “$find”.',
+            'No results for “$find”',
             key: const ValueKey('none found'),
           ),
         ..._grouped(
@@ -1010,8 +1011,7 @@ enum _Mark { recommended, goesOn, answered, settled, built, withdrawn }
     case DecisionState.built:
       final said = [
         ?settledOn,
-        if (decision.commits case final commits?)
-          '$commits ${commits == 1 ? 'commit' : 'commits'}',
+        if (decision.commits case final commits?) countLabel(commits, 'commit'),
       ];
       return said.isEmpty ? null : (_Mark.built, said.join(' · '));
     case DecisionState.withdrawn:

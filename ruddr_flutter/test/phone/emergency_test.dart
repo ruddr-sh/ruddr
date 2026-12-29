@@ -90,7 +90,7 @@ Future<void> pumpThrough(WidgetTester tester) async {
 
 /// Pumps the app on the phone on [backend], its clock at the failed
 /// state's drawing, with [overrides], and pushes Retry fix's chat and then
-/// its agent's screen, from Open screen on its card.
+/// its agent's screen, from Open its terminal on its card.
 Future<void> pushRetryFixScreen(
   WidgetTester tester,
   FakeBackend backend, {
@@ -111,7 +111,7 @@ Future<void> pushRetryFixScreen(
     ),
   );
   await pumpThrough(tester);
-  await tester.tap(find.text('Open screen'));
+  await tester.tap(find.text('Open its terminal'));
   await pumpThrough(tester);
 }
 
@@ -137,7 +137,7 @@ void main() {
     'Given Retry fix\'s chat pushed, with its agent stopped at Claude\'s dialog,',
     () {
       testWidgets(
-        'when you tap Open screen on its card, '
+        'when you tap Open its terminal on its card, '
         'then its agent\'s screen is pushed, its live terminal showing the screen.',
         (tester) async {
           setPhoneDrawingSize(tester);
@@ -161,7 +161,7 @@ void main() {
           );
           await pumpThrough(tester);
 
-          await tester.tap(find.text('Open screen'));
+          await tester.tap(find.text('Open its terminal'));
           await pumpThrough(tester);
 
           expect(terminalText(tester, emergency), FailedState.screen);
@@ -169,7 +169,7 @@ void main() {
       );
 
       testWidgets(
-        'when you tap Open screen on its card, '
+        'when you tap Open its terminal on its card, '
         'then the screen\'s app bar names the agent\'s kind over the chat, its project and the agent\'s word.',
         (tester) async {
           setPhoneDrawingSize(tester);
@@ -193,10 +193,10 @@ void main() {
           );
           await pumpThrough(tester);
 
-          await tester.tap(find.text('Open screen'));
+          await tester.tap(find.text('Open its terminal'));
           await pumpThrough(tester);
 
-          expect(onScreen(find.text('Claude · screen')), findsOneWidget);
+          expect(onScreen(find.text('Claude · terminal')), findsOneWidget);
           expect(
             onScreen(find.text('Retry fix · pebble_sync · blocked')),
             findsOneWidget,
@@ -204,7 +204,7 @@ void main() {
         },
       );
 
-      testWidgets('when you tap Open screen on its card, '
+      testWidgets('when you tap Open its terminal on its card, '
           'then the screen starts sliding in from the right.', (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
@@ -227,7 +227,7 @@ void main() {
         );
         await pumpThrough(tester);
 
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await tester.pump();
         final moving = tester.hasRunningAnimations;
         await tester.pump(midMotion);
@@ -236,7 +236,7 @@ void main() {
         expect(screenLeft(tester), inExclusiveRange(0, phoneDrawing.width));
       });
 
-      testWidgets('when you tap Open screen on its card, '
+      testWidgets('when you tap Open its terminal on its card, '
           'then the screen is in place within motion.md\'s limit.', (
         tester,
       ) async {
@@ -261,7 +261,7 @@ void main() {
         );
         await pumpThrough(tester);
 
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await tester.pump();
         await tester.pump(motionLimit);
 
@@ -273,7 +273,7 @@ void main() {
 
   testWidgets(
     'Given reduced motion and Retry fix\'s chat pushed with its agent stopped at Claude\'s dialog, '
-    'when you tap Open screen on its card, '
+    'when you tap Open its terminal on its card, '
     'then one frame pushes the screen and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
@@ -298,7 +298,7 @@ void main() {
       );
       await pumpThrough(tester);
 
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await tester.pump();
 
       expect(screenLeft(tester), 0);
@@ -331,7 +331,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tester.tap(onScreen(findGlyph(Glyphs.back)));
@@ -365,7 +365,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tester.tap(onScreen(findGlyph(Glyphs.back)));
@@ -399,7 +399,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tester.binding.handlePopRoute();
@@ -431,7 +431,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tester.tap(onScreen(findGlyph(Glyphs.back)));
@@ -440,7 +440,7 @@ void main() {
       expect(backend.watchingTerminal[ChatState.retryFix.id], 0);
     });
 
-    testWidgets('when you tap ← and then Open screen again, '
+    testWidgets('when you tap ← and then Open its terminal again, '
         'then the screen is pushed again.', (tester) async {
       setPhoneDrawingSize(tester);
       final backend = FakeBackend(
@@ -462,12 +462,12 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tester.tap(onScreen(findGlyph(Glyphs.back)));
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       expect(find.byType(EmergencyScreen), findsOneWidget);
@@ -495,7 +495,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       backend.printOnTerminal(
@@ -537,7 +537,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
       final before = terminalCell(tester, emergency, line: 0, column: 0).dx;
 
@@ -678,7 +678,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tapTerminal(tester);
@@ -708,7 +708,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         expect(onScreen(find.text('Take the keys')), findsNothing);
@@ -734,7 +734,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       backend.printOnTerminal(ChatState.retryFix.id, '\x1b[30;1H\x1b[31m█');
@@ -765,7 +765,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         final keys = [
@@ -811,7 +811,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         await tapTerminal(tester);
@@ -847,7 +847,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tapTerminal(tester);
@@ -879,12 +879,12 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tapTerminal(tester);
 
-      await tester.tap(onScreen(find.text('Claude · screen')));
+      await tester.tap(onScreen(find.text('Claude · terminal')));
       await tester.pump();
 
       expect(
@@ -918,7 +918,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tester.dragFrom(
@@ -994,7 +994,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         for (final key in ['Esc', 'Tab', '⏎', '↑', '←', '↓', '→']) {
@@ -1038,7 +1038,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         await tester.tap(onScreen(find.text('^C')));
@@ -1074,7 +1074,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         await tester.tap(onScreen(find.text('^C')));
@@ -1113,7 +1113,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         await tester.tap(onScreen(find.text('^C')));
@@ -1149,7 +1149,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
         await tester.tap(onScreen(find.text('^C')));
         await pumpThrough(tester);
@@ -1182,7 +1182,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
         await tester.tap(onScreen(find.text('^C')));
         await pumpThrough(tester);
@@ -1218,7 +1218,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
         await tester.tap(onScreen(find.text('^C')));
         await pumpThrough(tester);
@@ -1251,7 +1251,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         await tester.enterText(boxField, 'y');
@@ -1286,7 +1286,7 @@ void main() {
             ),
           );
           await pumpThrough(tester);
-          await tester.tap(find.text('Open screen'));
+          await tester.tap(find.text('Open its terminal'));
           await pumpThrough(tester);
 
           await tapTerminal(tester);
@@ -1316,7 +1316,7 @@ void main() {
             ),
           );
           await pumpThrough(tester);
-          await tester.tap(find.text('Open screen'));
+          await tester.tap(find.text('Open its terminal'));
           await pumpThrough(tester);
 
           await tapTerminal(tester);
@@ -1351,7 +1351,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         await tapTerminal(tester);
@@ -1383,7 +1383,7 @@ void main() {
           ),
         );
         await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
+        await tester.tap(find.text('Open its terminal'));
         await pumpThrough(tester);
 
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -1507,7 +1507,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tester.tapAt(terminalShows(tester, emergency).center);
@@ -1548,7 +1548,7 @@ void main() {
         ),
       );
       await pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
+      await tester.tap(find.text('Open its terminal'));
       await pumpThrough(tester);
 
       await tester.tap(onScreen(find.text('^C')));

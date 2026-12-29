@@ -276,7 +276,7 @@ void main() {
           final stands = testWordsIn(tester, BoardTests.replaced);
           final says = inTestsCode(
             tester,
-            _drawnOn(BoardTests.replaced, '2 expects'),
+            _drawnOn(BoardTests.replaced, '2 checks'),
           );
           expect(
             (
@@ -431,7 +431,7 @@ void main() {
             (
               row: stood.row,
               words: stood.words,
-              says: '2 expects | +4 −0',
+              says: '2 checks | +4 −0',
               under: true,
               over: true,
             ),

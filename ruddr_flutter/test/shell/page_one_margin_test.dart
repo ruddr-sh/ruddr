@@ -82,8 +82,8 @@ Finder get marginClose => inMargin(find.bySemanticsLabel('Back to the page'));
 Finder get backToCards => inMargin(find.bySemanticsLabel('Back to Threads'));
 
 /// The margin's ‹ and › over a question.
-Finder get questionBefore => inPage(findTip('The question before'));
-Finder get questionAfter => inPage(findTip('The question after'));
+Finder get questionBefore => inPage(findTip('Previous question'));
+Finder get questionAfter => inPage(findTip('Next question'));
 
 /// Brings a mouse to rest on [card] until the test ends, and waits out its
 /// rest there, the card beginning to open.
@@ -924,7 +924,7 @@ void main() {
         expect(
           find.descendant(
             of: n1Card,
-            matching: find.text('Write here and the note opens again'),
+            matching: find.text('Write to reopen it'),
           ),
           findsOneWidget,
         );

@@ -87,7 +87,7 @@ void main() {
 
       testWidgets(
         'when it is open, '
-        "then under your message, it says the reviewer resumes and it goes in once it's up.",
+        "then under your message, it says the reviewer resumes and it's sent once that one is ready.",
         (tester) async {
           await openAt(
             tester,
@@ -97,7 +97,9 @@ void main() {
           );
 
           expect(
-            heldLineSaying("Resuming reviewer; this goes in once it's up · "),
+            heldLineSaying(
+              "Resuming reviewer. This is sent once it's ready. · ",
+            ),
             findsOneWidget,
           );
         },
@@ -239,7 +241,7 @@ void main() {
   testWidgets(
     'Given Search paused at 15:10, your message for it waiting in its thread, and the clock at 15:12, '
     'when it is open, '
-    "then under your message, it says Search resumes and it goes in once it's up.",
+    "then under your message, it says Search resumes and it's sent once that one is ready.",
     (tester) async {
       final now = DateTime(2026, 11, 6, 15, 12);
       await openAt(
@@ -264,7 +266,7 @@ void main() {
       );
 
       expect(
-        heldLineSaying("Resuming Search; this goes in once it's up · "),
+        heldLineSaying("Resuming Search. This is sent once it's ready. · "),
         findsOneWidget,
       );
     },
@@ -273,7 +275,7 @@ void main() {
   testWidgets(
     'Given a new chat that Pause all stopped as it started, its first message waiting in its thread, and the clock at 15:12, '
     'when it is open, '
-    'then under your message, it says it goes in once New chat resumes.',
+    'then under your message, it says it is sent once New chat resumes.',
     (tester) async {
       final now = DateTime(2026, 11, 6, 15, 12);
       final chat = PauseOneState.search.copyWith(
@@ -303,10 +305,7 @@ void main() {
         chat: chat.id,
       );
 
-      expect(
-        heldLineSaying('Goes in once New chat resumes · '),
-        findsOneWidget,
-      );
+      expect(heldLineSaying('Sent once New chat resumes · '), findsOneWidget);
     },
   );
 
@@ -327,7 +326,7 @@ void main() {
         chat: TeamState.search.id,
       );
 
-      expect(heldLineSaying('Waiting to go in · '), findsOneWidget);
+      expect(heldLineSaying('Waiting to be sent · '), findsOneWidget);
     },
   );
 
@@ -779,7 +778,7 @@ void main() {
   testWidgets(
     'Given Search open, its reviewer paused, and the clock at 15:12, '
     'when a message naming @reviewer is sent from the composer, '
-    "then under it, it says the reviewer resumes and it goes in once it's up.",
+    "then under it, it says the reviewer resumes and it's sent once that one is ready.",
     (tester) async {
       final now = DateTime(2026, 11, 6, 15, 12);
       await openAt(
@@ -797,7 +796,7 @@ void main() {
       await settle(tester);
 
       expect(
-        heldLineSaying("Resuming reviewer; this goes in once it's up · "),
+        heldLineSaying("Resuming reviewer. This is sent once it's ready. · "),
         findsOneWidget,
       );
     },

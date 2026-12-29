@@ -16,6 +16,7 @@ import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/review.dart' show reviewDraftsOf;
 import 'chat_models.dart' show liveChatModelsProvider;
+import 'count_label.dart';
 import 'decisions_state.dart';
 import 'kept_boxes.dart';
 import 'kept_follow.dart';
@@ -606,8 +607,7 @@ int notesToSendOn(
 
 /// What [count], how many notes wait to be sent, says on a page's card and
 /// its row: `2 notes to send`.
-String notesToSendLabel(int count) =>
-    '$count ${count == 1 ? 'note' : 'notes'} to send';
+String notesToSendLabel(int count) => '${countLabel(count, 'note')} to send';
 
 /// What of a page waits, as [view], its latest version with its thread,
 /// and [questions], those asked on it, have it, with [toSend] of your

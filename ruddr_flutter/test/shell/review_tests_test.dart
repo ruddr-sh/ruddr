@@ -207,7 +207,7 @@ void main() {
 
       testWidgets(
         "when Tests is clicked and the pointer rests on the reworded test's row, "
-        'then it says its one expect and the lines it adds and removes, with its ↗.',
+        'then it says its one check and the lines it adds and removes, with its ↗.',
         (tester) async {
           await openTestsExpanded(tester, backend);
 
@@ -218,7 +218,7 @@ void main() {
               said: saidOn(tester, TestsPage.pickedAgain).join(' | '),
               openAt: openAtOf(TestsPage.pickedAgain).evaluate().length,
             ),
-            (said: '1 expect | +2 −2', openAt: 1),
+            (said: '1 check | +2 −2', openAt: 1),
           );
         },
       );
@@ -703,7 +703,7 @@ void main() {
         await tester.tap(testsListRow);
         await letPageSettle(tester);
 
-        await tester.tap(inReview(find.bySemanticsLabel('The change after')));
+        await tester.tap(inReviewPill(find.bySemanticsLabel('Next change')));
         await letPageSettle(tester);
 
         expect(
@@ -950,7 +950,7 @@ void main() {
 
     testWidgets(
       "when Tests and then the reworded test's row are tapped, "
-      'then it says its one expect and the lines it adds and removes, with its ↗, no pointer on it.',
+      'then it says its one check and the lines it adds and removes, with its ↗, no pointer on it.',
       (tester) async {
         await openTestsOnPhone(tester, backend);
 
@@ -962,7 +962,7 @@ void main() {
             said: saidOn(tester, TestsPage.pickedAgain).join(' | '),
             openAt: openAtOf(TestsPage.pickedAgain).evaluate().length,
           ),
-          (said: '1 expect | +2 −2', openAt: 1),
+          (said: '1 check | +2 −2', openAt: 1),
         );
       },
     );

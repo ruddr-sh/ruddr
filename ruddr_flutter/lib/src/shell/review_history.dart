@@ -41,6 +41,7 @@ import 'code_layout.dart';
 import 'code_path.dart' show FileMark;
 import 'code_peek.dart' show CodePopups;
 import 'code_wrap.dart' show codeWrapKey, codeWrapsProvider;
+import 'count_label.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart'
     show
@@ -214,10 +215,10 @@ String? newestCommitOf(Review review) => historyOf(review).firstOrNull?.id;
 /// with changes to review, reviewed, or with nothing of it left at the
 /// head; a head before a force push; or your last review's flag.
 enum HistoryMarkKind {
-  left('has changes to review'),
+  left('changes to review'),
   done('reviewed'),
-  gone('nothing of it left at the head'),
-  push('a head before a force push'),
+  gone('none of it in the latest version'),
+  push('a version before a force push'),
   flag('your last review');
 
   const HistoryMarkKind(this.words);
@@ -636,8 +637,7 @@ final _notCommittedWords =
     '${notCommitted[0].toUpperCase()}${notCommitted.substring(1)}';
 
 /// [count] commits replaced, as a push's line says it.
-String _replacedLabel(int count) =>
-    '$count ${count == 1 ? 'commit' : 'commits'} replaced';
+String _replacedLabel(int count) => '${countLabel(count, 'commit')} replaced';
 
 /// History's head in the list (round 4's `.hs-h`): its icon and its name,
 /// a click opening History in the code's place ([onTap]).
@@ -1499,7 +1499,7 @@ class _CommitFacts extends StatelessWidget {
         Text.rich(part, style: muted, strutStyle: line),
       if (count > 0)
         files == null
-            ? Text('$count ${count == 1 ? 'file' : 'files'}', style: muted)
+            ? Text(countLabel(count, 'file'), style: muted)
             : ChangedLines(
                 files: count,
                 added: added,

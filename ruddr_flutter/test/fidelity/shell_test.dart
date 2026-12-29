@@ -42,10 +42,10 @@ Future<void> showFailed(WidgetTester tester) async {
 }
 
 /// The emergency drawing: the failed drawing ([showFailed]) with its
-/// Open screen clicked, the implementer's screen in the chat's place.
+/// Open its terminal clicked, the implementer's screen in the chat's place.
 Future<void> showEmergency(WidgetTester tester) async {
   await showFailed(tester);
-  await tester.tap(find.text('Open screen'));
+  await tester.tap(find.text('Open its terminal'));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

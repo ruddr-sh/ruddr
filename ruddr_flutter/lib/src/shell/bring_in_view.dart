@@ -391,9 +391,8 @@ class FoundCount {
       if (coming == 0) return '${first}You can close this.';
       final one = coming == 1;
       return '${first}The ${_words(coming)} still '
-          'busy or open elsewhere ${one ? 'comes' : 'come'} in by '
-          '${one ? 'itself' : 'themselves'} once ${one ? "it's" : "they're"} '
-          'free; you can close this.';
+          'busy or open elsewhere ${one ? 'comes' : 'come'} in automatically '
+          "once ${one ? "it's" : "they're"} free. You can close this.";
     }
     if (running == 0) {
       if (!read) return '';
@@ -425,8 +424,8 @@ class FoundCount {
   String get foot {
     if (inNow + coming > 0) {
       return [
-        if (inNow > 0) '$inNow in',
-        if (coming > 0) '$coming coming in',
+        if (inNow > 0) '$inNow brought in',
+        if (coming > 0) '$coming on ${coming == 1 ? 'its' : 'their'} way',
       ].join(' · ');
     }
     return resting == 0 ? '' : '$resting more under their repositories';
@@ -901,7 +900,9 @@ class FoundRow extends HookConsumerWidget {
       ),
       (final start?, _, null) => _Said(
         key: const ValueKey('in'),
-        words: phone ? '✓ In' : '✓ In, chat ${start.chat.value}',
+        words: phone
+            ? '✓ Brought in'
+            : '✓ Brought in, chat ${start.chat.value}',
         look: _SaidLook.ok,
       ),
       (_?, _, final coming?) => _Said(

@@ -117,7 +117,7 @@ final class WslFailed implements Exception {
 
   /// It hadn't started [within] its time.
   WslFailed.late(Duration within)
-    : words = "didn't start in ${within.inSeconds} s";
+    : words = "It didn't start in ${within.inSeconds} s.";
 
   final String words;
 
@@ -243,7 +243,7 @@ final class WslExe implements Wsl {
     throw WslFailed(
       firstLineOf(ran.out) ??
           firstLineOf(ran.err) ??
-          'wsl.exe ended with ${ran.code}',
+          'It stopped right away (code ${ran.code}).',
     );
   }
 
@@ -274,7 +274,7 @@ final class WslExe implements Wsl {
         input: input,
       );
     } on ProcessException catch (failed) {
-      throw WslFailed(firstLineOf(failed.message) ?? 'wsl.exe failed');
+      throw WslFailed(firstLineOf(failed.message) ?? _notStarted);
     }
   }
 
@@ -431,7 +431,9 @@ final class WslExe implements Wsl {
         words: false,
       );
     } on ProcessException catch (failed) {
-      throw WslFailed(firstLineOf(failed.message) ?? 'cmd.exe failed');
+      throw WslFailed(
+        firstLineOf(failed.message) ?? "Windows couldn't open a terminal.",
+      );
     }
   }
 
@@ -459,10 +461,13 @@ final class WslExe implements Wsl {
         started: started,
       );
     } on ProcessException catch (failed) {
-      throw WslFailed(firstLineOf(failed.message) ?? 'wsl.exe failed');
+      throw WslFailed(firstLineOf(failed.message) ?? _notStarted);
     }
     return ran ?? (throw WslFailed.late(within!));
   }
+
+  /// Why, of a `wsl.exe` that can't run and gives no words of its own.
+  static const _notStarted = "WSL didn't start.";
 
   /// What `wsl.exe` is run with: its words in UTF-8.
   static const _utf8 = {'WSL_UTF8': '1'};

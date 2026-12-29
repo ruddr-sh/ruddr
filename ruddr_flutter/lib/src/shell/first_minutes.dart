@@ -742,10 +742,13 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
     ref.invalidateSelf();
     try {
       await ref.read(backendProvider).addToMachine(what);
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (!ref.mounted || _adding != what) return;
       _adding = null;
-      _addRefused = (what: what, words: whyOf(error) ?? '$error');
+      _addRefused = (
+        what: what,
+        words: failureWords(error, stack, 'while adding $what'),
+      );
       ref.invalidateSelf();
     }
   }
@@ -776,10 +779,10 @@ class FirstMinutesState extends Notifier<FirstMinutes?> {
       _sawWaiting = ref.read(machineProvider).value?.signingIn == kind;
       if (link == null) return;
       await open(Uri.parse(link), mode: LaunchMode.externalApplication);
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (!ref.mounted || !identical(_asking, asking)) return;
       _asking = null;
-      _refused = whyOf(error) ?? '$error';
+      _refused = failureWords(error, stack, 'while signing an agent in');
       ref.invalidateSelf();
     }
   }
@@ -938,7 +941,7 @@ class _StepView extends ConsumerWidget {
         'Install Ruddr',
         failed == null
             ? 'It goes into Applications and opens again from there.'
-            : "Ruddr couldn't be installed: $failed",
+            : "Ruddr couldn't be installed · $failed",
       ),
       WslGoingIn(:final at) => (at.heading, at.sentence),
       RuddrSettingUp() => ('Setting up Ruddr', _ruddrSentence),

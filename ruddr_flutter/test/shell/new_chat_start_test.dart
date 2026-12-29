@@ -108,7 +108,7 @@ void main() {
       );
       lines.add(lineUnder(tester));
 
-      expect(lines, ['Queued', 'Queued · ', 'Waiting to go in · ']);
+      expect(lines, ['Queued', 'Queued · ', 'Waiting to be sent · ']);
     },
   );
 

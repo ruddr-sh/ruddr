@@ -226,7 +226,7 @@ void main() {
 
       testWidgets(
         'when you choose Codex in its card, '
-        "then its foot says the role names no Codex model, so it starts on Codex's own.",
+        "then its foot says the role sets no Codex model, so it uses Codex's default.",
         (tester) async {
           await openCoordinatorChat(
             tester,
@@ -237,8 +237,8 @@ void main() {
 
           expect(
             inNewCard(
-              "The role names no Codex model, so it starts on Codex's own. "
-              'Each model at its latest only. From your first message.',
+              "This role sets no Codex model, so it uses Codex's default. "
+              'Only each model\'s latest version is listed. From your first message.',
             ),
             findsOneWidget,
           );
@@ -389,7 +389,7 @@ void main() {
       await openNewChat(tester, backend);
 
       expect(
-        inNewCard("No role: Claude's own. From your first message."),
+        inNewCard("No role: uses Claude's default. From your first message."),
         findsOneWidget,
       );
     });

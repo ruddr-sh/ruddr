@@ -24,6 +24,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'chat_avatar.dart' show FaceOf;
 import 'chat_draws.dart' show drawnOf;
+import 'count_label.dart';
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'draft_in_place.dart' show draftEditsProvider;
@@ -271,8 +272,7 @@ class ReviewTalkItem extends HookConsumerWidget {
         // replaced commits (round 4's `.tdot.fp`; review.md, *Commits*),
         // names those it replaced (S374), once GitHub says them.
         final commits = force ? item.replaced : item.commits;
-        String counted(int count) =>
-            '$count ${count == 1 ? 'commit' : 'commits'}';
+        String counted(int count) => countLabel(count, 'commit');
         final did = switch ((force, commits.length)) {
           (true, 0) => 'force-pushed',
           (true, final count) => 'force-pushed: ${counted(count)} replaced',
@@ -651,10 +651,8 @@ class YourReviewCard extends HookConsumerWidget {
       null => null,
     };
     final goes = [
-      if (toPost.comments > 0)
-        '${toPost.comments} ${toPost.comments == 1 ? 'comment' : 'comments'}',
-      if (toPost.replies > 0)
-        '${toPost.replies} ${toPost.replies == 1 ? 'reply' : 'replies'}',
+      if (toPost.comments > 0) countLabel(toPost.comments, 'comment'),
+      if (toPost.replies > 0) countLabel(toPost.replies, 'reply', 'replies'),
     ];
     final small = TextStyle(fontSize: 12.5, color: palette.ink3);
     return WaitsCard(

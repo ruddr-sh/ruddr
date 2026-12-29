@@ -1153,7 +1153,7 @@ class _FoundList extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
                   child: Text(
-                    'Nothing found',
+                    'No results',
                     style: TextStyle(
                       fontSize: FontSizes.s,
                       color: palette.ink3,

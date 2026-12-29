@@ -15,6 +15,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/whole_line.dart';
+import 'count_label.dart';
 
 // The three groups, which the server counts a project's pages by too
 // (S621).
@@ -530,8 +531,7 @@ class ChangedLines extends StatelessWidget {
     return Text.rich(
       TextSpan(
         children: [
-          if (files != null)
-            TextSpan(text: '$files ${files == 1 ? 'file' : 'files'} · '),
+          if (files != null) TextSpan(text: '${countLabel(files, 'file')} · '),
           TextSpan(
             text: '+${linesLabel(added)}',
             style: TextStyle(color: palette.positive),

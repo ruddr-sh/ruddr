@@ -110,7 +110,7 @@ void main() {
   });
 
   testWidgets(
-    'Given Design pages at capacity, on the phone, tried for 6 hours since 8:30, '
+    'Given Design pages at capacity, on the phone, no success in 6 hours since 8:30, '
     'when Home shows, '
     "then its row reads that it stopped, Claude was at capacity for 6 hours.",
     (tester) async {

@@ -1091,7 +1091,7 @@ class _VersionEntry extends ConsumerWidget {
         : null;
     final parts = [
       if (changes != null && changes.count > 0)
-        '${changes.count} ${changes.count == 1 ? 'change' : 'changes'}',
+        countLabel(changes.count, 'change'),
       if (entry.opened.isNotEmpty)
         '${entry.opened.map((code) => code.toUpperCase()).join(', ')} opened',
     ];
@@ -1367,7 +1367,7 @@ class _NoteField extends ConsumerWidget {
           _ when github != null || composes && open =>
             'Write a note for ${agent ?? 'its agent'}',
           _ when open => 'Reply…',
-          _ => 'Write here and the note opens again',
+          _ => 'Write to reopen it',
         },
         onSend: send,
         preview: composes && previewing ? BoxPreview(box: key) : null,

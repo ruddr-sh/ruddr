@@ -122,7 +122,7 @@ void main() {
         expect(startSays(tester), (
           first:
               'Installing WSL\n'
-              "WSL couldn't be installed: The server name or address couldn't "
+              "WSL couldn't be installed · The server name or address couldn't "
               'be resolved.\n'
               'Try again',
           list: noChatsYet,
