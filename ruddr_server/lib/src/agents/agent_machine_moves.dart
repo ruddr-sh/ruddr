@@ -2230,6 +2230,7 @@ enum LaunchKind { first, resume, fresh, undo, handover }
 /// [next], which names what it runs on itself, with no [pick]. One that
 /// [begins] a session of its own names none the chat has (S763;
 /// [MoveRec.anew]).
+/// One [asItRan] keeps the model its session has (S785; [MoveRec.asItRan]).
 final class Launch extends AgentEffect {
   const Launch(
     this.attempt,
@@ -2238,6 +2239,7 @@ final class Launch extends AgentEffect {
     this.role,
     this.next,
     this.begins = false,
+    this.asItRan = false,
   });
 
   final int attempt;
@@ -2246,6 +2248,7 @@ final class Launch extends AgentEffect {
   final RoleChoice? role;
   final NextChoice? next;
   final bool begins;
+  final bool asItRan;
 
   @override
   bool operator ==(Object other) =>
@@ -2255,7 +2258,8 @@ final class Launch extends AgentEffect {
       _sameJson(other.pick?.toJson(), pick?.toJson()) &&
       other.role == role &&
       other.next == next &&
-      other.begins == begins;
+      other.begins == begins &&
+      other.asItRan == asItRan;
 
   @override
   int get hashCode => Object.hash(attempt, kind, role);
@@ -2264,7 +2268,8 @@ final class Launch extends AgentEffect {
   String toString() =>
       'Launch($attempt, ${kind.name}${pick == null ? '' : ', pick'}'
       '${role == null ? '' : ', role ${role!.role}'}'
-      '${begins ? ', begins' : ''})';
+      '${begins ? ', begins' : ''}'
+      '${asItRan ? ', as it ran' : ''})';
 }
 
 /// Finds hc's terminal of [attempt], asking [Launched] for it, else runs

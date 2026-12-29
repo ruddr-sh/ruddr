@@ -149,10 +149,12 @@ final class Compactor {
   }
 
   /// Compacts chat [chatId]'s agent for you, as its record's Compact now:
-  /// at its next rest; one open takes it.
+  /// at its next rest; one open takes it. One at rest with no process is
+  /// started for it first (S785), and this completes once hc runs it.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
-  /// server's; `stopped` for one with no live agent to compact.
+  /// server's; `stopped` for one with no agent to compact, paused among
+  /// them; and as [AgentService.resume] for one that didn't start.
   Future<void> compact(int chatId) => _compactNow(chatId, const m.CompactNow());
 
   /// Compacts member chat [chatId]'s agent at its coordinator's ask, by its
@@ -177,6 +179,9 @@ final class Compactor {
       );
     }
     switch (await agents.ask(chatId, move)) {
+      case m.Moved(:final record)
+          when record.restsDown && record.openMove != null:
+        await agents.untilBack(chatId);
       case m.Moved() || m.Refused(kind: m.Refusal.shares):
         return;
       case m.Refused(:final reason):

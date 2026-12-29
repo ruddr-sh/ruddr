@@ -160,6 +160,9 @@ final class PullWorld {
 
   void moveTo(DateTime at) => _world.clock.moveTo(at);
 
+  /// hc refuses each launch from now, as [kind].
+  void refusesLaunch(String kind) => _world.chats.terminals.refuseRun = kind;
+
   /// hc refuses what's typed as [kind] from now, or takes it with none; a
   /// terminal starts at the clock's time.
   void refusesTyping(String? kind) {
@@ -598,6 +601,9 @@ final class PullWorld {
   /// Your message [text] to [agent]'s chat, or that of [from]'s agent.
   Future<void> write(PulledAgent agent, String text, {PulledAgent? from}) =>
       _world.chats.agents.sendToChat(agent.chatId, text, caller: from?.agentId);
+
+  /// Your Compact now on [agent]'s chat, as its menu asks it.
+  Future<void> compact(PulledAgent agent) => _world.compact(agent.chatId);
 
   /// Compact now on [agent]'s chat, its `/compact` in and its agent on it.
   Future<void> compactsNow(PulledAgent agent) async {

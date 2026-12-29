@@ -364,6 +364,9 @@ final class ResumeWorld {
   final Compactor _compactor;
   final LateStart? _restart;
 
+  /// Your Compact now on chat [chatId].
+  Future<void> compact(int chatId) => _compactor.compact(chatId);
+
   /// Starts its idle rule, and its rows saying since when each compacts, as
   /// `run` does, until it's stopped.
   void startCompactor() {
