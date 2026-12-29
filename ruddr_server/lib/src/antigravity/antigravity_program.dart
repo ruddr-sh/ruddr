@@ -201,8 +201,11 @@ final class AntigravityProgram extends AgentProgram {
   // 3. Its transcript, read live.
 
   @override
-  TranscriptAdapter adapter({bool wholeToolText = false}) =>
-      const AntigravityAdapter();
+  TranscriptAdapter adapter({
+    bool wholeToolText = false,
+    String? home,
+    String? logins,
+  }) => const AntigravityAdapter();
 
   /// The files its calls wrote, as its steps' calls name them
   /// ([antigravityWork]).
@@ -351,7 +354,11 @@ final class AntigravityProgram extends AgentProgram {
   String get compactLine => '/compact';
 
   @override
-  LostEnter get lostEnter => const LostEnter('Antigravity', antigravityBox);
+  LostEnter get lostEnter => const LostEnter(
+    'Antigravity',
+    antigravityBox,
+    pasted: '[Pasted text #',
+  );
 
   @override
   bool Function(String screen) get panelOn => antigravityPanelOn;

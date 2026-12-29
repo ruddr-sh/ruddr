@@ -145,6 +145,14 @@ abstract final class CodexHomes {
     return path;
   }
 
+  /// Whether [folder], a path with its links resolved, is one of Codex's homes
+  /// (S786): [main], Main's, or a subscription's own in [logins], Codex's login
+  /// folders. What a home holds of its own, as the goals' files its Codex made
+  /// before Main had any, stands there however its chat moves on after.
+  static bool isHome(String folder, {String? main, String? logins}) =>
+      (main != null && folder == _resolved(main)) ||
+      (logins != null && Directory(folder).parent.path == _resolved(logins));
+
   /// Whether a home's [entry] is its own, not [link]'s link to Main's
   /// [to]: a folder or file its Codex made there, or a link to another
   /// place. One gone, its home's with it as after its subscription's

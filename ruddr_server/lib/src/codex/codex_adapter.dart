@@ -57,11 +57,20 @@ bool codexWordsAreCode(String? name) => switch (name) {
 /// messages carry injected context such as AGENTS.md, but for its goal's
 /// steps, which nothing else tells (S534; codex_goals.dart).
 final class CodexAdapter implements TranscriptAdapter {
-  const CodexAdapter({this.toolLimit = toolTextLimit});
+  const CodexAdapter({
+    this.toolLimit = toolTextLimit,
+    this.home,
+    this.logins,
+  });
 
   /// The most of a command's output its items carry, in UTF-8 bytes; null
   /// for all of it ([adapterFor]).
   final int? toolLimit;
+
+  /// Main's home and the folder its subscriptions' own are in, one of which
+  /// holds the words of a long goal (S786; codex_goals.dart); null where the
+  /// reader knows none: such a goal reads as its line has it.
+  final String? home, logins;
 
   /// Codex takes a message into the running turn: no queue to rebuild.
   @override
@@ -136,7 +145,13 @@ final class CodexAdapter implements TranscriptAdapter {
       ('event_msg', 'token_count') => _context(payload['info'], at),
       ('event_msg', 'turn_aborted') => TurnAborted(at: at),
       ('event_msg', 'thread_goal_updated') =>
-        codexGoalSet(payload, id: _idOf(json, payload), at: at) ??
+        codexGoalSet(
+              payload,
+              id: _idOf(json, payload),
+              at: at,
+              home: home,
+              logins: logins,
+            ) ??
             const Skipped(),
       ('response_item', 'message') =>
         codexGoalNote(payload, id: _idOf(json, payload), at: at) ??

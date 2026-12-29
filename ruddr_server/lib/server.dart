@@ -1265,6 +1265,7 @@ Future<Serverpod> _start(
     limitLines: agents.limitLinesOf,
     images: images,
     homes: thisMachine.homes,
+    loginsOf: logins.of,
     // Only a message Ruddr typed shows queued as yours (S220).
     typedByRuddr: agents.typedQueued,
     // A message of yours whose line proved a send typed carries its id

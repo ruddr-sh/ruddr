@@ -6,6 +6,7 @@ import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/goal_book.dart';
+import 'codex_homes.dart';
 
 // Codex's goal (S534; its probes of 0.169 and 0.180), which its session's
 // rollout and its own database tell between them:
@@ -40,6 +41,42 @@ ChatGoalState? _stateOf(String status) => switch (status) {
   _ => ChatGoalState.unknown,
 };
 
+/// The words of a goal Codex keeps as [objective]: itself, but for one past
+/// its 4,000 characters, whose words it keeps in a file of its own under the
+/// home it runs in, naming that file in their place (S786; 0.180's
+/// `goal_files.rs`). That home is Main's, [home], or a subscription's in
+/// [logins], its login folders: one whose Codex made its `attachments` before
+/// Main had any keeps them there ([CodexHomes.link]).
+///
+/// An objective is anyone's words, its agent's too, so it only picks which of
+/// those homes' own goal files is read ([CodexHomes.isHome]), whatever links
+/// lead to it; any other it names is never opened. Then, or with that file
+/// gone, it reads as Codex has it.
+String _wordsOf(
+  String objective, {
+  required String? home,
+  required String? logins,
+}) {
+  final named = _inFile.firstMatch(objective);
+  if (named == null) return objective;
+  final own = '/attachments/${named[2]}/goal-objective.md';
+  try {
+    final file = File(named[1]!).resolveSymbolicLinksSync();
+    if (!file.endsWith(own)) return objective;
+    final root = file.substring(0, file.length - own.length);
+    return CodexHomes.isHome(root, main: home, logins: logins)
+        ? File(file).readAsStringSync()
+        : objective;
+  } on FileSystemException {
+    return objective;
+  }
+}
+
+final _inFile = RegExp(
+  r'^Read the Codex goal objective file at '
+  r'(/.*/attachments/([0-9a-f-]{36})/goal-objective\.md) before continuing\.$',
+);
+
 /// Whether Codex asks `Resume paused goal?` as it resumes a session whose
 /// goal stands [state] (0.180's screens and source): never of one it goes on
 /// with by itself, nor of one that's over.
@@ -47,9 +84,10 @@ bool codexAsksToResume(ChatGoalState state) =>
     state == ChatGoalState.paused || state == ChatGoalState.blocked;
 
 /// The goal of session [session] as its row in [home]'s database holds it
-/// now; one with a null state for none there, or one that's met. Null where
-/// the database can't tell.
-GoalStands? codexGoalHeld(String home, String session) {
+/// now, its words from their file where they stand in one ([_wordsOf]); one with
+/// a null state for none there, or one that's met. Null where the database
+/// can't tell.
+GoalStands? codexGoalHeld(String home, String session, {String? logins}) {
   final path = '$home/goals_1.sqlite';
   if (!File(path).existsSync()) return null;
   try {
@@ -70,7 +108,11 @@ GoalStands? codexGoalHeld(String home, String session) {
       final status = row['status'] as String;
       return GoalStands(
         _atMs(row['updated_at_ms'] as int),
-        objective: row['objective'] as String,
+        objective: _wordsOf(
+          row['objective'] as String,
+          home: home,
+          logins: logins,
+        ),
         state: _stateOf(status),
         outOfUsage: status == 'usage_limited',
         met: status == 'complete',
@@ -92,13 +134,16 @@ final _epoch = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 DateTime _atMs(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 
 /// The goal of a `thread_goal_updated` line's or a goal tool's [goal], at
-/// [at], its line drawing that it's met with [drawn]; null for one that isn't
-/// as Codex writes it.
+/// [at], its line drawing that it's met with [drawn], and its words from its
+/// file where they stand in one ([_wordsOf]); null for one that isn't as Codex
+/// writes it.
 GoalStands? _standsIn(
   Object? goal,
   DateTime at, {
   GoalActor? pausedBy,
   bool drawn = false,
+  String? home,
+  String? logins,
 }) {
   if (goal case {
     'objective': final String objective,
@@ -111,7 +156,7 @@ GoalStands? _standsIn(
     final state = _stateOf(status);
     return GoalStands(
       at,
-      objective: objective,
+      objective: _wordsOf(objective, home: home, logins: logins),
       state: state,
       since: switch (count('createdAt')) {
         final seconds? => _atMs(seconds * 1000),
@@ -184,18 +229,25 @@ const _needles = [
 /// ([codexGoalNote]).
 ///
 /// Its note tells its words only while they're short, so your message comes
-/// from here.
+/// from here, a long one's from its file ([_wordsOf]).
 ItemEntry? codexGoalSet(
   Map<dynamic, dynamic> payload, {
   required String id,
   required DateTime at,
+  String? home,
+  String? logins,
 }) {
   final justSet = switch (payload['goal']) {
     {'createdAt': final int set, 'updatedAt': final int changed} =>
       set == changed,
     _ => false,
   };
-  final goal = _standsIn(payload['goal'], at);
+  final goal = _standsIn(
+    payload['goal'],
+    at,
+    home: home,
+    logins: logins,
+  );
   if (!justSet || goal == null || goal.state != ChatGoalState.working) {
     return null;
   }

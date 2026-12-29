@@ -195,9 +195,15 @@ final class CodexProgram extends AgentProgram {
   // 3. Its transcript, read live.
 
   @override
-  TranscriptAdapter adapter({bool wholeToolText = false}) => wholeToolText
-      ? const CodexAdapter(toolLimit: null)
-      : const CodexAdapter();
+  TranscriptAdapter adapter({
+    bool wholeToolText = false,
+    String? home,
+    String? logins,
+  }) => CodexAdapter(
+    toolLimit: wholeToolText ? null : toolTextLimit,
+    home: home,
+    logins: logins,
+  );
 
   @override
   LineWork? workOf(String line) => codexWork(line);
@@ -231,8 +237,8 @@ final class CodexProgram extends AgentProgram {
   bool get stopPausesGoal => true;
 
   @override
-  GoalStands? goalHeldIn(String home, String session) =>
-      codexGoalHeld(home, session);
+  GoalStands? goalHeldIn(String home, String session, {String? logins}) =>
+      codexGoalHeld(home, session, logins: logins);
 
   @override
   Set<String> get goalWords => codexGoalWords;
@@ -380,7 +386,8 @@ final class CodexProgram extends AgentProgram {
   /// a `$name` it has no skill of takes no Enter at all (S752's probe of
   /// 0.180.0). Its line has no such space.
   @override
-  String typable(String text) => _opensList.hasMatch(text) ? '$text ' : text;
+  String typable(String text, {bool asCommand = false}) =>
+      _opensList.hasMatch(text) ? '$text ' : text;
 
   static final _opensList = RegExp(r'(?:^|\s)[$@]\S+$');
 

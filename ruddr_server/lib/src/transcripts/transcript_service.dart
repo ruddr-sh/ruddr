@@ -142,6 +142,7 @@ final class TranscriptService {
     this.typedByRuddr,
     this.withSendId,
     this.homes = const {},
+    this.loginsOf,
     this.scans,
     this.files,
     ChatLinkReader? links,
@@ -171,6 +172,24 @@ final class TranscriptService {
   /// Each agent's own home, by its kind, where one that keeps its goal in a
   /// store of its own has it (S534; AgentProgram.goalHeldIn).
   final Map<AgentKind, String> homes;
+
+  /// The folder each agent's subscriptions' own folders are in, by its kind
+  /// (LoginFolders.of), whose Codex homes may keep a goal's words (S786). None
+  /// without it.
+  final String Function(AgentKind kind)? loginsOf;
+
+  /// [kind]'s adapter, told where that agent keeps what its lines leave in a
+  /// file (S786): what draws a chat's words reads by it, its thread, its row and
+  /// its strip alike, so a long goal of Codex's says the same in each.
+  TranscriptAdapter agentAdapter(
+    AgentKind kind, {
+    bool wholeToolText = false,
+  }) => adapterFor(
+    kind,
+    wholeToolText: wholeToolText,
+    home: homes[kind],
+    logins: loginsOf?.call(kind),
+  );
 
   /// Where each transcript's scan of the commands its agent left running
   /// and the skills it holds is kept as it moves, and found again at a
@@ -637,7 +656,11 @@ final class TranscriptService {
       [for (final transcript in transcripts) transcript.path],
       agents: _agentsOf(chat, transcripts),
       held: (program) => switch (homes[program.kind]) {
-        final home? => program.goalHeldIn(home, transcripts.last.sessionId),
+        final home? => program.goalHeldIn(
+          home,
+          transcripts.last.sessionId,
+          logins: loginsOf?.call(program.kind),
+        ),
         null => null,
       },
     );
@@ -4317,7 +4340,7 @@ final class TranscriptService {
   /// Each agent's adapter, as [_withoutLimitNotices] makes it for chat
   /// [chatId], for one read of its transcripts (S648; [eachOnce]).
   AdapterOf _withoutLimitNoticesOf(int chatId) => eachOnce(
-    (agent) => _withoutLimitNotices(adapterFor(agent), chatId),
+    (agent) => _withoutLimitNotices(agentAdapter(agent), chatId),
   );
 
   /// [inner], chat [chatId]'s reader, drawing nothing of a notice its agent
@@ -4387,7 +4410,7 @@ final class TranscriptService {
     TranscriptAdapter? own,
   }) {
     final kind = agent ?? chat.agentKind;
-    own ??= adapterFor(kind, wholeToolText: wholeToolText);
+    own ??= agentAdapter(kind, wholeToolText: wholeToolText);
     final read = _withoutLimitNotices(pass?.over(own) ?? own, chat.id!);
     final withImages = switch (images) {
       final images? => _WithImages(

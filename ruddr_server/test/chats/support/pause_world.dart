@@ -124,7 +124,9 @@ final class PauseWorld {
   /// homes, which each launch reads what it's given from (S189;
   /// AgentProgram.homeMark); with [logins], the subscriptions' own folders,
   /// each transcript a session's hook names is kept where the server keeps
-  /// it (keptTranscriptOn; S572's round 1). Each live chat's tail waits for [tailPace]
+  /// it (keptTranscriptOn; S572's round 1), and what a Codex home of theirs
+  /// keeps of a goal is found there (S786). Each live chat's tail waits for
+  /// [tailPace]
   /// before it opens, when given (S301; ChatList.tailPace). With
   /// [lateStart], the reach for hc waits for it, as `run`'s does after a
   /// boot (S278): the gateway's connection, and all that follows hc's first
@@ -308,6 +310,7 @@ final class PauseWorld {
       // Its proven sends' ids, as the server's (S307).
       withSendId: agents.sendOnce.withSendId,
       homes: homes,
+      loginsOf: logins?.of,
       pager: pager,
     );
     agents.launchInTranscript = switch (launchReadWait) {

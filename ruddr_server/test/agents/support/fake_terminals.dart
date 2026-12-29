@@ -630,11 +630,13 @@ final class FakeTerminals {
         final record = records[terminal];
         if (record == null) throw FakeHcError('not_found', 'no $terminal');
         final keys = (params['keys'] as List).cast<String>();
-        pressed.add([terminal!, ...keys].join(' '));
         final answer = {
           'turn': record['turn'],
           'status': (record['status'] as Map?)?['state'],
         };
+        // With none, hc waits for a person's keys to pause, and presses none.
+        if (keys.isEmpty) return answer;
+        pressed.add([terminal!, ...keys].join(' '));
         if (onKeys?.call(terminal, keys) case final Future<void> pressing) {
           return pressing.then((_) => answer);
         }

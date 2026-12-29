@@ -74,6 +74,7 @@ import 'agent_views.dart';
 import 'hc_word.dart';
 import 'chat_rows.dart';
 import 'chat_stops.dart';
+import 'command_apart.dart';
 import 'taught_skills.dart';
 import 'compaction_log.dart';
 import 'credential_files.dart';
@@ -5066,6 +5067,10 @@ final class AgentService {
       form: _lineOf(chatId, text),
       words: back?.text ?? text,
       images: lost.marksImages ? back?.ids.length ?? 0 : 0,
+      command: switch (_programOf(chatId)) {
+        final program? => commandApart(text, program),
+        null => null,
+      },
       lost: lost,
       at: _now(),
       after: placeNow(chatId),
@@ -5116,7 +5121,8 @@ final class AgentService {
   /// ([AgentProgram.typable], S335, S369): Claude's without the characters
   /// that lose its Enter, and with its blank lines kept through its paste.
   /// Every message, note and command the server types into an agent goes
-  /// so. Another agent's, from [sender], goes in named as its sender's
+  /// so, a long command's name in a paste of its own (S786; [commandApart]).
+  /// Another agent's, from [sender], goes in named as its sender's
   /// ([_fromSender]); with none, the words are yours, or carry the server's
   /// own mark, as its notes do.
   ///
@@ -5146,7 +5152,16 @@ final class AgentService {
       final kind? => programOf(kind),
       null => null,
     };
-    String typable(String text) => program?.typable(text) ?? text;
+    // Claude marks a message's images ahead of its words, where it reads no
+    // command from them: that one goes in whole.
+    final command =
+        program == null || sender != null || _marksImagesOf(agentId, noted)
+        ? null
+        : commandApart(noted, program);
+    // From its mark on, where the name's own paste starts.
+    final words = command == null ? noted : noted.trimLeft();
+    String typable(String text, {bool asCommand = false}) =>
+        program?.typable(text, asCommand: asCommand) ?? text;
     final entered = Completer<void>();
     var waited = false;
     final replaces = sender == null && _replacesGoal(agentId, text);
@@ -5154,9 +5169,13 @@ final class AgentService {
       final sent = await _wordsIn.send(
         agentId,
         [
+          // Null ahead of a command, whose name starts what goes in.
           if (owed != null) typable(owed.ahead),
-          sender == null ? typable(noted) : _fromSender(sender, typable(noted)),
+          sender == null
+              ? typable(words, asCommand: command != null)
+              : _fromSender(sender, typable(words)),
         ].join('\n'),
+        command: command,
         staysBehind: staysBehind,
         inBox: () async {
           waited = true;
@@ -5181,6 +5200,15 @@ final class AgentService {
         }
       }
     }
+  }
+
+  /// Whether [agentId]'s agent marks images of [text]'s ahead of its words
+  /// ([LostEnter.marksImages]).
+  bool _marksImagesOf(String agentId, String text) {
+    final chatId = _views[agentId]?.chatId;
+    return chatId != null &&
+        (_lostEnterOf(agentId)?.marksImages ?? false) &&
+        (images?.readBack(chatId, text).ids.isNotEmpty ?? false);
   }
 
   /// Whether [text] sets [agentId]'s agent a goal while one it keeps isn't
@@ -20015,6 +20043,7 @@ final class _GoingIn {
     required this.lost,
     required this.at,
     required this.after,
+    this.command,
     this.send,
     this.leftInBox,
   });
@@ -20023,6 +20052,10 @@ final class _GoingIn {
   final String form;
   final String words;
   final int images;
+
+  /// The start of its words that goes in apart (S786; [commandApart]); null for
+  /// one that goes in whole.
+  final String? command;
   final LostEnter lost;
 
   /// When the server took it to type, and where its chat's transcript was
@@ -20079,7 +20112,8 @@ final class _GoingIn {
   }
 
   /// Whether its agent's [screen] shows it in its box, its Enter lost.
-  bool heldIn(String screen) => lost.heldIn(screen, words, images: images);
+  bool heldIn(String screen) =>
+      lost.heldIn(screen, words, images: images, command: command);
 }
 
 /// A member's place in its team (§19, §20): its coordinator's chat, its

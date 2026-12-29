@@ -2821,7 +2821,7 @@ final class ChatList {
       final titles = _titles[chat.id] ?? 0;
       final windows = _windows[chat.id] ?? 0;
       // Each transcript read by the agent that wrote it (S648).
-      final adapterOf = eachOnce(adapterFor);
+      final adapterOf = eachOnce(transcripts.agentAdapter);
       final adapter = adapterOf(chat.agentKind);
       final summary = await summarize(
         // Each part of each in its place, as its pages show them (S648).

@@ -71,6 +71,38 @@ void main() {
   );
 
   test(
+    'Given an agent at rest that asks for bracketed paste, '
+    'when it\'s typed "/goal Fix it.", "/goal " apart, '
+    'then it reads "/goal " as one paste, the words as another, then Enter.',
+    () async {
+      const pastes = '\x1b[200~/goal \x1b[201~$pasted';
+      final agent = await hc.run(
+        "stty raw -echo; printf '\\033[?2004h\\033]7501;app=codex:state=idle\\a'ready; "
+        'head -c ${pastes.length} | od -An -v -tx1 -w${pastes.length}; '
+        'printf next:; head -c 1 | od -An -v -tx1; exec sleep 600',
+        ready: 'ready',
+      );
+      await hcHolds(
+        hc.gateway,
+        address: agent,
+        shows: (terminal) => terminal.status?.state == 'idle',
+        what: 'hc to hear it rests',
+      );
+
+      await WordsIn(
+        hc.gateway,
+        asksOn: (_, _) => false,
+      ).send(agent, '/goal Fix it.', command: '/goal ');
+      final screen = await hc.screenShows(agent, RegExp('next: [0-9a-f]{2}'));
+
+      expect(
+        screen,
+        allOf(contains(hex(pastes)), contains('next: ${hex('\r')}')),
+      );
+    },
+  );
+
+  test(
     'Given an agent at work that asks for a permission as soon as it reads the paste, '
     'when it\'s typed "Fix it.", and "y" answers its permission, '
     'then what it reads next is "y", never the message\'s Enter.',
