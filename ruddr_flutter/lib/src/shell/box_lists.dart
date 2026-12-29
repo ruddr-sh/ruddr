@@ -627,10 +627,13 @@ BoxPicker useBoxPicker(
   final marks = ref.read(mentionMarksProvider);
   final picks = lists != null;
   final commands = lists?.commands ?? false;
-  final focused = useListenableSelector(focus, () => focus.hasFocus);
-  final at = useListenableSelector(
+  final input = useMemoized(() => Listenable.merge([controller, focus]), [
     controller,
-    () => focused
+    focus,
+  ]);
+  final at = useListenableSelector(
+    input,
+    () => focus.hasFocus
         ? boxQueryIn(controller.value, picks: picks, commands: commands)
         : null,
   );
@@ -644,8 +647,8 @@ BoxPicker useBoxPicker(
       ? keptCommandIn(marks.writtenOut(controller.text), shortcuts)
       : null;
   final kept = useListenableSelector(
-    controller,
-    () => switch (focused ? keeps() : null) {
+    input,
+    () => switch (focus.hasFocus ? keeps() : null) {
       final name? => (name: name, at: controller.text.indexOf(RegExp(r'\S'))),
       null => null,
     },

@@ -183,6 +183,55 @@ void main() {
         },
       );
 
+      testWidgets('when i is added to @app-rev, '
+          "then app-reviewer's row stays in place with app-revi in bold.", (
+        tester,
+      ) async {
+        await showDesignPages(tester, backend);
+        await writeAndSettle(tester, '@app-rev');
+        final before = tester.getRect(mentionList);
+
+        await tester.enterText(composerField, '@app-revi');
+        await tester.pump();
+
+        expect(tester.getRect(mentionList), before);
+        expect(namesListed(tester), ['app-reviewer']);
+        expect(boldListed(tester, 'app-reviewer'), ['app-revi']);
+      });
+
+      testWidgets(
+        'when e is added to @app-r, '
+        "then Brief drops out and the match in Retry fix's description extends to app re.",
+        (tester) async {
+          await showDesignPages(tester, backend);
+          await writeAndSettle(tester, '@app-r');
+
+          await writeAndSettle(tester, '@app-re');
+
+          expect(namesListed(tester), ['app-reviewer', 'Retry fix']);
+          expect(
+            boldListed(tester, 'pebble_sync · coordinator · the app retry'),
+            ['app re'],
+          );
+        },
+      );
+
+      testWidgets(
+        'when the last letter of @app-re is deleted, '
+        'then Brief returns between app-reviewer and Retry fix with app r in bold in its description.',
+        (tester) async {
+          await showDesignPages(tester, backend);
+          await writeAndSettle(tester, '@app-re');
+
+          await press(tester, LogicalKeyboardKey.backspace);
+
+          expect(namesListed(tester), ['app-reviewer', 'Brief', 'Retry fix']);
+          expect(boldListed(tester, 'kestrel · coordinator · its app round'), [
+            'app r',
+          ]);
+        },
+      );
+
       testWidgets(
         'when Ask @app-r is written in its composer, '
         'then the composer draws @app-r semibold while its list shows, and Ask as it is.',

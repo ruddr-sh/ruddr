@@ -2129,11 +2129,6 @@ class MessageBox extends HookConsumerWidget {
         kept != null &&
         lists?.openCard != null &&
         (shortcuts?.value?.card.contains(kept) ?? false);
-    // With the caret it grows to half its place, past which what you write
-    // scrolls inside it; as the caret leaves, it goes back to its lines at
-    // rest, keeping what you wrote, and the line you were on in sight
-    // (polish.md, *4*).
-    final caret = useListenableSelector(focus, () => focus.hasFocus);
     final scroll = useMemoized(_FieldScroll.new);
     useEffect(() => scroll.dispose, [scroll]);
     final fit = useMemoized(_Words.new);
@@ -2917,38 +2912,58 @@ class MessageBox extends HookConsumerWidget {
     // Its place's tools and buttons under its words, once you're in it,
     // the clip among them ([foot]).
     final foot = this.foot;
-    final footShows = foot != null && (footAtRest || caret || written());
-    final ownClip = takesImages && this.clip && !footShows;
+    bool footShows() =>
+        foot != null && (footAtRest || focus.hasFocus || written());
+    final Widget? ownClip;
+    if (takesImages && this.clip) {
+      final clip = Padding(
+        padding: EdgeInsets.only(right: 4, bottom: look.clipFoot),
+        child: clipButton,
+      );
+      ownClip = foot == null
+          ? clip
+          : ListenableBuilder(
+              listenable: focus,
+              child: clip,
+              builder: (context, child) =>
+                  footShows() ? const SizedBox.shrink() : child!,
+            );
+    } else {
+      ownClip = null;
+    }
     final footed = foot == null
         ? null
-        : Fold(
-            child: footShows
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    // Its clicks are the field's, which keeps the caret.
-                    child: TextFieldTapRegion(
-                      child: foot(
-                        BoxTools(
-                          pick: attach,
-                          refused: whyRefused,
-                          insert: insert,
-                          send: (via, {blank = false}) =>
-                              // A press, as Send's: on the phone the
-                              // keyboard goes once it sends.
-                              unawaited(
-                                sendIt(
-                                  via: via,
-                                  blank: blank,
-                                  putAway: !desktop,
+        : ListenableBuilder(
+            listenable: focus,
+            builder: (context, _) => Fold(
+              child: footShows()
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      // Its clicks are the field's, which keeps the caret.
+                      child: TextFieldTapRegion(
+                        child: foot(
+                          BoxTools(
+                            pick: attach,
+                            refused: whyRefused,
+                            insert: insert,
+                            send: (via, {blank = false}) =>
+                                // A press, as Send's: on the phone the
+                                // keyboard goes once it sends.
+                                unawaited(
+                                  sendIt(
+                                    via: via,
+                                    blank: blank,
+                                    putAway: !desktop,
+                                  ),
                                 ),
-                              ),
-                          written: written(),
-                          words: words,
+                            written: written(),
+                            words: words,
+                          ),
                         ),
                       ),
-                    ),
-                  )
-                : null,
+                    )
+                  : null,
+            ),
           );
 
     final Widget inside;
@@ -3057,11 +3072,7 @@ class MessageBox extends HookConsumerWidget {
       final row = Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (ownClip)
-            Padding(
-              padding: EdgeInsets.only(right: 4, bottom: look.clipFoot),
-              child: clipButton,
-            ),
+          ?ownClip,
           ?lead,
           Expanded(
             // As tall as Send at the least, where it can show.
@@ -3132,10 +3143,14 @@ class MessageBox extends HookConsumerWidget {
       // scrolls inside it; as the caret leaves, it goes back to its
       // lines at rest, keeping what you wrote, and the line you were on
       // in sight (polish.md, *4*).
-      _BoxFit(
-        look: look,
-        caret: caret,
-        words: fit,
+      ListenableBuilder(
+        listenable: focus,
+        builder: (context, child) => _BoxFit(
+          look: look,
+          caret: focus.hasFocus,
+          words: fit,
+          child: child!,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
