@@ -157,7 +157,8 @@ import 'composer.dart'
         BoxTools,
         MessageBox,
         boxHolds,
-        composerDraftsProvider;
+        composerDraftsProvider,
+        sendsFrom;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, FirstNoteOn;
 import '../widgets/whole_line.dart';
 import '../theme/text_size.dart';

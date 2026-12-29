@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import 'follows_foot.dart' show atFoot;
 import 'scrolled_selection.dart';
 import 'selection_lines.dart';
 import 'shown_fade.dart';
@@ -438,15 +440,19 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
   }
 
   /// The same for a correction its list makes as it lays out what's above
-  /// the view at heights other than those it took them at.
+  /// the view at heights other than those it took them at. Where it stands
+  /// from here tells nothing of whether it stood at its foot before
+  /// ([stoodAtFoot]).
   @override
   void correctBy(double correction) {
+    if (hasContentDimensions) _stoodAtFoot ??= atFoot(this);
     super.correctBy(correction);
     if (activity case final _Glide gliding) gliding.shift(correction);
   }
 
   /// Whether it stood at its foot as what it shows was laid out in this
-  /// layout, before that moved it; null where nothing told ([keepsRead]).
+  /// layout, before that moved it ([keepsRead], [correctBy]); null where
+  /// nothing did.
   bool? get stoodAtFoot => _stoodAtFoot;
   bool? _stoodAtFoot;
 
@@ -458,6 +464,60 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
     _stoodAtFoot = atFoot;
   }
 
+  /// Takes it to its foot over [glide], on the one curve, each frame standing
+  /// as much less short of it: wherever the foot goes meanwhile, as what came
+  /// in opens there and a box gives back the room it took, it ends there when
+  /// it would have. From further off than [Motion.landingGlide], past what's
+  /// [given] back as it goes, it jumps that near first, as a landing far off
+  /// does ([jumpThenGlide]). Its future ends as it lands, or as a scroll of
+  /// yours takes it.
+  Future<void> glideToFoot(Duration glide, {double given = 0}) {
+    final short = maxScrollExtent - pixels;
+    if (short <= precisionErrorTolerance) return SynchronousFuture(null);
+    if (glide == Duration.zero) {
+      jumpTo(maxScrollExtent);
+      return SynchronousFuture(null);
+    }
+    final gliding = _FootGlide(
+      this,
+      short: math.min(short, given + Motion.landingGlide),
+      duration: glide,
+      vsync: context.vsync,
+    );
+    beginActivity(gliding);
+    gliding.show();
+    return gliding.done;
+  }
+
+  /// Whether it's on its way to its foot ([glideToFoot]).
+  bool get headsToFoot => activity is _FootGlide;
+
+  /// Whether what moves it now is the app, on its way to its foot or keeping
+  /// in sight what you picked ([KeptInSight]), rather than a scroll of yours.
+  bool get movesItself => _movesItself || headsToFoot;
+  var _movesItself = false;
+
+  /// Moves it by [move], none of it a scroll of yours ([movesItself]).
+  void itself(VoidCallback move) {
+    _movesItself = true;
+    move();
+    _movesItself = false;
+  }
+
+  @override
+  bool correctForNewDimensions(
+    ScrollMetrics oldPosition,
+    ScrollMetrics newPosition,
+  ) {
+    if (activity case final _FootGlide gliding) {
+      final to = gliding.placeIn(newPosition);
+      if (to == pixels) return true;
+      correctPixels(to);
+      return false;
+    }
+    return super.correctForNewDimensions(oldPosition, newPosition);
+  }
+
   @override
   bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
     final applied = super.applyContentDimensions(
@@ -466,6 +526,60 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
     );
     _stoodAtFoot = null;
     return applied;
+  }
+}
+
+/// A glide to its scroll's foot ([WheelGlidePosition.glideToFoot]), from
+/// [short] of it. It lets the pointer through, as a wheel's does.
+class _FootGlide extends ScrollActivity {
+  _FootGlide(
+    WheelGlidePosition super.delegate, {
+    required this.short,
+    required Duration duration,
+    required TickerProvider vsync,
+  }) : _position = delegate {
+    _way = AnimationController(duration: duration, vsync: vsync)
+      ..addListener(show)
+      ..forward().whenComplete(_landed);
+  }
+
+  final WheelGlidePosition _position;
+  final double short;
+  late final AnimationController _way;
+  final _done = Completer<void>();
+
+  /// Ends as it lands, or as another activity takes its place.
+  Future<void> get done => _done.future;
+
+  /// Where the view stands now in [metrics], as much short of its foot as is
+  /// left of the way.
+  double placeIn(ScrollMetrics metrics) => clampDouble(
+    metrics.maxScrollExtent - short * (1 - Motion.curve.transform(_way.value)),
+    metrics.minScrollExtent,
+    metrics.maxScrollExtent,
+  );
+
+  /// Stands where it is by now.
+  void show() => delegate.setPixels(placeIn(_position));
+
+  void _landed() {
+    if (!_done.isCompleted) delegate.goBallistic(0);
+  }
+
+  @override
+  bool get shouldIgnorePointer => false;
+
+  @override
+  bool get isScrolling => true;
+
+  @override
+  double get velocity => 0;
+
+  @override
+  void dispose() {
+    _done.complete();
+    _way.dispose();
+    super.dispose();
   }
 }
 
@@ -570,6 +684,12 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
   }) {
     _opening = false;
     return super.animateTo(to, duration: duration, curve: curve);
+  }
+
+  @override
+  Future<void> glideToFoot(Duration glide, {double given = 0}) {
+    _opening = false;
+    return super.glideToFoot(glide, given: given);
   }
 }
 
@@ -842,13 +962,18 @@ class _KeptInSightState extends State<KeptInSight> {
   void _show(Duration at) {
     final box = context.findRenderObject();
     if (box is _RenderSight) return _showOver(box, at);
-    if (widget.under > 0) return _showWithRoom(box! as RenderBox);
-    for (final policy in [
-      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-    ]) {
-      Scrollable.ensureVisible(context, alignmentPolicy: policy);
+    void show() {
+      if (widget.under > 0) return _showWithRoom(box! as RenderBox);
+      for (final policy in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(context, alignmentPolicy: policy);
+      }
     }
+
+    final position = Scrollable.maybeOf(context)?.position;
+    position is WheelGlidePosition ? position.itself(show) : show();
   }
 
   /// The least scroll that shows [box] whole, with the room under it, its

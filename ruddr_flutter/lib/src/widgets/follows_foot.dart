@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
@@ -12,6 +10,10 @@ import 'popover.dart';
 import 'quiet_scrollbar.dart' show ThumbHoldNotification;
 import 'still_list.dart';
 import 'wheel_glide.dart';
+
+/// How many [times] your words went from the message box known by [box], in
+/// this window.
+typedef BoxSends = ({Object? box, int times});
 
 /// How near its end a thread's view is at its foot, the chat's and every
 /// other thread's alike.
@@ -41,19 +43,26 @@ bool atFoot(ScrollMetrics metrics) => metrics.axisDirection == AxisDirection.up
 /// Away from its foot, it shows the chat's To the latest at its foot's
 /// right ([JumpButton]; chat.md, *Scrolled up*): once the view has left the
 /// foot, and with its dot once what calls you came in since it stood there
-/// ([calls]), by the chat's rule ([arrivedCalls]). A press takes the view there, a jump then a
-/// glide ([jumpThenGlide]). The chat's own thread pages what it holds from
-/// the server, and lays out a reversed list of them; this lays out all a
-/// thread holds, a few entries, so the two share the rules and their
-/// pieces, and each keeps its list. A thread that can hold many, as an
-/// issue's comments, lays them out lazily as [slivers]
-/// ([FollowsFoot.slivers]), filling its room, so that only what's near the
-/// view is built.
+/// ([calls]), by the chat's rule ([arrivedCalls]). A press takes the view
+/// there, a jump then a glide ([WheelGlidePosition.glideToFoot]).
+///
+/// What you send from its box ([sends]) takes the view there the same way
+/// wherever it had stood at its foot and you haven't scrolled since (A579):
+/// a box that grows as you write in it, or a keyboard, takes room from the
+/// view, and is no scroll of yours.
+///
+/// The chat's own thread pages what it holds from the server, and lays out a
+/// reversed list of them; this lays out all a thread holds, a few entries,
+/// so the two share the rules and their pieces, and each keeps its list. A
+/// thread that can hold many, as an issue's comments, lays them out lazily
+/// as [slivers] ([FollowsFoot.slivers]), filling its room, so that only
+/// what's near the view is built.
 class FollowsFoot extends StatefulWidget {
   const FollowsFoot({
     super.key,
     required this.entries,
     this.calls = const {},
+    this.sends,
     this.padding,
     this.opensAtFoot = false,
     this.toFoot,
@@ -70,6 +79,7 @@ class FollowsFoot extends StatefulWidget {
     super.key,
     required this.entries,
     this.calls = const {},
+    this.sends,
     this.padding,
     this.opensAtFoot = false,
     this.toFoot,
@@ -93,6 +103,11 @@ class FollowsFoot extends StatefulWidget {
   /// older page, never does.
   final Set<Object> calls;
 
+  /// What you sent from its box in this window ([BoxSends]): each time more
+  /// goes, the view goes to the foot with it, from where it stood there last;
+  /// null for a thread with no box.
+  final BoxSends? sends;
+
   /// Whether it opens at its foot, its newest line's end in sight, rather
   /// than at its top. In a phone's sheet that pulls up, it opens at its top.
   final bool opensAtFoot;
@@ -115,7 +130,8 @@ class FollowsFoot extends StatefulWidget {
   /// ([StillList.thread]).
   final Object? thread;
 
-  /// What your own presses did that it shows ([StillList.yours]).
+  /// What your own presses did that it shows, besides what you sent
+  /// ([StillList.yours]).
   final Set<Object> yours;
 
   final EdgeInsetsGeometry? padding;
@@ -158,13 +174,17 @@ class _FollowsFootState extends State<FollowsFoot> {
   /// Whether you hold its thumb ([JumpButton.givesWay]).
   var _thumbHeld = false;
 
-  /// To the latest's glide to the foot: when it ends, while it goes there,
-  /// the foot it heads for, and the glide itself, the last one [_headOn]
-  /// started in its place.
-  Duration? _glideEnds;
-  var _glideRun = 0;
-  var _glideTo = 0.0;
-  Future<void>? _glide;
+  /// Whether the view stands at its foot but for what the room it's in or
+  /// what it holds took from it, as a box that grows under it: only a scroll
+  /// of yours leaves it. With it, how many entries it held and how tall the
+  /// view was as it last stood there.
+  var _holds = false;
+  var _stood = (entries: 0, view: 0.0);
+
+  /// Whether the view is on its way to its foot with what you sent, when it
+  /// counts as there; and the latest of its ways there, by its number.
+  var _withYours = false;
+  var _way = 0;
 
   late final _physics = FootPhysics(
     () => _cameIn,
@@ -195,7 +215,12 @@ class _FollowsFootState extends State<FollowsFoot> {
   @override
   void didUpdateWidget(FollowsFoot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.entries != oldWidget.entries) _cameIn = true;
+    final sent = switch ((oldWidget.sends, widget.sends)) {
+      (final was?, final now?) => now.box == was.box && now.times > was.times,
+      _ => false,
+    };
+    if (widget.entries != oldWidget.entries || sent) _cameIn = true;
+    if (sent && _holds) _goWithYours(held: oldWidget.entries);
     if (widget.toFoot case final asked? when asked != oldWidget.toFoot) {
       _toFootOnceLaidOut(asked);
     }
@@ -211,6 +236,25 @@ class _FollowsFootState extends State<FollowsFoot> {
     });
   }
 
+  /// Takes the view to its foot with what you sent, once that frame is laid
+  /// out, unless it stands there. What its box and the keyboard took they
+  /// give back as it goes, which isn't far off: only what came in under the
+  /// view is, once the thread, which [held] as many entries before you sent,
+  /// holds more than it did there.
+  void _goWithYours({required int held}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      final position = _controller.position;
+      if (atFoot(position)) return;
+      final given = held == _stood.entries
+          ? double.infinity
+          : math.max(0.0, _stood.view - position.viewportDimension);
+      _withYours = true;
+      _standAt(away: false, left: false);
+      unawaited(_toTheLatest(given: given));
+    });
+  }
+
   @override
   void dispose() {
     _scroll?.dispose();
@@ -220,26 +264,25 @@ class _FollowsFootState extends State<FollowsFoot> {
 
   ScrollController get _controller => _scroll ?? _own;
 
+  /// Where its scroll stands, each of [_controller]'s.
+  WheelGlidePosition get _position =>
+      _controller.position as WheelGlidePosition;
+
   /// Reads where the view stands, as it scrolls or what it holds changes:
   /// at its foot, what called you is seen; away, it has left the foot once
-  /// it stood there.
+  /// it stood there, by a scroll of yours or not ([_holds]).
   bool _heard(ScrollNotification notification) {
     if (notification.depth != 0) return false;
-    _stands(notification.metrics);
-    // A scroll of yours as To the latest glides takes the view: the glide
-    // goes on to no new foot.
-    if (notification case UserScrollNotification(
-      :final direction,
-    ) when direction != ScrollDirection.idle) {
-      _glideEnds = null;
+    if (notification is ScrollUpdateNotification && !_position.movesItself) {
+      _holds = _withYours = false;
     }
+    _stands(notification.metrics);
     return false;
   }
 
   bool _measured(ScrollMetricsNotification notification) {
     if (notification.depth != 0) return false;
     _stands(notification.metrics);
-    _headOn(notification.metrics);
     return false;
   }
 
@@ -270,70 +313,34 @@ class _FollowsFootState extends State<FollowsFoot> {
     if (moved) widget.onAway?.call(away);
   }
 
-  /// As what comes in below moves the foot on while To the latest glides
-  /// there, heads the glide on to where the foot is now, in the time the
-  /// glide has left, so that it ends when it would have; its time up, at
-  /// once. From there the view stands at its foot, which follows what comes
-  /// in.
-  void _headOn(ScrollMetrics metrics) {
-    final ends = _glideEnds;
-    if (ends == null || metrics.maxScrollExtent <= _glideTo + footNear) {
-      return;
-    }
-    final left = ends - SchedulerBinding.instance.currentSystemFrameTimeStamp;
-    _glideTo = metrics.maxScrollExtent;
-    // Its time up as its last frame moved the foot: there at once.
-    if (left <= Duration.zero) return _controller.position.jumpTo(_glideTo);
-    _glide = _controller.position.animateTo(
-      _glideTo,
-      duration: left,
-      curve: Motion.curve,
-    );
-  }
-
   /// Whether [metrics] stand away from the foot, and have left it,
   /// standing there before; at the foot, what called you is seen.
   ({bool away, bool left}) _standing(ScrollMetrics metrics) {
-    final away = !atFoot(metrics);
-    if (!away) {
-      _footSeen = true;
+    final there = atFoot(metrics);
+    if (there) {
+      _footSeen = _holds = true;
+      _stood = (entries: widget.entries, view: metrics.viewportDimension);
       _seen.addAll(widget.calls);
     }
+    final away = !there && !_withYours;
     return (away: away, left: away && _footSeen);
   }
 
-  /// Takes the view to its foot, a jump from far then a glide, as the
-  /// chat's To the latest does. What comes in below as it glides moves its
-  /// foot on, which the chat's, whose foot is its list's start, never does:
-  /// the glide heads on to where the foot is then ([_headOn]), ending when
-  /// it would have, within motion.md's limit.
-  Future<void> _toTheLatest() async {
-    final scroll = _controller;
-    if (!scroll.hasClients) return;
-    final position = scroll.position;
-    final glide = Motion.of(context).medium;
+  /// Takes the view to its foot, a jump from far, past what's [given] back
+  /// on the way, then a glide, as the chat's To the latest does. What comes in
+  /// below as it glides moves its foot on, which the chat's, whose foot is its
+  /// list's start, never does: the glide goes with it, ending when it would
+  /// have, within motion.md's limit ([WheelGlidePosition.glideToFoot]).
+  Future<void> _toTheLatest({double given = 0}) async {
+    if (!_controller.hasClients) return;
+    final position = _position;
+    final way = ++_way;
     setState(() => _heading = true);
-    // It ends a glide's time after the frame it starts in, by the frames'
-    // own clock, which a view's measures, coming between frames, read too.
-    final run = ++_glideRun;
-    final scheduler = SchedulerBinding.instance;
-    scheduler.scheduleFrameCallback((_) {
-      if (run != _glideRun || !_heading) return;
-      _glideEnds ??= scheduler.currentSystemFrameTimeStamp + glide;
-    });
-    _glideTo = position.maxScrollExtent;
-    _glide = jumpThenGlide(position, _glideTo, glide);
-    // Until the last glide ends, each one [_headOn] started in its place.
-    for (Future<void>? last; last != _glide;) {
-      last = _glide;
-      await last;
-    }
-    _glideEnds = null;
-    _glideRun++;
-    if (!mounted) return;
+    await position.glideToFoot(Motion.of(context).medium, given: given);
+    if (!mounted || way != _way) return;
     // Where the glide left it, in the same frame, so that To the latest
     // never shows again for the frame before the view tells it.
-    setState(() => _heading = false);
+    setState(() => _heading = _withYours = false);
     if (position.hasContentDimensions) {
       final (:away, :left) = _standing(position);
       _standAt(away: away, left: left);
@@ -365,7 +372,7 @@ class _FollowsFootState extends State<FollowsFoot> {
             child: StillList.read(
               atFoot: atFoot,
               thread: widget.thread,
-              yours: widget.yours,
+              yours: {...widget.yours, ?widget.sends},
               padding:
                   widget.padding?.resolve(Directionality.of(context)) ??
                   EdgeInsets.zero,

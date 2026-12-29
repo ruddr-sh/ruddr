@@ -22,6 +22,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
+import '../widgets/follows_foot.dart' show BoxSends;
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
@@ -33,7 +34,7 @@ import '../widgets/whole_pixels.dart';
 import 'box_lists.dart';
 import 'composer_images.dart';
 import 'composer_text.dart';
-import 'draft_sync.dart';
+import 'draft_sync.dart' hide BoxSends;
 import 'image_marks.dart';
 import 'kept_boxes.dart';
 import 'keys_place.dart';
@@ -98,8 +99,10 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 
   /// Empties [chat]'s composer, whose text went as a message, which the
   /// server clears its draft for; why what came back to it before didn't
-  /// go folds away ([composerNotSentProvider]).
+  /// go folds away ([composerNotSentProvider]), and it counts as one more
+  /// sent from there ([boxSendsProvider]).
   void sent(Object? chat) {
+    ref.read(boxSendsProvider.notifier).sent(chat);
     ref.read(draftSyncProvider).sent(chat);
     ref.read(composerNotSentProvider.notifier).sent(chat);
     take(chat, '');
@@ -144,6 +147,27 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   void notSent(Object? chat, String why) =>
       ref.read(composerNotSentProvider.notifier).say(chat, why);
 }
+
+/// How many times your words went from each message box, by the key its
+/// place is known by, in this window: each time, the thread they go to takes
+/// its view to them ([sendsFrom]; A579).
+final boxSendsProvider = NotifierProvider<BoxesSent, Map<Object?, int>>(
+  BoxesSent.new,
+);
+
+class BoxesSent extends Notifier<Map<Object?, int>> {
+  @override
+  Map<Object?, int> build() => const {};
+
+  /// Your words went from [box].
+  void sent(Object? box) => state = {...state, box: (state[box] ?? 0) + 1};
+}
+
+/// What you sent from [box], for its thread's view ([FollowsFoot.sends]).
+BoxSends sendsFrom(WidgetRef ref, Object? box) => (
+  box: box,
+  times: ref.watch(boxSendsProvider.select((all) => all[box] ?? 0)),
+);
 
 /// Why what came back to each message box didn't go, by the key its place
 /// is known by, as [ComposerDrafts.notSent] says, until you send from it

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
+import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
@@ -10,6 +11,8 @@ import '../support/decision_read.dart';
 import '../support/motion.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/semantics.dart';
+import '../support/sent_notes.dart' show fitWindowTo;
+import 'thread_foot_test.dart' show talkIn;
 
 // What you read of a decision on the desktop stays under your eyes as its
 // agent changes it (A567): the option the pointer rests on, else the first
@@ -21,23 +24,6 @@ Finder titled(String title) => inPanel(find.text(title));
 /// The first words of its agent's reply [number].
 Finder replied(int number) =>
     inThread(find.textContaining('Reply $number, 1:', findRichText: true));
-
-/// Makes the window as short as still holds whole what [what] is read in, a
-/// little at a time.
-Future<void> fitWindowTo(WidgetTester tester, Finder what) async {
-  const step = 8.0;
-  final width = tester.view.physicalSize.width;
-  var height = 1200.0;
-  setWindowSize(tester, Size(width, height));
-  await settle(tester);
-  while (scrollOf(tester, what).position.maxScrollExtent == 0) {
-    height -= step;
-    setWindowSize(tester, Size(width, height));
-    await settle(tester);
-  }
-  setWindowSize(tester, Size(width, height + step));
-  await settle(tester);
-}
 
 void main() {
   readsSemantics();
@@ -613,7 +599,7 @@ void main() {
       );
       holdAnswers(backend);
       await showDecision(tester, backend, lamps.id);
-      await fitWindowTo(tester, titled(byQuay));
+      await fitWindowTo(tester, talkIn(find.byType(DecisionPane)));
       final mouse = await mouseIn(tester);
       await mouse.moveTo(tester.getCenter(titled(byQuay)));
       await settle(tester);

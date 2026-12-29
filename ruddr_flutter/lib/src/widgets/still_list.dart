@@ -636,7 +636,12 @@ class _RenderStillList extends RenderProxyBox {
         position.hasContentDimensions &&
         position.maxScrollExtent > position.minScrollExtent;
     final thread = _threadStands;
-    final stays = atFoot && scrolls ? null : _staysRead(pixels);
+    // On its way to its foot, it keeps nothing either.
+    final heads = switch (position) {
+      final WheelGlidePosition position => position.headsToFoot,
+      _ => false,
+    };
+    final stays = heads || (atFoot && scrolls) ? null : _staysRead(pixels);
     final stood = stays == null ? 0.0 : _placeOf(stays)!.top;
     final columns = <StillColumn>[];
     for (RenderObject? node = stays; node != null && node != this;) {

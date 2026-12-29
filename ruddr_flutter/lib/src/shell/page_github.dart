@@ -467,6 +467,7 @@ class GitHubThreadCard extends HookConsumerWidget {
               ('github', comment.id),
             if (note != null) ..._callsIn(note),
           },
+          sends: sendsFrom(ref, threadBoxOf(page, thread)),
           box: _NoteField(
             page: page,
             box: threadBoxOf(page, thread),
