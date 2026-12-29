@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer_images.dart';
 
+import '../support/file_dialog.dart';
 import '../support/images.dart' show searchScreen;
 
 // Where a box's pictures come from (shell.md, *The composer*), read from the
@@ -37,58 +37,6 @@ void putOnClipboard({List<String>? files, String? text, Uint8List? image}) {
         _ => null,
       },
     );
-}
-
-/// macOS's picker as its plugin has it for an app signed with no
-/// entitlement to the files you pick: it gives [files] once it's told to skip
-/// its check, and until then refuses.
-class _UnentitledPicker extends FilePickerPlatform {
-  _UnentitledPicker(this.files);
-
-  final List<PlatformFile> files;
-
-  var _checks = true;
-
-  @override
-  Future<void> skipEntitlementsChecks() async => _checks = false;
-
-  @override
-  Future<List<PlatformFile>> pickFiles({
-    String? dialogTitle,
-    String? initialDirectory,
-    FileType type = FileType.any,
-    List<String>? allowedExtensions,
-    Function(FilePickerStatus)? onFileLoading,
-    int compressionQuality = 0,
-    AndroidOptions androidOptions = const AndroidOptions(),
-    DarwinOptions darwinOptions = const DarwinOptions(),
-    WindowsOptions windowsOptions = const WindowsOptions(),
-    LinuxOptions linuxOptions = const LinuxOptions(),
-    WebOptions webOptions = const WebOptions(),
-  }) async => _checks
-      ? throw PlatformException(
-          code: 'ENTITLEMENT_NOT_FOUND',
-          message:
-              'Either the Read-Only or Read-Write entitlement is required '
-              'for this action.',
-        )
-      : files;
-}
-
-/// A file you picked, [name], holding [bytes].
-final class _PickedFile extends PlatformFile {
-  _PickedFile(this.name, this.bytes);
-
-  @override
-  final String name;
-
-  final Uint8List bytes;
-
-  @override
-  Future<Uint8List> readAsBytes() async => bytes;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// The names of [images], in their order.
@@ -286,11 +234,7 @@ void main() {
       'when harbor.png is picked in it, '
       'then harbor.png comes, by its name.', () async {
     final screen = searchScreen();
-    final own = FilePickerPlatform.instance;
-    addTearDown(() => FilePickerPlatform.instance = own);
-    FilePickerPlatform.instance = _UnentitledPicker([
-      _PickedFile('harbor.png', screen),
-    ]);
+    FakeFileDialog.inPlace([PickedFile('${folder.path}/harbor.png', screen)]);
 
     final picked = await sources.picked();
 

@@ -23,6 +23,7 @@ import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_name.dart' show RefusalUnder;
+import 'dialog_folders.dart';
 import 'image_marks.dart';
 import 'message_images.dart';
 import 'system_drops.dart' show fetched, isAddress;
@@ -218,7 +219,12 @@ Future<List<YourImage>> keptImagesOf(
 /// Ctrl+V, and the files the clip picks (shell.md, *The composer*). The
 /// app reads the system's ([SystemImageSources]); a test gives its own.
 final imageSourcesProvider = Provider<ImageSources>(
-  (ref) => const SystemImageSources(),
+  (ref) => SystemImageSources(
+    folders: DialogFolders(
+      file: ref.watch(dialogFoldersFileProvider),
+      home: homeHere(),
+    ),
+  ),
 );
 
 abstract interface class ImageSources {
@@ -241,7 +247,20 @@ abstract interface class ImageSources {
 /// pasteboard, since Flutter's own reads text alone (SPEC §17, probe 17),
 /// and Windows' file dialog, or the phone's picker, through file_picker.
 class SystemImageSources implements ImageSources {
-  const SystemImageSources();
+  const SystemImageSources({
+    this.folders = const DialogFolders(home: null),
+    this.pictures = picturesHere,
+  });
+
+  /// The folder the file dialog opens on, kept between picks.
+  final DialogFolders folders;
+
+  /// Your Pictures folder, where the first of them opens; null where the
+  /// system names none.
+  final String? Function() pictures;
+
+  /// The dialog's kind among [folders].
+  static const _kind = 'picture';
 
   /// A file you copied wins over text, since macOS and Linux put its name on
   /// the clipboard beside it. Then text wins: what you copied with its words,
@@ -318,13 +337,23 @@ class SystemImageSources implements ImageSources {
   /// Its plugin refuses a Mac's app that has no entitlement to the files you
   /// pick, which only a sandboxed one needs, and Ruddr's release isn't one
   /// (Release.entitlements); elsewhere there's nothing to skip.
+  ///
+  /// A desktop's opens on the folder you last took a picture from, first on
+  /// your Pictures ([DialogFolders]); a phone's picker has its own places.
   @override
   Future<List<YourImage>> picked() async {
+    final desktop = !isPhone(defaultTargetPlatform);
     await FilePicker.skipEntitlementsChecks();
     final files = await FilePicker.pickFiles(
       dialogTitle: 'Attach an image',
+      initialDirectory: desktop
+          ? await folders.openOn(_kind, first: pictures())
+          : null,
       type: FileType.image,
     );
+    if (files.firstOrNull?.path case final path? when desktop) {
+      await folders.took(_kind, path);
+    }
     return [
       for (final file in files)
         if (await sendableImage(await file.readAsBytes()) case final bytes?)

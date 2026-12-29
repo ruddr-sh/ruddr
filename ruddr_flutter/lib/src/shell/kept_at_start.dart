@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'bar_windows.dart';
 import 'changes_state.dart';
 import 'code_wrap.dart';
+import 'dialog_folders.dart';
 import 'handed_view.dart';
 import 'kept_sends.dart';
 import 'live_pages.dart';
@@ -46,6 +47,7 @@ final class KeptAtStart {
     this.builds,
     this.handedView,
     this.sends,
+    this.dialogFolders,
     this.changes,
   });
 
@@ -59,13 +61,17 @@ final class KeptAtStart {
   final HandedView? handedView;
   final KeptSendsFile? sends;
 
+  /// Where each kind of the system's dialogs last took a file from, on a
+  /// computer (L643), read as one opens.
+  final DialogFoldersFile? dialogFolders;
+
   /// What a root that keeps nothing takes, the demo's (A382's map, §4;
   /// A391): no file to write to, each said so, so that one the device's
   /// overrides held as well would be refused as the root starts. Its
   /// values start at their defaults.
   static final keepsNothing = _files();
 
-  /// The providers of [livePages] to [sends], each the file given, or
+  /// The providers of [livePages] to [dialogFolders], each the file given, or
   /// none.
   static List<Override> _files({
     LivePagesFile? livePages,
@@ -77,6 +83,7 @@ final class KeptAtStart {
     BuildsFile? builds,
     HandedView? handedView,
     KeptSendsFile? sends,
+    DialogFoldersFile? dialogFolders,
   }) => [
     livePagesFileProvider.overrideWithValue(livePages),
     searchEngineFileProvider.overrideWithValue(searchEngine),
@@ -87,6 +94,7 @@ final class KeptAtStart {
     buildsFileProvider.overrideWithValue(builds),
     handedViewProvider.overrideWithValue(handedView),
     keptSendsFileProvider.overrideWithValue(sends),
+    dialogFoldersFileProvider.overrideWithValue(dialogFolders),
   ];
 
   /// What the build brought that the device hadn't shown, as What's new
@@ -127,6 +135,7 @@ final class KeptAtStart {
         builds: builds,
         handedView: handedView,
         sends: sends,
+        dialogFolders: dialogFolders,
       ),
       changesAtStartProvider.overrideWithValue(known),
       changesHeldProvider.overrideWithValue(held),
