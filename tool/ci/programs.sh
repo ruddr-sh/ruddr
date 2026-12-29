@@ -53,7 +53,7 @@ build() {
     one "$folder" "$((at + 1))" "${targets[$at]}" &
     pids+=($!)
   done
-  # One that failed leaves the other: the tests' machines build it, and say
+  # One that failed fails nothing here: the tests' machines build it, and say
   # what's wrong with it.
   for at in "${!pids[@]}"; do
     wait "${pids[$at]}" ||
@@ -65,10 +65,9 @@ build() {
 one() {
   local folder=$1 n=$2 target=$3 began=$SECONDS executable built name
   executable=$(RUDDR_BUILDS_APART=1 tool/test_build.sh "$package" "$target")
-  # Beside <build>/bundle/bin/<executable>, the build it comes from, which is
-  # another where it's in one program with others.
-  name=$(tool/test_build.sh --name "$package" "$target")
-  built=$(dirname "$(dirname "$(dirname "$(dirname "$executable")")")")/$name
+  # <build>/bundle/bin/<executable>, the build named by what's compiled in it.
+  built=$(dirname "$(dirname "$(dirname "$executable")")")
+  name=$(basename "$built")
   mkdir -p "$folder/$name"
   tar -C "$built" -czf "$folder/$name/build.tar.gz" .
   echo "programs.sh: $target built and packed in $((SECONDS - began)) s" >&2

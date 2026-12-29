@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:yaml/yaml.dart';
+
 /// The version of package [name] this server's packages were fetched at,
 /// as its lock has it: the end of its folder's name in the pub cache.
 String lockedVersion(String name) =>
@@ -25,16 +27,32 @@ String packageFolder(String name) {
 /// reads every version a cache holds of each package it needs, so the cost
 /// follows what this machine has fetched over the years: 5 s of CPU and more
 /// of the PC's 1,753 folders, and 1 of these (S821).
+///
+/// A package this server takes from git, as an override of a hosted one
+/// (S827), is there as the hosted one of its version, so what a scratch
+/// package needs of it is what this server runs on.
 Future<void> ownPubCache(String cache) async {
   final config =
       jsonDecode(File('.dart_tool/package_config.json').readAsStringSync())
           as Map<String, dynamic>;
   final hosted = RegExp(r'^(.*)/hosted/([^/]+)/([^/]+?)/?$');
+  // <cache>/git/<repository>-<its commit>/<the package's folder in it>.
+  final fromGit = RegExp(r'/git/[^/]+-[0-9a-f]{40}(/|$)');
   final hashes = <String>{};
   for (final package
       in (config['packages'] as List).cast<Map<String, dynamic>>()) {
     final folder = Uri.parse('${package['rootUri']}');
     if (!folder.isScheme('file')) continue;
+    if (fromGit.hasMatch(folder.path)) {
+      final pubspec = await File.fromUri(
+        folder.replace(path: '${folder.path}/pubspec.yaml'),
+      ).readAsString();
+      final version = (loadYaml(pubspec) as Map)['version'];
+      await Link(
+        '$cache/hosted/pub.dev/${package['name']}-$version',
+      ).create(folder.toFilePath(), recursive: true);
+      continue;
+    }
     final found = hosted.firstMatch(folder.toFilePath());
     if (found == null) continue;
     final [_, whole!, host!, name!] = found.groups([0, 1, 2, 3]);

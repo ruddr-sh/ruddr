@@ -779,10 +779,11 @@ packages:
   serverpod_database:
     dependency: "direct main"
     description:
-      name: serverpod_database
-      sha256: f89b7393b862c4608c2e5427b3b1ae5aafbe5cc10c64bd019da31a7a69ac7392
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/serverpod_database"
+      ref: "06bfd72aac92762bef63cc00c236a34d9a28366d"
+      resolved-ref: "06bfd72aac92762bef63cc00c236a34d9a28366d"
+      url: "https://github.com/marcelomendoncasoares/serverpod.git"
+    source: git
     version: "4.2.0"
   serverpod_embedded_postgres:
     dependency: transitive
