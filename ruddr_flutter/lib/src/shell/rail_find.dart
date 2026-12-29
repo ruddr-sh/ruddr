@@ -11,6 +11,7 @@ import '../model/project.dart';
 import '../theme/motion.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
+import '../widgets/lent_keys.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'bring_in.dart' show bringInProvider;
@@ -19,6 +20,7 @@ import 'chat_list.dart';
 import 'chat_menu.dart' show ArchivedChats;
 import 'decisions_state.dart' show sidePanelProvider;
 import 'found_words.dart' show FoundWords;
+import 'keys_place.dart' show keysPlaceProvider;
 import 'new_chat.dart' show newChatDraftsProvider, newChatProvider;
 import 'open_chat.dart';
 import 'phone_line.dart' show phoneFrameProvider;
@@ -41,7 +43,6 @@ import 'window_keys.dart' show Keys, boxHasCursor;
 class RailFind {
   const RailFind({
     required this.view,
-    this.back,
     this.panelWhole = false,
     this.chat,
     this.project,
@@ -49,9 +50,6 @@ class RailFind {
 
   /// What it finds in: Chats, from Projects too by Ctrl+K, or Projects.
   final RailView view;
-
-  /// What had the keys as it opened, which has them again as it closes.
-  final FocusNode? back;
 
   /// Whether the side panel had the whole window, over the rail, as it
   /// opened, and has it again as it closes.
@@ -63,7 +61,6 @@ class RailFind {
 
   RailFind _on({ChatId? chat, ProjectId? project}) => RailFind(
     view: view,
-    back: back,
     panelWhole: panelWhole,
     chat: chat,
     project: project,
@@ -79,6 +76,17 @@ class RailFindNotifier extends Notifier<RailFind?> {
   /// The node its words take the keys on.
   final keys = FocusNode(debugLabel: "The rail's Find");
 
+  /// The rail, which has the focus while anything in it does.
+  final rail = FocusNode(
+    debugLabel: 'The rail',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// The keys, which it only borrows while it's open: what had them, a box,
+  /// a terminal or a code, has them again as Escape or × closes it.
+  late final _lent = LentKeys(within: () => rail);
+
   /// Whether the last click in the window was in the rail, which has the
   /// keys then, unless a box took them ([RailKeys]), until the window shows
   /// something else: what a click in the rail opens has them from then on,
@@ -88,7 +96,11 @@ class RailFindNotifier extends Notifier<RailFind?> {
   @override
   RailFind? build() {
     ref
-      ..onDispose(keys.dispose)
+      ..onDispose(() {
+        _lent.leave();
+        keys.dispose();
+        rail.dispose();
+      })
       // A chat you open, from its row or anywhere else, closes it, the rail
       // on Chats where that Find turned it to them.
       ..listen(openChatIdProvider, (_, chat) => _opened(chat != null))
@@ -115,13 +127,12 @@ class RailFindNotifier extends Notifier<RailFind?> {
   void open(RailView view) {
     final was = state;
     if (was?.view != view) _clear();
+    if (was == null) _lent.borrow();
     final panel = ref.read(sidePanelProvider);
     final whole = panel.open && panel.expanded;
     if (whole) ref.read(sidePanelProvider.notifier).collapse();
-    final has = FocusManager.instance.primaryFocus;
     state = RailFind(
       view: view,
-      back: has == keys ? was?.back : has,
       panelWhole: whole || (was?.panelWhole ?? false),
     );
     keys.requestFocus();
@@ -137,16 +148,12 @@ class RailFindNotifier extends Notifier<RailFind?> {
   void leave() {
     final was = state;
     if (was == null) return;
-    _close();
+    state = null;
+    _clear();
     if (was.panelWhole) ref.read(sidePanelProvider.notifier).expand();
-    switch (was.back) {
-      case final FocusScopeNode _ || null:
-        keys.unfocus();
-      case final back when back.context != null:
-        back.requestFocus();
-      case _:
-        keys.unfocus();
-    }
+    // Nothing had them: nothing has them now.
+    rail.unfocus();
+    _lent.giveBack();
   }
 
   /// Opens [chat], as a click on its row does.
@@ -179,10 +186,16 @@ class RailFindNotifier extends Notifier<RailFind?> {
     if (was.view == RailView.chats) ref.read(railProvider.notifier).showChats();
   }
 
+  /// Closes it as something else shows, as the chat you opened, which has
+  /// the keys then, never what had them before.
   void _close() {
     if (state == null) return;
     state = null;
     _clear();
+    _lent.leave();
+    if (!keys.hasPrimaryFocus) return;
+    keys.unfocus();
+    ref.read(keysPlaceProvider).closed();
   }
 
   void _clear() {
@@ -226,26 +239,30 @@ class RailKeys extends ConsumerWidget {
         Keys.find: () => find.open(ref.read(railProvider).view),
         if (open) const SingleActivator(LogicalKeyboardKey.escape): find.leave,
       },
-      child: TapRegion(
-        onTapInside: (_) => find.clicked = true,
-        onTapOutside: (_) => find.clicked = false,
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            child,
-            // The whole rail is part of its Find's field while it's open. In
-            // a region of its own that comes with it: one over the rail
-            // that's turned on isn't registered until its parent lays it out
-            // anew (RenderTapRegion.enabled).
-            if (open)
-              const Positioned.fill(
-                child: TapRegion(
-                  groupId: EditableText,
-                  behavior: HitTestBehavior.translucent,
-                  child: SizedBox.expand(),
+      child: Focus.withExternalFocusNode(
+        focusNode: find.rail,
+        includeSemantics: false,
+        child: TapRegion(
+          onTapInside: (_) => find.clicked = true,
+          onTapOutside: (_) => find.clicked = false,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              child,
+              // The whole rail is part of its Find's field while it's open. In
+              // a region of its own that comes with it: one over the rail
+              // that's turned on isn't registered until its parent lays it out
+              // anew (RenderTapRegion.enabled).
+              if (open)
+                const Positioned.fill(
+                  child: TapRegion(
+                    groupId: EditableText,
+                    behavior: HitTestBehavior.translucent,
+                    child: SizedBox.expand(),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

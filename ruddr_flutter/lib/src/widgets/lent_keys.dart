@@ -4,10 +4,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 /// The keys as something opens over the window, a menu, a sheet, the note's
-/// dialog or an image opened whole: it only borrows them ([borrow]), and
-/// gives them back as it closes ([giveBack]) to what had them, a box or a
-/// terminal, whatever closes it (A394, round 4; A565). One rule for all
-/// that opens so:
+/// dialog, an image opened whole or the rail's Find: it only borrows them
+/// ([borrow]), and gives them back as it closes ([giveBack]) to what had
+/// them, a box or a terminal, whatever closes it (A394, round 4; A565). One
+/// rule for all that opens so:
 ///
 /// - A press that opens it borrows them too, though it took them first from
 ///   the box or the terminal it was outside of ([pressed]). One that opens
