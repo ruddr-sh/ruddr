@@ -9,6 +9,8 @@ import 'package:test/test.dart';
 import '../contract/support/kit.dart';
 import '../contract/support/player.dart';
 import '../grok/support/grok_kit.dart' show grokModelsHome;
+import '../hc/support/waits.dart';
+import '../support/looks.dart';
 
 /// The models and efforts a chat's card lists to pick (S85; picker.md, The
 /// lists): the server's settings, each model by its name and its id, and
@@ -158,6 +160,55 @@ codex:
       },
     );
   });
+
+  group(
+    'Given settings listing Claude\'s Haiku and Opus and Codex\'s terra, and a role on terra, followed, and read once,',
+    () {
+      late ModelLists lists;
+
+      setUp(() async {
+        final roles = rolesWith({'reviewer': ('codex', 'terra')});
+        lists = ModelLists(path: settings(twoAgents), roles: roles);
+        await lists.start();
+        addTearDown(lists.close);
+        addTearDown(roles.close);
+        await lists.lists();
+      });
+
+      test(
+        'when a card reads the lists again, '
+        'then no file is looked at.',
+        () async {
+          final looks = Looks();
+
+          await looks.during(lists.lists);
+
+          expect(looks.paths, isEmpty);
+        },
+      );
+
+      test(
+        'when the settings are written again with Sonnet added, '
+        'then the lists have it, with no restart.',
+        () async {
+          settings(
+            twoAgents.replaceFirst(
+              '    Haiku: haiku\n',
+              '    Haiku: haiku\n    Sonnet: sonnet\n',
+            ),
+          );
+
+          late List<String> claudes;
+          await until(() async {
+            claudes = (await lists.lists()).first.models;
+            return claudes.length == 3;
+          }, what: 'Sonnet listed');
+
+          expect(claudes, ['Haiku', 'Sonnet', 'Opus']);
+        },
+      );
+    },
+  );
 
   test(
     'Given no settings file and no roles, '

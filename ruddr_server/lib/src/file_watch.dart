@@ -46,3 +46,45 @@ Future<String> fileMark(String path) async => switch (await FileStat.stat(
   FileStat(type: FileSystemEntityType.notFound) => '-',
   final FileStat stat => '${stat.size} ${stat.modified.microsecondsSinceEpoch}',
 };
+
+/// Whether a watch of [folder] hears every write there, whoever makes it
+/// (S808): not one on a drive another system writes, as Windows' beside
+/// WSL's Linux, or another computer's, whose writes Linux isn't told of.
+/// What's mounted where is read from [mounts], Linux's own list; without
+/// one, as on a Mac, every folder's are heard.
+Future<bool> tellsWrites(
+  String folder, {
+  String mounts = '/proc/self/mounts',
+}) async {
+  final String mounted;
+  try {
+    mounted = await File(mounts).readAsString();
+  } on FileSystemException {
+    return true;
+  }
+  var type = '';
+  var longest = 0;
+  for (final line in mounted.split('\n')) {
+    if (line.split(' ') case [_, final at, final its, ...]) {
+      final path = at.replaceAll(r'\040', ' ');
+      if (path.length >= longest &&
+          (path == '/' || path == folder || folder.startsWith('$path/'))) {
+        longest = path.length;
+        type = its;
+      }
+    }
+  }
+  return !_writtenElsewhere.contains(type);
+}
+
+/// The file systems whose files another system writes too.
+const _writtenElsewhere = {
+  '9p',
+  'drvfs',
+  'virtiofs',
+  'nfs',
+  'nfs4',
+  'cifs',
+  'smb3',
+  'fuse.sshfs',
+};

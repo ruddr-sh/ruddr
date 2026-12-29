@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart' show ChatItem, MapStretch;
 import '../machine/disk_writes.dart';
+import '../reads_aside.dart';
 import 'page_lead.dart';
 
 /// Where the turns stand at a stretch's top, and the run open there
@@ -656,8 +657,15 @@ enum MapRead {
 /// Where each chat's map is kept (S119), one file each, `<chat>.json`, as
 /// a chat's links are (S103); with no folder, in memory alone.
 final class MapKeeper {
-  MapKeeper({this.directory, void Function(String message)? log})
-    : _log = log ?? ((_) {});
+  MapKeeper({
+    this.directory,
+    this.readAside = readOnLoop,
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
+
+  /// What reads a kept map, a large one of some megabytes, off the server's
+  /// loop (S808); on it, without one.
+  final ReadAside readAside;
 
   final String? directory;
   final void Function(String message) _log;
@@ -668,19 +676,34 @@ final class MapKeeper {
   /// Chat [chatId]'s kept map, made at [createdAt]; null for none, or one
   /// that can't be read.
   Future<KeptMap?> load(int chatId, {DateTime? createdAt}) async {
-    final file = _fileOf(chatId);
-    if (file == null || !await file.exists()) return null;
+    final path = _fileOf(chatId)?.path;
+    if (path == null) return null;
     try {
-      final map = KeptMap.fromJson(
-        jsonDecode(await file.readAsString()),
-        createdAt: createdAt,
-      );
-      if (map == null) _log('chat $chatId\'s kept map is no map: cutting anew');
+      final (:there, :map) = await readAside(() => _mapAt(path, createdAt));
+      if (there && map == null) {
+        _log('chat $chatId\'s kept map is no map: cutting anew');
+      }
       return map;
     } on Object catch (error) {
       _log('could not read chat $chatId\'s kept map: $error');
       return null;
     }
+  }
+
+  static Future<({bool there, KeptMap? map})> _mapAt(
+    String path,
+    DateTime? createdAt,
+  ) async {
+    final String text;
+    try {
+      text = await File(path).readAsString();
+    } on PathNotFoundException {
+      return (there: false, map: null);
+    }
+    return (
+      there: true,
+      map: KeptMap.fromJson(jsonDecode(text), createdAt: createdAt),
+    );
   }
 
   /// Keeps chat [chatId]'s [map], written whole and then put in its place,

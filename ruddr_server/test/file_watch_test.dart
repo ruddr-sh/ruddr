@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/file_watch.dart';
 import 'package:test/test.dart';
 
+import 'projects/support/folders.dart';
 import 'support/file_watchers.dart';
 
 /// A watch the server starts tells its listener every failure (S601): one
@@ -90,4 +91,60 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given Windows\' drive C: mounted at /mnt/c, Linux\'s own disk at /, and another of its own at /mnt/c/linux disk,',
+    () {
+      late String mounts;
+
+      setUpAll(() async {
+        mounts = '${await scratchFolder('proc')}/mounts';
+        await File(mounts).writeAsString(
+          '/dev/sdd / ext4 rw,relatime 0 0\n'
+          r'C:\134 /mnt/c 9p rw,noatime,aname=drvfs 0 0'
+          '\n'
+          r'/dev/sde /mnt/c/linux\040disk ext4 rw 0 0'
+          '\n',
+        );
+      });
+
+      test(
+        'when /mnt/c/atlas is to be watched, '
+        'then a watch of it hears not every write.',
+        () async {
+          expect(await tellsWrites('/mnt/c/atlas', mounts: mounts), isFalse);
+        },
+      );
+
+      test(
+        'when /home/you/atlas is to be watched, '
+        'then a watch of it hears every write.',
+        () async {
+          expect(await tellsWrites('/home/you/atlas', mounts: mounts), isTrue);
+        },
+      );
+
+      test(
+        'when /mnt/c/linux disk/atlas is to be watched, '
+        'then a watch of it hears every write.',
+        () async {
+          expect(
+            await tellsWrites('/mnt/c/linux disk/atlas', mounts: mounts),
+            isTrue,
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a system that lists nothing it mounts, as a Mac, '
+    'when a folder is to be watched, '
+    'then a watch of it hears every write.',
+    () async {
+      final none = '${await scratchFolder('proc')}/mounts';
+
+      expect(await tellsWrites('/Users/you/atlas', mounts: none), isTrue);
+    },
+  );
 }

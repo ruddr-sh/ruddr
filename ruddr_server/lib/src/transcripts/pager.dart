@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../generated/protocol.dart';
+import '../reads_aside.dart';
 import 'adapter.dart';
 import 'entry.dart';
 import 'file_tail.dart';
@@ -213,7 +214,9 @@ final class TranscriptPager {
   /// ends where it has enough (S598): a piece's lines, read again where a
   /// chat's map says they start. Each line it draws, it tells
   /// [drawnAt]. Given [adapterOf], each transcript that names its agent is
-  /// read by that agent's adapter (S648), any other by its [adapter].
+  /// read by that agent's adapter (S648), any other by its [adapter]. Given
+  /// [aside], its lines are read and parsed off the server's loop (S808), by
+  /// adapters that read through it ([LinesAside.over]).
   Future<TranscriptPage> page(
     List<TranscriptFile> files, {
     PagePosition? before,
@@ -223,6 +226,7 @@ final class TranscriptPager {
     LineDrawn? drawnAt,
     AdapterOf? adapterOf,
     NoteRead? notedAt,
+    LinesAside? aside,
   }) async {
     var index = before?.index ?? files.length - 1;
     var end = before?.offset;
@@ -301,6 +305,7 @@ final class TranscriptPager {
         pass: pass,
         drawnAt: drawnAt,
         notedAt: notedAt,
+        aside: aside,
       );
       ofFirst ??= count;
       if (read > file.from) return done(PagePosition(index, read));
@@ -350,13 +355,14 @@ final class TranscriptPager {
   /// up to [window]: what it needs is most often just before the page.
   /// Each transcript's record of the commands left running comes from
   /// [ledgerOf] as the read reaches it, and each is read by the adapter
-  /// [adapterOf] gives it, as [page]'s.
+  /// [adapterOf] gives it, [aside] when given, as [page]'s.
   Future<ReadOn> readOn(
     List<TranscriptFile> files,
     PagePosition position,
     bool Function(List<ChatItem> items) take, {
     LedgerOf? ledgerOf,
     AdapterOf? adapterOf,
+    LinesAside? aside,
   }) async {
     var index = position.index;
     var end = position.offset;
@@ -379,6 +385,7 @@ final class TranscriptPager {
         newestAt: () => oldest,
         firstWindow: firstWindow,
         ledger: ledger,
+        aside: aside,
       );
       if (enough) return ReadOn.enough;
       if (read > files[index].from) return ReadOn.spent;
@@ -490,8 +497,8 @@ final class TranscriptPager {
   /// stand. Its look-ahead comes from a [pass], when given, the lines it
   /// read before, and the lines it reads go into it (S475). One whose lines
   /// that pass holds from a read before it ([HeldLines]) is read from those,
-  /// in the same windows, none of its file read. [adapter], its agent's,
-  /// reads its lines.
+  /// in the same windows, none of its file read; and so is one read
+  /// [aside]. [adapter], its agent's, reads its lines.
   Future<int> _readBackwards(
     TranscriptFile file,
     TranscriptAdapter adapter, {
@@ -510,6 +517,7 @@ final class TranscriptPager {
     PagesPass? pass,
     LineDrawn? drawnAt,
     NoteRead? notedAt,
+    LinesAside? aside,
   }) async {
     final source = transcriptAt(file.path);
     final held = pass?._heldFor(file, end);
@@ -519,6 +527,34 @@ final class TranscriptPager {
         adapter,
         _HeldSource(held, pass!),
         stop: end ?? file.to!,
+        movedPast: movedPast,
+        enough: enough,
+        onChunk: onChunk,
+        newestAt: newestAt,
+        firstWindow: firstWindow,
+        ledger: ledger,
+        pass: pass,
+        drawnAt: drawnAt,
+        notedAt: notedAt,
+      );
+    }
+    if (aside != null) {
+      final to = end ?? file.to ?? await FileTail.wholeToOf(file.path);
+      final read = to == null
+          ? null
+          : await aside._linesOf(
+              file,
+              to: to,
+              window: _min(firstWindow ?? window, window),
+              pager: this,
+            );
+      if (read == null) return 0;
+      final (:lines, :from, :stop) = read;
+      return _backwards(
+        file,
+        adapter,
+        _AsideSource(aside, file, lines, this, from),
+        stop: stop,
         movedPast: movedPast,
         enough: enough,
         onChunk: onChunk,
@@ -1185,6 +1221,264 @@ final class _HeldSource implements _LineSource {
   void parsed(int first, int stop, Iterable<_Line> lines, int lookAhead) {}
 }
 
+/// The transcripts' lines one ask reads, each read and parsed off the
+/// server's loop ([ReadAside]; S808): what a page draws from them stays on
+/// it, a line's entry come back once however many reads of the file it took.
+/// The pages it gives are those the file would, as [HeldLines]' are.
+///
+/// It's of one ask, whose reads come one after the other, as its page's and
+/// then its lead's; what it read goes with it.
+final class LinesAside {
+  LinesAside(this._read, this._adapterOf);
+
+  final ReadAside _read;
+
+  /// What makes the adapter the lines of a transcript of [agent]'s are parsed
+  /// by there, the chat's own agent's for null: a function that holds plain
+  /// values alone, as it goes there.
+  final TranscriptAdapter Function() Function(AgentKind? agent) _adapterOf;
+
+  /// The stretches it was told to read before a page asks for them ([take]).
+  final _taken = <({String path, HeldLines lines})>[];
+
+  /// The line being read, which [over]'s adapter gives the entry of.
+  _Line? _reading;
+
+  /// [inner], reading each line it brings as the entry it came back as.
+  TranscriptAdapter over(TranscriptAdapter inner) => _AsideParsed(inner, this);
+
+  /// Reads each of [stretches] of [files], the newest first, each from a
+  /// line's start to a line's end in one of them, with the look-ahead [pager]
+  /// reads after it, all in one go: the pages of them read no file. Two whose
+  /// look-ahead joins them are read as one, so that no line is read twice.
+  Future<void> take(
+    List<TranscriptFile> files,
+    List<({PagePosition from, PagePosition to})> stretches,
+    TranscriptPager pager,
+  ) async {
+    final joined = <({int index, int from, int to})>[];
+    for (final (from: older, :to) in stretches) {
+      if (older.index != to.index) continue;
+      final newer = joined.lastOrNull;
+      if (newer != null &&
+          newer.index == to.index &&
+          newer.from - to.offset! <= pager.lookAhead) {
+        joined.last = (index: to.index, from: older.offset!, to: newer.to);
+      } else {
+        joined.add((index: to.index, from: older.offset!, to: to.offset!));
+      }
+    }
+    if (joined.isEmpty) return;
+    final asked = [
+      for (final (:index, :from, :to) in joined)
+        _askOf(files[index], from: from, whole: true, to: to, pager: pager),
+    ];
+    final read = await _read(() => _readAll(asked));
+    for (final (index, each) in read.indexed) {
+      if (each == null) continue;
+      _taken.add((path: asked[index].path, lines: each.lines));
+    }
+  }
+
+  /// The lines of [file] before [to], where its read starts: those [take]
+  /// read there, or as many as a page's first [window] holds, [from] there
+  /// on, with the look-ahead [pager] reads after them; and where that read
+  /// starts, [to], or the file's end when that comes first. Null for no file.
+  Future<({HeldLines lines, int from, int stop})?> _linesOf(
+    TranscriptFile file, {
+    required int to,
+    required int window,
+    required TranscriptPager pager,
+  }) async {
+    for (final (:path, :lines) in _taken) {
+      if (path == file.path && lines._from <= file.from && to <= lines._to) {
+        return (lines: lines, from: lines._from, stop: to);
+      }
+    }
+    final from = _max(file.from, to - _max(window, pager.lookAhead));
+    final ask = _askOf(
+      file,
+      from: from,
+      whole: from == file.from,
+      to: to,
+      pager: pager,
+    );
+    final read = (await _read(() => _readAll([ask]))).single;
+    return read == null
+        ? null
+        : (lines: read.lines, from: from, stop: read.stop);
+  }
+
+  /// Reads the whole lines of [file] from [from] on to where [lines] start
+  /// into them.
+  Future<void> _before(
+    TranscriptFile file,
+    HeldLines lines, {
+    required int from,
+    required TranscriptPager pager,
+  }) async {
+    final to = lines._from;
+    final ask = _askOf(
+      file,
+      from: from,
+      whole: from == file.from,
+      to: to,
+      pager: pager,
+      ahead: 0,
+    );
+    // None once its file is gone: nothing more is read of it.
+    final older = (await _read(() => _readAll([ask]))).single?.lines;
+    lines._takeOlder(older?._from ?? from, to, older?._lines ?? const []);
+  }
+
+  /// The start of the line of [file] that holds the byte at [offset].
+  Future<int> _startOf(TranscriptFile file, int offset) {
+    final path = file.path;
+    return _read(() => _startAt(path, offset));
+  }
+
+  static Future<int> _startAt(String path, int offset) async {
+    final raf = await transcriptAt(path).open();
+    try {
+      // Without a budget it always finds the start.
+      return (await TranscriptPager.startOfLine(raf, offset))!;
+    } finally {
+      await raf.close();
+    }
+  }
+
+  _LinesAsk _askOf(
+    TranscriptFile file, {
+    required int from,
+    required bool whole,
+    required int to,
+    required TranscriptPager pager,
+    int? ahead,
+  }) => (
+    path: file.path,
+    agent: file.agent,
+    from: from,
+    whole: whole,
+    to: to,
+    ahead: ahead ?? pager.lookAhead,
+    maxWindow: pager.maxWindow,
+    adapter: _adapterOf(file.agent),
+  );
+
+  static Future<List<({HeldLines lines, int stop})?>> _readAll(
+    List<_LinesAsk> asked,
+  ) => Future.wait([for (final ask in asked) HeldLines._parsed(ask)]);
+}
+
+/// Lines a [LinesAside] asks for: the whole ones of the transcript at [path]
+/// from [from], where one starts when that's [whole], to [to], a line's end,
+/// and those in the next [ahead] bytes, each parsed by what [adapter] makes.
+typedef _LinesAsk = ({
+  String path,
+  AgentKind? agent,
+  int from,
+  bool whole,
+  int to,
+  int ahead,
+  int maxWindow,
+  TranscriptAdapter Function() adapter,
+});
+
+/// [inner], reading the lines [aside] brings as their entries
+/// ([LinesAside.over]).
+final class _AsideParsed implements TranscriptAdapter {
+  _AsideParsed(this.inner, this.aside);
+
+  final TranscriptAdapter inner;
+  final LinesAside aside;
+
+  @override
+  TranscriptEntry parse(String line) =>
+      aside._reading?.entry ?? inner.parse(line);
+
+  @override
+  List<String> get queueHints => inner.queueHints;
+
+  @override
+  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  bool maySay(String line) => inner.maySay(line);
+
+  @override
+  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
+
+  @override
+  VersionNamed? versionOf(String line) => inner.versionOf(line);
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
+}
+
+/// The [lines] of [file] that [aside] read, and those before them as a page
+/// needs them: four times as many each time, so that a page that needs much
+/// is read in a few goes.
+final class _AsideSource implements _LineSource {
+  _AsideSource(this.aside, this.file, this.lines, this.pager, this._from);
+
+  final LinesAside aside;
+  final TranscriptFile file;
+  final HeldLines lines;
+  final TranscriptPager pager;
+
+  /// Where it has read from: every whole line of the file from there on, to
+  /// where [lines] end, is among them.
+  int _from;
+
+  late var _next = 4 * _max(pager.lookAhead, lines._to - _from);
+
+  @override
+  Future<Iterable<_Line>?> ahead(int stop, int lookAhead) async {
+    final ahead = lines._between(stop, _min(lines._to, stop + lookAhead));
+    return ahead.isEmpty ? null : ahead;
+  }
+
+  @override
+  Future<({int first, Iterable<_Line> lines})?> window(
+    int start,
+    int stop,
+  ) async {
+    if (start < _from) {
+      _from = _max(file.from, _min(start, _from - _next));
+      _next = _min(4 * _next, pager.maxScan);
+      await aside._before(file, lines, from: _from, pager: pager);
+    }
+    final first = start > 0 ? lines._firstWholeAfter(start - 1) : 0;
+    if (first >= stop) return null;
+    return (first: first, lines: lines._between(first, stop));
+  }
+
+  @override
+  Future<int> lineStart(int offset) => aside._startOf(file, offset);
+
+  @override
+  void tooLong(int start, int end) {
+    lines._takeOlder(start, end, [_Line.tooLong(start, end)]);
+    _from = _min(_from, start);
+  }
+
+  @override
+  Iterable<_Line> took(int first, Iterable<_Line> lines) => lines;
+
+  @override
+  TranscriptEntry read(_Line line, TranscriptAdapter adapter) {
+    aside._reading = line;
+    try {
+      return adapter.parse('');
+    } finally {
+      aside._reading = null;
+    }
+  }
+
+  @override
+  void parsed(int first, int stop, Iterable<_Line> lines, int lookAhead) {}
+}
+
 /// What a chat's map hasn't cut yet of one of its transcripts, as its reads
 /// hold it from one to the next (S803): every line from where the map is
 /// cut to where the transcript's whole lines end, each read from the file
@@ -1232,10 +1526,61 @@ final class HeldLines {
     _from = from;
   }
 
+  /// The lines [ask] asks for, read from their file and parsed, and where
+  /// the page's read of them starts ([LinesAside._linesOf]); null for no file.
+  static Future<({HeldLines lines, int stop})?> _parsed(_LinesAsk ask) async {
+    final file = transcriptAt(ask.path);
+    if (!await file.exists()) return null;
+    final stop = _min(ask.to, await file.length());
+    final from = _min(ask.from, stop);
+    // One byte before too, where no line is known to start: when it is a
+    // newline, one does.
+    final whole = ask.whole || from == 0;
+    final held = HeldLines(
+      agent: ask.agent,
+      end: whole ? from : from - 1,
+      writing: 0,
+    );
+    await held.readTo(ask.path, stop + ask.ahead, maxWindow: ask.maxWindow);
+    if (!whole) held._letGoOfPart(from, stop);
+    final adapter = ask.adapter();
+    held._lines = [
+      for (final line in held._lines)
+        switch (line.text) {
+          final text? => _Line.parsed(
+            line.start,
+            line.end,
+            adapter.parse(text),
+          ),
+          null => line,
+        },
+    ];
+    return (lines: held, stop: stop);
+  }
+
+  /// Lets go of the first of its lines, read from the byte before [from],
+  /// where that is the end of a line that starts before; with no line's end
+  /// read, it holds none before [stop].
+  void _letGoOfPart(int from, int stop) {
+    switch (_lines.firstOrNull) {
+      case final first? when first.start < from:
+        _lines.removeAt(0);
+        _from = first.end;
+      case null when _to < from:
+        _from = _to = stop;
+      case _:
+        _from = from;
+    }
+  }
+
   /// Reads on the file at [path], from where its lines end to [end], where
-  /// its whole lines do now, a MB at a time, and more while that holds no
-  /// whole line.
-  Future<void> readTo(String path, int end) async {
+  /// its whole lines do now; of a line longer than [maxWindow], where it
+  /// starts and ends alone, as a page reads it.
+  Future<void> readTo(
+    String path,
+    int end, {
+    int maxWindow = 32 * 1024 * 1024,
+  }) async {
     if (end <= _to) return;
     const window = 1024 * 1024;
     final raf = await transcriptAt(path).open();
@@ -1255,13 +1600,36 @@ final class HeldLines {
           // Its file is shorter than it was, or written anew: the next read
           // finds it so.
           return;
+        } else if (size < maxWindow) {
+          size = _min(size * 2, maxWindow);
         } else {
-          size *= 2;
+          final past = await _endOfLine(raf, to, end);
+          if (past == null) return;
+          _lines.add(_Line.tooLong(_to, past));
+          _to = past;
+          size = window;
         }
       }
     } finally {
       await raf.close();
     }
+  }
+
+  /// Just past the first newline of [raf] from [from] on, before [end];
+  /// null for none.
+  static Future<int?> _endOfLine(
+    RandomAccessFile raf,
+    int from,
+    int end,
+  ) async {
+    for (var at = from; at < end;) {
+      final bytes = await _read(raf, at, _min(end, at + 1024 * 1024));
+      if (bytes.isEmpty) return null;
+      final newline = bytes.indexOf(0x0a);
+      if (newline >= 0) return at + newline + 1;
+      at += bytes.length;
+    }
+    return null;
   }
 
   /// Takes those of [lines], read back from the file, from [first] to

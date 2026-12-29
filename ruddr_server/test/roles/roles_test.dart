@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart';
 
@@ -170,7 +171,10 @@ Members write to you with `ruddr agent send coordinator`.
         await File(
           '$folder/tester.md',
         ).writeAsString('---\nagent: claude\n---\nYou test it.\n');
-        listed = await roles.list();
+        await until(() async {
+          listed = await roles.list();
+          return listed.length == 2;
+        }, what: 'the new role listed');
         read = await roles.read('coordinator');
       });
 

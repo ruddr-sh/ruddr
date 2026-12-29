@@ -271,8 +271,16 @@ void main() {
             late Project kept;
 
             setUpAll(() async {
-              await projects.openFlags(projectId);
+              final opening = projects.openFlags(projectId);
+              await until(() async {
+                final row = await Project.db.findById(
+                  builder.build(),
+                  projectId,
+                );
+                return row!.flagsSeenAt != null;
+              }, what: 'its flags kept as seen');
               release.complete();
+              await opening;
               await reading;
               view = await projects.view(projectId);
               kept = (await Project.db.findById(builder.build(), projectId))!;

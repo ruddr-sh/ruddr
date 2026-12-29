@@ -1,8 +1,7 @@
 import 'dart:async';
 
-import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
-
-import '../agents/agent_service.dart' show AgentService, WithSession;
+import '../agents/agent_service.dart'
+    show AgentService, ChatChange, WithSession;
 import '../agents/agent_views.dart' show chatIdOf;
 import '../generated/protocol.dart';
 import '../server_clock.dart';
@@ -79,6 +78,11 @@ final class ApprovalLines {
   /// stream's approvalResolved ([wentLine]).
   final _endWaits = <String, Completer<ChatItem?>>{};
 
+  /// Each chat's ended lines by their ids, held from when one of its pages
+  /// first took them (S808), as its rows had them then, and each that ended
+  /// since.
+  final _held = <int, Future<Map<String, ChatItem>>>{};
+
   /// The newest lines that ended, by [_keyOf], until their rows are read
   /// back: what a stream's approvalResolved brings.
   final _ended = <String, ChatItem>{};
@@ -86,6 +90,7 @@ final class ApprovalLines {
 
   final _released = StreamController<String>.broadcast(sync: true);
   StreamSubscription<FleetEvent>? _fleet;
+  StreamSubscription<ChatChange>? _chats;
   var _closed = false;
 
   /// Reads the rows left without an end, then follows the fleet. Before
@@ -101,6 +106,9 @@ final class ApprovalLines {
     if (_closed) return;
     agents.approvalsStood([for (final row in rows) _approvalOf(row)]);
     _fleet = agents.watchFleet().listen(_onFleet);
+    _chats = agents.chatChanges.listen((change) {
+      if (change.gone) _held.remove(change.chat.id);
+    });
   }
 
   /// Stops following the fleet, once the ends on their way are written.
@@ -111,6 +119,7 @@ final class ApprovalLines {
     }
     _endWaits.clear();
     await _fleet?.cancel();
+    await _chats?.cancel();
     await Future.wait([for (final open in _open.values) open.written]);
     await _released.close();
   }
@@ -156,29 +165,40 @@ final class ApprovalLines {
     if (_open[key] case final open?) _end(key, open);
   }
 
-  /// The ended lines of chat [chatId], for its pages, in any order.
-  Future<List<ChatItem>> linesOf(int chatId) async {
+  /// The ended lines of chat [chatId], for its pages, oldest first.
+  Future<List<ChatItem>> linesOf(int chatId) async =>
+      _withEnded(chatId, (await _heldOf(chatId)).values);
+
+  /// Chat [chatId]'s ended lines as held: each page of it takes them twice or
+  /// more, its turn and its map too, so none is read again. A read that
+  /// fails is made again at the next ask.
+  Future<Map<String, ChatItem>> _heldOf(int chatId) async {
+    final held = _held[chatId] ??= _linesRead(chatId);
+    try {
+      return await held;
+    } on Object {
+      if (identical(_held[chatId], held)) unawaited(_held.remove(chatId));
+      rethrow;
+    }
+  }
+
+  Future<Map<String, ChatItem>> _linesRead(int chatId) async {
     final rows = await withSession(
       (session) => ApprovalLine.db.find(
         session,
         where: (t) => t.chatId.equals(chatId) & t.end.notEquals(null),
       ),
     );
-    return _withEnded(chatId, [for (final row in rows) lineOf(row)]);
+    return {
+      // One whose row is still being written with them.
+      for (final line in _withEnded(chatId, rows.map(lineOf))) line.id: line,
+    };
   }
 
   /// Chat [chatId]'s newest [recentKept] ended lines, oldest first, for a
   /// stream's resync.
   Future<List<ChatItem>> recentOf(int chatId) async {
-    final rows = await withSession(
-      (session) => ApprovalLine.db.find(
-        session,
-        where: (t) => t.chatId.equals(chatId) & t.end.notEquals(null),
-        orderBy: (t) => t.at.desc(),
-        limit: recentKept,
-      ),
-    );
-    final lines = _withEnded(chatId, [for (final row in rows) lineOf(row)]);
+    final lines = await linesOf(chatId);
     return lines.length > recentKept
         ? lines.sublist(lines.length - recentKept)
         : lines;
@@ -224,7 +244,7 @@ final class ApprovalLines {
 
   /// [lines] of chat [chatId] with those that ended here and aren't read
   /// back yet, oldest first.
-  List<ChatItem> _withEnded(int chatId, List<ChatItem> lines) {
+  List<ChatItem> _withEnded(int chatId, Iterable<ChatItem> lines) {
     final byId = {for (final line in lines) line.id: line};
     for (final MapEntry(:key, :value) in _ended.entries) {
       if (key.startsWith('$chatId ')) byId.putIfAbsent(value.id, () => value);
@@ -377,6 +397,9 @@ final class ApprovalLines {
     _ended[key] = line;
     while (_ended.length > _endedKept) {
       _ended.remove(_ended.keys.first);
+    }
+    if (_held[ended.chatId] case final held?) {
+      held.then((lines) => lines[line.id] = line).ignore();
     }
     _endWaits.remove(key)?.complete(line);
     _keys.remove(ended.approvalId);

@@ -112,6 +112,14 @@ void main() {
       },
     );
 
+    /// How often [ask] reads a transcript itself, whatever the world's other
+    /// chats read meanwhile, as a stream that opens reads every chat's.
+    Future<int> lineReadsOf(Future<void> Function() ask) async {
+      final reads = CountedReads(only: (path) => path.endsWith('.jsonl'));
+      await reads.run(ask);
+      return reads.ranges.length;
+    }
+
     /// Your message "Run batch [n].", the agent's forty calls of Bash
     /// `t[n]b1` to `t[n]b40`, each with its output, and its reply "Batch
     /// [n] done.", as turn [n], from [n] tens of minutes past 09:00.
@@ -202,13 +210,11 @@ void main() {
       'Given a coordinator whose record holds six turns of yours, '
       'then your message "Run the tests.", one call and its reply "Running.",',
       () {
-        late Reads reads;
         late ModelWorld world;
         late Teammate chat;
 
         setUpAll(() async {
-          reads = Reads();
-          world = await worldOf(reads);
+          world = await worldOf(Reads());
           chat = await world.chatWith('app', [
             ...turnsOfYours(1, 6),
             ...callTurn(7, 'Run the tests.', reply: 'Running.'),
@@ -283,9 +289,9 @@ void main() {
 
           setUpAll(() async {
             await world.watch(view: desktop).modelOf(chat.chatId);
-            final before = reads.count;
-            await world.chats.transcripts.turn(chat.chatId);
-            readsAsked = reads.count - before;
+            readsAsked = await lineReadsOf(
+              () => world.chats.transcripts.turn(chat.chatId),
+            );
           });
 
           test('then no page is read.', () {
@@ -531,13 +537,11 @@ void main() {
       'Given a member of a coordinator, whose record holds six turns of yours, '
       'then your message "Run the tests.", one call and its reply "Running.",',
       () {
-        late Reads reads;
         late ModelWorld world;
         late Teammate member;
 
         setUpAll(() async {
-          reads = Reads();
-          world = await worldOf(reads);
+          world = await worldOf(Reads());
           final coordinator = await world.world.coordinatorOf('app');
           member = await startIn(world.chats, coordinator, 'implementer');
           await world.world.recordFor(member, [
@@ -604,9 +608,9 @@ void main() {
 
             setUpAll(() async {
               model = await world.watch(view: desktop).modelOf(member.chatId);
-              final before = reads.count;
-              fill = await world.models.fill(member.chatId, 'p0@a view gone');
-              readsAsked = reads.count - before;
+              readsAsked = await lineReadsOf(() async {
+                fill = await world.models.fill(member.chatId, 'p0@a view gone');
+              });
             });
 
             test(
@@ -1156,7 +1160,6 @@ void main() {
       'Given a member of a coordinator, whose record holds three batches, each your message "Run batch n.", forty calls with their outputs and its reply "Batch n done.", '
       'and its map kept before its stretches kept their leads, the server started again, and the map\'s cut anew held back,',
       () {
-        late Reads reads;
         late ModelWorld world;
         late Teammate member;
         late File kept;
@@ -1180,9 +1183,8 @@ void main() {
           kept = File('${maps.path}/${member.chatId}.json');
           await keptBeforeLeads(kept);
           keptBefore = await kept.readAsString();
-          reads = Reads();
           world = await worldOf(
-            reads,
+            Reads(),
             maps: MapKeeper(directory: maps.path),
             after: before,
           );
@@ -1240,9 +1242,9 @@ void main() {
                     what: 'the map cut anew to be kept',
                   );
                   stretches = stretchesKeptIn(kept);
-                  final readsBefore = reads.count;
-                  await world.chats.transcripts.map(member.chatId);
-                  mapReadAgain = reads.count - readsBefore;
+                  mapReadAgain = await lineReadsOf(
+                    () => world.chats.transcripts.map(member.chatId),
+                  );
                   final model = await world
                       .watch(view: desktop)
                       .modelOf(member.chatId);

@@ -548,8 +548,15 @@ void main() {
           () async {
             await projects.pickGitHub(projectId, 'me/rocket-sled');
             await gitIn(repository, ['remote', 'remove', 'origin']);
-            await projects.view(projectId);
+            await until(
+              () async => (await projects.view(projectId)).gitHubFork == null,
+              what: 'the app to read it with no door',
+            );
             await addRemotes(repository, {'origin': 'me/rocket-sled'});
+            await until(
+              () async => (await projects.view(projectId)).gitHubFork != null,
+              what: 'the app to read its door again',
+            );
 
             final view = await projects.view(projectId);
 

@@ -120,6 +120,7 @@ import 'src/machine/wsl_distro.dart';
 import 'src/machine/wsl_hold.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/raw_bodies.dart';
+import 'src/reads_aside.dart';
 import 'src/reviews/review_git.dart';
 import 'src/roles/roles.dart';
 import 'src/routines/routine_calls.dart';
@@ -568,6 +569,12 @@ Future<Serverpod> _start(
     path: '${pod.serverDirectory.path}/config/changes.json',
     log: (message) => stderr.writeln('changes: $message'),
   );
+  // What you wait for that's read as you ask, off this loop (S808): a page
+  // of a chat's history.
+  final readsAside = ReadsAside(
+    log: (message) => stderr.writeln('reads: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Reads aside', readsAside.close);
   // Beside the hooks: the checkout's own, or the service's (README).
   // Yours everywhere, and your team templates beside them (S101); each
   // project's own are in its repository's .agents/.
@@ -576,6 +583,7 @@ Future<Serverpod> _start(
     teams: '${pod.serverDirectory.path}/teams',
     log: (message) => stderr.writeln('roles: $message'),
   );
+  pod.experimental.shutdownTasks.addTask('Roles', roles.close);
   // Your messages' images, in the data directory beside the decisions
   // (S72): the service's own folder, or the checkout's for a development
   // run (README). Your notes' are kept there too (L114).
@@ -652,6 +660,8 @@ Future<Serverpod> _start(
     reads: modelReads,
     log: (message) => stderr.writeln('models: $message'),
   );
+  await models.start();
+  pod.experimental.shutdownTasks.addTask('Model lists', models.close);
   // Every launch goes through your login shell, in its form, bash's, zsh's
   // or fish's (S267): an agent's, a land's, and each read run as a launch
   // runs it. An agent's is given full paths besides: the server's address,
@@ -1308,8 +1318,10 @@ Future<Serverpod> _start(
     // Each chat's map, kept across restarts as its links are (S119).
     maps: MapKeeper(
       directory: '${pod.serverDirectory.path}/maps',
+      readAside: readsAside.run,
       log: diskWrites.once((message) => stderr.writeln('maps: $message')),
     ),
+    readAside: readsAside.run,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   // The agents' last words, by their own hook's call, for a turn whose record
@@ -2047,6 +2059,8 @@ Future<Serverpod> _start(
   await compactions.start();
   // Before the chats load: one from before projects gets its own then.
   await projects.start();
+  projects.leftFolders.listen(roles.letGo);
+  pod.experimental.shutdownTasks.addTask('Projects', projects.close);
   await asks.start();
   // Before the units and the decisions, which give their lines: a unit's
   // item a stop left is whole first (S79), and your questions are read
