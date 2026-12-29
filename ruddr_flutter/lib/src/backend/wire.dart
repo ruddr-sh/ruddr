@@ -574,8 +574,8 @@ RunsOn? runsOnOf(wire.RunsOn? runsOn) => switch (runsOn) {
 /// them (S85's agents.models), every model the agent lists with its own
 /// efforts (L274), and its own default, which a new chat in no role, or on
 /// another agent than its role's, starts on (S98; picker.md, *A new
-/// chat*). While the server knows no agent's own, such a chat names its
-/// agent alone until you pick.
+/// chat*). The server can name that default's model before it knows its
+/// effort.
 AgentModels agentModelsOf(wire.AgentModels models) => AgentModels(
   agent: kindOf(models.agent),
   models: List.unmodifiable(models.models),
@@ -591,7 +591,12 @@ AgentModels agentModelsOf(wire.AgentModels models) => AgentModels(
     ]),
     null => null,
   },
-  own: runsOnOf(models.own),
+  own:
+      runsOnOf(models.own) ??
+      switch ((models.ownModel, models.ownModelId)) {
+        (null, null) => null,
+        (final model, final id) => StartsOn(model: model, id: id),
+      },
 );
 
 /// [request] as an Allow? of its chat; Claude's own dialog shows [screen]. A

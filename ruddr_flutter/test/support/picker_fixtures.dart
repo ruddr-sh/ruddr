@@ -1,4 +1,6 @@
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show agentModelsOf;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
@@ -121,3 +123,16 @@ abstract final class PickerPage {
     clock: drawingClock(now),
   );
 }
+
+/// Grok's list when it marks [model] by [id] and names no default effort.
+AgentModels grokPickerDefault({required String model, required String id}) =>
+    agentModelsOf(
+      wire.AgentModels(
+        agent: wire.AgentKind.grok,
+        models: ['Composer', '4.7 256k'],
+        ids: ['composer-2.5', 'grok-4.7[context=256k]'],
+        efforts: ['low', 'medium', 'high'],
+        ownModel: model,
+        ownModelId: id,
+      ),
+    );

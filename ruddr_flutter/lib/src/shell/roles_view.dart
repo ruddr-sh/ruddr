@@ -2406,7 +2406,9 @@ class RoleRunsOn extends HookConsumerWidget {
     // none for an effort its model doesn't take ([AgentModels.effortAt]).
     final model = role.model ?? lists?.own?.model;
     final inherited = role.effort ?? lists?.own?.effort;
-    final effort = lists == null ? inherited : lists.effortAt(model, inherited);
+    final effort = lists == null
+        ? inherited
+        : lists.effortForCard(model, inherited);
     return Popover(
       gap: 10,
       anchor: (context, toggle) => TouchTarget(

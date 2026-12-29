@@ -4837,7 +4837,8 @@ class FakeBackend implements Backend {
   @override
   final ValueNotifier<int> agentsMoved = ValueNotifier(0);
 
-  /// The server describes its agents anew, [described] from then on (S534).
+  /// The server describes its agents anew (S534), or tells of a change in
+  /// [models], including what an agent starts on (S743).
   void describe(Agents described) {
     this.described = described;
     agentsMoved.value++;
@@ -4915,14 +4916,21 @@ class FakeBackend implements Backend {
     final file = roleFiles
         .where((each) => each.name == next.role && each.agent == next.kind)
         .firstOrNull;
-    final model = file?.model ?? lists?.own?.model;
-    final startsOn = lists == null || model == null
-        ? null
-        : RunsOn(
-            model,
-            lists.effortAt(model, file?.effort ?? lists.own?.effort) ?? '',
-            id: lists.idOf(model),
-          );
+    final model = file?.model ?? lists?.ownModel;
+    final effort = file?.effort ?? lists?.own?.effort;
+    final modelId =
+        (file?.model == null ? lists?.own?.id : null) ??
+        (model == null ? null : lists?.idOf(model));
+    final startsOn = switch ((lists, model)) {
+      (final lists?, final model?) when effort == null && lists.own != null =>
+        StartsOn(model: model, id: modelId),
+      (final lists?, final model?) => RunsOn(
+        model,
+        lists.effortAt(model, effort) ?? '',
+        id: modelId,
+      ),
+      _ => null,
+    };
     final subscriptions = _machine.subscriptionsOf(next.kind);
     final startsNew = _machine.startsNewOf(next.kind);
     final unsaid = kept?.runsOn ?? startsOn;
@@ -4940,11 +4948,14 @@ class FakeBackend implements Backend {
         final effort? => RunsOn(model, effort, id: id),
         null => next.runsOn,
       },
-      StartsOn(:final effort?) when unsaid != null => RunsOn(
-        unsaid.model,
-        effort,
-        id: unsaid.id,
-      ),
+      StartsOn(:final effort?) => switch (unsaid) {
+        StartsOn(model: final model?, :final id) => RunsOn(
+          model,
+          effort,
+          id: id,
+        ),
+        _ => next.runsOn,
+      },
       _ => next.runsOn,
     };
     // Antigravity's launch names both in one word, so a model alone goes at

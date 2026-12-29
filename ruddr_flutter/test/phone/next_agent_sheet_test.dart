@@ -6,11 +6,13 @@ import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../shell/agent_card_test.dart'
     show chooseAgent, openAgents, pickRole, ringOf, rowsOf;
+import '../shell/next_agent_alone_test.dart' show marksOf;
 import '../shell/next_agent_test.dart'
     show agentRowOf, agentsOf, closeCard, footOf, switchLineOf, takeOverWith;
 import '../support/app.dart';
 import '../support/handover_fixtures.dart';
 import '../support/motion.dart';
+import '../support/picker_fixtures.dart' show grokPickerDefault;
 import 'agent_sheet_test.dart' show openSheet;
 import 'compaction_test.dart' show openOnPhone;
 
@@ -35,6 +37,39 @@ Future<void> openDesignPagesSheet(
 }
 
 void main() {
+  group(
+    "Given Design pages on Claude and Grok's list naming 4.7 256k as its default without an effort,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = HandoverPage.backend(
+          HandoverPage.designPagesOn(
+            AgentKind.claude,
+            version: '2.1.356',
+            runsOn: const RunsOn('Opus', 'high'),
+          ),
+          agents: HandoverPage.takingOver(FakeAgents.withGrok),
+          codexOwn: null,
+          models: [
+            ...HandoverPage.noDefaults.where(
+              (lists) => lists.agent != FakeAgents.grok.kind,
+            ),
+            grokPickerDefault(model: '4.7 256k', id: 'grok-4.7[context=256k]'),
+          ],
+        );
+      });
+
+      testWidgets('when you pick Grok to take over on its phone sheet, '
+          'then it marks 4.7 256k with no effort marked.', (tester) async {
+        await openDesignPagesSheet(tester, backend);
+
+        await takeOverWith(tester, 'Grok');
+
+        expect(marksOf(tester), '4.7 256k / -');
+      });
+    },
+  );
   group(
     "Given Design pages on the phone at rest, kestrel's coordinator on Claude Code 2.1.356 running Opus · high, on a server whose Claude and Codex take a chat over, Codex's own sol · high,",
     () {

@@ -153,7 +153,7 @@ bool roleGone(TeamAgent agent, List<Role> roles) =>
   final effort = row.agent.effort ?? named?.effort ?? lists?.own?.effort;
   return (
     model: model,
-    effort: lists == null ? effort : lists.effortAt(model, effort),
+    effort: lists == null ? effort : lists.effortForCard(model, effort),
   );
 }
 

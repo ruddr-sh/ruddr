@@ -316,11 +316,16 @@ class AgentModels {
   /// from a server before L274.
   final List<ListedModel>? listed;
 
-  /// What the agent runs on when nothing names it, its own default, its
-  /// model by its name: a new chat's with no role, or with a role that names
-  /// another agent (picker.md, *A new chat*); null while the server knows
-  /// neither its model nor its effort (S98).
-  final RunsOn? own;
+  /// What the agent starts on when nothing names it: a new chat's default
+  /// with no role, or with a role that names another agent. The server can
+  /// name the model while its effort is unknown.
+  final StartsOn? own;
+
+  /// The model its card marks for [own], using its id when the list has ids.
+  String? get ownModel => switch (own) {
+    final own? => nameOf(own),
+    null => null,
+  };
 
   /// The id of the model [name], a tab or a listed one, as a pick of it
   /// carries it (L428); null where the server tells none, before L428.
@@ -396,13 +401,21 @@ class AgentModels {
     return own.contains(effort) ? effort : '';
   }
 
+  /// The effort the picker carries to another model. An unnamed effort
+  /// stays unknown for a model that takes effort. A model that takes none
+  /// carries the empty effort, so the next pick takes its lowest.
+  String? effortForCard(String? model, String? effort) =>
+      model != null && effort == null
+      ? effortWith(model, null)
+      : effortAt(model, effort);
+
   /// The effort a start on [model] names, a model you picked or a role's
   /// file names with no effort beside it: [own]'s, as its card shows it
   /// there ([effortAt]), since the agent may keep another for that model, as
   /// Claude keeps one for each (S716). Null while [own] isn't known, where
   /// the card shows none and the agent takes its own.
-  String? effortShownOn(String model) => switch (own) {
-    final own? => effortAt(model, own.effort),
+  String? effortShownOn(String model) => switch (own?.effort) {
+    final effort? => effortAt(model, effort),
     null => null,
   };
 
