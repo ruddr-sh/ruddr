@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 import '../../../ruddr_client/test/support/free_ports.dart';
+import '../../../ruddr_client/test/support/server_ports.dart';
 import '../hc/support/waits.dart';
 
 /// The LaunchAgent that runs the server on macOS (S277; platform.md, What
@@ -271,7 +272,8 @@ final class _Build {
   }
 
   /// Installs the server into a scratch home's data folder, as an install
-  /// lays it out, its settings naming a free port and an hc that isn't
+  /// lays it out, its settings naming a free port for each of its own
+  /// ([serverPortSettings]) and an hc that isn't
   /// there, so it starts no core of its own, and zsh as its login shell,
   /// whose `.zshenv` in the scratch home turns the system's profiles off:
   /// `/etc/zprofile`'s path_helper would put `/etc/paths.d`'s Homebrew on
@@ -300,7 +302,8 @@ final class _Build {
     await File(
       '$data/settings.yaml',
     ).writeAsString(
-      'port: $port\nshell: /bin/zsh\ntools:\n  hc: $root/no-hc\n',
+      '${serverPortSettings(api: port)}'
+      'shell: /bin/zsh\ntools:\n  hc: $root/no-hc\n',
     );
     await File('${agent.home}/.zshenv').writeAsString('unsetopt GLOBAL_RCS\n');
     await Directory(File(agent.log).parent.path).create(recursive: true);

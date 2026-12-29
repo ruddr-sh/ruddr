@@ -372,30 +372,12 @@ class StartedServer {
   int get port =>
       ports.where((each) => each != proxyPort && each != wifiPort).single;
 
-  /// The port its Wi-Fi listener said it listens on (S448; WifiListener);
-  /// null before it said, and for a server that runs none, as a
-  /// development run without `RUDDR_WIFI_PORT`.
-  int? get wifiPort => switch (_wifiSaid.firstMatch(output)?.group(1)) {
-    final port? => int.parse(port),
-    null => null,
-  };
+  /// The port its Wi-Fi listener said it listens on ([wifiPortSaid]).
+  int? get wifiPort => wifiPortSaid(output);
 
-  static final _wifiSaid = RegExp(
-    r'wifi: a phone on your Wi-Fi reaches this server through '
-    r'127\.0\.0\.1:(\d+)',
-  );
-
-  /// The port its proxy for localhost links said it listens on (S375;
-  /// LocalProxy); null before it said, and for a server that runs none, as
-  /// a development run without `RUDDR_PROXY_PORT`.
-  int? get proxyPort => switch (_proxySaid.firstMatch(output)?.group(1)) {
-    final port? => int.parse(port),
-    null => null,
-  };
-
-  static final _proxySaid = RegExp(
-    r'proxy: localhost links reach this machine through 127\.0\.0\.1:(\d+)',
-  );
+  /// The port its proxy for localhost links said it listens on
+  /// ([proxyPortSaid]).
+  int? get proxyPort => proxyPortSaid(output);
 
   /// The scratch folder it runs from, its data folder as a development run.
   String get folder => _directory.path;

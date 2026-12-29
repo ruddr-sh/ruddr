@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../../../ruddr_client/test/support/server_ports.dart';
 import '../hc/support/waits.dart';
 import 'executables.dart' show writeExecutable;
 import 'scratch_files.dart';
@@ -42,8 +43,12 @@ Future<String> _build(String target) async {
 /// the host's programs and runs their updaters, as Codex's `codex update`
 /// (S436):
 /// - the test's variables it carries, [carrying], this test's own unless
-///   named, but Serverpod's, the agents' homes (§8.5) and zsh's ZDOTDIR;
-/// - a port it binds itself;
+///   named, but Serverpod's, the ports', the agents' homes (§8.5) and zsh's
+///   ZDOTDIR;
+/// - a port it binds itself, and, [installed], for a server in production
+///   mode, one for each of its other listeners too (L650), so it never
+///   takes the owner's, 8740 to 8744, as it would for one left unnamed; a
+///   development run has no other listener unless a test names its port;
 /// - a scratch HOME and XDG folders, where bash, zsh and fish read their
 ///   profiles and the server the agents' homes, never the owner's, and the
 ///   system's own XDG folders alone;
@@ -63,15 +68,18 @@ Map<String, String> serverEnvironment(
   String directory, {
   Map<String, String>? carrying,
   Map<String, String>? hcSession,
+  bool installed = false,
 }) => {
   for (final MapEntry(:key, :value)
       in (carrying ?? Platform.environment).entries)
     if (!key.startsWith('SERVERPOD_') &&
+        !serverPortNames.containsValue(key) &&
         key != 'CLAUDE_CONFIG_DIR' &&
         key != 'CODEX_HOME' &&
         key != 'ZDOTDIR')
       key: value,
   'SERVERPOD_API_SERVER_PORT': '0',
+  if (installed) ...serverPortsNamed(),
   'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
   if (hcSession == null) ...{
     'HOME': '$directory/home',
@@ -97,6 +105,29 @@ Map<String, String> serverEnvironment(
 /// A test of the loop gives its server a `wslpath` of its own, in its
 /// `bin`, which comes first.
 String get noWindows => '${Directory.current.path}/test/support/no_windows';
+
+/// The port a server that printed [output] said its Wi-Fi listener listens on
+/// (S448; WifiListener); null before it said, and for a server that runs
+/// none, as a development run without `RUDDR_WIFI_PORT`.
+int? wifiPortSaid(String output) => _portIn(
+  output,
+  r'wifi: a phone on your Wi-Fi reaches this server through 127\.0\.0\.1:',
+);
+
+/// The port a server that printed [output] said its proxy for localhost links
+/// listens on (S375; LocalProxy); null before it said, and for a server that
+/// runs none, as a development run without `RUDDR_PROXY_PORT`.
+int? proxyPortSaid(String output) => _portIn(
+  output,
+  r'proxy: localhost links reach this machine through 127\.0\.0\.1:',
+);
+
+/// The port [output] names after [line].
+int? _portIn(String output, String line) =>
+    switch (RegExp('$line(\\d+)').firstMatch(output)?.group(1)) {
+      final port? => int.parse(port),
+      null => null,
+    };
 
 /// The Mac app in [directory], `Ruddr.app`, carrying the server compiled
 /// from the sources ([compiledServer]) in its `Contents/Resources/server`,
@@ -318,7 +349,11 @@ Future<ShellStart> startToShell(
     arguments,
     workingDirectory: directory,
     environment: {
-      ...serverEnvironment(directory, carrying: const {}),
+      ...serverEnvironment(
+        directory,
+        carrying: const {},
+        installed: arguments.contains('production'),
+      ),
       'RUDDR_SHELL': shell.path,
     },
     includeParentEnvironment: false,

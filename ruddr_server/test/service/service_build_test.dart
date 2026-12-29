@@ -16,13 +16,15 @@ import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
 
 import '../../../ruddr_client/test/support/free_ports.dart';
+import '../../../ruddr_client/test/support/server_ports.dart';
 import '../hc/support/waits.dart' show until, untilDone;
 import '../pairing/support/anywhere_phones.dart'
     show anywhereBound, anywhereEnvironment, signedInWithAnywhere;
 import '../support/executables.dart' show writeExecutable;
 import '../support/iroh_library.dart';
 import '../support/scratch_files.dart' show writeFiles;
-import '../support/server_process.dart' show noWindows, serverEnvironment;
+import '../support/server_process.dart'
+    show noWindows, proxyPortSaid, serverEnvironment, wifiPortSaid;
 import 'support/linux_pc.dart' show StandInSystemd;
 
 /// The real `tool/install_service.sh` from this checkout, building the
@@ -32,8 +34,8 @@ import 'support/linux_pc.dart' show StandInSystemd;
 /// systemd user manager answers, as a stand-in for busctl on the scratch
 /// profile's PATH says to sh, the login shell it names (S232), then the unit's command run as systemd
 /// would: `dart test -P service`.
-/// It never reaches the owner's systemd, folders, hc or port 8740
-/// (AGENTS.md).
+/// It never reaches the owner's systemd, folders, hc or ports, 8740 to 8744
+/// (AGENTS.md; [serverPortsNamed]).
 void main() {
   group(
     'Given the service installed from this checkout into scratch folders, your login shell sh, as RUDDR_SHELL names it, whose profile there puts a busctl first on its PATH that says your systemd user manager answers, which hc\'s start asks since S232 (5d867ab5),',
@@ -153,7 +155,7 @@ void main() {
       );
 
       group(
-        'when the unit\'s command runs with a clean environment and a free port,',
+        'when the unit\'s command runs with a clean environment, each of its ports a free one,',
         () {
           late int port;
           late int readyz;
@@ -189,7 +191,7 @@ void main() {
                 'XDG_RUNTIME_DIR': runtime.path,
                 'LANG': 'C.UTF-8',
                 'HC_SOCKET': '${runtime.path}/no-core.sock',
-                'SERVERPOD_API_SERVER_PORT': '$port',
+                ...serverPortsNamed(api: port),
               },
               includeParentEnvironment: false,
             );
@@ -211,6 +213,12 @@ void main() {
               () => File('$serviceDir/port').existsSync(),
               within: const Duration(seconds: 60),
               what: 'its port\'s file',
+            );
+            await until(
+              () =>
+                  proxyPortSaid('$lines') != null &&
+                  wifiPortSaid('$lines') != null,
+              what: 'its proxy and its Wi-Fi listener to listen',
             );
             final client = HttpClient()
               ..connectionTimeout = const Duration(seconds: 1);
@@ -259,9 +267,19 @@ void main() {
             );
           });
 
-          test('then its only listening socket is the API on 127.0.0.1.', () {
-            expect(listeners, ['127.0.0.1:$port']);
-          });
+          test(
+            'then it listens for the API, its proxy and its Wi-Fi listener alone, each on 127.0.0.1.',
+            () {
+              expect(
+                listeners,
+                unorderedEquals([
+                  '127.0.0.1:$port',
+                  '127.0.0.1:${proxyPortSaid(output)}',
+                  '127.0.0.1:${wifiPortSaid(output)}',
+                ]),
+              );
+            },
+          );
 
           test('then it starts without a passwords file.', () {
             expect(hasPasswords, isFalse);
@@ -362,8 +380,7 @@ void main() {
                 'XDG_RUNTIME_DIR': runtime.path,
                 'LANG': 'C.UTF-8',
                 'HC_SOCKET': '${runtime.path}/no-core.sock',
-                'SERVERPOD_API_SERVER_PORT': '0',
-                'RUDDR_PROXY_PORT': '0',
+                ...serverPortsNamed(),
               },
               includeParentEnvironment: false,
             );
