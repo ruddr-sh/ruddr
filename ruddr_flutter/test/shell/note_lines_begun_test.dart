@@ -145,6 +145,7 @@ void main() {
         await letPageSettle(tester);
 
         expect(lit, ['12 −']);
+        expect(litIn(tester, reviewCode), lit);
         expect(
           find.descendant(of: newNote, matching: noteOn('picker.dart 12')),
           findsOneWidget,
