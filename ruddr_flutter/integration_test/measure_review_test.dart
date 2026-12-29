@@ -16,6 +16,9 @@
 // with `--dart-define=PICK=true` to pick A225's row first. Without it,
 // `flutter test` runs an integration test on the Linux device, whose
 // window WSLg shows on the owner's desktop (S517): never run it there.
+@Tags(['hand'])
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

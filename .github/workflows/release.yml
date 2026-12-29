@@ -197,6 +197,9 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: ${{ inputs.rehearsal && 1 || 90 }}
+      - name: The tests only Windows runs
+        if: inputs.rehearsal
+        run: tool/ci/system_tests.sh windows
 
   # On a rehearsal alone: a release's is built, signed and checked by Apple
   # on a Mac of ours (ruddr_flutter/macos/release.sh).
@@ -216,6 +219,8 @@ jobs:
           packages: ruddr_client ruddr_server ruddr_flutter
       - name: The Mac's app and its server
         run: tool/ci/rehearse_mac.sh
+      - name: The tests only a Mac runs
+        run: tool/ci/system_tests.sh macos
 
   # On a rehearsal alone, and with no signature: the one for the App Store is
   # built and signed on a Mac of ours (ruddr_flutter/ios/release.sh).

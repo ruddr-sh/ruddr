@@ -222,6 +222,26 @@ void main() {
       );
 
       test(
+        'when the tool part runs tool/test, as a step of the client\'s job, and a try of tool/test/a_test.dart is dealt, '
+        'then one machine runs it (S842).',
+        () async {
+          await File(
+            '$repository/tool/ci/tool.sh',
+          ).writeAsString('package=tool\ntests="test"\n');
+          addTearDown(() => File('$repository/tool/ci/tool.sh').delete());
+
+          final (:jobs, left: _) = _dealt(repository, (
+            machines: 20,
+            paths: ['tool/test/a_test.dart'],
+          ));
+
+          expect(filesOf(jobs), {
+            'tool-1': ['test/a_test.dart'],
+          });
+        },
+      );
+
+      test(
         'when a try of a file that isn\'t there, a file that\'s no test, one in no package\'s tests and a folder with none is dealt, '
         'then it\'s refused, naming each with why.',
         () {

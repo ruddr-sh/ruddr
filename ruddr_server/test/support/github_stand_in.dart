@@ -1,19 +1,24 @@
 /// GitHub on this machine, for a test's server (S618), the server's tests'
-/// and the app's alike: it imports Dart's own libraries alone, so the
-/// app's tests import it by its path.
+/// and the app's alike: it and what it imports take Dart's own libraries
+/// alone, so the app's tests import it by its path.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
+import '../github/support/graphql_answers.dart' show answerTo, operationOf;
+import '../github/support/graphql_pulls.dart' show graphqlRepository;
 import 'executables.dart' show writeExecutable;
 
 /// GitHub's API on a loopback port of its own, which a server started with
 /// [environment] reads in GitHub's place (GitHubClient.standInVariable),
 /// over a folder of JSON the test writes: each GET is answered with the
 /// file of its path, its query aside, [put] there, and 404 Not Found, as
-/// GitHub's, with none. The bare repositories beside it ([bareOf]) are
-/// where a PR's answer names its clone, so the variable names both.
+/// GitHub's, with none. A question of a named operation to `POST /graphql`,
+/// as the list of a project's open PRs is read by, is answered of the same
+/// PRs, issues and checks (S842; [graphqlRepository]). The bare repositories
+/// beside it ([bareOf]) are where a PR's answer names its clone, so the
+/// variable names both.
 ///
 /// Its [gh] gives its token alone, and the API takes no other: a server
 /// that asks another gh, such as the host's, fails in words that say so.
@@ -115,6 +120,8 @@ final class GitHubStandIn {
                 'server asked another gh than the stand-in\'s',
           }),
         );
+    } else if (await _graphqlOf(request) case final answer?) {
+      response.write(jsonEncode(answer));
     } else if (request.method != 'GET' ||
         request.uri.pathSegments.contains('..') ||
         !file.existsSync()) {
@@ -125,6 +132,49 @@ final class GitHubStandIn {
       response.write(await file.readAsString());
     }
     await response.close();
+  }
+
+  /// GraphQL's answer to [request], when it asks a question of a named
+  /// operation; null for any other.
+  Future<Map<String, Object?>?> _graphqlOf(HttpRequest request) async {
+    if (request.method != 'POST' || request.uri.path != '/graphql') return null;
+    final asked = jsonDecode(await utf8.decodeStream(request)) as Map;
+    final question = asked['query']! as String;
+    if (operationOf(question) == null) return null;
+    final (:data, :errors, points: _) = answerTo(
+      question,
+      variables: (asked['variables']! as Map).cast(),
+      root: {
+        'repository': (Map<String, Object?> args) =>
+            _repositoryOf('/repos/${args['owner']}/${args['name']}'),
+      },
+    );
+    return {'data': data, if (errors.isNotEmpty) 'errors': errors};
+  }
+
+  /// The repository whose JSON is [put] under [api], as GraphQL holds it;
+  /// null for one with none.
+  Map<String, Object?>? _repositoryOf(String api) {
+    if (!Directory('$folder/api$api').existsSync()) return null;
+    Object? at(String path) => switch (File(_fileOf('$api/$path'))) {
+      final file when file.existsSync() => jsonDecode(file.readAsStringSync()),
+      _ => null,
+    };
+    List<Object?> under(String path, String list) => switch (at(path)) {
+      final Map<String, Object?> held => held[list]! as List<Object?>,
+      _ => const [],
+    };
+    return graphqlRepository(
+      pulls: {
+        for (final pull in at('pulls') as List<Object?>? ?? const [])
+          if (pull case {'number': final int number})
+            number: pull as Map<String, Object?>,
+      },
+      issue: (number) => at('issues/$number') as Map<String, Object?>?,
+      list: (path) => at(path) as List<Object?>? ?? const [],
+      runs: (head) => under('commits/$head/check-runs', 'check_runs'),
+      statuses: (head) => under('commits/$head/status', 'statuses'),
+    );
   }
 
   static const _gh =

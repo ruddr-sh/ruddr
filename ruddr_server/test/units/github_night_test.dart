@@ -358,6 +358,50 @@ void main() {
     },
   );
 
+  test(
+    "Given a checkout whose server's test/notes/a_test.dart has no tag and whose test/machine/loop_test.dart is tagged here, whose app's tests are tagged server, android, service and here, a file each, one more has none, and whose tool's test/wire_test.dart is tagged night, "
+    'when the files of the night are asked, '
+    'then GitHub runs the first, the app\'s tagged server and android and the tool\'s, and this machine the others tagged (S842).',
+    () async {
+      String tagged(String tag) =>
+          "@Tags(['$tag'])\nlibrary;\n\nvoid main() {}\n";
+      final checkout = await nightCheckout(
+        files: [
+          'test/notes/a_test.dart',
+          '../ruddr_flutter/test/shell/a_test.dart',
+        ],
+        texts: {
+          'test/machine/loop_test.dart': tagged('here'),
+          '../ruddr_flutter/test/server/pairing_test.dart': tagged('server'),
+          '../ruddr_flutter/test/android/build_test.dart': tagged('android'),
+          '../ruddr_flutter/test/service/start_test.dart': tagged('service'),
+          '../ruddr_flutter/test/theme/colours_test.dart': tagged('here'),
+          '../tool/test/wire_test.dart': tagged('night'),
+        },
+        dart: standInDart(''),
+      );
+
+      final (:away, :here) = nightFilesIn(checkout.checkout);
+
+      expect(
+        [away, here],
+        [
+          [
+            'test/notes/a_test.dart',
+            '../ruddr_flutter/test/android/build_test.dart',
+            '../ruddr_flutter/test/server/pairing_test.dart',
+            '../tool/test/wire_test.dart',
+          ],
+          [
+            'test/machine/loop_test.dart',
+            '../ruddr_flutter/test/service/start_test.dart',
+            '../ruddr_flutter/test/theme/colours_test.dart',
+          ],
+        ],
+      );
+    },
+  );
+
   /// How the night runs, as a nightly's check runs it, in a checkout whose
   /// server tests are [passing], which GitHub's runs of the night check,
   /// and [here], which holds a test that needs this machine and passes on
@@ -512,13 +556,22 @@ void main() {
         "then each ran on this machine, its tests not skipped, the app's once more by itself (L652).",
         () {
           const start =
-              'flutter test --tags service --run-skipped test/service/start_test.dart';
-          expect(calls, [
-            'dart test -j 1 -P service test/machine/loop_test.dart',
-            'dart test -j 1 -P service test/service/build_test.dart',
-            start,
-            start,
-          ]);
+              'flutter test -j 1 --tags service || here --run-skipped '
+              '--dart-define=APP_CSS=design/shell/app.css '
+              'test/service/start_test.dart';
+          expect(
+            [
+              // The pages' app.css, in the checkout.
+              for (final call in calls)
+                call.replaceFirst(RegExp(r'(?<=APP_CSS=)\S*/(?=design/)'), ''),
+            ],
+            [
+              'dart test -j 1 -P service test/machine/loop_test.dart',
+              'dart test -j 1 -P service test/service/build_test.dart',
+              start,
+              start,
+            ],
+          );
         },
       );
 

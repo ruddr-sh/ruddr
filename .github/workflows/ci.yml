@@ -51,6 +51,7 @@ jobs:
       server: ${{ steps.parts.outputs.server }}
       units: ${{ steps.parts.outputs.units }}
       app: ${{ steps.parts.outputs.app }}
+      tool: ${{ steps.parts.outputs.tool }}
       analysis_jobs: ${{ steps.parts.outputs.analysis_jobs }}
       analysis_shards: ${{ steps.parts.outputs.analysis_shards }}
       client_jobs: ${{ steps.parts.outputs.client_jobs }}
@@ -340,6 +341,19 @@ jobs:
         with:
           name: flakes-client-1
           path: ${{ runner.temp }}/flakes
+          if-no-files-found: ignore
+          overwrite: true
+      - name: The repository's own tools' tests
+        if: needs.project.outputs.tool == 'true'
+        run: |
+          tool/ci/analysis.sh tool
+          tool/ci/tests.sh tool 1 1
+        env:
+          FLAKES_DIR: ${{ runner.temp }}/flakes-tool
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flakes-tool-1
+          path: ${{ runner.temp }}/flakes-tool
           if-no-files-found: ignore
           overwrite: true
       - name: The generated files

@@ -7,11 +7,13 @@
 //   dart run tool/github_night.dart --files
 //   dart run tool/github_night.dart
 //   dart run tool/github_night.dart <file>...
+//   dart run tool/github_night.dart --tagged <tag>
 //
 // Run it from ruddr_server. The runs:
 //
 //   github/server_test.dart   night.yml: every server test at this
-//                             checkout's commit;
+//                             checkout's commit, and those of the app's and
+//                             the tool's that their checks skip (S842);
 //   github/release_test.dart  release.yml's rehearsal (S651): each
 //                             platform's app, from main as it stands.
 //
@@ -22,7 +24,9 @@
 // each by the name above, that of no file: a night's log is read by names
 // that end so. A run passes whole only when its finding shows each thing it
 // was to check passing, the server's each test file that isn't this
-// machine's.
+// machine's and each of the other packages' of a tag GitHub's machines run.
+// --tagged lists those of one tag, a line each, from ruddr_server, as
+// nightly.sh runs them.
 //
 // With no argument, it's the night. A test that failed on GitHub and passed
 // there by itself is said under its own file, a flake; every other failure
@@ -85,7 +89,8 @@ typedef NightResult = ({
   List<Finding> findings,
 });
 
-/// The server's tests on GitHub at [commit], whose files are [expected].
+/// The server's tests on GitHub at [commit], and the other packages' beside
+/// them, whose files are [expected].
 NightRun serverRun(String commit, List<String> expected) => (
   listed: 'github/server_test.dart',
   workflow: 'night.yml',
@@ -501,28 +506,96 @@ List<String> suiteReport(String path, Map<String, bool?> tests) => [
     ],
 ];
 
+/// The tags of the server's tests that need this machine, those that
+/// install a real build among them, as nightly.sh runs them here.
+const serverTagsHere = ['here', 'service'];
+
+/// The tags of the tests that the night of the repository at [root] runs of
+/// each package but the server's, by its folder: those on GitHub's machines
+/// and those [here], as tool/ci/nightly.sh lists them in its lines
+/// `<package>_away="…"` and `<package>_here="…"`, their one list (S842).
+///
+/// Throws [FileSystemException] when the script can't be read.
+Map<String, ({List<String> away, List<String> here})> othersAtNight(
+  String root,
+) {
+  final script = File('$root/tool/ci/nightly.sh').readAsStringSync();
+  final listed = {
+    for (final line in RegExp(
+      r'^(\w+)_(away|here)="([^"]*)"$',
+      multiLine: true,
+    ).allMatches(script))
+      (line[1]!, line[2]!): [
+        for (final tag in line[3]!.split(' '))
+          if (tag.isNotEmpty) tag,
+      ],
+  };
+  return {
+    for (final (package, _) in listed.keys)
+      package: (
+        away: listed[(package, 'away')] ?? const [],
+        here: listed[(package, 'here')] ?? const [],
+      ),
+  };
+}
+
+/// The test files of [package] in the repository at [root] that hold a test
+/// of one of [tags], sorted, each from ruddr_server.
+List<String> _filesOf(String root, String package, List<String> tags) => [
+  ...{
+    for (final tag in tags)
+      for (final file in testFilesTagged('$root/$package', ['test'], tag))
+        '../$package/$file',
+  },
+]..sort();
+
+/// The test files the night of the repository at [root] runs, each from
+/// ruddr_server: [here], those that need this machine, those tagged `here`
+/// and those that install a real build, the server's, then the app's (L652);
+/// and [away], on GitHub's, the server's others that run on such a machine,
+/// then those of the other packages' tags there (S842).
+({List<String> away, List<String> here}) nightFilesIn(String root) {
+  final server = '$root/ruddr_server';
+  final others = othersAtNight(root).entries;
+  final here = [
+    ...{
+      for (final tag in serverTagsHere)
+        ...testFilesTagged(server, ['test'], tag),
+    }.toList()..sort(),
+    for (final MapEntry(key: package, value: tags) in others)
+      ..._filesOf(root, package, tags.here),
+  ];
+  return (
+    away: [
+      for (final file in testFilesOn(server, ['test']))
+        if (!here.contains(file)) file,
+      for (final MapEntry(key: package, value: tags) in others)
+        ..._filesOf(root, package, tags.away),
+    ],
+    here: here,
+  );
+}
+
+/// The test files tagged [tag] that the night of the repository at [root]
+/// runs of the packages but the server's, each from ruddr_server.
+List<String> othersTagged(String root, String tag) => [
+  for (final MapEntry(key: package, value: (:away, :here)) in othersAtNight(
+    root,
+  ).entries)
+    if (away.contains(tag) || here.contains(tag))
+      ..._filesOf(root, package, [tag]),
+];
+
 /// The night of the checkout this package is in.
 final class _Night {
-  /// The test files that need this machine, from ruddr_server: those tagged
-  /// `here`, and those that install a real build, in the server's tests and
-  /// the app's (L652).
-  late final List<String> here = [
-    ...{
-      for (final tag in ['here', 'service'])
-        ...testFilesTagged(Directory.current.path, ['test'], tag),
-    }.toList()..sort(),
-    for (final file in testFilesTagged('..', [
-      'ruddr_flutter/test/service',
-    ], 'service'))
-      '../$file',
-  ];
+  late final _files = nightFilesIn(Directory.current.parent.path);
+
+  /// The test files that need this machine, from ruddr_server.
+  List<String> get here => _files.here;
 
   /// The night's two runs, at [commit].
   List<NightRun> runsAt(String commit) => [
-    serverRun(commit, [
-      for (final file in testFilesOn(Directory.current.path, ['test']))
-        if (!here.contains(file)) file,
-    ]),
+    serverRun(commit, _files.away),
     releaseRun,
   ];
 
@@ -660,6 +733,11 @@ Future<void> main(List<String> args) async {
       for (final run in night.runsAt('')) {
         stdout.writeln(run.listed);
       }
+    case ['--tagged', final tag]:
+      othersTagged(
+        Directory.current.parent.path,
+        tag,
+      ).forEach(stdout.writeln);
     case []:
       if (!await night.run()) exitCode = 1;
     default:

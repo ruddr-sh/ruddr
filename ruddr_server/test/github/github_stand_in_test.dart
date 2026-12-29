@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
+import 'package:ruddr_server/src/github/pull_questions.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
@@ -170,6 +171,47 @@ void main() {
             ),
           );
         },
+      );
+    },
+  );
+
+  test(
+    'Given GitHub\'s stand-in, whose open PRs of acme/harbor are #4, moved at 09:00 on 20 December, '
+    'when the server asks GraphQL which PRs stand there, '
+    'then the answer is #4, as REST\'s list has it (S842).',
+    () async {
+      final standIn = await GitHubStandIn.start();
+      addTearDown(standIn.close);
+      await standIn.put('/repos/acme/harbor/pulls', [
+        {
+          'number': 4,
+          'state': 'open',
+          'updated_at': '2026-12-20T09:00:00Z',
+          'head': {'sha': 'a4'},
+          'base': {
+            'ref': 'main',
+            'repo': {'clone_url': 'https://github.com/acme/harbor.git'},
+          },
+        },
+      ]);
+      final github = GitHubClient.started(
+        standIn.environment,
+        gh: standIn.gh,
+        log: (_) {},
+      )!;
+      addTearDown(github.close);
+
+      final answer = await github.graphql(
+        standingPullsQuery,
+        variables: {'owner': 'acme', 'name': 'harbor', 'after': null},
+      );
+
+      final standing = standingIn(answer)!.pulls;
+      expect(
+        [for (final MapEntry(:key, :value) in standing.entries) (key, value)],
+        [
+          (4, (updatedAt: '2026-12-20T09:00:00Z', head: 'a4')),
+        ],
       );
     },
   );

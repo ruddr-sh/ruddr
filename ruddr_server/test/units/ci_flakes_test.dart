@@ -177,9 +177,9 @@ void main() {
   );
 
   test(
-    'Given this repository, whose app, client, server and units parts run tests, '
+    'Given this repository, whose app, client, server, tool and units parts run tests, '
     'when a hunt of every test is dealt and read back as the table\'s job reads it, '
-    'then it\'s the same 40 machines, with each of the four parts among them.',
+    'then it\'s the same 40 machines, with each of the five parts among them.',
     () {
       final jobs = flakeJobs(Directory.current.parent.path, times: 2);
 
@@ -192,7 +192,7 @@ void main() {
         ],
         [
           [for (final job in jobs) '$job'],
-          {'app', 'client', 'server', 'units'},
+          {'app', 'client', 'server', 'tool', 'units'},
         ],
       );
       expect(read, hasLength(40));

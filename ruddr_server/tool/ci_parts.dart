@@ -19,9 +19,11 @@
 // line each, as `<part> <file>:<line> <path>`, the part's tests as its
 // script lists them (ciPartTestsIn), and exits 1 when there's any, or a
 // part with tests has no line there: add each path to its part in
-// team.yaml, then write the file again. With <part>, it reads that part's
-// alone, as the part's check runs it; with --root, the repository at
-// <folder>. Each part's check and its job on GitHub fail while there's
+// team.yaml, then write the file again. After them, it prints each test
+// file of the part's package that nothing runs, with why (S842;
+// ci_taken.dart), and exits 1 for one too. With <part>, it reads that
+// part's alone, as the part's check runs it; with --root, the repository
+// at <folder>. Each part's check and its job on GitHub fail while there's
 // any (ciReadsOutside).
 import 'dart:io';
 
@@ -29,7 +31,10 @@ import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_server/src/units/ci_jobs.dart';
 import 'package:ruddr_server/src/units/dart_reads.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
+import 'package:ruddr_server/src/units/test_file_tags.dart'
+    show TestBatchesException;
 
+import 'ci_taken.dart';
 import 'ci_touched.dart' show ciPartsFile, ciPartsIn;
 
 /// The project whose parts the CI runs: this repository's, in team.yaml.
@@ -197,7 +202,7 @@ typedef CiRead = ({String file, int line, String? path});
 /// git tracks or would add, so a fixture's path is no read; a comment, an
 /// escaped `\$` and a raw string hold no interpolation.
 List<CiRead> ciReadsOf(String root, List<String> tests) {
-  final files = _filesIn(root);
+  final files = repositoryFiles(root);
   final held = RepositoryFiles(files);
   // The test folder of the package the tests are in.
   final own = {
@@ -251,7 +256,7 @@ List<CiRead> ciReadsOf(String root, List<String> tests) {
 /// and lines (L549): what the package's analysis reads, its tests that no
 /// part runs included, so a change to one can break it.
 List<CiRead> ciImportsOf(String root, String package) {
-  final files = _filesIn(root);
+  final files = repositoryFiles(root);
   final reads = <CiRead>{};
   final read = <String>{};
   bool outside(String? taken) =>
@@ -289,32 +294,25 @@ List<CiRead> _inOrder(Iterable<CiRead> reads) => reads.toList()
     return byFile != 0 ? byFile : a.line.compareTo(b.line);
   });
 
+/// Each test file of the package of [part]'s tests, of every package when
+/// none, that nothing runs in the repository at [root], with why, a line
+/// each ([ciNotRun]).
+///
+/// Throws as [ciNotRun] does, and [FileSystemException] when git can't list
+/// the repository's files.
+List<String> ciUnrunIn(String root, {String? part}) {
+  final package = switch (part == null ? null : ciPartTestsIn(root)[part]) {
+    [final first, ...] => '${_packageOf(first)}/',
+    _ => '',
+  };
+  return ciNotRun(
+    root,
+    repositoryFiles(root).where((file) => file.startsWith(package)),
+  );
+}
+
 /// The package [path], from the repository's root, is in: its first folder.
 String _packageOf(String path) => path.substring(0, path.indexOf('/'));
-
-/// The files of the repository at [root] that git tracks or would add,
-/// each from the root: its own, never what it ignores, such as a package's
-/// `.dart_tool`.
-///
-/// Throws [FileSystemException] when git can't list them.
-Set<String> _filesIn(String root) {
-  final listed = Process.runSync('git', [
-    '-C',
-    root,
-    'ls-files',
-    '-z',
-    '--cached',
-    '--others',
-    '--exclude-standard',
-  ]);
-  if (listed.exitCode != 0) {
-    throw FileSystemException('git lists no files: ${listed.stderr}', root);
-  }
-  return {
-    for (final file in (listed.stdout as String).split('\x00'))
-      if (file.isNotEmpty && File('$root/$file').existsSync()) file,
-  };
-}
 
 Future<void> main(List<String> args) async {
   final root = Directory.current.parent.path;
@@ -331,7 +329,13 @@ Future<void> main(List<String> args) async {
     }
     final List<String> outside;
     try {
-      outside = ciReadsOutside(from, part: named.firstOrNull);
+      outside = [
+        ...ciReadsOutside(from, part: named.firstOrNull),
+        ...ciUnrunIn(from, part: named.firstOrNull),
+      ];
+    } on TestBatchesException catch (error) {
+      stderr.writeln('ci_parts: $error');
+      exit(1);
     } on FileSystemException catch (error) {
       stderr.writeln(
         'ci_parts: ${error.path} can\'t be read: ${error.message}',

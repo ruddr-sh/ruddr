@@ -9,6 +9,7 @@ timeout: 10x
 tags:
   # Tests that start the server over a scratch hc core of their own, with a
   # fake Claude: run them with `flutter test --tags server --run-skipped`.
+  # Each night runs them on GitHub (tool/ci/nightly.sh, S842).
   server:
     skip: 'starts the server over a scratch hc core; run with `flutter test --tags server --run-skipped`'
   # Tests that build the server for production and install it as the app
@@ -20,5 +21,14 @@ tags:
   # Tests that build the Android app with Gradle, as `flutter build apk`
   # and `flutter build appbundle` do, with a scratch upload key and
   # Firebase json: run them with `flutter test --tags android --run-skipped`.
+  # Each night runs them on GitHub (tool/ci/nightly.sh, S842).
   android:
     skip: 'builds the Android app with Gradle; run with `flutter test --tags android --run-skipped`'
+  # Tests of what only a machine of ours has beside the app, as the design
+  # pages, given where it is by a --dart-define, and skipped without it. Each
+  # night runs them here (tool/ci/nightly.sh, S842).
+  here: {}
+  # Tests and measures that a person starts, on a device or a scenario of
+  # theirs, each saying in its first lines who runs it, when and how: no run
+  # of ours takes them (ruddr_server/tool/ci_taken.dart, S842).
+  hand: {}

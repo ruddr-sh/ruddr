@@ -10,7 +10,8 @@ import '../../tool/kit_tokens.dart';
 // (L303; fidelity/p1 A): page_kit.dart and the design pages' app.css hold
 // palette.dart's colours between their markers, as tool/kit_tokens.dart
 // writes them. app.css is kept apart from the app, so the one on disk is
-// covered where `--dart-define=APP_CSS=<path>` names it alone.
+// covered where `--dart-define=APP_CSS=<path>` names it alone, as each night
+// does here (tool/ci/nightly.sh).
 
 /// The app.css this run names, empty for none.
 const namedAppCss = String.fromEnvironment('APP_CSS');
@@ -96,7 +97,7 @@ void main() {
         final paths = [for (final file in KitFile.covered) file.path];
 
         expect(paths, [namedAppCss, '../ruddr_client/lib/page_kit.dart']);
-      });
+      }, tags: 'here');
 
       test(
         "when that app.css is compared with palette.dart's light and dark colours, "
@@ -112,6 +113,7 @@ void main() {
 
           expect(differences, isEmpty);
         },
+        tags: 'here',
       );
     },
     skip: namedAppCss.isEmpty ? 'this run names no app.css' : false,

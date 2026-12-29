@@ -5,11 +5,12 @@
 # S366 §4), as their checks in team.yaml run them before their tests; for
 # client, the client's analysis, what its tests read, and the app's
 # analysis against it, as a new value of the wire's breaks the app's
-# switches; or, for units, what its tests read alone.
+# switches; or, for units or tool, what its tests read alone.
 #
 #   tool/ci/analysis.sh app server
 #   tool/ci/analysis.sh client
 #   tool/ci/analysis.sh units
+#   tool/ci/analysis.sh tool
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 for part in "$@"; do
@@ -32,12 +33,12 @@ for part in "$@"; do
       (cd ruddr_client && dart analyze)
       (cd ruddr_flutter && flutter analyze)
       ;;
-    units)
+    units | tool)
       tool/ci/fetch.sh ruddr_client ruddr_server
-      (cd ruddr_server && dart run tool/ci_parts.dart reads units)
+      (cd ruddr_server && dart run tool/ci_parts.dart reads "$part")
       ;;
     *)
-      echo "analysis.sh: no part $part: app, client, server or units" >&2
+      echo "analysis.sh: no part $part: app, client, server, units or tool" >&2
       exit 64
       ;;
   esac

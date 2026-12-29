@@ -140,6 +140,7 @@ final class JobCheckout {
       '../tool/ci/app.sh',
       '../tool/ci/app_program.py',
       '../tool/ci/client.sh',
+      '../tool/ci/dart_tests.sh',
       '../tool/ci/server.sh',
       '../tool/ci/hc.sh',
       '../tool/ci/units.sh',
