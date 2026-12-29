@@ -178,12 +178,13 @@ final class CallService {
   final ThreadService? threads;
 
   /// Pushes a call, by its row's id, to the phones ([FcmSender.push]) with
-  /// its words, but to those of the ids in `but`, which it reached already;
-  /// what came of it. None without it.
+  /// its words and the day they name, but to those of the ids in `but`, which
+  /// it reached already; what came of it. None without it.
   final Future<Pushed> Function(
     int call,
     PushData data,
     PushWords? words, {
+    SaidDay? day,
     Set<int> but,
   })?
   push;
@@ -1063,16 +1064,23 @@ final class CallService {
       return false;
     }
     _pushed[row.id!] = row;
-    _inTurn('push', () => _push(owed, push, _wordsOf(view)));
+    _inTurn('push', () => _push(owed, push, view));
     return true;
   }
 
-  /// Pushes [owed] with its [words], in its turn, and keeps the devices it
-  /// reached: owed still where it couldn't leave, and going again (S834).
+  /// Pushes [owed] with the words of its [view], in its turn, and keeps the
+  /// devices it reached: owed still where it couldn't leave, and going again (S834).
   Future<void> _push(
     _Owed owed,
-    Future<Pushed> Function(int, PushData, PushWords?, {Set<int> but}) push,
-    PushWords? words,
+    Future<Pushed> Function(
+      int,
+      PushData,
+      PushWords?, {
+      SaidDay? day,
+      Set<int> but,
+    })
+    push,
+    CallView view,
   ) async {
     final id = owed.row.id!;
     // An app said it showed it meanwhile.
@@ -1080,7 +1088,8 @@ final class CallService {
     final (:reached, owed: unsent) = await push(
       id,
       _dataOf(owed.row),
-      words,
+      _wordsOf(view),
+      day: view.titleDay,
       but: owed.reached,
     );
     owed.reached.addAll(reached);
@@ -1316,6 +1325,7 @@ final class CallService {
       decisionKind: decision?.kind,
       title: title,
       titleChats: _chatsNumberedIn(title),
+      titleDay: decision?.day,
     );
   }
 

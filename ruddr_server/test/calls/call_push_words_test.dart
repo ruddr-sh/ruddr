@@ -45,6 +45,49 @@ void main() {
       },
     );
 
+    test(
+      'Given a working coordinator in "app", '
+      'when the server opens its check "Log Claude in before Jan 5" in its chat, for a login that ends at 22:30 UTC that day, and its turn ends, '
+      'then the push gives Jan 5, as its title says it, and that time (S846).',
+      () async {
+        // The server opens its checks in a chat its agents hold.
+        final world = await CallWorld.start(sessionBuilder, typesNotes: true);
+        final caller = await world.decisions.coordinatorOf('app');
+        await world.statusOf(caller.agent, 'working');
+
+        await world.decisions.decisions.openServerCheck(
+          caller.chatId,
+          topic: 'login',
+          markdown: '# Log Claude in before Jan 5',
+          waits: false,
+          day: SaidDay(
+            said: 'Jan 5',
+            at: DateTime.utc(2027, 1, 5, 22, 30),
+          ),
+        );
+        await world.endTurnOf(caller.agent);
+        await world.made();
+
+        expect(
+          [
+            for (final (i, words) in world.pushedWords.indexed)
+              (
+                words?.title,
+                world.pushedDays[i]?.said,
+                world.pushedDays[i]?.at.toUtc(),
+              ),
+          ],
+          [
+            (
+              'Log Claude in before Jan 5',
+              'Jan 5',
+              DateTime.utc(2027, 1, 5, 22, 30),
+            ),
+          ],
+        );
+      },
+    );
+
     group(
       'Given a working coordinator in "app" named "Search", and a coordinator in "sync" named "Sync",',
       () {

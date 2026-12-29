@@ -235,6 +235,7 @@ final class ProjectRenames {
           AgentException(:final says?) => says,
           _ => '${project.name} couldn\'t be renamed, and nothing changed.',
         },
+        at: error is AgentException ? error.at : null,
       );
     }
     // 6. Its agents, where it is now.

@@ -83,6 +83,52 @@ void main() {
     );
 
     test(
+      "when FCM brings the push of Search's check, \"Log Claude in before Jan 5\" by the PC's clock, its login ending at 00:30 on Jan 6 by the phone's, "
+      'then Android shows "Log Claude in before Jan 6" (S846).',
+      () async {
+        await onPushBehind(
+          sealedPush({
+            'type': 'decision',
+            'callId': '44',
+            'chatId': '2',
+            'decisionId': '31',
+            'heading': 'Search · Ready to check',
+            'title': 'Log Claude in before Jan 5',
+            'said': 'Jan 5',
+            'saidAt': '${DateTime(2027, 1, 6, 0, 30).millisecondsSinceEpoch}',
+          }, noteKey),
+        );
+
+        expect(showing(), [
+          (44, 'Search · Ready to check', 'Log Claude in before Jan 6'),
+        ]);
+      },
+    );
+
+    test(
+      "when FCM brings the push of Search's check, \"Log Claude in before Jan 5\" by the PC's clock, its login ending at 22:30 on Jan 5 by the phone's too, "
+      'then Android shows the check as the PC says it (S846).',
+      () async {
+        await onPushBehind(
+          sealedPush({
+            'type': 'decision',
+            'callId': '44',
+            'chatId': '2',
+            'decisionId': '31',
+            'heading': 'Search · Ready to check',
+            'title': 'Log Claude in before Jan 5',
+            'said': 'Jan 5',
+            'saidAt': '${DateTime(2027, 1, 5, 22, 30).millisecondsSinceEpoch}',
+          }, noteKey),
+        );
+
+        expect(showing(), [
+          (44, 'Search · Ready to check', 'Log Claude in before Jan 5'),
+        ]);
+      },
+    );
+
+    test(
       "when FCM brings Observações's check's push, accents in both its lines and emoji in its title, "
       'then Android shows "Observações · Ready to check" over the check as written.',
       () async {

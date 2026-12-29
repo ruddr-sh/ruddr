@@ -8,6 +8,8 @@ fields:
   version: int
   ### Its blocks in order: `q`, `ctx`, then the options.
   blocks: List<DecisionBlock>
+  ### The day its blocks name, as its row has it (Decision.day; S846).
+  day: SaidDay?
   ### The decision's captures' file names, as
   ### `<option>.<state>.<width>.<theme>.png`, in name order.
   captures: List<String>

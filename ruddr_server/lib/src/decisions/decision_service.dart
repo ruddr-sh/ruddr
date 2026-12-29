@@ -978,8 +978,9 @@ final class DecisionService {
   /// opens one for its agent; with [waits] false, one under Not blocking
   /// (S371), as a login's that runs out within days. Your answer settles
   /// it ([serverChecksAnswered]), typed into no agent, and your notes on it
-  /// are typed into the chat's coordinator ([_heardIn]). Returns its row's
-  /// id.
+  /// are typed into the chat's coordinator ([_heardIn]). [day] is the one
+  /// [markdown] names, for an app to write its reader's (S846). Returns its
+  /// row's id.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `invalid` for Markdown decisionBlocks refuses.
@@ -988,11 +989,13 @@ final class DecisionService {
     required String topic,
     required String markdown,
     bool waits = true,
+    SaidDay? day,
   }) => openServerDecision(
     chatId,
     topic: topic,
     markdown: markdown,
     waits: waits,
+    day: day,
   );
 
   /// The server's own checks of [topic] still open, waiting or under Not
@@ -1045,6 +1048,7 @@ final class DecisionService {
     required String markdown,
     DecisionKind kind = DecisionKind.check,
     bool waits = true,
+    SaidDay? day,
   }) async {
     final chat = agents?.chat(chatId);
     if (chat == null) throw _notFound('no chat $chatId');
@@ -1069,6 +1073,7 @@ final class DecisionService {
         ),
         markdown,
         const [],
+        day: day,
       ),
     );
     _serverChecks.add(row.id!);
@@ -1223,6 +1228,7 @@ final class DecisionService {
     List<DecisionCode> lines, {
     Map<String, Object?>? copied,
     bool addresses = false,
+    SaidDay? day,
   }) async => _announced(
     await _written(
       draft,
@@ -1230,6 +1236,7 @@ final class DecisionService {
       lines,
       copied: copied,
       addresses: addresses,
+      day: day,
     ),
   );
 
@@ -1237,13 +1244,15 @@ final class DecisionService {
   /// one of it: a page's publish (S181) tells of its question once its
   /// version is written too ([_announced]), and takes it back when that
   /// fails ([_unwritten]). With [addresses], its folder holds
-  /// [_addressesMark] first. Returns its row.
+  /// [_addressesMark] first, and so its [day], in [_dayFile]. Returns its
+  /// row.
   Future<Decision> _written(
     Decision draft,
     String markdown,
     List<DecisionCode> lines, {
     Map<String, Object?>? copied,
     bool addresses = false,
+    SaidDay? day,
   }) async {
     await _read.future;
     final prefix = draft.kind == DecisionKind.check ? 'c' : 'p';
@@ -1256,6 +1265,9 @@ final class DecisionService {
       await _writeOnce('$directory/$folder/$_addressesMark', '');
     }
     _addressed[folder] = addresses;
+    if (day != null) {
+      await _writeOnce('$directory/$folder/$_dayFile', jsonEncode(day));
+    }
     // A new decision has no captures to list (S527).
     _captures[folder] = const [];
     await _writeCode('$directory/$folder', 1, lines);
@@ -2683,6 +2695,7 @@ final class DecisionService {
           decisionId: decisionId,
           version: number,
           blocks: await _blocksOf(row, number),
+          day: await _dayOf(row),
           captures: await _capturesOf(row),
           code: await _codeOf(row, number),
           commits: await _linkedCommitsOf(row),
@@ -2823,6 +2836,7 @@ final class DecisionService {
           decisionId: row.id!,
           version: row.latestVersion,
           blocks: await _blocksOf(row, row.latestVersion),
+          day: await _dayOf(row),
           captures: await _capturesOf(row),
           code: await _codeOf(row, row.latestVersion),
           commits: const [],
@@ -4243,6 +4257,7 @@ final class DecisionService {
     final turn = _turnIn(row, entries);
     return row.copyWith(
       question: blocks.first.text,
+      day: await _dayOf(row),
       recommended: [
         for (final block in blocks.skip(2))
           if (block.recommended)
@@ -5188,6 +5203,22 @@ final class DecisionService {
       _addressed[row.folder] ??= await File(
         '$directory/${row.folder}/$_addressesMark',
       ).exists();
+
+  /// The file that holds the day the words of a check of the server's own
+  /// name ([SaidDay]; S846), written before its v1.md; none where they name
+  /// none, nor for one from before.
+  static const _dayFile = 'day.json';
+
+  /// The day [row]'s words name, which only the server's own ever do
+  /// ([_dayFile]).
+  Future<SaidDay?> _dayOf(Decision row) async {
+    if (row.byServer != true) return null;
+    final file = File('$directory/${row.folder}/$_dayFile');
+    if (!await file.exists()) return null;
+    return SaidDay.fromJson(
+      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+    );
+  }
 
   /// The lines of [row]'s version [version]'s code references, as written
   /// with it; null for a version written before they were kept. The

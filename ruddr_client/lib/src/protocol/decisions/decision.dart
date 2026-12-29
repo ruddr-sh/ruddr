@@ -16,6 +16,7 @@ import '../decisions/check_answer.dart' as _i0ul7enu;
 import '../decisions/decision_kind.dart' as _ie8t60ou;
 import '../decisions/decision_state.dart' as _i61yvdf6;
 import '../decisions/decision_waits_on.dart' as _ito542ms;
+import '../decisions/said_day.dart' as _ij6t9r5y;
 import '../decisions/titled_option.dart' as _icqj2dl3;
 
 /// A decision's pointer row (SPEC §6, §25; decisions.md, The decision's
@@ -46,6 +47,7 @@ abstract class Decision
     this.pageOn,
     this.fromNote,
     this.question,
+    this.day,
     this.recommended,
     this.goesOnTitle,
     this.chosen,
@@ -83,6 +85,7 @@ abstract class Decision
     String? pageOn,
     String? fromNote,
     String? question,
+    _ij6t9r5y.SaidDay? day,
     List<_icqj2dl3.TitledOption>? recommended,
     String? goesOnTitle,
     List<_icqj2dl3.TitledOption>? chosen,
@@ -130,6 +133,11 @@ abstract class Decision
       pageOn: jsonSerialization['pageOn'] as String?,
       fromNote: jsonSerialization['fromNote'] as String?,
       question: jsonSerialization['question'] as String?,
+      day: jsonSerialization['day'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ij6t9r5y.SaidDay>(
+              jsonSerialization['day'],
+            ),
       recommended: jsonSerialization['recommended'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_icqj2dl3.TitledOption>>(
@@ -257,6 +265,10 @@ abstract class Decision
   /// Its question: its latest version's `#` line.
   String? question;
 
+  /// The day [question] names, where the server's own check names one, as a
+  /// login's that runs out (S846); null for any other.
+  _ij6t9r5y.SaidDay? day;
+
   /// The options its latest version recommends, `{rec}`, in its order:
   /// with several choices, more than one can be.
   List<_icqj2dl3.TitledOption>? recommended;
@@ -333,6 +345,7 @@ abstract class Decision
     String? pageOn,
     String? fromNote,
     String? question,
+    _ij6t9r5y.SaidDay? day = const _UndefinedDecision$day(),
     List<_icqj2dl3.TitledOption>? recommended =
         const _isc.$UndefinedList<_icqj2dl3.TitledOption>(),
     String? goesOnTitle,
@@ -372,6 +385,7 @@ abstract class Decision
       if (pageOn != null) 'pageOn': pageOn,
       if (fromNote != null) 'fromNote': fromNote,
       if (question != null) 'question': question,
+      if (day != null) 'day': day?.toJson(),
       if (recommended != null)
         'recommended': recommended?.toJson(valueToJson: (v) => v.toJson()),
       if (goesOnTitle != null) 'goesOnTitle': goesOnTitle,
@@ -413,6 +427,7 @@ abstract class Decision
       if (pageOn != null) 'pageOn': pageOn,
       if (fromNote != null) 'fromNote': fromNote,
       if (question != null) 'question': question,
+      if (day != null) 'day': day?.toJsonForProtocol(),
       if (recommended != null)
         'recommended': recommended?.toJson(
           valueToJson: (v) => v.toJsonForProtocol(),
@@ -440,6 +455,11 @@ abstract class Decision
 
 class _Undefined {}
 
+class _UndefinedDecision$day extends _isc.UndefinedSentinel
+    implements _ij6t9r5y.SaidDay {
+  const _UndefinedDecision$day();
+}
+
 class _DecisionImpl extends Decision {
   _DecisionImpl({
     int? id,
@@ -462,6 +482,7 @@ class _DecisionImpl extends Decision {
     String? pageOn,
     String? fromNote,
     String? question,
+    _ij6t9r5y.SaidDay? day,
     List<_icqj2dl3.TitledOption>? recommended,
     String? goesOnTitle,
     List<_icqj2dl3.TitledOption>? chosen,
@@ -494,6 +515,7 @@ class _DecisionImpl extends Decision {
          pageOn: pageOn,
          fromNote: fromNote,
          question: question,
+         day: day,
          recommended: recommended,
          goesOnTitle: goesOnTitle,
          chosen: chosen,
@@ -532,6 +554,7 @@ class _DecisionImpl extends Decision {
     Object? pageOn = _Undefined,
     Object? fromNote = _Undefined,
     Object? question = _Undefined,
+    _ij6t9r5y.SaidDay? day = const _UndefinedDecision$day(),
     List<_icqj2dl3.TitledOption>? recommended =
         const _isc.$UndefinedList<_icqj2dl3.TitledOption>(),
     Object? goesOnTitle = _Undefined,
@@ -570,6 +593,7 @@ class _DecisionImpl extends Decision {
       pageOn: pageOn is String? ? pageOn : this.pageOn,
       fromNote: fromNote is String? ? fromNote : this.fromNote,
       question: question is String? ? question : this.question,
+      day: day is _isc.UndefinedSentinel ? this.day?.copyWith() : day,
       recommended: recommended is _isc.UndefinedSentinel
           ? this.recommended?.map((e0) => e0.copyWith()).toList()
           : recommended,

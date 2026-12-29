@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
+import '../refusals.dart';
 import '../tells_in_order.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
 import '../transcripts/goal_book.dart' show goalClearCommand, goalNotice;
@@ -765,10 +766,11 @@ final class SendOnce {
     return db == null ? withSession(keep) : keep(db);
   }
 
-  /// Why [error] refused a send of yours, in its words for you (S839), else
-  /// in its own.
+  /// Why [error] refused a send of yours, in its words for you (S839), whole,
+  /// as they're kept with no time beside them ([saysWhole]), else in its own.
   static String whyOf(Object error) => switch (error) {
-    AgentException(:final says, :final message) => says ?? message,
+    AgentException(:final says?, :final at) => saysWhole(says, at),
+    AgentException(:final message) => message,
     _ => '$error',
   };
 

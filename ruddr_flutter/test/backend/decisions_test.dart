@@ -77,6 +77,23 @@ wire.Decision p17TitledRow() => p17Row().copyWith(
   goesOnTitle: 'Inline',
 );
 
+/// Claude's login's check, under Not blocking in Design pages' chat, which
+/// the PC's clock says is for Jan 5: its login ends [endsAt].
+wire.Decision loginRow({required DateTime endsAt}) => wire.Decision(
+  id: 40,
+  projectId: 3,
+  topic: 'login',
+  code: 'c1',
+  chatId: 3,
+  state: wire.DecisionState.notBlocking,
+  kind: wire.DecisionKind.check,
+  latestVersion: 1,
+  folder: 'decisions/3/login/c1',
+  openedAt: DateTime.utc(2027, 1, 3, 12),
+  question: 'Log Claude in before Jan 5',
+  day: wire.SaidDay(said: 'Jan 5', at: endsAt),
+);
+
 /// The decisions' snapshot of [rows].
 wire.DecisionEvent decisionsOf(List<wire.Decision> rows) =>
     wire.DecisionEvent(kind: wire.DecisionEventKind.snapshot, decisions: rows);
@@ -247,6 +264,78 @@ void main() {
       expect([for (final decision in listed) decision.code], ['p8']);
     });
   });
+
+  group(
+    'Given a PC whose clock says that Claude\'s login ends on Jan 5, and its check open on it,',
+    () {
+      late FakeApi api;
+      late Heard<List<Decision>> lists;
+      late Heard<DecisionView> views;
+
+      setUp(() {
+        api = FakeApi();
+        lists = Heard(backendOver(api).watchDecisions());
+        views = Heard(backendOver(api).watchDecision(const DecisionId(40)));
+      });
+
+      test(
+        'when it reaches a phone two hours east, where the login ends at 00:30 on Jan 6, '
+        'then the check reads "Log Claude in before Jan 6" (S846).',
+        () async {
+          api.decisionLists.last.add(
+            decisionsOf([loginRow(endsAt: DateTime(2027, 1, 6, 0, 30))]),
+          );
+          final listed = await lists.next;
+
+          expect(listed.single.question, 'Log Claude in before Jan 6');
+        },
+      );
+
+      test('when it reaches an app where the login ends at 22:30 on Jan 5 too, '
+          'then the check reads as the PC says it (S846).', () async {
+        api.decisionLists.last.add(
+          decisionsOf([loginRow(endsAt: DateTime(2027, 1, 5, 22, 30))]),
+        );
+        final listed = await lists.next;
+
+        expect(listed.single.question, 'Log Claude in before Jan 5');
+      });
+
+      test('when you open it on that phone, '
+          'then its question and its words name Jan 6 (S846).', () async {
+        api.decisionViews[40]!.last.add(
+          wire.DecisionViewEvent(
+            kind: wire.DecisionViewEventKind.snapshot,
+            version: wire.DecisionVersion(
+              decisionId: 40,
+              version: 1,
+              day: wire.SaidDay(said: 'Jan 5', at: DateTime(2027, 1, 6, 0, 30)),
+              blocks: [
+                wire.DecisionBlock(
+                  id: 'q',
+                  text: 'Log Claude in before Jan 5',
+                  recommended: false,
+                ),
+                wire.DecisionBlock(
+                  id: 'ctx',
+                  text: "Claude's login runs out on Jan 5.",
+                  recommended: false,
+                ),
+              ],
+              captures: [],
+            ),
+            thread: [],
+          ),
+        );
+        final view = await views.next;
+
+        expect(
+          (view.question, view.context),
+          ('Log Claude in before Jan 6', "Claude's login runs out on Jan 6."),
+        );
+      });
+    },
+  );
 
   group("Given P8's stream from the server,", () {
     late FakeApi api;

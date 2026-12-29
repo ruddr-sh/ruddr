@@ -416,6 +416,20 @@ void main() {
               },
             );
 
+            test(
+              'then its check gives the time its login ends, beside the day it names (S846).',
+              () {
+                final day = world.decisions!
+                    .decisionIn(projectId, 'login/c1')
+                    ?.day;
+
+                expect(
+                  (day?.said, day?.at.toUtc()),
+                  ('Dec 10', DateTime.utc(2026, 12, 10, 12)),
+                );
+              },
+            );
+
             group(
               'and you log Claude in again, its file written, its status running until Jan 7, and the clock comes to 12:00:30,',
               () {

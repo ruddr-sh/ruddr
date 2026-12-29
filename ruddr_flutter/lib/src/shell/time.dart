@@ -145,9 +145,21 @@ DateTime? lineTimeLabelChanges(DateTime at, DateTime now) {
 /// year's.
 String dayLabel(DateTime at, DateTime now) {
   final day = at.toLocal();
-  final date = '${_months[day.month - 1]} ${day.day}';
+  final date = _dateOf(at);
   return day.year == now.toLocal().year ? date : '$date, ${day.year}';
 }
+
+/// [at]'s date by this device's clock, as `Jan 5`.
+String _dateOf(DateTime at) {
+  final day = at.toLocal();
+  return '${_months[day.month - 1]} ${day.day}';
+}
+
+/// [text], the server's own words, which name the day [at] is on as [said],
+/// by its machine's clock, with that day by this device's in its place
+/// (S846): the next day's for a phone some hours east of it, near midnight.
+String inYourDay(String text, {required String said, required DateTime at}) =>
+    text.replaceAll(said, _dateOf(at));
 
 /// The day [at], a time to come, is at [now], as the R says when your plan
 /// renews or ends (design page 79, #r-in: "Renews Jan 9"): its date, with
@@ -155,7 +167,7 @@ String dayLabel(DateTime at, DateTime now) {
 String aheadDayLabel(DateTime at, DateTime now) {
   final day = at.toLocal();
   final today = now.toLocal();
-  final date = '${_months[day.month - 1]} ${day.day}';
+  final date = _dateOf(at);
   return day.isBefore(DateTime(today.year + 1, today.month, today.day))
       ? date
       : '$date, ${day.year}';

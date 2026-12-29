@@ -2,6 +2,7 @@ import 'dart:collection' show UnmodifiableSetView;
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
+import 'package:clock/clock.dart' show clock;
 import 'package:flutter/foundation.dart' show TargetPlatform;
 
 import 'package:ruddr_client/cli_answer.dart' show cliRefusalOf, worktreePathOf;
@@ -47,7 +48,7 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/unposted.dart';
 import '../model/work.dart';
-import '../shell/time.dart' show hourLabel;
+import '../shell/time.dart' show inYourDay, tryLabel;
 
 import 'backend.dart' show Refused;
 
@@ -787,7 +788,7 @@ Decision? decisionOf(wire.Decision row) {
     openedAt: row.openedAt,
     replyUnseen: row.replyUnseen,
     seenVersion: row.seenVersion,
-    question: row.question ?? '',
+    question: _inYourDay(row.question ?? '', row.day),
     recommended: _titledOf(row.recommended ?? const []),
     goesOnTitle: row.goesOnTitle,
     chosen: switch (row.chosen) {
@@ -824,6 +825,14 @@ Decision? decisionOf(wire.Decision row) {
     watchedUpTo: row.watchedUpTo,
   );
 }
+
+/// [text], a decision's, with the [day] it names by this device's clock
+/// ([inYourDay]); as it is where it names none, or from a server that
+/// doesn't say so.
+String _inYourDay(String text, wire.SaidDay? day) => switch (day) {
+  final day? => inYourDay(text, said: day.said, at: day.at),
+  null => text,
+};
 
 /// [options], each by its id and title, in their order.
 List<TitledOption> _titledOf(List<wire.TitledOption> options) =>
@@ -862,7 +871,7 @@ DecisionView decisionViewOf(
       DecisionBlock(
         id: block.id,
         title: block.title,
-        text: block.text,
+        text: _inYourDay(block.text, version.day),
         recommended: block.recommended,
         address: block.address,
       ),
@@ -4589,11 +4598,12 @@ Refused refusedOf(wire.AgentException error) => Refused(
 );
 
 /// What [error], the server's refusal, says to you (S839): its words for a
-/// person, the time they tell by your own clock; else its one text, as a
-/// sentence, which is all a server from before has.
+/// person, the time they tell by your own clock, with its day when that isn't
+/// today ([tryLabel]; S846); else its one text, as a sentence, which is all a
+/// server from before has.
 String saidOf(wire.AgentException error) => switch (error) {
   wire.AgentException(:final says?, :final at) =>
-    at == null ? says : says.replaceAll('{at}', hourLabel(at)),
+    at == null ? says : says.replaceAll('{at}', tryLabel(at, clock.now())),
   _ => sentenceOf(error.message),
 };
 
@@ -4641,7 +4651,10 @@ Call? callOf(wire.CallView view) {
       wire.DecisionKind.check => DecisionKind.check,
       _ => null,
     },
-    title: view.title,
+    title: switch (view.title) {
+      final title? => _inYourDay(title, view.titleDay),
+      null => null,
+    },
   );
 }
 

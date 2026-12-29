@@ -411,6 +411,30 @@ void main() {
           );
 
           test(
+            'when you pick Second for it, '
+            'then the refusal\'s words for you hold Second\'s reset as its instant, for your own clock to write.',
+            () async {
+              final failure = await failureOf(
+                () => world.chats.chats.agents.pickSubscription(
+                  agent.chatId,
+                  world.idOf('Second'),
+                ),
+              );
+
+              expect(
+                failure,
+                isA<AgentException>()
+                    .having(
+                      (error) => error.says,
+                      'says',
+                      'Second has no week left until {at}.',
+                    )
+                    .having((error) => error.at, 'at', secondWeekBack),
+              );
+            },
+          );
+
+          test(
             'when Providers reads, '
             'then it has Second out of its week until Nov 29 at 04:00, as its refused pick names it (S421).',
             () async {

@@ -333,7 +333,7 @@ final class ResumeWorld {
         transcripts: chats.transcripts,
         projects: decisions.projects,
         asks: chats.asks,
-        push: (_, _, _, {but = const {}}) async =>
+        push: (_, _, _, {day, but = const {}}) async =>
             (reached: const <int>[], owed: false),
         gone: (_, _, _) async {},
         now: clock.now,
