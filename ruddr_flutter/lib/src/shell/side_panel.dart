@@ -2300,7 +2300,7 @@ class _DecisionShows extends HookConsumerWidget {
     // and nothing is seen on its way out, nor while Decisions is off show.
     return _OnShow(
       on: page == PanelPage.decision,
-      child: DecisionSeen(decision: decision, child: shows),
+      child: DecisionSeen(decision: decision, alone: true, child: shows),
     );
   }
 }

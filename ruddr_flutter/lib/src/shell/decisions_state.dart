@@ -37,6 +37,7 @@ import '../model/thread.dart' show YourImage;
 import 'draft_sync.dart' show draftSyncProvider, sentFromHere;
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
 import 'kept_boxes.dart';
+import 'keys_place.dart' show keysPlaceProvider;
 import 'kept_follow.dart';
 import 'list_spots.dart' show ListFolds, listSpotsProvider;
 import 'mentions.dart' show mentionMarksProvider;
@@ -1109,6 +1110,35 @@ final startPanelsProvider = Provider<Map<Object?, SidePanel>>(
   (ref) => const {},
 );
 
+/// The page a decision was asked on, which it opens with (L56): none for one
+/// asked alone or on an issue, which opens alone, or until it's [known]: before
+/// the lists come, or while the page its row says it's pinned to
+/// ([Decision.onPage]) isn't listed yet, however long the lists have been in.
+typedef AskedOn = ({PageId? page, bool known});
+
+/// [id]'s [AskedOn], from the lists as [reads] has them. What runs as a list
+/// tells its news reads it with this, never by [askedOnProvider], which the
+/// same news may not have reached yet.
+AskedOn askedOn(
+  T Function<T>(ProviderListenable<T> provider) reads,
+  DecisionId id,
+) {
+  final row = reads(
+    decisionsProvider,
+  ).value?.where((each) => each.id == id).firstOrNull;
+  if (row == null) return (page: null, known: false);
+  if (!row.onPage) return (page: null, known: true);
+  AgentPage? among(StreamProvider<List<AgentPage>> pages) =>
+      pageOfQuestion(reads(pages).value ?? const [], row);
+  final page = among(agentPagesProvider)?.id;
+  return (page: page, known: page != null || among(issuePagesProvider) != null);
+}
+
+/// Decision [DecisionId]'s [askedOn], as it changes.
+final askedOnProvider = Provider.autoDispose.family<AskedOn, DecisionId>(
+  (ref, id) => askedOn(ref.watch, id),
+);
+
 /// Every side panel, by what it belongs to ([panelOwnerProvider]): those
 /// the window opens with ([startPanelsProvider]), then each as it was left.
 /// One that holds nothing isn't kept. Leaving one that holds a page keeps
@@ -1131,14 +1161,18 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     // A review is never a page (A156): one a panel holds as a page, as
     // Reopen handed it over or before its row said it's a review, moves to
     // Code once its row comes, from the server's list or its chat's model.
-    void reviewsToCode() {
+    void heldAnew() {
       for (final MapEntry(key: owner, value: panel) in state.entries) {
         _put(owner, panel);
       }
     }
 
-    ref.listen(agentPagesProvider, (_, _) => reviewsToCode());
-    ref.listen(liveChatModelsProvider, (_, _) => reviewsToCode());
+    ref.listen(agentPagesProvider, (_, _) => heldAnew());
+    ref.listen(liveChatModelsProvider, (_, _) => heldAnew());
+    // Nor is a page's question a decision alone (L56): one opened before the
+    // lists had it, as a notification that starts Ruddr opens it, goes to its
+    // page once they do ([_onItsPage]).
+    ref.listen(decisionsProvider, (_, _) => heldAnew());
     final start = ref.read(startPanelsProvider);
     if (start.isEmpty) return const {};
     Place from(Object? owner, Place thing) =>
@@ -1202,10 +1236,11 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     });
   }
 
-  /// Keeps [panel] as [owner]'s, a review it holds as a page under Code
-  /// ([_asCode]); one that holds nothing goes.
+  /// Keeps [panel] as [owner]'s, a question it shows alone on its page
+  /// ([_onItsPage]), and a review it holds as a page under Code ([_asCode]);
+  /// one that holds nothing goes.
   void _put(Object? owner, SidePanel given) {
-    final panel = _asCode(given);
+    final panel = _asCode(_onItsPage(owner, given));
     if (state[owner] == panel) return;
     ref.read(trailProvider.notifier).holds(owner, panel.things);
     state = {
@@ -1238,6 +1273,63 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
       _ => panel,
     };
   }
+
+  /// What stood in the field of each question drawn alone, as it first was
+  /// ([drawnAlone]): what differs since, you did there.
+  final _fieldsAt = <DecisionId, DecisionField>{};
+
+  /// The questions that stay alone, as their page came once you had begun
+  /// there.
+  final _stayAlone = <DecisionId>{};
+
+  /// [question] opens alone, no page of its known.
+  void _opensAlone(DecisionId question) {
+    _stayAlone.remove(question);
+    _fieldsAt.remove(question);
+  }
+
+  /// [question] is drawn alone, for you to answer and write there.
+  void drawnAlone(DecisionId question) =>
+      _fieldsAt[question] ??= ref.read(decisionFieldProvider(question));
+
+  /// Whether [question] stays alone, though its page is known: you had begun
+  /// there as it came.
+  bool staysAlone(DecisionId question) => _stayAlone.contains(question);
+
+  /// [panel] with the question it shows alone on its page, once the lists
+  /// say it was asked on one ([askedOn]; A628), its way back the
+  /// question's own. It never moves under your finger: with an answer or a
+  /// note begun there, it stays alone from then on, its page one press away,
+  /// by its head ([DecisionHead]).
+  SidePanel _onItsPage(Object? owner, SidePanel panel) {
+    final question = panel.decisionShown;
+    if (question == null || panel.page != PanelPage.decision) return panel;
+    final page = askedOn(ref.read, question).page;
+    if (page == null || _stayAlone.contains(question)) return panel;
+    if (_begunIn(question)) {
+      _stayAlone.add(question);
+      return panel;
+    }
+    ref
+        .read(trailProvider.notifier)
+        .took(
+          owner,
+          (PlaceKind.decision, question),
+          next: (PlaceKind.page, page),
+        );
+    return panel
+        ._showing(decision: null)
+        ._opening(page, shows: PageQuestionShows(question));
+  }
+
+  /// Whether you began to answer [question] or to write there since it was
+  /// drawn alone: a pick, a word or a picture, or its box tapped.
+  bool _begunIn(DecisionId question) => switch (_fieldsAt[question]) {
+    final was? =>
+      ref.read(decisionFieldProvider(question)) != was ||
+          ref.read(keysPlaceProvider).tappedIn(decisionDraft(question)),
+    null => false,
+  };
 
   /// Puts away the new page asked for alone in [owner]'s panel, shown or
   /// not, for what it was asked over ([LiveNewPage.close]).
@@ -1417,27 +1509,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     if (atThread) {
       ref.read(footAsksProvider.notifier).ask(decisionThread(decision));
     }
-    final row = ref
-        .read(decisionsProvider)
-        .value
-        ?.where((each) => each.id == decision)
-        .firstOrNull;
-    if (row != null && row.onPage) {
-      final page = ref
-          .read(agentPagesProvider)
-          .value
-          ?.where(
-            (each) => each.project == row.project && each.topic == row.topic,
-          )
-          .firstOrNull;
-      if (page != null) {
-        return toPage(
-          page.id,
-          shows: PageQuestionShows(decision),
-          from: how.from,
-        );
-      }
+    if (askedOn(ref.read, decision).page case final page?) {
+      return toPage(page, shows: PageQuestionShows(decision), from: how.from);
     }
+    ref.read(sidePanelsProvider.notifier)._opensAlone(decision);
     ref.read(trailProvider.notifier).opened(_owner, (
       PlaceKind.decision,
       decision,
@@ -1448,7 +1523,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       thread: atThread || state.thread,
       seenAtOpen: decision == state.decision
           ? state.seenAtOpen
-          : row?.seenVersion,
+          : ref
+                .read(decisionsProvider)
+                .value
+                ?.where((each) => each.id == decision)
+                .firstOrNull
+                ?.seenVersion,
       agentPage: state.agentPage,
       pageShows: state.pageShows,
       pageGoes: state.pageGoes,

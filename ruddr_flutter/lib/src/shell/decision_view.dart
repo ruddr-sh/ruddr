@@ -49,6 +49,7 @@ import 'margin.dart' show useUnreadMarks;
 import 'thread_landing.dart';
 import 'time.dart';
 import 'on_its_way.dart';
+import 'decision_seen.dart' show useDrawnAlone;
 import 'sent_once.dart' show Going;
 import '../widgets/unselected.dart';
 import '../widgets/view_swap.dart';
@@ -177,6 +178,8 @@ class DecisionPane extends HookConsumerWidget {
           : decisionViewProvider(id),
     );
     final view = viewRead.value;
+    // Alone, it waits until it's known whether it has a page to go to.
+    final drawn = onPage || readOnly || useDrawnAlone(ref, id);
     final unread = _useNewReplies(id, decision, view);
     // The decision is its box's place, half of which the box grows to
     // with the caret (polish.md, *4*).
@@ -184,7 +187,8 @@ class DecisionPane extends HookConsumerWidget {
       // Until it's in, Ruddr's face once it has been on its way a while, on
       // its ground, and it fades in as the face goes (loading.md).
       child: WaitsFor(
-        wait: decision != null && view != null
+        placed: !onPage,
+        wait: decision != null && view != null && drawn
             ? null
             : waitOf(
                     viewRead,

@@ -528,7 +528,7 @@ void main() {
       tearDown(() => pages.close());
 
       testWidgets(
-        'when P9 is answered with A in the panel, and the list comes after, the page going together in it, '
+        'when P9 opens in the panel, the list comes after, the page going together in it, and P9 is answered with A, '
         'then the answer waits with the notes, Design pages given nothing of it.',
         (tester) async {
           await startWithPage(
@@ -538,10 +538,10 @@ void main() {
             overrides: [agentPagesProvider.overrideWith((ref) => pages.stream)],
           );
           await openP9(tester);
-
-          await answerWith(tester, title: p9A, option: 'A');
+          // It waits for its page, and stands on it once the list has it.
           pages.add([PagesPage.together]);
           await letPageSettle(tester);
+          await answerWith(tester, title: p9A, option: 'A');
 
           expect(backend.answeredWithNotes, [PagesPage.p9.id]);
           expect(p9Of(backend).answerWaits, isTrue);

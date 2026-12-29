@@ -6,6 +6,8 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/pull_request.dart' show IssueGlance;
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/model/thread.dart' show ThreadItem;
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
@@ -82,7 +84,9 @@ final memberCheck = Decision(
 FakeBackend teamBackend({
   List<Chat>? chats,
   Map<ChatId, List<ThreadItem>> threads = const {},
+  Map<(ProjectId, int), IssueGlance> issues = const {},
 }) => FakeBackend(
+  issues: issues,
   chats: chats ?? [...DecisionsPage.chats, CodeWork.implementer],
   projects: Projects.all,
   threads: threads,
@@ -272,7 +276,7 @@ void main() {
 
     testWidgets(
       "when the reply to your note on the decisions page's P9 is tapped, the lists come and Back is pressed until Home, "
-      "then you go back to Design pages' chat, then Home.",
+      "then you go back to its page's threads, the page, Design pages' chat, then Home.",
       (tester) async {
         final lists = Lists(backend);
         final push = await startPhone(tester, backend);
@@ -289,7 +293,13 @@ void main() {
 
         final way = await backToHome(tester);
 
-        expect(way, ['P9', 'Design pages', 'Home']);
+        expect(way, [
+          'P9 on Decisions page',
+          "Decisions page's threads",
+          'Decisions page',
+          'Design pages',
+          'Home',
+        ]);
       },
     );
 

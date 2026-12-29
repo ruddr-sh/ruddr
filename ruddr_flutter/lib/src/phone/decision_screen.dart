@@ -66,7 +66,8 @@ class DecisionScreen extends HookConsumerWidget {
     seenAtOpen.value ??= decision?.seenVersion;
     // Once Back takes it off, it sees nothing as it slides out.
     final showing = PanelHere.showsIn(context);
-    useDecisionSeen(ref, id, showing: showing);
+    final drawn = useDrawnAlone(ref, id);
+    useDecisionSeen(ref, id, showing: showing && drawn);
     // The name of the chat that lists its agent's, read alone, so that no
     // other news of it builds the decision (A547).
     final listedAs = ref.watch(
