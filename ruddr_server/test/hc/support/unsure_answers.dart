@@ -12,12 +12,13 @@ FakeHcError unsure() => FakeHcError(
 );
 
 /// Has [core] answer the next call that [asks] picks as [unsure], once it did
-/// it, or, where not [does], with nothing of it done; every other call as
-/// before (mechanics only).
+/// it, or, where not [does], with nothing of it done, and [once] came
+/// meanwhile, when given; every other call as before (mechanics only).
 void nextUnsure(
   FakeHcCore core,
   bool Function(String method, Map<String, Object?> params) asks, {
   required bool does,
+  Future<void> Function()? once,
 }) {
   final answer = core.onCall;
   var answered = false;
@@ -25,6 +26,7 @@ void nextUnsure(
     if (answered || !asks(method, params)) return answer(method, params);
     answered = true;
     if (does) await Future.value(answer(method, params));
+    await once?.call();
     throw unsure();
   };
 }
@@ -35,12 +37,14 @@ bool typing(String method, Map<String, Object?> params) =>
 
 /// Ends every connection of [core]'s, once, as the server next types into an
 /// agent at work, which it does through hc's stream (S661) and not with a
-/// call: after hc typed the words and their Enter, or, where not [does],
-/// before a word of them (mechanics only).
+/// call: after hc typed the words and their Enter, once [once] came
+/// meanwhile, when given, or, where not [does], before a word of them
+/// (mechanics only).
 void nextCutOff(
   FakeHcCore core,
   FakeTerminals terminals, {
   required bool does,
+  Future<void> Function()? once,
 }) {
   void cut() {
     for (final client in [...core.subscribers]) {
@@ -59,6 +63,7 @@ void nextCutOff(
   terminals.answeringSend = (terminal, text) async {
     terminals.answeringSend = answering;
     await answering?.call(terminal, text);
+    await once?.call();
     cut();
   };
 }

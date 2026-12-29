@@ -84,6 +84,10 @@ void main() {
             await world.working(agent, path, tooSmall);
             await world.turnEnds(agent, path);
             await untilHeld(sessionBuilder, agent.chatId, []);
+            await until(
+              () => world.chats.agents.takesTyping(agent.chatId),
+              what: 'its agent taking what comes next',
+            );
             await world.chats.agents.typeFor(agent.chatId, 'Build passed.');
 
             expect(typed, [tooSmall, 'Build passed.']);
@@ -142,6 +146,10 @@ void main() {
               directory: world.directory,
             );
             await untilHeld(sessionBuilder, agent.chatId, []);
+            await until(
+              () => again.chats.agents.takesTyping(agent.chatId),
+              what: 'its agent taking what comes next',
+            );
             await again.chats.agents.typeFor(agent.chatId, 'Build passed.');
 
             expect(typed, [tooSmall, 'Build passed.']);

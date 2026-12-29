@@ -17437,10 +17437,14 @@ final class AgentService {
             }
             if (unsent) {
               await _setHeld(message, HeldState.waiting);
-            } else {
+            } else if (_held[chatId]?.any((it) => it.id == message.id) ??
+                false) {
               // hc may have typed it: the transcript tells, or it settles.
               _lostAt[chatId] = _now();
               _settleGoing(chatId);
+            } else {
+              // Its line came before hc's answer was lost: it went in.
+              typed++;
             }
             return;
           }
@@ -19608,16 +19612,33 @@ final class AgentService {
     if (held != null) await _unhold(held, leftInBox: true);
   }
 
-  /// Takes [message] out of memory, and tells its watchers it went.
+  /// Takes [message] out of memory, and tells its watchers it went. One still
+  /// going in, or in its agent's box, lets go what it held back
+  /// ([_goesOnPast]), as [_nextHeld] stops at either.
   void _gone(HeldMessage message) {
-    _countedHeld[message.chatId]?.remove(message.id);
+    final chatId = message.chatId;
+    _countedHeld[chatId]?.remove(message.id);
     for (final kept in [_held, _notSent]) {
-      kept[message.chatId]?.removeWhere((held) => held.id == message.id);
-      if (kept[message.chatId]?.isEmpty ?? false) kept.remove(message.chatId);
+      kept[chatId]?.removeWhere((held) => held.id == message.id);
+      if (kept[chatId]?.isEmpty ?? false) kept.remove(chatId);
     }
     if (!message.pulledBack && !_heldGone.isClosed) {
-      _heldGone.add((chatId: message.chatId, id: heldId(message)));
+      _heldGone.add((chatId: chatId, id: heldId(message)));
     }
+    if (message.state case HeldState.going || HeldState.inBox) {
+      unawaited(_goesOnPast(chatId));
+    }
+  }
+
+  /// Lets chat [chatId] go on past a message that was going in, hc's answer
+  /// to it lost (S750), and went: its record holds anew what still waits,
+  /// which goes in now, and takes the server's own again (S856). Its agent
+  /// may be at rest already, its line read only then, with no ready to come.
+  /// Once its record took each move asked by now, the message's own count
+  /// among them; what's being typed counts anew as that ends ([_typeHeld]).
+  Future<void> _goesOnPast(int chatId) async {
+    await _moves.idleOf(chatId);
+    if (!_closed && !_typingHeld.contains(chatId)) _heldAgain(chatId);
   }
 
   /// Leaves what chat [chatId] held for its agent Not sent, for [why]: it
