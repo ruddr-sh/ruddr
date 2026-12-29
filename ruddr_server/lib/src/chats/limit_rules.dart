@@ -1,3 +1,5 @@
+import 'package:ruddr_client/resume_minute.dart';
+
 import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
 
@@ -221,3 +223,39 @@ UsageWindowKind? limitWindow({
 
 /// The five-hour window's length.
 const fiveHours = Duration(hours: 5);
+
+/// The minute the agent its usage limit [held] resumes at, as its wait's
+/// line says it ([resumeMinute]); null while it knows no reset to wait for.
+DateTime? limitResumesAt(Interruption held) => held.goesOnAt == null
+    ? null
+    : resumeMinute(
+        until: held.goesOnAt,
+        nextTryAt: held.nextTryAt,
+        answeredAt: held.answeredAt,
+        moves: held.waitsFor == LimitWait.moveAt,
+      );
+
+/// Whether the usage limit [held] has let its agent go by [now], where it
+/// runs (S818): its reset is past, the one its wait goes by, else the one it
+/// named; or its room was read again before that, which brings its try
+/// before its reset (S539). One that moves is let go by its move, never by
+/// the reset of the subscription it moves to.
+bool limitLetGo(Interruption held, DateTime now) {
+  if (held.switchingTo != null) return false;
+  final met = held.lastAt ?? held.since;
+  // A reset not after the limit itself is an earlier one's, which it has
+  // outlasted.
+  DateTime? ahead(DateTime? at) =>
+      at != null && (met == null || at.isAfter(met)) ? at : null;
+  final named = ahead(held.resetsAt);
+  final waitsUntil = ahead(held.goesOnAt) ?? named;
+  final next = held.nextTryAt;
+  if (next != null && waitsUntil != null && next.isBefore(waitsUntil)) {
+    return true;
+  }
+  final reset = switch (held.waitsFor) {
+    LimitWait.moveAt || LimitWait.room => named,
+    _ => waitsUntil ?? next,
+  };
+  return reset != null && !now.isBefore(reset);
+}

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
@@ -17,7 +18,7 @@ const _pauseKinds = {ChatItemKind.paused, ChatItemKind.resumed};
 void main() {
   withServerpod(
     'Pausing a coordinator',
-    (builder, _) {
+    (builder, endpoints) {
       Future<Object?> outcomeOf(Future<Object?> future) =>
           future.then<Object?>((_) => null, onError: (Object error) => error);
 
@@ -399,9 +400,13 @@ void main() {
             () {
               late List<(String, HeldState)> held;
               late int runs;
+              late String line;
 
               setUpAll(() async {
-                await world.team.send(
+                RuddrServices.team = world.team;
+                addTearDown(() => RuddrServices.team = null);
+                line = await endpoints.team.send(
+                  builder,
                   tokenOf(world.core, coordinator.chatId),
                   'implementer',
                   'Wait for me',
@@ -413,6 +418,13 @@ void main() {
 
               test('then it waits on disk for the member\'s next resume.', () {
                 expect(held, [('Wait for me', HeldState.waiting)]);
+              });
+
+              test('then its line says it waits for the member\'s resume.', () {
+                expect(
+                  line,
+                  'sent to implementer, chat ${member.chatId} · waits for its resume',
+                );
               });
 
               test('then it resumes nobody.', () {

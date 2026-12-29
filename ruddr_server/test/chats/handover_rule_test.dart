@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -1139,62 +1140,72 @@ void main() {
             caller: other,
           );
 
+          /// What goes into Claude once its week is back and it goes on with
+          /// its turn, the resume and what waited, in order.
+          Future<List<String>> typedOnceBack() async {
+            world.clock.moveTo(weekBack.add(const Duration(minutes: 1)));
+            await until(
+              () => world.chats.typedInto(claude.agentId).isNotEmpty,
+              what: 'its resume at the reset',
+            );
+            await world.chats.status(claude.agentId, 'working');
+            await until(
+              () => world.chats.typedInto(claude.agentId).length > 1,
+              what: 'Claude typed the mail',
+            );
+            return world.chats.typedInto(claude.agentId);
+          }
+
           test(
-            'with none picked, when the other\'s mail "The release is cut." comes, '
-            'then Claude is typed it as its limit holds.',
+            'with none picked, when the other\'s mail "The release is cut." comes, and Claude goes on at its reset, '
+            'then the mail waited for that, and Claude is typed it after its resume (S818).',
             () async {
               await mailCut();
-              await until(
-                () => world.chats.typedInto(claude.agentId).isNotEmpty,
-                what: 'Claude typed the mail',
-              );
+              final atItsLimit = world.chats.typedInto(claude.agentId).toList();
+              final typed = await typedOnceBack();
 
               expect(
-                [
-                  codexRan(),
-                  world.chats.typedInto(claude.agentId),
-                  world.chats.interruptionOf(claude.chatId)?.cause,
-                ],
+                [codexRan(), atItsLimit, typed],
                 [
                   false,
-                  ['<hc from="$other">The release is cut.</hc>'],
-                  InterruptionCause.usageLimit,
+                  isEmpty,
+                  [
+                    resumeNote,
+                    '<hc from="$other">The release is cut.</hc>',
+                  ],
                 ],
               );
             },
           );
 
           test(
-            'and Codex picked to take it over, but not installed here, when the other\'s mail "The release is cut." comes, '
-            'then Claude is typed it as its limit holds, Codex never asked for, as with none picked.',
+            'and Codex picked to take it over, but not installed here, when the other\'s mail "The release is cut." comes, and Claude goes on at its reset, '
+            'then the mail waited for that, and Claude is typed it after its resume, Codex never asked for, as with none picked (S818).',
             () async {
               await pickCodex();
               world.chats.chats.agents.installedVersion = (kind) =>
                   kind == AgentKind.codex ? null : '2.1.330';
               await mailCut();
-              await until(
-                () => world.chats.typedInto(claude.agentId).isNotEmpty,
-                what: 'Claude typed the mail',
-              );
+              final atItsLimit = world.chats.typedInto(claude.agentId).toList();
+              final typed = await typedOnceBack();
 
               expect(
-                [
-                  codexRan(),
-                  world.chats.typedInto(claude.agentId),
-                  world.chats.interruptionOf(claude.chatId)?.cause,
-                ],
+                [codexRan(), atItsLimit, typed],
                 [
                   false,
-                  ['<hc from="$other">The release is cut.</hc>'],
-                  InterruptionCause.usageLimit,
+                  isEmpty,
+                  [
+                    resumeNote,
+                    '<hc from="$other">The release is cut.</hc>',
+                  ],
                 ],
               );
             },
           );
 
           test(
-            'and Codex picked to take it over, whose check can\'t be read, when the other\'s mail "The release is cut." comes, '
-            'then Claude is typed it as its limit holds, Codex never asked for, as with none picked.',
+            'and Codex picked to take it over, whose check can\'t be read, when the other\'s mail "The release is cut." comes, and Claude goes on at its reset, '
+            'then the mail waited for that, and Claude is typed it after its resume, Codex never asked for, as with none picked (S818).',
             () async {
               await pickCodex();
               world.chats.chats.agents.installedVersion = (kind) =>
@@ -1202,21 +1213,18 @@ void main() {
                   ? throw StateError('no version list')
                   : '2.1.330';
               await mailCut();
-              await until(
-                () => world.chats.typedInto(claude.agentId).isNotEmpty,
-                what: 'Claude typed the mail',
-              );
+              final atItsLimit = world.chats.typedInto(claude.agentId).toList();
+              final typed = await typedOnceBack();
 
               expect(
-                [
-                  codexRan(),
-                  world.chats.typedInto(claude.agentId),
-                  world.chats.interruptionOf(claude.chatId)?.cause,
-                ],
+                [codexRan(), atItsLimit, typed],
                 [
                   false,
-                  ['<hc from="$other">The release is cut.</hc>'],
-                  InterruptionCause.usageLimit,
+                  isEmpty,
+                  [
+                    resumeNote,
+                    '<hc from="$other">The release is cut.</hc>',
+                  ],
                 ],
               );
             },

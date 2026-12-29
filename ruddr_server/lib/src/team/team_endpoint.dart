@@ -107,13 +107,21 @@ class TeamEndpoint extends Endpoint {
 
   /// Types [text] into the agent of the team's [name], or of any chat by
   /// its number, as `chat:5` (S68), as from the caller. Returns the CLI's
-  /// line, that name and its chat ([sentLine]).
+  /// line, that name and its chat, and what the message waits for where
+  /// nobody reads it yet ([sentLine]).
   Future<String> send(
     Session session,
     String token,
     String name,
     String text,
-  ) async => sentLine(name, await RuddrServices.team.send(token, name, text));
+  ) async {
+    final chatId = await RuddrServices.team.send(token, name, text);
+    return sentLine(
+      name,
+      chatId,
+      waits: RuddrServices.team.agents.theirsWaitFor(chatId),
+    );
+  }
 
   /// `ruddr agent deny`: denies the caller's member [name]'s Allow?
   /// [approvalId] with [reason] (S55). Returns the CLI's line

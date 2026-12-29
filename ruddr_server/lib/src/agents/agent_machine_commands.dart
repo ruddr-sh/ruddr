@@ -326,7 +326,7 @@ abstract final class _Commands {
     final from = s.stand;
     if (record.liveTerminal case final live?) {
       // It goes ahead of what a compaction holds (S165, as before).
-      final held = record.holdingCompaction != null ? 0 : record.held;
+      final held = record.holdingCompaction != null ? 0 : record.heldNow;
       // A restart ends a process its limit's own question may hold, which
       // goes with it, and so does Claude's queue, which the question holds
       // too: what it held waits on the server with the rest, and all of it
@@ -1333,7 +1333,7 @@ abstract final class _Commands {
         // back, as after a resume (S782).
         hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
-          when live != null && (record.held > 0 || live.blockedOnYou):
+          when live != null && (record.heldNow > 0 || live.blockedOnYou):
         // Behind what's held for it, in its line (§22); or behind what it
         // asks you, an Allow? or a question, which hc types nothing over: it
         // goes in once you answered (S755).
@@ -1630,6 +1630,11 @@ abstract final class _Commands {
       // brings, and goes in once its chat is ready.
       case Interrupted() || Stopped() when record.onModelNotInPlan:
         hold(s, yours: false);
+      // Nor into one its usage limit holds, whose turn on it that limit would
+      // refuse: it goes in once its agent goes on (S818).
+      case Running() || Compacting() || Interrupted() || Stopped()
+          when record.limitHolds:
+        hold(s, yours: false);
       // Nor into a mute one, which starts again for it, as for yours (S763).
       case Stopped() when live?.mute ?? false:
         hold(s, yours: false);
@@ -1677,9 +1682,11 @@ abstract final class _Commands {
   /// for it (S344): none archived, none while Pause all stands, one you had
   /// paused before it included (S685, S696), none while
   /// its coordinator's pause takes its team, none while a rename holds its
-  /// project (§21).
+  /// project (§21), and none a restart paused while its usage limit holds it,
+  /// whose try brings it back (S818).
   static bool _theirsWake(_Step s, Paused paused) =>
       !s.record.archived &&
+      !s.record.limitHolds &&
       paused.cause != PauseCause.pauseAll &&
       !s.world.allPaused &&
       !s.world.teamPausing &&

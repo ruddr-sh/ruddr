@@ -2,8 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:ruddr_client/resume_minute.dart';
-
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart';
@@ -2435,17 +2433,18 @@ final class AutoResume {
   /// Whether chat [chatId]'s agent takes a resume now: live, its turn
   /// ended, and nothing waits, but what waits behind the compaction its
   /// coordinator asked for, which waits for the turn the resume takes up
-  /// (S165).
+  /// (S165), and what others sent it while its usage limit holds it (S818).
   bool _ready(int chatId) {
     if (agents.chat(chatId) == null) return false;
     final state = _stateOf(chatId);
     if (state.relaunching || state.resuming || state.comingIn != null) {
       return false;
     }
+    final record = agents.recordOf(chatId);
     return compactor.settled(
       chatId,
       failed: true,
-      held: agents.recordOf(chatId)?.holdingCompaction != null,
+      held: record?.holdingCompaction != null || record?.heldNow == 0,
     );
   }
 
@@ -3153,7 +3152,7 @@ final class AutoResume {
   ) async {
     final waitsFor = next.waitsFor;
     if (next.cause != InterruptionCause.usageLimit || waitsFor == null) return;
-    final resumes = _resumesAt(next);
+    final resumes = limitResumesAt(next);
     if (before != null &&
         before.waitsFor == waitsFor &&
         before.waitsOn == next.waitsOn &&
@@ -3162,7 +3161,7 @@ final class AutoResume {
       // Its try going in takes its time away, and its line keeps it.
       if (next.nextTryAt != null &&
           resumes != null &&
-          resumes != _resumesAt(before)) {
+          resumes != limitResumesAt(before)) {
         await agents.limitWaitMoved(chatId, resumesAt: resumes);
       }
       return;
@@ -3176,17 +3175,6 @@ final class AutoResume {
       model: next.model,
     );
   }
-
-  /// The minute [held]'s agent resumes at, as its wait's line says it
-  /// ([resumeMinute]); null while it knows no reset to wait for.
-  static DateTime? _resumesAt(Interruption held) => held.goesOnAt == null
-      ? null
-      : resumeMinute(
-          until: held.goesOnAt,
-          nextTryAt: held.nextTryAt,
-          answeredAt: held.answeredAt,
-          moves: held.waitsFor == LimitWait.moveAt,
-        );
 
   /// Clears chat [chatId]'s interruption, its run of tries that stopped at
   /// [run] ending [why] (S244), none for none, at [at], its turn's own

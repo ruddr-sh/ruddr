@@ -1834,10 +1834,30 @@ final class AgentRecord {
   int get held =>
       batches.where((it) => it.open).fold(0, (sum, it) => sum + it.messages);
 
-  /// How many of them are yours, which its pause still lets in (S685).
+  /// How many of them are yours, which its pause (S685) and its limit
+  /// (S818) still let in.
   int get heldYours => batches
       .where((it) => it.open && it.yours)
       .fold(0, (sum, it) => sum + it.messages);
+
+  /// Whether a usage limit holds it (S818): from the turn that met the limit
+  /// until its agent goes on, as its try's turn begins, or any other once the
+  /// limit has let go ([InterruptionRec.wentOn]), or a turn of it gets
+  /// through. A turn begun before that may still meet the limit.
+  bool get limitHolds => switch (openInterruption) {
+    final it? =>
+      it.interruption.cause == InterruptionCause.usageLimit && !it.wentOn,
+    null => false,
+  };
+
+  /// Whether what comes for it from any other than you waits: until it's back
+  /// from its pause (S685; [PauseRec.holdsTheirs]), or goes on after its
+  /// usage limit ([limitHolds]; S818).
+  bool get holdsTheirs => (openPause?.holdsTheirs ?? false) || limitHolds;
+
+  /// How many of the held go in as it stands: yours alone while it
+  /// [holdsTheirs].
+  int get heldNow => holdsTheirs ? heldYours : held;
 
   /// Its waits' timers.
   List<Deadline> get deadlines => [
@@ -2020,7 +2040,7 @@ final class AgentRecord {
         (openPause?.holdsTheirs ?? false);
     final waits = compaction.ahead
         ? 0
-        : pausing
+        : pausing || limitHolds
         ? heldYours
         : held;
     return settledWith(held: waits, shells: true) ||
