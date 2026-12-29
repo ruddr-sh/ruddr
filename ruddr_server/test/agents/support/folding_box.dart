@@ -14,18 +14,37 @@ final class FoldingBox {
   /// The box of every agent on [terminals], which folds a paste that [folds],
   /// into [mark] of its own, on its agent's [screen], and keeps what an Enter
   /// gives it where [keeps] says that Enter is lost. What it lets go,
-  /// [takes] takes.
+  /// [takes] takes. One that [attaches] images, as Claude's does (S790's
+  /// probe), takes each path alone on its line out of a paste, and puts its
+  /// mark, `[Image #1]`, at that paste's start.
   FoldingBox(
     FakeTerminals terminals, {
     required bool Function(String paste) folds,
     required String Function(String paste) mark,
     required String Function(String box) screen,
+    bool attaches = false,
     bool Function(Taken taken)? keeps,
     FutureOr<void> Function(String terminal, Taken taken)? takes,
   }) {
-    String shown() => [
-      for (final paste in pastes) folds(paste) ? mark(paste) : paste,
-    ].join();
+    var images = 0;
+    ({String marks, String words}) drawn(String paste) {
+      if (!attaches) return (marks: '', words: paste);
+      final paths = _path.allMatches(paste).length;
+      return (
+        marks: [for (var n = 0; n < paths; n++) '[Image #${++images}] '].join(),
+        words: paths == 0 ? paste : paste.replaceAll(_path, '').trimRight(),
+      );
+    }
+
+    String of({required bool folded}) {
+      images = 0;
+      return [
+        for (final (:marks, :words) in [for (final each in pastes) drawn(each)])
+          '$marks${folded && folds(words) ? mark(words) : words}',
+      ].join();
+    }
+
+    String shown() => of(folded: true);
     terminals
       ..onPaste = (terminal, words) {
         pastes.add(words);
@@ -34,7 +53,7 @@ final class FoldingBox {
       ..answeringSend = (terminal, text) async {
         // hc's own send pastes all it's given as one.
         if (pastes.isEmpty) pastes.add(text);
-        final whole = pastes.join();
+        final whole = of(folded: false);
         final named = RegExp(r'^/([\w:]+)\s+').firstMatch(shown());
         final taken = (
           command: named?[1],
@@ -50,6 +69,9 @@ final class FoldingBox {
         await takes?.call(terminal, taken);
       };
   }
+
+  /// An image's path alone on its line, with the line break before it.
+  static final _path = RegExp(r'(?:^|\n)/\S+\.png(?=\n|$)');
 
   /// The pastes in its box now, in order.
   final pastes = <String>[];

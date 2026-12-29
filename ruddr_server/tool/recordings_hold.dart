@@ -18,6 +18,15 @@ typedef TranscriptHolds = ({
   Map<String, ({String text, bool note})> again,
 });
 
+/// [lines], a session that set a goal, up to the line that says it's met: the
+/// goal stands at their end (S790).
+Iterable<String> whileGoalStands(Iterable<String> lines) =>
+    lines.takeWhile((line) => !_met.hasMatch(line));
+
+/// How Claude's `goal_status`, Codex's goal and Grok's call each say a goal is
+/// met.
+final _met = RegExp(r'"met":true|"status":"(?:complete|GOAL_STATUS_COMPLETE)"');
+
 /// The transcript formats [transcriptHolds] reads, by the name a kit gives
 /// its own.
 const transcriptFormats = {

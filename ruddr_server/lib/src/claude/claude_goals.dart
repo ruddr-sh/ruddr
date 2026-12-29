@@ -64,17 +64,18 @@ TranscriptEntry claudeGoalEntry(
     reason: status.reason,
   );
   if (sentinel && !met) {
+    final words = _withImageMarks(condition);
     return ItemEntry(
       chatItem(
         id: id,
         kind: ChatItemKind.userText,
         at: at,
-        text: condition,
+        text: words,
       ).copyWith(
         goalLine: GoalLine(
           step: GoalStep.started,
           loop: false,
-          typedAs: '/goal $condition',
+          typedAs: '/goal $words',
         ),
       ),
       typedIn: true,
@@ -136,6 +137,40 @@ String? claudeCommandIn(String content) {
   return args.isEmpty ? name : '$name $args';
 }
 
+/// The command [claudeCommandIn] reads in [content] without the placeholders of
+/// its images, which Claude puts ahead of its arguments, and how many it has
+/// (S790): `/harbor [Image #1] Look at it` as `/harbor Look at it` and 1. Null
+/// for any other line.
+({String words, int images})? claudeCommandTyped(String content) {
+  final command = claudeCommandIn(content);
+  if (command == null) return null;
+  final name = command.split(RegExp(r'\s')).first;
+  final args = _withoutImages(command.substring(name.length).trimLeft());
+  return (
+    words: args.words.isEmpty ? name : '$name ${args.words}',
+    images: args.images,
+  );
+}
+
+/// [args], a command's, without the placeholders of its images ahead of them,
+/// and how many those are.
+({String words, int images}) _withoutImages(String args) {
+  final marks = leadingImagePlaceholders.matchAsPrefix(args);
+  return marks == null
+      ? (words: args, images: 0)
+      : (
+          words: args.substring(marks.end),
+          images: imagePlaceholdersIn(marks[0]!),
+        );
+}
+
+/// [args], a command's, as your message shows them: each image Claude attached
+/// that no line of it names `[image]`, after its words.
+String _withImageMarks(String args) {
+  final (:words, :images) = _withoutImages(args);
+  return withImageMarks(words, images);
+}
+
 /// Whether [json], a line of a command's tags, is one of yours that the agent
 /// takes on in its turn, a skill's or a command file's, as Claude marks each
 /// message of yours, never a command it runs itself, as `/compact` (2.1.358,
@@ -159,7 +194,8 @@ ItemEntry claudeLoopEntry(
   required String id,
   required DateTime at,
 }) {
-  final (:prompt, :everySeconds) = loopWordsOf(args);
+  final words = _withImageMarks(args.trim());
+  final (:prompt, :everySeconds) = loopWordsOf(words);
   return ItemEntry(
     chatItem(
       id: id,
@@ -171,7 +207,7 @@ ItemEntry claudeLoopEntry(
         step: GoalStep.started,
         loop: true,
         everySeconds: everySeconds,
-        typedAs: '/loop ${args.trim()}',
+        typedAs: '/loop $words',
       ),
     ),
     typedIn: true,
@@ -277,7 +313,11 @@ List<GoalFact> _attachmentFacts(Object? attachment, DateTime at) {
   if (claudeGoalStatusOf(attachment) case final status?) {
     return [
       if (status.sentinel && !status.met)
-        GoalSet(at, objective: status.condition, state: ChatGoalState.unchecked)
+        GoalSet(
+          at,
+          objective: _withoutImages(status.condition).words,
+          state: ChatGoalState.unchecked,
+        )
       else if (status.sentinel)
         GoalCleared(at)
       else if (status.met)

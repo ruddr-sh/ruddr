@@ -153,7 +153,8 @@ final class PauseWorld {
   /// writes what was said in its chat, a file in a scratch folder
   /// ([saidFiles]), and its next agent is told where it is, as the server's is
   /// (S656); without, as a server that couldn't write it, the note names the
-  /// transcripts alone.
+  /// transcripts alone. Its messages' images are kept in [images], when given
+  /// (S72).
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -318,6 +319,7 @@ final class PauseWorld {
       // Its proven sends' ids, as the server's (S307).
       withSendId: agents.sendOnce.withSendId,
       homes: homes,
+      images: images,
       loginsOf: logins?.of,
       pager: pager,
     );

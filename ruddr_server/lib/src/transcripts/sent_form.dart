@@ -33,11 +33,13 @@ String typedWords(String text, {int images = 0}) {
 /// ([resumeNoteOf]), by its line's label ([ChatItem.ruddrResume]); the role
 /// or the skills it typed, whatever their body; a routine's run (S682), by
 /// its name and its instructions; or the goal's or loop's command its line
-/// stands for, as the box typed it (S531; GoalLine.typedAs), as a `/goal` or
+/// stands for, as the box typed it (S531; GoalLine.typedAs), its images after
+/// it (S790), as a `/goal` or
 /// a `/loop` writes no line of its words, but its agent's own trace (S529,
 /// D2). Null for any other line.
 String? takenWords(ChatItem item) => switch (item) {
-  ChatItem(goalLine: GoalLine(:final typedAs?)) => typedAs,
+  ChatItem(goalLine: GoalLine(:final typedAs?), :final images) =>
+    withImageMarks(typedAs, images?.length ?? 0),
   ChatItem(kind: ChatItemKind.notice, ruddrResume: true, :final text?) =>
     resumeNoteOf(text),
   ChatItem(

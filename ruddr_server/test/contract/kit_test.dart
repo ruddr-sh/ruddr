@@ -386,6 +386,7 @@ void main() {
             'switch',
             'pick',
             'image',
+            'goal',
             'login',
             'models',
             'usage',

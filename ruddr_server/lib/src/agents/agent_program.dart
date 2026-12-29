@@ -1099,9 +1099,9 @@ base class LostEnter {
 
   /// Whether [screen] shows the message of [words] and [images] still in its
   /// box, its paste over: its images' marks, then its words, or a paste of
-  /// them, after [command], its name where that went in apart (S786;
-  /// commandApart); a message with no images is its words alone, from the box's
-  /// start.
+  /// them; a message with no images is its words alone, from the box's start.
+  /// Where [command], the start of its words, went in apart (S786;
+  /// commandApart), the marks and the paste stand behind that name.
   /// The box and the words are compared as a line is ([lineForm]): each run
   /// of white space one space, as the box wraps a message too.
   bool heldIn(
@@ -1111,19 +1111,31 @@ base class LostEnter {
     String? command,
   }) {
     if (pasting(screen)) return false;
-    final box = boxOn(screen);
+    final box = switch (boxOn(screen)) {
+      final box? => lineForm(box),
+      null => null,
+    };
     if (box == null) return false;
-    final marked = marksImages && images > 0;
-    final after = marked ? afterImages(box) : box;
-    if (after == null) return false;
-    final rest = lineForm(after);
     final said = lineForm(words);
+    if (_shows(box, said, images: images)) return true;
+    final name = command == null ? null : lineForm(command);
+    return name != null &&
+        box.startsWith(name) &&
+        said.startsWith(name) &&
+        _shows(
+          box.substring(name.length).trimLeft(),
+          said.substring(name.length).trimLeft(),
+          images: images,
+        );
+  }
+
+  /// Whether [box] starts with the marks of [images], then [said], or a paste.
+  bool _shows(String box, String said, {required int images}) {
+    final marked = marksImages && images > 0;
+    final rest = (marked ? afterImages(box) : box)?.trim();
+    if (rest == null) return false;
     if (said.isEmpty) return marked && rest.isEmpty;
-    if (pasted case final mark?
-        when rest.startsWith(mark) ||
-            command != null && rest.startsWith('${lineForm(command)} $mark')) {
-      return true;
-    }
+    if (pasted case final mark? when rest.startsWith(mark)) return true;
     return rest.startsWith(said.length > 40 ? said.substring(0, 40) : said);
   }
 

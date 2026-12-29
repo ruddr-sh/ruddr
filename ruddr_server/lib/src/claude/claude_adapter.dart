@@ -160,8 +160,17 @@ final class ClaudeAdapter implements TranscriptAdapter {
       // A skill's or a command file's you sent, which the agent takes on in
       // its turn (S740): your message, as typed.
       if (command != null && isTakenOn(json)) {
+        final (:words, :images) = claudeCommandTyped(content)!;
         return _sent(
-          messageEntry(id: id, at: at, text: command),
+          images == 0
+              ? messageEntry(id: id, at: at, text: command)
+              : _withImages(
+                  id,
+                  at,
+                  words,
+                  images,
+                  prompt: stringOf(json['promptId']),
+                ),
           command,
         );
       }
@@ -174,7 +183,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
             at: at,
             auto: auto,
           ),
-          null => _ranItself(command, at),
+          null => _ranItself(content, at),
         };
       }
       return _sent(
@@ -722,7 +731,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         return const Skipped();
       // A local command, or its output.
       case 'local_command':
-        return _ranItself(claudeCommandIn(stringOf(json['content']) ?? ''), at);
+        return _ranItself(stringOf(json['content']) ?? '', at);
       // A loop's firing opens its turn (S531; L461).
       case 'scheduled_task_fire':
         if (id is! String) return const Skipped();
@@ -980,10 +989,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// proves the message of yours that typed it ([Skipped.ran]; S740). A
   /// `/goal` that sets, pauses or clears one is proven by the goal's own
   /// line ([claudeGoalEntry]). [Skipped] alone for a line that names none.
-  static Skipped _ranItself(String? command, DateTime at) =>
-      command == null || command.startsWith('/goal ')
-      ? const Skipped()
-      : Skipped(ran: (text: command, at: at));
+  static Skipped _ranItself(String content, DateTime at) =>
+      switch (claudeCommandTyped(content)) {
+        (:final words, :final images) when !words.startsWith('/goal ') =>
+          Skipped(ran: (text: withImageMarks(words, images), at: at)),
+        _ => const Skipped(),
+      };
 
   /// A local command's echo, caveat or output, such as `/clear`'s, written
   /// as a user line: Claude Code's own record, not your message.

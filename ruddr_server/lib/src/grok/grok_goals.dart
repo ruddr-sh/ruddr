@@ -38,7 +38,12 @@ List<GoalFact> grokGoalFacts(String line) {
       ..._ended(json, at),
       TurnBegins(at),
       if (_objectiveOf(stringOf(json['text']) ?? '') case final objective?)
-        GoalSet(at, objective: objective, state: ChatGoalState.working),
+        GoalSet(
+          at,
+          objective: objective,
+          state: ChatGoalState.working,
+          yours: true,
+        ),
       if (typedGoalOf(stringOf(json['text']) ?? '', ownWords: _goalWords) case (
         :final words,
         line: GoalLine(loop: true),

@@ -40,8 +40,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are ninety-three of them.', () {
-      expect(fixtures.length, 93);
+        'then there are one hundred and one of them.', () {
+      expect(fixtures.length, 101);
     });
 
     test(

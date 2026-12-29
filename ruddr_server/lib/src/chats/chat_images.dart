@@ -76,7 +76,10 @@ final class ChatImages {
   /// An image's id: when it came, then its key, which one from before S795
   /// has none of, and its own name, kept to letters, digits and `.-_`. No
   /// other name in a chat's folder is an image's.
-  static final _id = RegExp(r'^\d{8}T\d{6}\.\d{3}Z-[A-Za-z0-9._-]+$');
+  static final _id = RegExp('^$_idForm\$');
+
+  /// An image's id: when it was kept, then its key and its name.
+  static const _idForm = r'\d{8}T\d{6}\.\d{3}Z-[A-Za-z0-9._-]+';
 
   /// Whether [id] is named as an image's id is.
   static bool isId(String id) => _id.hasMatch(id);
@@ -101,6 +104,23 @@ final class ChatImages {
   /// probe 17).
   static String messageWith(String text, List<String> paths) =>
       paths.isEmpty ? text : [if (text.isNotEmpty) text, ...paths].join('\n');
+
+  /// [text], a command of yours as [messageWith] wrote it with chat
+  /// [chatId]'s images, each one's path named by its place, as
+  /// `[image 1]: /…/pasted-1432.png`, for what an agent keeps as words and goes on reading, as Claude
+  /// does its goal and its loop (S790): it takes the images of neither with
+  /// them, but opens such a path itself. A path alone on its line it takes for
+  /// an image to attach.
+  String named(int chatId, String text) {
+    var images = 0;
+    return [
+      for (final line in text.split('\n'))
+        if (idOf(chatId, line.trim()) == null)
+          line
+        else
+          '[image ${++images}]: ${line.trim()}',
+    ].join('\n');
+  }
 
   /// [line], a watch's line of a note, an answer, a write or a question,
   /// naming its images by their place among its message's, from [first]
@@ -553,6 +573,12 @@ final class ChatImages {
     return typed.ids;
   }
 
+  /// Whether your message Claude queued in chat [chatId] at [queuedAt] had
+  /// its images found by what was noted typed ([queued]), its line naming none.
+  bool foundQueued(int chatId, DateTime queuedAt) => _notesOf(
+    chatId,
+  ).queued.containsKey(queuedAt.millisecondsSinceEpoch);
+
   static DateTime _dated(int at) =>
       DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
 
@@ -674,21 +700,31 @@ final class ChatImages {
   }
 
   /// [text], a message of yours as it went to chat [chatId]'s agent, read
-  /// back: each line that is one of the chat's images' paths, alone, taken
-  /// out, its id among [ids] in order, and the line breaks it leaves at the
-  /// end gone.
+  /// back: each line that is one of the chat's images' paths, alone, and each
+  /// path [named] by its place, taken out, its id among [ids] in order, and the
+  /// line breaks it leaves at the end gone.
   ({String text, List<String> ids}) readBack(int chatId, String text) {
     if (!text.contains('${_folderOf(chatId)}/')) {
       return (text: text, ids: const []);
     }
     final kept = <String>[];
     final ids = <String>[];
+    final namedPath = _namedPathIn(_folderOf(chatId));
     for (final line in text.split('\n')) {
       switch (idOf(chatId, line.trim())) {
         case final id?:
           ids.add(id);
         case null:
-          kept.add(line);
+          final before = ids.length;
+          final words = line.replaceAllMapped(namedPath, (named) {
+            ids.add(named[1]!);
+            return '';
+          });
+          if (ids.length == before) {
+            kept.add(line);
+          } else if (words.trim().isNotEmpty) {
+            kept.add(words.trimRight());
+          }
       }
     }
     return (
@@ -696,6 +732,13 @@ final class ChatImages {
       ids: ids,
     );
   }
+
+  /// The path of an image in [folder] as [named] writes it, its id its first
+  /// group. The folder is matched as it stands, since its own path may hold
+  /// spaces, as a Mac's `Application Support` does.
+  static RegExp _namedPathIn(String folder) => RegExp(
+    '\\[image [1-9][0-9]*\\]: ${RegExp.escape(folder)}/($_idForm)(?!\\S)',
+  );
 
   /// The bytes of chat [chatId]'s image [id]: only a file of its folder
   /// named as an image is, reached through no link, the file's or the

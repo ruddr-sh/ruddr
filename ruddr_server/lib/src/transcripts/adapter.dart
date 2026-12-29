@@ -981,6 +981,10 @@ String withImageMarks(String words, int marks) => [
 /// it attached, `[Image #1] [Image #2]` (S72, probe 17).
 final leadingImagePlaceholders = RegExp(r'^(?:\[Image #\d+\] ?)+');
 
+/// How many of those placeholders [marks] holds.
+int imagePlaceholdersIn(String marks) =>
+    RegExp(r'\[Image #\d+\]').allMatches(marks).length;
+
 /// [line], a message as its line reads, in the form a message typed and
 /// its line are compared in (S335, S340): its words, without what Claude's
 /// line of it keeps none of, `\r`, as its `\r\n` reads `\n`, and the

@@ -9,6 +9,7 @@ import '../agents/agent_machine.dart' show WaitedFor;
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
+import '../agents/command_apart.dart' show withoutImageMarks;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../server_clock.dart';
@@ -663,7 +664,22 @@ final class TranscriptService {
         ),
         null => null,
       },
+      words: (told, {yours}) => _goalWords(chatId, told, yours: yours),
     );
+  }
+
+  /// The words the strip shows of a goal or a loop of chat [chatId]'s that its
+  /// agent tells as [told] (S790): without the paths of the images you sent
+  /// with it. Where its agent set the goal over in words of its own after your
+  /// `/goal` of [yours], as Grok's does, naming those images its own way, yours.
+  String _goalWords(int chatId, String told, {String? yours}) {
+    final images = this.images;
+    if (images == null) return told;
+    if (yours != null) {
+      final typed = images.readBack(chatId, yours);
+      if (typed.ids.isNotEmpty) return typed.text;
+    }
+    return images.readBack(chatId, told).text;
   }
 
   /// Chat [chatId]'s newest loop standing that its agent's resume drops,
@@ -4417,6 +4433,7 @@ final class TranscriptService {
         read,
         chat.id!,
         images,
+        program: programOf(kind),
         live: resends != null,
       ),
       null => null,
@@ -5297,11 +5314,21 @@ typedef _Told = ({bool yours, String? start});
 /// paths came, and the store forgets its note ([ChatImages.came]). An
 /// image that isn't the chat's own stays `[image]`.
 final class _WithImages implements TranscriptAdapter, QueuedImages {
-  _WithImages(this.inner, this.chatId, this.images, {required this.live});
+  _WithImages(
+    this.inner,
+    this.chatId,
+    this.images, {
+    required this.program,
+    required this.live,
+  });
 
   final TranscriptAdapter inner;
   final int chatId;
   final ChatImages images;
+
+  /// The agent's program, which tells a command's name; null for one the server
+  /// doesn't know.
+  final AgentProgram? program;
 
   /// Whether a tail reads it, on and on; a page reads window by window,
   /// newest first, each from its start.
@@ -5399,28 +5426,28 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
     return settled;
   }
 
-  /// [item], your message Claude holds queued, which names its images by
-  /// their placeholders alone, as it shows: its words, and the images of
-  /// the message the server typed that Claude queued then
-  /// ([ChatImages.queued]).
+  /// [item], your message Claude holds queued, as it shows: its words, and
+  /// its images. Where it names them by their placeholders alone, they are
+  /// those of the message the server typed that Claude queued then
+  /// ([ChatImages.queued]); a goal or a loop names them by their paths
+  /// ([ChatImages.named]; S790).
   @override
   ChatItem queued(ChatItem item, TranscriptPlace? place) {
-    final text = item.text ?? '';
-    final marks = leadingImagePlaceholders.matchAsPrefix(text);
-    if (marks == null) return item;
-    final count = RegExp(r'\[Image #\d+\]').allMatches(marks[0]!).length;
+    final (:words, images: count) = withoutImageMarks(item.text ?? '', program);
+    if (count == 0) return _withPaths(item);
     final ids = images.queued(chatId, item.at, count, place: place) ?? const [];
     return item.copyWith(
-      text: withImageMarks(text.substring(marks.end), count - ids.length),
+      text: withImageMarks(words, count - ids.length),
       images: ids.isEmpty ? null : ids,
     );
   }
 
   /// Your message queued as [item] left Claude's queue: taken mid-turn,
-  /// the line that draws it comes next ([_takenAs]).
+  /// the line that draws it comes next ([_takenAs]), and names its images
+  /// nowhere, as its enqueue didn't.
   @override
   void left(ChatItem item, Dequeued by) {
-    if (item.images == null || !by.midTurn) return;
+    if (!by.midTurn || !images.foundQueued(chatId, item.at)) return;
     _taken.add((queuedAt: item.at, lineId: by.deliveryId));
   }
 
@@ -5459,16 +5486,25 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
       a.text == b.text &&
       (a.images ?? const []).join('\n') == (b.images ?? const []).join('\n');
 
-  /// [item], a message of yours, with each line of its that is one of the
-  /// chat's images' paths among its images.
+  /// [item], a message of yours, with each path of the chat's images in it
+  /// among its images; and any line of a goal's or a loop's, as a firing with
+  /// its loop's words, without them (S790).
   ChatItem _withPaths(ChatItem item) {
-    if (item.kind != ChatItemKind.userText) return item;
+    final yours = item.kind == ChatItemKind.userText;
+    final goalLine = item.goalLine;
+    if (!yours && goalLine == null) return item;
     final back = images.readBack(chatId, item.text ?? '');
     if (back.ids.isEmpty) return item;
-    images.came(chatId, back.ids);
+    if (yours) images.came(chatId, back.ids);
     return item.copyWith(
       text: back.text,
-      images: [...?item.images, ...back.ids],
+      images: yours ? [...?item.images, ...back.ids] : item.images,
+      goalLine: goalLine?.copyWith(
+        typedAs: switch (goalLine.typedAs) {
+          final typed? => images.readBack(chatId, typed).text,
+          null => null,
+        },
+      ),
     );
   }
 }

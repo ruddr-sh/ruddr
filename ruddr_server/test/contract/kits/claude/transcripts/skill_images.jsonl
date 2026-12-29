@@ -1,0 +1,59 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"api-request-route"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"86277103-21a3-47fe-959b-2c555e694df5","timestamp":"2026-12-26T23:57:12.728Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"56140d67-afff-4d62-8506-ad84bc02733f","type":"user","message":{"content":"<command-message>harbor</command-message>\n<command-name>/harbor</command-name>\n<command-args>[Image #1] [Image #2] Name the main colour of each picture, one word each, then stop.</command-args>"},"uuid":"34e340d8-2226-407e-859d-fdc4bf7c2e6e","timestamp":"2026-12-26T23:57:40.593Z","origin":{"kind":"human"}}
+{"isSidechain":false,"type":"user","message":{"content":[{"type":"image"},{"type":"image"},{"type":"text"}]},"isMeta":true,"uuid":"7855929f-ef0e-4029-94e5-da499b399ea4","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"auto_mode_rules"},"type":"attachment","uuid":"8f20828b-404c-46b1-b551-bd5e4a58ce25","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"bf360dfa-6168-45be-a423-5f3816382a8b","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"e1fa4b43-6aa4-41b7-9e54-fb8de681e38b","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"ea2208d9-27b6-4828-892f-a69e71d95be9","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"9143811b-8b58-4bdb-b497-549e530833d3","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"d15922ba-bc4a-4b73-9885-6a3ffa67c56d","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"59a8f5f5-8e7c-432c-aa30-31ca5db6acf0","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"auto_mode"},"type":"attachment","uuid":"e13c1d3b-ffc1-4ac2-bd65-59deea5fdbd0","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"attachment":{"type":"command_permissions"},"type":"attachment","uuid":"bf6e489a-ec22-4f1b-b053-121cd579f536","timestamp":"2026-12-26T23:57:40.593Z"}
+{"isSidechain":false,"promptId":"56140d67-afff-4d62-8506-ad84bc02733f","type":"user","message":{"content":[{"type":"text","text":"[Image: source: /tmp/atlas.IEfK/images/7/20261226T150000.000Z-red.png]"},{"type":"text","text":"[Image: source: /tmp/atlas.IEfK/images/7/20261226T150000.001Z-blue.png]"}]},"isMeta":true,"turnCompanion":true,"uuid":"2d9dd6be-8762-4ef8-9c4b-65eeed42c04d","timestamp":"2026-12-26T23:57:40.594Z"}
+{"type":"data-flow-records"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"f21638d9-befe-485d-a0d8-996c40b222bb","timestamp":"2026-12-26T23:57:40.692Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"43384b1c-6b24-42e8-84a2-1d39da8df532","timestamp":"2026-12-26T23:57:40.696Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"c225de02-08c4-4fc4-a57e-e99047ad6137","timestamp":"2026-12-26T23:57:40.698Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"56e611ce-a45d-409d-ba27-3609b4c67993","timestamp":"2026-12-26T23:57:40.705Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"b03889d6-de94-4cf7-88ec-6377ce2daeb7","timestamp":"2026-12-26T23:57:40.706Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"78d50d26-6c39-4e49-ba1d-fd8d4831cb1b","timestamp":"2026-12-26T23:57:40.709Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"api-request-shape","timestamp":"2026-12-26T23:57:40.788Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"image"},{"type":"image"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
+{"type":"api-request","timestamp":"2026-12-26T23:57:40.788Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"ai-title","aiTitle":"Harbor picture colours"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiRF5ZtHfgSoFpjPoBjzJ","content":[{"type":"thinking","thinking":""}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":17425,"cache_read_input_tokens":19901}},"type":"assistant","uuid":"56dc5422-932c-441a-a3b5-0c9e63b28329","timestamp":"2026-12-26T23:57:41.707Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiRF5ZtHfgSoFpjPoBjzJ","content":[{"type":"text","text":"HARBOR: Red, Blue"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":17425,"cache_read_input_tokens":19901}},"type":"assistant","uuid":"b41bde1f-6631-43b0-a91e-f5dc6f5040ca","timestamp":"2026-12-26T23:57:41.729Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"defa8f83-2b04-47df-b05c-37134a271dbc","timestamp":"2026-12-26T23:57:41.751Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"33ba8040-2e8d-42fc-81a8-d103a3d1fd19","timestamp":"2026-12-26T23:57:41.770Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-26T23:57:41.773Z","uuid":"a7274f43-6b75-40cc-be92-425a0df39d38"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":1351,"timestamp":"2026-12-26T23:57:41.776Z","uuid":"6159366e-c065-4f6a-b33d-8c5550883713","isMeta":false}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Harbor picture colours"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"cost-state"}
