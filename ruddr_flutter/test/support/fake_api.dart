@@ -3533,6 +3533,8 @@ class FakeApi implements ServerApi {
   final filesFiles = <(int, String, String), wire.FilesFile>{};
   final filesTreeStreams =
       <(int, String), List<StreamController<wire.FilesTreeEvent>>>{};
+  final fileStreams =
+      <(int, String, String), List<StreamController<wire.FilesFileEvent>>>{};
   final filesCodeOf = <(int, String, String, String), wire.FilesCode>{};
   final filesHovers = <(int, String, String, int, int), String>{};
   final filesDefinitions =
@@ -3598,6 +3600,17 @@ class FakeApi implements ServerApi {
   Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree) {
     final controller = StreamController<wire.FilesTreeEvent>();
     (filesTreeStreams[(projectId, worktree)] ??= []).add(controller);
+    return controller.stream;
+  }
+
+  @override
+  Stream<wire.FilesFileEvent> watchFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) {
+    final controller = StreamController<wire.FilesFileEvent>();
+    (fileStreams[(projectId, worktree, path)] ??= []).add(controller);
     return controller.stream;
   }
 

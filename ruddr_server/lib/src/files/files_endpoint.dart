@@ -35,6 +35,18 @@ class FilesEndpoint extends Endpoint {
     yield* await RuddrServices.files.watchTree(projectId, worktree);
   }
 
+  /// Which text the file at [path] of [worktree] holds, by its hash, while a
+  /// screen has it open (A625): first as it stands, then again after each
+  /// write that changed it, whatever wrote it. [file] reads it.
+  Stream<FilesFileEvent> watchFile(
+    Session session,
+    int projectId,
+    String worktree,
+    String path,
+  ) async* {
+    yield* await RuddrServices.files.watchFile(projectId, worktree, path);
+  }
+
   /// What [folder] of [worktree] holds, empty for its top: its folders,
   /// then its files, those git tracks and those it doesn't ignore.
   Future<List<FilesEntry>> tree(

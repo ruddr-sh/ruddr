@@ -126,6 +126,7 @@ reportedAnswers:
 files:
   - worktrees:
   - watchFilesTree:
+  - watchFile:
   - tree:
   - machineFolder:
   - file:

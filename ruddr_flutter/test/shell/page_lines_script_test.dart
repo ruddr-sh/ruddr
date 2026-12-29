@@ -386,4 +386,56 @@ void main() {
       expect(await page.evaluate(height), before);
     },
   );
+
+  group(
+    "Given threads.md's page scrolled until its second paragraph, on line 6, starts 10 px over its window's top,",
+    () {
+      late ChromiumPage page;
+      const second = 'p[data-lines="6-6"]';
+
+      setUp(() async {
+        page = await showOnLines(threadsPageAmid(80));
+        final stands = await page.rectOf(second);
+        await page.evaluate('scrollTo(0, ${stands.top + 10})');
+        await page.nextFrame();
+      });
+
+      tearDown(() => page.close());
+
+      test(
+        'when the app asks which block is read, '
+        "then it's told that paragraph's lines, and that it stands 10 px over.",
+        () async {
+          final read = await page.evaluate('__ruddr.blockRead()');
+
+          expect(read, {
+            'lines': [6, 6],
+            'at': closeTo(-10, 1),
+          });
+        },
+      );
+
+      test(
+        "when the app stands the list's second item's own, on line 10, 40 px down, "
+        'then it stands there.',
+        () async {
+          await page.evaluate('__ruddr.standBlock([10, 10], 40)');
+          await page.nextFrame();
+
+          expect((await page.rectOf('li li')).top, closeTo(40, 1));
+        },
+      );
+    },
+  );
+
+  test("Given threads.md's page at its very top, "
+      'when the app asks which block is read, '
+      'then none is, as what comes first is read there.', () async {
+    final page = await showOnLines(threadsPageAmid(80));
+
+    final read = await page.evaluate('__ruddr.blockRead()');
+    await page.close();
+
+    expect(read, isNull);
+  });
 }

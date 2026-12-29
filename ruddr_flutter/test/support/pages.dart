@@ -382,6 +382,27 @@ class FakePageSurface implements PageSurface {
     drawnAt = y;
   }
 
+  /// The first block of [linePlaces] in sight, once it's scrolled down.
+  @override
+  Future<({BlockLines lines, double at})?> blockRead() async {
+    if (y <= 0) return null;
+    final inSight = [
+      for (final MapEntry(:key, :value) in linePlaces.entries)
+        if (value.bottom > 0) (lines: key, at: value.top),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    return inSight.firstOrNull;
+  }
+
+  /// Each block it was stood by, and how far down its window.
+  final stoodBy = <({BlockLines lines, double at})>[];
+
+  @override
+  Future<double> standBlock(BlockLines lines, {required double at}) async {
+    stoodBy.add((lines: lines, at: at));
+    if (linePlaces[lines] case final place?) scrollBy(place.top - at);
+    return drawnAt = y;
+  }
+
   @override
   Future<void> drawn({
     Duration within = const Duration(milliseconds: 250),

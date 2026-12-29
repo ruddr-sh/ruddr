@@ -88,6 +88,30 @@ class CodeCursor extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Another text takes the place of the one its rows showed, as its file is
+  /// written (A625): it stays on the line it's on, and its selection on the
+  /// lines it runs from and to, each by what [now] says of its row: the row
+  /// that line has by now, or, the line changed or gone, the one that stands
+  /// in its place, where nothing of it is selected and it stands at the
+  /// line's start. Its code is about to be drawn with that text, which tells
+  /// who follows it.
+  void textComes(({Object row, bool same}) Function(Object row) now) {
+    ({CodeCaret at, bool same}) on(CodeCaret caret) => switch (now(caret.row)) {
+      (:final row, same: true) => (
+        at: (row: row, offset: caret.offset),
+        same: true,
+      ),
+      (:final row, same: false) => (at: (row: row, offset: 0), same: false),
+    };
+    final at = _at, anchor = _anchor;
+    if (at == null) return;
+    final end = on(at);
+    final start = anchor == null ? null : on(anchor);
+    _at = end.at;
+    _anchor = end.same && (start?.same ?? false) ? start!.at : null;
+    if (!end.same) _goal = null;
+  }
+
   /// It goes, as the code's rows do.
   void clear() {
     if (_at == null && _anchor == null) return;

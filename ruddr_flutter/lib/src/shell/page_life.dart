@@ -256,7 +256,9 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// One whose versions load from where [_urlOf] says, as a Markdown file
   /// of Files' does, drawn by the server (A269), its notes on the lines of
   /// the block each is on where [onLines], as Files' are (A301).
-  AgentPageLife.at(this._web, this._urlOf, {this.onLines = false})
+  /// [stands] says where lines of the version shown stand in another, by
+  /// which the block you read keeps its place as that one comes (A625).
+  AgentPageLife.at(this._web, this._urlOf, {this.onLines = false, this._stands})
     : super(_web.surface) {
     _hear();
     editing.addListener(_edited);
@@ -305,6 +307,10 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Whether a note on its page is on the lines of the block it's on, as
   /// Files' notes on a Markdown file are (A301), each view dressed so.
   final bool onLines;
+
+  /// Where lines of the version shown stand in another; none for a page
+  /// that's as far down in each.
+  final BlockLines Function(BlockLines lines, int version)? _stands;
 
   var _markdown = false;
 
@@ -674,7 +680,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       await beside.load(url);
       if (_stale(shown)) return;
       await _dressView(beside, layer: true);
-      double y;
+      double y, stood;
       while (true) {
         if (_stale(shown)) return;
         if (_address != at) {
@@ -685,7 +691,7 @@ class AgentPageLife extends PageLife<PageSurface> {
         }
         y = await shown.scrollY();
         if (_stale(shown)) return;
-        await beside.scrollTo(y);
+        stood = await _standAs(shown, beside, view.version, y);
         await beside.drawn();
         if (_stale(shown)) return;
         if (_address == at && await shown.scrollY() == y) {
@@ -698,7 +704,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       _surface = beside;
       _hear();
       _shown = view.version;
-      _y = y;
+      _y = stood;
       // Its layer goes on anew, for the places it finds in this version.
       _put = null;
       // A version that came while you were away fades in over the one
@@ -717,6 +723,26 @@ class AgentPageLife extends PageLife<PageSurface> {
         _redraw();
       }
     }
+  }
+
+  /// Scrolls [beside], version [version], to where [shown] stands, [y] down:
+  /// as far down, or, a file's page ([_stands]), so that the block you read
+  /// stands where it stands, wherever that version has it (A625). How far down
+  /// it is then.
+  Future<double> _standAs(
+    PageSurface shown,
+    PageSurface beside,
+    int version,
+    double y,
+  ) async {
+    final stands = version == _shown ? null : _stands;
+    if (stands != null) {
+      if (await shown.blockRead() case (:final lines, :final at)) {
+        return beside.standBlock(stands(lines, version), at: at);
+      }
+    }
+    await beside.scrollTo(y);
+    return y;
   }
 
   /// Puts what it's dressed in on [surface]: the app's colours, Note, notes

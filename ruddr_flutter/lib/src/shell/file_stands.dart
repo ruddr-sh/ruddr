@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart' show WidgetRef;
 
 import '../model/review.dart' show CodeSide;
 import 'code_layout.dart';
+import 'files_state.dart';
+import 'menu_toast.dart';
 import 'review_code.dart';
 import 'review_left.dart';
 import 'review_state.dart' show linesMoved;
@@ -17,13 +20,9 @@ class FileStands {
   final CodeLayout _layout;
   final ScrollController _scroll;
 
-  /// The line the last go took the code to, until another text comes, and
-  /// what tells that you haven't scrolled since: a row, none in a file with
-  /// none, and how far down the view it stood. [lands] is whether the text
-  /// shown holds the line, the row its own; else the first in view. [there]
-  /// is still to be told that the code is there.
-  ({int line, bool lands, Object? row, double at, ValueChanged<Object>? there})?
-  _went;
+  /// The last go to a line that may be of another text than the one shown,
+  /// until that one comes or proves the same.
+  _Went? _went;
 
   /// The line of the text shown that the last go took the code to ([goTo]),
   /// and the row held for it, until its rows are laid out there: from then on
@@ -32,27 +31,53 @@ class FileStands {
 
   /// Takes the code to [line], as a found line's go does, a third down,
   /// through the one path to a row ([goToCodeRow]; A164), by its row's id.
-  /// Past the end of the text it shows, as a line written since that was
-  /// read, it goes there once another comes ([textComes]). [there] is told
-  /// the line's row, by its id, as the code is there. [ofText] for a line that
-  /// the text shown is known to have there, as a thread's (A617): another text
-  /// takes it wherever it stands in that one, as any line you read.
-  void goTo(int line, {ValueChanged<Object>? there, bool ofText = false}) {
+  /// [there] is told the row, by its id, as the code is there, and [absent]
+  /// once the file is known not to have the line. With no [again], it's a line
+  /// of the text shown: another text takes it wherever it stands in that one,
+  /// as any line you read. Else [again], the read that says which line it is
+  /// ([FilesShowing.readFor]), may bring another text, which has it by its
+  /// number: past the end of the one shown, as a line written since that was
+  /// read, it goes there then ([textComes]; A625).
+  void goTo(
+    int line, {
+    ValueChanged<Object>? there,
+    VoidCallback? absent,
+    Future<FilesAgain?>? again,
+  }) {
     if (!_scroll.hasClients) return;
     _landing = null;
+    _went = null;
+    void may(_Went went) {
+      if (again == null) return;
+      _went = went;
+      unawaited(
+        again.then((read) {
+          went.waits = false;
+          if (read == null || !identical(_went, went)) return;
+          final gone = !went.lands && read.file.lines.length < line;
+          // It was a line of the text shown all along, or there's none.
+          if (gone || went.lands && !read.another) _went = null;
+          if (gone) absent?.call();
+        }),
+      );
+    }
+
     final rows = _layout.rows;
-    final at = rows.indexWhere(
-      (row) => row is CodeLine && row.line.newLine == line,
-    );
+    final at = _rowOf(line);
     if (at < 0) {
+      if (again == null) return absent?.call();
       final pixels = _scroll.position.pixels;
       final first = _layout.rowInView(_layout.metrics.top, pixels);
-      _went = (
-        line: line,
-        lands: false,
-        row: first == null ? null : rows[first].id,
-        at: first == null ? 0 : _layout.inView(first, pixels),
-        there: there,
+      may(
+        _Went(
+          line,
+          lands: false,
+          row: first == null ? null : rows[first].id,
+          at: first == null ? 0 : _layout.inView(first, pixels),
+          there: there,
+          absent: absent,
+          again: again,
+        ),
       );
       return;
     }
@@ -67,10 +92,9 @@ class FileStands {
     );
     // Held there already, for the frame that lays it out.
     final held = _layout.held;
-    _landing = ofText && held != null ? (line: line, held: held) : null;
-    _went = held == null || ofText
-        ? null
-        : (line: line, lands: true, row: id, at: held.at, there: null);
+    if (held == null) return;
+    _landing = again == null ? (line: line, held: held) : null;
+    may(_Went(line, lands: true, row: id, at: held.at));
   }
 
   /// Another text of the file at [path] comes: the line that keeps its place
@@ -78,9 +102,9 @@ class FileStands {
   /// the view it stands: the one you read, from [under] what covers the code's
   /// top. None at that top with nothing resting on a line, which stays there;
   /// nor where a go went until you scroll, whose line is the one of that
-  /// number in the text that comes, as what found it read it: it goes there
-  /// now if it couldn't. One on its way to a line of the text shown keeps that
-  /// line (A617).
+  /// number in the text that its read brings, as what found it read it: it
+  /// goes there now if it couldn't. One on its way to a line of the text shown
+  /// keeps that line (A617).
   ({CodeLines line, double at})? textComes(
     String path, {
     required double under,
@@ -102,10 +126,17 @@ class FileStands {
       );
     }
     if (went != null && _stillAt(went.row, went.at, pixels)) {
+      // One read before the go's own came first: that one says where it is.
+      if (went.waits) _went = went;
       if (!went.lands) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          goTo(went.line, there: went.there);
-          _went = null;
+          if (_rowOf(went.line) < 0) return;
+          goTo(
+            went.line,
+            there: went.there,
+            absent: went.absent,
+            again: went.waits ? went.again : null,
+          );
         });
       }
       return null;
@@ -118,6 +149,11 @@ class FileStands {
       under: under,
     );
   }
+
+  /// The place among the rows of the one that shows [line]; -1 for none.
+  int _rowOf(int line) => _layout.rows.indexWhere(
+    (row) => row is CodeLine && row.line.newLine == line,
+  );
 
   /// Whether [row] still stands [at] down the view, its top [pixels] down
   /// its scroll; so too with no row.
@@ -148,3 +184,35 @@ class FileStands {
     );
   }
 }
+
+/// Where a go took the code to [line] ([FileStands.goTo]), and what tells that
+/// you haven't scrolled since: [row], none in a file with none, and how far
+/// down the view it stood, [at]. [lands] is whether the text shown holds the
+/// line, [row] its own; else [row] is the first in view, and [there] or
+/// [absent] is still to be told, once [again] is done. It [waits] until then.
+class _Went {
+  _Went(
+    this.line, {
+    required this.lands,
+    required this.row,
+    required this.at,
+    this.there,
+    this.absent,
+    this.again,
+  });
+
+  final int line;
+  final bool lands;
+  final Object? row;
+  final double at;
+  final ValueChanged<Object>? there;
+  final VoidCallback? absent;
+  final Future<FilesAgain?>? again;
+  var waits = true;
+}
+
+/// Says that the file at [path] has no [line], as a go to it finds, once it's
+/// known (A625): on both devices, in the toast at the window's foot.
+void sayNoLine(WidgetRef ref, String path, int line) => ref
+    .read(menuToastProvider.notifier)
+    .show("Line $line isn't in ${path.split('/').last}");

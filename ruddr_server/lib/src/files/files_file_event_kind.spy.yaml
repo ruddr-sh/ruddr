@@ -1,0 +1,10 @@
+### What a [FilesFileEvent] tells (A625).
+enum: FilesFileEventKind
+serialized: byName
+default: unknown
+values:
+  ### A kind this app doesn't know yet.
+  - unknown
+  ### The file's text as it stands now, first, then after each write that
+  ### changed it.
+  - text

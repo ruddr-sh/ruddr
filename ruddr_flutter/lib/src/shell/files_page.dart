@@ -45,6 +45,7 @@ class FilesPage extends ChangeNotifier {
       (version, file, address) => _root.urlOf(version, file, address: address),
       // Files' notes are on lines (A301).
       onLines: true,
+      stands: _standIn,
     )..markdown = true;
   }
 
@@ -103,6 +104,19 @@ class FilesPage extends ChangeNotifier {
       final edits? => edits.editedOf(first, last),
       null => (first: first, last: last),
     };
+  }
+
+  /// Where its page's [lines] stand in version [version]'s, which is about to
+  /// take its place (A625).
+  BlockLines _standIn(BlockLines lines, int version) {
+    final from = fileShown, to = _versions[version]?.file;
+    final (:first, :last) = linesInFile(lines);
+    final moved = linesMoved(
+      (file: at.path, first: first, last: last, side: CodeSide.head),
+      from: from?.lines,
+      to: to?.lines,
+    );
+    return (first: moved.first, last: moved.last);
   }
 
   BlockLines _inShown(BlockLines lines, FilesFile? file) {

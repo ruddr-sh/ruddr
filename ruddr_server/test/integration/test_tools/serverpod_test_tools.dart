@@ -107,6 +107,8 @@ import 'package:ruddr_server/src/generated/feedback/answered_wrong.dart'
 import 'package:ruddr_server/src/generated/files/files_code.dart' as _ilb0mq6m;
 import 'package:ruddr_server/src/generated/files/files_entry.dart' as _i56rni1b;
 import 'package:ruddr_server/src/generated/files/files_file.dart' as _ilz0yt1h;
+import 'package:ruddr_server/src/generated/files/files_file_event.dart'
+    as _irdnhdi6;
 import 'package:ruddr_server/src/generated/files/files_matches.dart'
     as _iuu1zl65;
 import 'package:ruddr_server/src/generated/files/files_names.dart' as _iiyy9j30;
@@ -4722,6 +4724,45 @@ class _FilesEndpoint {
               arguments: {
                 'projectId': projectId,
                 'worktree': worktree,
+              },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_irdnhdi6.FilesFileEvent> watchFile(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    String worktree,
+    String path,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_irdnhdi6.FilesFileEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'files',
+              method: 'watchFile',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'files',
+              methodName: 'watchFile',
+              arguments: {
+                'projectId': projectId,
+                'worktree': worktree,
+                'path': path,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,

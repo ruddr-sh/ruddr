@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,10 @@ import 'pages.dart' show FakePageWeb;
 
 /// What an agent writes in the place of mooring 100.
 const mooring100Since = '  mooring(100, free: true);';
+
+/// What the server waits for before it tells of a write ([FakeBackend.filesToldAfter]),
+/// for one the app isn't told of while the test lasts.
+Future<void> get notToldYet => Completer<void>().future;
 
 /// Has an agent write mooring 100 anew on disk.
 void mooring100Rewritten(FakeBackend backend) {

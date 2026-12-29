@@ -25,6 +25,7 @@ import '../support/app.dart' show FakeFrame, deliver, mouseIn, showChat;
 import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
+import '../support/noted_lines.dart' show notToldYet;
 import '../support/pages.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/semantics.dart';
@@ -1614,7 +1615,9 @@ void main() {
           await openFileInFiles(tester, CodeFiles.threadsDoc);
           await changeBlock(tester, web, 3, 3, 'Temporary edit.');
 
-          backend.tellFile(writtenDraftDoc);
+          backend
+            ..filesToldAfter = notToldYet
+            ..tellFile(writtenDraftDoc);
           await tester.tap(inHead('Discard'));
           await letPageSettle(tester);
           web.shown.clickBlock(3, 3);

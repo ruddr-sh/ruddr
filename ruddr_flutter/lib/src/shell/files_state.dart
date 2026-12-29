@@ -74,7 +74,9 @@ class FilesOf {
 /// open, by its path from the worktree's top; the tree's folders open, by
 /// their paths; the line in front of you in the file, the last you clicked,
 /// noted or found, which Open in VS Code opens; how many times something
-/// asked the code to go there, as a found line does; how far into the line
+/// asked the code to go there, as a found line does, and how many reads of
+/// files the window had begun as it last did, by which a file read before then
+/// is read again for it ([FilesShowing.readFor]; A625); how far into the line
 /// the cursor stands there, as at a definition's name; and the thread whose
 /// card is focused in the margin. The window keeps it while it runs.
 @immutable
@@ -86,6 +88,7 @@ class FilesPlace {
     this.open = const {},
     this.line,
     this.goes = 0,
+    this.asked = 0,
     this.offset = 0,
     this.focused,
   });
@@ -96,6 +99,7 @@ class FilesPlace {
   final Set<String> open;
   final int? line;
   final int goes;
+  final int asked;
   final int offset;
   final ChatThreadId? focused;
 
@@ -114,6 +118,7 @@ class FilesPlace {
     int? line,
     bool noLine = false,
     int? goes,
+    int? asked,
     int? offset,
     ChatThreadId? focused,
     bool noFocus = false,
@@ -124,6 +129,7 @@ class FilesPlace {
     open: open ?? this.open,
     line: noLine ? null : line ?? this.line,
     goes: goes ?? this.goes,
+    asked: asked ?? this.asked,
     offset: goes == null ? this.offset : offset ?? 0,
     focused: noFocus ? null : focused ?? this.focused,
   );
@@ -386,6 +392,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
       line: line,
       noLine: line == null && path != state.file,
       goes: line == null ? null : state.goes + 1,
+      asked: ref.read(filesKeptProvider).began,
       offset: offset,
       noFocus: line != null || path != state.file,
     );
@@ -400,8 +407,8 @@ class FilesPlaces extends Notifier<FilesPlace> {
     };
   }
 
-  /// Opens [file], as a name in a chat's words does (A529), at [line], the
-  /// first of those it gives, the cursor on it (L723); the tree's
+  /// Opens [file], as a name in a chat's words does (A529), at the lines it
+  /// gives, [first] to [last], which light up for a moment; the tree's
   /// folders open as in [from], the file it was named over, if one was. In a
   /// worktree come since they were listed, as the folder of a team's first
   /// report (S794), they're listed again.
@@ -421,6 +428,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
       },
       line: line,
       goes: line == null ? state.goes : state.goes + 1,
+      asked: ref.read(filesKeptProvider).began,
     );
     ref.read(filesOpensProvider(files).notifier).opened();
   }
@@ -439,6 +447,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
       open: place.open,
       line: place.line,
       goes: place.goes,
+      asked: place.asked,
       offset: place.offset,
       focused: place.focused,
     );
@@ -745,6 +754,11 @@ class FilesKept {
   final _kept = <FilesAt, FilesShown>{};
   final _reading = <FilesAt, Future<FilesShown>>{};
 
+  /// How many reads it began, and which of them each file's last was.
+  int get began => _began;
+  var _began = 0;
+  final _lastBegan = <FilesAt, int>{};
+
   /// The text being coloured at each place, and its colours on their way.
   final _colouring = <FilesAt, (FilesFile, Future<FilesShown>)>{};
 
@@ -761,7 +775,9 @@ class FilesKept {
     _kept.remove(at);
     _kept[at] = shown;
     while (_kept.length > most) {
-      _kept.remove(_kept.keys.first);
+      final gone = _kept.keys.first;
+      _kept.remove(gone);
+      if (!_reading.containsKey(gone)) _lastBegan.remove(gone);
     }
   }
 
@@ -770,10 +786,17 @@ class FilesKept {
   /// this read has them; one being read is read once. A text longer than the
   /// window's thread reads at once
   /// ([CodeGrammar.readsNow]) comes before its colours ([coloured]).
-  Future<FilesShown> read(Backend backend, FilesAt at) =>
-      _reading[at] ??= _read(backend, at).whenComplete(() {
-        _reading.remove(at);
-      });
+  Future<FilesShown> read(Backend backend, FilesAt at) {
+    if (_reading[at] case final under?) return under;
+    _lastBegan[at] = ++_began;
+    return _reading[at] = _read(backend, at).whenComplete(() {
+      _reading.remove(at);
+    });
+  }
+
+  /// Whether the last read of [at], done or under way, began after [asked]
+  /// reads had ([began]).
+  bool readSince(FilesAt at, int asked) => (_lastBegan[at] ?? 0) > asked;
 
   /// The read of [at] under way; none while it isn't being read.
   Future<FilesShown>? reading(FilesAt at) => _reading[at];
@@ -858,12 +881,17 @@ final filesKeptProvider = Provider<FilesKept>((_) => FilesKept());
 /// The file at [FilesAt] as Files shows it: at once when it's kept, then
 /// again if it changed; else once it's read and coloured, so that its
 /// first frame has its colours; then with its language's server's tokens,
-/// once they come.
+/// once they come. While it's shown it follows the file on disk, whatever
+/// writes it (A625).
 final filesShownProvider = AsyncNotifierProvider.autoDispose
     .family<FilesShowing, FilesShown, FilesAt>(
       FilesShowing.new,
       retry: (_, _) => null,
     );
+
+/// What a read of a file again brought: the [file], and whether it's [another]
+/// text than the one it showed.
+typedef FilesAgain = ({FilesFile file, bool another});
 
 /// Shows a file of a worktree, as [filesShownProvider].
 class FilesShowing extends AsyncNotifier<FilesShown> {
@@ -877,7 +905,17 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
     final kept = ref.read(filesKeptProvider);
     _viewed.clear();
     _askedFor.clear();
+    _codeAsked.clear();
     ref.listen(_notesHere, (_, _) => _readForNew(backend, kept));
+    final watch = backend
+        .watchFile(at.project, at.worktree, at.path)
+        // One that can't be watched, as in a worktree that went, stays as it
+        // was read, which its read says why.
+        .listen(
+          (hash) => _written(backend, kept, hash),
+          onError: (Object _) {},
+        );
+    ref.onDispose(watch.cancel);
     if (kept.of(at) case final had?) {
       unawaited(_colours(kept, had));
       unawaited(_again(backend, kept, had));
@@ -934,6 +972,137 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
     unawaited(_again(backend, kept, shown));
   }
 
+  /// Which text the server told last that the file holds, by its hash.
+  ({String? hash})? _told;
+  var _follows = false;
+
+  /// The file holds the text of [hash] now, whatever wrote it (A625): it's
+  /// read again unless that's the one it was read with last.
+  Future<void> _written(Backend backend, FilesKept kept, String? hash) async {
+    _told = (hash: hash);
+    if (_follows) return;
+    _follows = true;
+    try {
+      // The read under way may bring it, or may have begun before it.
+      await future;
+      await kept.reading(at);
+      while (ref.mounted) {
+        final told = _told;
+        final shown = state.value;
+        if (shown == null) return;
+        final read = kept.of(at) ?? shown;
+        if (read.file.hash == told?.hash) {
+          // Read ahead of it for something else, as a Ctrl+hover does.
+          if (read.file.hash != shown.file.hash) _shows(kept, read);
+          return;
+        }
+        // Its text alone: its code comes after it, however long that takes, as
+        // the next text's does.
+        await _again(backend, kept, shown);
+        // What was written since is told too.
+        if (identical(told, _told)) return;
+      }
+    } catch (_) {
+      // It says why it couldn't be read, and reads it again as you ask.
+    } finally {
+      _follows = false;
+    }
+  }
+
+  /// The read that says which line the one that [place] goes to is; null where
+  /// that's the one of the text it shows, for both devices' code (A625).
+  ///
+  /// A line's number is the file's as you followed it, as its agent may have
+  /// just written it: a text read since then has it, one from before is read
+  /// again, once a read from before has ended. A thread's lines stand where
+  /// the read that has the thread says (A617), which another brings if this
+  /// one hasn't it.
+  Future<FilesAgain?>? readFor(FilesPlace place) {
+    final kept = ref.read(filesKeptProvider);
+    final shown = state.value;
+    if (shown == null) return null;
+    if (place.focused case final thread?) {
+      if (shown.notes?.containsKey(thread) ?? false) return null;
+      return kept
+              .reading(at)
+              ?.then(
+                (read) => _againAs(read, over: shown),
+                onError: (_) => null,
+              ) ??
+          Future.value();
+    }
+    if (kept.readSince(at, place.asked) && kept.reading(at) == null) {
+      final read = kept.of(at);
+      // Another waits as you press on the code ([holds]).
+      return read == null || read.file.hash == shown.file.hash
+          ? null
+          : Future.value(_againAs(read, over: shown));
+    }
+    return _readSince(kept, place.asked);
+  }
+
+  /// The file read once more than [asked] reads had begun, or by the one under
+  /// way if that began since; null if it couldn't be read.
+  Future<FilesAgain?> _readSince(FilesKept kept, int asked) async {
+    final backend = ref.read(backendProvider);
+    if (kept.reading(at) case final before? when !kept.readSince(at, asked)) {
+      try {
+        await before;
+      } catch (_) {
+        // The next says why.
+      }
+    }
+    if (!ref.mounted) return null;
+    final shown = state.value;
+    if (shown == null) return null;
+    final read = await _again(backend, kept, shown);
+    return read == null ? null : _againAs(read, over: shown);
+  }
+
+  static FilesAgain _againAs(FilesShown read, {required FilesShown over}) =>
+      (file: read.file, another: read.file.hash != over.file.hash);
+
+  /// How many presses hold the text it shows ([holds]), and whether another
+  /// was read meanwhile.
+  var _holds = 0;
+  var _waits = false;
+
+  /// Shows the text it shows from now on, whatever is read, while you press on
+  /// its code (A625): until as many [letsGo], as the last press ends.
+  void holds() => _holds++;
+
+  /// A press that [holds] its text ended: with the last, it shows the text it
+  /// read meanwhile.
+  void letsGo() {
+    if (_holds == 0 || --_holds > 0 || !_waits) return;
+    _waits = false;
+    if (!ref.mounted) return;
+    final kept = ref.read(filesKeptProvider);
+    if (kept.of(at) case final read?) _shows(kept, read);
+  }
+
+  /// Shows [read], another text of the file, or the same one, its threads
+  /// moved.
+  void _shows(FilesKept kept, FilesShown read) {
+    if (state.value case final now? when identical(now.file, read.file)) {
+      // The colours read of it stay.
+      state = AsyncData(
+        read.withColours({
+          ...now.colours,
+          ...read.colours,
+        }, coloured: now.coloured || read.coloured),
+      );
+      return;
+    }
+    if (_holds > 0) {
+      _waits = true;
+      return;
+    }
+    _viewed.clear();
+    state = AsyncData(read);
+    unawaited(_colours(kept, read));
+  }
+
   /// The lines whose colours were read as they came into view, by their
   /// numbers, while its colours are on their way.
   final _viewed = <int>{};
@@ -971,37 +1140,34 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
   }
 
   /// Reads the file again, [had] showing meanwhile, and shows it if it
-  /// changed; then its tokens.
-  Future<void> _again(Backend backend, FilesKept kept, FilesShown had) async {
+  /// changed: done once it's read, with it, or with none if it couldn't be. Its
+  /// tokens are asked for then, and come of their own ([_tokens]).
+  Future<FilesShown?> _again(
+    Backend backend,
+    FilesKept kept,
+    FilesShown had,
+  ) async {
     final FilesShown shown;
     try {
       shown = await kept.read(backend, at);
     } catch (_) {
       // What was read stands.
-      return _tokens(backend, kept, had);
+      if (ref.mounted) unawaited(_tokens(backend, kept, had));
+      return null;
     }
-    if (!ref.mounted) return;
-    if (!identical(shown, had)) {
-      if (state.value case final now? when identical(now.file, shown.file)) {
-        // The same text, its threads moved: the colours read of it stay.
-        state = AsyncData(
-          shown.withColours({
-            ...now.colours,
-            ...shown.colours,
-          }, coloured: now.coloured || shown.coloured),
-        );
-      } else {
-        _viewed.clear();
-        state = AsyncData(shown);
-        unawaited(_colours(kept, shown));
-      }
-    }
-    return _tokens(backend, kept, shown);
+    if (!ref.mounted) return null;
+    if (!identical(shown, had)) _shows(kept, shown);
+    unawaited(_tokens(backend, kept, shown));
+    return shown;
   }
+
+  /// The texts whose code is being asked for.
+  final _codeAsked = Set<FilesFile>.identity();
 
   /// Asks for [shown]'s language's server's code, its tokens and its
   /// symbols (S198), if it has none yet, and shows it once it comes, while
-  /// it still shows.
+  /// it still shows: that of a text another has taken the place of is
+  /// dropped.
   Future<void> _tokens(
     Backend backend,
     FilesKept kept,
@@ -1010,12 +1176,15 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
     final hash = shown.file.hash;
     if (hash == null || shown.file.language == null) return;
     if (shown.tokens.isNotEmpty || shown.symbols.isNotEmpty) return;
+    if (!_codeAsked.add(shown.file)) return;
     final FilesCodeRead code;
     try {
       code = await backend.filesCode(at.project, at.worktree, at.path, hash);
     } catch (_) {
       // No tokens leaves its grammar's colours.
       return;
+    } finally {
+      _codeAsked.remove(shown.file);
     }
     if (code.tokens.isEmpty && code.symbols.isEmpty && code.lacks.isEmpty) {
       return;

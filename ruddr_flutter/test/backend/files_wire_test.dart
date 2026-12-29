@@ -387,6 +387,56 @@ void main() {
     },
   );
 
+  group("Given kestrel's lib/socket_path.dart watched on the server,", () {
+    late FakeApi api;
+    late List<String?> told;
+
+    setUp(() async {
+      api = FakeApi();
+      told = heard(
+        backendOver(
+          api,
+        ).watchFile(const ProjectId(3), kestrel, 'lib/socket_path.dart'),
+      );
+      await pumpEventQueue();
+    });
+
+    test(
+      'when it tells the hash of its text, something the app has no kind for, and then another hash, '
+      'then the app has the two hashes.',
+      () async {
+        api.fileStreams[(3, kestrel, 'lib/socket_path.dart')]!.last
+          ..add(
+            wire.FilesFileEvent(kind: wire.FilesFileEventKind.text, hash: 'a1'),
+          )
+          ..add(wire.FilesFileEvent(kind: wire.FilesFileEventKind.unknown))
+          ..add(
+            wire.FilesFileEvent(kind: wire.FilesFileEventKind.text, hash: 'b2'),
+          );
+        await pumpEventQueue();
+
+        expect(told, ['a1', 'b2']);
+      },
+    );
+
+    test('when it says it has no such stream, as a server from before it, '
+        'then the app asks it no more.', () async {
+      api.fileStreams[(3, kestrel, 'lib/socket_path.dart')]!.last
+        ..addError(
+          wire.OpenMethodStreamException(
+            wire.OpenMethodStreamResponseType.endpointNotFound,
+          ),
+        )
+        ..close().ignore();
+      await pumpEventQueue();
+
+      expect(
+        api.fileStreams[(3, kestrel, 'lib/socket_path.dart')],
+        hasLength(1),
+      );
+    });
+  });
+
   group("Given kestrel's tree watched on the server,", () {
     late FakeApi api;
     late List<List<FilesEntry>> trees;

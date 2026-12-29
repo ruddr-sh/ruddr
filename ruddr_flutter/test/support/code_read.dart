@@ -272,6 +272,10 @@ Future<void> readLineAt(
   return rows.indexWhere((row) => row is CodeLine && row.line.text == text);
 }, under: under);
 
+/// How many lines the text that the code [code] finds shows has.
+int linesShownIn(WidgetTester tester, Finder code) =>
+    codeLayoutIn(tester, code).rows.whereType<CodeLine>().length;
+
 /// Where the view of the code [code] finds stands in the window.
 Rect codeViewIn(WidgetTester tester, Finder code) {
   final view =
@@ -388,3 +392,9 @@ Future<void> reviewComes(
 
 /// Where [what]'s top stands in the window.
 double topOf(WidgetTester tester, Finder what) => tester.getTopLeft(what).dy;
+
+/// A third down the view of [code], where a go to a line takes it.
+Matcher aThirdDown(WidgetTester tester, Finder code) {
+  final view = codeViewIn(tester, code);
+  return moreOrLessEquals(view.top + view.height / 3, epsilon: 1);
+}
