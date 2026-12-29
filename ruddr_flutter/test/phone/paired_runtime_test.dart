@@ -835,6 +835,36 @@ void main() {
     },
   );
 
+  test(
+    'Given an Android phone paired with Studio-PC, which answers on none of its ways, Anywhere included, '
+    'when the app launches, and stands in front until it says that its PC is out of reach, '
+    'then it says so since before its window opened.',
+    () async {
+      standPhone(TargetPlatform.android, messenger);
+      final never = Completer<void>();
+      final outside = await Outside.stand(messenger, dialsAnswer: never.future);
+      outside.api.isThere = false;
+      final silent = (await stalledServer(0)).port;
+      final studio = PairedPc(
+        addresses: const ['127.0.0.1'],
+        port: silent,
+        key: testPcKey,
+        name: 'Studio-PC',
+      );
+
+      final runtimes = await launch(
+        TargetPlatform.android,
+        MemoryTokens('token-1', studio),
+        outside,
+      );
+      final windowOpens = DateTime.now();
+      final reach = runtimes.root.runtime!.backend.reach..inFront = true;
+      await until(() => reach.value.lost, what: 'its PC out of reach');
+
+      expect(reach.value.since!.isBefore(windowOpens), isTrue);
+    },
+  );
+
   group(
     'Given an Android phone paired with Studio-PC, launched, reaching it through Anywhere, its ways in not answering,',
     () {

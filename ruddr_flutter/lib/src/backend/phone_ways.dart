@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:ruddr_client/local_server.dart'
     show answersAsRuddr, findWithin, firstAnswering;
+import 'package:ruddr_client/socket_pass.dart' show SocketBringing;
 
 import '../model/phone_pairing.dart';
 import 'anywhere_way.dart';
@@ -70,6 +71,11 @@ final class PinnedHttps extends HttpOverrides {
   /// connections take; none where the phone dials no Anywhere.
   AnywhereWay? anywhere;
 
+  /// Told each time any of [pc]'s bytes come, and whether on a connection
+  /// of its streams: a slow network brings them long before the event or the
+  /// answer they're of is whole ([Reach.hears]; A597).
+  void Function({required bool streams})? heard;
+
   /// The ways in of [pc] whose certificate held another key than its own,
   /// by their host: a PC whose key changed, or another server at its
   /// address, as a pairing meets it (A315).
@@ -98,6 +104,25 @@ final class PinnedHttps extends HttpOverrides {
     null => false,
   };
 
+  /// [connecting] to [url], telling [heard] of each byte it brings once it's
+  /// open.
+  ConnectionTask<Socket> _hearing(ConnectionTask<Socket> connecting, Uri url) {
+    // Serverpod's own path for its streams' WebSocket.
+    final streams = url.path == '/v1/websocket';
+    final socket = connecting.socket.then(
+      (socket) => SocketBringing(
+        socket,
+        socket.map((bytes) {
+          heard?.call(streams: streams);
+          return bytes;
+        }),
+      ),
+    );
+    // As [_overAnywhere]'s: a client that let go of it hears no failure.
+    socket.ignore();
+    return ConnectionTask.fromSocket(socket, connecting.cancel);
+  }
+
   Future<ConnectionTask<Socket>> _connect(
     Uri url,
     String? proxyHost,
@@ -109,7 +134,9 @@ final class PinnedHttps extends HttpOverrides {
         SocketException('A phone that paired with no PC reaches none'),
       );
     }
-    if (PhoneWays.throughAnywhere(url)) return _overAnywhere(url);
+    if (PhoneWays.throughAnywhere(url)) {
+      return _overAnywhere(url).then((it) => _hearing(it, url));
+    }
     if (_pinned(url)) {
       return SecureSocket.startConnect(
         url.host,
@@ -117,7 +144,7 @@ final class PinnedHttps extends HttpOverrides {
         context: _noRoots,
         onBadCertificate: (certificate) =>
             takes(certificate.der, host: url.host, port: url.port),
-      );
+      ).then((it) => _hearing(it, url));
     }
     // Every other, as the client would connect with no factory.
     if (proxyHost != null && proxyPort != null) {
@@ -319,9 +346,11 @@ final class PhoneWays {
   /// every way (A566): a look under way asks the ways in again ([_find]),
   /// Anywhere is dialled as on a new network ([AnywhereWay.networkChanged]),
   /// and each stream of [reach] that waits to open again opens, its waits
-  /// beginning anew ([Reach.tryAnew]).
+  /// beginning anew ([Reach.tryAnew]). And [reach] is told as any bytes of
+  /// the PC's come ([PinnedHttps.heard]).
   void hear(Stream<void> changes, Reach reach) {
     if (_ended) return;
+    pins.heard = reach.hears;
     _changes = changes.listen((_) {
       _back.add(null);
       _anywhere?.networkChanged();

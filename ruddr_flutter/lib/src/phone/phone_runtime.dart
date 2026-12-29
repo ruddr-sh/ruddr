@@ -147,6 +147,7 @@ final class PairedRuntime {
     if (_anywhere case final IrohAnywhere iroh) iroh.lendBehind();
     ways.hear(_moves(), backend.reach);
     backend.reach.asked.addListener(ways.tryNow);
+    backend.reach.looks();
     await ways.begin(beforeAnywhere: true);
     if (ended) return;
     unawaited(

@@ -1,9 +1,14 @@
 import 'dart:async';
-import 'dart:io' show SocketException;
+import 'dart:io'
+    show HandshakeException, HttpException, SocketException, WebSocketException;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
+import 'package:ruddr_client/local_server.dart' show answersAsRuddr;
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:web_socket_channel/web_socket_channel.dart'
+    show WebSocketChannelException;
 
 import 'backend.dart' show OutOfReach;
 import 'phone_ways.dart' show PhoneWays, PinnedHttps;
@@ -1503,6 +1508,19 @@ abstract interface class ServerApi {
     wire.AnsweredWrong answer, {
     String? sendId,
   });
+
+  /// `ruddr.identify()`, which takes no token: whether the server answered
+  /// it as Ruddr's [within] a time ([Reach.asks]; A597).
+  Future<bool> answers(Duration within);
+
+  /// Told as the streams' connection opens, the look for the server that a
+  /// stream waits for at an end ([Reach.opens]; A597).
+  Listenable get opening;
+
+  /// Ends the connection every stream is open on, as one that brings
+  /// nothing any more ([Reach.cuts]; A597): each ends as after a drop, and
+  /// opens again on another. A call on its way goes on.
+  void cutStreams();
 }
 
 /// Whether [error] is the server's refusal of a call or stream for the
@@ -1517,12 +1535,50 @@ bool isTokenRefusal(Object error) =>
 /// Whether [error], what a call failed with, says that the server wasn't
 /// reached, or went before it answered: Serverpod's own for a connection
 /// refused, dropped or timed out, the phone's for no way in, or its answer
-/// that the PC is out of reach (A570). The streams say so later, once one
-/// that dropped failed to open again ([Reach]).
+/// that the PC is out of reach (A570). The streams say so for the whole app
+/// ([Reach]).
 bool isUnreached(Object error) =>
     error is OutOfReach ||
     error is SocketException ||
     error is wire.ServerpodClientNetworkException;
+
+/// How a stream fails to open where the PC says at once that Ruddr's server
+/// isn't there (A597): nobody at its address, the connection refused, or
+/// closed before anything answered on it as Ruddr's. It alone says so at
+/// once ([Reach]): a try that ran out of its time doesn't, nor one the phone
+/// itself ended or couldn't make, as while its network is still coming up.
+final class ServerGone implements Exception {
+  const ServerGone([this.cause]);
+
+  /// What the opening failed with.
+  final Object? cause;
+
+  @override
+  String toString() => 'ServerGone: $cause';
+}
+
+/// Whether [error], what a stream failed to open with at one of the PC's own
+/// addresses, is that PC's answer that Ruddr's server isn't there
+/// ([ServerGone]).
+bool _saysGone(Object error) {
+  if (error is! wire.WebSocketConnectException) return false;
+  final cause = switch (error.error) {
+    WebSocketChannelException(:final inner) => inner,
+    final other => other,
+  };
+  return switch (cause) {
+    SocketException(:final osError?) => _nobodyThere.contains(
+      osError.errorCode,
+    ),
+    HttpException() || HandshakeException() || WebSocketException() => true,
+    _ => false,
+  };
+}
+
+/// What the systems call a connection refused, then a host nobody has:
+/// Linux and Android, a Mac and an iPhone, and Windows, whose own calls and
+/// sockets each have a name for it.
+const _nobodyThere = {111, 113, 61, 65, 1225, 1232, 10061, 10065};
 
 /// How a stream ends once the phone's PC answers nearer than where the
 /// stream was opened (A435; [LocalServer.moved]): no drop, as the server is
@@ -1537,6 +1593,11 @@ final class ServerMoved implements Exception {
 /// can stand before any of them opens ([opensStreams]).
 final class _CountingClient extends wire.Client {
   _CountingClient(super.host, {super.streamingConnectionTimeout});
+
+  /// Told as one of the app's streams opens on it with no other there, which
+  /// opens its connection.
+  void Function()? opens;
+  var _streaming = 0;
 
   /// How many calls and streams go through it now.
   var _going = 0;
@@ -1649,11 +1710,13 @@ final class _CountingClient extends wire.Client {
   /// [stream], counted from its listen until it ends or its listener
   /// leaves it.
   Stream<G> _counted<G>(Stream<G> stream) => Stream.multi((listener) {
+    if (_streaming++ == 0) opens?.call();
     _going++;
     var going = true;
     void ends() {
       if (!going) return;
       going = false;
+      _streaming--;
       _ended();
     }
 
@@ -1730,6 +1793,7 @@ class ClientApi implements ServerApi {
   ClientApi._(wire.Client client, this._local, wire.Client? streams)
     : _client = client,
       _streams = streams ?? client {
+    if (_streams case final _CountingClient streams) streams.opens = _opens;
     client.authKeyProvider = _held;
     if (!identical(_streams, client)) _streams.authKeyProvider = _key;
     // Heard before any of its streams hears it, each opened after this.
@@ -1863,8 +1927,14 @@ class ClientApi implements ServerApi {
     return before;
   }
 
-  _CountingClient _streamsAt(Uri address) =>
-      _made('$address')..authKeyProvider = _key;
+  _CountingClient _streamsAt(Uri address) => _made('$address')
+    ..authKeyProvider = _key
+    ..opens = _opens;
+
+  @override
+  Listenable get opening => _opensNow;
+  final _opensNow = ValueNotifier(0);
+  void _opens() => _opensNow.value++;
 
   /// The streams that moved and still stand where they were, and the ways
   /// they came by with them, until [_letGo].
@@ -1882,6 +1952,27 @@ class ClientApi implements ServerApi {
     _leaving.clear();
   }
 
+  /// On a connection of its own, as those that stand may be the ones that
+  /// went.
+  @override
+  Future<bool> answers(Duration within) => answersAsRuddr(
+    _local?.address ?? Uri.parse(_streams.host),
+    within: within,
+  );
+
+  /// The next streams open through a client of their own, as Serverpod's
+  /// waits for the end of a connection it closes, 5 s where nothing
+  /// answers, before it opens another.
+  @override
+  void cutStreams() {
+    final before = _streams;
+    if (before is _CountingClient && !identical(before, _client)) {
+      _streams = _streamsAt(Uri.parse(before.host));
+      before.closeOnceDone();
+    }
+    unawaited(before.closeStreamingMethodConnections());
+  }
+
   /// Closes its clients, the streams' with them.
   void close() {
     _letGo();
@@ -1893,6 +1984,11 @@ class ClientApi implements ServerApi {
     _client.close();
     if (!identical(_streams, _client)) _streams.close();
   }
+
+  /// Whether its streams go through Anywhere, where a connection that ends
+  /// says nothing of the PC.
+  bool get _throughAnywhere =>
+      PhoneWays.throughAnywhere(Uri.parse(_streams.host));
 
   /// The stream [open] opens, with this machine's server looked for again
   /// once it ends or fails, as when the server it was opened on is gone
@@ -1909,13 +2005,21 @@ class ClientApi implements ServerApi {
   /// (S446). As it is for a server the build names. Each stream of yours
   /// waits for the pairing first ([_paired]); the [pairing]'s own doesn't.
   /// It ends as the server is found nearer ([_untilMoved]), which is there
-  /// too, unless it [stays] where it was opened until its own end.
+  /// too, unless it [stays] where it was opened until its own end. Where the
+  /// PC says that its server isn't there, it fails as [ServerGone]: for one
+  /// that's looked for, only once the look has found it nowhere else, as one
+  /// way that refuses says nothing of the others.
   Stream<T> _watched<T>(
     Stream<T> Function() open, {
     bool pairing = false,
     bool stays = false,
   }) {
-    Stream<T> begun() => pairing ? open() : _paired(open);
+    Stream<T> begun() => (pairing ? open() : _paired(open)).handleError(
+      (Object error, StackTrace stack) => Error.throwWithStackTrace(
+        !_throughAnywhere && _saysGone(error) ? ServerGone(error) : error,
+        stack,
+      ),
+    );
     Stream<T> opened() => stays ? begun() : _untilMoved(begun);
     final local = _local;
     if (local == null) return opened();
@@ -1924,9 +2028,12 @@ class ClientApi implements ServerApi {
       var cancelled = false;
       // The server ended it itself: it's there.
       var answered = false;
+      // Refused where it was, until the look has ended.
+      (ServerGone, StackTrace, Uri)? refused;
 
       void start() {
         if (cancelled) return;
+        final at = local.address;
         final Stream<T> stream;
         try {
           stream = opened();
@@ -1951,12 +2058,23 @@ class ClientApi implements ServerApi {
                 ..lost()
                 ..lookAgain().ignore();
             }
-            listener.addError(error, stack);
+            if (error is ServerGone) refused = (error, stack, at);
+            listener.addError(
+              error is ServerGone ? error.cause ?? error : error,
+              stack,
+            );
           },
           onDone: () async {
             if (!answered) {
               local.lost();
               await local.lookAgain();
+            }
+            if (refused case (
+              final gone,
+              final stack,
+              final at,
+            ) when local.address == at) {
+              listener.addError(gone, stack);
             }
             unawaited(listener.close());
           },

@@ -202,9 +202,17 @@ final class IrohAnywhere implements AnywhereWay {
   /// the connection up after 30 s.
   static const silentWithin = Duration(seconds: 10);
 
+  /// How long after the last packet that went or came iroh pings on a
+  /// connection at rest: it says how long ago one that heard nothing was
+  /// last asked.
+  static const _pingsAfter = Duration(seconds: 5);
+
   /// How long a connection may hear nothing, asked as the phone's network
   /// changed, before the phone closes it and dials again (A566): what's lost
-  /// goes out again within 2 s, so it had a second try.
+  /// goes out again within 2 s, so it had a second try. It counts from
+  /// iroh's own ping where one went unanswered before (A597): what was lost
+  /// in a longer silence goes out again up to as long after it, and a dial
+  /// takes a second.
   static const answersWithin = Duration(seconds: 3);
 
   /// How long its endpoint stays the one it dials by, whatever the phone's
@@ -283,6 +291,11 @@ final class IrohAnywhere implements AnywhereWay {
   /// The connection that stands to each server, by its EndpointId.
   final _connections = <String, Connection>{};
 
+  /// What each connection that stands had heard as the phone last listened,
+  /// and for how many of the seconds it listened it had heard nothing by
+  /// then.
+  final _heard = <String, ({int datagrams, Duration silent})>{};
+
   /// The dial under way to each server, which a [reach] meanwhile shares.
   final _dialing = <String, Future<bool>>{};
 
@@ -333,7 +346,11 @@ final class IrohAnywhere implements AnywhereWay {
   void networkChanged() {
     tryNow();
     _bindAnew();
-    _connections.forEach(_closeUnlessHeard);
+    for (final MapEntry(key: server, value: connection) in [
+      ..._connections.entries,
+    ]) {
+      unawaited(_closeUnlessHeard(server, connection));
+    }
   }
 
   /// Closes its endpoint, unless it's [newFor] or a connection stands on it:
@@ -358,17 +375,26 @@ final class IrohAnywhere implements AnywhereWay {
 
   /// Closes [connection] to [server] where it hears nothing within
   /// [answersWithin], asked now by a datagram of no bytes, which iroh
-  /// answers at the other end at once, and its endpoint once none stands on
-  /// it ([_bindAnew]). One that takes no datagram is left to
-  /// [_closeOnceSilent].
+  /// answers at the other end at once, or before by iroh's own ping, and its
+  /// endpoint once none stands on it ([_bindAnew]). So one that fell silent
+  /// as the network went never outlives that time, to end by itself
+  /// ([_closeOnceSilent]) and leave the next dial an endpoint whose relay is
+  /// as silent (A597). One that takes no datagram is left to that.
   Future<void> _closeUnlessHeard(String server, Connection connection) async {
     final heard = connection.stats.udpRxDatagrams;
-    try {
-      connection.sendDatagram(const []);
-    } on Object {
-      return;
+    final silent = switch (_heard[server]) {
+      (:final datagrams, :final silent) when datagrams == heard => silent,
+      _ => Duration.zero,
+    };
+    final asked = silent > _pingsAfter ? silent - _pingsAfter : Duration.zero;
+    if (asked < answersWithin) {
+      try {
+        connection.sendDatagram(const []);
+      } on Object {
+        return;
+      }
+      await Future<void>.delayed(answersWithin - asked);
     }
-    await Future<void>.delayed(answersWithin);
     if (!identical(_connections[server], connection) ||
         connection.stats.udpRxDatagrams != heard) {
       return;
@@ -419,6 +445,7 @@ final class IrohAnywhere implements AnywhereWay {
     _boundAt = null;
     _atRelay = false;
     _connections.clear();
+    _heard.clear();
     unawaited(_relayStatus?.cancel());
     _relayStatus = null;
     if (_denied.isCompleted) _denied = Completer();
@@ -613,6 +640,7 @@ final class IrohAnywhere implements AnywhereWay {
   void _forget(String server, Connection connection) {
     if (!identical(_connections[server], connection)) return;
     _connections.remove(server);
+    _heard.remove(server);
     _closeOnceDenied();
   }
 
@@ -624,16 +652,21 @@ final class IrohAnywhere implements AnywhereWay {
   /// that slept meanwhile, its app held, listened to nothing, and its
   /// connection may stand.
   void _closeOnceSilent(String server, Connection connection) {
-    var heard = connection.stats.udpRxDatagrams;
-    var silent = Duration.zero;
+    _heard[server] = (
+      datagrams: connection.stats.udpRxDatagrams,
+      silent: Duration.zero,
+    );
     const every = Duration(seconds: 1);
     Timer.periodic(every, (listening) {
       if (!identical(_connections[server], connection)) {
         return listening.cancel();
       }
+      final before = _heard[server]!;
       final now = connection.stats.udpRxDatagrams;
-      silent = now == heard ? silent + every : Duration.zero;
-      heard = now;
+      final silent = now == before.datagrams
+          ? before.silent + every
+          : Duration.zero;
+      _heard[server] = (datagrams: now, silent: silent);
       if (silent < silentWithin || connection.paths.any((path) => path.isIp)) {
         return;
       }

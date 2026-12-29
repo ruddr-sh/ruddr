@@ -31,17 +31,54 @@ class ServerReach {
 }
 
 /// The app's one reach of its server (loading.md, *Out of reach*), fed by
-/// every stream [reconnecting] opens. It's lost once a stream that dropped
-/// failed to open again too, with no stream hearing the server since it
-/// dropped, since that drop; and reached again as soon as any stream hears
-/// the server, when every stream still waiting to open again opens at once.
-/// [tryNow] cuts every stream's wait short, as you ask, and says so first
-/// ([asked]); [tryAnew] does as the phone is back, their waits beginning
-/// anew. A stop the server said it makes, as it restarts, is no loss for
-/// [restartWithin] ([restarting]).
+/// every stream [reconnecting] opens. Two things lose it, and never how many
+/// of them failed (A597):
+/// - its PC says at once that it isn't there, as one that refuses the
+///   connection of a stream that opens, with no stream hearing the server
+///   since that one dropped: it's lost since that drop;
+/// - nothing is heard of it for [lostAfter] while Ruddr is in front
+///   ([inFront]), as on a network that takes all and answers nothing, where
+///   nothing drops, and whichever of its ways are still tried by then, the
+///   look as the app opens included ([looks]). What the streams bring by
+///   themselves says it's there, the machine's reading every 5 s among it,
+///   and on the phone each byte of what isn't whole yet ([hears]); only once
+///   none came for [askAfter] does it ask ([asks]). It listens and asks at
+///   no other time, so a phone in a pocket spends nothing on it. The streams
+///   that were open end then ([cuts]), and open again wherever the server is
+///   by now.
+///
+/// A connection of the streams that brought nothing for [lostAfter] since it
+/// opened ([opens]) ends the same way ([cuts]), whether the server is lost or
+/// not: each stream's first event comes at once from a server that's there.
+///
+/// It's reached again as soon as any stream hears the server, and every
+/// stream still waiting to open again opens at once, as after a drop too
+/// short to lose it. [tryNow] cuts every stream's wait short, as you ask,
+/// and says so first ([asked]); [tryAnew] does as the phone is back, their
+/// waits beginning anew. A stop the server said it makes, as it restarts, is
+/// no loss for [restartWithin] ([restarting]).
+///
 /// It tells time by its own clock, when given one, else by the zone's.
 class Reach extends ValueNotifier<ServerReach> {
-  Reach({this.clock}) : super(const ServerReach.reached());
+  Reach({this.clock, this.asks, this.cuts})
+    : super(const ServerReach.reached());
+
+  /// How long a server in front of you may go unheard before it's lost.
+  static const lostAfter = Duration(seconds: 10);
+
+  /// How long none of the streams brings anything before it asks the server
+  /// itself: past the machine's reading, which comes every 5 s, and with
+  /// time left for an answer on a slow network, whose connection, TLS and
+  /// answer take three round trips.
+  static const askAfter = Duration(seconds: 6);
+
+  /// Asks the server whether it's there: whether it answered within the
+  /// time given. With none, as in the demo, a silence says nothing.
+  final Future<bool> Function(Duration within)? asks;
+
+  /// Ends the connection the streams are open on, which each hears as a
+  /// drop.
+  final VoidCallback? cuts;
 
   /// How long a restart the server said it makes may keep it away before
   /// it's lost, as a stop it didn't say is (startup.md, *A planned stop
@@ -68,36 +105,174 @@ class Reach extends ValueNotifier<ServerReach> {
   /// When a stream last heard the server.
   DateTime? _heard;
 
-  /// The streams that hear the server: each heard it, and hasn't dropped
-  /// since.
+  /// The streams there are, open or not; and those that heard the server
+  /// since they last opened.
+  final _streams = <Object>{};
   final _hearing = <Object>{};
 
   /// Whether one dropped, the server not heard since: by one that still hears
   /// it, that one failed alone, and by any other, the gap ends ([gaps]).
   var _gap = false;
 
-  /// [stream] dropped, or failed to open again, [again], and opens again
-  /// [after] a wait, through [now] if asked sooner.
+  /// Until it asks, then until the server is lost, while it listens; and
+  /// since when, as the ten seconds run.
+  Timer? _silence;
+  late DateTime _from;
+
+  /// Whether the app opens on a look for its server ([looks]), with nothing
+  /// heard since: the ten seconds run from that look.
+  var _opening = false;
+
+  /// Whether the streams' connection has yet to bring anything; and until
+  /// it ends for that, while Ruddr is in front.
+  var _wordless = false;
+  Timer? _word;
+
+  /// Since when it heard nothing, once that lost the server, until a stream
+  /// hears it again.
+  DateTime? _silentSince;
+
+  /// Whether Ruddr is in front of you: only then does it listen for a
+  /// silence, each time from its start, as a phone hears nothing behind.
+  bool get inFront => _inFront;
+  var _inFront = false;
+  set inFront(bool inFront) {
+    if (inFront == _inFront) return;
+    _inFront = inFront;
+    if (!inFront) _opening = false;
+    if (_opening) {
+      _listenOn();
+    } else {
+      _listen();
+    }
+    _awaitWord();
+  }
+
+  /// The app opens, and looks for its server at each way there is before any
+  /// stream opens: the ten seconds you wait for the word run from now, not
+  /// from the first of its streams.
+  void looks() {
+    _opening = true;
+    _from = _now;
+  }
+
+  /// Listens from now on for a silence, the server heard just now or about
+  /// to be.
+  void _listen() {
+    _opening = false;
+    _from = _now;
+    _listenOn();
+  }
+
+  /// Listens on for a silence that runs [_from] when it did.
+  void _listenOn() {
+    _silence?.cancel();
+    final listens =
+        asks != null && _inFront && _streams.isNotEmpty && !value.lost;
+    _silence = listens ? Timer(_left(askAfter), _ask) : null;
+  }
+
+  /// What's left of [within] since [_from].
+  Duration _left(Duration within) {
+    final left = within - _now.difference(_from);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Bytes of the server's came, of an event or an answer that isn't whole
+  /// yet, as a picture's over a slow network, which holds up all that comes
+  /// behind it: the server is there; and so is the [streams]' connection,
+  /// when they came on it. One that's lost is reached again only as a stream
+  /// hears it.
+  void hears({required bool streams}) {
+    if (_silence != null) _listen();
+    if (streams && _word != null) _awaitWord();
+  }
+
+  /// Nothing came for [askAfter]: it asks, and the server is lost unless its
+  /// answer, or anything else of it, comes in the time left.
+  Future<void> _ask() async {
+    final left = _left(lostAfter);
+    final silence = _silence = Timer(left, _fallsSilent);
+    if (await asks!(left) && identical(_silence, silence)) _listen();
+  }
+
+  /// The streams' connection opens: told as the first of them opens
+  /// ([connects]), and again as it goes to the server, once the look that it
+  /// may wait for has ended ([ServerApi.opening]).
+  void opens() {
+    if (_streams.isEmpty) return;
+    _wordless = true;
+    _awaitWord();
+  }
+
+  /// Waits from now on for the first the streams' connection brings, while
+  /// it has brought nothing and Ruddr is in front, then ends it: a server
+  /// that's there says something on it at once.
+  void _awaitWord() {
+    _word?.cancel();
+    final waits = cuts != null && _inFront && _wordless;
+    _word = waits ? Timer(lostAfter, _cutWordless) : null;
+  }
+
+  void _cutWordless() {
+    _endWord();
+    cuts!();
+  }
+
+  /// The streams' connection brought its first, or ended.
+  void _endWord() {
+    _wordless = false;
+    _word?.cancel();
+    _word = null;
+  }
+
+  /// Nothing came for [lostAfter]: the server is lost since the last that
+  /// did, unless it's restarting. The streams that were open end, to open
+  /// again; a connection that has yet to bring anything has a time of its
+  /// own ([opens]).
+  void _fallsSilent() {
+    if (_quiet) return _listen();
+    _silentSince = _from;
+    _tell();
+    if (_hearing.isNotEmpty) cuts?.call();
+  }
+
+  /// [stream] dropped, or failed to open, and opens again [after] a wait,
+  /// through [now] if asked sooner. Only a PC that said at once that its
+  /// server isn't there, [gone], is lost by it: a drop alone may be the
+  /// server's own end of a watch, and a try that ran out of its time tells
+  /// no more than the silence does, as one that a phone's sleep cut through
+  /// (A597).
   void waits(
     Object stream, {
     required Duration after,
-    required bool again,
+    required bool gone,
     required VoidCallback now,
   }) {
+    _hearing.remove(stream);
     final at = _now;
     if (!_dropped.containsKey(stream)) _gap = true;
-    _hearing.remove(stream);
     final since = _dropped[stream] ??= at;
     _waiting[stream] = (next: at.add(after), now: now);
+    if (_streams.every(_waiting.containsKey)) _endWord();
     // Heard by another stream since it dropped, the server answers: this
     // one fails alone.
     final heard = _heard;
     final alone = heard != null && !heard.isBefore(since);
-    if ((again && !alone) || value.lost) _tell();
+    if ((gone && !alone) || value.lost) _tell();
   }
 
   /// [stream] opens again: it waits no more, and the next try is its own.
   void connects(Object stream) {
+    _hearing.remove(stream);
+    if (_streams.add(stream) && _streams.length == 1) {
+      if (_opening) {
+        _listenOn();
+      } else {
+        _listen();
+      }
+    }
+    if (_hearing.isEmpty && !_wordless) opens();
     if (_waiting.remove(stream) != null && value.lost) _tell();
   }
 
@@ -134,15 +309,20 @@ class Reach extends ValueNotifier<ServerReach> {
   bool get _quiet =>
       _restarting != null && _now.difference(_restarting!) < restartWithin;
 
-  /// [stream] heard the server: it is reached, and every stream still
-  /// waiting opens again at once. One that dropped, hearing it again, ends
-  /// the restart it said it made.
+  /// [stream] heard the server: it is reached. Where it was lost, or this is
+  /// the first to hear it since [stream] dropped, every stream still waiting
+  /// opens again at once. One that dropped, hearing it again, ends the
+  /// restart it said it made.
   void answered(Object stream) {
+    final since = _dropped.remove(stream);
+    final dropped = since != null;
+    final back = dropped && !(_heard?.isAfter(since) ?? false);
     _heard = _now;
-    final dropped = _dropped.remove(stream) != null;
+    _silentSince = null;
     final heardAll = !_hearing.add(stream);
     final gapEnds = value.lost || _gap && !heardAll;
     _gap = false;
+    _endWord();
     if (dropped) {
       _restarting = null;
       _restartEnds?.cancel();
@@ -152,7 +332,8 @@ class Reach extends ValueNotifier<ServerReach> {
     final lost = value.lost;
     if (lost) value = const ServerReach.reached();
     if (gapEnds) gaps.value++;
-    if (lost) _openWaiting();
+    if (lost || back) _openWaiting();
+    _listen();
     if (dropped) heardAgain.value++;
   }
 
@@ -162,6 +343,9 @@ class Reach extends ValueNotifier<ServerReach> {
   void dispose() {
     _disposed = true;
     _restartEnds?.cancel();
+    _silence?.cancel();
+    _silence = null;
+    _endWord();
     heardAgain.dispose();
     gaps.dispose();
     asked.dispose();
@@ -173,6 +357,10 @@ class Reach extends ValueNotifier<ServerReach> {
   /// is told right after.
   void forget(Object stream) {
     _hearing.remove(stream);
+    if (_streams.remove(stream) && _streams.isEmpty) {
+      _listen();
+      _endWord();
+    }
     _dropped.remove(stream);
     if (_waiting.remove(stream) == null || !value.lost) return;
     scheduleMicrotask(() {
@@ -207,11 +395,16 @@ class Reach extends ValueNotifier<ServerReach> {
   }
 
   /// Says the server is lost since the earliest drop of those that dropped,
-  /// its next try the soonest of those waiting; none while each tries, or
-  /// while a restart it said it makes is in its time.
+  /// or since it fell silent, its next try the soonest of those waiting;
+  /// none while each tries, or while a restart it said it makes is in its
+  /// time.
   void _tell() {
-    if (_dropped.isEmpty || _quiet) return;
-    final since = _dropped.values.reduce((a, b) => a.isBefore(b) ? a : b);
+    final gone = [..._dropped.values, ?_silentSince];
+    if (gone.isEmpty || _quiet) return;
+    // The streams' own tries say the rest.
+    _silence?.cancel();
+    _silence = null;
+    final since = gone.reduce((a, b) => a.isBefore(b) ? a : b);
     final next = _waiting.isEmpty
         ? null
         : _waiting.values

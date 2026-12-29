@@ -13319,7 +13319,7 @@ class FakeBackend implements Backend {
   /// The server lost, as its streams tell it once one failed to open again:
   /// since now, trying again [after] a wait.
   void loseServer({required Duration after}) =>
-      reach.waits(_lost, after: after, again: true, now: () => tryNows++);
+      reach.waits(_lost, after: after, gone: true, now: () => tryNows++);
 
   /// The server heard again.
   void reachServer() => reach.answered(_lost);

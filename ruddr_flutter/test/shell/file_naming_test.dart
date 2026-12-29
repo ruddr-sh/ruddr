@@ -236,5 +236,5 @@ void main() {
 
 /// A stream of [backend]'s dropping, and hearing the server again.
 void _dropAndHear(FakeBackend backend) => backend.reach
-  ..waits('a stream', after: Duration.zero, again: false, now: () {})
+  ..waits('a stream', after: Duration.zero, gone: false, now: () {})
   ..answered('a stream');

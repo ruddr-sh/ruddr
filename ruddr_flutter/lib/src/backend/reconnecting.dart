@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import 'reach.dart';
-import 'server_api.dart' show ServerMoved, isTokenRefusal;
+import 'server_api.dart' show ServerGone, ServerMoved, isTokenRefusal;
 
 /// How long the app waits before it opens a dropped stream again, after
 /// [attempt] tries in a row that brought nothing: half a second, doubling to
@@ -28,8 +28,9 @@ Duration backoff(int attempt) {
 /// wait. An event [last] says is the last, as a terminal's end, ends the
 /// stream after it: there's nothing to open again.
 ///
-/// It tells [reach] each wait, and each event, as the server heard
-/// (loading.md, *Out of reach*); [Reach.tryNow] ends its wait at once, and
+/// It tells [reach] each wait, whether the PC said that its server isn't
+/// there ([ServerGone]), and each event, as the server heard (loading.md,
+/// *Out of reach*); [Reach.tryNow] ends its wait at once, and
 /// [Reach.tryAnew] does and has the waits after it grow from the first
 /// again.
 ///
@@ -65,7 +66,7 @@ Stream<T> reconnecting<T>(
   bool ends(Object error) =>
       error is wire.AgentException && !(transient?.call(error) ?? false);
 
-  void again() {
+  void again({bool gone = false}) {
     if (over) return;
     if (dropped != null) listener.add(dropped());
     if (reach != null && reach.anew != anew) {
@@ -73,12 +74,10 @@ Stream<T> reconnecting<T>(
       first = attempt;
     }
     final after = wait(attempt - first);
-    // A drop alone may be the server's own end of a watch; a second in a
-    // row, an opening that brought nothing, is the server out of reach.
     reach?.waits(
       listener,
       after: after,
-      again: attempt > 0,
+      gone: gone,
       now: () {
         if (!(waiting?.isActive ?? false)) return;
         waiting?.cancel();
@@ -105,6 +104,7 @@ Stream<T> reconnecting<T>(
     final pairedSince = repaired?.call();
     var refused = false;
     var moved = false;
+    var gone = false;
     final Stream<T> stream;
     try {
       stream = open();
@@ -123,6 +123,8 @@ Stream<T> reconnecting<T>(
           moved = true;
         } else if (pairedSince != null && isTokenRefusal(error)) {
           refused = true;
+        } else if (error is ServerGone) {
+          gone = true;
         } else if (ends(error)) {
           end(error, stack);
         }
@@ -135,7 +137,7 @@ Stream<T> reconnecting<T>(
         } else if (refused) {
           pairedSince!.then((_) => connect()).ignore();
         } else {
-          again();
+          again(gone: gone);
         }
       },
     );

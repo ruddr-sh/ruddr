@@ -83,6 +83,9 @@ dependencies:
   # alone there (phone.md, *On your own Wi-Fi*; A309). Pinned, as it says
   # whom the phone talks to.
   crypto: 3.0.8
+  # Serverpod's own streams' WebSocket: only to read why one failed to open
+  # (A597), BSD-3.
+  web_socket_channel: 3.0.3
   # The phone's own Ed25519 key, its EndpointId the public key (anywhere.md,
   # *How the two meet*; A331), made in pure Dart as the server makes its
   # own (S477), Apache-2.0. Pinned, as it says who the phone is.
