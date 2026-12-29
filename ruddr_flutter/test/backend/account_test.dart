@@ -257,6 +257,33 @@ void main() {
       },
     );
 
+    test(
+      'when a server older than the app tells it signed in, '
+      'then the window reads that nothing says whether it looks for a plan (S784).',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(stage: wire.RuddrAccountStage.signedIn),
+        );
+
+        expect(accounts.said.single, const SignedIn(looksForPlan: null));
+      },
+    );
+
+    test(
+      'when the server tells it signed in, looking for the plan a checkout buys, '
+      'then the window reads that it looks for one (S784).',
+      () async {
+        await api.tellAccount(
+          wire.RuddrAccount(
+            stage: wire.RuddrAccountStage.signedIn,
+            looksForPlan: true,
+          ),
+        );
+
+        expect(accounts.said.single, const SignedIn(looksForPlan: true));
+      },
+    );
+
     test('when the server tells it signed in, holding no plan yet, '
         'then the window reads it signed in, on no plan.', () async {
       await api.tellAccount(

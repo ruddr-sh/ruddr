@@ -25,7 +25,6 @@ import '../widgets/laid_out.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
-import '../widgets/window_focus.dart';
 import 'account.dart';
 import 'bar_windows.dart';
 import 'machine_panel.dart';
@@ -1330,8 +1329,6 @@ class MiniBar extends StatelessWidget {
 /// lit while that shows too, and a click on the R sinks that. Its code ends
 /// as the panel starts to sink, at once (motion.md), and one opened again
 /// as it sinks shows a new code.
-/// While a checkout from the offer is waited for, signed in, the window
-/// coming to the front asks the server to look for its plan at once.
 class _AccountEnd extends HookConsumerWidget {
   const _AccountEnd();
 
@@ -1351,20 +1348,6 @@ class _AccountEnd extends HookConsumerWidget {
     useEffect(() => pairAsks.dispose, [pairAsks]);
     final pairs = ref.watch(pcNetworkProvider) != null;
     final menuAsks = ref.watch(accountMenuAsksProvider);
-    final focused = WindowFocus.of(context);
-    final wasFocused = useRef(focused);
-    useEffect(() {
-      final cameToFront = focused && !wasFocused.value;
-      wasFocused.value = focused;
-      final checkout = ref.read(signInAskProvider).checkout;
-      if (cameToFront &&
-          checkout != null &&
-          ref.read(clockProvider).now().isBefore(checkout.until) &&
-          ref.read(accountProvider).value is SignedIn) {
-        ref.read(backendProvider).readPlan().ignore();
-      }
-      return null;
-    }, [focused]);
     return Popover(
       over: true,
       rises: true,

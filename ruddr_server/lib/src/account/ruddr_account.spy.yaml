@@ -37,3 +37,9 @@ fields:
   ### and as the app asks (`account.readPlan`); none while its account never
   ### held one, and until it's first read. Never kept in the server's file.
   planHeld: MachinePlan?
+  ### Signed in: whether the server looks for the plan a checkout your
+  ### browser is on buys (S784), so that any window of the app, and the
+  ### phone, has it looked for at once as you come back
+  ### (`account.readPlan`). Null while it isn't signed in, and from a server
+  ### before it, which looks for one too and doesn't say.
+  looksForPlan: bool?

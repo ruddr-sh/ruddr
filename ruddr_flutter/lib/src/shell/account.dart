@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -20,6 +22,7 @@ import 'pair_phone.dart' show thisPcProvider;
 import 'plan.dart';
 import 'star_ask.dart' show starAskProvider;
 import 'time.dart';
+import 'window_frame.dart' show windowFrameProvider;
 import 'window_keys.dart' show Keys;
 
 /// Where this machine stands with its Ruddr account (S418; payments.md,
@@ -28,6 +31,58 @@ import 'window_keys.dart' show Keys;
 final accountProvider = StreamProvider<Account>(
   (ref) => ref.watch(backendProvider).watchAccount(),
 );
+
+/// Has what you may just have finished in your browser asked of ruddr.sh at
+/// once, as the app opens and each time it comes to the front (S784), its
+/// window on a PC, whatever its size, and the app on a phone: a sign-in or a
+/// checkout the server waits for, whichever window started it, and on the
+/// phone from the link the desktop's R gives.
+///
+/// It reads where the account stands then, once, from the server, as what a
+/// phone knew of it is from before it went behind ([accountProvider]); and
+/// it asks ruddr.sh nothing while the server waits for nothing. An older
+/// server doesn't say that it looks for a plan: the window that started the
+/// checkout asks then, as it waits for it ([SignInAsked.checkout]; A438). It
+/// goes by the front's own changes, never by what a frame drew: a phone
+/// behind draws none.
+final accountAtFrontProvider = Provider<void>((ref) {
+  final backend = ref.watch(backendProvider);
+  StreamSubscription<Account>? reading;
+  ref.onDispose(() => reading?.cancel());
+  bool checkoutHere() {
+    if (!ref.read(signInAskProvider.exists)) return false;
+    final checkout = ref.read(signInAskProvider).checkout;
+    return checkout != null &&
+        ref.read(clockProvider).now().isBefore(checkout.until);
+  }
+
+  void read() {
+    reading?.cancel();
+    reading = backend.watchAccount().take(1).listen((account) {
+      final waits = switch (account) {
+        SigningIn() => true,
+        SignedIn(:final looksForPlan) => looksForPlan ?? checkoutHere(),
+        SignedOut() || AccountUnknown() => false,
+      };
+      if (waits) backend.readPlan().ignore();
+    }, onError: (Object _) {});
+  }
+
+  final focused = ref.watch(windowFrameProvider)?.focused;
+  if (focused == null) {
+    final front = AppLifecycleListener(onResume: read);
+    ref.onDispose(front.dispose);
+    read();
+    return;
+  }
+  void moved() {
+    if (focused.value) read();
+  }
+
+  focused.addListener(moved);
+  ref.onDispose(() => focused.removeListener(moved));
+  moved();
+});
 
 /// Where Sign in, or the offer's Start or Renew, stands as you clicked it:
 /// [asking] from the click until your browser opens at the link the server

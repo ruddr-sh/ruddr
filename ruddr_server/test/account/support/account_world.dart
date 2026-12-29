@@ -134,6 +134,22 @@ final class AccountWorld {
     clock.moveTo(clock.waiting.first);
   }
 
+  /// Lets time pass until [to], what each of the server's turns by then
+  /// asks the cloud answered before the next, as on a real clock: a span in
+  /// which you finish nothing in your browser.
+  Future<void> passesUntil(DateTime to) async {
+    await serverWaits();
+    while (!clock.waiting.first.isAfter(to)) {
+      final waits = clock.waiting.length;
+      clock.moveTo(clock.waiting.first);
+      await until(
+        () => clock.waiting.length >= waits,
+        what: 'the server to wait again after its turn at ${clock.now()}',
+      );
+    }
+    clock.moveTo(to);
+  }
+
   /// Waits until the server waits for its next turn at [at], such as its
   /// next collect or renewal, as once the one before it is done, and its
   /// file holds where it stands.

@@ -13051,10 +13051,21 @@ class FakeBackend implements Backend {
 
   @override
   Stream<Account> watchAccount() => Stream.multi((listener) {
+    accountWatches++;
     listener.add(_account);
     final changes = _accountChanges.stream.listen(listener.add);
-    listener.onCancel = changes.cancel;
+    listener.onCancel = () {
+      accountWatches--;
+      return changes.cancel();
+    };
   });
+
+  /// Whether the server says that it looks for the plan a checkout buys, as
+  /// one from before S784 doesn't.
+  var saysItLooks = true;
+
+  /// How many watches of the account stand open.
+  var accountWatches = 0;
 
   /// Where the machine stands with its Ruddr account.
   Account get account => _account;
@@ -13132,6 +13143,7 @@ class FakeBackend implements Backend {
         email: signedIn.email,
         until: signedIn.until,
         held: held,
+        looksForPlan: signedIn.looksForPlan,
       );
     }
   }
@@ -13151,6 +13163,16 @@ class FakeBackend implements Backend {
   @override
   Future<String> checkoutLink(PlanCycle cycle) async {
     accountCalls.add('checkoutLink ${cycle.name}');
+    if (_account case final SignedIn signedIn) {
+      account = SignedIn(
+        id: signedIn.id,
+        plan: signedIn.plan,
+        email: signedIn.email,
+        until: signedIn.until,
+        held: signedIn.held,
+        looksForPlan: saysItLooks ? true : null,
+      );
+    }
     return checkoutPage;
   }
 

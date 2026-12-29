@@ -46,19 +46,30 @@ final class SigningIn extends Account {
 /// says more, [until]. The plan and its end are none while the account holds
 /// nothing, and each but the id until the cloud first says. [held] is that plan as Ruddr's cloud last read it for
 /// the R (S419; payments.md, *Your plan, in the app*): none until it's
-/// read, and for one the app doesn't know.
+/// read, and for one the app doesn't know. [looksForPlan] says that the
+/// server looks for the plan a checkout in your browser buys (S784): null
+/// from a server older than the app, which doesn't say.
 final class SignedIn extends Account {
-  const SignedIn({this.id, this.plan, this.email, this.until, this.held});
+  const SignedIn({
+    this.id,
+    this.plan,
+    this.email,
+    this.until,
+    this.held,
+    this.looksForPlan,
+  });
 
   final String? id;
   final String? plan;
   final String? email;
   final DateTime? until;
   final HeldPlan? held;
+  final bool? looksForPlan;
 
   @override
   bool operator ==(Object other) =>
       other is SignedIn &&
+      other.looksForPlan == looksForPlan &&
       other.id == id &&
       other.plan == plan &&
       other.email == email &&
@@ -66,7 +77,7 @@ final class SignedIn extends Account {
       other.held == held;
 
   @override
-  int get hashCode => Object.hash(id, plan, email, until, held);
+  int get hashCode => Object.hash(id, plan, email, until, held, looksForPlan);
 }
 
 /// The plans the cloud sells (payments.md, *What's sold*): Anywhere alone,

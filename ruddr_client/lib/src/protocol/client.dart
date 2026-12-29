@@ -317,8 +317,10 @@ class EndpointAccount extends _isc.EndpointRef {
   );
 
   /// Reads the plan your account holds again, as the R opens: [watch]
-  /// tells it once read. Nothing happens while the machine isn't signed
-  /// in; a read that failed leaves the plan as it was.
+  /// tells it once read. While a sign-in is under way, or a checkout looked
+  /// for, Ruddr's cloud is asked of it at once, as the app asks once it
+  /// comes to the front (S784). Nothing happens while the machine is signed
+  /// out; a read that failed leaves the plan as it was.
   _ida.Future<void> readPlan() => caller.callServerEndpoint<void>(
     'account',
     'readPlan',
