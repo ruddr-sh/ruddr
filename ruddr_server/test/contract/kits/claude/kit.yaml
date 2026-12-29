@@ -69,6 +69,7 @@ recordings:
   transcripts/first_turn.jsonl: {cli: 2.1.332, sha256: ec9e63e4f1fd1880ada59884438971674f2fd26779b06b5fd7063b37dad2ed21}
   transcripts/from_agents.jsonl: {cli: 2.1.319, sha256: f2f562416f1ff144d17e56e414bf58b1ff232ec93be3e37c8f8eb89e112cd5ba}
   transcripts/goal.jsonl: {cli: 2.1.329, sha256: 3af23649333b59f2b26e383be866d2e36fd14478314c4f38d4d250608a4e6aa2}
+  transcripts/goal_images.jsonl: {cli: 2.1.358, sha256: 8db107718e075646fbba8bf2020b6ea2ecf1fa268f7da03f3b02b4c28bb82973}
   transcripts/image.jsonl: {cli: 2.1.358, sha256: 302da68eca75a41edb915b6bca0f5d9890fa655e906b2b4b09db43e0dfe2af2e}
   transcripts/image_blank_lines.jsonl: {cli: 2.1.339, sha256: db112667bc71790f108333a3cda08fa8f2e7a9ece36092c612ae074f4cc67e10}
   transcripts/image_paragraphs.jsonl: {cli: 2.1.322, sha256: 85c1569709210104f06f3979e6231ed959b328bafb51bf4410bc0534471be2cc}
@@ -98,6 +99,8 @@ recordings:
   transcripts/queue_slash_command.jsonl: {cli: 2.1.322, sha256: fe21bd28faef7e26e0814c17719e49486aff52141407457ee66a4809f2258071}
   transcripts/resume.jsonl: {cli: 2.1.358, sha256: fdc6e9d9be25779fa930cbdba70dd2ae80bb5a81cf9d4dae38c3b44fcd1f94ea}
   transcripts/scheduled_task.jsonl: {cli: 2.1.332, sha256: 452ec84f3fc59aacc43b9b68ff865de29702daba91f6457903fdad493721851a}
+  transcripts/skill_image_mid_turn.jsonl: {cli: 2.1.358, sha256: d95d265ceb05c167b6cd66fe20d1e7f9c2aad95be69e0d9c90bd59ca1693718b}
+  transcripts/skill_images.jsonl: {cli: 2.1.358, sha256: 1e22e2a55a54cdad68d3a5591ed4edfa11ba83620e5825c2f9e6ffb03589450c}
   transcripts/subagent_handback.jsonl: {cli: 2.1.329, sha256: 7843662b9fa256e26b55b2791ba8688be9d11a50b60b470e2fad0c2ef41dd913}
   transcripts/task_stop.jsonl: {cli: 2.1.321, sha256: 73bdc9379890aab980e69370d4f97651d7bfa1bf3b7cff50550308117117d49a}
   transcripts/turn.jsonl: {cli: 2.1.358, sha256: b3b9aab6dd4779a51bcbef929f1bcbbc5c11c14242db277ac9501d1b6ffc7730}

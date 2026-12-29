@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:ruddr_server/src/cron.dart' show localOffsetAt;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/goal_book.dart';
@@ -712,6 +715,51 @@ void main() {
       ).read(1, AgentKind.claude, [path])).goal;
 
       expect((goal?.state, goal?.checks), (ChatGoalState.checking, 2));
+    },
+  );
+
+  test(
+    'Given Grok\'s goal, set by your "/goal Match this drawing" and set over by Grok in its own words, kept by a server that didn\'t tell yours apart, '
+    'when a reader started again reads it with no line added, '
+    'then your words are told beside Grok\'s, for the strip to show.',
+    () async {
+      final folder = (await scratchFolder()).path;
+      final path = '$folder/transcript.jsonl';
+      final kept = File('$folder/goals/1.json');
+      await writeLines(path, [
+        grokUser('s790', 1, '/goal Match this drawing', at),
+        grokGoal(
+          objective: 'Draw what /pictures/first.png shows',
+          status: 'active',
+        ),
+      ]);
+      await ChatGoalReader(
+        directory: '$folder/goals',
+      ).read(1, AgentKind.grok, [path]);
+      final readings =
+          jsonDecode(await kept.readAsString()) as Map<String, Object?>;
+      final transcripts = readings['transcripts']! as Map<String, Object?>;
+      for (final reading in transcripts.values.cast<Map<String, Object?>>()) {
+        reading.remove('lines');
+        (reading['book']! as Map<String, Object?>).remove('yours');
+      }
+      await kept.writeAsString(jsonEncode(readings));
+
+      final goal =
+          (await ChatGoalReader(
+                directory: '$folder/goals',
+              ).read(
+                1,
+                AgentKind.grok,
+                [path],
+                words: (told, {yours}) => '$told | $yours',
+              ))
+              .goal;
+
+      expect(
+        goal?.objective,
+        'Draw what /pictures/first.png shows | Match this drawing',
+      );
     },
   );
 

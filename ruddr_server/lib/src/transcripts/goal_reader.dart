@@ -140,6 +140,7 @@ final class ChatGoalReader {
     List<String> paths, {
     Map<String, AgentKind> agents = const {},
     GoalStands? Function(AgentProgram program)? held,
+    String Function(String told, {String? yours})? words,
   }) => _readings.read(chatId, kind, paths, agents: agents, (readings) {
     final newest = readings.lastOrNull;
     final program = newest == null ? null : programOf(newest.agent);
@@ -149,9 +150,17 @@ final class ChatGoalReader {
     final goal = stand.goal;
     return (
       goal: goal?.copyWith(
+        objective:
+            words?.call(goal.objective, yours: newest?.book.yours) ??
+            goal.objective,
         actions: program?.goalActionsOf(goal.state) ?? const [],
       ),
-      loop: stand.loop,
+      loop: switch (stand.loop) {
+        final loop? when words != null => loop.copyWith(
+          prompt: words(loop.prompt),
+        ),
+        final loop => loop,
+      },
       heldAt: stand.heldAt,
       met: stand.met,
     );

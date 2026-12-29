@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart'
     show
         AgentState,
         AgentKind,
+        ChatImage,
         ChatItem,
         ChatListRow,
         Compaction,
@@ -41,11 +43,12 @@ final class PullWorld {
 
   /// A server at [at], its pauses started, no chat of an earlier scenario
   /// held, its terminals made from then on; its teams' members start in
-  /// [roles] when given.
+  /// [roles] when given, and it keeps your pictures in [images], when given.
   static Future<PullWorld> start(
     TestSessionBuilder builder, {
     required DateTime at,
     Roles? roles,
+    ChatImages? images,
   }) async {
     await holdNoChat(builder);
     final clock = FakeClock(at);
@@ -58,6 +61,7 @@ final class PullWorld {
       restart: restart,
       keepsReads: true,
       roles: roles,
+      images: images,
     );
     world
       ..chats.terminals.createdAt = at
@@ -629,8 +633,17 @@ final class PullWorld {
       _world.chats.agents.resume(agent.chatId);
 
   /// Your message [text] to [agent]'s chat, or that of [from]'s agent.
-  Future<void> write(PulledAgent agent, String text, {PulledAgent? from}) =>
-      _world.chats.agents.sendToChat(agent.chatId, text, caller: from?.agentId);
+  Future<void> write(
+    PulledAgent agent,
+    String text, {
+    PulledAgent? from,
+    List<ChatImage> images = const [],
+  }) => _world.chats.agents.sendToChat(
+    agent.chatId,
+    text,
+    caller: from?.agentId,
+    images: images,
+  );
 
   /// Your Compact now on [agent]'s chat, as its menu asks it.
   Future<void> compact(PulledAgent agent) => _world.compact(agent.chatId);
@@ -753,7 +766,7 @@ final class PullWorld {
 
   /// What waits for [agent] in its chat, as it shows it.
   List<String?> waitingIn(PulledAgent agent) => [
-    for (final item in _world.chats.agents.heldOf(agent.chatId)) item.text,
+    for (final item in heldIn(agent)) item.text,
   ];
 
   /// [agent]'s program ends by itself, failing.
@@ -769,6 +782,21 @@ final class PullWorld {
         .firstOrNull;
     await until(() => notSent() != null, what: 'a message Not sent');
     return (notSent()!.text, notSent()!.notSent);
+  }
+
+  /// The items that Ruddr holds for [agent] in its chat.
+  List<ChatItem> heldIn(PulledAgent agent) =>
+      _world.chats.agents.heldOf(agent.chatId);
+
+  /// Waits until the chat shows [text] in Claude's own queue.
+  Future<void> untilQueued(PulledAgent agent, String text) async {
+    final seen = _world.chats.streams
+        .watch(agent.chatId)
+        .expand((event) => event.items ?? const <ChatItem>[])
+        .firstWhere(
+          (item) => item.queued && item.held != true && item.text == text,
+        );
+    await untilDone(seen, 'Claude to queue $text');
   }
 
   /// Waits until [count] messages were typed into [agent]'s terminal.

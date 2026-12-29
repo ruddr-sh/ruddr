@@ -168,4 +168,42 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given the skill /harbor with a picture in Claude\'s box, as "/harbor [Image #1] Look at it", '
+    'when its box is asked whether it holds that message, '
+    'then it does.',
+    () {
+      final screen = claudeScreen('/harbor [Image #1] Look at it');
+
+      expect(
+        claude.lostEnter!.heldIn(
+          screen,
+          '/harbor Look at it',
+          images: 1,
+          command: '/harbor ',
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'Given the skill /harbor with a picture in Claude\'s box, as a server before typed it, "[Image #1] /harbor Look at it", '
+    'when its box is asked whether it holds that message, '
+    'then it does.',
+    () {
+      final screen = claudeScreen('[Image #1] /harbor Look at it');
+
+      expect(
+        claude.lostEnter!.heldIn(
+          screen,
+          '/harbor Look at it',
+          images: 1,
+          command: '/harbor ',
+        ),
+        isTrue,
+      );
+    },
+  );
 }

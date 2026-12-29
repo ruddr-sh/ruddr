@@ -1831,6 +1831,139 @@ void contract(Kit kit) {
         skip: kit.skipOf('image', needs: const ['launch']),
       );
 
+      /// A new chat of the agent's in a world that keeps its images, whose
+      /// session wrote [recorded], each image it names where the server keeps
+      /// that chat's (mechanics only).
+      Future<(ChatWorld, AgentView)> chatOf(Iterable<String> recorded) async {
+        final images = '${(await scratchFolder()).path}/images';
+        final world = await ChatWorld.start(
+          builder,
+          images: ChatImages(directory: images),
+        );
+        final agent = await world.launch(kind: kit.kind);
+        await statusShown(world.agents, world.terminals, agent.id, 'idle');
+        final paths = RegExp(r'(/[^"\s\\]+)/[^/"\s\\]+\.png');
+        final folder = recorded
+            .map((line) => paths.firstMatch(line)?[1])
+            .nonNulls
+            .first;
+        final path = '${(await scratchFolder()).path}/session.jsonl';
+        await File(path).writeAsString(
+          [
+            for (final line in recorded)
+              '${line.replaceAll(folder, '$images/${agent.chatId}')}\n',
+          ].join(),
+        );
+        await world.labelSession(agent.id, sessionId: 'images', path: path);
+        return (world, agent);
+      }
+
+      /// Your messages in chat [chatId]'s thread, each its words and its images
+      /// (mechanics only).
+      Future<List<(String?, String?)>> yoursIn(
+        ChatWorld world,
+        int chatId,
+      ) async => [
+        for (final item in (await world.streams.page(chatId)).items)
+          if (item.kind == ChatItemKind.userText)
+            (item.text, item.images?.join(' ')),
+      ];
+
+      test(
+        'Given a chat of the agent whose session took its skill harbor, with words and the images red and blue, '
+        'when its thread is read, '
+        'then your message stands once, as you sent it, with both.',
+        () async {
+          final (world, agent) = await chatOf(
+            kit.lines('transcripts/skill_images.jsonl'),
+          );
+
+          final yours = await yoursIn(world, agent.chatId);
+
+          expect(yours, [
+            (
+              '${kit.way('skillMark')}harbor Name the main colour of each picture, one word each, then stop.',
+              '20261226T150000.000Z-red.png 20261226T150000.001Z-blue.png',
+            ),
+          ]);
+        },
+        skip: kit.skipOf('image', needs: const ['launch']),
+      );
+
+      test(
+        'Given a Claude session whose skill with a picture was queued during a turn and then ran, '
+        'when its thread is read, '
+        'then both your messages stand once and the skill keeps its picture.',
+        () async {
+          final (world, agent) = await chatOf(
+            kit.lines('transcripts/skill_image_mid_turn.jsonl'),
+          );
+
+          final yours = await yoursIn(world, agent.chatId);
+
+          expect(yours, [
+            (
+              'Run the shell command `sleep 12` in the foreground, then reply with the word slept.',
+              null,
+            ),
+            (
+              '/harbor Name the main colour of each picture, one word each, then stop.',
+              '20261226T150000.000Z-red.png',
+            ),
+          ]);
+        },
+        skip:
+            kit.skipOf('image', needs: const ['launch']) ??
+            (kit.holds('transcripts/skill_image_mid_turn.jsonl')
+                ? null
+                : 'The kit has no recorded skill taken from its queue.'),
+      );
+
+      group(
+        'Given a chat of the agent whose session took a goal, with words and the images red and blue, and works at it still,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            (world, agent) = await chatOf(
+              whileGoalStands(
+                kit.lines('transcripts/goal_images.jsonl'),
+              ).toList(),
+            );
+          });
+
+          test(
+            'when its thread is read, '
+            'then your goal stands once, its words alone, with both.',
+            () async {
+              final yours = await yoursIn(world, agent.chatId);
+
+              expect(yours, [
+                (
+                  'Name the main colour of each picture, one word each, then stop.',
+                  '20261226T150000.000Z-red.png 20261226T150000.001Z-blue.png',
+                ),
+              ]);
+            },
+          );
+
+          test(
+            'when its strip is read, '
+            'then it says your words alone.',
+            () async {
+              final stand = await world.transcripts.goals(agent.chatId);
+
+              expect(
+                stand.goal?.objective,
+                'Name the main colour of each picture, one word each, then stop.',
+              );
+            },
+          );
+        },
+        skip: kit.skipOf('goal', needs: const ['image', 'launch']),
+      );
+
       /// How an idle agent's turn stopped once its [session]'s [recording]
       /// played into its transcript, through the line that stopped it, as
       /// the agent had written it then.

@@ -34,7 +34,6 @@ import '../transcripts/adapter.dart'
         hcMessageIn,
         isRoleNote,
         isSkillsNote,
-        leadingImagePlaceholders,
         lineForm,
         messageItem,
         oneLine,
@@ -5087,7 +5086,9 @@ final class AgentService {
       chatId: chatId,
       form: _lineOf(chatId, text),
       words: back?.text ?? text,
-      images: lost.marksImages ? back?.ids.length ?? 0 : 0,
+      images: lost.marksImages && !_keepsImagesOut(chatId, text)
+          ? back?.ids.length ?? 0
+          : 0,
       command: switch (_programOf(chatId)) {
         final program? => commandApart(text, program),
         null => null,
@@ -5173,14 +5174,15 @@ final class AgentService {
       final kind? => programOf(kind),
       null => null,
     };
-    // Claude marks a message's images ahead of its words, where it reads no
-    // command from them: that one goes in whole.
-    final command =
-        program == null || sender != null || _marksImagesOf(agentId, noted)
+    // One with images has a line for each, so its name goes in apart, and Claude
+    // marks them behind it (S790): ahead of it, it reads no command.
+    final command = program == null || sender != null
         ? null
         : commandApart(noted, program);
     // From its mark on, where the name's own paste starts.
-    final words = command == null ? noted : noted.trimLeft();
+    final words = command == null
+        ? noted
+        : _imagesNamed(agentId, noted.trimLeft());
     String typable(String text, {bool asCommand = false}) =>
         program?.typable(text, asCommand: asCommand) ?? text;
     final entered = Completer<void>();
@@ -5223,13 +5225,24 @@ final class AgentService {
     }
   }
 
-  /// Whether [agentId]'s agent marks images of [text]'s ahead of its words
-  /// ([LostEnter.marksImages]).
-  bool _marksImagesOf(String agentId, String text) {
+  /// [text], a command going into [agentId], its images named among its words
+  /// where its agent would leave them out of what it sets ([_keepsImagesOut]);
+  /// any other as it is.
+  String _imagesNamed(String agentId, String text) {
     final chatId = _views[agentId]?.chatId;
-    return chatId != null &&
-        (_lostEnterOf(agentId)?.marksImages ?? false) &&
-        (images?.readBack(chatId, text).ids.isNotEmpty ?? false);
+    return chatId != null && _keepsImagesOut(chatId, text)
+        ? images?.named(chatId, text) ?? text
+        : text;
+  }
+
+  /// Whether chat [chatId]'s agent takes [text] as a goal or a loop, and
+  /// attaches a message's images (S790): Claude sets either by its words alone,
+  /// and gives its agent none of the images of a goal set as it works, nor a
+  /// loop's again as it fires (2.1.358's probe).
+  bool _keepsImagesOut(int chatId, String text) {
+    final program = _programOf(chatId);
+    return (program?.lostEnter?.marksImages ?? false) &&
+        typedGoalOf(text, ownWords: program!.goalWords) != null;
   }
 
   /// Whether [text] sets [agentId]'s agent a goal while one it keeps isn't
@@ -14270,21 +14283,22 @@ final class AgentService {
   /// [message], yours, of Claude's queue, its queued [item], as
   /// [_takeQueueAlong] keeps it for [chatId]'s new process: as it was sent,
   /// but one whose images [item] names (S72), which is its words and their
-  /// paths, as it went in first ([ChatImages.messageWith]), its
-  /// placeholders, Claude's own, left out; and one Claude's box joined to
+  /// paths, as it was sent first ([ChatImages.messageWith]), its
+  /// placeholders, Claude's own, and a goal's or a loop's paths by their
+  /// places (S790) left out; and one Claude's box joined to
   /// another's (L103), yours alone, as Up gives it back, the others kept
   /// before it.
   String _sentAgain(int chatId, QueuedMessage message, ChatItem item) {
     final ids = item.images ?? const <String>[];
     if (ids.isEmpty && message.joined.isEmpty) return message.text;
     final String words;
+    final store = images;
     if (message.joined.isNotEmpty) {
       words = item.text ?? '';
     } else {
-      final marks = leadingImagePlaceholders.matchAsPrefix(message.text);
-      words = marks == null ? message.text : message.text.substring(marks.end);
+      final sent = withoutImageMarks(message.text, _programOf(chatId)).words;
+      words = store?.readBack(chatId, sent).text ?? sent;
     }
-    final store = images;
     if (ids.isEmpty || store == null) return words;
     return ChatImages.messageWith(words, [
       for (final id in ids) store.pathOf(chatId, id),
@@ -17670,14 +17684,8 @@ final class AgentService {
     DateTime at,
     TranscriptPlace place,
   ) {
-    final marks = leadingImagePlaceholders.matchAsPrefix(words);
-    final images = marks == null
-        ? 0
-        : RegExp(r'\[Image #\d+\]').allMatches(marks[0]!).length;
-    final typed = typedWords(
-      words.substring(marks?.end ?? 0),
-      images: images,
-    );
+    final sent = withoutImageMarks(words, _programOf(chatId));
+    final typed = _typedText(chatId, sent.words, marked: sent.images);
     final line = lineForm(typed);
     final ms = at.millisecondsSinceEpoch;
     final (:form, :before) = _formsOf(typed);
@@ -18063,14 +18071,16 @@ final class AgentService {
   String _lineOf(int chatId, String text) => lineForm(_typedText(chatId, text));
 
   /// [text], typed into chat [chatId]'s agent, before it's read in a
-  /// line's form ([_lineOf]).
-  String _typedText(int chatId, String text) =>
+  /// line's form ([_lineOf]); as its agent's queue holds it, without the
+  /// marks of its [marked] images ([withoutImageMarks]), a goal's and a
+  /// loop's named by their paths still (S790).
+  String _typedText(int chatId, String text, {int marked = 0}) =>
       switch (images?.readBack(chatId, text)) {
         (text: final words, :final ids) => typedWords(
           words,
-          images: ids.length,
+          images: marked + ids.length,
         ),
-        null => typedWords(text),
+        null => typedWords(text, images: marked),
       };
 
   /// Whether [line], of [text], is what Claude's queue gives back of a

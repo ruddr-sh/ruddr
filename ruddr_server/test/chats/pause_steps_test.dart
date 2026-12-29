@@ -1,7 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/generated/protocol.dart' show ChatImage;
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/picture_ids.dart';
+import '../transcripts/support/fixtures.dart' show scratchFolder;
 import 'support/compaction_world.dart'
     show
         claudeAgentCall,
@@ -48,7 +54,18 @@ void main() {
     (builder, _) {
       late PullWorld world;
 
-      setUp(() async => world = await PullWorld.start(builder, at: startedAt));
+      /// The folder the server keeps your pictures in, each named by when it
+      /// was sent.
+      late String pictures;
+
+      setUp(() async {
+        pictures = (await scratchFolder()).path;
+        world = await PullWorld.start(
+          builder,
+          at: startedAt,
+          images: ChatImages(directory: pictures, now: () => startedAt),
+        );
+      });
 
       /// The lines of a turn on your "Check the parser.", at 18:40, that
       /// goes on with [steps] (mechanics only).
@@ -843,6 +860,64 @@ void main() {
                     'flight, then continue where you stopped.',
                 'And the lexer.',
               ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Claude running a command and a pictured loop waiting in its queue,',
+        () {
+          late PulledAgent agent;
+          const loop = '/loop 5m Compare them';
+          const png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1];
+          final first = pictureId('20261224T184000.000Z', 'first.png', png);
+
+          setUp(() async {
+            agent = await world.inTurn(
+              's790-queued',
+              lines: turnOf([claudeCommandCall('c1', 'sleep 600', startedAt)]),
+              screen: thinking,
+            );
+            await world.write(
+              agent,
+              loop,
+              images: [
+                ChatImage(
+                  name: 'first.png',
+                  bytes: ByteData.sublistView(
+                    Uint8List.fromList(png),
+                  ),
+                ),
+              ],
+            );
+            await world.writes(agent, [
+              claudeEnqueue(
+                '$loop\n[image 1]: $pictures/${agent.chatId}/$first',
+                startedAt,
+              ),
+            ]);
+            await world.untilQueued(agent, loop);
+          });
+
+          test(
+            'when Pause all cuts the turn, '
+            'then Ruddr holds the same loop and its picture once.',
+            () async {
+              await world.pullAt(pulledAt);
+              await world.stopped(agent);
+              world.moveTo(minuteAt);
+              await world.untilPaused(agent);
+
+              expect(
+                world
+                    .heldIn(agent)
+                    .map(
+                      (item) =>
+                          (item.goalLine?.typedAs, item.images?.join(' ')),
+                    ),
+                [(loop, first)],
+              );
             },
           );
         },

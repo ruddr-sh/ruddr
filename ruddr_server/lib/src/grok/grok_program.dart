@@ -245,6 +245,11 @@ final class GrokProgram extends AgentProgram {
   @override
   List<GoalFact> goalFactsOf(String line) => grokGoalFacts(line);
 
+  /// 1 since your `/goal` tells its words are yours, which the strip shows
+  /// where its images are in them (S790): a goal read before keeps none.
+  @override
+  int get goalFactsRule => 1;
+
   @override
   bool get keepsGoals => true;
 

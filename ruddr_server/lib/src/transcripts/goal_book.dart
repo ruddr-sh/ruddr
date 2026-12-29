@@ -41,10 +41,19 @@ sealed class GoalFact {
 /// agent's CreateGoal. It stands [state] from here: Claude's before its
 /// first check, Grok's working.
 final class GoalSet extends GoalFact {
-  const GoalSet(super.at, {required this.objective, required this.state});
+  const GoalSet(
+    super.at, {
+    required this.objective,
+    required this.state,
+    this.yours = false,
+  });
 
   final String objective;
   final ChatGoalState state;
+
+  /// Whether it's your own `/goal`, which its agent then sets over with a call
+  /// of its own, in its own words, as Grok's does (S790).
+  final bool yours;
 }
 
 /// Claude checked its goal as it would stop, and it isn't met: why, as it
@@ -333,6 +342,11 @@ final class GoalBook {
 
   ChatGoal? _goal;
 
+  /// The words of your own `/goal` for the goal that stands, where its agent
+  /// sets it over in words of its own ([GoalSet.yours]; S790); null for none.
+  String? get yours => _yours;
+  String? _yours;
+
   /// Whether the goal's last check, or its set, came in a turn that ended
   /// since, with no turn begun after: Claude's waits for your message.
   var _waiting = false;
@@ -467,7 +481,13 @@ final class GoalBook {
   /// Takes [fact], the next line's.
   void take(GoalFact fact) {
     switch (fact) {
-      case GoalSet(:final at, :final objective, :final state):
+      case GoalSet(:final at, :final objective, :final state, yours: final own):
+        if (own) {
+          _yours = objective;
+        } else if (_goal?.objective != _yours) {
+          // Over one its agent had set already: another goal, its agent's own.
+          _yours = null;
+        }
         // Set again as it stands, as Grok's agent's CreateGoal after your
         // `/goal`, it stands from when it was first set.
         final same = _goal?.objective == objective;
@@ -490,6 +510,7 @@ final class GoalBook {
         }
       case GoalMet() || GoalCleared():
         _goal = null;
+        _yours = null;
         _waiting = false;
         _endedActive = false;
         if (fact is GoalCleared) _clearedAt = fact.at;
@@ -533,6 +554,7 @@ final class GoalBook {
     final state = fact.state;
     if (state == null) {
       _goal = null;
+      _yours = null;
       _endedActive = false;
       if (fact.drawn) _saidMet = _secondOf(fact.since);
       return;
@@ -685,6 +707,7 @@ final class GoalBook {
   /// What it holds, as a reading keeps it.
   Map<String, Object?> toJson() => {
     'goal': ?_goal?.toJson(),
+    'yours': ?_yours,
     if (_waiting) 'waiting': true,
     'clearedAt': ?_clearedAt?.toIso8601String(),
     if (_endedActive) 'endedActive': true,
@@ -724,6 +747,7 @@ final class GoalBook {
         book._goal = ChatGoal.fromJson(goal);
       }
       book
+        .._yours = json['yours'] as String?
         .._waiting = json['waiting'] == true
         .._clearedAt = switch (json['clearedAt']) {
           final String at => DateTime.parse(at),

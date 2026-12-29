@@ -1834,3 +1834,24 @@ sent.
   finish before the previous session ended", takes it at once, and writes it
   as a user line with `queueTranscriptOnly: true`. It starts no turn by it: hc
   says idle, its box is empty, and no reply follows. Its next turn reads it.
+
+### goal_images.jsonl and skill_images.jsonl of claude, codex and grok, antigravity/skill_images.jsonl, and claude/skill_image_mid_turn.jsonl (Claude Code 2.1.358, `claude-haiku-5-5`; Codex 0.180.0, `gpt-6-luna`; Grok 2.0.25, `grok-4.7`, low effort; Antigravity 1.6.4, `gemini-4-hydrogen`, low effort; each in a scratch folder, S790's probe, on 2026-12-26)
+
+Each a session of one message, on a scratch hc core of its own: a goal, or the
+probe's skill `harbor`, with "Name the main colour of each picture, one word
+each, then stop." and a red and a blue square, by their paths. The command's
+name went in as a paste of its own, then the rest, as the server types it.
+
+- **Claude attaches a path alone on its line,** `[Image #1]`, at the start of the
+  paste that holds it: behind a name that went in first, ahead of one that went
+  in with it, where Claude read no command. A skill's line holds the marks
+  ahead of its arguments, and the paths come on a line of their own after it,
+  with its `promptId`. `skill_image_mid_turn` has one queued as Claude works.
+- **A goal of Claude's is its words alone:** set as Claude works, one with
+  `[Image #1]` in it gave its agent no image. So its images go in as text,
+  `[image 1]: <path>`, which Claude leaves as it is, and its agent opened each.
+- **Codex** keeps the paths in its goal, as typed. The recording is through its
+  first turn's end, its launch with goals on for `gpt-6-luna`.
+- **Grok's** agent sets the goal in words of its own, the paths named in its last
+  sentence, after your `/goal` as you typed it.
+- **Antigravity** takes both as your message, the paths in it, and keeps no goal.

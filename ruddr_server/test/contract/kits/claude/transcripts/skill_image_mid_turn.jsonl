@@ -1,0 +1,76 @@
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"api-request-route"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"07097de5-5bc1-4f47-a3a4-f2bae33a291a","timestamp":"2026-12-26T23:57:12.885Z"}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"5b2ed37b-7df8-4b7a-942d-1dd2a876cc95","type":"user","message":{"content":"Run the shell command `sleep 12` in the foreground, then reply with the word slept."},"uuid":"708e3963-453d-457c-aa0b-29dbab3ad854","timestamp":"2026-12-26T23:57:33.551Z","origin":{"kind":"human"}}
+{"isSidechain":false,"attachment":{"type":"auto_mode_rules"},"type":"attachment","uuid":"34d25899-0933-49b7-8d1f-5cb955b0cf7a","timestamp":"2026-12-26T23:57:33.545Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"e72ef1eb-c8cd-42f4-936b-6839c5ced1f0","timestamp":"2026-12-26T23:57:33.545Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"95453b3c-d849-4dba-91a7-a01cb1702b13","timestamp":"2026-12-26T23:57:33.545Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"c4a2a1d7-5f5a-4d63-a7d3-14e51010502c","timestamp":"2026-12-26T23:57:33.545Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"0b236c55-e999-494a-bdda-19f36f9f46b2","timestamp":"2026-12-26T23:57:33.545Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"0f0a60cc-bf14-4068-9551-35946b847832","timestamp":"2026-12-26T23:57:33.550Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"062c461c-e4cc-4213-b9ac-9fe6c7b5fd1d","timestamp":"2026-12-26T23:57:33.550Z"}
+{"isSidechain":false,"attachment":{"type":"auto_mode"},"type":"attachment","uuid":"cc35f11d-188a-45bb-8c2b-b7457389d391","timestamp":"2026-12-26T23:57:33.550Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"9d3b7e23-e953-481b-8fb4-e1589b9ae4c5","timestamp":"2026-12-26T23:57:33.550Z"}
+{"type":"data-flow-records"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"189b7bd6-d394-427c-addd-793f236ce33d","timestamp":"2026-12-26T23:57:33.707Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"9b9638c7-6f82-4bd5-827e-61046267c06b","timestamp":"2026-12-26T23:57:33.710Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"5f0f625d-8ebe-43b9-8751-e368b69d2e65","timestamp":"2026-12-26T23:57:33.711Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"7bf19ca6-3ffa-4981-89e1-a738af4e3a51","timestamp":"2026-12-26T23:57:33.717Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"eaf6982b-ac9e-427f-b995-c2de61ea4370","timestamp":"2026-12-26T23:57:33.718Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"db8e4d32-ae44-4f31-adbd-2127af54e60c","timestamp":"2026-12-26T23:57:33.719Z"}
+{"type":"api-request-shape","timestamp":"2026-12-26T23:57:33.772Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"tool_addition"},{"type":"tool_addition"},{"type":"tool_addition"}]}}
+{"type":"api-request","timestamp":"2026-12-26T23:57:33.772Z"}
+{"type":"last-prompt"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"ai-title","aiTitle":"Sleep 12 command"}
+{"type":"tools-used"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiRF53xxpgE7NG3hjdQVB","content":[{"type":"tool_use","id":"toolu_01K4swCQufGxQN9TPu3ci4T9","name":"Bash","input":{"command":"sleep 12","description":"Sleep for 12 seconds"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":17196,"cache_read_input_tokens":19901}},"type":"assistant","uuid":"cad45882-6d1d-4ad6-9a81-125498e417e6","timestamp":"2026-12-26T23:57:34.713Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-26T23:57:40.675Z","content":"/harbor [Image #1] Name the main colour of each picture, one word each, then stop."}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"65ce32a4-f991-4822-af25-ecef9befebe6","timestamp":"2026-12-26T23:57:34.743Z"}
+{"isSidechain":false,"promptId":"5b2ed37b-7df8-4b7a-942d-1dd2a876cc95","type":"user","message":{"content":[{"tool_use_id":"toolu_01K4swCQufGxQN9TPu3ci4T9","type":"tool_result","content":"(Bash completed with no output)","is_error":false}]},"uuid":"f4ad698b-ee60-4b5b-838f-16a6bdc7477f","timestamp":"2026-12-26T23:57:47.272Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"827162c0-ada4-467c-a07b-eb63cb31a0ad","timestamp":"2026-12-26T23:57:47.270Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"3cad9081-ac2e-45bc-868d-196e794b990b","timestamp":"2026-12-26T23:57:47.279Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"cdb36096-247d-4958-928b-0b881167d2ad","timestamp":"2026-12-26T23:57:47.309Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"257b47e6-a665-4474-ba15-2188002bc636","timestamp":"2026-12-26T23:57:47.316Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-26T23:57:47.368Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Sleep 12 command"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiRF63v1e8N4cVG91Z4eh","content":[{"type":"text","text":"slept"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":121,"cache_read_input_tokens":37097}},"type":"assistant","uuid":"7f5225d5-1856-41d7-9dc8-98f959b73e6f","timestamp":"2026-12-26T23:57:48.051Z"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-26T23:57:48.122Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"b4e42717-5ca9-468d-8626-2b02f5ffbb30","timestamp":"2026-12-26T23:57:48.085Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-26T23:57:48.087Z","uuid":"f13cf3a6-acd5-421b-9025-adecd0355082"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":14595,"timestamp":"2026-12-26T23:57:48.092Z","uuid":"f3396144-36a4-4761-bebc-d1baf2fb3c32","isMeta":false}
+{"type":"file-history-snapshot"}
+{"isSidechain":false,"promptId":"dc258c80-af17-47ca-9c86-89bbad507786","type":"user","message":{"content":"<command-message>harbor</command-message>\n<command-name>/harbor</command-name>\n<command-args>[Image #1] Name the main colour of each picture, one word each, then stop.</command-args>"},"uuid":"647aff0c-c315-4605-959e-a5c4b498792a","timestamp":"2026-12-26T23:57:48.284Z","origin":{"kind":"human"}}
+{"isSidechain":false,"type":"user","message":{"content":[{"type":"image"},{"type":"text"}]},"isMeta":true,"uuid":"c94574ac-44d3-4eb3-90b3-df3bdcabd51c","timestamp":"2026-12-26T23:57:48.284Z"}
+{"isSidechain":false,"attachment":{"type":"command_permissions"},"type":"attachment","uuid":"123051b1-47b9-4b96-905e-d0ee2f13ef43","timestamp":"2026-12-26T23:57:48.284Z"}
+{"isSidechain":false,"promptId":"dc258c80-af17-47ca-9c86-89bbad507786","type":"user","message":{"content":[{"type":"text","text":"[Image: source: /tmp/atlas.IEfK/images/7/20261226T150000.000Z-red.png]"}]},"isMeta":true,"turnCompanion":true,"uuid":"b84582cf-82fc-4522-b0cf-cca6c065348d","timestamp":"2026-12-26T23:57:48.285Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"image"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-26T23:57:48.355Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiRF693qDZFhD5kFVXkuZ","content":[{"type":"text","text":"HARBOR Red"}],"stop_reason":"end_turn","usage":{"input_tokens":4,"cache_creation_input_tokens":223,"cache_read_input_tokens":37218}},"type":"assistant","uuid":"89e2ff46-a7aa-45ee-a2fc-e055188112e0","timestamp":"2026-12-26T23:57:48.955Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"b3e2c77d-53cf-46f7-8734-19f8475c41c3","timestamp":"2026-12-26T23:57:49.013Z"}
+{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-26T23:57:49.017Z","uuid":"1946971a-e3e5-4847-b8a5-d9319f99d277"}
+{"isSidechain":false,"type":"system","subtype":"turn_duration","durationMs":902,"timestamp":"2026-12-26T23:57:49.024Z","uuid":"fcfb33bd-5f1a-4831-8474-7019f5e85538","isMeta":false}
+{"type":"last-prompt"}
+{"type":"api-request-route"}
+{"type":"cost-state"}

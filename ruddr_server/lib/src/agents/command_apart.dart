@@ -1,3 +1,5 @@
+import '../transcripts/adapter.dart'
+    show imagePlaceholdersIn, leadingImagePlaceholders;
 import 'agent_program.dart';
 import 'message_chips.dart';
 
@@ -22,12 +24,35 @@ import 'message_chips.dart';
 /// which a new version may move.
 String? commandApart(String text, AgentProgram program) {
   if (text.length <= _staysWhole && !_lineBreak.hasMatch(text)) return null;
+  return _startOf(text, program);
+}
+
+/// [text], a message as Claude's queue holds it, without the marks Claude puts
+/// in for its images, and how many those are: ahead of its words, or behind its
+/// command's name, `/harbor [Image #1] Look at it`, which went in first (S790).
+({String words, int images}) withoutImageMarks(
+  String text,
+  AgentProgram? program,
+) {
+  final start = program == null ? null : _startOf(text, program);
+  final said = start == null ? text : text.trimLeft();
+  final from = start?.length ?? 0;
+  final marks = leadingImagePlaceholders.matchAsPrefix(said.substring(from));
+  if (marks == null) return (words: text, images: 0);
+  return (
+    words: said.replaceRange(from, from + marks.end, ''),
+    images: imagePlaceholdersIn(marks[0]!),
+  );
+}
+
+/// The command's name [text] starts with, its mark first, and the white space
+/// after it, as `/goal `; null for none, for a path, as `/etc/hosts`, which goes
+/// on where a name ends, and for a command alone.
+String? _startOf(String text, AgentProgram program) {
   final name = MessageChips.commandOf(text, program);
   if (name == null) return null;
   final command = '${program.commandMark}$name';
   final words = text.trimLeft().substring(command.length);
-  // A path, as `/etc/hosts`, goes on where a name ends; and a command alone has
-  // no words to fold.
   if (words.trim().isEmpty || words.trimLeft() == words) return null;
   // One white space, never the blank lines after it: some boxes fold those.
   return '$command${words[0]}';

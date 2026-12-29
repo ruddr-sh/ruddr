@@ -35,6 +35,7 @@ unsupported:
   limit_question: "Antigravity asks nothing at a limit: it stops its turn, and Ruddr tries again at the reset (S359's probe of agy 1.5.25's own words)"
   subscriptions: "Ruddr launches Antigravity on its one login: Antigravity takes no subscription's credential per process"
   skills_off: "Antigravity takes no switch for a skill per session: a skill comes with its plugin, which `agy plugin disable` turns off for every agy, a skills.json exclude never filters yours (its agy-customizations docs, json_configs.md), and its --settings names no key for one (S386, agy 1.5.24)"
+  goal: "Antigravity keeps no goal: its /goal is a skill of its own, which its transcript holds as your message (S790's probe of agy 1.6.4)"
 # The checks its kit holds no recording for, with the reason.
 unrecorded:
   usage_limit: "a live run can't hit a usage limit on demand"
@@ -59,6 +60,7 @@ recordings:
   transcripts/image.jsonl: {cli: 1.5.24, sha256: ab170cf3a107b94a9c1cb32fbd4cc36ea1c2667d5fb8148b185e233e542742fc}
   transcripts/probe.jsonl: {cli: 1.5.15, sha256: 608ca6f5e46dfb6f9cd29675f1b7a62c4beb642cb52b42febbbb17551475172e}
   transcripts/search.jsonl: {cli: 1.5.28, sha256: b2cd5c4419a5069d5cb286466085f0c708927ee003765f46d91934fb1a900efe}
+  transcripts/skill_images.jsonl: {cli: 1.6.4, sha256: 2efb1d2c16c04c3318c5a25f34596f16042c13c18668ad4481f269966b4cd104}
   transcripts/turn.jsonl: {cli: 1.5.24, sha256: ea434b14486bbbed613c8788bc7d5f4441505f6512dc341fd0dc16bf2d953dee}
   usage/logged_in.jsonl: {cli: 1.5.24, sha256: b226309597f499223bf7e88eade262caac3ed332561afe7ffe8dfadb6e6d7f92}
   usage/logged_out.jsonl: {cli: 1.5.24, sha256: 9fd4960f903994683d46f15bd561fc3cbe3b888310e9d23df4e52dfaa1127bbf}
