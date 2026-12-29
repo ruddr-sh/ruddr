@@ -99,10 +99,15 @@ class ListScreen extends StatelessWidget {
     this.actions = const [],
     this.named,
     this.detailed,
+    this.stays = false,
     required this.child,
   });
 
   final String title;
+
+  /// Whether ← goes back a step in it, as from a thread to its list
+  /// ([PhoneAppBar.stays]).
+  final bool stays;
 
   /// What stands in its title's place, in the title's type
   /// ([PhoneBarTitle.named]).
@@ -156,6 +161,7 @@ class ListScreen extends StatelessWidget {
         children: [
           PhoneAppBar(
             onBack: () => PhoneRoute.of(context).back(),
+            stays: stays,
             title: switch (find) {
               null => title,
               final find => FindBesideTitle(

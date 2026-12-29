@@ -1401,6 +1401,7 @@ class PagePhoneBar extends ConsumerWidget {
     this.kept,
     this.waits,
     this.onBack,
+    this.stays = false,
     this.actions = const [],
     this.noting = false,
     this.onNoting,
@@ -1443,6 +1444,9 @@ class PagePhoneBar extends ConsumerWidget {
 
   /// What its ← does: null where it leaves the page's screen.
   final VoidCallback? onBack;
+
+  /// Whether [onBack] goes back a step in the screen ([PhoneAppBar.stays]).
+  final bool stays;
 
   /// What its [detail] ends with, whole, the detail cut short before it
   /// where both don't fit, as a closed review's close (S291).
@@ -1555,6 +1559,7 @@ class PagePhoneBar extends ConsumerWidget {
       // ← leaves the page from any depth, where the system's Back goes up
       // the sheet's levels first, as Escape does (L115).
       onBack: onBack ?? () => PhoneRoute.of(context).leave(),
+      stays: stays,
       title: DefaultTextStyle.merge(
         maxLines: 1,
         softWrap: false,

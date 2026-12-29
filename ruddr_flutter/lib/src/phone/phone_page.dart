@@ -1,9 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import '../widgets/pointer_gate.dart';
+import '../widgets/swipe_away.dart';
+import '../widgets/zoom.dart';
 
 /// A screen in the phone's stack. One pushed from Home slides in from the
 /// right over [duration], and back out as it goes (motion.md's Phone row);
@@ -95,6 +101,11 @@ class PhoneRoute extends PageRoute<void> {
   /// Where it is as it slides, on the one curve both ways.
   CurvedAnimation? _sliding;
 
+  /// Whether a finger moves it ([hold]), and whether it stands where the
+  /// finger has it, one to one, until it has settled from there.
+  final _held = ValueNotifier(false);
+  var _byFinger = false;
+
   static final _fromTheRight = Tween(
     begin: const Offset(1, 0),
     end: Offset.zero,
@@ -151,6 +162,7 @@ class PhoneRoute extends PageRoute<void> {
     _hide(_page.hidden);
     if (_page.comes > _comes) {
       _comes = _page.comes;
+      _held.value = _byFinger = false;
       unawaited(controller?.forward(from: 0));
     }
   }
@@ -163,20 +175,77 @@ class PhoneRoute extends PageRoute<void> {
     if (hidden) {
       // What's under it shows as it goes, and once it has gone.
       overlayEntries.first.opaque = false;
-      if (_page.slides && !controller.isDismissed) {
+      _held.value = false;
+      if (_page.slides) {
         final onHidden = _page.onHidden;
-        controller.reverse().whenCompleteOrCancel(() {
+        final goes = _byFinger && !controller.isDismissed
+            ? _settle(0)
+            : controller.reverse();
+        goes.whenCompleteOrCancel(() {
           if (_hidden && controller.isDismissed) onHidden?.call();
         });
       } else {
         controller.value = 0;
       }
     } else if (_page.slides) {
-      unawaited(controller.forward());
+      unawaited(_byFinger ? _settle(1) : controller.forward());
     } else {
       controller.value = 1;
     }
   }
+
+  /// Takes it where it stands, at rest or still sliding in, for a finger to
+  /// move ([follow]) until it lets go ([letGo]). Whose finger, and from
+  /// where, is its caller's: a swipe from an iPhone's edge ([_EdgeSwipe]).
+  /// One that Back took off, still sliding out over it, is gone at once, so
+  /// that this one is what the stack lets go next, sliding out from the
+  /// finger.
+  void hold() {
+    if (_over case PhoneRoute(_hidden: true, :final controller?)) {
+      controller.value = 0;
+    }
+    final stands = _byFinger ? controller!.value : _sliding!.value;
+    _held.value = _byFinger = true;
+    controller!.value = stands;
+  }
+
+  /// Moves it with the finger, [by] of its width toward the end it goes out
+  /// at.
+  void follow(double by) {
+    if (_held.value) controller!.value -= by;
+  }
+
+  /// How far out the finger has it, from 0 in its place to 1 off the screen.
+  double get _out => 1 - controller!.value;
+
+  /// The finger lets it go: it settles back in its place, unless it leaves,
+  /// as what ← does takes it off from where it stands, at once or by the next
+  /// frame.
+  void letGo() {
+    if (!_held.value) return;
+    _held.value = false;
+    unawaited(_settle(1));
+  }
+
+  /// Takes it from where the finger left it into its place, at 1, or out, at
+  /// 0, on the one curve.
+  TickerFuture _settle(double to) {
+    final way = to == 0 ? controller!.animateBack : controller!.animateTo;
+    return way(to, duration: _page.duration, curve: Motion.curve)
+      ..then((_) => _byFinger = false);
+  }
+
+  @override
+  bool didPop(void result) {
+    final popped = super.didPop(result);
+    _held.value = false;
+    if (_byFinger && controller!.isAnimating) unawaited(_settle(0));
+    return popped;
+  }
+
+  /// The ←s its screen holds, the last to come the one that shows, as one
+  /// app bar crosses into another.
+  final _arrows = <_ScreenArrowState>[];
 
   /// What stands right under it in the stack.
   Route<Object?>? _under;
@@ -215,10 +284,14 @@ class PhoneRoute extends PageRoute<void> {
   /// without it.
   var _left = false;
 
+  /// Whether it still stands in the stack: not from when Back took it off, by
+  /// the navigator or kept, though it still slides out.
+  bool get _stands => isActive && !_hidden && !_left;
+
   /// What shows where it stands: itself, or once Back left it, what's under
   /// it, however many screens leave at once, a sheet or a question open over
   /// one of them too.
-  Route<Object?>? get shows => !_hidden && !_left
+  Route<Object?>? get shows => _stands
       ? this
       : switch (_under) {
           final PhoneRoute under => under.shows,
@@ -266,33 +339,51 @@ class PhoneRoute extends PageRoute<void> {
     // Once a screen has slid in over it, it is out of sight, as it goes on
     // there while that screen leaves it running ([PhonePage.opaque]).
     offstage: _covered,
-    child: ListenableBuilder(
-      listenable: animation,
-      // Kept, once it has gone it is still and unseen, and as it goes it
-      // takes no key or tap (A131).
-      builder: (context, child) {
-        final out = _hidden && animation.isDismissed;
-        return Offstage(
-          offstage: out,
-          child: TickerMode(
-            enabled: !out,
-            child: ExcludeFocus(
-              excluding: _hidden,
-              child: IgnorePointer(ignoring: _hidden, child: child),
+    child: _EdgeSwipe(
+      route: this,
+      child: ListenableBuilder(
+        listenable: animation,
+        // Kept, once it has gone it is still and unseen, and as it goes it
+        // takes no key or tap (A131).
+        builder: (context, child) {
+          final out = _hidden && animation.isDismissed;
+          return Offstage(
+            offstage: out,
+            child: TickerMode(
+              enabled: !out,
+              child: ExcludeFocus(
+                excluding: _hidden,
+                // While a finger moves it, another taps nothing in it. Heard
+                // by itself: let go in its place, nothing else moves.
+                child: ValueListenableBuilder(
+                  valueListenable: _held,
+                  builder: (context, held, child) =>
+                      IgnorePointer(ignoring: _hidden || held, child: child),
+                  child: child,
+                ),
+              ),
             ),
-          ),
-        );
-      },
-      child: SlideTransition(
-        position: _fromTheRight.animate(_sliding ??= Motion.curved(animation)),
-        child: child,
+          );
+        },
+        child: SlideTransition(
+          position: _fromTheRight.animate(_standing(animation)),
+          child: child,
+        ),
       ),
     ),
   );
 
+  /// Where it stands, from 0 off the screen to 1 in its place: on the one
+  /// curve as it slides by itself, and where a finger has it.
+  Animation<double> _standing(Animation<double> animation) {
+    final sliding = _sliding ??= Motion.curved(animation);
+    return _byFinger ? animation : sliding;
+  }
+
   @override
   void dispose() {
     _sliding?.dispose();
+    _held.dispose();
     super.dispose();
   }
 }
@@ -305,4 +396,193 @@ class _InScreen extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_InScreen oldWidget) => false;
+}
+
+/// A phone screen's ←, [child], whose [onBack] a swipe from an iPhone's edge
+/// does too (A560). So a screen with none, as Home, has no such swipe.
+class ScreenArrow extends StatefulWidget {
+  const ScreenArrow({
+    super.key,
+    required this.onBack,
+    this.stays = false,
+    required this.child,
+  });
+
+  final VoidCallback onBack;
+
+  /// Whether it goes back a step in its screen, which stays, as from a
+  /// review's file to its list: then no screen follows the finger, and the
+  /// step moves as ← moves it once the finger lets go.
+  final bool stays;
+
+  final Widget child;
+
+  @override
+  State<ScreenArrow> createState() => _ScreenArrowState();
+}
+
+class _ScreenArrowState extends State<ScreenArrow> {
+  PhoneRoute? _screen;
+
+  @override
+  void initState() {
+    super.initState();
+    // None where its bar stands by itself, in none of the phone's screens.
+    final screen = context.getInheritedWidgetOfExactType<_InScreen>()?.route;
+    _screen = screen?.._arrows.add(this);
+  }
+
+  @override
+  void dispose() {
+    _screen?._arrows.remove(this);
+    super.dispose();
+  }
+
+  /// Whether ← takes a tap now: not while its bar is folded away, as under a
+  /// sheet that takes all the room, nor once its screen is covered or leaves.
+  bool get takesTaps {
+    final gate = context
+        .getInheritedWidgetOfExactType<PointerGateScope>()
+        ?.gate;
+    return _screen!._stands &&
+        TickerMode.getValuesNotifier(context).value.enabled &&
+        (gate?.open ?? true);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// [child], [route]'s screen, with an iPhone's own way back over it: a swipe
+/// from the screen's leading edge does what its ← does ([ScreenArrow]), the
+/// screen following the finger one to one, the one under it in sight as when
+/// it slides out. Let go past half, or flicked, it goes; else it comes back.
+/// The strip takes the edge alone, and only a swipe into the screen: one the
+/// other way, a scroll and a tap there are the screen's. Android has its own
+/// Back.
+///
+/// Flutter's own, `CupertinoRouteTransitionMixin`'s, can't be used here: it
+/// pops the navigator's top, where a chat is kept (A131), draws a transition
+/// of its own, and goes nowhere from a screen whose Back closes something
+/// first, which ← may leave at once.
+class _EdgeSwipe extends StatefulWidget {
+  const _EdgeSwipe({required this.route, required this.child});
+
+  final PhoneRoute route;
+  final Widget child;
+
+  /// How wide the strip is, in the window's points, as an iPhone's own; or as
+  /// the room its notch takes there, turned sideways.
+  static const _strip = 20.0;
+
+  @override
+  State<_EdgeSwipe> createState() => _EdgeSwipeState();
+}
+
+class _EdgeSwipeState extends State<_EdgeSwipe> {
+  late final _drag = _IntoScreenDrag(debugOwner: this)
+    ..onStart = _start
+    ..onUpdate = _update
+    ..onEnd = _end
+    ..onCancel = _cancel;
+
+  /// The ← the swipe stands in for, while it goes; and how far it has gone,
+  /// in screen's widths.
+  _ScreenArrowState? _arrow;
+  var _across = 0.0;
+
+  @override
+  void dispose() {
+    _drag.dispose();
+    super.dispose();
+  }
+
+  /// The ← a swipe would stand in for now, if it takes a tap: asked as the
+  /// finger lands and as it starts, since its screen may leave between.
+  _ScreenArrowState? get _swiped => switch (widget.route._arrows.lastOrNull) {
+    final arrow? when arrow.takesTaps => arrow,
+    _ => null,
+  };
+
+  void _down(PointerDownEvent event) {
+    if (_swiped == null) return;
+    _drag
+      ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+      ..addPointer(event);
+  }
+
+  void _start(DragStartDetails details) {
+    final arrow = _arrow = _swiped;
+    _across = 0;
+    if (arrow != null && !arrow.widget.stays) widget.route.hold();
+  }
+
+  void _update(DragUpdateDetails details) {
+    final by = details.primaryDelta! / context.size!.width;
+    _across += by;
+    widget.route.follow(by);
+  }
+
+  void _end(DragEndDetails details) {
+    final arrow = _arrow;
+    _arrow = null;
+    if (arrow == null || !arrow.mounted) return widget.route.letGo();
+    final stays = arrow.widget.stays;
+    // What took the screen off meanwhile leaves nothing to go back from.
+    if (!stays && !widget.route._held.value) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final goes = velocity.abs() >= SwipeAway.flung
+        ? velocity > 0
+        : (stays ? _across : widget.route._out) > .5;
+    if (goes) arrow.widget.onBack();
+    widget.route.letGo();
+  }
+
+  void _cancel() {
+    _arrow = null;
+    widget.route.letGo();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) return widget.child;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: math.max(
+            MediaQuery.paddingOf(context).left,
+            _EdgeSwipe._strip / Zoom.factorOf(context),
+          ),
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: _down,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A drag toward the screen's end alone, once it has gone the touch's slop:
+/// one that starts the other way, as a sideways scroll's, or a tap, never is.
+class _IntoScreenDrag extends HorizontalDragGestureRecognizer {
+  _IntoScreenDrag({super.debugOwner}) {
+    onlyAcceptDragOnThreshold = true;
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      globalDistanceMoved > 0 &&
+      super.hasSufficientGlobalDistanceToAccept(
+        pointerDeviceKind,
+        deviceTouchSlop,
+      );
 }

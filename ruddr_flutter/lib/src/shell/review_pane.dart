@@ -5788,6 +5788,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         // over it, as a file is over its tree: ← goes back to the list, the
         // sheet over it put away, as the system's Back does once it has
         // (A521).
+        stays: shows != null,
         onBack: shows == null
             ? null
             : () {
@@ -5818,6 +5819,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ? PhoneAppBar(
               key: const ValueKey('checks'),
               onBack: ref.read(reviewPlaceProvider(widget.page).notifier).back,
+              stays: true,
               title: PhoneBarTitle(
                 title: 'Checks',
                 detail: switch (review.checks) {

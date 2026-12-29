@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart' show windowRectOf;
+import '../support/edge_swipe.dart' show screenWidth;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -83,10 +84,6 @@ double listScrolled(WidgetTester tester) => tester
     )
     .position
     .pixels;
-
-/// The width of the phone's screen, in the window's points.
-double screenWidth(WidgetTester tester) =>
-    tester.view.physicalSize.width / tester.view.devicePixelRatio;
 
 /// Drags a finger across Home's list by [across] of the screen's width, to
 /// the left for a negative one, as slowly as a swipe that isn't flung, and

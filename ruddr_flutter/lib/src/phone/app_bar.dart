@@ -17,6 +17,7 @@ import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
+import 'phone_page.dart' show ScreenArrow;
 
 /// What the head of every phone's screen over Home says, painted, one at a
 /// time, as Home's foot does.
@@ -319,6 +320,7 @@ class PhoneAppBar extends StatelessWidget {
   const PhoneAppBar({
     super.key,
     this.onBack,
+    this.stays = false,
     required this.title,
     this.actions = const [],
     this.ink,
@@ -347,6 +349,10 @@ class PhoneAppBar extends StatelessWidget {
   /// What ← does, when the bar has it (`.appbar .back`).
   final VoidCallback? onBack;
 
+  /// Whether ← goes back a step in its screen, which stays
+  /// ([ScreenArrow.stays]).
+  final bool stays;
+
   final Widget title;
 
   final List<Widget> actions;
@@ -365,12 +371,16 @@ class PhoneAppBar extends StatelessWidget {
       child: Row(
         children: [
           if (onBack != null) ...[
-            IconButtonGhost(
-              glyph: Glyphs.back,
-              label: 'Back',
-              small: false,
-              color: ink,
-              onPressed: onBack,
+            ScreenArrow(
+              onBack: onBack,
+              stays: stays,
+              child: IconButtonGhost(
+                glyph: Glyphs.back,
+                label: 'Back',
+                small: false,
+                color: ink,
+                onPressed: onBack,
+              ),
             ),
             const SizedBox(width: 8),
           ],
