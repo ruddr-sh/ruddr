@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
 
@@ -19,8 +20,10 @@ import 'image_marks.dart';
 import 'kept_boxes.dart';
 import 'kept_box_draft.dart';
 import 'kept_sends.dart';
+import 'kept_words.dart' show chipToJson;
 import 'mentions.dart' show mentionMarksProvider;
 import 'new_chat.dart';
+import 'send_to.dart' show KeptSend;
 import 'sent_once.dart' show sendsAgainProvider;
 import 'time.dart' show clockProvider;
 
@@ -363,9 +366,15 @@ class DraftSync {
   /// this device wrote of it before has gone.
   DraftAsSent asSent(Object? key) {
     final writes = _writesOf(key);
-    final draft = DraftAsSent(writes.known);
+    final draft = DraftAsSent(writes.known, writing: writes.unanswered);
     if (writes.writing > 0) {
-      unawaited(writes.writesGone.then((_) => draft.version = writes.known));
+      unawaited(
+        writes.writesGone.then(
+          (_) => draft
+            ..version = writes.known
+            ..writing = writes.unanswered,
+        ),
+      );
     }
     return draft;
   }
@@ -428,11 +437,15 @@ class DraftSync {
 
   /// A message from the box known by [key] the last start left goes on, by
   /// the [draft] it first went by: that draft is its own words, so the box
-  /// holds none of it, unless you typed there since.
+  /// holds none of it, unless you typed there since. Nor does it take the
+  /// write of it that wasn't answered then, should the server have it
+  /// ([_Writes.leftLate]).
   void goesOn(Object? key, DraftAsSent draft) {
-    final version = draft.version;
-    if (version == null) return;
+    final DraftAsSent(:version, :writing) = draft;
+    if (version == null && writing == null) return;
     final writes = _writesOf(key);
+    if (!writes.leftSettled) writes.left = writing ?? writes.left;
+    if (version == null) return;
     writes.written = math.max(writes.written ?? -1, version);
     if (writes.typed ||
         writes.pause != null ||
@@ -575,6 +588,8 @@ class DraftSync {
     writes._knows(draft.version);
     _putsUpAgain(key);
     if (writes.leftLate(draft.box) && _cameLate(key, writes, draft)) return;
+    // Another came after it, if it came at all.
+    if (draft.version > (writes.written ?? -1)) writes.settlesLeft();
     if (_isLater(draft, than: writes, known: known)) {
       writes.typed = false;
       _letGo(key);
@@ -614,6 +629,7 @@ class DraftSync {
     }
     writes.written = stored.version;
     writes.content = stored.box;
+    writes.settlesLeft();
     if (writes.pause == null) _write(key, writes);
     return true;
   }
@@ -739,7 +755,7 @@ class DraftSync {
     // before the send goes on (A517). A new chat's row says them meanwhile.
     for (final (place, draft) in kept.draftsLeft(pairing)) {
       if (place.kind == DraftPlaceKind.newChat) continue;
-      if (keyAt(place) case final key?) goesOn(key, DraftAsSent(draft));
+      if (keyAt(place) case final key?) goesOn(key, draft);
     }
     for (final left in kept.boxesLeft(pairing)) {
       _left[left.place] = left;
@@ -926,8 +942,10 @@ class DraftSync {
     final slow = writes.slow = Timer(keptAfter, () => _keepsHere(key, writes));
     unawaited(
       writes.write(call, () async {
+        writes.unanswered = _Writes.readsAs(held);
         try {
           final stored = await keep(held);
+          writes.unanswered = null;
           if (call.letGo) {
             _cameLate(key, writes, stored);
             return;
@@ -1098,10 +1116,18 @@ class BoxSends {
 /// A chat's draft as you sent a message of yours to it, by the number the
 /// server gave it (A515): what the message's words were written in.
 class DraftAsSent {
-  DraftAsSent(this.version);
+  DraftAsSent(this.version, {this.writing});
+
+  /// As [send], which this device kept, first went.
+  DraftAsSent.kept(KeptSend send) : this(send.draft, writing: send.writing);
 
   /// Its number; null with none told.
   int? version;
+
+  /// The write of it not answered by then, by what it reads as
+  /// ([_Writes.readsAs]): the server may have it, by a number this device
+  /// doesn't know. Null with none.
+  String? writing;
 }
 
 /// What this device wrote and typed in one composer, and what it sends to
@@ -1158,6 +1184,39 @@ class _Writes {
 
   /// Those from before the server was back that haven't ended yet ([back]).
   final _late = <_Call>[];
+
+  /// The write of its draft not answered as a message from it that the last
+  /// start left first went ([DraftAsSent.writing]), until the server tells of
+  /// it or of one after it.
+  String? left;
+
+  /// Whether the server told which draft stands after that one, so that
+  /// nothing told later is taken for it.
+  var leftSettled = false;
+
+  void settlesLeft() {
+    left = null;
+    leftSettled = true;
+  }
+
+  /// Its last write of its draft, by what it reads as, until the server
+  /// answers it: one on its way, or whose answer was lost.
+  String? unanswered;
+
+  /// What [box] reads as, its words, its pictures, its title, its chips and
+  /// what it keeps beside them, in a digest, as this device keeps no words
+  /// but those that wait.
+  static String readsAs(BoxDraft box) => KeptWhy.digestOf(
+    jsonEncode([
+      box.text,
+      box.title,
+      box.extra ?? '',
+      [
+        for (final image in box.images) [image.id, image.at],
+      ],
+      [for (final chip in box.chips) chipToJson(chip)],
+    ]),
+  );
 
   /// Whether one of them can still land.
   bool get awaitsLate => _late.isNotEmpty;
@@ -1228,13 +1287,16 @@ class _Writes {
 
   /// Whether [box], which the server tells of, reads as what one of its
   /// calls from before the server was back leaves there: a draft's own
-  /// words, or, after a send or a change of what's staged, nothing.
-  bool leftLate(BoxDraft box) => _late.any(
-    (call) => switch (call.writes) {
-      final wrote? => DraftSync._reads(box, wrote),
-      null => !box.holds,
-    },
-  );
+  /// words, the last start's too ([left]), or, after a send or a change of
+  /// what's staged, nothing.
+  bool leftLate(BoxDraft box) =>
+      (left != null && readsAs(box) == left) ||
+      _late.any(
+        (call) => switch (call.writes) {
+          final wrote? => DraftSync._reads(box, wrote),
+          null => !box.holds,
+        },
+      );
 }
 
 /// One call of a box's to the server: a write of its draft, a change of
