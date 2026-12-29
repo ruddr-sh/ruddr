@@ -225,6 +225,90 @@ void main() {
     });
   });
 
+  group('Given a drawing cut by its circle in a layer of its own, moving,', () {
+    late ValueNotifier<(Color, Color)> colours;
+
+    setUp(() {
+      colours = ValueNotifier((
+        const Color(0xFF2F6FCF),
+        const Color(0xFFF0A35E),
+      ));
+      addTearDown(colours.dispose);
+    });
+
+    testWidgets(
+      'when a frame paints it on the desktop, '
+      'then it draws itself, with no image made for that frame alone (A623).',
+      (tester) async {
+        await tester.pumpWidget(
+          onGround(
+            KeptPaint(painter: CutSquares(colours), moving: true),
+            at: Offset.zero,
+          ),
+        );
+
+        final calls = paintedBy(tester).map((call) => call.memberName);
+
+        expect(
+          (
+            images: calls.where((call) => call == #drawImageRect).length,
+            layers: calls.where((call) => call == #saveLayer).length,
+          ),
+          (images: 0, layers: 1),
+        );
+      },
+      variant: TargetPlatformVariant.desktop(),
+    );
+
+    testWidgets(
+      'when a frame paints it on the phone, '
+      'then it draws one image and no layer (A428, A623).',
+      (tester) async {
+        await tester.pumpWidget(
+          onGround(
+            KeptPaint(painter: CutSquares(colours), moving: true),
+            at: Offset.zero,
+          ),
+        );
+
+        final calls = paintedBy(tester).map((call) => call.memberName);
+
+        expect(
+          (
+            images: calls.where((call) => call == #drawImageRect).length,
+            layers: calls.where((call) => call == #saveLayer).length,
+          ),
+          (images: 1, layers: 0),
+        );
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+
+    testWidgets('when it stops on the desktop, '
+        'then it draws one image and no layer (A623).', (tester) async {
+      final painter = CutSquares(colours);
+      await tester.pumpWidget(
+        onGround(KeptPaint(painter: painter, moving: true), at: Offset.zero),
+      );
+
+      await tester.pumpWidget(
+        onGround(KeptPaint(painter: painter), at: Offset.zero),
+      );
+      final calls = paintedBy(tester).map((call) => call.memberName);
+
+      expect(
+        (
+          images: calls.where((call) => call == #drawImageRect).length,
+          layers: calls.where((call) => call == #saveLayer).length,
+        ),
+        (images: 1, layers: 0),
+      );
+    }, variant: TargetPlatformVariant.desktop());
+  });
+
   testWidgets(
     'Given a drawing cut by its circle in blue and orange, kept, a fraction of a pixel off whole ones, '
     'and the same drawing in green and red painted itself 80 points to its right, '

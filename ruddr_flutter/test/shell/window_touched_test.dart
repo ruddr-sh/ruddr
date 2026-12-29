@@ -311,6 +311,37 @@ void main() {
     },
   );
 
+  testWidgets('Given an agent at work in a focused window, its PC in use, '
+      'when its screen locks and you type at the lock, the window keeping the focus, '
+      "then its face rests by the PC's next reading (A623).", (tester) async {
+    final presence = FakePresence(idle: Duration.zero);
+    await startAtWork(tester, frame: FakeFrame(), presence: presence);
+
+    presence.locked = true;
+    await tester.pump(presenceRead);
+    final after = await readFace(tester);
+
+    expect(after, FaceIs.resting);
+  });
+
+  testWidgets(
+    'Given an agent at work in a focused window behind a locked screen, '
+    'when you unlock it, '
+    "then its face moves again by the PC's next reading (A623).",
+    (tester) async {
+      final presence = FakePresence(idle: Duration.zero)..locked = true;
+      await startAtWork(tester, frame: FakeFrame(), presence: presence);
+      await tester.pump(presenceRead);
+      final locked = await readFace(tester);
+
+      presence.locked = false;
+      await tester.pump(presenceRead);
+      final after = await readFace(tester);
+
+      expect([locked, after], [FaceIs.resting, FaceIs.moving]);
+    },
+  );
+
   testWidgets("Given an agent at work on a desktop that tells no input's time, "
       'when 5 minutes pass with nobody at the window, '
       'then its face rests.', (tester) async {

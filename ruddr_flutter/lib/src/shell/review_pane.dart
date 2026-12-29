@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -8,7 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 import 'package:ruddr_client/waits_for_post.dart' show wordsAloneOnGitHub;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
-
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart' show ChatId;
@@ -787,9 +785,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       :final read,
     ) when review != null && !review.written.coming.contains(path)) {
       _onceWritten = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && read.lands) again();
-      });
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (mounted && read.lands) again();
+        })
+        ..ensureVisualUpdate();
     }
   }
 
@@ -1064,10 +1064,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ref.listenManual(appInSightProvider, (_, _) => _tellShown());
     ref.listenManual(boxesToldProvider, (_, told) {
       if (told == 0) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ref.read(reviewCardProvider(widget.page).notifier).openBegun();
-      });
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (!mounted) return;
+          ref.read(reviewCardProvider(widget.page).notifier).openBegun();
+        })
+        ..ensureVisualUpdate();
     }, fireImmediately: true);
     // Its card goes as another of your devices sends the note.
     hearNewNoteSent(
@@ -4823,9 +4825,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // folded, as a folded thread stays whatever the commit, and the code
     // where you are, a thread's row in Threads taking you to it.
     ref.listen(reviewScopedProvider(widget.page), (_, now) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _cursorMoved();
-      });
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (mounted) _cursorMoved();
+        })
+        ..ensureVisualUpdate();
       _foldedMoved(now.value);
       _writtenCame(now.value);
       _notesNew(now.value);

@@ -287,9 +287,7 @@ class LiveLine extends HookConsumerWidget {
     };
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => since == null
-          ? interruptionWordsChange(interruption, now)
-          : elapsedLabelChanges(since, now),
+      (now) => interruptionWordsChange(interruption, now),
     );
     // Your Stop on its way to the turn it says (A519).
     final stopping = draws.stopping && stepping;
@@ -387,13 +385,7 @@ class LiveLine extends HookConsumerWidget {
           // own room sets it off (L94).
           if (since != null) ...[
             if (!stops) const SizedBox(width: 8),
-            Text(
-              elapsedLabel(since, now),
-              maxLines: 1,
-              style: stampStyle(
-                context,
-              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-            ),
+            _Elapsed(since),
           ],
         ],
       ),
@@ -409,6 +401,29 @@ class LiveLine extends HookConsumerWidget {
           child: line,
         ),
       ),
+    );
+  }
+}
+
+/// How long it has been [since] then, which counts on alone: each second
+/// builds it and nothing else of its line (A623).
+class _Elapsed extends HookConsumerWidget {
+  const _Elapsed(this.since);
+
+  final DateTime since;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => elapsedLabelChanges(since, now),
+    );
+    return Text(
+      elapsedLabel(since, now),
+      maxLines: 1,
+      style: stampStyle(
+        context,
+      ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
     );
   }
 }

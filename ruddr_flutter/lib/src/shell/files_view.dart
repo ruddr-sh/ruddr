@@ -1705,7 +1705,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     _cursor.addListener(_cursorMoved);
     ref.listenManual(boxesToldProvider, (_, told) {
       if (told == 0) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _composeAgain());
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _composeAgain())
+        ..ensureVisualUpdate();
     }, fireImmediately: true);
     if (filesReadsAsPage(widget.path)) {
       final page = _pages.take(_at);

@@ -1349,9 +1349,9 @@ class _PagePaneState extends ConsumerState<PagePane>
     }
   }
 
-  void _composeAgainSoon() => WidgetsBinding.instance.addPostFrameCallback(
-    (_) => unawaited(_composeAgain()),
-  );
+  void _composeAgainSoon() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) => unawaited(_composeAgain()))
+    ..ensureVisualUpdate();
 
   void _compose(PageNoteClick click, {bool again = false}) {
     _comesBack = null;
