@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
+import 'package:ruddr_server/src/grok/grok_adapter.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
@@ -17,6 +20,8 @@ import '../chats/support/compaction_world.dart'
         claudeTurnEnd,
         codexNote,
         codexPrompt;
+import '../grok/support/grok_lines.dart'
+    show grokCall, grokReply, grokTurn, grokUser;
 import '../hc/support/waits.dart';
 import 'support/fixtures.dart';
 
@@ -374,6 +379,56 @@ void main() {
           expect(summary.sessionAtRest, isTrue);
         },
       );
+    },
+  );
+
+  group(
+    'Given a Grok transcript whose turn on your "Look at the parser." of 09:00:01 got through, its end read late, below your "Look at the tests." of 09:00:03 and Grok\'s `dart test` for it,',
+    () {
+      late ChatTail tail;
+      late List<TailEvent> events;
+
+      setUp(() async {
+        final path = '${(await scratchFolder()).path}/late.jsonl';
+        await writeLines(path, [
+          grokUser('late', 1, 'Look at the parser.', second(1)),
+          grokReply('late', 2, 'It holds.', second(2)),
+          grokUser('late', 3, 'Look at the tests.', second(3)),
+          grokCall('late', 4, 'shellToolCall', {
+            'command': 'dart test',
+          }, second(4)),
+          jsonEncode({
+            ...jsonDecode(grokTurn('late', 1, second(2)))
+                as Map<String, Object?>,
+            'before': 1,
+          }),
+        ]);
+        tail = ChatTail(adapter: const GrokAdapter(), key: 'late', path: path);
+      });
+
+      group('when a tail follows it from its end, as at a restart,', () {
+        setUp(() async {
+          events = tailEventsOf(tail);
+          await tail.ready;
+        });
+
+        test(
+          'then it tells the turn under way begun at 09:00:03, by you (S854).',
+          () {
+            expect(
+              [begun(events), yours(events)],
+              [
+                [second(3)],
+                [true],
+              ],
+            );
+          },
+        );
+
+        test('then its line names `dart test` (S854).', () {
+          expect(tail.step?.text, 'dart test');
+        });
+      });
     },
   );
 }

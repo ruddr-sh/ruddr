@@ -40,18 +40,19 @@ void main() {
     apiError: 'connection_failed',
   );
 
-  /// What [begunByRuddrAlone] tells of a transcript of [lines], which
-  /// [adapter] reads (mechanics only).
+  /// Whether [whoBegan] tells that Ruddr alone began the newest turn of a
+  /// transcript of [lines], which [adapter] reads (mechanics only).
   Future<bool> unasked(
     List<String> lines, {
     TranscriptAdapter adapter = const ClaudeAdapter(),
   }) async {
     final path = '${(await scratchFolder()).path}/s782.jsonl';
     await writeLines(path, lines);
-    return begunByRuddrAlone(
-      TranscriptFile(key: 's782', path: path),
-      adapter,
-    );
+    return await whoBegan(
+          TranscriptFile(key: 's782', path: path),
+          adapter,
+        ) ==
+        BegunBy.ruddr;
   }
 
   test(
@@ -223,11 +224,12 @@ void main() {
       final bytes = (await FileTail.wholeToOf(path))!;
       final told = <int>[
         for (var maxScan = 0; maxScan <= bytes; maxScan++)
-          if (await begunByRuddrAlone(
-            TranscriptFile(key: 's782', path: path),
-            const ClaudeAdapter(),
-            maxScan: maxScan,
-          ))
+          if (await whoBegan(
+                TranscriptFile(key: 's782', path: path),
+                const ClaudeAdapter(),
+                maxScan: maxScan,
+              ) ==
+              BegunBy.ruddr)
             maxScan,
       ];
 

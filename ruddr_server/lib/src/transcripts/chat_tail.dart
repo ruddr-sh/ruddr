@@ -282,7 +282,7 @@ final class TailTurnFailed extends TailEvent {
   final TurnFailure failure;
 
   /// Whether nobody asked anything of its agent in it (S782): what Ruddr had
-  /// for the agent is all that began it ([TurnBeginnings]), so nothing of it
+  /// for the agent is all that began it ([TurnLines]), so nothing of it
   /// is resumed. False where none of its lines says who began it.
   final bool unasked;
 
@@ -657,12 +657,21 @@ final class ChatTail {
   /// Where each line that started a turn stands, of those it read (S674).
   final _begun = <int>[];
 
-  /// Who began the turn under way, or the one cut short last (S782).
-  var _beginnings = TurnBeginnings();
+  /// What the lines it read, and those it read back, tell of the turn under
+  /// way, or the one cut short last (S782, S854).
+  var _told = TurnLines.none;
 
   /// Whether nobody asked anything of its agent in the turn under way, or in
   /// the one cut short last, as it read it so far (S782).
-  bool get unasked => _beginnings.unasked;
+  bool get unasked => begunBy == BegunBy.ruddr;
+
+  /// Who began the turn under way, or the one cut short last, as it read it
+  /// so far (S854).
+  BegunBy get begunBy => _told.begunBy;
+
+  /// Whether its transcript ends at rest, as it read it so far
+  /// ([TurnLines.atRest]); null while no line told.
+  bool? get atRest => _told.atRest;
 
   /// Where the end of a turn on the line at [offset] stands: there, or, for
   /// one read late, before the messages it comes [before]
@@ -739,7 +748,11 @@ final class ChatTail {
         .._key = key
         .._path = path;
       final from = lines.last.offset;
-      if (from > 0) await tail._readBack(path, from);
+      if (from > 0) {
+        await tail._readBack(path, from);
+      } else {
+        tail._told = TurnLines.start;
+      }
       tail._onLines(lines.reversed.toList());
     } finally {
       await tail.close();
@@ -899,7 +912,7 @@ final class ChatTail {
     _startedAt = 0;
     _starts = false;
     _begun.clear();
-    _beginnings = TurnBeginnings();
+    _told = TurnLines.none;
     // [ready] is the new transcript's before the switch is told, so
     // whatever the telling sets going waits for where the tail starts
     // there; the reading begins after it, so nothing read there comes
@@ -952,6 +965,8 @@ final class ChatTail {
       if (_closed) return;
       if (start > 0) {
         await _readBack(path, start, workingSince: workingSince?.call());
+      } else {
+        _told = TurnLines.start;
       }
     } on FileSystemException catch (error) {
       _log('could not read $path: $error');
@@ -985,7 +1000,10 @@ final class ChatTail {
   /// calls it makes after them, for its words ([words], S255, S321); and
   /// the calls its open turn runs (S279), back to its last turn's end, a
   /// failure's included, each as live delivery draws it: its line's placed
-  /// id in its transcript, and its thread.
+  /// id in its transcript, and its thread. An end read late is a line inside
+  /// the turn that's open, never its floor (S854): that turn's start is among
+  /// the messages above it, those that end comes before
+  /// ([TurnFinished.before]).
   ///
   /// The open turn's lines are parsed whole, for its calls and their ends;
   /// before its last end, only the lines the adapter's cheap tests pick:
@@ -1011,10 +1029,18 @@ final class ChatTail {
     var cut = false;
     // Whether it still reads the open turn, after the last turn's end.
     var open = true;
+    // What those lines tell of who began it.
+    var told = TurnLines.none;
+    // How many messages are still to come above an end read late, before
+    // where that end stands; 0 for none.
+    var above = 0;
     try {
       await for (final line in linesBefore(raf, start)) {
         final text = line.text;
-        if (text == null) continue;
+        if (text == null) {
+          told = TurnLines.unread.then(told);
+          continue;
+        }
         final hinted = hints.any(text.contains) || adapter.mayTellAnswer(text);
         if (!open && !hinted) continue;
         final entry = withWholeAt(
@@ -1022,6 +1048,13 @@ final class ChatTail {
           _key,
           line.offset,
         );
+        told = TurnLines.of(entry).then(told);
+        if (turnEndIn(entry) case TurnFinished(:final before) when before > 0) {
+          above = above == 0 ? before : min(above, before);
+          continue;
+        }
+        // The first message after that end: nothing above is of this turn.
+        final first = above > 0 && turnStartOf(entry) != null && --above == 0;
         // A line of the open turn: what its adapter's tests pick, and any
         // other that draws a call or ends one (S279), with its queue's
         // operations.
@@ -1037,6 +1070,7 @@ final class ChatTail {
           if (hinted || _callsIn(entry) || _moves(entry)) {
             answers.add((offset: line.offset, entry: entry));
           }
+          if (first) break;
           continue;
         }
         open = false;
@@ -1058,10 +1092,12 @@ final class ChatTail {
             turnStartOf(entry) != null) {
           answers.add((offset: line.offset, entry: entry));
         }
+        if (first) break;
       }
     } finally {
       await raf.close();
     }
+    _told = TurnLines.start.then(told);
     // The turn under way's newest start, when it's open (S211;
     // AgentRecord.atWork, rule 4): its lines read as they came.
     ({DateTime at, TranscriptPlace place})? begun;
@@ -1089,7 +1125,6 @@ final class ChatTail {
       } else if (endsTurn(entry) && !endsEarlier(entry)) {
         begun = null;
       }
-      _beginnings.take(entry);
       _turn.takeEntry(entry);
       _takeStep(entry);
       // The thread whose run the turn under way is, if any (S94); its
@@ -1389,6 +1424,7 @@ final class ChatTail {
       final text = line.text;
       final place = _placeAt(line.offset);
       if (text == null) {
+        _told = _told.then(TurnLines.unread);
         items.add(
           chatItem(
             id: '$_key@${line.offset}',
@@ -1410,8 +1446,7 @@ final class ChatTail {
         line.offset,
       );
       _takeStep(entry);
-      final unasked = _beginnings.unasked;
-      _beginnings.take(entry);
+      _told = _told.then(TurnLines.of(entry));
       // Which thread its items go to (S94), its items as it draws them,
       // and the calls it ends (S279).
       final routed = entry is ItemEntry
