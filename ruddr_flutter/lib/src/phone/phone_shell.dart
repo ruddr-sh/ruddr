@@ -449,7 +449,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
     if (navigator == null) return;
     switch (_front()) {
       case final PhoneRoute screen:
-        if (!screen.back() && _leavesApp()) unawaited(SystemNavigator.pop());
+        if (!screen.back(closesFind: true) && _leavesApp()) {
+          unawaited(SystemNavigator.pop());
+        }
       case final over? when over.isCurrent:
         unawaited(navigator.maybePop());
       // Under a screen that still slides out, it goes from there, as a sheet

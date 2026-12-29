@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/project.dart';
+import '../phone/phone_page.dart' show PhoneRoute, ScreenFind;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
@@ -69,7 +70,8 @@ abstract final class FindKeys {
 /// Find (the decisions page's `.dv-find`, and its find state, How it
 /// behaves 1): the glass and [hint] on the well, what you type looked for
 /// as you type it ([onChanged]), how many it [found] at its end while it
-/// looks, and × after them, which clears it, as Escape does. As it narrows,
+/// looks, and × after them, which clears it, as Escape does, and on the
+/// phone the system's Back ([ScreenFind]; L667). As it narrows,
 /// its count gives way first, then its glass, then its ×, so that nothing
 /// runs past its end and your words keep what room there is. In the phone's
 /// app bar it takes what room its [FindHolder] gives it, and tells it
@@ -260,6 +262,35 @@ class FindField extends HookWidget {
       controller.clear();
       onChanged('');
     }
+
+    // On the phone, the system's Back closes it while it holds words, or
+    // stands open in place of its glass, unless Escape goes somewhere from it,
+    // where Back does too.
+    final screen = PhoneRoute.maybeOf(context);
+    final opens = FindHolder.opensIn(context);
+    final stands = !apart && this.onClose == null && this.onEscape == null;
+    final clears = useRef(clear)..value = clear;
+    useEffect(() {
+      if (screen == null || !stands) return null;
+      final find = ScreenFind(
+        closes: () {
+          clears.value();
+          focus.unfocus();
+        },
+      );
+      void told() =>
+          find.open = controller.text.isNotEmpty || opens && focus.hasFocus;
+      told();
+      controller.addListener(told);
+      focus.addListener(told);
+      screen.registerPopEntry(find);
+      return () {
+        screen.unregisterPopEntry(find);
+        controller.removeListener(told);
+        focus.removeListener(told);
+        find.dispose();
+      };
+    }, [screen, stands, opens, controller, focus]);
 
     if (onLeave != null) return _inPlace(palette, controller, focus, onLeave);
     final onClose = this.onClose;
@@ -505,18 +536,32 @@ class FindField extends HookWidget {
 /// words (the phone's app bar, L155): told by its [FindField], a frame after
 /// it changes, whether the field holds words.
 class FindHolder extends InheritedWidget {
-  const FindHolder({super.key, required this.holds, required super.child});
+  const FindHolder({
+    super.key,
+    required this.holds,
+    this.opens = false,
+    required super.child,
+  });
 
   /// Told whether its Find holds words.
   final ValueChanged<bool> holds;
+
+  /// Whether its Find stands as its glass until it's opened, so that it's
+  /// open while it has the focus, with no words too.
+  final bool opens;
 
   /// What [context]'s Find tells whether it holds words; none outside a
   /// [FindHolder].
   static ValueChanged<bool>? of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<FindHolder>()?.holds;
 
+  /// Whether [context]'s Find [opens] from its glass.
+  static bool opensIn(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<FindHolder>()?.opens ?? false;
+
   @override
-  bool updateShouldNotify(FindHolder oldWidget) => holds != oldWidget.holds;
+  bool updateShouldNotify(FindHolder oldWidget) =>
+      holds != oldWidget.holds || opens != oldWidget.opens;
 }
 
 /// Whether one of [texts] holds what [find] looks for, its case aside, as
