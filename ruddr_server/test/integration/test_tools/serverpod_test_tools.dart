@@ -221,6 +221,7 @@ import 'package:ruddr_server/src/generated/reviews/work_event.dart'
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/roles/role_template.dart'
     as _ihfn8etx;
+import 'package:ruddr_server/src/generated/roles/roles_event.dart' as _i2t9a9mb;
 import 'package:ruddr_server/src/generated/roles/team_template.dart'
     as _izi3j5yl;
 import 'package:ruddr_server/src/generated/roles/template_place.dart'
@@ -11364,6 +11365,39 @@ class _RolesEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Stream<_i2t9a9mb.RolesEvent> watch(
+    _ist.TestSessionBuilder sessionBuilder, {
+    int? projectId,
+  }) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i2t9a9mb.RolesEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'roles',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'roles',
+              methodName: 'watch',
+              arguments: {'projectId': projectId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 
   _ida.Future<_ihfn8etx.RoleTemplate> role(

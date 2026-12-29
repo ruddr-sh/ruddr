@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -11,6 +12,7 @@ import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
+import '../model/template_merge.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -20,7 +22,10 @@ import '../theme/tokens.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/among_words.dart';
 import '../widgets/cut_line.dart';
+import '../widgets/escape_order.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/held_here.dart';
@@ -37,14 +42,17 @@ import 'bring_in.dart';
 import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'find_field.dart' show FindText, findsIn;
+import 'goal_box.dart' show BoxAim, boxAimsProvider;
 import 'new_chat.dart';
 import 'new_team.dart';
 import 'open_chat.dart';
 import 'project_view.dart';
+import 'queue_link.dart';
 import 'rail_state.dart';
 import 'save_template.dart';
 import 'read_selection.dart';
 import 'on_its_way.dart';
+import 'time.dart';
 
 // Roles and teams (agents.md, *Templates*; design page 17, Roles and teams):
 // the templates new agents start from, roles and teams, in their two
@@ -55,13 +63,37 @@ import 'on_its_way.dart';
 typedef TemplateKey = ({String name, TemplatePlace place, bool team});
 
 /// Where a name is being given: a new role or team, or a copy of one, at
-/// the head of its place's group, the field starting with [start].
-typedef Naming = ({
-  TemplatePlace place,
-  bool team,
-  String start,
-  TemplateKey? copy,
-});
+/// the head of its place's group, the field starting with [start]. Each ask
+/// for one is its own, whose field takes the keys.
+class Naming {
+  const Naming({
+    required this.place,
+    required this.team,
+    required this.start,
+    this.copy,
+    this.refusal,
+  });
+
+  final TemplatePlace place;
+  final bool team;
+  final String start;
+  final TemplateKey? copy;
+
+  /// Why [start] stays in its field as it comes: its file was made meanwhile
+  /// (A569); null for one not given yet.
+  final String? refusal;
+}
+
+/// Why what you wrote in the role or the team picked isn't in its file
+/// (A569): the file changed where you changed it, [at] a time the server may
+/// not say, or it's [gone].
+@immutable
+class Unsaved {
+  const Unsaved({this.at, this.gone = false});
+
+  final DateTime? at;
+  final bool gone;
+}
 
 /// What Roles and teams shows while it is open.
 @immutable
@@ -76,6 +108,7 @@ class RolesAndTeams {
     this.rowKeys,
     this.failure,
     this.fileFailure,
+    this.unsaved,
     this.editing = false,
   });
 
@@ -97,9 +130,14 @@ class RolesAndTeams {
   final List<Role>? roles;
   final List<TeamTemplate>? teams;
 
-  /// What the list picked, and the picked role's file once read.
+  /// What the list picked, and the picked role's file once read, as you have
+  /// it.
   final TemplateKey? picked;
   final RoleFile? file;
+
+  /// Why what you wrote in what is picked isn't saved; null while it is, or
+  /// is about to be.
+  final Unsaved? unsaved;
 
   /// Where a name is being given, if anywhere.
   final Naming? naming;
@@ -120,6 +158,11 @@ class RolesAndTeams {
           .firstOrNull,
     _ => null,
   };
+
+  /// Whether it lists [key].
+  bool lists(TemplateKey key) => key.team
+      ? teams?.any((each) => _keyOf(each) == key) ?? false
+      : roles?.any((each) => _roleKeyOf(each) == key) ?? false;
 
   /// What the list and the pane know [key] by: its name, and its place too
   /// where both places hold one of its name, so that one moved to the
@@ -144,6 +187,7 @@ class RolesAndTeams {
     Object? rowKeys = _same,
     Object? failure = _same,
     Object? fileFailure = _same,
+    Object? unsaved = _same,
     bool? editing,
   }) => RolesAndTeams(
     project: project,
@@ -155,6 +199,7 @@ class RolesAndTeams {
     rowKeys: identical(rowKeys, _same) ? this.rowKeys : rowKeys as List<int>?,
     failure: identical(failure, _same) ? this.failure : failure,
     fileFailure: identical(fileFailure, _same) ? this.fileFailure : fileFailure,
+    unsaved: identical(unsaved, _same) ? this.unsaved : unsaved as Unsaved?,
     editing: editing ?? this.editing,
   );
 }
@@ -191,14 +236,122 @@ class TemplateWrites extends Notifier<int> {
 /// the picked role's file.
 enum _RolesRead { lists, file }
 
-/// A role's [file] as you wrote it, in [project], which the server may not
-/// have yet ([RolesView._unsaved]); each write its own.
-class _Unsaved {
-  _Unsaved(this.file, this.project);
+/// What the list picks [role] by.
+TemplateKey _roleKeyOf(Role role) =>
+    (name: role.name, place: role.placed, team: false);
 
-  final RoleFile file;
+/// What the list picks [file] by.
+TemplateKey _keyOf(TemplateFile file) => switch (file) {
+  RoleFile(:final role) => _roleKeyOf(role),
+  TeamTemplate(:final name, :final placed) => (
+    name: name,
+    place: placed,
+    team: true,
+  ),
+};
+
+/// [file] as one of [place].
+TemplateFile _placed(TemplateFile file, TemplatePlace place) => switch (file) {
+  RoleFile(:final role) => file.copyWith(role: role.copyWith(place: place)),
+  TeamTemplate() => file.copyWith(place: place),
+};
+
+/// [file] as the reading [of] is: its path, and when it was written, of the
+/// file as it's there.
+TemplateFile _asRead(TemplateFile file, TemplateFile of) =>
+    switch ((file, of)) {
+      (final RoleFile file, final RoleFile of) => file.copyWith(
+        role: file.role.copyWith(path: of.role.path),
+        version: of.version,
+        changedAt: of.changedAt,
+      ),
+      (final TeamTemplate file, final TeamTemplate of) => file.copyWith(
+        path: of.path,
+        version: of.version,
+        changedAt: of.changedAt,
+      ),
+      _ => file,
+    };
+
+/// [file], as it was read, with the blank lines [said] leaves at the ends of
+/// the same instructions, which its file never keeps and your cursor may
+/// stand in.
+RoleFile _keepingEnds(RoleFile said, RoleFile file) =>
+    said.body.trim() == file.body.trim()
+    ? file.copyWith(body: said.body)
+    : file;
+
+/// [file] as one with no file yet.
+TemplateFile _withNoFile(TemplateFile file) => switch (file) {
+  RoleFile() => file.copyWith(version: TemplateFile.none, changedAt: null),
+  TeamTemplate() => file.copyWith(version: TemplateFile.none, changedAt: null),
+};
+
+/// What you wrote in the role or the team known by [key], in [project], that
+/// its file may not hold yet (A569). It's kept until it does, picked or not,
+/// so that nothing you wrote goes unsaid: one whose save failed, as while the
+/// server can't be reached, goes again at the next save, and one whose file
+/// changed where you changed it waits for you to choose.
+class _Draft {
+  _Draft(this.project, this.key, {required this.read, required this.yours});
+
   final ProjectId? project;
+
+  /// What it's known by, which its move changes.
+  TemplateKey key;
+
+  /// The file as it was read, which [yours] was made of.
+  TemplateFile read;
+  TemplateFile yours;
+
+  /// The file as it is, while it changed from [read] where [yours] did too:
+  /// nothing is written until you choose one, or write what no longer meets
+  /// it; or [gone], while it has no file any more.
+  TemplateFile? theirs;
+  var gone = false;
+
+  /// What it was as its instructions opened full screen, which Back goes
+  /// back to: nothing you type there is written until Done.
+  ({TemplateFile read, TemplateFile yours})? before;
+
+  /// [yours] as its save on its way was asked with.
+  TemplateFile? asked;
+
+  bool get typing => before != null;
+  bool get waits => gone || theirs != null;
+
+  /// Whether its file holds what you wrote.
+  bool get saved => saysTheSame(yours, read);
+
+  Unsaved? get unsaved =>
+      waits ? Unsaved(at: theirs?.changedAt, gone: gone) : null;
+
+  /// Has [yours] made on the file as it is [now], null once it's gone: both
+  /// together, or, where they touch the same, waiting for you.
+  void meet(TemplateFile? now) {
+    gone = now == null;
+    if (now == null) {
+      theirs = null;
+      return;
+    }
+    final merged = mergedFile(read: read, yours: yours, theirs: now);
+    if (merged == null) {
+      theirs = now;
+      return;
+    }
+    theirs = null;
+    read = now;
+    yours = merged;
+  }
+
+  /// The file as last seen; null while it's gone.
+  TemplateFile? get now => gone ? null : theirs ?? read;
 }
+
+/// What you had open as Roles and teams took the chat area, which Escape
+/// goes back to (A569): a new chat, with what its ◎ had set, or the chat
+/// whose card opened it.
+typedef _Under = ({NewChat? draft, BoxAim? aim, ChatId? chat});
 
 class RolesView extends Notifier<RolesAndTeams?> {
   /// How long after you stop writing in a role's instructions they are
@@ -208,16 +361,8 @@ class RolesView extends Notifier<RolesAndTeams?> {
   /// The instructions' save waiting for you to stop writing.
   Timer? _wait;
 
-  /// What you wrote in the picked role that the server may not have: the
-  /// newest of its file shown, in the project it was written in. It stays
-  /// until its save lands, so that one that fails, as while the server
-  /// can't be reached, goes again at the next save, as Done again does on
-  /// the phone, to that role in that project; it goes once its role isn't
-  /// picked there any more, its last save tried ([_flush]).
-  _Unsaved? _unsaved;
-
-  /// The one whose save is on its way.
-  _Unsaved? _saving;
+  /// What you wrote that its file may not hold, by role and team.
+  final _drafts = <_Draft>[];
 
   /// The last of the writes asked for: a role's save or move, a team
   /// template's, or a copy's read and write. Each waits for the one before
@@ -231,16 +376,13 @@ class RolesView extends Notifier<RolesAndTeams?> {
   var _asked = 0;
   var _writing = 0;
 
-  /// How many changes you made to the roles and teams, written or not yet.
-  var _changes = 0;
-
-  /// Its reads, by what each is for (SPEC §12.5): the lists, at the project
-  /// shown and the writes asked so far, and the picked role's file, at the
-  /// project shown, what is picked and the changes made so far. Each lands
-  /// only while it's its kind's newest, whatever order the server's answers
-  /// come in, and while what it was read at still shows: in another
-  /// project, another's role may have its name, and what shows after a
-  /// change is newer than a reading asked before it.
+  /// Its reads, by what each is for (SPEC §12.5), at the project shown and
+  /// the writes asked so far, the picked role's file at what is picked too.
+  /// Each lands only while it's its kind's newest, whatever order the
+  /// server's answers come in, and while what it was read at still shows: in
+  /// another project, another's role may have its name, and what shows after
+  /// a write is newer than a reading asked before it. What you write
+  /// meanwhile stays: the file is read under it ([_Draft.meet]).
   late final _reads = KeyedReads<_RolesRead>(
     (read) => switch (state) {
       null => null,
@@ -249,15 +391,31 @@ class RolesView extends Notifier<RolesAndTeams?> {
         _RolesRead.file => (
           project: shown.project?.id,
           picked: shown.picked,
-          changes: _changes,
+          asked: _asked,
         ),
       },
     },
   );
 
+  /// The newest reading of each kind, done as it lands or fails.
+  Future<void> _listing = Future.value();
+  Future<void> _filing = Future.value();
+
+  /// The watch of the files of the roles and teams it shows, and whether what
+  /// it told is about to be read ([_told]).
+  StreamSubscription<void>? _watch;
+  var _toRead = false;
+
   /// Whether the next read that lands picks the first role, as opening
   /// asks while a write it waits for is on its way.
   var _pickOnRead = false;
+
+  /// Whether it shows its first role where it has none picked, as in the chat
+  /// area's place, and never on the phone, whose lists have a screen.
+  var _picksFirst = false;
+
+  /// What Escape goes back to; null on the phone, whose Back does.
+  _Under? _under;
 
   /// The next key a team template's row takes.
   var _rowKeys = 0;
@@ -272,7 +430,6 @@ class RolesView extends Notifier<RolesAndTeams?> {
   Future<T> _inTurn<T>(Future<T> Function() write) {
     _asked++;
     _writing++;
-    _changes++;
     final written = _writes.then((_) => write()).whenComplete(() => _writing--);
     _writes = written.then<void>((_) {}, onError: (Object _) {});
     ref.read(templateWritesProvider.notifier).wrote();
@@ -284,14 +441,33 @@ class RolesView extends Notifier<RolesAndTeams?> {
     for (var row = 0; row <= team.members.length; row++) _rowKeys++,
   ];
 
+  /// The keys of the picked team's rows as it shows [now] in place of [was]:
+  /// each member's that stays, by its name, so that only one that came opens
+  /// in and only one that went folds away.
+  List<int>? _keysAfter(TeamTemplate? was, List<int>? keys, TeamTemplate now) {
+    if (was == null || keys == null || keys.length != was.members.length + 1) {
+      return _keysFor(now);
+    }
+    final kept = {
+      for (final (at, name) in memberNamesOf(was).indexed) name: keys[at + 1],
+    };
+    return [
+      keys.first,
+      for (final name in memberNamesOf(now)) kept[name] ?? _rowKeys++,
+    ];
+  }
+
   /// A key for a row that comes, none of the others'.
   int newRowKey() => _rowKeys++;
 
   @override
   RolesAndTeams? build() {
     ref
-      ..onDispose(() => _wait?.cancel())
-      ..onDispose(HeldHere.join(() => _unsaved != null));
+      ..onDispose(() {
+        _wait?.cancel();
+        unawaited(_watch?.cancel());
+      })
+      ..onDispose(HeldHere.join(() => _drafts.any((draft) => !_done(draft))));
     return null;
   }
 
@@ -303,6 +479,14 @@ class RolesView extends Notifier<RolesAndTeams?> {
   /// none, leaving a new chat, the open chat, a project's view and Bring
   /// in; it reads the roles and teams afresh and picks the first role.
   void openAt(Project? project) {
+    if (state == null) {
+      final draft = ref.read(newChatProvider);
+      _under = (
+        draft: draft,
+        aim: ref.read(boxAimsProvider)[draft?.key],
+        chat: ref.read(openChatIdProvider),
+      );
+    }
     ref.read(newChatProvider.notifier).leave();
     ref.read(openChatIdProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
@@ -317,11 +501,35 @@ class RolesView extends Notifier<RolesAndTeams?> {
   void openOver(Project? project) => _open(project, pick: false);
 
   void _open(Project? project, {required bool pick}) {
+    _putBackTyped();
     _flush();
     state = RolesAndTeams(project: project);
     ref.invalidate(agentModelsProvider);
-    _pickOnRead = pick;
-    unawaited(_read());
+    _pickOnRead = _picksFirst = pick;
+    unawaited(_watch?.cancel());
+    _watch = _backend
+        .watchRoles(project: project?.id)
+        .listen(
+          (_) => _told(),
+          onError: (Object error, StackTrace stack) =>
+              _report(error, stack, "while following the roles' files"),
+        );
+    _read();
+  }
+
+  /// Goes back to what you had open as it opened, as Escape does on the
+  /// desktop (navigation.md, *‹ goes up one level*; A569): the chat, or the
+  /// new chat with what you picked and wrote in it. What you wrote here is
+  /// saved, or kept.
+  void back() {
+    final under = _under;
+    leave();
+    if (under == null) return;
+    if (under.draft case final draft?) {
+      ref.read(newChatProvider.notifier).backTo(draft, aim: under.aim);
+    } else {
+      ref.read(openChatIdProvider.notifier).backTo(under.chat);
+    }
   }
 
   /// Back from what is picked to the lists, as the phone's Back takes its
@@ -329,30 +537,49 @@ class RolesView extends Notifier<RolesAndTeams?> {
   void up() {
     final shown = state;
     if (shown == null || shown.picked == null) return;
+    _putBackTyped();
     _flush();
-    state = shown.copyWith(
-      picked: null,
-      file: null,
-      fileFailure: null,
-      rowKeys: null,
-      editing: false,
-    );
+    _pickNone();
   }
+
+  void _pickNone() => state = state?.copyWith(
+    picked: null,
+    file: null,
+    fileFailure: null,
+    unsaved: null,
+    rowKeys: null,
+    editing: false,
+  );
 
   /// Opens the picked role's instructions to edit, full screen, as Edit
   /// does on the phone, once its file is read.
   void edit() {
     final shown = state;
-    if (shown == null || shown.file == null) return;
+    final file = shown?.file;
+    if (shown == null || file == null) return;
+    final draft = _draftNow ?? _begin(file);
+    draft.before = (read: draft.read, yours: draft.yours);
     state = shown.copyWith(editing: true);
   }
 
-  /// Writes [body] as the picked role's instructions at once, closing their
-  /// full screen, as Done does on the phone.
-  void keep(String body) {
-    write(body);
+  /// You typed [body] in the instructions open full screen: it's written
+  /// with Done alone ([keep]).
+  void type(String body) {
+    final file = state?.file;
+    if (file == null || file.body == body) return;
+    _change(file.copyWith(body: body));
+  }
+
+  /// Writes what you typed as the picked role's instructions at once,
+  /// closing their full screen, as Done does on the phone.
+  void keep() {
+    final draft = _draftNow;
+    if (draft != null) {
+      draft.before = null;
+      _settle(draft);
+    }
     _flush();
-    stopEditing();
+    state = state?.copyWith(editing: false);
   }
 
   /// Closes the instructions' full screen, writing nothing, as Back does on
@@ -360,14 +587,35 @@ class RolesView extends Notifier<RolesAndTeams?> {
   void stopEditing() {
     final shown = state;
     if (shown == null || !shown.editing) return;
-    state = shown.copyWith(editing: false);
+    _putBackTyped();
+    _flush();
+    state = state?.copyWith(editing: false);
+  }
+
+  /// What you typed in the instructions open full screen goes, and what they
+  /// were before comes back, on the file as it is now.
+  void _putBackTyped() {
+    final draft = _draftNow;
+    final before = draft?.before;
+    if (draft == null || before == null) return;
+    final now = draft.now;
+    draft
+      ..before = null
+      ..read = before.read
+      ..yours = before.yours
+      ..meet(now);
+    _settle(draft);
   }
 
   /// Leaves it, saving the instructions you were writing.
   void leave() {
     if (state == null) return;
+    _putBackTyped();
     _flush();
     _pickOnRead = false;
+    _under = null;
+    unawaited(_watch?.cancel());
+    _watch = null;
     state = null;
   }
 
@@ -376,7 +624,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
   /// them elsewhere read them again ([templateWritesProvider]).
   void reread() {
     ref.read(templateWritesProvider.notifier).wrote();
-    if (state != null) unawaited(_read());
+    _read();
   }
 
   /// Reads them again after a read that failed: the first role is picked
@@ -387,7 +635,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
     final shown = state;
     if (shown == null) return;
     state = shown.copyWith(failure: null);
-    unawaited(_read());
+    _read();
   }
 
   /// Reads the picked role's file again after a read that failed.
@@ -396,14 +644,40 @@ class RolesView extends Notifier<RolesAndTeams?> {
     final picked = shown?.picked;
     if (shown == null || picked == null || picked.team) return;
     state = shown.copyWith(fileFailure: null);
-    unawaited(_readFile(picked));
+    _readFile(picked);
   }
 
   Backend get _backend => ref.read(backendProvider);
 
+  /// A file of theirs was written, came or went (A569), or may have before
+  /// the watch began: what shows is read again, once what's being read has
+  /// come, so that it shows no later for it. What couldn't be read waits for
+  /// your click, as its words say.
+  void _told() {
+    if (_toRead) return;
+    _toRead = true;
+    unawaited(
+      Future.wait([_listing, _filing]).whenComplete(() {
+        _toRead = false;
+        if (!ref.mounted) return;
+        final shown = state;
+        if (shown == null || shown.failure != null) return;
+        _read();
+        if (shown.picked case final picked? when shown.file != null) {
+          _readFile(picked);
+        }
+      }),
+    );
+  }
+
+  void _read() {
+    if (state == null) return;
+    _listing = _readLists();
+  }
+
   /// Reads the roles and teams again, picking the first role, the
   /// project's own first, once a read lands while [_pickOnRead].
-  Future<void> _read() async {
+  Future<void> _readLists() async {
     final project = state?.project?.id;
     final read = _reads.begin(_RolesRead.lists);
     // A read begun while a write is on its way is older than that write:
@@ -428,34 +702,79 @@ class RolesView extends Notifier<RolesAndTeams?> {
     // Your changes on their way stand until they've all landed, and an
     // answer that comes late never takes back a newer one.
     if (!ref.mounted || shown == null || !current || !read.lands) return;
-    final listed = shown.copyWith(roles: roles, teams: teams, failure: null);
-    // A team picked keeps its rows' keys while it holds as many agents.
-    state = switch (listed.team) {
-      final team? when listed.rowKeys?.length != team.members.length + 1 =>
-        listed.copyWith(rowKeys: _keysFor(team)),
-      _ => listed,
-    };
-    if (!_pickOnRead) return;
-    _pickOnRead = false;
-    final first = [
-      for (final place in TemplatePlace.values)
-        for (final role in roles)
-          if (role.placed == place) role,
-    ].firstOrNull;
-    if (first != null) {
-      pick((name: first.name, place: first.placed, team: false));
-    }
+    final (:listed, :freed) = _withYours(
+      shown.copyWith(roles: roles, teams: teams, failure: null),
+    );
+    // A team picked keeps its rows' keys, each by its name.
+    state = listed.copyWith(
+      rowKeys: switch (listed.team) {
+        final team? => _keysAfter(shown.team, shown.rowKeys, team),
+        null => null,
+      },
+      unsaved: _draftOf(project, listed.picked)?.unsaved,
+    );
+    // What waited for you goes, now that it no longer meets what changed.
+    freed.forEach(_send);
+    _pickListed();
   }
 
-  /// Picks [key], reading a role's file whole.
+  /// [listed], as the server lists them, with what you wrote that their files
+  /// don't hold: a team as you have it, made on its file as it is now, and one
+  /// whose file is gone, a role too, in its place still, so that what you
+  /// wrote in it isn't lost with it; and the teams [freed], which waited for
+  /// you and no longer do.
+  ({RolesAndTeams listed, List<_Draft> freed}) _withYours(
+    RolesAndTeams listed,
+  ) {
+    final roles = [...?listed.roles];
+    final teams = [...?listed.teams];
+    final freed = <_Draft>[];
+    for (final draft in [..._drafts]) {
+      if (draft.project != listed.project?.id) continue;
+      final waited = draft.waits;
+      final team = teams.indexWhere((each) => _keyOf(each) == draft.key);
+      final there = listed.lists(draft.key);
+      if (!there) {
+        draft.meet(null);
+      } else if (draft.key.team) {
+        draft.meet(teams[team]);
+      }
+      if (_done(draft)) {
+        _drafts.remove(draft);
+      } else if (there && draft.key.team) {
+        teams[team] = draft.yours as TeamTemplate;
+        if (waited && !draft.waits) freed.add(draft);
+      } else if (!there) {
+        int placeIn(Iterable<String> names) => names
+            .takeWhile((name) => name.compareTo(draft.key.name) < 0)
+            .length;
+        switch (draft.yours) {
+          case RoleFile(:final role):
+            roles.insert(placeIn(roles.map((each) => each.name)), role);
+          case final TeamTemplate yours:
+            teams.insert(placeIn(teams.map((each) => each.name)), yours);
+        }
+      }
+    }
+    return (listed: listed.copyWith(roles: roles, teams: teams), freed: freed);
+  }
+
+  /// Picks [key], reading a role's file whole: what you wrote in it that its
+  /// file doesn't hold shows at once, as it may have no file any more.
   void pick(TemplateKey key) {
-    final shown = state;
-    if (shown == null) return;
+    if (state == null) return;
+    _putBackTyped();
     _flush();
+    final shown = state!;
+    final draft = _draftOf(shown.project?.id, key);
     final picked = shown.copyWith(
       picked: key,
-      file: null,
+      file: switch (draft?.yours) {
+        final RoleFile yours => yours,
+        _ => null,
+      },
       fileFailure: null,
+      unsaved: draft?.unsaved,
       naming: null,
       editing: false,
     );
@@ -465,14 +784,16 @@ class RolesView extends Notifier<RolesAndTeams?> {
         null => null,
       },
     );
-    if (!key.team) unawaited(_readFile(key));
+    if (!key.team) _readFile(key);
   }
+
+  void _readFile(TemplateKey key) => _filing = _readRole(key);
 
   /// Reads [key]'s file, once the writes asked before have landed, so that
   /// it's never older than them. It lands only as the newest reading of a
   /// file, while [key] is picked in the project it was read for and no
-  /// change was made since it was asked ([_reads]).
-  Future<void> _readFile(TemplateKey key) async {
+  /// write was asked since it was ([_reads]), under what you wrote in it.
+  Future<void> _readRole(TemplateKey key) async {
     final read = _reads.begin(_RolesRead.file);
     final project = state?.project?.id;
     final RoleFile file;
@@ -480,84 +801,276 @@ class RolesView extends Notifier<RolesAndTeams?> {
       await _writes;
       file = await _backend.roleFile(key.name, key.place, project: project);
     } catch (error, stack) {
-      _report(error, stack, "while reading a role's file");
       final shown = state;
-      if (ref.mounted && shown != null && read.lands) {
-        state = shown.copyWith(fileFailure: error);
+      // One read again as it shows stays: its lists say once it's gone.
+      if (!ref.mounted || shown == null || !read.lands || shown.file != null) {
+        return;
       }
+      _report(error, stack, "while reading a role's file");
+      state = shown.copyWith(fileFailure: error);
       return;
     }
     final shown = state;
     if (!ref.mounted || shown == null || !read.lands) return;
-    state = shown.copyWith(file: file, fileFailure: null);
+    final draft = _draftOf(project, key);
+    if (draft != null) {
+      draft.meet(file);
+      _settle(draft);
+      state = state?.copyWith(fileFailure: null);
+      // What waited, or failed, goes now, unless you're writing still.
+      if (_wait == null) _send(draft);
+      return;
+    }
+    state = shown.copyWith(
+      file: switch (shown.file) {
+        final said? => _keepingEnds(said, file),
+        null => file,
+      },
+      fileFailure: null,
+    );
+  }
+
+  /// What you wrote in [key], in [project], that its file may not hold.
+  _Draft? _draftOf(ProjectId? project, TemplateKey? key) => _drafts
+      .where((each) => each.project == project && each.key == key)
+      .firstOrNull;
+
+  /// What you wrote in what is picked.
+  _Draft? get _draftNow => _draftOf(state?.project?.id, state?.picked);
+
+  /// Begins what you write in what is picked, which shows [file].
+  _Draft _begin(TemplateFile file) {
+    final draft = _Draft(
+      state?.project?.id,
+      state!.picked!,
+      read: file,
+      yours: file,
+    );
+    _drafts.add(draft);
+    return draft;
+  }
+
+  /// Has what is picked, which shows [file], say [yours].
+  void _change(TemplateFile yours, {TemplateFile? file, List<int>? rowKeys}) {
+    final shows = file ?? state?.file;
+    if (shows == null) return;
+    final draft = _draftNow ?? _begin(shows);
+    draft.yours = yours;
+    // What you wrote may no longer meet what changed in its file.
+    if (draft.waits) draft.meet(draft.now);
+    _show(draft, rowKeys: rowKeys);
+  }
+
+  /// Whether nothing of [draft] is left to save, or to put back.
+  static bool _done(_Draft draft) =>
+      draft.saved && (draft.gone || !draft.typing && !draft.waits);
+
+  /// Shows [draft] as it stands, and lets it go once its file holds it, or
+  /// is gone with nothing of yours left to write: it's listed no more then.
+  void _settle(_Draft draft) {
+    draft.yours = _asRead(draft.yours, draft.read);
+    if (_done(draft)) {
+      _drafts.remove(draft);
+      if (draft.gone) return _takeOff(draft);
+    }
+    _show(draft);
+  }
+
+  /// Takes the role or the team of [draft] off its list, and off the screen
+  /// where it's picked.
+  void _takeOff(_Draft draft) {
+    final shown = state;
+    if (shown == null || shown.project?.id != draft.project) return;
+    state = shown.copyWith(
+      roles: shown.roles
+          ?.where((role) => _roleKeyOf(role) != draft.key)
+          .toList(),
+      teams: shown.teams?.where((team) => _keyOf(team) != draft.key).toList(),
+    );
+    _pickListed();
+  }
+
+  /// Picks none once what is picked is listed no more, as its file is gone
+  /// with nothing of yours in it, and then, or as opening it asked, the first
+  /// role listed, the project's own first, where it shows one ([_pickOnRead]).
+  void _pickListed() {
+    final shown = state;
+    if (shown == null) return;
+    if (shown.picked case final picked? when !shown.lists(picked)) {
+      _pickNone();
+      _pickOnRead = _picksFirst;
+    }
+    if (!_pickOnRead) return;
+    _pickOnRead = false;
+    final first = [
+      for (final place in TemplatePlace.values)
+        for (final role in shown.roles ?? const <Role>[])
+          if (role.placed == place) role,
+    ].firstOrNull;
+    if (first != null) pick(_roleKeyOf(first));
+  }
+
+  void _show(_Draft draft, {List<int>? rowKeys}) {
+    final shown = state;
+    if (shown == null || shown.project?.id != draft.project) return;
+    final picked = shown.picked == draft.key;
+    state = switch (draft.yours) {
+      final RoleFile yours when picked => shown.copyWith(
+        file: yours,
+        unsaved: draft.unsaved,
+      ),
+      final TeamTemplate yours => shown.copyWith(
+        teams: [
+          for (final each in shown.teams ?? const <TeamTemplate>[])
+            _keyOf(each) == draft.key ? yours : each,
+        ],
+        rowKeys: picked
+            ? rowKeys ?? _keysAfter(shown.team, shown.rowKeys, yours)
+            : shown.rowKeys,
+        unsaved: picked ? draft.unsaved : shown.unsaved,
+      ),
+      _ => shown,
+    };
   }
 
   /// Writes [body] as the picked role's instructions, saved a moment after
   /// you stop.
   void write(String body) {
-    final shown = state;
-    final file = shown?.file;
-    if (shown == null || file == null || file.body == body) return;
-    final written = file.copyWith(body: body);
-    _changes++;
-    state = shown.copyWith(file: written);
-    _unsaved = _Unsaved(written, shown.project?.id);
+    final file = state?.file;
+    if (file == null || file.body == body) return;
+    _change(file.copyWith(body: body));
     _wait?.cancel();
     _wait = Timer(saveAfter, _flush);
   }
 
-  /// Saves what you wrote that the server may not have ([_unsaved]), at
-  /// once, unless its save is on its way. Once that lands, it's saved; if
-  /// it fails, it waits for the next while its role is picked where it was
-  /// written, and goes otherwise.
+  /// Saves what you wrote in what is picked, at once ([_send]).
   void _flush() {
     _wait?.cancel();
     _wait = null;
-    final unsaved = _unsaved;
-    if (unsaved == null || identical(unsaved, _saving)) return;
-    _saving = unsaved;
-    _save(
-      unsaved.file,
-      project: unsaved.project,
-      landed: (saved) {
-        if (identical(_saving, unsaved)) _saving = null;
-        if (identical(_unsaved, unsaved) && (saved || !_picks(unsaved))) {
-          _unsaved = null;
-        }
-      },
-    );
+    if (_draftNow case final draft?) _send(draft);
   }
 
-  /// Whether [unsaved]'s role is picked in the project it was written in.
-  bool _picks(_Unsaved unsaved) {
-    final shown = state;
-    final role = unsaved.file.role;
-    return shown != null &&
-        shown.project?.id == unsaved.project &&
-        shown.picked == (name: role.name, place: role.placed, team: false);
-  }
-
-  /// Writes [file] in [project], after the writes before it, and lists the
-  /// roles again, as what they run on shows; [landed] told whether it was
-  /// saved.
-  void _save(
-    RoleFile file, {
-    required ProjectId? project,
-    void Function(bool saved)? landed,
-  }) {
+  /// Saves [draft], after the writes before it, unless its save is on its way
+  /// or it waits for you, and lists the roles again, as what they run on
+  /// shows.
+  void _send(_Draft draft) {
+    if (draft.typing ||
+        draft.waits ||
+        draft.asked == null && draft.saved ||
+        identical(draft.asked, draft.yours)) {
+      return;
+    }
+    final asked = draft.asked = draft.yours;
+    final place = draft.key.place;
     unawaited(
-      _inTurn(() => _backend.saveRole(file, project: project)).then(
-        (_) {
-          landed?.call(true);
-          return ref.mounted ? _read() : null;
-        },
-        onError: (Object error, StackTrace stack) {
-          landed?.call(false);
-          _report(error, stack, 'while saving a role');
-          if (ref.mounted) unawaited(_read());
-        },
-      ),
+      _inTurn(() => _save(draft, place))
+          .whenComplete(() {
+            if (identical(draft.asked, asked)) draft.asked = null;
+          })
+          .then(
+            (_) => ref.mounted ? _read() : null,
+            onError: (Object error, StackTrace stack) {
+              _report(
+                error,
+                stack,
+                draft.key.team
+                    ? 'while saving a team template'
+                    : 'while saving a role',
+              );
+              if (ref.mounted) _read();
+            },
+          ),
     );
+  }
+
+  /// Writes [draft] in [place], where it stood as its save was asked, over
+  /// its file as you read it and nothing else: where the file changed since,
+  /// what you wrote is made on it as it is now, and written, or waits for you
+  /// ([_Draft.meet]).
+  Future<void> _save(_Draft draft, TemplatePlace place) async {
+    while (!draft.typing && !draft.waits && !draft.saved) {
+      final sent = draft.yours;
+      final yours = _placed(sent, place);
+      final version = draft.read.version;
+      final TemplateFile saved;
+      try {
+        saved = switch (yours) {
+          RoleFile() => await _backend.saveRole(
+            yours.copyWith(version: version),
+            project: draft.project,
+          ),
+          TeamTemplate() => await _backend.saveTeam(
+            yours.copyWith(version: version),
+            project: draft.project,
+          ),
+        };
+      } on FileChanged {
+        final now = await _fileNow(draft, place);
+        if (!ref.mounted) return;
+        draft.meet(now == null ? null : _placed(now, draft.key.place));
+        _settle(draft);
+        continue;
+      }
+      if (!ref.mounted) return;
+      draft.read = _placed(saved, draft.key.place);
+      // As its file has it, whatever the server calls what it runs on.
+      if (identical(draft.yours, sent)) {
+        draft.yours = switch ((sent, draft.read)) {
+          (final RoleFile sent, final RoleFile read) => _keepingEnds(
+            sent,
+            read,
+          ),
+          (_, final read) => read,
+        };
+      }
+      _settle(draft);
+      // What you wrote meanwhile goes with its own save.
+      return;
+    }
+  }
+
+  /// [draft]'s file in [place] as it is now; null once it's gone.
+  Future<TemplateFile?> _fileNow(_Draft draft, TemplatePlace place) async {
+    final project = draft.project;
+    final key = (name: draft.key.name, place: place, team: draft.key.team);
+    if (key.team) {
+      final teams = await _backend.teams(project: project);
+      return teams.where((team) => _keyOf(team) == key).firstOrNull;
+    }
+    final roles = await _backend.roles(project: project);
+    if (!roles.any((role) => _roleKeyOf(role) == key)) return null;
+    return _backend.roleFile(key.name, key.place, project: project);
+  }
+
+  /// Save mine: writes what you wrote over the file as it is now, or as a
+  /// file again once it's gone, and closes the instructions open full screen,
+  /// as Done does.
+  void saveMine() {
+    final draft = _draftNow;
+    if (draft == null || !draft.waits) return;
+    final theirs = draft.theirs;
+    draft
+      ..read = theirs ?? _withNoFile(draft.read)
+      ..yours = theirs == null ? draft.yours : yoursOver(draft.yours, theirs)
+      ..theirs = null
+      ..gone = false
+      ..before = null;
+    _show(draft);
+    _flush();
+    state = state?.copyWith(editing: false);
+  }
+
+  /// Show the file's: what you wrote goes, and its file shows as it is.
+  void showTheFile() {
+    final draft = _draftNow;
+    final theirs = draft?.theirs;
+    if (draft == null || theirs == null) return;
+    draft
+      ..read = theirs
+      ..yours = theirs
+      ..theirs = null
+      ..before = draft.typing ? (read: theirs, yours: theirs) : null;
+    _settle(draft);
   }
 
   /// Has the picked role run on [kind], [model] and [effort], written to
@@ -565,9 +1078,8 @@ class RolesView extends Notifier<RolesAndTeams?> {
   /// an [effort] of `''`, as a model that takes none has, takes back its
   /// effort.
   void runOn({AgentKind? kind, String? model, String? effort}) {
-    final shown = state;
-    final file = shown?.file;
-    if (shown == null || file == null) return;
+    final file = state?.file;
+    if (file == null) return;
     final role = file.role;
     final changed = kind != null && kind != role.agent
         ? role.copyWith(agent: kind, model: null, effort: null)
@@ -580,12 +1092,9 @@ class RolesView extends Notifier<RolesAndTeams?> {
               final effort => effort,
             },
           );
-    final written = file.copyWith(role: changed);
-    state = shown.copyWith(file: written);
-    // What you wrote before it goes first; this, which carries it, is the
-    // newest the server may not have.
+    // What you wrote before it goes first; this carries it.
     _flush();
-    _unsaved = _Unsaved(written, shown.project?.id);
+    _change(state!.file!.copyWith(role: changed));
     _flush();
   }
 
@@ -594,31 +1103,26 @@ class RolesView extends Notifier<RolesAndTeams?> {
   /// and its file moves once what you wrote in it is saved; refused, it
   /// goes back to where the server has it.
   void moveTo(TemplatePlace to) {
-    final shown = state;
-    final picked = shown?.picked;
-    final project = shown?.project?.id;
-    if (shown == null ||
-        picked == null ||
-        project == null ||
-        picked.place == to) {
-      return;
-    }
+    final picked = state?.picked;
+    final project = state?.project?.id;
+    if (picked == null || project == null || picked.place == to) return;
     _flush();
+    final shown = state!;
     final from = picked.place;
     final moved = (name: picked.name, place: to, team: picked.team);
     bool isMoving(String name, TemplatePlace place) =>
         name == picked.name && place == from;
     // One of its name there already: the server refuses it, and it stays
     // where it is meanwhile, as the list holds one of a name in a place.
-    final taken = picked.team
-        ? (shown.teams ?? const <TeamTemplate>[]).any(
-            (team) => team.name == picked.name && team.placed == to,
-          )
-        : (shown.roles ?? const <Role>[]).any(
-            (role) => role.name == picked.name && role.placed == to,
-          );
+    final taken = shown.lists(moved);
     final file = shown.file;
+    final draft = _draftNow;
+    void standsIn(TemplatePlace place) => draft
+      ?..key = (name: picked.name, place: place, team: picked.team)
+      ..read = _placed(draft.read, place)
+      ..yours = _placed(draft.yours, place);
     if (!taken) {
+      standsIn(to);
       state = shown.copyWith(
         picked: moved,
         roles: picked.team
@@ -640,7 +1144,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
         file: file?.copyWith(role: file.role.copyWith(place: to)),
       );
     }
-    final asked = _inTurn<Object>(
+    final asked = _inTurn<TemplateFile>(
       () => picked.team
           ? _backend.moveTeam(picked.name, from: from, to: to, project: project)
           : _backend.moveRole(
@@ -654,7 +1158,9 @@ class RolesView extends Notifier<RolesAndTeams?> {
       asked.then(
         (done) async {
           if (!ref.mounted) return;
-          await _read();
+          _read();
+          await _listing;
+          if (!ref.mounted) return;
           if (taken) {
             pick(moved);
             return;
@@ -664,11 +1170,16 @@ class RolesView extends Notifier<RolesAndTeams?> {
           // asked before the move, never lands.
           final now = state;
           if (done is! RoleFile || now == null || now.picked != moved) return;
-          final kept = now.file;
+          if (_draftNow case final draft?) {
+            draft.meet(done);
+            _settle(draft);
+            return;
+          }
           state = now.copyWith(
-            file: kept == null
-                ? done
-                : kept.copyWith(role: kept.role.copyWith(path: done.role.path)),
+            file: switch (now.file) {
+              final said? => _keepingEnds(said, done),
+              null => done,
+            },
             fileFailure: null,
           );
         },
@@ -681,8 +1192,10 @@ class RolesView extends Notifier<RolesAndTeams?> {
                 : 'while moving a role',
           );
           if (!ref.mounted) return;
-          await _read();
-          if (state?.picked == moved) pick(picked);
+          if (!taken) standsIn(from);
+          _read();
+          await _listing;
+          if (ref.mounted && state?.picked == moved) pick(picked);
         },
       ),
     );
@@ -694,18 +1207,14 @@ class RolesView extends Notifier<RolesAndTeams?> {
     required TemplatePlace place,
     required bool team,
     TemplateKey? copy,
-  }) {
-    final shown = state;
-    if (shown == null) return;
-    state = shown.copyWith(
-      naming: (
-        place: place,
-        team: team,
-        start: copy == null ? '' : '${copy.name}-copy',
-        copy: copy,
-      ),
-    );
-  }
+  }) => state = state?.copyWith(
+    naming: Naming(
+      place: place,
+      team: team,
+      start: copy == null ? '' : '${copy.name}-copy',
+      copy: copy,
+    ),
+  );
 
   /// Closes the name's field, giving nothing.
   void stopNaming() {
@@ -714,45 +1223,46 @@ class RolesView extends Notifier<RolesAndTeams?> {
     state = shown.copyWith(naming: null);
   }
 
+  /// What a name says under its field where [naming]'s place has one of it
+  /// already, as Save as a template's does.
+  String _takenIn(Naming naming) {
+    final what = naming.team ? 'team template' : 'role';
+    return switch (naming.place) {
+      TemplatePlace.project =>
+        '${state?.project?.name ?? 'the project'} has a $what by that name',
+      TemplatePlace.yours => 'You have a $what by that name',
+    };
+  }
+
   /// Gives the name in the field: a new role on Claude with no model,
   /// effort or instructions, or a team of a coordinator alone, or a copy,
   /// written where the field stands, and picked. A name that can't be a
-  /// file's, or one its place has already, leaves the field open.
-  void name(String typed) {
-    final shown = state;
-    final naming = shown?.naming;
-    if (shown == null || naming == null) return;
+  /// file's, or one its place has already, leaves the field open: what it
+  /// returns says why (A569); null once it's given.
+  String? name(String typed) {
+    final naming = state?.naming;
+    if (naming == null) return null;
     final made = memberNameOf(typed);
-    if (made == null) return;
-    final taken = naming.team
-        ? (shown.teams ?? const <TeamTemplate>[]).any(
-            (team) => team.name == made && team.placed == naming.place,
-          )
-        : (shown.roles ?? const <Role>[]).any(
-            (role) => role.name == made && role.placed == naming.place,
-          );
-    if (taken) return;
-    // A copy takes what you wrote in what it copies, saved first.
-    _flush();
-    final project = shown.project?.id;
+    if (made == null) return 'Letters, digits, - and _, up to 32';
     final key = (name: made, place: naming.place, team: naming.team);
+    if (state!.lists(key)) return _takenIn(naming);
+    // A copy takes what you wrote in what it copies, saved first, or as you
+    // have it where it can't be.
+    _flush();
+    final shown = state!;
+    final project = shown.project?.id;
+    final copied = _draftOf(project, naming.copy);
     // A new one runs on the registry's default, read once it has come
     // (A147); a copy on what it copies.
     Future<AgentKind> first() => launchAgentOf(ref, null);
     final Future<Object> asked;
     if (naming.team) {
-      final copied = switch (naming.copy) {
-        final copy? =>
-          shown.teams
-              ?.where(
-                (team) => team.name == copy.name && team.placed == copy.place,
-              )
-              .firstOrNull,
-        null => null,
-      };
+      final copy = shown.teams
+          ?.where((team) => _keyOf(team) == naming.copy)
+          .firstOrNull;
       asked = _inTurn(() async {
         final team =
-            (copied ??
+            (copy ??
                     TeamTemplate(
                       name: made,
                       coordinator: TeamAgent(
@@ -770,18 +1280,25 @@ class RolesView extends Notifier<RolesAndTeams?> {
                   place: naming.place,
                   path: null,
                   replaced: false,
+                  version: TemplateFile.none,
                 );
         return _backend.saveTeam(team, project: project);
       });
     } else {
       final copy = naming.copy;
       asked = _inTurn(() async {
-        final file = copy == null
-            ? RoleFile(
-                role: Role(name: made, agent: await first()),
-                body: '',
-              )
-            : await _backend.roleFile(copy.name, copy.place, project: project);
+        final file = switch (copied?.yours) {
+          final RoleFile yours when copied!.waits => yours,
+          _ when copy != null => await _backend.roleFile(
+            copy.name,
+            copy.place,
+            project: project,
+          ),
+          _ => RoleFile(
+            role: Role(name: made, agent: await first()),
+            body: '',
+          ),
+        };
         return _backend.saveRole(
           file.copyWith(
             role: file.role.copyWith(
@@ -790,6 +1307,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
               path: null,
               replaced: false,
             ),
+            version: TemplateFile.none,
           ),
           project: project,
         );
@@ -800,49 +1318,72 @@ class RolesView extends Notifier<RolesAndTeams?> {
       asked.then(
         (_) async {
           if (!ref.mounted) return;
-          await _read();
-          pick(key);
+          _read();
+          await _listing;
+          // One you're naming next keeps its field.
+          if (ref.mounted && state?.naming == null) pick(key);
         },
-        onError: (Object error, StackTrace stack) => _report(
-          error,
-          stack,
-          naming.team
-              ? 'while writing a team template'
-              : 'while writing a role',
-        ),
+        onError: (Object error, StackTrace stack) {
+          if (error is FileChanged) {
+            // An agent made one of its name meanwhile: it's yours to change.
+            if (!ref.mounted || state?.project?.id != project) return;
+            _read();
+            if (state?.naming != null) return;
+            state = state?.copyWith(
+              naming: Naming(
+                place: naming.place,
+                team: naming.team,
+                start: made,
+                copy: naming.copy,
+                refusal: _takenIn(naming),
+              ),
+            );
+            return;
+          }
+          _report(
+            error,
+            stack,
+            naming.team
+                ? 'while writing a team template'
+                : 'while writing a role',
+          );
+        },
       ),
     );
+    return null;
   }
 
   /// Writes the picked team template with [rows] as its agents, its
   /// coordinator first, at once, each row keeping its key as the others
-  /// come and go.
+  /// come and go. One you left as it was is written as its file has it, by
+  /// the name it shows: what it runs on stays its role's.
   void changeRows(List<TeamRow> rows) {
     final shown = state;
     final team = shown?.team;
     if (shown == null || team == null || rows.isEmpty) return;
-    final changed = team.copyWith(
-      coordinator: rows.first.agent.copyWith(seed: null),
-      members: [for (final row in rows.skip(1)) row.agent.copyWith(seed: null)],
+    final before = [team.coordinator, ...team.members];
+    final drawn = rowsOf(
+      team,
+      shown.roles ?? const [],
+      seed: (_, _) => '',
+      key: 0,
     );
-    state = shown.copyWith(
-      teams: [
-        for (final each in shown.teams ?? const <TeamTemplate>[])
-          identical(each, team) ? changed : each,
-      ],
+    TeamAgent agentOf(TeamRow row) {
+      final agent = row.agent.copyWith(seed: null);
+      final at = shown.rowKeys?.indexOf(row.key) ?? -1;
+      if (at < 0 || agent != drawn[at].agent.copyWith(seed: null)) return agent;
+      return at == 0 ? before[at] : before[at].copyWith(name: agent.name);
+    }
+
+    _change(
+      team.copyWith(
+        coordinator: agentOf(rows.first),
+        members: [for (final row in rows.skip(1)) agentOf(row)],
+      ),
+      file: team,
       rowKeys: [for (final row in rows) row.key],
     );
-    unawaited(
-      _inTurn(
-        () => _backend.saveTeam(changed, project: shown.project?.id),
-      ).then(
-        (_) => ref.mounted ? _read() : null,
-        onError: (Object error, StackTrace stack) {
-          _report(error, stack, 'while saving a team template');
-          if (ref.mounted) unawaited(_read());
-        },
-      ),
-    );
+    _flush();
   }
 
   void _report(Object error, StackTrace stack, String doing) =>
@@ -860,7 +1401,11 @@ class RolesView extends Notifier<RolesAndTeams?> {
 /// teams): the list, roles then teams, each in its two places, the
 /// project's own then yours everywhere, the one of yours a project's
 /// replaces struck; and what it picked, edited where it stands.
-class RolesTeamsView extends ConsumerWidget {
+///
+/// Escape goes back to what you had open as it opened ([RolesView.back];
+/// navigation.md, *‹ goes up one level*; A569), a name's field that shows
+/// first.
+class RolesTeamsView extends HookConsumerWidget {
   const RolesTeamsView({super.key});
 
   /// How wide the list is, as drawn.
@@ -869,6 +1414,17 @@ class RolesTeamsView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = ref.watch(rolesViewProvider);
+    final route = ModalRoute.of(context);
+    useEffect(
+      () => EscapeOrder.join(() {
+        final shown = ref.read(rolesViewProvider);
+        if (shown == null || !(route?.isCurrent ?? true)) return false;
+        final views = ref.read(rolesViewProvider.notifier);
+        shown.naming == null ? views.back() : views.stopNaming();
+        return true;
+      }),
+      [route],
+    );
     if (shown == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
     return ColoredBox(
@@ -1110,8 +1666,9 @@ class TemplateList extends ConsumerWidget {
       return null;
     }
     return _NameRow(
-      key: ValueKey(('naming', naming)),
+      key: ObjectKey(naming),
       start: naming.start,
+      refusal: naming.refusal,
       onName: views.name,
       onLeave: views.stopNaming,
     );
@@ -1386,17 +1943,26 @@ class _ListItem extends HookWidget {
 }
 
 /// The field a new role's or team's name, or a copy's, is given in, at the
-/// head of its place's group: Enter gives it, Esc leaves it.
+/// head of its place's group: Enter gives it, Esc leaves it. One that can't
+/// be given stays, with why under it, as Save as a template's does, until you
+/// change it (A569). Left for something else, it gives the name you typed
+/// where it can, else closes and makes nothing.
 class _NameRow extends HookWidget {
   const _NameRow({
     super.key,
     required this.start,
+    required this.refusal,
     required this.onName,
     required this.onLeave,
   });
 
   final String start;
-  final ValueChanged<String> onName;
+
+  /// Why [start] can't be given, as it comes back ([Naming.refusal]).
+  final String? refusal;
+
+  /// Gives a name, and says why where it can't ([RolesView.name]).
+  final String? Function(String typed) onName;
   final VoidCallback onLeave;
 
   @override
@@ -1404,29 +1970,94 @@ class _NameRow extends HookWidget {
     final palette = Palette.of(context);
     final field = useTextEditingController(text: start);
     final focus = useFocusNode(debugLabel: 'Template name');
+    final refusal = useState(this.refusal);
+    // What it says goes as you change the name.
+    useEffect(() {
+      var last = field.text;
+      void changed() {
+        if (field.text == last) return;
+        last = field.text;
+        refusal.value = null;
+      }
+
+      field.addListener(changed);
+      return () => field.removeListener(changed);
+    }, [field]);
+    void left() {
+      // The window's own loss of the keys, as another takes them, leaves
+      // nothing: they come back to it.
+      final app = WidgetsBinding.instance.lifecycleState;
+      if (focus.hasFocus || app != null && app != AppLifecycleState.resumed) {
+        return;
+      }
+      if (field.text == start || onName(field.text) != null) onLeave();
+    }
+
+    final leaving = useRef(left)..value = left;
+    useEffect(() {
+      void moved() => leaving.value();
+      focus.addListener(moved);
+      return () => focus.removeListener(moved);
+    }, [focus]);
     // On the phone, a row's height from the screen's side, in its words.
     final phone = FormFactor.of(context) == FormFactor.phone;
-    return SizedBox(
-      height: phone ? SheetSizes.rowIn(context) : 30,
-      child: Padding(
-        padding: phone
-            ? const EdgeInsets.symmetric(horizontal: SheetSizes.side - 6)
-            : const EdgeInsets.symmetric(horizontal: 4),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: NameField(
-            field: field,
-            focus: focus,
-            look: NameFieldLook.ringed,
-            style: TextStyle(
-              fontSize: phone ? Sizes.of(context).rowName : FontSizes.s,
-              color: palette.ink,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: phone ? SheetSizes.rowIn(context) : 30,
+          child: Padding(
+            padding: phone
+                ? const EdgeInsets.symmetric(horizontal: SheetSizes.side - 6)
+                : const EdgeInsets.symmetric(horizontal: 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: NameField(
+                field: field,
+                focus: focus,
+                look: NameFieldLook.ringed,
+                style: TextStyle(
+                  fontSize: phone ? Sizes.of(context).rowName : FontSizes.s,
+                  color: palette.ink,
+                ),
+                onKeep: () {
+                  final why = onName(field.text);
+                  if (why == null) return;
+                  refusal.value = why;
+                  // The keyboard's Done lets the keys go.
+                  focus.requestFocus();
+                },
+                onLeave: onLeave,
+              ),
             ),
-            onKeep: () => onName(field.text),
-            onLeave: onLeave,
           ),
         ),
-      ),
+        // Why the name stays, under it, opening in and folding away.
+        Fold(
+          fades: true,
+          child: switch (refusal.value) {
+            final refused? => Padding(
+              padding: phone
+                  ? const EdgeInsets.fromLTRB(
+                      SheetSizes.side,
+                      0,
+                      SheetSizes.side,
+                      8,
+                    )
+                  : const EdgeInsets.fromLTRB(10, 4, 10, 6),
+              child: Text(
+                refused,
+                style: TextStyle(
+                  fontSize: phone ? FontSizes.m : FontSizes.s,
+                  color: palette.negative,
+                ),
+              ),
+            ),
+            null => null,
+          },
+        ),
+      ],
     );
   }
 }
@@ -1638,10 +2269,18 @@ class _RolePane extends ConsumerWidget {
               ),
             ),
             Expanded(
-              child: RoleInstructions(
-                key: ValueKey((file.role.name, file.role.placed)),
-                body: file.body,
-                onWrite: views.write,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: RoleInstructions(
+                      key: ValueKey((file.role.name, file.role.placed)),
+                      body: file.body,
+                      onWrite: views.write,
+                    ),
+                  ),
+                  UnsavedLine(shown.unsaved),
+                ],
               ),
             ),
             RoleInUse(shown: shown, role: file.role),
@@ -1654,6 +2293,91 @@ class _RolePane extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Why what you wrote in a role or a team template isn't in its file (A569),
+/// under its instructions or its agents: its file changed where you changed
+/// it, and when, or it's gone, then Save mine, which writes yours over it,
+/// and Show the file's, which takes yours back; on the phone the two on a
+/// line of their own. In a composer's words for what it couldn't send, it
+/// opens in as it comes and folds away as either is chosen, or as what you
+/// write no longer meets what changed.
+class UnsavedLine extends ConsumerWidget {
+  const UnsavedLine(
+    this.unsaved, {
+    super.key,
+    this.padding = const EdgeInsets.only(top: 6),
+  });
+
+  final Unsaved? unsaved;
+  final EdgeInsets padding;
+
+  static String _changed(DateTime at, DateTime now) {
+    final hour = hourLabel(at);
+    // Its time today, else its day too.
+    return stampLabel(at, now) == hour
+        ? 'Its file changed at $hour.'
+        : 'Its file changed ${sinceTimeLabel(at, now)}.';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Fold(
+    fades: true,
+    child: switch (unsaved) {
+      null => null,
+      final unsaved => Padding(
+        padding: padding,
+        child: _says(context, ref, unsaved),
+      ),
+    },
+  );
+
+  Widget _says(BuildContext context, WidgetRef ref, Unsaved unsaved) {
+    final views = ref.read(rolesViewProvider.notifier);
+    final style = TextStyle(
+      fontSize: FontSizes.xs,
+      height: 1.35,
+      color: Palette.of(context).ink3,
+    );
+    InlineSpan act(String label, VoidCallback onTap) => AmongWords(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: QueueLink(label: label, style: style, onTap: onTap),
+    );
+    final why = [
+      switch (unsaved) {
+        Unsaved(gone: true) => 'Its file is gone.',
+        Unsaved(:final at?) => _changed(at, ref.read(clockProvider).now()),
+        _ => 'Its file changed.',
+      },
+      "Yours isn't saved.",
+    ].join(' ');
+    final acts = [
+      act('Save mine', views.saveMine),
+      if (!unsaved.gone) ...[
+        const TextSpan(text: ' · '),
+        act("Show the file's", views.showTheFile),
+      ],
+    ];
+    if (FormFactor.of(context) != FormFactor.phone) {
+      return Text.rich(
+        TextSpan(text: '$why · ', children: acts),
+        style: style,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text(why, style: style),
+        // The room at the first one's side stands out of its words' edge.
+        Transform.translate(
+          offset: const Offset(-QueueLink.room / 2, 0),
+          child: Text.rich(TextSpan(children: acts), style: style),
+        ),
+      ],
     );
   }
 }
@@ -1769,7 +2493,9 @@ class RoleRunsOn extends HookConsumerWidget {
 /// mono type, edited in place, saved a moment after you stop. On the phone
 /// they take the whole screen to edit (page 68's `#ph-edit`): on the page,
 /// at the editor's size, the cursor at their end and the keyboard up as
-/// they open, [onWrite] told each change, which Done writes.
+/// they open, [onWrite] told each change, which Done writes. They follow
+/// [body] as an agent writes its file, the cursor staying in its words
+/// (A569). Escape lets go of the keys first, as in any box you write in.
 class RoleInstructions extends HookWidget {
   const RoleInstructions({
     super.key,
@@ -1790,6 +2516,21 @@ class RoleInstructions extends HookWidget {
         selection: TextSelection.collapsed(offset: body.length),
       ),
     );
+    final focus = useFocusNode(debugLabel: 'Role instructions');
+    final latest = useRef(body)..value = body;
+    useEffect(() {
+      if (field.text == body) return null;
+      // After the frame, as its field draws as it changes.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final body = latest.value;
+        if (!context.mounted || field.text == body) return;
+        field.value = TextEditingValue(
+          text: body,
+          selection: selectionIn(body, was: field.value),
+        );
+      });
+      return null;
+    }, [body]);
     return Container(
       padding: phone
           ? const EdgeInsets.fromLTRB(SheetSizes.side, 16, SheetSizes.side, 12)
@@ -1804,33 +2545,50 @@ class RoleInstructions extends HookWidget {
         type: MaterialType.transparency,
         child: Semantics(
           label: 'Instructions',
-          child: TextField(
-            controller: field,
-            selectionWidthStyle: BoxWidthStyle.tight,
-            contextMenuBuilder: fieldMenu,
-            autofocus: phone,
-            maxLines: null,
-            expands: true,
-            textAlignVertical: TextAlignVertical.top,
-            keyboardType: TextInputType.multiline,
-            onChanged: onWrite,
-            cursorColor: phone ? palette.accent : palette.ink,
-            style: TextStyle(
-              fontFamily: Fonts.mono,
-              fontSize: phone ? 14 : 12.5,
-              height: 1.65,
-              color: phone ? palette.ink : palette.ink2,
-            ),
-            decoration: const InputDecoration(
-              isCollapsed: true,
-              contentPadding: EdgeInsets.zero,
-              border: InputBorder.none,
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): focus.unfocus,
+            },
+            child: TextField(
+              controller: field,
+              focusNode: focus,
+              selectionWidthStyle: BoxWidthStyle.tight,
+              contextMenuBuilder: fieldMenu,
+              autofocus: phone,
+              maxLines: null,
+              expands: true,
+              textAlignVertical: TextAlignVertical.top,
+              keyboardType: TextInputType.multiline,
+              onChanged: onWrite,
+              cursorColor: phone ? palette.accent : palette.ink,
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: phone ? 14 : 12.5,
+                height: 1.65,
+                color: phone ? palette.ink : palette.ink2,
+              ),
+              decoration: const InputDecoration(
+                isCollapsed: true,
+                contentPadding: EdgeInsets.zero,
+                border: InputBorder.none,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The selection of the text [was], in [text], what it became: each end stays
+/// in the words it stood in, or where what it stood in changed ([offsetIn]).
+TextSelection selectionIn(String text, {required TextEditingValue was}) {
+  if (!was.selection.isValid) return was.selection;
+  int at(int offset) => offsetIn(text, was: was.text, offset: offset);
+  return was.selection.copyWith(
+    baseOffset: at(was.selection.baseOffset),
+    extentOffset: at(was.selection.extentOffset),
+  );
 }
 
 /// A role's instructions as far as they fit (page 68's `.instr`), on the
@@ -2044,7 +2802,7 @@ class TemplateRows extends ConsumerWidget {
           for (final row in rows)
             row.key == key ? row.withAgent(to(row.agent)) : row,
         ]);
-    return TeamRows(
+    final agents = TeamRows(
       rows: rows,
       roles: roles,
       colors: AvatarPalettes.of(shown.project?.palette ?? ProjectPalette.teal),
@@ -2110,6 +2868,23 @@ class TemplateRows extends ConsumerWidget {
           ),
         ),
       ]),
+    );
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        agents,
+        UnsavedLine(
+          shown.unsaved,
+          padding: EdgeInsets.fromLTRB(
+            phone ? SheetSizes.side : 6,
+            6,
+            phone ? SheetSizes.side : 6,
+            0,
+          ),
+        ),
+      ],
     );
   }
 }

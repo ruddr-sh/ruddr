@@ -18,3 +18,7 @@ fields:
   ### in that project, as the list strikes it: yours only, listed for a
   ### project.
   replaced: bool, default=false
+  ### What its file held as it was read, and when it was last written, as
+  ### a role's say (A569; RoleTemplate).
+  version: String?
+  changedAt: DateTime?

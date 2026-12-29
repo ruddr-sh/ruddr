@@ -450,6 +450,47 @@ void main() {
               });
             },
           );
+
+          group(
+            'when a team starts there from a template whose member is on Claude, as New team names it, in the role tester, whose file was deleted,',
+            () {
+              late Object? failure;
+              late int chatsBefore;
+              late int chatsAfter;
+
+              setUpAll(() async {
+                chatsBefore = world.agents.chats.length;
+                failure = await failureOf(
+                  () => world.team.startTeam(
+                    repository,
+                    TeamTemplate(
+                      name: 'test',
+                      coordinator: TeamTemplateAgent(agent: AgentKind.claude),
+                      members: [
+                        TeamTemplateAgent(
+                          role: 'tester',
+                          agent: AgentKind.claude,
+                        ),
+                      ],
+                      about: '',
+                    ),
+                  ),
+                );
+                chatsAfter = world.agents.chats.length;
+              });
+
+              test('then it is refused: there\'s no role tester (A569).', () {
+                expect(
+                  failure,
+                  agentError(AgentErrorKind.invalid, 'no role tester'),
+                );
+              });
+
+              test('then no chat starts, its coordinator\'s neither.', () {
+                expect(chatsAfter, chatsBefore);
+              });
+            },
+          );
         },
       );
 

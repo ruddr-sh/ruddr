@@ -199,6 +199,10 @@ abstract interface class ServerApi {
   /// `roles.list(projectId)`.
   Future<List<wire.AgentRole>> roles({int? projectId});
 
+  /// `roles.watch(projectId)` (A569): null, and no more, from a server
+  /// before it.
+  Stream<wire.RolesEvent?> watchRoles({int? projectId});
+
   /// `roles.role(name, place, projectId)` (S101).
   Future<wire.RoleTemplate> role(
     String name,
@@ -2267,6 +2271,12 @@ class ClientApi implements ServerApi {
   @override
   Future<List<wire.AgentRole>> roles({int? projectId}) =>
       client.roles.list(projectId: projectId);
+
+  @override
+  Stream<wire.RolesEvent?> watchRoles({int? projectId}) =>
+      _watched<wire.RolesEvent>(
+        () => streams.roles.watch(projectId: projectId),
+      ).transform(_orNone());
 
   @override
   Future<wire.RoleTemplate> role(

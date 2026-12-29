@@ -25,6 +25,16 @@ class RolesEndpoint extends Endpoint {
       RuddrServices.models.named(role),
   ];
 
+  /// Tells when to read [list], [role] and [teams] again (A569): at first,
+  /// then each time the file of a role or a team template of yours, or with
+  /// [projectId] of that project's own, was written, came or went, whoever
+  /// wrote it.
+  Stream<RolesEvent> watch(Session session, {int? projectId}) async* {
+    yield* RuddrServices.roles
+        .watch(project: await _folderOf(projectId))
+        .map((_) => RolesEvent(kind: RolesEventKind.changed));
+  }
+
   /// Role [name] of [place], its body whole, as Roles and teams edits it;
   /// [projectId] names the project for its own.
   Future<RoleTemplate> role(
@@ -42,7 +52,8 @@ class RolesEndpoint extends Endpoint {
 
   /// Writes [template] where its role's place says, a new role or one
   /// changed; its instructions reach who runs in the role at their next
-  /// launch. Returns it as its file holds it now.
+  /// launch. Returns it as its file holds it now. One read before its file
+  /// changed is refused, `changed`, and nothing is written (A569).
   Future<RoleTemplate> save(
     Session session,
     RoleTemplate template, {
@@ -100,6 +111,7 @@ class RolesEndpoint extends Endpoint {
 
   /// Writes [template] where its place says, as it comes. Returns it as
   /// its file holds it now, each model by its name, as [teams] gives it.
+  /// One read before its file changed is refused, as [save] refuses a role.
   Future<TeamTemplate> saveTeam(
     Session session,
     TeamTemplate template, {

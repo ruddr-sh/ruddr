@@ -2001,6 +2001,25 @@ final class ServerBackend implements Backend {
       roleOf(role),
   ];
 
+  /// After a drop, the server's first event has them read again, for what
+  /// changed meanwhile. A kind the server adds later changes nothing.
+  @override
+  Stream<void> watchRoles({ProjectId? project}) => _watched(
+    () => _api.watchRoles(projectId: project?.value),
+    last: (event) => event == null,
+  ).where((event) => event?.kind == wire.RolesEventKind.changed);
+
+  /// What [save] does, and gives, the server's refusal of one that changed
+  /// since it was read as [FileChanged].
+  static Future<T> _overWhatWasRead<T>(Future<T> Function() save) async {
+    try {
+      return await save();
+    } on wire.AgentException catch (error) {
+      if (error.kind != wire.AgentErrorKind.changed) rethrow;
+      throw FileChanged(error.message);
+    }
+  }
+
   @override
   Future<RoleFile> roleFile(
     String name,
@@ -2013,7 +2032,9 @@ final class ServerBackend implements Backend {
   @override
   Future<RoleFile> saveRole(RoleFile file, {ProjectId? project}) async =>
       roleFileOf(
-        await _api.saveRole(wireRoleFileOf(file), projectId: project?.value),
+        await _overWhatWasRead(
+          () => _api.saveRole(wireRoleFileOf(file), projectId: project?.value),
+        ),
       );
 
   @override
@@ -2042,7 +2063,9 @@ final class ServerBackend implements Backend {
     TeamTemplate team, {
     ProjectId? project,
   }) async => teamTemplateOf(
-    await _api.saveTeam(wireTeamOf(team), projectId: project?.value),
+    await _overWhatWasRead(
+      () => _api.saveTeam(wireTeamOf(team), projectId: project?.value),
+    ),
   );
 
   @override

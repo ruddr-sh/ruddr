@@ -435,6 +435,8 @@ import 'reviews/work_row_kind.dart' as _ihwt9qy5;
 import 'reviews/work_waits.dart' as _ik7i5y50;
 import 'roles/agent_role.dart' as _i06nx1t9;
 import 'roles/role_template.dart' as _iqirpgzr;
+import 'roles/roles_event.dart' as _izxbl2c5;
+import 'roles/roles_event_kind.dart' as _ic1p970h;
 import 'roles/starts_fresh.dart' as _iwi6nf2z;
 import 'roles/team_template.dart' as _ipqpvh1p;
 import 'roles/team_template_agent.dart' as _ie4w1wxq;
@@ -897,6 +899,8 @@ export 'reviews/work_row_kind.dart';
 export 'reviews/work_waits.dart';
 export 'roles/agent_role.dart';
 export 'roles/role_template.dart';
+export 'roles/roles_event.dart';
+export 'roles/roles_event_kind.dart';
 export 'roles/starts_fresh.dart';
 export 'roles/team_template.dart';
 export 'roles/team_template_agent.dart';
@@ -1374,6 +1378,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ik7i5y50.WorkWaits>,
           _is.getType<_i06nx1t9.AgentRole>,
           _is.getType<_iqirpgzr.RoleTemplate>,
+          _is.getType<_izxbl2c5.RolesEvent>,
+          _is.getType<_ic1p970h.RolesEventKind>,
           _is.getType<_iwi6nf2z.StartsFresh>,
           _is.getType<_ipqpvh1p.TeamTemplate>,
           _is.getType<_ie4w1wxq.TeamTemplateAgent>,
@@ -1837,6 +1843,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ik7i5y50.WorkWaits?>,
           _is.getType<_i06nx1t9.AgentRole?>,
           _is.getType<_iqirpgzr.RoleTemplate?>,
+          _is.getType<_izxbl2c5.RolesEvent?>,
+          _is.getType<_ic1p970h.RolesEventKind?>,
           _is.getType<_iwi6nf2z.StartsFresh?>,
           _is.getType<_ipqpvh1p.TeamTemplate?>,
           _is.getType<_ie4w1wxq.TeamTemplateAgent?>,
@@ -2542,6 +2550,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'WorkWaits',
           'AgentRole',
           'RoleTemplate',
+          'RolesEvent',
+          'RolesEventKind',
           'StartsFresh',
           'TeamTemplate',
           'TeamTemplateAgent',
@@ -11694,6 +11704,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iqirpgzr.RoleTemplate) {
       return _iqirpgzr.RoleTemplate.fromJson(data) as T;
     }
+    if (t == _izxbl2c5.RolesEvent) {
+      return _izxbl2c5.RolesEvent.fromJson(data) as T;
+    }
+    if (t == _ic1p970h.RolesEventKind) {
+      return _ic1p970h.RolesEventKind.fromJson(data) as T;
+    }
     if (t == _iwi6nf2z.StartsFresh) {
       return _iwi6nf2z.StartsFresh.fromJson(data) as T;
     }
@@ -13286,6 +13302,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iqirpgzr.RoleTemplate?>()) {
       return (data != null ? _iqirpgzr.RoleTemplate.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_izxbl2c5.RolesEvent?>()) {
+      return (data != null ? _izxbl2c5.RolesEvent.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ic1p970h.RolesEventKind?>()) {
+      return (data != null ? _ic1p970h.RolesEventKind.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_iwi6nf2z.StartsFresh?>()) {
       return (data != null ? _iwi6nf2z.StartsFresh.fromJson(data) : null) as T;
@@ -15531,6 +15554,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _ik7i5y50.WorkWaits => 'WorkWaits',
       _i06nx1t9.AgentRole => 'AgentRole',
       _iqirpgzr.RoleTemplate => 'RoleTemplate',
+      _izxbl2c5.RolesEvent => 'RolesEvent',
+      _ic1p970h.RolesEventKind => 'RolesEventKind',
       _iwi6nf2z.StartsFresh => 'StartsFresh',
       _ipqpvh1p.TeamTemplate => 'TeamTemplate',
       _ie4w1wxq.TeamTemplateAgent => 'TeamTemplateAgent',
@@ -16386,6 +16411,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'AgentRole';
       case _iqirpgzr.RoleTemplate():
         return 'RoleTemplate';
+      case _izxbl2c5.RolesEvent():
+        return 'RolesEvent';
+      case _ic1p970h.RolesEventKind():
+        return 'RolesEventKind';
       case _iwi6nf2z.StartsFresh():
         return 'StartsFresh';
       case _ipqpvh1p.TeamTemplate():
@@ -17707,6 +17736,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'RoleTemplate') {
       return deserialize<_iqirpgzr.RoleTemplate>(data['data']);
+    }
+    if (dataClassName == 'RolesEvent') {
+      return deserialize<_izxbl2c5.RolesEvent>(data['data']);
+    }
+    if (dataClassName == 'RolesEventKind') {
+      return deserialize<_ic1p970h.RolesEventKind>(data['data']);
     }
     if (dataClassName == 'StartsFresh') {
       return deserialize<_iwi6nf2z.StartsFresh>(data['data']);

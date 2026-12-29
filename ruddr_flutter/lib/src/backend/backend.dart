@@ -328,6 +328,12 @@ abstract interface class Backend {
   /// project's own too, each of yours it replaces marked so (S101).
   Future<List<Role>> roles({ProjectId? project});
 
+  /// Tells when to read [roles], [teams] and [roleFile] again (A569): as it
+  /// starts, then each time the file of a role or a team template of yours,
+  /// or with [project] of its own, was written, came or went, by your apps
+  /// or by anyone. It ends, having told nothing, with a server before it.
+  Stream<void> watchRoles({ProjectId? project});
+
   /// Role [name] of [place], its body whole, as Roles and teams edits it;
   /// [project] names the project for its own (S101).
   Future<RoleFile> roleFile(
@@ -337,7 +343,9 @@ abstract interface class Backend {
   });
 
   /// Writes [file] where its role's place says, a new role or one changed,
-  /// and returns it as its file holds it now (S101).
+  /// and returns it as its file holds it now (S101). Over the file as it was
+  /// read alone: one that changed since is refused as [FileChanged], and
+  /// nothing is written (A569).
   Future<RoleFile> saveRole(RoleFile file, {ProjectId? project});
 
   /// Moves [project]'s role [name] from [from] to [to], its file with it,
@@ -353,7 +361,8 @@ abstract interface class Backend {
   Future<List<TeamTemplate>> teams({ProjectId? project});
 
   /// Writes [team] where its place says, and returns it as its file holds
-  /// it now (S101).
+  /// it now (S101); one whose file changed since is refused as [saveRole]
+  /// refuses a role.
   Future<TeamTemplate> saveTeam(TeamTemplate team, {ProjectId? project});
 
   /// Moves [project]'s team template [name] from [from] to [to], as
@@ -2368,6 +2377,12 @@ class Refused implements Exception {
 
   @override
   String toString() => 'Refused: $reason';
+}
+
+/// A role's or a team template's file that changed since it was read (A569):
+/// what you wrote over it wasn't written ([Backend.saveRole]).
+class FileChanged extends Refused {
+  const FileChanged(super.reason);
 }
 
 /// The server's answer that a thread's start of yours (S629), or a message

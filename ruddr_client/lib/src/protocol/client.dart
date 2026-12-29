@@ -200,6 +200,7 @@ import 'package:ruddr_client/src/protocol/reviews/work_event.dart' as _ir1gyqf1;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/roles/role_template.dart'
     as _i0b319y5;
+import 'package:ruddr_client/src/protocol/roles/roles_event.dart' as _igwf4506;
 import 'package:ruddr_client/src/protocol/roles/team_template.dart'
     as _iw9hxjwp;
 import 'package:ruddr_client/src/protocol/roles/template_place.dart'
@@ -5983,6 +5984,21 @@ class EndpointRoles extends _isc.EndpointRef {
         {'projectId': projectId},
       );
 
+  /// Tells when to read [list], [role] and [teams] again (A569): at first,
+  /// then each time the file of a role or a team template of yours, or with
+  /// [projectId] of that project's own, was written, came or went, whoever
+  /// wrote it.
+  _ida.Stream<_igwf4506.RolesEvent> watch({int? projectId}) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_igwf4506.RolesEvent>,
+        _igwf4506.RolesEvent
+      >(
+        'roles',
+        'watch',
+        {'projectId': projectId},
+        {},
+      );
+
   /// Role [name] of [place], its body whole, as Roles and teams edits it;
   /// [projectId] names the project for its own.
   _ida.Future<_i0b319y5.RoleTemplate> role(
@@ -6001,7 +6017,8 @@ class EndpointRoles extends _isc.EndpointRef {
 
   /// Writes [template] where its role's place says, a new role or one
   /// changed; its instructions reach who runs in the role at their next
-  /// launch. Returns it as its file holds it now.
+  /// launch. Returns it as its file holds it now. One read before its file
+  /// changed is refused, `changed`, and nothing is written (A569).
   _ida.Future<_i0b319y5.RoleTemplate> save(
     _i0b319y5.RoleTemplate template, {
     int? projectId,
@@ -6058,6 +6075,7 @@ class EndpointRoles extends _isc.EndpointRef {
 
   /// Writes [template] where its place says, as it comes. Returns it as
   /// its file holds it now, each model by its name, as [teams] gives it.
+  /// One read before its file changed is refused, as [save] refuses a role.
   _ida.Future<_iw9hxjwp.TeamTemplate> saveTeam(
     _iw9hxjwp.TeamTemplate template, {
     int? projectId,

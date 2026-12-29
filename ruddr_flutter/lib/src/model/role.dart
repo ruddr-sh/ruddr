@@ -186,18 +186,64 @@ class Role {
       'Role(${[name, agent.name, ?model, ?effort, ?place?.name, if (replaced) 'replaced'].join(', ')})';
 }
 
+/// A file Roles and teams edits, a role's or a team template's, as it was
+/// read (A569). Two are the same as they hold the same: [version] and
+/// [changedAt] say which reading it is, never what it holds.
+sealed class TemplateFile {
+  /// What tells what its file held from anything else it may hold: a save
+  /// that gives it back is refused once the file changed ([Backend.saveRole]).
+  /// [none] for one with no file yet; null from a server before A569, which
+  /// writes over whatever is there.
+  String? get version;
+
+  /// When its file was last written; null from a server before A569.
+  DateTime? get changedAt;
+
+  /// Where it lives, yours when the server doesn't say.
+  TemplatePlace get placed;
+
+  /// The [version] of one with no file.
+  static const none = '';
+}
+
 /// A role as Roles and teams edits it (agents.md, *A role*): what it runs
 /// on and where it lives, and its body, the instructions its agent gets at
 /// every launch.
 @immutable
-class RoleFile {
-  const RoleFile({required this.role, required this.body});
+class RoleFile implements TemplateFile {
+  const RoleFile({
+    required this.role,
+    required this.body,
+    this.version,
+    this.changedAt,
+  });
 
   final Role role;
   final String body;
+  @override
+  final String? version;
+  @override
+  final DateTime? changedAt;
 
-  RoleFile copyWith({Role? role, String? body}) =>
-      RoleFile(role: role ?? this.role, body: body ?? this.body);
+  @override
+  TemplatePlace get placed => role.placed;
+
+  /// What a copyWith leaves as it is.
+  static const _same = Object();
+
+  RoleFile copyWith({
+    Role? role,
+    String? body,
+    Object? version = _same,
+    Object? changedAt = _same,
+  }) => RoleFile(
+    role: role ?? this.role,
+    body: body ?? this.body,
+    version: identical(version, _same) ? this.version : version as String?,
+    changedAt: identical(changedAt, _same)
+        ? this.changedAt
+        : changedAt as DateTime?,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -279,7 +325,7 @@ class TeamAgent {
 /// coordinator and each member in its role, never a kind of team built in;
 /// the project's own or yours.
 @immutable
-class TeamTemplate {
+class TeamTemplate implements TemplateFile {
   const TeamTemplate({
     required this.name,
     required this.coordinator,
@@ -288,6 +334,8 @@ class TeamTemplate {
     this.place,
     this.path,
     this.replaced = false,
+    this.version,
+    this.changedAt,
   });
 
   /// Its file's name without `.md`: 1 to 32 of a-z 0-9 - _.
@@ -305,8 +353,12 @@ class TeamTemplate {
   /// Whether the project's own template of its name takes its place in the
   /// project it was listed for: yours only.
   final bool replaced;
+  @override
+  final String? version;
+  @override
+  final DateTime? changedAt;
 
-  /// Where it lives, yours when the server doesn't say.
+  @override
   TemplatePlace get placed => place ?? TemplatePlace.yours;
 
   /// How many agents it starts: its coordinator and its members.
@@ -332,6 +384,8 @@ class TeamTemplate {
     TemplatePlace? place,
     Object? path = _same,
     bool? replaced,
+    Object? version = _same,
+    Object? changedAt = _same,
   }) => TeamTemplate(
     name: name ?? this.name,
     coordinator: coordinator ?? this.coordinator,
@@ -340,6 +394,10 @@ class TeamTemplate {
     place: place ?? this.place,
     path: identical(path, _same) ? this.path : path as String?,
     replaced: replaced ?? this.replaced,
+    version: identical(version, _same) ? this.version : version as String?,
+    changedAt: identical(changedAt, _same)
+        ? this.changedAt
+        : changedAt as DateTime?,
   );
 
   @override
@@ -367,4 +425,35 @@ class TeamTemplate {
   @override
   String toString() =>
       'TeamTemplate($name, $coordinator, $members${place == null ? '' : ', ${place!.name}'}${replaced ? ', replaced' : ''})';
+}
+
+/// [name], or with the first number from 2 that makes it none of [taken],
+/// as the server names a member after its role, within a name's 32.
+String numberedName(String name, Set<String> taken) {
+  if (!taken.contains(name)) return name;
+  for (var number = 2; ; number++) {
+    final suffix = '-$number';
+    final stem = name.length + suffix.length > 32
+        ? name.substring(0, 32 - suffix.length)
+        : name;
+    if (!taken.contains('$stem$suffix')) return '$stem$suffix';
+  }
+}
+
+/// The names [team]'s members start with, in their order: each as the
+/// template names it, else after its role, numbered when another before it
+/// has the name, its coordinator's among them.
+List<String> memberNamesOf(TeamTemplate team) {
+  final taken = {team.coordinator.name ?? Role.coordinator};
+  return [
+    for (final member in team.members)
+      () {
+        final name = numberedName(
+          member.name ?? member.role ?? 'member',
+          taken,
+        );
+        taken.add(name);
+        return name;
+      }(),
+  ];
 }

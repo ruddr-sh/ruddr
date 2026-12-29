@@ -1,0 +1,6 @@
+### What `roles.watch` streams of the roles and the team templates' files
+### (A569; SPEC §12.1): that they may have changed, at first, then each time
+### one was written, came or went. The app reads again what it shows.
+class: RolesEvent
+fields:
+  kind: RolesEventKind

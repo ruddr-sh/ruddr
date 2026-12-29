@@ -22,7 +22,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'composer.dart' show MessageBox, composerDraftsProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'draft_sync.dart';
-import 'goal_box.dart' show boxAimsProvider;
+import 'goal_box.dart' show BoxAim, boxAimsProvider;
 import 'image_marks.dart' show waitingIn, withoutImageMarks;
 import 'kept_boxes.dart';
 import 'open_chat.dart';
@@ -748,6 +748,25 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
         .where((each) => each.key == key)
         .firstOrNull;
     if (draft != null) _show(draft);
+  }
+
+  /// Shows [draft] again as Roles and teams, which it was left for, goes back
+  /// (A569): the chat its first message started meanwhile, once it's listed;
+  /// else itself, with its words where it had any ([reopen]), or as it stood,
+  /// its picks with it and [aim], what its ◎ had set.
+  void backTo(NewChat draft, {BoxAim? aim}) {
+    final kept = ref.read(newChatDraftsProvider);
+    if (kept.any((each) => each.key == draft.key)) return reopen(draft.key);
+    final started = ref
+        .read(chatKeysProvider)
+        .entries
+        .where((each) => each.value == draft.key)
+        .firstOrNull;
+    if (started != null) {
+      return ref.read(openChatIdProvider.notifier).open(started.key);
+    }
+    _show(draft);
+    if (aim != null) ref.read(boxAimsProvider.notifier).set(draft.key, aim);
   }
 
   /// Shows [draft] in the window, in place of what it showed, asking the
