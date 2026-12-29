@@ -727,9 +727,9 @@ void main() {
               box: written(tester),
               why: notSentUnderBox('it waited over a day').evaluate().length,
               reached: backend.reached.length,
-              left: sends.holds,
+              left: (await sends.read()).sends.length,
             ),
-            (box: 'B it is.', why: 1, reached: 0, left: null),
+            (box: 'B it is.', why: 1, reached: 0, left: 0),
           );
         },
       );
@@ -761,7 +761,7 @@ void main() {
   testWidgets(
     "Given Search open on a server older than the app, which may type one send twice, and \"B it is.\" sent with it out of reach, "
     'when the server is back and 10 s pass, '
-    'then its line says Not sent, with Send again, and it never went by itself.',
+    'then its line says Not sent, with Send again, it never went by itself, and the device keeps it (A592).',
     (tester) async {
       final backend = _atRest();
       final sends = SendsOnDevice();
@@ -779,9 +779,9 @@ void main() {
           notSent: linesSaying('Not sent · '),
           again: find.text('Send again').evaluate().length,
           reached: backend.reached.length,
-          kept: sends.held,
+          kept: sends.holds?.contains('B it is.'),
         ),
-        (notSent: 1, again: 1, reached: 0, kept: null),
+        (notSent: 1, again: 1, reached: 0, kept: true),
       );
     },
   );

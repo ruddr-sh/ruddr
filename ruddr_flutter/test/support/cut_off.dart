@@ -272,6 +272,7 @@ class SendsOnDevice extends KeptSendsFile {
             box: send.box,
             draft: send.draft,
             beside: send.beside,
+            notSent: send.notSent,
           ),
       ], boxes: kept.boxes),
     );

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 
 import '../model/box_draft.dart';
@@ -24,6 +27,42 @@ DraftPlace? placeFromJson(Object? json) => switch (json) {
     },
   _ => null,
 };
+
+/// Why the words back in the box at [place] didn't go, as this device keeps
+/// it while they stand there (A592): never the words, which are the server's
+/// draft by then, but a digest of them ([digestOf]), to know them by.
+@immutable
+final class KeptWhy {
+  const KeptWhy({required this.place, required this.digest, required this.why});
+
+  final DraftPlace place;
+  final String digest;
+  final String why;
+
+  static String digestOf(String words) =>
+      '${sha256.convert(utf8.encode(words))}';
+
+  Map<String, Object?> toJson() => {
+    'place': placeToJson(place),
+    'digest': digest,
+    'why': why,
+  };
+
+  /// What [json] holds; null for none, or one on a kind of place this build
+  /// doesn't know.
+  static KeptWhy? fromJson(Object? json) => switch (json) {
+    {
+      'place': final Object kept,
+      'digest': final String digest,
+      'why': final String why,
+    } =>
+      switch (placeFromJson(kept)) {
+        final place? => KeptWhy(place: place, digest: digest, why: why),
+        null => null,
+      },
+    _ => null,
+  };
+}
 
 /// What you typed in a box that the server doesn't have, as this device
 /// keeps it (A533): where the box stands, when you last typed in it, over

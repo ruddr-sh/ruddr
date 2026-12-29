@@ -268,6 +268,11 @@ class Acts extends Notifier<List<Act>> {
     return const [];
   }
 
+  /// Whether the server, as it last told [on], holds the thing known by
+  /// [key], whatever an act on its way makes of it.
+  bool tells(ActsOn<Object> on, Object? key) =>
+      _told[on]?.containsKey(key) ?? false;
+
   /// Makes the act of [touches] on its way, at once, then gives it to the
   /// server with [send], and answers what [send] answered. Once it's
   /// answered, [landed], when given, says what it touches from then on, as
