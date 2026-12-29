@@ -354,10 +354,12 @@ void main() {
       'Given a folder "sketches" outside git, of no project, on a server whose home is another folder,',
       () {
         late ProjectService projects;
+        late String home;
         late String folder;
 
         setUpAll(() async {
-          projects = projectsOn(home: await scratchFolder('home'));
+          home = await scratchFolder('home');
+          projects = projectsOn(home: home);
           await projects.start();
           folder = await scratchFolder('sketches');
         });
@@ -403,7 +405,8 @@ void main() {
               throwsA(
                 agentError(
                   AgentErrorKind.invalid,
-                  'a project\'s folder is absolute or under ~, not sketches',
+                  'a folder on this machine looks like ~/shop or $home/shop, '
+                  'not sketches',
                 ),
               ),
             );

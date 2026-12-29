@@ -762,9 +762,13 @@ class FakeApi implements ServerApi {
     coming: wire.ComingIn.stopping,
   );
 
+  /// What the server refuses [bringInFound] with, while it does.
+  wire.AgentException? bringInRefusal;
+
   @override
   Future<wire.BringInStart> bringInFound(wire.LaunchRequest request) async {
     calls.add(['bringInFound', request]);
+    if (bringInRefusal case final refusal?) throw refusal;
     return broughtIn;
   }
 
@@ -1549,6 +1553,12 @@ class FakeApi implements ServerApi {
   Future<List<wire.ProjectFolder>> projectFolders() async {
     calls.add(['projectFolders']);
     return [...folderViews];
+  }
+
+  @override
+  Future<String> folderHere(String typed) async {
+    calls.add(['folderHere', typed]);
+    return typed;
   }
 
   /// What each completion answers, by what was typed.

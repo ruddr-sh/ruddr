@@ -7465,6 +7465,25 @@ class Endpoints extends _is.EndpointDispatch {
                     params['markdown'],
                   ),
         ),
+        'folderHere': _is.MethodConnector(
+          name: 'folderHere',
+          params: {
+            'typed': _is.ParameterDescription(
+              name: 'typed',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .folderHere(
+                    session,
+                    params['typed'],
+                  ),
+        ),
         'complete': _is.MethodConnector(
           name: 'complete',
           params: {

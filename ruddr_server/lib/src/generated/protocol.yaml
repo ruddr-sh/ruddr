@@ -273,6 +273,7 @@ projects:
   - renameByAgent:
   - colourByAgent:
   - noteByAgent:
+  - folderHere:
   - complete:
 reviews:
   - open:

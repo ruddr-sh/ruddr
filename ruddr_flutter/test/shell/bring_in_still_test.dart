@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/found.dart' hide FoundList;
@@ -171,22 +172,26 @@ void main() {
   testWidgets(
     'Given a first start on the desktop, the server refusing every Bring in, '
     'when you click Bring in on Design pages, '
-    'then every row stands where it stood, and its Bring in is under the pointer again (L616).',
+    'then it and its Bring in, under the pointer again, stand where they stood, the rows under it moved down together by the line that says why (L616; L697).',
     (tester) async {
       final backend = BringInPage.backend()
-        ..bringInRefusal = StateError('refused');
+        ..bringInRefusal = const Refused('no folder at ~/code/kestrel');
       await showBringInPage(tester, backend);
       final before = topsIn(tester);
       final at = bringInAt(tester, designPages);
       final mouse = await mouseIn(tester);
 
       await clickAt(tester, mouse, at);
-      final refusal = tester.takeException();
 
+      final after = topsIn(tester);
+      final moved = {
+        for (var row = 1; row < after.length; row++) after[row] - before[row],
+      };
       expect(
-        [refusal is StateError, topsIn(tester), bringInAt(tester, designPages)],
-        [true, before, at],
+        (after.first, bringInAt(tester, designPages), moved.length),
+        (before.first, at, 1),
       );
+      expect(moved.single, isPositive);
     },
   );
 

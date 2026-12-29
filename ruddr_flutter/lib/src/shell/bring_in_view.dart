@@ -14,6 +14,7 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
@@ -788,6 +789,7 @@ class FoundRow extends HookConsumerWidget {
     final name = shown?.nameOf(agent) ?? agent.shownName;
     final start = shown?.brought[session];
     final asked = shown?.bringing.contains(session) ?? false;
+    final refusal = shown?.refusals[session];
     final member = coordinator != null;
     final ended = start == null ? null : endedOf(start, chats);
     final coming = start == null ? null : comingOf(start, chats);
@@ -922,7 +924,12 @@ class FoundRow extends HookConsumerWidget {
         onPressed: () => bringIn.bringIn(session),
       ),
     };
-    final face = Avatar(seed: agent.seed, colors: colors, size: 32);
+    const faceSize = 32.0;
+    final face = Avatar(seed: agent.seed, colors: colors, size: faceSize);
+    final gap = phone ? 10.0 : 12.0;
+    // How tall it is with nothing under it, and the room over and under it.
+    final least = phone ? 58.0 : 52.0;
+    const room = 6.0;
     // A member stands in under its coordinator, gliding there and back out
     // as it is dropped and dragged out (motion.md).
     Widget row(bool target) => AnimatedPadding(
@@ -935,10 +942,9 @@ class FoundRow extends HookConsumerWidget {
         child: StateFade(
           on: hovered.value || target,
           builder: (context, t, child) => Container(
-            constraints: BoxConstraints(minHeight: phone ? 58 : 52),
             padding: EdgeInsets.symmetric(
               horizontal: phone ? 4 : 10,
-              vertical: 6,
+              vertical: room,
             ),
             decoration: ControlDecoration(
               color: palette.hover.withValues(alpha: palette.hover.a * t),
@@ -950,31 +956,62 @@ class FoundRow extends HookConsumerWidget {
                 : null,
             child: child,
           ),
-          child: LayoutBuilder(
-            builder: (context, room) => Row(
-              spacing: phone ? 10 : 12,
-              children: [
-                face,
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [named, const SizedBox(height: 3), meta],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: least - 2 * room),
+                child: LayoutBuilder(
+                  builder: (context, across) => Row(
+                    spacing: gap,
+                    children: [
+                      face,
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [named, const SizedBox(height: 3), meta],
+                        ),
+                      ),
+                      // At its end, its words cut short where they would take
+                      // more than half the row.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: across.maxWidth / 2,
+                        ),
+                        child: AnimatedSwitcher(
+                          duration: Motion.of(context).short,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          child: action,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                // At its end, its words cut short where they would take
-                // more than half the row.
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: room.maxWidth / 2),
-                  child: AnimatedSwitcher(
-                    duration: Motion.of(context).short,
-                    switchInCurve: Motion.curve,
-                    switchOutCurve: Motion.reverseCurve,
-                    child: action,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              // Why the server refused it, under its words, its Bring in
+              // where it was (L616, L697).
+              Fold(
+                child: refusal == null
+                    ? null
+                    : Padding(
+                        padding: EdgeInsets.only(left: faceSize + gap, top: 3),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            refusal,
+                            style: TextStyle(
+                              fontSize: FontSizes.xs,
+                              height: 1.4,
+                              color: palette.negative,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            ],
           ),
         ),
       ),

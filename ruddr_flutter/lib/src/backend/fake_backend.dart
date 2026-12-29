@@ -5909,6 +5909,16 @@ class FakeBackend implements Backend {
     bringIns.add((agent.session, name, coordinator));
     _foundChanges.add(null);
     if (bringInRefusal case final refusal?) throw refusal;
+    return _once(null, () async {
+      return _starts[agent.session] ??= _bringsIn(agent, name, coordinator);
+    });
+  }
+
+  /// How each session brought in started, which one asked again, its answer
+  /// lost, answers too, as the server does (L697).
+  final _starts = <String, BringInStart>{};
+
+  BringInStart _bringsIn(FoundAgent agent, String? name, ChatId? coordinator) {
     final repository = _found.firstWhere(
       (each) => each.agents.any((found) => found.session == agent.session),
     );
@@ -6586,6 +6596,14 @@ class FakeBackend implements Backend {
     }
     return there;
   }
+
+  /// The folders the server turns from Windows' names, each by the name it
+  /// takes, as a server in WSL does; none, as on a Mac (L697).
+  final windowsFolders = <String, String>{};
+
+  @override
+  Future<String> folderHere(String typed) async =>
+      windowsFolders[typed.replaceAll('"', '')] ?? typed;
 
   /// As the server completes: the folders in [typed]'s own folder whose
   /// names start with its last part, by name, those starting with `.` only
@@ -8508,10 +8526,11 @@ class FakeBackend implements Backend {
 
   /// The answers the server loses, one for each of your notes, writes,
   /// answers, Draft comments, edits of a note or a draft, Comments and
-  /// questions on a block the window gives next, and each project it makes,
-  /// in order (A338, A347): each call's answer is lost at once, as one past
-  /// the app's wait, and the server takes it once its future comes, as a
-  /// server held behind slow reads does (S491's map).
+  /// questions on a block the window gives next, each project it makes and
+  /// each session it brings in, in order (A338, A347, L697): each call's
+  /// answer is lost at once, as one past the app's wait, and the server
+  /// takes it once its future comes, as a server held behind slow reads does
+  /// (S491's map).
   final answersLost = <Future<void>>[];
 
   /// The send ids your notes, writes, answers, Draft comments, edits,

@@ -670,7 +670,7 @@ void main() {
     );
 
     testWidgets('when you type ~/Codes/sk in Another folder…, '
-        'then its name suggests sketches, muted, the folder highlighted.', (
+        'then its name suggests sk, muted, the folder typed (L697).', (
       tester,
     ) async {
       await showAgentsPage(tester, backend);
@@ -679,10 +679,7 @@ void main() {
       await typePath(tester, '~/Codes/sk');
 
       final name = tester.widget<TextField>(nameField);
-      expect(
-        (name.controller!.text, name.decoration!.hintText),
-        ('', 'sketches'),
-      );
+      expect((name.controller!.text, name.decoration!.hintText), ('', 'sk'));
     });
 
     testWidgets('when you type ~/Codes/sk in Another folder… and press ↓, '
