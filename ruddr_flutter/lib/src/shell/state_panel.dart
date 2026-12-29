@@ -46,9 +46,9 @@ import 'team.dart';
 import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
 import '../widgets/unselected.dart';
-import 'draft_sync.dart';
 import 'kept_boxes.dart';
 import 'read_selection.dart';
+import 'send_to.dart';
 import 'sent_once.dart' show goingFrom, goingProvider;
 
 /// [child], a chat's thread, with the chat's state over its top while it's
@@ -1586,25 +1586,12 @@ class _Ask extends ConsumerWidget {
           // Trimmed as every message of yours is, a chip's or a picture's
           // space kept (A343).
           final kept = trimmedWithChips(words, chips);
-          final backend = ref.read(backendProvider);
-          final from = ref
-              .read(draftSyncProvider)
-              .sending(_askBoxOf(chat, block.id));
           await ref
               .read(goingProvider.notifier)
-              .send<StateEntry>(
+              .send(
                 _askBoxOf(chat, block.id),
-                (sendId) => from(
-                  (box) => backend.askState(
-                    chat,
-                    block.id,
-                    kept.text,
-                    images: images,
-                    chips: kept.chips,
-                    sendId: sendId,
-                    box: box,
-                  ),
-                ),
+                ToStateBlock(chat, block.id),
+                from: _askBoxOf(chat, block.id),
                 landed: (sendId, {made}) =>
                     stateEntrySent(chat, block.id, sendId, made: made),
                 words: kept.text,

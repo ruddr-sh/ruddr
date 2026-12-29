@@ -1,32 +1,412 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../backend/acts.dart';
+import '../backend/backend.dart'
+    show Refused, backendProvider, chatDecisionActs;
+import '../model/chat.dart' show ChatId;
+import '../model/decision.dart' show DecisionEntry;
+import '../model/page.dart' show PageEntry, PageId;
+import '../model/pull_request.dart' show issueNotePath;
+import '../model/review.dart' show reviewDraftsOf;
+import '../model/state.dart' show StateEntry;
+import 'box_lists.dart' show givenPicksProvider;
+import 'chat_threads.dart' show threadGoesOn;
+import 'composer.dart' show composerDraftsProvider;
+import 'decisions_state.dart';
+import 'draft_sync.dart' show draftSyncProvider;
+import 'issue_glance.dart' show IssueReplyBox;
+import 'kept_boxes.dart';
 import 'kept_sends.dart';
-import 'sent_once.dart' show sendsAgainProvider;
+import 'mentions.dart' show mentionMarksProvider;
+import 'new_chat.dart' show newChatDraftsProvider;
+import 'page_pane.dart' show replyDraft, resolvingHere;
+import 'pages_state.dart';
+import 'review_conversation.dart' show summaryAsk;
+import 'send_to.dart';
+import 'sent_once.dart';
+import 'staged.dart' show stagedProvider;
+import 'state_strip.dart' show stateEntrySent;
+import 'thread_acts.dart' show resolving;
 import 'thread_state.dart';
 
-/// Sends what waited for the server as the window last closed on (A515;
-/// chat.md, *Your message shows as you send it*), in the order you wrote
-/// it, once this app is paired and its server is one that takes each send's
-/// id once ([sendsAgainProvider]), as the app's root listens to it.
+/// Sends what waited for the server as the window last closed on (A515,
+/// A517; chat.md, *Your message shows as you send it*), in the order you
+/// sent it, once this app is paired and its server is one that takes each
+/// send's id once ([sendsAgainProvider]), as the app's root listens to it.
+/// Each stands on its way again where it stood, and comes back to its box,
+/// saying why, when the server refuses it or it's older than a day. What
+/// GitHub would get at once never goes by itself: its words come back to
+/// their box, saying that they weren't posted.
 final sendsGoOnProvider = Provider<void>((ref) {
   final pairing = ref.watch(pairingNameProvider);
   if (pairing == null || !ref.watch(sendsAgainProvider)) return;
+  final keeps = ref.read(keptSendsProvider);
   // A provider changes no other while it's built.
   scheduleMicrotask(() {
     if (!ref.mounted) return;
-    for (final kept in ref.read(keptSendsProvider).left(pairing)) {
-      switch (kept.to) {
-        case final ToChat to:
-          final ThreadNotifier notifier = switch (to.thread) {
-            null => ref.read(threadProvider(to.chat).notifier),
-            final thread => ref.read(
-              chatThreadItemsProvider((to.chat, thread)).notifier,
-            ),
-          };
-          unawaited(notifier.goOn(kept, to));
-      }
+    for (final kept in keeps.left(pairing)) {
+      unawaited(_goesOn(ref, kept));
     }
   });
 });
+
+/// Sends [kept] where it was going, as it went there first.
+Future<void> _goesOn(Ref ref, KeptSend kept) async {
+  final keeps = ref.read(keptSendsProvider);
+  final goings = ref.read(goingProvider.notifier);
+  final acts = ref.read(actsProvider.notifier);
+  final box = _boxOf(ref, kept);
+  // What it stands under on its way, where nothing else says.
+  final from = box ?? kept.sendId;
+  // Your words on a page, on their way under [at].
+  Future<Object?> onPage(Object at, ToPage to) => goings.goOn<PageEntry>(
+    at,
+    kept,
+    to,
+    from: box,
+    landed: (sendId, {made}) => pageEntrySent(to.page, sendId, made: made),
+    waited: true,
+  );
+  // On a decision of [chat]'s, whose agent takes what it lists now of what
+  // you picked in them; an edit's went by what its box's Send took.
+  Future<Object?> onDecision(
+    Object at,
+    ToDecision to, {
+    ChatId? chat,
+    String? pin,
+    void Function()? waits,
+  }) => goings.goOn<DecisionEntry>(
+    at,
+    kept,
+    to,
+    from: box,
+    landed: (sendId, {made}) => decisionEntrySent(to.id, sendId, made: made),
+    pin: pin,
+    picks: chat == null
+        ? null
+        : ref.read(givenPicksProvider).takenIn(chat, kept.chips),
+    waits: waits,
+    waited: true,
+  );
+  Future<Object?> alone(SendCall<Object?> to) =>
+      keeps.go(kept, to, from: box, waited: true);
+  try {
+    final Future<Object?> going = switch (kept.to) {
+      final ToChat to => (switch (to.thread) {
+        null => ref.read(threadProvider(to.chat).notifier),
+        final thread => ref.read(
+          chatThreadItemsProvider((to.chat, thread)).notifier,
+        ),
+      }).goOn(kept, to),
+      final ToAnswer to => acts.actThatWaits(
+        [
+          answering(to.id, to.options, withNotes: to.withNotes),
+          answering(
+            to.id,
+            to.options,
+            withNotes: to.withNotes,
+            on: chatDecisionActs,
+          ),
+        ],
+        (waits) =>
+            onDecision(decisionDraft(to.id), to, chat: to.chat, waits: waits),
+        what: DecisionGiving.answer([
+          for (final option in to.options) option.id,
+        ], kept.words),
+      ),
+      final ToDecisionNote to => onDecision(
+        decisionDraft(to.id),
+        to,
+        chat: to.chat,
+        pin: to.pin,
+      ),
+      // As its new words.
+      final ToDecisionEdit to => acts.act(
+        [editingOnDecision(to.id, to.note, kept)],
+        what: kept.sendId,
+        () => onDecision(unshownGoing(from), to),
+      ),
+      // Never by itself: your next press sends it under the id it had, so
+      // that GitHub gets it once however far it went.
+      ToNewNote(goesByItself: false, :final page) => switch (await _singleAt(
+        ref,
+        page,
+        kept.sendId,
+      )) {
+        _Single.done => Future.sync(() => keeps.letGo(kept.sendId)),
+        final stands => throw Refused(
+          stands == _Single.unconfirmed ? postUnconfirmed : notPosted,
+        ),
+      },
+      ToPageNote(does: PageWords.reply) && final to => acts.act(
+        [writingIn(to.page, to.note)],
+        what: to.note,
+        () => onPage(from, to),
+      ),
+      // On its page as a new note, its words under it as they go.
+      final ToNewNote to => acts.act(
+        [notingOn(kept, to)],
+        what: goingNoteId(kept.sendId),
+        () => onPage(replyDraft(to.page, goingNoteId(kept.sendId)), to),
+      ),
+      // As the draft at its thread's foot.
+      ToPageNote(does: PageWords.editDraft) && final to => acts.act(
+        [
+          draftingIn(
+            to.page,
+            note: to.note,
+            words: kept.words,
+            at: kept.at,
+            sendId: kept.sendId,
+          ),
+        ],
+        what: goingNoteId(kept.sendId),
+        () => onPage(unshownGoing(from), to),
+      ),
+      ToGitHubThread(does: OnGitHub.comment) && final to => acts.act(
+        [
+          draftingIn(
+            to.page,
+            thread: (id: to.thread, path: to.path),
+            words: kept.words,
+            at: kept.at,
+            sendId: kept.sendId,
+          ),
+        ],
+        what: goingNoteId(kept.sendId),
+        () => onPage(unshownGoing(from), to),
+      ),
+      ToGitHubThread(does: OnGitHub.resolve) && final to => acts.act(
+        [resolvingHere(to.page, to.thread, path: to.path, at: kept.at)],
+        what: to.thread,
+        () => alone(to),
+      ),
+      ToPageNote(does: PageWords.resolve) && final to => acts.act(
+        [resolvingNote(to.page, to.note, at: kept.at)],
+        what: to.note,
+        () => alone(to),
+      ),
+      final ToReviewSummary to => acts.act(
+        const [],
+        () => alone(to),
+        what: summaryAsk(to.page),
+      ),
+      ToPageNote(does: PageWords.askDraft) && final to => onPage(from, to),
+      final ToGitHubThread to => onPage(from, to),
+      final ToPageNote to => acts.act(
+        [editingOnPage(to.page, to.note, kept)],
+        what: to.note,
+        () => onPage(unshownGoing(from), to),
+      ),
+      final ToNewThread to => threadGoesOn(
+        ref.container,
+        kept,
+        to,
+        to.chat,
+        written: box,
+        title: to.title,
+        fromItem: to.from,
+        fromAt: to.fromAt,
+        quoted: to.quoted,
+      ),
+      final ToThreadResolve to => acts.act([
+        resolving(to.thread, at: kept.at, sendId: kept.sendId),
+      ], () => alone(to)),
+      final ToStateBlock to => goings.goOn<StateEntry>(
+        from,
+        kept,
+        to,
+        from: box,
+        landed: (sendId, {made}) =>
+            stateEntrySent(to.chat, to.block, sendId, made: made),
+        waited: true,
+      ),
+      final ToStage to => Future.sync(
+        () => ref.read(stagedProvider.notifier).goOn(kept, to),
+      ),
+      final ToNewChat to =>
+        ref.read(newChatDraftsProvider.notifier).goOn(kept, to),
+      ToFileLines(chat: final chat?) && final to => threadGoesOn(
+        ref.container,
+        kept,
+        to,
+        chat,
+        written: box,
+        title: to.topic ?? '',
+        lines: (
+          folder: to.worktree,
+          path: to.path,
+          first: to.first,
+          last: to.last,
+        ),
+      ),
+      final ToFileLines to => alone(to),
+      final ToIssue to => _issueNoteGoes(ref, kept, to, from),
+    };
+    await going;
+  } on Refused catch (refused) {
+    if (!ref.mounted) return;
+    _back(ref, kept, box, refused.reason);
+    if ((box, kept.to) case (
+      final KeptBox box,
+      ToNewNote(goesByItself: false) && final to,
+    )) {
+      ref.read(postsOnceProvider).wentAs(box, to, kept.words, kept.sendId);
+    }
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription('while sending what waited for the server'),
+      ),
+    );
+  }
+}
+
+/// Why what GitHub would have got at once is back in its box after a
+/// restart: the server hadn't got it, or GitHub hadn't answered yet.
+const notPosted = "it wasn't posted before Ruddr closed";
+const postUnconfirmed =
+    "GitHub hadn't answered before Ruddr closed, so it may have taken it";
+
+/// Your note [kept] on the whole of [to]'s issue goes on: on its page, as a
+/// new note there; else, sent from a glance that didn't know the page, its
+/// words stand in the issue's [box] until it goes.
+Future<PageEntry> _issueNoteGoes(
+  Ref ref,
+  KeptSend kept,
+  ToIssue to,
+  Object box,
+) async {
+  final goings = ref.read(goingProvider.notifier);
+  if (to.on case final page?) {
+    final note = ToNewNote(
+      page,
+      version: to.version,
+      path: issueNotePath,
+      text: issueNotePath,
+      address: '',
+      via: to.asksDraft ? NewNoteVia.draft : NewNoteVia.note,
+    );
+    return ref
+        .read(actsProvider.notifier)
+        .act(
+          [notingOn(kept, note)],
+          what: goingNoteId(kept.sendId),
+          () => goings.goOn<PageEntry>(
+            replyDraft(page, goingNoteId(kept.sendId)),
+            kept,
+            to,
+            from: box,
+            landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
+            waited: true,
+          ),
+        );
+  }
+  final going = goings.goOn<PageEntry>(
+    unshownGoing(box),
+    kept,
+    to,
+    from: box,
+    landed: (_, {made}) => pageEntryAnsweredBy(made),
+    waited: true,
+  );
+  String held() => ref.read(composerDraftsProvider)[box] ?? '';
+  final drafts = ref.read(composerDraftsProvider.notifier);
+  if (held().trim().isEmpty) drafts.take(box, kept.words);
+  final made = await going;
+  if (ref.mounted && held() == kept.words) drafts.take(box, '');
+  return made;
+}
+
+/// How far a single comment got before Ruddr closed: not to the server, or
+/// not as far as it can tell; to it, whose draft of it still waits to hear
+/// from GitHub, or was refused there; or to its end, posted, or let go of
+/// since.
+enum _Single { notTaken, unconfirmed, done }
+
+/// How far the single comment [sendId] on [page] got, as the server tells
+/// the page now: it drafts your words there before GitHub gets them, and
+/// says there once they're posted (S516).
+Future<_Single> _singleAt(Ref ref, PageId page, String sendId) async {
+  final backend = ref.read(backendProvider);
+  final told = Completer<_Single>();
+  void tell(_Single stands) {
+    if (!told.isCompleted) told.complete(stands);
+  }
+
+  void lost() {
+    if (backend.reach.value.lost) tell(_Single.notTaken);
+  }
+
+  backend.reach.addListener(lost);
+  lost();
+  final view = backend
+      .watchAgentPage(page)
+      .listen(
+        (view) {
+          final taken = view.thread
+              .where((entry) => entry.sendId == sendId)
+              .lastOrNull;
+          tell(switch (taken) {
+            null => _Single.notTaken,
+            PageEntry(:final note, :final id)
+                when reviewDraftsOf(view.thread)[note]?.id == id =>
+              _Single.unconfirmed,
+            _ => _Single.done,
+          });
+        },
+        onError: (Object _) => tell(_Single.notTaken),
+        onDone: () => tell(_Single.notTaken),
+      );
+  try {
+    return await told.future;
+  } finally {
+    backend.reach.removeListener(lost);
+    unawaited(view.cancel());
+  }
+}
+
+/// The box [kept] was written in, by what it's known by; null for one
+/// written in none.
+Object? _boxOf(Ref ref, KeptSend kept) => switch (kept.box) {
+  final box? => IssueReplyBox.at(box) ?? ref.read(draftSyncProvider).keyAt(box),
+  null => null,
+};
+
+/// [kept] comes back to its [box], saying [why], with what the box kept
+/// beside its words, as an answer's picks or what a new note is on, unless
+/// you wrote there since: its words are the box's own again, which this
+/// device or the server keeps until you send or clear them (A533). A check's
+/// Done or Approve has none: its card, which takes it again, says why. Nor
+/// has a Resolve: its thread stands open, which says that it didn't go.
+void _back(Ref ref, KeptSend kept, Object? box, String why) {
+  ref.read(keptSendsProvider).letGo(kept.sendId);
+  final drafts = ref.read(composerDraftsProvider.notifier);
+  if ((box, kept.to) case (null, ToAnswer(:final id))) {
+    return drafts.notSent(decisionDraft(id), why);
+  }
+  // A chat's own and a new one's gave theirs back.
+  if (box == null || kept.to is ToChat || kept.to is ToNewChat) return;
+  if (!ref.read(draftSyncProvider).holds(box).holds) {
+    ref.read(boxBesideProvider.notifier).take(box, kept.beside);
+    ref.read(boxTitlesProvider.notifier).take(box, switch (kept.to) {
+      ToNewThread(:final title) => title,
+      ToFileLines(:final topic?) => topic,
+      _ => '',
+    });
+  }
+  ref.read(mentionMarksProvider).picked(kept.chips);
+  // An issue's box, which stood with them as they went, holds them already.
+  final held = ref.read(composerDraftsProvider)[box] ?? '';
+  if (kept.to is! ToIssue || !held.contains(kept.words)) {
+    drafts.restore(box, kept.words, images: kept.images);
+  }
+  drafts.notSent(box, why);
+  ref.read(boxesToldProvider.notifier).back();
+}

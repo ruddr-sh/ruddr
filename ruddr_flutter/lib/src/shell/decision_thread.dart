@@ -6,7 +6,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
@@ -27,11 +26,12 @@ import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
 import 'info_run.dart';
 import 'mentions.dart' show mentionMarksProvider;
-import 'decisions_state.dart' show decisionDraft, decisionEntrySent;
-import 'draft_sync.dart';
+import 'decisions_state.dart'
+    show decisionDraft, decisionEditDraft, decisionEntrySent;
 import 'kept_boxes.dart';
 import 'page_acts.dart' show pageActionsProvider;
 import 'pages_state.dart';
+import 'send_to.dart';
 import 'sent_once.dart' show Going, goingFrom, goingProvider, unshownGoing;
 import 'team.dart';
 import 'message_frame.dart';
@@ -153,7 +153,7 @@ class DecisionThread extends HookConsumerWidget {
                 .deleteDecisionNote(page?.id, decision.id, id),
             // Its words back in the box, under what they're on (S136).
             edit: (
-              draft: PlaceBox(DraftPlace.decision(decision.id, 'edit:$id')),
+              draft: decisionEditDraft(decision.id, id),
               words: entry.text ?? '',
               chips: entry.chips,
               // As a page's note's edit does, since a note on the page's
@@ -167,27 +167,15 @@ class DecisionThread extends HookConsumerWidget {
               // made, an answer lost on the way sent again under its id
               // (A347).
               keep: (going, words, images, chips) {
-                final backend = ref.read(backendProvider);
-                final from = ref
-                    .read(draftSyncProvider)
-                    .sending(
-                      PlaceBox(DraftPlace.decision(decision.id, 'edit:$id')),
-                    );
                 return ref
                     .read(goingProvider.notifier)
                     .send<DecisionEntry>(
                       going,
-                      (sendId) => from(
-                        (box) => backend.editDecisionNote(
-                          decision.id,
-                          id,
-                          words,
-                          images: images,
-                          chips: chips,
-                          sendId: sendId,
-                          box: box,
-                        ),
-                      ),
+                      ToDecisionEdit(decision.id, id),
+                      from: decisionEditDraft(decision.id, id),
+                      words: words,
+                      images: images,
+                      chips: chips,
                       landed: (sendId, {made}) =>
                           decisionEntrySent(decision.id, sendId, made: made),
                     );

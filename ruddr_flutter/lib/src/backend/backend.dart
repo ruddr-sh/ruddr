@@ -2829,7 +2829,8 @@ const chatDecisionActs = ActsOn<Decision>('chat decisions');
 typedef DecisionViewOf = ({DecisionId id, DecisionView view});
 
 /// The decisions' views your acts change on their way, by their ids
-/// (A519): a note of yours that waits, which you delete.
+/// (A519): a note of yours that waits, which you delete, or edit, that edit
+/// left on its way by a restart of the app (A517).
 const decisionViewActs = ActsOn<DecisionViewOf>('decision views');
 
 /// The decisions' views your acts change on their way in the chats' models,

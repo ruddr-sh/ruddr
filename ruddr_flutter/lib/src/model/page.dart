@@ -555,6 +555,10 @@ class PageEntry {
   /// never edited, or edited without an id.
   final List<String> editsTaken;
 
+  /// Whether what you sent with [sendId] made it: it, or an edit it took.
+  bool madeBy(String sendId) =>
+      this.sendId == sendId || editsTaken.contains(sendId);
+
   /// A note's on an issue's words (S591): where they start now in their
   /// post's or comment's Markdown, which the server found again after an
   /// edit on GitHub; null where they stand as written, or are gone.

@@ -41,7 +41,7 @@ import 'mentions.dart' show MentionsFor;
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
 import 'on_show.dart' show OnShow;
-import 'pages_state.dart' show pageEntryAnswered, pageEntrySent;
+import 'pages_state.dart' show pageEntryAnsweredBy, pageEntrySent;
 import 'page_pane.dart'
     show
         BoxPreview,
@@ -57,6 +57,7 @@ import 'review_post.dart' show PostReviewSheet, PostSheet, postedAsLabel;
 import 'review_code.dart' show kindColourOf;
 import 'review_conversation.dart'
     show DraftedBy, OnTalkLine, ReviewConversation, TalkCard, WaitsCard;
+import 'send_to.dart';
 import 'sent_once.dart' show goingProvider, unshownGoing;
 import 'time.dart';
 
@@ -703,6 +704,24 @@ IssueReplyBox issueReplyBoxOf(
 @immutable
 class IssueReplyBox extends KeptBox {
   const IssueReplyBox(this.project, this.repository, this.number);
+
+  /// The one that stands at [box]; null for a box of any other kind.
+  static IssueReplyBox? at(DraftPlace box) {
+    if (box.kind != DraftPlaceKind.project ||
+        !box.key.startsWith(issueBoxKey)) {
+      return null;
+    }
+    final named = box.key.substring(issueBoxKey.length);
+    final colon = named.indexOf(':');
+    final number = colon < 0 ? null : int.tryParse(named.substring(0, colon));
+    if (number == null) return null;
+    final repository = named.substring(colon + 1);
+    return IssueReplyBox(
+      ProjectId(box.id),
+      repository.isEmpty ? null : repository,
+      number,
+    );
+  }
 
   final ProjectId project;
   final String? repository;
@@ -1566,46 +1585,25 @@ class IssueBox extends HookConsumerWidget {
     }) async {
       final kept = trimmedWithChips(text, chips);
       final goings = ref.read(goingProvider.notifier);
-      // The issue's page, opened as the note goes from a glance.
-      var on = page;
       // Through the app's one sender (A338): an answer lost on the way goes
       // again under its id, so that the server never holds it twice.
-      final entry = await sync.sendFrom(
-        box,
-        () => goings.send(
-          unshownGoing(box),
-          (sendId) async {
-            if (drafts) {
-              return backend.askIssueDraft(
-                project,
-                number,
-                null,
-                kept.text,
-                chips: kept.chips,
-                sendId: sendId,
-              );
-            }
-            final opened = on ??= await backend.openIssue(project, number);
-            return backend.noteOnPage(
-              opened.id,
-              version: opened.latestVersion,
-              path: issueNotePath,
-              text: issueNotePath,
-              address: '',
-              words: kept.text,
-              images: images,
-              chips: kept.chips,
-              sendId: sendId,
-            );
-          },
-          landed: (sendId, {made}) => switch (on) {
-            final on? => pageEntrySent(on.id, sendId, made: made),
-            null => pageEntryAnswered,
-          },
-          words: kept.text,
-          images: images,
-          chips: kept.chips,
+      final entry = await goings.send(
+        unshownGoing(box),
+        ToIssue(
+          project,
+          number,
+          on: page?.id,
+          version: page?.latestVersion ?? 0,
+          asksDraft: drafts,
         ),
+        from: box,
+        landed: (sendId, {made}) => switch (page) {
+          final page? => pageEntrySent(page.id, sendId, made: made),
+          null => pageEntryAnsweredBy(made),
+        },
+        words: kept.text,
+        images: images,
+        chips: kept.chips,
       );
       gone();
       if (entry.note case final note? when context.mounted) {

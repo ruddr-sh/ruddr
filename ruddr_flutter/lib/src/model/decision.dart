@@ -695,6 +695,10 @@ class DecisionEntry {
   /// edited, or edited without an id.
   final List<String> editsTaken;
 
+  /// Whether what you sent with [sendId] made it: it, or an edit it took.
+  bool madeBy(String sendId) =>
+      this.sendId == sendId || editsTaken.contains(sendId);
+
   /// It with [text], [images] and [chips] in place of its own, as an edit
   /// leaves a note (S136), with [editSendId], the edit's send id, among those
   /// it took ([editsTaken]).

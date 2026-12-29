@@ -24,6 +24,7 @@ import 'draft_sync.dart';
 import 'chat_models.dart';
 import 'kept_boxes.dart';
 import 'kept_sends.dart';
+import 'send_to.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'sent_once.dart';
@@ -276,13 +277,6 @@ const _queuedFirst = Duration(seconds: 1);
 /// caught up (S301; startup.md, *A message is on its way until a caught-up
 /// server confirms or refuses it*).
 const _landing = Duration(seconds: 10);
-
-/// A message you took back before the server answered it (A515), with
-/// Cancel here or on another device: it ends as one refused does, its row
-/// in its chat's threads as it was, and nothing says why.
-class _TakenBack extends Refused {
-  const _TakenBack() : super('you took it back');
-}
 
 /// Numbers the messages this window sends, so that each on its way is known
 /// apart, in every thread and as long as the window lasts.
@@ -718,10 +712,6 @@ class ThreadNotifier extends Notifier<Thread> {
         landing.cancel();
       }
       _landings.clear();
-      for (final soon in _keepsSoon.values) {
-        soon.cancel();
-      }
-      _keepsSoon.clear();
       _kept = null;
     });
     // Once nothing of yours is on its way, nor kept for its agent in the
@@ -2729,13 +2719,14 @@ class ThreadNotifier extends Notifier<Thread> {
                     sendId: sendId,
                     box: box,
                   ),
+                  sendId: sendId,
                 ),
                 draft: draft,
                 waited: waited != null,
               )) {
                 (:final made) => made,
                 // The server's row counts it already.
-                null => throw const _TakenBack(),
+                null => throw const TakenBack(),
               },
               // The server's answer counts its reply: it stands until the
               // server's row reaches that count.
@@ -2769,7 +2760,7 @@ class ThreadNotifier extends Notifier<Thread> {
         if (!ref.mounted) return;
         if (!_standsNotSent(
           id,
-          why: refused is _TakenBack ? null : refused.reason,
+          why: refused is TakenBack ? null : refused.reason,
         )) {
           _restate(id, waits: false);
           _land(id);
@@ -2785,7 +2776,7 @@ class ThreadNotifier extends Notifier<Thread> {
           ],
         );
       }
-      if (refused is _TakenBack) return;
+      if (refused is TakenBack) return;
       rethrow;
     }
     if (!ref.mounted) return;
@@ -2896,7 +2887,7 @@ class ThreadNotifier extends Notifier<Thread> {
     )) {
       return sends.letGo(kept.sendId);
     }
-    final draft = DraftAsSent(to.draft);
+    final draft = DraftAsSent(kept.draft);
     if (!to.keepsDraft) {
       ref
           .read(draftSyncProvider)
@@ -2934,13 +2925,17 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// Takes [id], a message of yours that waits for the server, back into
   /// the box it was written in, as Cancel under it does (A515), or one that
-  /// says it wasn't sent, as Edit does: it goes no more. One the server
-  /// keeps as Not sent stands so again ([_standsNotSent]).
+  /// says it wasn't sent, as Edit does: it goes no more, held behind what its
+  /// box still writes too ([DraftSync.sendFrom]). One the server keeps as Not
+  /// sent stands so again ([_standsNotSent]).
   void cancelSend(String id) {
     final message = _sendingOf(id);
     if (message == null) return;
     final sending = message.sending!;
     if (!sending.waits && !sending.notSent) return;
+    if (sending.sendId case final sendId?) {
+      ref.read(keptSendsProvider).drop(sendId);
+    }
     _backs.remove(id)?.complete(false);
     _backToItsBox(message);
   }
@@ -2975,14 +2970,12 @@ class ThreadNotifier extends Notifier<Thread> {
   /// answers, told whether it waited before, and answers what it made, or
   /// nothing once its line came first, which says that it went (A515;
   /// chat.md, *Your message shows as you send it*): an answer lost goes
-  /// again by itself under its id once the server is back, after those you
-  /// wrote in the chat before it ([sendInTurn]). While it waits, its line
-  /// says so, with Cancel ([Sending.waits]), and this device keeps it
-  /// ([KeepsSends]), as it does one a second on its way, so that a window
-  /// closed on it sends it at its next start; one that [waited] so goes on.
-  /// It goes for a day ([KeptSend.lasts]). One canceled on another device
-  /// while its answer was lost goes no more. To a server that may take one
-  /// twice, a lost answer throws.
+  /// again by itself under its id once the server is back, and this device
+  /// keeps it meanwhile ([KeepsSends.until]); one the last start left
+  /// [waited] so. While it waits, its line says so, with Cancel
+  /// ([Sending.waits]). One canceled on another device while its answer was
+  /// lost goes no more. To a server that may take one twice, a lost answer
+  /// throws.
   Future<({T made})?> _untilTaken<T>(
     String id,
     Future<T> Function(bool late) call, {
@@ -2993,101 +2986,79 @@ class ThreadNotifier extends Notifier<Thread> {
     final sendId = message?.sending?.sendId;
     if (message == null || sendId == null) return (made: await call(false));
     final backend = ref.read(backendProvider);
-    final sends = ref.read(keptSendsProvider);
-    bool again() => ref.mounted && ref.read(sendsAgainProvider);
-    void keep() {
-      // The server keeps one that was Not sent itself, whatever this window
-      // does.
-      if (!again() || message.sending!.kept != null) return;
-      sends.keep(
-        KeptSend(
-          sendId: sendId,
-          at: message.at,
-          words: message.sending!.words ?? message.text,
-          images: message.sending!.images,
-          chips: message.sending!.chips,
-          to: ToChat(
-            chat,
-            thread: thread,
-            shown: message.text,
-            goal: message.goal,
-            keepsDraft: message.sending!.keepsDraft,
-            draft: draft.version,
-          ),
-        ),
-      );
-      // Its words are the send's to keep now.
-      ref
-          .read(draftSyncProvider)
-          .went(boxOf(chat, thread, ref.read(chatKeysProvider)));
-    }
-
+    // The box it was written in, which one that leaves it as it is, as a
+    // note sent from Notes, wasn't.
+    final box = message.sending!.keepsDraft
+        ? null
+        : boxOf(chat, thread, ref.read(chatKeysProvider));
     final back = _backs[id] = Completer<bool>();
-    final turn = ref.read(sendTurnsProvider).take(chat.value, waits: waited);
-    final soon = _keepsSoon[id] = Timer(keptAfter, keep);
-    void waits() {
-      if (!again()) return;
-      waited = turn.waits = true;
-      if (_sendingOf(id)?.sending?.waits ?? true) return;
-      soon.cancel();
-      keep();
-      _restate(id, waits: true);
-    }
-
-    late T made;
     try {
-      final sent = await sendInTurn(
-        backend.reach,
-        () async {
-          if (ref.mounted &&
-              ref.read(clockProvider).now().difference(message.at) >
-                  KeptSend.lasts) {
-            throw const Refused(KeptSend.tooOld);
-          }
-          if (waited) {
-            if (await backend.sendFate(chat, sendId) is SendCanceled) {
-              throw const _TakenBack();
-            }
-            if (ref.mounted) {
-              _restate(
-                id,
-                behind: _behind([
-                  for (final item in state.items)
-                    if (item.id != id) item,
-                ]),
-              );
-            }
-          }
-          try {
-            made = await call(waited);
-          } on Unconfirmed catch (unconfirmed) {
-            // It can't go again: hc's answer lost on its way, as any.
-            if (!again()) throw StateError('$unconfirmed');
-            rethrow;
-          }
-        },
-        turn: turn,
-        back: back.future,
-        again: again,
-        waits: waits,
-      );
-      sends.letGo(sendId);
-      if (sent) return (made: made);
+      final sent = await ref
+          .read(keptSendsProvider)
+          .until(
+            KeptSend(
+              sendId: sendId,
+              at: message.at,
+              words: message.sending!.words ?? message.text,
+              images: message.sending!.images,
+              chips: message.sending!.chips,
+              box: ref.read(draftSyncProvider).placeOf(box),
+              to: ToChat(
+                chat,
+                thread: thread,
+                shown: message.text,
+                goal: message.goal,
+                keepsDraft: message.sending!.keepsDraft,
+              ),
+            ),
+            (late) async {
+              if (late) {
+                if (await backend.sendFate(chat, sendId) is SendCanceled) {
+                  throw const TakenBack();
+                }
+                if (ref.mounted) {
+                  _restate(
+                    id,
+                    behind: _behind([
+                      for (final item in state.items)
+                        if (item.id != id) item,
+                    ]),
+                  );
+                }
+              }
+              try {
+                return await call(late);
+              } on Unconfirmed catch (unconfirmed) {
+                // It can't go again: hc's answer lost on its way, as any.
+                if (!ref.mounted || !ref.read(sendsAgainProvider)) {
+                  throw StateError('$unconfirmed');
+                }
+                rethrow;
+              }
+            },
+            from: box,
+            draft: draft,
+            // The server keeps one that was Not sent itself, whatever this
+            // window does.
+            keeps: message.sending!.kept == null,
+            ended: back.future,
+            waited: waited,
+            waits: () {
+              if (!ref.mounted ||
+                  !ref.read(sendsAgainProvider) ||
+                  (_sendingOf(id)?.sending?.waits ?? true)) {
+                return;
+              }
+              _restate(id, waits: true);
+            },
+          );
+      if (sent != null) return sent;
       if (await back.future) return null;
-      throw const _TakenBack();
-    } on Refused {
-      sends.letGo(sendId);
-      rethrow;
+      throw const TakenBack();
     } finally {
-      soon.cancel();
-      _keepsSoon.remove(id);
       _backs.remove(id);
     }
   }
-
-  /// When this device keeps each of yours on its way that nothing answered
-  /// yet, by id ([_untilTaken]).
-  final _keepsSoon = <String, Timer>{};
 
   /// Yours on their way the server said it typed, whose line has 10 s more
   /// to come.

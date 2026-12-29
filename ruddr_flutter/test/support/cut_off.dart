@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart'
     show installedBuildNumberProvider;
 import 'package:ruddr_flutter/src/shell/kept_sends.dart';
+import 'package:ruddr_flutter/src/shell/send_to.dart' show KeptSend;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import 'app.dart';
@@ -51,6 +52,10 @@ class CutOff extends FakeBackend {
   /// The id each send carried, one that didn't reach it too, in order.
   final ids = <String?>[];
 
+  /// How many of the next to go are lost on their way, the app hearing the
+  /// server all along.
+  var losesNext = 0;
+
   /// What the next that reaches it waits on before it's answered.
   Completer<void>? holdsNext;
 
@@ -65,6 +70,10 @@ class CutOff extends FakeBackend {
   /// What it refuses each with, or says of hc out of reach
   /// ([Unconfirmed]).
   Exception? answers;
+
+  /// What each draft and stage waits on before the server takes it, as over
+  /// a connection that hangs.
+  Completer<void>? holdsBoxes;
 
   /// The connection goes: the app hears nothing of the server, its chats'
   /// stream dropped.
@@ -83,8 +92,11 @@ class CutOff extends FakeBackend {
     boxDrafts.tellAgain();
   }
 
-  Future<T> _reach<T>(Future<T> Function() write) async =>
-      _gone ? throw StateError('The connection is gone.') : write();
+  Future<T> _reach<T>(Future<T> Function() write) async {
+    if (_gone) throw StateError('The connection is gone.');
+    if (holdsBoxes case final held?) await held.future;
+    return write();
+  }
 
   @override
   Future<ChatDraft> setDraft(
@@ -113,6 +125,10 @@ class CutOff extends FakeBackend {
   ) async {
     ids.add(sendId);
     if (_gone) throw StateError('The connection is gone.');
+    if (losesNext > 0) {
+      losesNext--;
+      throw StateError('The connection closed.');
+    }
     reached.add(words);
     if (answers case final answer?) throw answer;
     final hold = holdsNext;
@@ -191,11 +207,6 @@ class CutOffBoxes extends CutOff {
   /// reaches it, as over a connection too slow to drop.
   var stagesTooSlow = 0;
 
-  Future<ChatDraft> _box(Future<ChatDraft> Function() change) async {
-    if (_gone) throw StateError('The connection is gone.');
-    return change();
-  }
-
   @override
   Future<ChatDraft> stage(
     ChatId chat,
@@ -204,7 +215,7 @@ class CutOffBoxes extends CutOff {
     List<MessageChip> chips = const [],
     String? extra,
     String? sendId,
-  }) => _box(() {
+  }) => _reach(() async {
     if (stagesTooSlow > 0) {
       stagesTooSlow--;
       throw TimeoutException("the app's wait ended");
@@ -221,11 +232,11 @@ class CutOffBoxes extends CutOff {
 
   @override
   Future<ChatDraft> bringBack(ChatId chat, int staged) =>
-      _box(() => super.bringBack(chat, staged));
+      _reach(() => super.bringBack(chat, staged));
 
   @override
   Future<ChatDraft> discardStaged(ChatId chat, int staged) =>
-      _box(() => super.discardStaged(chat, staged));
+      _reach(() => super.discardStaged(chat, staged));
 }
 
 /// The device's file of what waits for the server, in memory, as it reads
@@ -243,6 +254,28 @@ class SendsOnDevice extends KeptSendsFile {
   @override
   Future<void> write(KeptSends kept) async =>
       holds = kept.isEmpty ? null : KeptSendsFile.encode(kept);
+
+  /// Twenty-five hours go by with the app closed: each it holds was sent
+  /// that much earlier.
+  void waitADay() {
+    final kept = KeptSendsFile.decode(holds!);
+    holds = KeptSendsFile.encode(
+      KeptSends(kept.pairing, [
+        for (final send in kept.sends)
+          KeptSend(
+            sendId: send.sendId,
+            at: send.at.subtract(const Duration(hours: 25)),
+            to: send.to,
+            words: send.words,
+            images: send.images,
+            chips: send.chips,
+            box: send.box,
+            draft: send.draft,
+            beside: send.beside,
+          ),
+      ], boxes: kept.boxes),
+    );
+  }
 }
 
 /// The app's build numbered [app] and [backend]'s server's numbered
@@ -297,6 +330,24 @@ int linesSaying(String words) => find
 void cutOff(FakeBackend backend) => backend
   ..sendsUnreached = true
   ..loseServer(after: const Duration(seconds: 4));
+
+/// The stream of the app's that [dropsBriefly] drops.
+final _brief = Object();
+
+/// [backend]'s connection goes, a stream of the app's yet to try again: no
+/// loss, until that first try fails too.
+void dropsBriefly(FakeBackend backend) => backend.reach.waits(
+  _brief,
+  after: const Duration(milliseconds: 500),
+  again: false,
+  now: () {},
+);
+
+/// That first try hears [backend] again, then what each of your boxes holds,
+/// as their stream starts anew.
+void hearsAtItsFirstTry(FakeBackend backend) => backend
+  ..reach.answered(_brief)
+  ..boxDrafts.tellAgain();
 
 /// [backend]'s connection is back, and the app hears it, then what each of
 /// your boxes holds, as their stream starts anew.

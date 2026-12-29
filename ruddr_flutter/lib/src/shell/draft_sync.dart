@@ -77,29 +77,19 @@ class DraftSync {
   /// this device wrote and typed in it, and what goes to its chat.
   final _composers = <Object?, _Writes>{};
 
-  /// The server's reach, heard from the first box known on, and whether it
-  /// was lost as it was last heard.
+  /// The server's reach, heard from the first box known on.
   Reach? _reach;
-  var _lost = false;
 
-  /// Hears the server lost and reached again, from now on: as it's back,
-  /// nothing waits for what went from here before ([_isBack]).
+  /// Hears each gap in reaching the server end, from now on, however short:
+  /// as it's back, nothing waits for what went from here before ([_isBack]).
   void _hearsReach() {
     final reach = _ref.read(backendProvider).reach;
     if (identical(reach, _reach)) return;
-    _reach?.removeListener(_reachHeard);
-    _reach = reach;
-    _lost = reach.value.lost;
-    reach.addListener(_reachHeard);
+    _reach?.gaps.removeListener(_isBack);
+    _reach = reach..gaps.addListener(_isBack);
   }
 
-  void _reachHeard() {
-    final lost = _reach!.value.lost;
-    if (_lost && !lost) _isBack();
-    _lost = lost;
-  }
-
-  /// The server is back after it was lost: each box lets go of what it has on
+  /// The server is heard again after a gap: each box lets go of what it has on
   /// its way from before ([_Writes.back]), whose call went into the dropped
   /// connection and can hang there for Serverpod's 20 s, as your answer
   /// waited behind what you had just typed (A568). A draft's write is as one
@@ -252,8 +242,10 @@ class DraftSync {
 
   /// What you typed in the composer known by [key] goes as a message: it
   /// isn't written as a draft, since the server clears the draft as it
-  /// takes the message. This device keeps what it kept of it until it went
-  /// ([went]).
+  /// takes the message. What the server holds of it by now, written here or
+  /// on another device, is the message's own words, which the box doesn't take
+  /// back as it's told them again. This device keeps what it kept of it until
+  /// it went ([went]).
   void sent(Object? key) {
     final writes = _composers[key];
     if (writes == null) return;
@@ -261,6 +253,9 @@ class DraftSync {
     writes.pause = null;
     writes.typed = false;
     writes.content = null;
+    if (writes.known case final known?) {
+      writes.written = math.max(writes.written ?? -1, known);
+    }
   }
 
   /// What the box known by [key] held, [words], is kept elsewhere now, as a
@@ -284,9 +279,18 @@ class DraftSync {
   }
 
   /// What goes from the box known by [key] now, as [BoxSends] says; one the
-  /// last start left [waited] for the server, by the draft it first went by.
-  BoxSends sending(Object? key, {DraftAsSent? waited}) =>
-      BoxSends._(this, key, waited ?? asSent(key), waited != null);
+  /// last start left [waited] for the server, by the draft it first went by,
+  /// and one that [wentBefore], by a press of yours, as one going again.
+  BoxSends sending(
+    Object? key, {
+    DraftAsSent? waited,
+    bool wentBefore = false,
+  }) => BoxSends._(
+    this,
+    key,
+    waited ?? asSent(key),
+    waited != null || wentBefore,
+  );
 
   /// Sends [text] to [chat]'s agent, with [images], once what this device
   /// wrote to it before has gone, so that the clear the send makes lands
@@ -313,16 +317,26 @@ class DraftSync {
         chips: chips,
         sendId: sendId,
       ),
+      sendId: sendId,
     );
     if (!keepsDraft) went(key);
   }
 
   /// Sends what the box known by [key] held with [go], once what this device
-  /// wrote of it before has gone, as [send] does a message.
-  Future<T> sendFrom<T>(Object? key, Future<T> Function() go) {
+  /// wrote of it before has gone, as [send] does a message. The send
+  /// [sendId] doesn't go once you took it back meanwhile, as Cancel does
+  /// ([KeepsSends.drop]).
+  Future<T> sendFrom<T>(
+    Object? key,
+    Future<T> Function() go, {
+    String? sendId,
+  }) {
     // Nothing on its way before it puts back in the box what it sends.
     _turns.begin(key);
-    return _writesOf(key).send(go);
+    final keeps = _ref.read(keptSendsProvider);
+    return _writesOf(key).send(
+      () => keeps.dropped(sendId) ? Future.error(const TakenBack()) : go(),
+    );
   }
 
   /// The draft of the box known by [key] as what's in it goes now, once what
@@ -343,6 +357,41 @@ class DraftSync {
   /// holds now.
   void wentLate(ChatId chat, DraftAsSent draft) =>
       _wentLateFrom(keyOf(chat), draft);
+
+  /// The same for the box known by [key], any other than a chat's: once the
+  /// server told what each box holds now, which the drafts' stream may not
+  /// have yet, as at a start or after a gap.
+  Future<void> _wentLateFromBox(Object? key, DraftAsSent draft) async {
+    final version = draft.version;
+    if (version == null || (_writesOf(key).known ?? -1) > version) return;
+    final told = await _toldWhole();
+    // A server that keeps no box has none to let go of.
+    if (told == null || !_ref.mounted) return;
+    toldBoxes(told);
+    _wentLateFrom(key, draft);
+  }
+
+  /// What each box holds, as the server first tells it now; null from one
+  /// that keeps none. It waits for no more than that: a stream's end can
+  /// hang in a connection that dropped.
+  Future<DraftsTold?> _toldWhole() {
+    final whole = Completer<DraftsTold?>();
+    void tell(DraftsTold? told) {
+      if (!whole.isCompleted) whole.complete(told);
+    }
+
+    final heard = _ref
+        .read(backendProvider)
+        .watchDrafts()
+        .listen(
+          (told) {
+            if (told.whole != null) tell(told);
+          },
+          onError: (Object _) => tell(null),
+          onDone: () => tell(null),
+        );
+    return whole.future.whenComplete(() => unawaited(heard.cancel()));
+  }
 
   void _wentLateFrom(Object? key, DraftAsSent draft) {
     final writes = _writesOf(key);
@@ -643,7 +692,7 @@ class DraftSync {
   /// The box known by [key] takes what the last start left typed in it that
   /// the server didn't have, if anything, to be written as it's next told of.
   void _takeLeft(Object? key) {
-    final left = _left.remove(_placeOf(key));
+    final left = _left.remove(placeOf(key));
     if (left == null) return;
     final writes = _writesOf(key)
       ..typed = true
@@ -657,28 +706,36 @@ class DraftSync {
   /// Each box of a chat's or of a place's takes what the last start left in
   /// it through [pairing], this app's ([boxDraftsProvider]).
   void takesLeft(String pairing) {
-    for (final left in _ref.read(keptSendsProvider).boxesLeft(pairing)) {
+    final kept = _ref.read(keptSendsProvider);
+    // A send's own words are never its box's again, the server telling them
+    // before the send goes on (A517). A new chat's row says them meanwhile.
+    for (final (place, draft) in kept.draftsLeft(pairing)) {
+      if (place.kind == DraftPlaceKind.newChat) continue;
+      if (keyAt(place) case final key?) goesOn(key, DraftAsSent(draft));
+    }
+    for (final left in kept.boxesLeft(pairing)) {
       _left[left.place] = left;
     }
     for (final place in [..._left.keys]) {
-      final key = switch (place) {
-        DraftPlace(kind: DraftPlaceKind.chat, key: '') => keyOf(
-          ChatId(place.id),
-        ),
-        DraftPlace(kind: DraftPlaceKind.project, :final key)
-            when key.startsWith(issueBoxKey) =>
-          null,
-        _ => PlaceBox(place),
-      };
       // An issue's takes its own as the issue is next read.
-      if (key != null) _takeLeft(key);
+      if (keyAt(place) case final key?) _takeLeft(key);
     }
     _ref.read(boxesToldProvider.notifier).left();
   }
 
+  /// What the box at [place] is known by, as [placeOf] says where it stands;
+  /// null for an issue's, which its issue knows ([IssueReplyBox]).
+  Object? keyAt(DraftPlace place) => switch (place) {
+    DraftPlace(kind: DraftPlaceKind.chat, key: '') => keyOf(ChatId(place.id)),
+    DraftPlace(kind: DraftPlaceKind.project, :final key)
+        when key.startsWith(issueBoxKey) =>
+      null,
+    _ => PlaceBox(place),
+  };
+
   /// Where the box known by [key] stands, as this device keeps it: a chat's
   /// composer by its chat, a new chat's until it starts by its own place.
-  DraftPlace? _placeOf(Object? key) => switch (_chatOf(key)) {
+  DraftPlace? placeOf(Object? key) => switch (_chatOf(key)) {
     final chat? => DraftPlace.chat(chat, ''),
     null => switch (key) {
       KeptBox(:final place) => place,
@@ -689,7 +746,7 @@ class DraftSync {
   /// This device keeps what the box known by [key] holds, as the server
   /// doesn't have it yet.
   void _keepsHere(Object? key, _Writes writes) {
-    final place = _placeOf(key);
+    final place = placeOf(key);
     if (place == null) return;
     _ref
         .read(keptSendsProvider)
@@ -915,7 +972,7 @@ class DraftSync {
   Object? keyOf(ChatId chat) => _ref.read(chatKeysProvider)[chat] ?? chat;
 
   void _dispose() {
-    _reach?.removeListener(_reachHeard);
+    _reach?.gaps.removeListener(_isBack);
     for (final writes in _composers.values) {
       writes.pause?.cancel();
       writes.slow?.cancel();
@@ -973,23 +1030,34 @@ class BoxSends {
 
   final DraftSync _sync;
   final Object? _key;
+
+  /// Its box's draft as it first went.
+  DraftAsSent get draft => _draft;
   final DraftAsSent _draft;
 
   /// Whether it went before.
   bool _again;
 
   /// Sends with [go], given the box's place, none where the server keeps it
-  /// by none.
-  Future<T> call<T>(Future<T> Function(DraftPlace? box) go) async {
-    final again = _again;
+  /// by none, nor for one that's [late], having waited for its turn or for
+  /// the server. The send [sendId] doesn't go once you took it back
+  /// ([DraftSync.sendFrom]).
+  Future<T> call<T>(
+    Future<T> Function(DraftPlace? box) go, {
+    String? sendId,
+    bool late = false,
+  }) async {
+    final again = _again || late;
     _again = true;
     final box = switch (_key) {
       PlaceBox(:final place) when !again => place,
       _ => null,
     };
-    final made = await _sync.sendFrom(_key, () => go(box));
+    final made = await _sync.sendFrom(_key, () => go(box), sendId: sendId);
     _sync.went(_key);
-    if (again && _sync._ref.mounted) _sync._wentLateFrom(_key, _draft);
+    if (again && _sync._ref.mounted) {
+      unawaited(_sync._wentLateFromBox(_key, _draft));
+    }
     return made;
   }
 }

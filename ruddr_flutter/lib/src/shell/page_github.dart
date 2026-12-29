@@ -817,7 +817,9 @@ class DraftInPlace extends ConsumerWidget {
 /// in GitHub's thread or your comment on your note's lines, drafted by its
 /// agent or as you edited it; Edit, which puts its words in the card's
 /// box, [box], whose Send keeps them as your edit; Discard, its trash,
-/// which keeps it from GitHub; and its words.
+/// which keeps it from GitHub; and its words. One on its way is dimmed,
+/// as your words are, neither to edit nor to discard while the server has
+/// no note it's in (A517).
 class ThreadDraft extends ConsumerWidget {
   const ThreadDraft({
     super.key,
@@ -850,77 +852,88 @@ class ThreadDraft extends ConsumerWidget {
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     final words = draft.words ?? '';
-    return Semantics(
-      container: true,
-      label: 'Draft',
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-        decoration: BoxDecoration(
-          color: Color.alphaBlend(
-            palette.accent.withValues(alpha: .07),
-            palette.page,
+    // Whether the server has the note it's in.
+    final held = !noteOnItsWay(note.first);
+    return PendingDim(
+      on: noteOnItsWay(draft),
+      child: Semantics(
+        container: true,
+        label: 'Draft',
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(
+              palette.accent.withValues(alpha: .07),
+              palette.page,
+            ),
+            borderRadius: BorderRadius.circular(Radii.card),
+            border: Border.all(color: palette.accent.withValues(alpha: .70)),
           ),
-          borderRadius: BorderRadius.circular(Radii.card),
-          border: Border.all(color: palette.accent.withValues(alpha: .70)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 6,
-          children: [
-            Unselected(
-              child: Row(
-                spacing: 8,
-                children: [
-                  const DraftChip(),
-                  Expanded(
-                    child: Text(
-                      whoseOf(note, draft, agent),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: palette.ink3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              Unselected(
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    const DraftChip(),
+                    Expanded(
+                      child: Text(
+                        whoseOf(note, draft, agent),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: palette.ink3),
+                      ),
                     ),
-                  ),
-                  OwnClick(
-                    child: IconButtonGhost(
-                      glyph: Glyphs.edit,
-                      label: 'Edit',
-                      onPressed: () => ref
-                          .read(threadBoxesProvider.notifier)
-                          .edit(box, draft),
+                    OwnClick(
+                      child: IconButtonGhost(
+                        glyph: Glyphs.edit,
+                        label: 'Edit',
+                        onPressed: !held
+                            ? null
+                            : () => ref
+                                  .read(threadBoxesProvider.notifier)
+                                  .edit(box, draft),
+                      ),
                     ),
-                  ),
-                  OwnClick(
-                    child: IconButtonGhost(
-                      glyph: Glyphs.trash,
-                      label: 'Discard',
-                      firstClickOnly: true,
-                      onPressed: () {
-                        // Its box no longer edits it.
-                        ref.read(threadBoxesProvider.notifier).doneEditing(box);
-                        unawaited(
-                          _reported(
-                            ref
-                                .read(backendProvider)
-                                .discardDraft(page, note.id),
-                            'while discarding a draft',
-                          ),
-                        );
-                      },
+                    OwnClick(
+                      child: IconButtonGhost(
+                        glyph: Glyphs.trash,
+                        label: 'Discard',
+                        firstClickOnly: true,
+                        onPressed: !held
+                            ? null
+                            : () {
+                                // Its box no longer edits it.
+                                ref
+                                    .read(threadBoxesProvider.notifier)
+                                    .doneEditing(box);
+                                unawaited(
+                                  _reported(
+                                    ref
+                                        .read(backendProvider)
+                                        .discardDraft(page, note.id),
+                                    'while discarding a draft',
+                                  ),
+                                );
+                              },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            DefaultTextStyle.merge(
-              style: TextStyle(
-                fontSize: FontSizes.m,
-                height: 1.45,
-                color: palette.ink,
+              DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontSize: FontSizes.m,
+                  height: 1.45,
+                  color: palette.ink,
+                ),
+                child: MessageText(words, onPage: true),
               ),
-              child: MessageText(words, onPage: true),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -967,7 +980,8 @@ class DraftCommentChip extends StatelessWidget {
 /// or drafted by its agent, with its face, while the agent's words stand
 /// (A197); when it was written, and Pending. Edit puts its words in the
 /// card's box, [box], on Comment, whose Send keeps them; Delete discards
-/// it. Post review sends it with the rest of your review.
+/// it. Post review sends it with the rest of your review. One on its way is
+/// as [ThreadDraft] has it.
 class PendingReply extends HookConsumerWidget {
   const PendingReply({
     super.key,
@@ -998,35 +1012,46 @@ class PendingReply extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => stampLabelChanges(draft.at, now),
     );
-    return PendingReplyNote(
-      id: 'draft:${draft.id}',
-      at: draft.at,
-      words: draft.words ?? '',
-      chat: chat,
-      avatar: !draft.byYou
-          ? null
-          : switch (login) {
-              final login? => GitHubFace(login: login, size: 16),
-              null => const YouDisc(),
-            },
-      name: whoseOf(draft, agent),
-      now: now,
-      onEdit: () {
-        ref.read(threadBoxesProvider.notifier).edit(box, draft);
-        unawaited(
-          ref.read(reviewBoxProvider(page).notifier).choose(ReviewBox.comment),
-        );
-      },
-      onDelete: () {
-        // Its box no longer edits it.
-        ref.read(threadBoxesProvider.notifier).doneEditing(box);
-        unawaited(
-          _reported(
-            ref.read(backendProvider).discardDraft(page, note.id),
-            'while deleting your reply',
-          ),
-        );
-      },
+    // Whether the server has the note it's in.
+    final held = !noteOnItsWay(note.first);
+    return PendingDim(
+      on: noteOnItsWay(draft),
+      child: PendingReplyNote(
+        id: 'draft:${draft.id}',
+        at: draft.at,
+        words: draft.words ?? '',
+        chat: chat,
+        avatar: !draft.byYou
+            ? null
+            : switch (login) {
+                final login? => GitHubFace(login: login, size: 16),
+                null => const YouDisc(),
+              },
+        name: whoseOf(draft, agent),
+        now: now,
+        onEdit: !held
+            ? null
+            : () {
+                ref.read(threadBoxesProvider.notifier).edit(box, draft);
+                unawaited(
+                  ref
+                      .read(reviewBoxProvider(page).notifier)
+                      .choose(ReviewBox.comment),
+                );
+              },
+        onDelete: !held
+            ? null
+            : () {
+                // Its box no longer edits it.
+                ref.read(threadBoxesProvider.notifier).doneEditing(box);
+                unawaited(
+                  _reported(
+                    ref.read(backendProvider).discardDraft(page, note.id),
+                    'while deleting your reply',
+                  ),
+                );
+              },
+      ),
     );
   }
 }
@@ -1058,8 +1083,10 @@ class PendingReplyNote extends StatelessWidget {
   final Widget? avatar;
   final String name;
   final DateTime now;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+
+  /// None while the server has no note it's in.
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) => ThreadNote(
@@ -1383,16 +1410,27 @@ Future<void> _resolveHereIn(
   ReviewThread thread,
 ) {
   final github = thread.github!;
-  final backend = container.read(backendProvider);
   final going = container
       .read(actsProvider.notifier)
       .act(
-        [resolvingHere(page, github, at: container.read(clockProvider).now())],
-        () => sendUnderId(
-          backend.reach,
-          (sendId) => backend.resolveHere(page, github.id, sendId: sendId),
-          again: () => container.read(sendsAgainProvider),
-        ),
+        [
+          resolvingHere(
+            page,
+            github.id,
+            path: github.notePath,
+            at: container.read(clockProvider).now(),
+          ),
+        ],
+        () => container
+            .read(keptSendsProvider)
+            .send(
+              ToGitHubThread(
+                page,
+                github.id,
+                OnGitHub.resolve,
+                path: github.notePath,
+              ),
+            ),
         what: github.id,
       );
   final shown = container.read(sidePanelProvider).shownBesidePage;
@@ -1403,17 +1441,18 @@ Future<void> _resolveHereIn(
   return _reported(going, 'while resolving a thread');
 }
 
-/// [page]'s view as your Resolve here of GitHub's thread [github] [at]
-/// makes it, as the server will (S304): your note in it resolved, begun
-/// with no words, on its lines, where there's none yet. The server's view
-/// brings it once your note in it stands resolved.
+/// [page]'s view as your Resolve here of GitHub's thread [github], on the
+/// lines [path] says, makes it [at], as the server will (S304): your note in
+/// it resolved, begun with no words, on its lines, where there's none yet.
+/// The server's view brings it once your note in it stands resolved.
 Touch<AgentPageView> resolvingHere(
   PageId page,
-  ReviewGitHubThread github, {
+  int github, {
+  required String path,
   required DateTime at,
 }) {
   PageNote? yoursIn(AgentPageView view) =>
-      view.notes.where((note) => note.first.github == github.id).firstOrNull;
+      view.notes.where((note) => note.first.github == github).firstOrNull;
   return Touch(
     pageViewActs,
     page,
@@ -1422,7 +1461,7 @@ Touch<AgentPageView> resolvingHere(
       if (standing != null) {
         return resolvingNote(page, standing.id, at: at).over(held);
       }
-      final begun = 'going:github:${github.id}';
+      final begun = 'going:github:$github';
       return held
           .gained(
             PageEntry(
@@ -1431,8 +1470,8 @@ Touch<AgentPageView> resolvingHere(
               id: begun,
               note: begun,
               words: '',
-              path: github.notePath,
-              github: github.id,
+              path: path,
+              github: github,
             ),
           )
           .gained(

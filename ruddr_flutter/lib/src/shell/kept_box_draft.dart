@@ -6,6 +6,25 @@ import '../model/project.dart' show ProjectId;
 import 'image_marks.dart' show KeptPicture, keptOf;
 import 'kept_words.dart';
 
+/// [place] as this device's files name where a box stands, a send's that
+/// waits for the server and a draft's alike (A517, A533).
+Map<String, Object?> placeToJson(DraftPlace place) => {
+  'kind': place.kind.name,
+  'id': place.id,
+  'key': place.key,
+};
+
+/// The place [json] names; null for none, or one of a kind this build doesn't
+/// know.
+DraftPlace? placeFromJson(Object? json) => switch (json) {
+  {'kind': final String named, 'id': final int id, 'key': final String key} =>
+    switch (DraftPlaceKind.values.asNameMap()[named]) {
+      final kind? => DraftPlace(kind, id, key),
+      null => null,
+    },
+  _ => null,
+};
+
 /// What you typed in a box that the server doesn't have, as this device
 /// keeps it (A533): where the box stands, when you last typed in it, over
 /// which draft of the server's, by its number, [over], what its draft holds,
@@ -28,7 +47,7 @@ final class KeptBoxDraft {
   final List<KeptPicture> pictures;
 
   Map<String, Object?> toJson() => {
-    'place': {'kind': place.kind.name, 'id': place.id, 'key': place.key},
+    'place': placeToJson(place),
     'at': at.toUtc().toIso8601String(),
     'over': ?over,
     'text': draft.text,
@@ -48,24 +67,20 @@ final class KeptBoxDraft {
   /// doesn't know.
   static KeptBoxDraft? fromJson(Object? json) {
     if (json case {
-      'place': {
-        'kind': final String named,
-        'id': final int id,
-        'key': final String key,
-      },
+      'place': final Object kept,
       'at': final String at,
       'text': final String text,
     }) {
-      final kind = DraftPlaceKind.values.asNameMap()[named];
+      final place = placeFromJson(kept);
       final typed = DateTime.tryParse(at);
-      if (kind == null || typed == null) return null;
+      if (place == null || typed == null) return null;
       final pictures = <KeptPicture>[
         for (final image in json['images'] as List? ?? const [])
           if (imageFromJson(image) case final read?)
             (image: read, at: (image as Map)['at'] as int?),
       ];
       return KeptBoxDraft(
-        place: DraftPlace(kind, id, key),
+        place: place,
         at: typed.toLocal(),
         over: json['over'] as int?,
         pictures: pictures,

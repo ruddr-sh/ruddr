@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -5,12 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/goals.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
+import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/kept_box_draft.dart';
 import 'package:ruddr_flutter/src/shell/kept_sends.dart';
+import 'package:ruddr_flutter/src/shell/send_to.dart';
 
 // The file a device keeps what waits for the server in (A515; chat.md,
 // *Your message shows as you send it*): there only while something does,
@@ -35,8 +40,9 @@ KeptSend _loopWithImage() => KeptSend(
     ChatId(4),
     shown: 'Watch the build @README.md',
     goal: GoalLine(step: GoalStep.started, loop: true, everySeconds: 300),
-    draft: 7,
   ),
+  box: DraftPlace.chat(const ChatId(4), ''),
+  draft: 7,
 );
 
 /// "Both, please." to chat 4's thread 12, keeping its draft.
@@ -52,6 +58,66 @@ KeptSend _reply() => KeptSend(
   ),
 );
 
+/// One of everything you send but a message, each with all it can carry.
+final _everyKind = <SendTo>[
+  const ToAnswer(
+    DecisionId(8),
+    chat: ChatId(4),
+    version: 2,
+    options: [TitledOption('A', 'Docked')],
+    withNotes: true,
+  ),
+  const ToDecisionNote(DecisionId(8), chat: ChatId(4), version: 2, pin: 'B'),
+  const ToDecisionEdit(DecisionId(8), 'n2'),
+  const ToNewNote(
+    PageId(3),
+    version: 4,
+    path: '#rules > p',
+    text: 'One layer at a time',
+    address: '#rules',
+    quoted: QuotedWords(text: 'One layer', start: 0),
+    via: NewNoteVia.comment,
+  ),
+  const ToPageNote(PageId(3), 'n4', PageWords.editDraft, gitHub: 501),
+  const ToPageNote(PageId(3), 'n4', PageWords.resolve),
+  const ToGitHubThread(
+    PageId(3),
+    501,
+    OnGitHub.askDraft,
+    path: 'lib/picker.dart:42-43',
+  ),
+  const ToIssue(ProjectId(5), 6150, on: PageId(9), version: 1, asksDraft: true),
+  const ToFileLines(
+    ProjectId(5),
+    '/work/kestrel',
+    path: 'lib/socket_path.dart',
+    first: 7,
+    last: 13,
+    topic: 'The session',
+    chat: ChatId(4),
+  ),
+  ToNewThread(
+    const ChatId(4),
+    title: 'Round 4',
+    from: 'm12',
+    fromAt: DateTime(2026, 11, 6, 14, 20),
+    quoted: const QuotedWords(text: 'what waits', start: 31),
+  ),
+  const ToThreadResolve(ChatId(4), ChatThreadId(12)),
+  const ToStateBlock(ChatId(4), 'S25'),
+  const ToStage(ChatId(4), at: [8, null]),
+  const ToReviewSummary(PageId(3)),
+  const ToNewChat(
+    kind: AgentKind.claude,
+    folder: '/work/kestrel',
+    seed: 'as56',
+    role: 'reviewer',
+    model: 'opus',
+    effort: 'high',
+    name: 'Search',
+  ),
+];
+
 /// Everything [send] holds, in words.
 String _told(KeptSend send) => switch (send.to) {
   final ToChat to =>
@@ -59,7 +125,8 @@ String _told(KeptSend send) => switch (send.to) {
         '${send.images.map((image) => '${image.name} ${image.bytes}')} '
         '${send.chips} to ${to.chat.value} ${to.thread?.value} '
         '"${to.shown}" ${to.goal?.loop} ${to.goal?.everySeconds} '
-        '${to.keepsDraft} ${to.draft}',
+        '${to.keepsDraft} ${send.box} ${send.draft}',
+  _ => jsonEncode(send.toJson()),
 };
 
 void main() {
@@ -88,6 +155,51 @@ void main() {
         (read.pairing, read.sends.map(_told).join('\n')),
         ('pairing-1', sends.map(_told).join('\n')),
       );
+    },
+  );
+
+  test('Given one of everything else you send that waits for the server, '
+      'when the device keeps them and reads them at its next start, '
+      'then each is as it was sent, with the box it was written in.', () async {
+    final sends = [
+      for (final (at, to) in _everyKind.indexed)
+        KeptSend(
+          sendId: 'w1-$at',
+          at: DateTime(2026, 11, 6, 14, at),
+          words: 'Both, please.',
+          to: to,
+          box: DraftPlace.page(const PageId(3), 'n4'),
+          draft: 12,
+          beside: '{"picks":["A"]}',
+        ),
+    ];
+
+    file.keep(KeptSends('pairing-1', sends));
+    await file.written;
+    final read = await KeptSendsFile(file.file).read();
+
+    expect(read.sends.map(_told).join('\n'), sends.map(_told).join('\n'));
+  });
+
+  test(
+    "Given a message to chat 4 that a build before boxes kept, with its draft's number, "
+    'when this build reads it, '
+    "then its box is the chat's composer, by that number.",
+    () {
+      final kept = KeptSendsFile.encode(
+        KeptSends('pairing-1', [
+          KeptSend(
+            sendId: 'w1-4',
+            at: DateTime(2026, 11, 6, 14, 30),
+            words: 'Watch the build',
+            to: const ToChat(ChatId(4), shown: 'Watch the build'),
+          ),
+        ]),
+      ).replaceFirst('"shown":', '"draft":7,"shown":');
+
+      final read = KeptSendsFile.decode(kept).sends.single;
+
+      expect((read.box, read.draft), (DraftPlace.chat(const ChatId(4), ''), 7));
     },
   );
 

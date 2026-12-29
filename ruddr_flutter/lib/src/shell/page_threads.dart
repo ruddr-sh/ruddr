@@ -810,16 +810,13 @@ Future<void> _resolveIn(
   String note,
   PageShowing showing,
 ) {
-  final backend = container.read(backendProvider);
   final going = container
       .read(actsProvider.notifier)
       .act(
         [resolvingNote(page, note, at: container.read(clockProvider).now())],
-        () => sendUnderId(
-          backend.reach,
-          (sendId) => backend.resolvePageNote(page, note, sendId: sendId),
-          again: () => container.read(sendsAgainProvider),
-        ),
+        () => container
+            .read(keptSendsProvider)
+            .send(ToPageNote(page, note, PageWords.resolve)),
         what: note,
       );
   if (showing.shows == PageNoteShows(note)) {

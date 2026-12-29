@@ -192,6 +192,126 @@ void main() {
   );
 
   group(
+    "Given two of the app's streams open, each on a server of its own, and the gaps in reaching it that ended counted,",
+    () {
+      /// Ends each gap at the streams' own next try, 500 ms after a drop.
+      const firstTry = Duration(milliseconds: 500);
+
+      testWidgets(
+        'when the server goes away and is back by their first try, both hearing it, '
+        'then one gap ended, and it was never lost.',
+        (tester) async {
+          final first = Server(tester.binding.clock);
+          final second = Server(tester.binding.clock);
+          final reach = Reach(clock: tester.binding.clock);
+          final streams = Streams([first, second], reach);
+          await tester.pump();
+          final told = <bool>[];
+          reach.addListener(() => told.add(reach.value.lost));
+
+          await tester.pump(const Duration(milliseconds: 10));
+          first.goAway();
+          second.goAway();
+          first.listening = second.listening = true;
+          await tester.pump(firstTry);
+          first.say(1);
+          await tester.pump(const Duration(milliseconds: 10));
+          second.say(1);
+          await tester.pump(const Duration(milliseconds: 10));
+          await streams.close(tester);
+
+          expect(
+            (gaps: reach.gaps.value, lost: told.contains(true)),
+            (gaps: 1, lost: false),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the server goes away, a third stream, opened since, hears it first, and both hear it at their first try, '
+        'then one gap ended.',
+        (tester) async {
+          final first = Server(tester.binding.clock);
+          final second = Server(tester.binding.clock);
+          final opened = Server(tester.binding.clock);
+          final reach = Reach(clock: tester.binding.clock);
+          final streams = Streams([first, second], reach);
+          await tester.pump();
+          first.say(1);
+          second.say(1);
+
+          await tester.pump(const Duration(milliseconds: 10));
+          first.goAway();
+          second.goAway();
+          first.listening = second.listening = true;
+          await tester.pump(const Duration(milliseconds: 100));
+          final since = Streams([opened], reach);
+          await tester.pump();
+          opened.say(1);
+          await tester.pump(firstTry);
+          first.say(1);
+          second.say(1);
+          await tester.pump();
+          await streams.close(tester);
+          await since.close(tester);
+
+          expect(reach.gaps.value, 1);
+        },
+      );
+
+      testWidgets(
+        'when one drops and is heard again, the other hearing the server meanwhile, '
+        'then no gap ended.',
+        (tester) async {
+          final dropping = Server(tester.binding.clock);
+          final answering = Server(tester.binding.clock);
+          final reach = Reach(clock: tester.binding.clock);
+          final streams = Streams([dropping, answering], reach);
+          await tester.pump();
+          dropping.say(1);
+          answering.say(1);
+
+          await tester.pump(const Duration(milliseconds: 10));
+          dropping.goAway();
+          dropping.listening = true;
+          await tester.pump(const Duration(milliseconds: 100));
+          answering.say(1);
+          await tester.pump(firstTry);
+          dropping.say(1);
+          await tester.pump();
+          await streams.close(tester);
+
+          expect(reach.gaps.value, 0);
+        },
+      );
+
+      testWidgets('when the server is lost, then heard again by both, '
+          'then one gap ended.', (tester) async {
+        final first = Server(tester.binding.clock);
+        final second = Server(tester.binding.clock);
+        final reach = Reach(clock: tester.binding.clock);
+        final streams = Streams([first, second], reach);
+        await tester.pump();
+        first.goAway();
+        second.goAway();
+        await tester.pump(const Duration(seconds: 10));
+        final lost = reach.value.lost;
+
+        first.listening = second.listening = true;
+        reach.tryNow();
+        await tester.pump();
+        first.say(1);
+        await tester.pump(const Duration(milliseconds: 10));
+        second.say(1);
+        await tester.pump();
+        await streams.close(tester);
+
+        expect((lost: lost, gaps: reach.gaps.value), (lost: true, gaps: 1));
+      });
+    },
+  );
+
+  group(
     "Given two of the app's streams open, each on a server of its own, and the server saying it's restarting,",
     () {
       testWidgets(

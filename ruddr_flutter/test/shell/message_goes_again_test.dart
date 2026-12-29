@@ -23,6 +23,7 @@ import '../support/threads.dart' show pillOf, startThreaded, threadsTime;
 import 'composer_test.dart' show notSentUnderBox, written;
 import 'on_its_way_test.dart' show lineShown, send;
 import 'queue_test.dart' as queue;
+import 'staged_test.dart' show pressCtrlS;
 
 // A message sent while the server can't be reached, or whose answer was
 // lost, goes again by itself, as everything you send does (A515; chat.md,
@@ -736,6 +737,28 @@ void main() {
   );
 
   testWidgets(
+    'Given Search open at rest, and "B it is." lost on its way twice with the server reached all along, then "Then the dark theme." sent, '
+    'when a minute passes, '
+    'then Search has both, once each, in the order they were sent.',
+    (tester) async {
+      final backend = _atRest();
+      await _open(tester, backend, sends: SendsOnDevice());
+      backend.losesNext = 2;
+      await send(tester, 'B it is.');
+      await send(tester, 'Then the dark theme.');
+      final before = backend.reached.length;
+
+      await tester.pump(const Duration(minutes: 1));
+      await settle(tester);
+
+      expect(
+        (before: before, reached: backend.reached.join(' / ')),
+        (before: 0, reached: 'B it is. / Then the dark theme.'),
+      );
+    },
+  );
+
+  testWidgets(
     "Given Search open on a server older than the app, which may type one send twice, and \"B it is.\" sent with it out of reach, "
     'when the server is back and 10 s pass, '
     'then its line says Not sent, with Send again, and it never went by itself.',
@@ -762,6 +785,75 @@ void main() {
       );
     },
   );
+
+  group('Given Search open at rest, on a connection that hangs, then goes,', () {
+    late CutOffBoxes backend;
+
+    setUp(() {
+      backend = CutOffBoxes(
+        chats: ChatState.atRest,
+        threads: {_search: ChatState.searchThread},
+        clock: drawingClock(),
+      );
+    });
+
+    /// Opens Search, whose connection hangs from then on.
+    Future<void> openHanging(WidgetTester tester) async {
+      await _open(tester, backend, sends: SendsOnDevice());
+      backend.holdsBoxes = Completer<void>();
+    }
+
+    /// The connection is back, and answers what hung.
+    Future<void> answersAll(WidgetTester tester) async {
+      backend.holdsBoxes!.complete();
+      backend.holdsBoxes = null;
+      await comeBack(tester, backend);
+    }
+
+    testWidgets(
+      'when "B it is." is sent as its draft is still on its way, canceled, and the server is back, '
+      'then it never reached the server, and its words are in the composer.',
+      (tester) async {
+        await openHanging(tester);
+        await writeInComposer(tester, 'B it');
+        await tester.pump(const Duration(seconds: 2));
+
+        await send(tester, 'B it is.');
+        backend.goAway();
+        await settle(tester);
+        await tester.tap(find.text('Cancel'));
+        await settle(tester);
+        await answersAll(tester);
+
+        expect(
+          (reached: backend.reached.join(), box: written(tester)),
+          (reached: '', box: 'B it is.'),
+        );
+      },
+    );
+
+    testWidgets(
+      'when "B it is." is sent after a message staged that is still on its way, canceled, and the server is back, '
+      'then it never reached the server, and its words are in the composer.',
+      (tester) async {
+        await openHanging(tester);
+        await writeInComposer(tester, 'Then the docs.');
+        await pressCtrlS(tester);
+
+        await send(tester, 'B it is.');
+        backend.goAway();
+        await settle(tester);
+        await tester.tap(find.text('Cancel'));
+        await settle(tester);
+        await answersAll(tester);
+
+        expect(
+          (reached: backend.reached.join(), box: written(tester)),
+          (reached: '', box: 'B it is.'),
+        );
+      },
+    );
+  });
 
   group(
     'Given Design pages\' thread "A context with no window" open in its panel, and "Both, please." sent in it with the server out of reach,',
@@ -845,6 +937,42 @@ void main() {
               reached: backend.reached.length,
             ),
             (box: 'Both, please.', reached: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the server is back, "Both, now." is sent as its draft hangs on its way, canceled as the server is lost again, and the server is back, '
+        "then it never reached the server, and its words are in the thread's box.",
+        (tester) async {
+          await replyOutOfReach(tester);
+          await comeBack(tester, backend);
+          final before = backend.reached.length;
+          final box = find.descendant(
+            of: find.byType(ThreadBox),
+            matching: find.byType(EditableText),
+          );
+          final held = backend.holdsBoxes = Completer<void>();
+          await tester.enterText(box, 'Both, now');
+          await tester.pump(const Duration(seconds: 2));
+
+          await tester.enterText(box, 'Both, now.');
+          await ctrlEnter(tester);
+          await settle(tester);
+          backend.goAway();
+          await settle(tester);
+          await tester.tap(find.text('Cancel'));
+          await settle(tester);
+          held.complete();
+          backend.holdsBoxes = null;
+          await comeBack(tester, backend);
+
+          expect(
+            (
+              reached: backend.reached.length - before,
+              box: tester.widget<EditableText>(box).controller.text,
+            ),
+            (reached: 0, box: 'Both, now.'),
           );
         },
       );

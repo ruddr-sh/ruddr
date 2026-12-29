@@ -13,8 +13,9 @@ import 'composer_images.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'kept_boxes.dart';
+import 'kept_sends.dart';
 import 'mentions.dart' show mentionMarksProvider;
-import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
+import 'send_to.dart';
 import 'time.dart';
 
 // Staged messages (chat.md, *Stage a message, send another, bring it back*;
@@ -124,9 +125,9 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   /// doesn't keep yet too, and all with their bytes.
   final _held = <(ChatId, Object), List<KeptPicture>>{};
 
-  /// Each stage the server hasn't answered yet, by its token, done once it
-  /// has, whichever way.
-  final _stages = <Object, Future<void>>{};
+  /// Each stage the server hasn't answered yet, by its token: the id it goes
+  /// under, and done once it has, whichever way.
+  final _stages = <Object, ({String sendId, Future<void> done})>{};
 
   /// The id each stage on its way got, by its token, once the server
   /// answered it, and each such token by its id.
@@ -152,10 +153,17 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   ];
 
   /// [chat]'s stream brought [draft], with its staged messages: shown,
-  /// unless something this device did is on its way.
+  /// unless something this device did is on its way. As it first tells them,
+  /// what the last start left on its way stands on top of them (A517).
   void heard(ChatId chat, ChatDraft draft) {
+    final first = !_server.containsKey(chat);
     _take(chat, draft);
-    if ((_going[chat] ?? 0) == 0) _show(chat);
+    if ((_going[chat] ?? 0) == 0) return _show(chat);
+    if (!first) return;
+    _show(chat, [
+      ...of(chat),
+      for (final message in draft.staged) Staged.of(message),
+    ]);
   }
 
   /// Stages what [chat]'s box holds, its images too, on top of its list
@@ -169,40 +177,88 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     final words = withoutImageMarks(field);
     final box = sync.holds(key);
     final whole = sync.whole(key);
+    final draft = sync.asSent(key);
     final token = Object();
     _takeOut(chat, key, token, field);
+    final pictures = _held[(chat, token)] ?? const <KeptPicture>[];
+    final to = ToStage(chat, at: [for (final (image: _, :at) in pictures) at]);
+    final kept = ref
+        .read(keptSendsProvider)
+        .made(
+          to,
+          from: key,
+          beside: box.extra,
+          words: words,
+          images: [for (final (:image, at: _) in pictures) image],
+          chips: box.chips,
+        );
+    _show(chat, [Staged(token: token, box: box, at: kept.at), ...of(chat)]);
+    _moved(key, staged: true, words: words);
+    _goes(kept, to, token, draft: draft, whole: whole);
+  }
+
+  /// The message [kept] stages by [to], which the last start left on its
+  /// way, goes on (A517): it stands on top of its chat's staged ones again,
+  /// and comes back into the box, saying why, when the server refuses it or
+  /// it's too old to go.
+  void goOn(KeptSend kept, ToStage to) {
+    final chat = to.chat;
+    final sync = ref.read(draftSyncProvider);
+    final draft = DraftAsSent(kept.draft);
+    sync.goesOn(sync.keyOf(chat), draft);
+    final token = Object();
+    final pictures = to.pictures(kept);
+    if (pictures.isNotEmpty) _held[(chat, token)] = pictures;
     _show(chat, [
-      Staged(token: token, box: box, at: ref.read(clockProvider).now()),
+      Staged(token: token, box: to.box(kept), at: kept.at),
       ...of(chat),
     ]);
-    _moved(key, staged: true, words: words);
+    _goes(kept, to, token, draft: draft, waited: true);
+  }
+
+  /// Gives the stage [kept] to the server by [to] until it answers, known
+  /// here by [token] meanwhile; the box's [draft] held its words as they were
+  /// staged. An answer lost goes again under its send's id, so that the
+  /// server never stages it twice (A509), over a restart too, as one that
+  /// [waited] does (A517), each time in a turn of its own, as a message does:
+  /// while it waits for the server, nothing you send or write in the chat
+  /// after it waits for it.
+  void _goes(
+    KeptSend kept,
+    ToStage to,
+    Object token, {
+    required DraftAsSent draft,
+    Future<BoxTaken>? whole,
+    bool waited = false,
+  }) {
+    final chat = to.chat;
+    final sync = ref.read(draftSyncProvider);
+    final key = sync.keyOf(chat);
     final backend = ref.read(backendProvider);
-    // An answer lost goes again under its send's id, so that the server
-    // never stages it twice (A509), each time in a turn of its own, as a
-    // message does: while it waits for the server, nothing you send or write
-    // in the chat after it waits for it. Nor does it wait for a picture still
-    // on its way up: the stage takes its turn once it's there, and what the
-    // box holds by then came since, as when it goes again.
-    final waits = box.images.length < (_held[(chat, token)]?.length ?? 0);
-    var went = false;
-    Future<ChatDraft> stages(String sendId) async {
+    // Nor does it wait for a picture still on its way up: the stage takes its
+    // turn once it's there, and what the box holds by then came since, as
+    // when it goes again.
+    final waits = kept.images.any((image) => image.id == null);
+    var went = waited;
+    // What goes: each picture that was still on its way up as you staged it
+    // goes by the id it got there, and one that went up from no box since a
+    // restart goes up now.
+    Future<KeptSend> sent() async => switch (whole) {
+      final whole? => kept.withImages([
+        for (final (:image, at: _) in (await whole).pictures) image,
+      ]),
+      null => to.putUp(backend, kept),
+    };
+    Future<ChatDraft> stages(bool _) async {
       final again = went || waits;
       went = true;
-      final taken = waits ? await whole : null;
+      final up = waits ? await sent() : null;
       return sync.change(
         chat,
         () async {
-          final (box: held, :pictures) = taken ?? await whole;
-          final draft = await backend.stage(
-            chat,
-            words,
-            images: held.images,
-            chips: held.chips,
-            // Empty for none, which leaves nothing of what stood there.
-            extra: held.extra ?? '',
-            sendId: sendId,
-          );
-          _staged(chat, token, draft.version, pictures);
+          final send = up ?? await sent();
+          final draft = await to.go(backend, send, null);
+          _staged(chat, token, draft.version, to.pictures(send));
           return draft;
         },
         stages: true,
@@ -212,29 +268,32 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
 
     // An act of yours, by its token, so that its row says On its way past
     // its wait.
-    final going = ref
-        .read(actsProvider.notifier)
-        .act(
-          const [],
-          () => sendUnderId(
-            backend.reach,
-            stages,
-            again: () => ref.mounted && ref.read(sendsAgainProvider),
-          ),
-          what: token,
-        );
-    _stages[token] = going.then<void>((_) {}, onError: (Object _) {})
-      ..whenComplete(() => _stages.remove(token));
+    final going = ref.read(actsProvider.notifier).act(const [], () async {
+      final sent = await ref
+          .read(keptSendsProvider)
+          .until(kept, stages, from: key, draft: draft, waited: waited);
+      return sent!.made;
+    }, what: token);
+    _stages[token] = (
+      sendId: kept.sendId,
+      done: going.then<void>((_) {}, onError: (Object _) {})
+        ..whenComplete(() => _stages.remove(token)),
+    );
     unawaited(
       _go(
         chat,
         () => going,
         // What didn't go comes back into the box, unless it was brought
         // back or discarded meanwhile.
-        failed: (_) {
+        failed: (error) {
           if (!of(chat).any((staged) => staged.token == token)) return;
-          _putBack(key, box, _held.remove((chat, token)));
+          _putBack(key, to.box(kept), _held.remove((chat, token)));
+          if (error case Refused(:final reason)) {
+            ref.read(composerDraftsProvider.notifier).notSent(key, reason);
+          }
         },
+        // Its box says why.
+        reports: !waited,
         doing: 'while staging a message',
       ),
     );
@@ -366,6 +425,8 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   void discard(ChatId chat, Staged staged) {
     final sync = ref.read(draftSyncProvider);
     final backend = ref.read(backendProvider);
+    final going = _stages[staged.token];
+    if (going != null) ref.read(keptSendsProvider).drop(going.sendId);
     _show(chat, [
       for (final each in of(chat))
         if (each.key != staged.key) each,
@@ -378,23 +439,21 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     unawaited(
       _go(
         chat,
-        () => switch (_stages[staged.token]) {
-          final going? => going.then((_) => discards()),
-          null => discards(),
-        },
+        () => going?.done.then((_) => discards()) ?? discards(),
         doing: 'while discarding a staged message',
       ),
     );
   }
 
   /// Makes [call], one of [chat]'s changes, and tells [failed] why the
-  /// server didn't take it, reported as [doing]: a change of a message
-  /// whose stage didn't go isn't, as its stage's failure was. Once none of
-  /// the chat's is on its way, the list is the server's.
+  /// server didn't take it, reported as [doing] while it [reports]: a change
+  /// of a message whose stage didn't go isn't, as its stage's failure was.
+  /// Once none of the chat's is on its way, the list is the server's.
   Future<void> _go(
     ChatId chat,
     Future<ChatDraft> Function() call, {
     void Function(Object error)? failed,
+    bool reports = true,
     required String doing,
   }) async {
     _going[chat] = (_going[chat] ?? 0) + 1;
@@ -404,7 +463,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
       _take(chat, draft);
     } catch (error, stack) {
       if (!ref.mounted) return;
-      if (error is! _Unstaged) {
+      if (reports && error is! _Unstaged) {
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,

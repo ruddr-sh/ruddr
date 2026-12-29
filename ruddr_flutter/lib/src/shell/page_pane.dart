@@ -172,6 +172,9 @@ import '../widgets/glide_list.dart';
 import 'thread_row.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import 'box_first.dart';
+import '../widgets/pending_dim.dart';
+import 'kept_sends.dart' show keptSendsProvider;
+import 'send_to.dart';
 
 part 'page_bar.dart';
 part 'page_threads.dart';
@@ -1421,32 +1424,24 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (!_composing || click == null || shown == null) return;
     final kept = trimmedWithChips(words, chips);
     final page = widget.page;
-    final backend = ref.read(backendProvider);
     // The page's note, with a thread of its own, on a question's element
     // too: what you write on the question itself goes to its thread
     // (decisions.md, A note on any element starts its own thread). It's on
     // its way until the server takes it or refuses it, an answer lost on
     // the way sent again under its id (A338).
-    final from = ref.read(draftSyncProvider).sending(newNoteDraft(page));
     final entry = await ref
         .read(goingProvider.notifier)
         .send(
           newNoteGoing(page, click),
-          (sendId) => from(
-            (box) => backend.noteOnPage(
-              page,
-              version: shown,
-              path: click.path,
-              text: click.text,
-              address: click.address,
-              words: kept.text,
-              images: images,
-              chips: kept.chips,
-              quoted: click.words,
-              sendId: sendId,
-              box: box,
-            ),
+          ToNewNote(
+            page,
+            version: shown,
+            path: click.path,
+            text: click.text,
+            address: click.address,
+            quoted: click.words,
           ),
+          from: newNoteDraft(page),
           landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
           words: kept.text,
           images: images,

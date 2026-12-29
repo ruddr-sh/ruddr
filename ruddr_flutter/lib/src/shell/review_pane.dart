@@ -65,9 +65,9 @@ import 'code_peek.dart';
 import 'review_code.dart';
 import 'kept_views.dart' show KeptSwitcher;
 import 'review_threads.dart';
+import 'send_to.dart';
 import 'sent_once.dart';
 import '../phone/app_bar.dart';
-import 'draft_sync.dart';
 import 'kept_boxes.dart';
 import 'review_checks.dart';
 import 'review_conversation.dart';
@@ -2311,10 +2311,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         };
         final comment = kind == ReviewBox.comment;
         Future<void> Function(String, List<YourImage>, List<MessageChip>) via(
-          _NewVia via,
+          NewNoteVia via,
         ) =>
             (words, images, chips) => _sendVia(via, words, images, chips);
-        final last = comment ? _NewVia.comment : _NewVia.note;
+        final last = comment ? NewNoteVia.comment : NewNoteVia.note;
         final project = ref.watch(
           agentPageProvider(page).select((row) => row?.project),
         );
@@ -2358,14 +2358,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   if (!comment && pull)
                     DraftCommentChip(
                       drafted: false,
-                      onAsk: () => tools.send(via(_NewVia.draft), blank: true),
+                      onAsk: () =>
+                          tools.send(via(NewNoteVia.draft), blank: true),
                     ),
                   if (comment && !waits)
                     Button(
                       label: singleLabel,
                       small: true,
                       onPressed: tools.written
-                          ? () => tools.send(via(_NewVia.single))
+                          ? () => tools.send(via(NewNoteVia.single))
                           : null,
                     ),
                   Button(
@@ -3205,7 +3206,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// row in Threads, and on the phone the sheet goes with one on lines, as
   /// a page's does, and shows one on the review itself.
   Future<void> _sendVia(
-    _NewVia via,
+    NewNoteVia via,
     String words,
     List<YourImage> images,
     List<MessageChip> chips,
@@ -3214,7 +3215,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (box is! ReviewNoteBox) return;
     // GitHub takes a comment's words alone (S516): what you attached comes
     // back to the box with them.
-    if ((via == _NewVia.comment || via == _NewVia.single) &&
+    if ((via == NewNoteVia.comment || via == NewNoteVia.single) &&
         images.isNotEmpty) {
       throw const Refused('a comment on GitHub takes words alone');
     }
@@ -3241,75 +3242,41 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final container = ProviderScope.containerOf(context, listen: false);
     final cards = ref.read(reviewCardProvider(page).notifier);
     final phone = _phone;
-    final backend = ref.read(backendProvider);
     // On its way until the server takes it or refuses it, an answer lost
-    // on the way sent again under its id (A338).
+    // on the way sent again under its id (A338); Add single comment by your
+    // next press alone (A517).
     final previews = ref.read(boxPreviewsProvider.notifier);
-    final from = ref.read(draftSyncProvider).sending(newNoteDraft(page));
-    final entry = await ref
-        .read(goingProvider.notifier)
-        .send(
+    // As its button says (S516); a note on the review itself is a note
+    // alone.
+    final to = ToNewNote(
+      page,
+      version: 0,
+      path: path,
+      text: '',
+      address: address,
+      via: onItself ? NewNoteVia.note : via,
+    );
+    final going = ref.read(goingProvider.notifier);
+    Future<PageEntry> send({String? sendId, bool wentBefore = false}) =>
+        going.send(
           newNoteGoing(page, box),
-          // As its button says (S516); a note on the review itself is a
-          // note alone.
-          (sendId) => switch (via) {
-            _NewVia.draft when !onItself => from(
-              (box) => backend.draftOnLines(
-                page,
-                path,
-                address,
-                kept.text,
-                images: images,
-                chips: kept.chips,
-                sendId: sendId,
-                box: box,
-              ),
-            ),
-            _NewVia.comment when !onItself => from(
-              (box) => backend.commentOnLines(
-                page,
-                path,
-                address,
-                kept.text,
-                sendId: sendId,
-                box: box,
-              ),
-            ),
-            _NewVia.single when !onItself => from(
-              (box) => backend.commentOnLinesNow(
-                page,
-                path,
-                address,
-                kept.text,
-                sendId: sendId,
-                box: box,
-              ),
-            ),
-            _ => from(
-              (box) => backend.noteOnPage(
-                page,
-                version: 0,
-                path: path,
-                text: '',
-                address: address,
-                words: kept.text,
-                images: images,
-                chips: kept.chips,
-                sendId: sendId,
-                box: box,
-              ),
-            ),
-          },
-          // Add single comment ends once the server answered alone: its
-          // draft comes before GitHub takes the post, which GitHub may
-          // still refuse (S516).
-          landed: (sendId, {made}) => via == _NewVia.single && made == null
+          to,
+          from: newNoteDraft(page),
+          // Add single comment ends once the server answered alone: its draft
+          // comes before GitHub takes the post, which GitHub may still refuse
+          // (S516).
+          landed: (sendId, {made}) => !to.goesByItself && made == null
               ? pageEntryAnswered
               : pageEntrySent(page, sendId, made: made),
           words: kept.text,
           images: images,
           chips: kept.chips,
+          sendId: sendId,
+          wentBefore: wentBefore,
         );
+    final entry = await ref
+        .read(postsOnceProvider)
+        .send(newNoteDraft(page), to, kept.text, send);
     // Only your hand opens a card: a note whose Send ends after you closed
     // its box, closed the review or picked another card stands folded
     // (A213; review.md, *The thread you're in holds still*). Its box still
@@ -7611,9 +7578,3 @@ Widget _ledByMark(ReviewShows? shows, Widget words) => switch (shows) {
   ),
   _ => words,
 };
-
-/// Where a new note's card's words go, as its buttons say (review.md,
-/// *Round 6*'s *A note's card*; S516): a note for its agent, Add note;
-/// Draft comment, asking it for your comment on GitHub; Start a review or
-/// Add review comment, into your review; Add single comment, on GitHub now.
-enum _NewVia { note, draft, comment, single }

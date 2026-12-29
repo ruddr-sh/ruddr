@@ -75,8 +75,9 @@ class FilesThreads extends Notifier<AsyncValue<List<ChatThread>>> {
                 chatThreadActs,
                 notes,
                 (thread) => thread.id,
-                // One you start in a chat is on no file's lines.
-                holds: (_) => false,
+                // One you start in a chat is on no file's lines, but a note
+                // of yours here that a restart left on its way is (A517).
+                holds: (thread) => thread.lines?.folder == at.worktree,
               ))
         ref.watch(chatThreadProvider((thread.chat, thread.id))) ?? thread,
     ];
@@ -457,6 +458,9 @@ class NewFileNote extends HookConsumerWidget {
         ready: () => answers != null,
         onSend: (text, images, chips) async {
           final topic = title.text.trim();
+          // Who you picked goes with it, for its box to have again where it
+          // comes back (A517).
+          final beside = ref.read(boxBesideProvider.notifier).extraOf(box);
           sentTitle.text = title.text;
           sentBy.value = (going: going, answers: answers, own: picked == null);
           final ChatThread thread;
@@ -470,6 +474,7 @@ class NewFileNote extends HookConsumerWidget {
                 (project: project, worktree: worktree.path),
                 going: going,
                 box: box,
+                beside: beside,
                 path: path,
                 first: lines.first,
                 last: lines.last,

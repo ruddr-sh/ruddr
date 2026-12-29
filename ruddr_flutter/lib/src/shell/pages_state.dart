@@ -7,6 +7,7 @@ import 'package:ruddr_client/standing.dart' show PageStanding;
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
+import '../model/box_draft.dart' show DraftPlace;
 import '../model/chat.dart' show ChatId;
 import '../model/chat_model.dart' show ChatModel, ChatPageState;
 import '../model/decision.dart';
@@ -14,11 +15,13 @@ import '../model/page.dart';
 import '../model/page_changes.dart';
 import 'chat_models.dart' show liveChatModelsProvider;
 import 'decisions_state.dart';
+import 'kept_boxes.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'page_web.dart';
 import 'review_state.dart' show reviewShownProvider;
 import 'review_threads.dart' show ThreadsPlaced, reviewThreadsProvider;
+import 'send_to.dart';
 
 // What of a page waits, which the server counts a project's pages by too
 // (S621).
@@ -213,6 +216,132 @@ Touch<AgentPageView> writingIn(PageId page, String note) {
   );
 }
 
+/// What your new note sent with [sendId] is known by on its page until the
+/// server numbers it ([notingOn]).
+String goingNoteId(String sendId) => 'going:$sendId';
+
+/// Whether [entry] is your new note on its way ([notingOn]), whose words
+/// its thread draws as what goes from its box ([goingFrom]).
+bool noteOnItsWay(PageEntry entry) => entry.id?.startsWith('going:') ?? false;
+
+/// The page of your new note [kept], going to [to], with that note on it,
+/// as the server will put it there, on its way again after a restart
+/// (A517): the page, or its margin, lists it until the server's view holds
+/// the one sent with its id.
+Touch<AgentPageView> notingOn(KeptSend kept, ToNewNote to) => Touch(
+  pageViewActs,
+  to.page,
+  makes: (held) {
+    if (_holdsSent(held, kept.sendId)) return held;
+    final id = goingNoteId(kept.sendId);
+    // A comment is the draft of a note begun with no words of yours.
+    final comments = to.via == NewNoteVia.comment;
+    return held.gainedAll([
+      PageEntry(
+        kind: PageEntryKind.note,
+        at: kept.at,
+        id: id,
+        note: id,
+        words: comments ? '' : kept.words,
+        chips: comments ? const [] : kept.chips,
+        version: to.version,
+        path: to.path,
+        text: to.text,
+        address: to.address,
+        quoted: to.quoted,
+        asksDraft: to.via == NewNoteVia.draft,
+      ),
+      if (comments)
+        PageEntry(
+          kind: PageEntryKind.draft,
+          at: kept.at,
+          id: '$id:draft',
+          note: id,
+          words: kept.words,
+          byYou: true,
+        ),
+    ]);
+  },
+  shows: (held) => _holdsSent(held, kept.sendId),
+);
+
+/// The box your [note] on [page], or your reply, is edited in, as it waits.
+KeptBox pageEditDraft(PageId page, String note) =>
+    PlaceBox(DraftPlace.page(page, 'edit:$note'));
+
+/// [page]'s view as [kept], your edit of [note], a note or a reply of yours
+/// on it that waits, makes it, as the server will (S136; A517): its words
+/// in the place of those it had.
+Touch<AgentPageView> editingOnPage(PageId page, String note, KeptSend kept) =>
+    Touch(
+      pageViewActs,
+      page,
+      makes: (held) => _holdsSent(held, kept.sendId)
+          ? held
+          : held.gained(
+              PageEntry(
+                kind: PageEntryKind.edit,
+                at: kept.at,
+                edits: note,
+                words: kept.words,
+                chips: kept.chips,
+              ),
+            ),
+      shows: (held) => _holdsSent(held, kept.sendId),
+    );
+
+/// [page]'s view as your comment for GitHub, or your edit of a draft of
+/// one, [words], sent [at] with [sendId], makes it, as the server will
+/// (S258, S516; A517): the draft at the foot of [note]'s thread, or of
+/// yours in GitHub's [thread], begun with no words where there's none yet.
+Touch<AgentPageView> draftingIn(
+  PageId page, {
+  String? note,
+  ({int id, String path})? thread,
+  required String words,
+  required DateTime at,
+  required String sendId,
+}) => Touch(
+  pageViewActs,
+  page,
+  makes: (held) {
+    if (_holdsSent(held, sendId)) return held;
+    final id = goingNoteId(sendId);
+    final standing =
+        note ??
+        held.notes
+            .where((each) => thread != null && each.first.github == thread.id)
+            .firstOrNull
+            ?.id;
+    if (standing == null && thread == null) return held;
+    return held.gainedAll([
+      if (standing == null)
+        PageEntry(
+          kind: PageEntryKind.note,
+          at: at,
+          id: id,
+          note: id,
+          words: '',
+          path: thread!.path,
+          github: thread.id,
+        ),
+      PageEntry(
+        kind: PageEntryKind.draft,
+        at: at,
+        id: '$id:draft',
+        note: standing ?? id,
+        words: words,
+        byYou: true,
+      ),
+    ]);
+  },
+  shows: (held) => _holdsSent(held, sendId),
+);
+
+/// Whether [view] holds what your words sent with [sendId] made.
+bool _holdsSent(AgentPageView view, String sendId) =>
+    view.thread.any((entry) => entry.madeBy(sendId));
+
 /// [page]'s view as your resolve of its note [note] [at] makes it, as the
 /// server will (S81, S304): your resolve in its thread, read as far as its
 /// last words of yours or its agent's, so that its card folds into
@@ -270,8 +399,7 @@ ProviderListenable<PageEntry?> pageEntrySent(
       view.value?.thread
           .where(
             (entry) =>
-                entry.sendId == sendId ||
-                entry.editsTaken.contains(sendId) ||
+                entry.madeBy(sendId) ||
                 (made?.id != null && entry.id == made?.id),
           )
           .firstOrNull,
@@ -285,6 +413,11 @@ ProviderListenable<PageEntry?> pageEntrySent(
 final ProviderListenable<PageEntry?> pageEntryAnswered = Provider<PageEntry?>(
   (_) => null,
 );
+
+/// The same once the server answered with [made]: that, where no page the
+/// window holds would ever bring it.
+ProviderListenable<PageEntry?> pageEntryAnsweredBy(PageEntry? made) =>
+    made == null ? pageEntryAnswered : Provider((_) => made);
 
 /// Reads page [id]'s own view again, as Try again does once its read
 /// failed ([pageViewProvider]).

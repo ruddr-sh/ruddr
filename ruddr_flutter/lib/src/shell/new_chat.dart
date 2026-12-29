@@ -25,11 +25,12 @@ import 'draft_sync.dart';
 import 'goal_box.dart' show BoxAim, boxAimsProvider;
 import 'image_marks.dart' show waitingIn, withoutImageMarks;
 import 'kept_boxes.dart';
+import 'kept_sends.dart';
 import 'open_chat.dart';
 import 'phone_line.dart' show PhoneLineOf;
 import 'rail_state.dart';
 import 'roles_view.dart';
-import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
+import 'send_to.dart';
 import 'time.dart';
 
 /// A chat you opened with +, until its first message starts its agent (the
@@ -997,13 +998,7 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
     } on Refused catch (error, stack) {
       late.cancel();
       if (!launched.isCompleted) launched.completeError(error, stack);
-      // The server refused its start: what it starts with is yours to
-      // change again, open or left, its row showing the words its box
-      // takes back.
-      if (state case final now? when identical(now.starting, launch)) {
-        state = now.copyWith(starting: null, going: null, late: false);
-      }
-      ref.read(newChatDraftsProvider.notifier)._failed(launch);
+      _refused(launch);
       rethrow;
     } catch (_) {
       // Its answer was lost on its way, as the connection dropped under
@@ -1015,6 +1010,22 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
     late.cancel();
     if (!launched.isCompleted) launched.complete(chat);
     _started(draft, chat);
+  }
+
+  /// The server refused the start [launch]: what it starts with is yours to
+  /// change again, open or left, its row showing the words its box takes
+  /// back.
+  void _refused(Future<ChatId> launch) {
+    if (state case final now? when identical(now.starting, launch)) {
+      state = now.copyWith(starting: null, going: null, late: false);
+    }
+    ref.read(newChatDraftsProvider.notifier)._failed(launch);
+  }
+
+  /// [draft], which the last start left on its way, goes on: it's open as it
+  /// was then where the window opened on it (A517).
+  void _goesOn(NewChat draft) {
+    if (state?.key == draft.key) state = draft;
   }
 
   /// [draft]'s agent started in [chat], as the launch answered or the list
@@ -1060,29 +1071,28 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
       _ => draft,
     };
     final kind = await launchAgentOf(ref, settled.kind);
-    final backend = ref.read(backendProvider);
-    return sendUnderId(
-      backend.reach,
-      (sendId) => backend.launch(
-        kind: kind,
-        folder: folder,
-        task: text,
-        seed: settled.seed,
-        role: settled.role,
-        // What you picked, and the effort its card shows beside a model
-        // named with none (S716): the server takes the rest from the role's
-        // file, else the agent's own. A pick by the id its tab showed
-        // (L428; A350).
-        model: settled.pickedModel,
-        effort: settled.effortNamed(listsNow(ref, kind)),
-        images: images,
-        name: draft.name,
-        chips: chips,
-        sendId: sendId,
-      ),
-      sendId: sendId,
-      again: () => ref.read(sendsAgainProvider),
-    );
+    return ref
+        .read(keptSendsProvider)
+        .send(
+          ToNewChat(
+            kind: kind,
+            folder: folder,
+            seed: settled.seed,
+            role: settled.role,
+            // What you picked, and the effort its card shows beside a model
+            // named with none (S716): the server takes the rest from the
+            // role's file, else the agent's own. A pick by the id its tab
+            // showed (L428; A350).
+            model: settled.pickedModel,
+            effort: settled.effortNamed(listsNow(ref, kind)),
+            name: draft.name,
+          ),
+          words: text,
+          from: draft.key,
+          images: images,
+          chips: chips,
+          sendId: sendId,
+        );
   }
 
   /// Opens its chat in its place once the list holds it, and its model
@@ -1126,6 +1136,25 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
 /// chat is known: the launch's answer, or the list bringing the chat first,
 /// as when that answer was lost.
 final _launched = Expando<Completer<ChatId>>('launched');
+
+/// The first message of a new chat drawn from [seed], on [kind]'s agent, on
+/// its way, as [sent] says it.
+YourMessage _firstMessage(
+  Ref ref,
+  String seed,
+  AgentKind kind,
+  KeptSend sent,
+) => YourMessage(
+  id: 'going:$seed',
+  at: sent.at,
+  text: writtenFor(sent.words, sent.chips, ref.read(agentProvider(kind))),
+  sending: Sending(
+    behind: false,
+    images: sent.images,
+    words: sent.words,
+    chips: sent.chips,
+  ),
+);
 
 /// [draft]'s start known as [chat], for the messages that wait for it.
 void _startedBy(NewChat draft, ChatId chat) {
@@ -1235,6 +1264,59 @@ class NewChatDrafts extends Notifier<List<NewChat>> {
     ]);
     if (ref.read(newChatProvider)?.key == key) {
       ref.read(newChatProvider.notifier)._told(kept, project);
+    }
+  }
+
+  /// The new chat [kept] starts by [to], which the last start left on its
+  /// way, goes on (A517): its row stands among the chats again, its first
+  /// message in it, until its chat takes its place. One the server refuses,
+  /// or too old to go, keeps its row, its words back in its box, saying
+  /// why.
+  Future<void> goOn(KeptSend kept, ToNewChat to) async {
+    final key = PlaceBox(kept.box ?? DraftPlace.newChat(kept.sendId));
+    final launched = Completer<ChatId>();
+    final launch = launched.future..ignore();
+    _launched[launch] = launched;
+    final going = NewChat(
+      key: key,
+      seed: to.seed,
+      project: ref
+          .read(projectsProvider)
+          .value
+          ?.where((project) => project.folder == to.folder)
+          .firstOrNull,
+      folder: to.folder,
+      at: kept.at,
+      kind: to.kind,
+      kindChosen: true,
+      role: to.role,
+      roleChosen: to.role != null,
+      pickedModel: to.model,
+      pickedEffort: to.effort,
+      name: to.name,
+      starting: launch,
+      sendId: kept.sendId,
+      listed: {...?ref.read(chatsProvider).value?.map((each) => each.id)},
+      going: _firstMessage(ref, to.seed, to.kind, kept),
+      row:
+          state.where((each) => each.key == key).firstOrNull?.row ?? _nextRow(),
+      wrote: kept.at,
+    );
+    _keep(going);
+    final open = ref.read(newChatProvider.notifier).._goesOn(going);
+    _settle(ref.read(chatsProvider).value);
+    try {
+      final chat = await ref
+          .read(keptSendsProvider)
+          .go(kept, to, from: key, waited: true);
+      if (!launched.isCompleted) launched.complete(chat);
+      open._started(going, chat);
+    } on Refused catch (refused, stack) {
+      if (!launched.isCompleted) launched.completeError(refused, stack);
+      open._refused(launch);
+      ref
+          .read(composerDraftsProvider.notifier)
+          .restore(key, kept.words, images: kept.images, why: refused.reason);
     }
   }
 
