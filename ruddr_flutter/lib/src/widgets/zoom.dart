@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../theme/form_factor.dart';
+
 /// [child] drawn [factor] times its size, as CSS's `zoom` draws an element:
 /// laid out in a box [factor] times smaller than its own, then drawn to fill
 /// it, so that its type, rows, icons, spacing and corners all grow alike.
@@ -43,6 +45,13 @@ class Zoom extends StatelessWidget {
     );
   }
 }
+
+/// Whether the window is shorter than a desktop's, as a phone turned
+/// sideways is, where a sheet takes the room the keyboard leaves (L122,
+/// L647).
+bool inShortWindow(BuildContext context) =>
+    MediaQuery.sizeOf(context).height * Zoom.factorOf(context) <
+    FormFactor.desktopFromHeight;
 
 /// [child] drawn at the window's own size, every [Zoom] over it undone: laid
 /// out in as many points as the window's pixels a point give it, and drawn

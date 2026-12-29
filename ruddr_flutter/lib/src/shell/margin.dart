@@ -33,6 +33,7 @@ import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import 'chat_draws.dart' show drawnOf, useDrawn;
+import 'composer.dart' show BoxInRoom;
 import 'decision_view.dart' show BackButtonGhost;
 import 'time.dart';
 import '../widgets/unselected.dart';
@@ -2000,7 +2001,8 @@ class ThreadCardBody extends StatelessWidget {
     // sheet, which has its own foot.
     final last = math.min(gap, bottom);
     // In less room than its head and its box take, as on the phone's sheet
-    // over the keyboard, its messages give way first, then its head (L122).
+    // over the keyboard, its messages give way first, then its box, down to
+    // a line, then its head (L122, L647).
     final body = GiveWay(
       fills: false,
       top: HeadClicks(
@@ -2051,23 +2053,26 @@ class ThreadCardBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // A peek's box waits for a click into its card, then opens in under
-          // its thread (patches/c6, rule 2; L127).
-          Fold(
-            fades: true,
-            child: box == null
-                ? null
-                : Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      left,
-                      0,
-                      right,
-                      foot == null ? last : gap,
+          // its thread (patches/c6, rule 2; L127). It takes the lines that
+          // what stands round it leaves (L647).
+          Flexible(
+            child: Fold(
+              fades: true,
+              child: box == null
+                  ? null
+                  : Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        left,
+                        0,
+                        right,
+                        foot == null ? last : gap,
+                      ),
+                      child: DefaultTextStyle.merge(
+                        style: TextStyle(color: Palette.of(context).ink),
+                        child: BoxInRoom(child: box),
+                      ),
                     ),
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(color: Palette.of(context).ink),
-                      child: box,
-                    ),
-                  ),
+            ),
           ),
           if (foot != null)
             Padding(

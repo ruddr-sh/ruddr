@@ -18,11 +18,13 @@ import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/least_height.dart' show LeastHeight;
 import '../widgets/pointer_gate.dart';
 import '../widgets/popover.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_draws.dart' show drawnOf;
+import 'box_first.dart';
 import 'composer.dart';
 import 'decision_thread.dart' show awayFromNotes;
 import 'decisions_state.dart';
@@ -289,7 +291,7 @@ class DecisionFoot extends HookConsumerWidget {
                       answer: answer,
                       onPressed: onAnswer,
                     );
-              return Column(
+              final parts = Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -303,6 +305,18 @@ class DecisionFoot extends HookConsumerWidget {
                       child: Fold(child: atEnd),
                     ),
                 ],
+              );
+              if (!phone) return parts;
+              // With all the room the keyboard leaves, its box holds a line
+              // with ↑ still, and what answers under it goes out of sight
+              // where that's more than there is (phone.md; A418).
+              return LeastHeight(
+                least: BoxHasAll.of(context)
+                    ? BoxLook.phone.holdingALine(context) +
+                          (answer == null ? 0 : _underBox + Button.wideHeight)
+                    : 0,
+                alignment: Alignment.topCenter,
+                child: parts,
               );
             },
           ),

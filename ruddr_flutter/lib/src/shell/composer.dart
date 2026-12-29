@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
+import 'package:flutter/foundation.dart'
+    show clampDouble, precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
@@ -25,6 +27,7 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart' show BoxSends;
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/least_height.dart' show FootRoom, GiveWay, RenderLeastHeight;
 import '../widgets/own_menu.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/state_fade.dart';
@@ -299,15 +302,14 @@ class Composer extends StatelessWidget {
   /// Whether it floats over what's under it ([MessageBox.floats]).
   final bool floats;
 
-  /// How tall the composer is at the least, at [context]'s sizes: its edge
-  /// and Send, with no room left for what you write, which then scrolls
+  /// How tall the composer is at the least, at [context]'s sizes: its edge,
+  /// Send, and a line of what you write, the rest of which then scrolls
   /// inside itself. It holds only what you write: what the agent does is the
-  /// thread's last line (chat.md, *Thinking*).
+  /// thread's last line (chat.md, *Thinking*). [close], the line is as tall
+  /// as its caret, without the room a line keeps over its letters.
   static double least(BuildContext context) =>
       Sizes.of(context).composerMargin.vertical +
-      BoxLook.chat.padding.vertical +
-      BoxLook.chat.gap +
-      BoxLook.chat.send;
+      BoxLook.chat.holdingALine(context);
 
   @override
   Widget build(BuildContext context) {
@@ -516,6 +518,25 @@ class BoxLook {
   /// The room between the words and the row under them, in the chat's.
   double get gap => 6;
 
+  /// How tall it stands under [context] holding one line, with nothing over
+  /// its words nor under them; [close], one as tall as its caret alone.
+  double holdingALine(BuildContext context) {
+    // No more than it's laid out as, on whole pixels.
+    final line = TextSize.line(
+      context,
+      fontSize,
+      height: lineHeight ?? Fonts.height,
+    ).floorToDouble();
+    final held = line + words.vertical;
+    return math.max(
+      least,
+      padding.vertical +
+          (rows
+              ? held + gap + send
+              : math.max(held + wordsFoot, send + sendFoot)),
+    );
+  }
+
   /// This look with its words at [fontSize], as a place's type asks.
   BoxLook at(double fontSize) => _with(fontSize: fontSize);
 
@@ -628,6 +649,16 @@ class _Words {
   /// How tall its words stand in the box, as they last glided there.
   double height = 0;
 
+  /// How tall the box stands within its edge, how much of that is empty, to
+  /// its look's least height ([BoxLook.least]), and the most of that least
+  /// its room holds ([_BoxLeast]; L647): all of it for null.
+  double edge = 0;
+  double empty = 0;
+  double? leastMost;
+
+  /// Its edge, which lays out again as [leastMost] changes.
+  RenderObject? least;
+
   /// Its field's room, which lays out again as [lines] change.
   RenderObject? field;
 
@@ -686,13 +717,13 @@ class _RenderBoxFit extends RenderProxyBox {
   _RenderBoxPlace? _place;
 
   /// The room it stands in, the nearest, where its place gives it one.
-  _RenderBoxRoom? _room;
+  _RoomOfBox? _room;
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     for (var above = parent; above != null; above = above.parent) {
-      if (above is _RenderBoxRoom && _room == null && _place == null) {
+      if (above is _RoomOfBox && _room == null && _place == null) {
         _room = above..boxes.add(this);
       }
       if (above is _RenderBoxPlace) {
@@ -723,6 +754,16 @@ class _RenderBoxFit extends RenderProxyBox {
     }
   }
 
+  /// Its edge's least height gives way to [most] from its next layout.
+  void _leastIn(double? most) {
+    if (most == words.leastMost) return;
+    words.leastMost = most;
+    final least = words.least;
+    if (least != null) {
+      invokeLayoutCallback<BoxConstraints>((_) => least.markNeedsLayout());
+    }
+  }
+
   @override
   void performLayout() {
     final child = this.child;
@@ -730,6 +771,8 @@ class _RenderBoxFit extends RenderProxyBox {
       size = constraints.smallest;
       return;
     }
+    // The rest of it round its words, the room it keeps empty aside.
+    double around() => child.size.height - words.height - words.empty;
     final rest = _look.lines;
     final height = _place?.height;
     final grows = _caret && height != null && rest != null;
@@ -738,10 +781,7 @@ class _RenderBoxFit extends RenderProxyBox {
     final room = _room?.room;
     int? fit() => room == null || words.line <= 0 || !child.hasSize
         ? null
-        : _look.linesFitIn(
-            room - (child.size.height - words.height),
-            words.line,
-          );
+        : _look.linesFitIn(room - around(), words.line);
     var most = fit();
     int? within(int? lines) =>
         most == null ? lines : math.min(lines ?? most, most);
@@ -750,8 +790,7 @@ class _RenderBoxFit extends RenderProxyBox {
     _show(within(grows ? words.lines ?? rest : rest));
     child.layout(constraints, parentUsesSize: true);
     if (grows && words.line > 0) {
-      final around = child.size.height - words.height;
-      _show(within(_look.linesWithCaretIn(height / 2 - around, words.line)));
+      _show(within(_look.linesWithCaretIn(height / 2 - around(), words.line)));
       // Again only where its field's lines changed.
       child.layout(constraints, parentUsesSize: true);
     }
@@ -762,14 +801,96 @@ class _RenderBoxFit extends RenderProxyBox {
       _show(within(words.lines));
       child.layout(constraints, parentUsesSize: true);
     }
-    _room?.short =
-        room != null &&
-        words.line > 0 &&
-        !_look.holdsALineIn(
-          room - (child.size.height - words.height),
-          words.line,
-        );
+    // What it keeps empty gives way to its room, as a line's box does.
+    _leastIn(
+      room == null
+          ? null
+          : math.min(
+              _look.least,
+              math.max(0, room - (child.size.height - words.edge)),
+            ),
+    );
+    child.layout(constraints, parentUsesSize: true);
+    _room
+      ?..short =
+          room != null &&
+          words.line > 0 &&
+          !_look.holdsALineIn(room - around(), words.line)
+      ..boxLeast = around() + _look.words.vertical + words.line
+      ..tall = child.size.height;
     size = child.size;
+  }
+}
+
+/// A box within its edge, [child], [least] tall at the least, or as much of
+/// that as its room holds ([_Words.leastMost]), which tells how much of it
+/// stands empty.
+class _BoxLeast extends SingleChildRenderObjectWidget {
+  const _BoxLeast({
+    required this.words,
+    required this.least,
+    required super.child,
+  });
+
+  final _Words words;
+  final double least;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBoxLeast(words, least);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderBoxLeast)
+      ..words = words
+      ..least = least;
+  }
+}
+
+class _RenderBoxLeast extends RenderProxyBox {
+  _RenderBoxLeast(this._words, this._least) {
+    _words.least = this;
+  }
+
+  _Words _words;
+  set words(_Words value) {
+    if (identical(value, _words)) return;
+    _words = value..least = this;
+    markNeedsLayout();
+  }
+
+  double _least;
+  set least(double value) {
+    if (value == _least) return;
+    _least = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final least = math.min(_least, _words.leastMost ?? _least);
+    // As tall as what it holds first, where nothing bounds it, so that what
+    // stands empty is known.
+    double? own;
+    if (!constraints.hasBoundedHeight) {
+      child.layout(constraints, parentUsesSize: true);
+      own = child.size.height;
+    }
+    if (own == null || own < least) {
+      child.layout(
+        constraints.enforce(BoxConstraints(minHeight: least)),
+        parentUsesSize: true,
+      );
+    }
+    size = child.size;
+    _words
+      ..edge = size.height
+      ..empty = own == null ? 0 : size.height - own;
   }
 }
 
@@ -915,23 +1036,90 @@ class _FieldPosition extends ScrollPositionWithSingleContext {
   /// Whether its next layout brings the caret's line into sight.
   var keepCaret = false;
 
+  /// Whether its room shrank since its field set out to show the caret, to
+  /// where it stood in the room it had then.
+  var _shrank = false;
+
+  /// Whether its room grew since its words were last measured in it.
+  var _grew = false;
+
+  /// Its place gives it less room, as a phone turned sideways over its
+  /// keyboard, or a head that comes back: the line you write stays in sight,
+  /// in the same layout.
   @override
-  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
-    final applied = super.applyContentDimensions(
-      minScrollExtent,
-      maxScrollExtent,
+  bool applyViewportDimension(double viewportDimension) {
+    if (hasViewportDimension) {
+      if (viewportDimension > this.viewportDimension) _grew = true;
+      if (viewportDimension < this.viewportDimension &&
+          (context.storageContext
+                  .findAncestorStateOfType<EditableTextState>()
+                  ?.widget
+                  .focusNode
+                  .hasFocus ??
+              false)) {
+        keepCaret = true;
+        _shrank = true;
+      }
+    }
+    return super.applyViewportDimension(viewportDimension);
+  }
+
+  @override
+  Future<void> animateTo(
+    double to, {
+    required Duration duration,
+    required Curve curve,
+  }) {
+    _shrank = false;
+    return super.animateTo(_toCaret(to), duration: duration, curve: curve);
+  }
+
+  @override
+  void jumpTo(double value) => super.jumpTo(_toCaret(value));
+
+  /// Where its field scrolls to show the caret, [to] by its own count: in a
+  /// room no taller than a line, that count goes the other way, to the top
+  /// of the words (`_getOffsetToRevealCaret` of Flutter's [EditableText]),
+  /// and the caret's line stands with its foot at the foot of the room.
+  double _toCaret(double to) {
+    final field = context.storageContext
+        .findAncestorStateOfType<EditableTextState>();
+    if (field == null ||
+        !field.widget.focusNode.hasFocus ||
+        viewportDimension > field.renderEditable.preferredLineHeight) {
+      return to;
+    }
+    final off = _caretOff();
+    return off == null
+        ? to
+        : clampDouble(pixels + off.foot, minScrollExtent, maxScrollExtent);
+  }
+
+  /// On its way to show the caret, it goes no further from the caret's line
+  /// than its room now lets it.
+  @override
+  double setPixels(double newPixels) {
+    if (!_shrank || activity is! DrivenScrollActivity) {
+      return super.setPixels(newPixels);
+    }
+    final off = _caretOff();
+    return super.setPixels(
+      off == null
+          ? newPixels
+          : clampDouble(newPixels, pixels + off.foot, pixels + off.top),
     );
-    if (!keepCaret) return applied;
-    keepCaret = false;
+  }
+
+  /// How far it's to scroll for the caret's line to stand with its foot at
+  /// the foot of its room, and with its top at the top; null with no caret.
+  /// Read as the field draws it now, without the screen, which layout can't
+  /// reach yet.
+  ({double foot, double top})? _caretOff() {
     final field = context.storageContext
         .findAncestorStateOfType<EditableTextState>()
         ?.renderEditable;
     final selection = field?.selection;
-    if (field == null || selection == null || !selection.isValid) {
-      return applied;
-    }
-    // The foot of the caret's line, where the field draws it now, read
-    // without the screen, which layout can't reach yet.
+    if (field == null || selection == null || !selection.isValid) return null;
     final foot = field
         .getEndpointsForSelection(
           TextSelection.collapsed(
@@ -942,12 +1130,29 @@ class _FieldPosition extends ScrollPositionWithSingleContext {
         .first
         .point
         .dy;
-    final by = switch ((foot - field.preferredLineHeight, foot)) {
-      (final top, _) when top < 0 => top,
-      (_, final bottom) when bottom > viewportDimension =>
-        bottom - viewportDimension,
-      _ => 0.0,
-    };
+    // In a room under a line, its foot.
+    final low = foot - viewportDimension;
+    return (foot: low, top: math.max(low, foot - field.preferredLineHeight));
+  }
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    // In more room, as the keyboard goes, its last line stands at the foot at
+    // once: left past its end, it would glide back there, and end short of
+    // the line you write once its room shrinks again on the way.
+    if (_grew && hasPixels && pixels > maxScrollExtent) {
+      correctPixels(maxScrollExtent);
+    }
+    _grew = false;
+    final applied = super.applyContentDimensions(
+      minScrollExtent,
+      maxScrollExtent,
+    );
+    if (!keepCaret) return applied;
+    keepCaret = false;
+    final off = _caretOff();
+    if (off == null) return applied;
+    final by = clampDouble(0, off.foot, off.top);
     if (by == 0) return applied;
     correctPixels((pixels + by).clamp(minScrollExtent, maxScrollExtent));
     return applied;
@@ -1059,20 +1264,105 @@ class DraftWords implements BoxWords {
 /// past them, the line you write whole at its foot, as every box's does
 /// (L122; [BoxLook.linesFitIn]). Given fewer, it glides to them as it does
 /// to any change of its lines, cut at the room's foot meanwhile. Where the
-/// room holds its lines, it is as tall as they are, never as the room.
+/// room holds its lines, it is as tall as they are, never as the room. At a
+/// [GiveWay]'s foot, as a thread's box is, what stands over that foot has
+/// its room first, so that a thread's Resolve stays in sight, while the box
+/// holds a line ([FootRoom]; L647); and so has what stands beside it in
+/// its room, [leaves] tall, as the rows under Ask an agent's box.
+///
+/// In a scroll, the box you write in stays whole in sight (L647), its room no
+/// taller than the scroll's view: as its room or its lines change, as when
+/// the phone turns or its keyboard goes, and as its caret asks to be seen.
+/// Once you scroll it out of sight, or press in it where its view cuts it,
+/// it stays where it is, and its caret is shown as in any field, so that
+/// nothing moves under what you read or your pointer. The keyboard coming up
+/// for it, or words you write out of sight, bring it back whole.
 ///
 /// It's read as it's laid out, in the same frame as the box in it, as a
 /// box's place is ([BoxPlace]).
-class BoxInRoom extends SingleChildRenderObjectWidget {
-  const BoxInRoom({super.key, required Widget super.child});
+class BoxInRoom extends StatefulWidget {
+  const BoxInRoom({super.key, this.leaves = 0, required this.child});
+
+  /// How much of its room it leaves to what stands beside it, while it holds
+  /// a line.
+  final double leaves;
+
+  final Widget child;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderBoxRoom();
+  State<BoxInRoom> createState() => _BoxInRoomState();
 }
 
-class _RenderBoxRoom extends RenderProxyBox {
+/// Tells its room what you scroll, and that the keyboard comes up.
+class _BoxInRoomState extends State<BoxInRoom> with WidgetsBindingObserver {
+  ScrollPosition? _scroll;
+  var _keyboard = 0.0;
+
+  _RenderBoxRoom? get _room => context.findRenderObject() as _RenderBoxRoom?;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _keyboard = View.of(context).viewInsets.bottom;
+    final scroll = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+    if (scroll == _scroll) return;
+    _scroll?.removeListener(_scrolled);
+    _scroll = scroll?..addListener(_scrolled);
+  }
+
+  @override
+  void dispose() {
+    _scroll?.removeListener(_scrolled);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _scrolled() => _room?.scrolled();
+
+  @override
+  void didChangeMetrics() {
+    final was = _keyboard;
+    _keyboard = View.of(context).viewInsets.bottom;
+    if (was == 0 && _keyboard > 0) _room?.keyboardComes();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _BoxRoom(leaves: widget.leaves, scroll: _scroll, child: widget.child);
+}
+
+class _BoxRoom extends SingleChildRenderObjectWidget {
+  const _BoxRoom({
+    required this.leaves,
+    required this.scroll,
+    required Widget super.child,
+  });
+
+  final double leaves;
+  final ScrollPosition? scroll;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBoxRoom(leaves, scroll);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderBoxRoom)
+        ..leaves = leaves
+        ..scroll = scroll;
+}
+
+/// The room a message box stands in, which hears of the box in it as it's
+/// laid out, and tells the nearest [BoxRoomsShort] whether it holds it.
+mixin _RoomOfBox on RenderBox {
   /// How tall the box in it may be at the most: null with no end.
-  double? room;
+  double? get room => null;
 
   /// The boxes in it, laid out again as its room changes.
   final boxes = <_RenderBoxFit>{};
@@ -1081,10 +1371,14 @@ class _RenderBoxRoom extends RenderProxyBox {
   /// with the rest of it, as its box last measured it.
   bool short = false;
 
+  /// How tall its box is at the least, and stands, as it last measured it.
+  double boxLeast = 0;
+  double tall = 0;
+
   /// What it tells whether it is [short], the nearest.
   _RenderBoxRoomsShort? _watch;
 
-  final _clip = LayerHandle<ClipRectLayer>();
+  void _tell() => _watch?.tell(this, short: short);
 
   @override
   void attach(PipelineOwner owner) {
@@ -1103,11 +1397,90 @@ class _RenderBoxRoom extends RenderProxyBox {
     _watch = null;
     super.detach();
   }
+}
+
+/// A box that stands on the foot of the room it is given, as a chat's does
+/// on its keyboard, as tall as it needs up to that room. Given less than its
+/// least, one of its lines with the rest of it, it keeps that, standing on
+/// the room's foot, and its top goes out of sight: what stands over its words
+/// goes before they do, and Send after them (phone.md; A418). Before any of
+/// it does, the room its place keeps under it gives way ([under]).
+class BoxAtFoot extends SingleChildRenderObjectWidget {
+  const BoxAtFoot({super.key, this.under = 0, required Widget super.child});
+
+  /// How tall the room its place keeps under it is.
+  final double under;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBoxAtFoot(under);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderBoxAtFoot).under = under;
+}
+
+class _RenderBoxAtFoot extends RenderLeastHeight with _RoomOfBox {
+  _RenderBoxAtFoot(double under)
+    : super(0, alignment: Alignment.bottomCenter, under: under);
+
+  /// The box's least, with the room round the box in it.
+  @override
+  double get measured =>
+      boxes.isEmpty ? 0 : boxLeast + child!.size.height - tall;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    short = constraints.maxHeight + precisionErrorTolerance < least;
+    _tell();
+  }
+}
+
+class _RenderBoxRoom extends RenderProxyBox with FootRoom, _RoomOfBox {
+  _RenderBoxRoom(this._leaves, this.scroll);
+
+  /// The scroll it's in, up and down.
+  ScrollPosition? scroll;
+
+  double _leaves;
+  set leaves(double value) {
+    if (value == _leaves) return;
+    _leaves = value;
+    markNeedsLayout();
+  }
+
+  @override
+  double? room;
+
+  /// The room and the size it was last laid out in and at.
+  ({double most, Size size})? _stood;
+
+  /// Whether it's to be shown once the frame ends.
+  var _shows = false;
+
+  /// Whether it's kept whole in sight: until you scroll it out of it, or
+  /// press in it cut.
+  var _kept = true;
+
+  /// Whether a pointer is down in it.
+  var _pressed = false;
+
+  /// Whether it's being shown whole, by its own scroll.
+  var _showing = false;
+
+  /// Its field's words, as its caret last asked to be seen, or as you
+  /// pressed in it.
+  String? _words;
+
+  final _clip = LayerHandle<ClipRectLayer>();
 
   @override
   void performLayout() {
     final most = constraints.maxHeight;
-    final now = most.isFinite ? most : null;
+    // What stands over it, and beside it, stays in sight while its box holds
+    // a line (L647).
+    final now = most.isFinite ? math.max(0.0, most - overFoot - _leaves) : null;
     if (now != room) {
       room = now;
       invokeLayoutCallback<BoxConstraints>((_) {
@@ -1125,8 +1498,127 @@ class _RenderBoxRoom extends RenderProxyBox {
       constraints.copyWith(minHeight: 0, maxHeight: double.infinity),
       parentUsesSize: true,
     );
-    size = constraints.constrain(child.size);
-    _watch?.tell(this, short: short);
+    size = constraints.constrain(
+      now == null
+          ? child.size
+          : Size(
+              child.size.width,
+              math.min(child.size.height, math.max(now, boxLeast)),
+            ),
+    );
+    _tell();
+    final stands = (most: most, size: size);
+    if (_stood != null && _stood != stands) _showAfterFrame();
+    _stood = stands;
+  }
+
+  /// The field in it that has the cursor.
+  EditableTextState? get _field {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused == null || !focused.mounted) return null;
+    RenderObject? at = focused.findRenderObject();
+    while (at != null && at != this) {
+      at = at.parent;
+    }
+    return at == null
+        ? null
+        : focused.findAncestorStateOfType<EditableTextState>();
+  }
+
+  /// Whether [rect] of it stands whole in its scroll's view, as far as it's
+  /// scrolled now; so it does in none.
+  bool _inSight(Rect rect) {
+    var viewport = RenderAbstractViewport.maybeOf(this);
+    while (viewport is RenderViewportBase && viewport.axis == Axis.horizontal) {
+      viewport = RenderAbstractViewport.maybeOf(viewport.parent);
+    }
+    final scroll = this.scroll;
+    if (viewport == null || scroll == null || !scroll.hasPixels) return true;
+    double to(double edge) =>
+        viewport!.getOffsetToReveal(this, edge, rect: rect).offset;
+    return to(1) <= scroll.pixels + precisionErrorTolerance &&
+        scroll.pixels <= to(0) + precisionErrorTolerance;
+  }
+
+  /// Its scroll moved: by anything but itself, it's kept where it still
+  /// stands whole.
+  void scrolled() {
+    if (!_showing && hasSize) _kept = _inSight(Offset.zero & size);
+  }
+
+  /// The keyboard comes up: for the box with the cursor, which you write in.
+  void keyboardComes() {
+    if (_field != null) _kept = true;
+  }
+
+  @override
+  void handleEvent(PointerEvent event, covariant BoxHitTestEntry entry) {
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _pressed = false;
+    }
+    if (event is! PointerDownEvent) return;
+    _pressed = true;
+    _kept = _inSight(Offset.zero & size);
+    _words = _field?.textEditingValue.text;
+  }
+
+  void _showAfterFrame() {
+    if (_shows || room == null) return;
+    _shows = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _shows = false;
+      if (attached && _kept && _field != null) _showWhole();
+    });
+  }
+
+  void _showWhole() {
+    _kept = true;
+    _showing = true;
+    super.showOnScreen(rect: Offset.zero & size);
+    _showing = false;
+  }
+
+  /// Whether the line [field]'s caret is on stands in sight, with no room
+  /// asked for round it.
+  bool _caretInSight(EditableTextState field) {
+    final editable = field.renderEditable;
+    return _inSight(
+      MatrixUtils.transformRect(
+        editable.getTransformTo(this),
+        editable.getLocalRectForCaret(field.textEditingValue.selection.extent),
+      ),
+    );
+  }
+
+  /// Shows it whole, whatever in it asks, while it's kept so, as its field's
+  /// caret does with room round it that can go past the box, and as you write
+  /// in it out of sight. Else, and under a pointer that selects, a caret in
+  /// sight moves nothing, and what else asks is shown as it asks.
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    if (room != null) {
+      final field = _field;
+      final words = field?.textEditingValue.text;
+      final wrote = _words != null && words != null && words != _words;
+      _words = words;
+      final still =
+          field != null &&
+          descendant == field.renderEditable &&
+          _caretInSight(field);
+      if (_kept && !_pressed || wrote && !still) return _showWhole();
+      if (still) return;
+    }
+    super.showOnScreen(
+      descendant: descendant,
+      rect: rect,
+      duration: duration,
+      curve: curve,
+    );
   }
 
   @override
@@ -1182,14 +1674,14 @@ class _RenderBoxRoomsShort extends RenderProxyBox {
   ValueChanged<bool> onShort;
 
   /// The rooms in it that are short.
-  final _short = <_RenderBoxRoom>{};
+  final _short = <_RoomOfBox>{};
 
   /// Whether it last told that one was, or will.
   var _told = false;
 
   /// Takes whether [room] is [short], and tells [onShort] as that changes
   /// for the rooms in it, once the frame ends.
-  void tell(_RenderBoxRoom room, {required bool short}) {
+  void tell(_RoomOfBox room, {required bool short}) {
     if (short) {
       _short.add(room);
     } else {
@@ -2607,39 +3099,42 @@ class MessageBox extends HookConsumerWidget {
                     BoxLine.written => typing,
                     BoxLine.always => true,
                   },
-                  builder: (context, t, inside) => Container(
-                    constraints: BoxConstraints(minHeight: look.least),
-                    padding: look.padding,
-                    // Against the edge that stays, so that the words stay
-                    // still as the box grows past its least height
-                    // (motion.md).
-                    alignment: look.rows
-                        ? null
-                        : growsUp && !look.wordsAtTop
-                        ? Alignment.bottomLeft
-                        : Alignment.topLeft,
-                    decoration: BoxDecoration(
-                      color: ground ?? palette.well,
-                      borderRadius: BorderRadius.circular(look.radius),
-                      boxShadow: floats ? palette.shadow2 : null,
-                    ),
-                    // A line inside its edge, drawn over it as an inset shadow
-                    // is, so it takes no room.
-                    foregroundDecoration: look.line == BoxLine.none
-                        ? null
-                        : BoxDecoration(
-                            borderRadius: BorderRadius.circular(look.radius),
-                            border: PixelBorder.allOf(
-                              context,
-                              color: switch (look.line) {
-                                BoxLine.always => palette.line,
-                                _ => palette.line2.withValues(
-                                  alpha: palette.line2.a * t,
-                                ),
-                              },
+                  builder: (context, t, inside) => _BoxLeast(
+                    words: fit,
+                    least: look.least,
+                    child: Container(
+                      padding: look.padding,
+                      // Against the edge that stays, so that the words stay
+                      // still as the box grows past its least height
+                      // (motion.md).
+                      alignment: look.rows
+                          ? null
+                          : growsUp && !look.wordsAtTop
+                          ? Alignment.bottomLeft
+                          : Alignment.topLeft,
+                      decoration: BoxDecoration(
+                        color: ground ?? palette.well,
+                        borderRadius: BorderRadius.circular(look.radius),
+                        boxShadow: floats ? palette.shadow2 : null,
+                      ),
+                      // A line inside its edge, drawn over it as an inset shadow
+                      // is, so it takes no room.
+                      foregroundDecoration: look.line == BoxLine.none
+                          ? null
+                          : BoxDecoration(
+                              borderRadius: BorderRadius.circular(look.radius),
+                              border: PixelBorder.allOf(
+                                context,
+                                color: switch (look.line) {
+                                  BoxLine.always => palette.line,
+                                  _ => palette.line2.withValues(
+                                    alpha: palette.line2.a * t,
+                                  ),
+                                },
+                              ),
                             ),
-                          ),
-                    child: inside,
+                      child: inside,
+                    ),
                   ),
                   child: inside,
                 ),

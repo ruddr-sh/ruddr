@@ -26,6 +26,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/fold.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
@@ -2535,6 +2536,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// you write on above it ([ReviewPhoneCode.sheetTop]).
   final _sheetTop = ValueNotifier<double?>(null);
 
+  /// Whether the phone's sheet takes all the room the keyboard leaves, its
+  /// bar out of sight meanwhile ([PageSheet.takesAll]).
+  final _sheetTakesAll = ValueNotifier(false);
+
   /// Whether it took the new note's box open as it was first built.
   bool _boxTaken = false;
 
@@ -2719,6 +2724,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _scroll.dispose();
     _phoneAcross.dispose();
     _sheetTop.dispose();
+    _sheetTakesAll.dispose();
     for (final (scroll, layout) in _scrolls) {
       scroll.dispose();
       layout.dispose();
@@ -6144,8 +6150,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                bar,
-                const ScreenHeadRule(),
+                // Out of sight while its sheet takes all the room the
+                // keyboard leaves, kept as it was until it comes back, as a
+                // page's.
+                ValueListenableBuilder(
+                  valueListenable: _sheetTakesAll,
+                  builder: (context, all, bar) =>
+                      Fold(keeps: true, child: all ? null : bar),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [bar, const ScreenHeadRule()],
+                  ),
+                ),
                 Expanded(
                   child: Stack(
                     fit: StackFit.expand,
@@ -6164,6 +6181,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       Positioned.fill(
                         child: PageSheet(
                           onClose: _putSheetAway,
+                          takesAll: _sheetTakesAll,
                           line: (sheet, moving) => SheetTop(
                             sheet: sheet,
                             moving: moving,

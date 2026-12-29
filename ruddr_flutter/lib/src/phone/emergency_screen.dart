@@ -279,8 +279,14 @@ class EmergencyScreen extends HookConsumerWidget {
       ),
     );
     // Over a keyboard that leaves it less room than that, it keeps its least
-    // above the keyboard, and its top goes out of sight.
-    return LeastHeight(least: least + keyboard, child: screen);
+    // above the keyboard, and its top goes out of sight; what's staged and
+    // the box stay whole, the room under the box giving way before they do.
+    return LeastHeight(
+      least: least + keyboard,
+      keeps: stagedRoom + Composer.least(context) + keyboard,
+      under: Sizes.of(context).composerMargin.bottom,
+      child: screen,
+    );
   }
 }
 

@@ -1861,7 +1861,7 @@ class PostReplySheet extends ConsumerWidget {
       post: (sheet) =>
           backend.postIssueReply(project, number, words: sheet.words),
       close: close,
-      body: (sheet) => [
+      body: (sheet, _) => [
         Text(
           postedAsLabel(sheet.login, sheet.repository, sheet.notifies),
           style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),

@@ -28,6 +28,7 @@ import 'touch_target.dart';
 import 'wheel_glide.dart';
 import 'whole_line.dart';
 import 'whole_pixels.dart';
+import 'zoom.dart' show inShortWindow;
 
 /// What floats under the control that opened it, such as a chip's menu,
 /// kept above the keyboard and the system's bar at the screen's foot. It
@@ -1747,11 +1748,15 @@ class _SheetPageState extends State<_SheetPage>
                 final bar = MediaQuery.paddingOf(context).top;
                 final under = math.max(0.0, screen.maxHeight - keyboard - bar);
                 // One that stands up to the screen's top has no gap
-                // ([Popover.toTop]).
+                // ([Popover.toTop]), nor has one over a keyboard in a window
+                // as short as a phone's turned sideways, as a page's sheet
+                // there: a box in it and its buttons need all of it (L647).
                 final room = math.max(
                   0.0,
                   under -
-                      (whole || route._toTop
+                      (whole ||
+                              route._toTop ||
+                              keyboard > 0 && inShortWindow(context)
                           ? 0
                           : route._gapUnder(
                               context.findRenderObject(),
@@ -2502,7 +2507,12 @@ class SheetPanel extends StatelessWidget {
                 phoneSides,
                 0,
                 phoneSides,
-                SheetSizes.overBar + MediaQuery.paddingOf(context).bottom,
+                // Over a keyboard that leaves a short window little, half of
+                // it, so that a box and its buttons stand whole (L647).
+                MediaQuery.viewInsetsOf(context).bottom > 0 &&
+                        inShortWindow(context)
+                    ? SheetSizes.overBar / 2
+                    : SheetSizes.overBar + MediaQuery.paddingOf(context).bottom,
               )
             : padding,
         decoration: BoxDecoration(
