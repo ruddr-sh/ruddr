@@ -349,6 +349,19 @@ final class ChatImages {
     return gone;
   }
 
+  /// Those of [ids], your drafts' pictures, last used [since] ago or more
+  /// ([used]).
+  Set<String> unused(Set<String> ids, {required Duration since}) {
+    final from = _now().subtract(since);
+    return {
+      for (final id in ids)
+        if (_id.hasMatch(id))
+          if (File('${_folderAt(ImageFolder.drafts)}/$id') case final file
+              when file.existsSync() && !file.lastModifiedSync().isAfter(from))
+            id,
+    };
+  }
+
   /// What [image] gives a folder: the file of the picture of your drafts it
   /// names (S748), whose use it is, or its bytes, and the file that has them
   /// already, if any (S795).
@@ -836,6 +849,16 @@ final class ChatImages {
     ]) {
       if (await notes.exists()) await notes.delete();
     }
+  }
+
+  /// The notes with a folder of images here, by their ids.
+  Future<List<String>> noteFolders() async {
+    final notes = Directory('$directory/notes');
+    if (!await notes.exists()) return const [];
+    return [
+      await for (final entry in notes.list(followLinks: false))
+        if (entry is Directory) entry.path.split('/').last,
+    ];
   }
 
   /// Removes [folder]'s images, and the folder with them.

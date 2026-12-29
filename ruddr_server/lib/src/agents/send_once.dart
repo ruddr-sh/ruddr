@@ -7,6 +7,7 @@ import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
 import '../transcripts/goal_book.dart' show goalClearCommand, goalNotice;
+import '../chats/box_drafts.dart' show BoxSend;
 import '../transcripts/transcript_place.dart';
 import 'agent_service.dart' show WithSession;
 
@@ -500,6 +501,46 @@ final class SendOnce {
     });
   }
 
+  /// The latest draft each chat's sends took, by its number, as their records
+  /// keep it (S802; [SentMessage.draftVersion]).
+  Future<Map<int, int>> draftsTaken() async {
+    final taken = <int, int>{};
+    for (final row in await withSession(
+      (session) => SentMessage.db.find(
+        session,
+        where: (t) => t.draftVersion.notEquals(null),
+      ),
+    )) {
+      if (!_wasTaken(row)) continue;
+      taken.update(
+        row.chatId,
+        (last) => last > row.draftVersion! ? last : row.draftVersion!,
+        ifAbsent: () => row.draftVersion!,
+      );
+    }
+    return taken;
+  }
+
+  /// Whether what the app sent as [sendId] was kept (S802): a message, the
+  /// start of a chat you still have, or a call of yours.
+  static Future<bool> keeps(Session session, String sendId) async {
+    final sent = await SentMessage.db.findFirstRow(
+      session,
+      where: (t) => t.sendId.equals(sendId),
+    );
+    if (sent != null) return _wasTaken(sent);
+    return await Chat.db.count(
+              session,
+              where: (t) => t.sendId.equals(sendId) & t.deletedAt.equals(null),
+            ) >
+            0 ||
+        await TakenCall.db.count(
+              session,
+              where: (t) => t.sendId.equals(sendId),
+            ) >
+            0;
+  }
+
   /// Whether [kept], a send's record, says it was taken: saved, typed, or,
   /// from before S307, kept as it went. A send of its id again types
   /// nothing.
@@ -614,6 +655,7 @@ final class SendOnce {
     _going[sendId] = done.future;
     try {
       await before;
+      if (BoxSend.keeping(sendId) case final marked?) await marked;
       return await body();
     } finally {
       if (identical(_going[sendId], done.future)) {
@@ -639,7 +681,8 @@ final class SendOnce {
   }) async {
     var saved = row;
     var kept = stored;
-    final attempt = SendAttempt(
+    late final SendAttempt attempt;
+    attempt = SendAttempt(
       sendId: row.sendId,
       given: SendGiven.of(row),
       leftInBox: row.leftInBox,
@@ -653,9 +696,11 @@ final class SendOnce {
             refused: null,
             leftInBox: false,
             canceled: false,
+            draftVersion: attempt.fromDraft,
           ),
           (t) => [
             t.given,
+            t.draftVersion,
             t.handed,
             t.typedItem,
             t.refused,
@@ -1101,6 +1146,10 @@ final class SendAttempt {
   /// What the send of its id before gave its agent, as it was saved; null
   /// for none.
   final SendGiven? given;
+
+  /// The number of its chat's draft as it's taken, which it empties (S802;
+  /// [SentMessage.draftVersion]); null for one that empties none.
+  int? fromDraft;
 
   /// Whether the send of its id before was left in its agent's box (S335;
   /// [SendOnce.leftInBox]): this one, its Send again, presses Enter alone

@@ -38,6 +38,7 @@ abstract class SentMessage
     this.refused,
     bool? leftInBox,
     bool? canceled,
+    this.draftVersion,
     bool? stopsLoop,
     this.stopLine,
     bool? setsLoopAgain,
@@ -61,6 +62,7 @@ abstract class SentMessage
     String? refused,
     bool? leftInBox,
     bool? canceled,
+    int? draftVersion,
     bool? stopsLoop,
     String? stopLine,
     bool? setsLoopAgain,
@@ -89,6 +91,7 @@ abstract class SentMessage
       canceled: jsonSerialization['canceled'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['canceled']),
+      draftVersion: jsonSerialization['draftVersion'] as int?,
       stopsLoop: jsonSerialization['stopsLoop'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['stopsLoop']),
@@ -155,6 +158,12 @@ abstract class SentMessage
   /// a refusal, and a send of its id again goes as a first.
   bool canceled;
 
+  /// The number of its chat's draft as the server took it, which it empties
+  /// (S802; [Chat.draftVersion]): kept with what it gives, so a start that
+  /// finds that draft still there, its own write refused by a full disk,
+  /// empties it. Null for one that empties none.
+  int? draftVersion;
+
   /// Whether it stops its chat's loop, a send of `Stop the loop "<its
   /// words>".` from the strip's Stop (S531; goals.md): its own line draws
   /// nothing, neither your message nor a line. Kept as long as its chat,
@@ -202,6 +211,7 @@ abstract class SentMessage
     String? refused,
     bool? leftInBox,
     bool? canceled,
+    int? draftVersion,
     bool? stopsLoop,
     String? stopLine,
     bool? setsLoopAgain,
@@ -223,6 +233,7 @@ abstract class SentMessage
       if (refused != null) 'refused': refused,
       'leftInBox': leftInBox,
       'canceled': canceled,
+      if (draftVersion != null) 'draftVersion': draftVersion,
       'stopsLoop': stopsLoop,
       if (stopLine != null) 'stopLine': stopLine,
       'setsLoopAgain': setsLoopAgain,
@@ -279,6 +290,7 @@ class _SentMessageImpl extends SentMessage {
     String? refused,
     bool? leftInBox,
     bool? canceled,
+    int? draftVersion,
     bool? stopsLoop,
     String? stopLine,
     bool? setsLoopAgain,
@@ -296,6 +308,7 @@ class _SentMessageImpl extends SentMessage {
          refused: refused,
          leftInBox: leftInBox,
          canceled: canceled,
+         draftVersion: draftVersion,
          stopsLoop: stopsLoop,
          stopLine: stopLine,
          setsLoopAgain: setsLoopAgain,
@@ -319,6 +332,7 @@ class _SentMessageImpl extends SentMessage {
     Object? refused = _Undefined,
     bool? leftInBox,
     bool? canceled,
+    Object? draftVersion = _Undefined,
     bool? stopsLoop,
     Object? stopLine = _Undefined,
     bool? setsLoopAgain,
@@ -337,6 +351,7 @@ class _SentMessageImpl extends SentMessage {
       refused: refused is String? ? refused : this.refused,
       leftInBox: leftInBox ?? this.leftInBox,
       canceled: canceled ?? this.canceled,
+      draftVersion: draftVersion is int? ? draftVersion : this.draftVersion,
       stopsLoop: stopsLoop ?? this.stopsLoop,
       stopLine: stopLine is String? ? stopLine : this.stopLine,
       setsLoopAgain: setsLoopAgain ?? this.setsLoopAgain,
@@ -396,6 +411,11 @@ class SentMessageUpdateTable extends _is.UpdateTable<SentMessageTable> {
 
   _is.ColumnValue<bool, bool> canceled(bool value) => _is.ColumnValue(
     table.canceled,
+    value,
+  );
+
+  _is.ColumnValue<int, int> draftVersion(int? value) => _is.ColumnValue(
+    table.draftVersion,
     value,
   );
 
@@ -472,6 +492,10 @@ class SentMessageTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    draftVersion = _is.ColumnInt(
+      'draftVersion',
+      this,
+    );
     stopsLoop = _is.ColumnBool(
       'stopsLoop',
       this,
@@ -543,6 +567,12 @@ class SentMessageTable extends _is.Table<int?> {
   /// a refusal, and a send of its id again goes as a first.
   late final _is.ColumnBool canceled;
 
+  /// The number of its chat's draft as the server took it, which it empties
+  /// (S802; [Chat.draftVersion]): kept with what it gives, so a start that
+  /// finds that draft still there, its own write refused by a full disk,
+  /// empties it. Null for one that empties none.
+  late final _is.ColumnInt draftVersion;
+
   /// Whether it stops its chat's loop, a send of `Stop the loop "<its
   /// words>".` from the strip's Stop (S531; goals.md): its own line draws
   /// nothing, neither your message nor a line. Kept as long as its chat,
@@ -585,6 +615,7 @@ class SentMessageTable extends _is.Table<int?> {
     refused,
     leftInBox,
     canceled,
+    draftVersion,
     stopsLoop,
     stopLine,
     setsLoopAgain,

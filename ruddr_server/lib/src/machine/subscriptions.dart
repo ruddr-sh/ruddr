@@ -183,7 +183,7 @@ final class Subscriptions {
   /// server answers calls while it still starts: one added as this read has
   /// its answer comes after it, never dropped by it (L576).
   Future<void> start() => _serial.run(() async {
-    final (rows, removed, mains) = await withSession(
+    final (kept, gone, mains) = await withSession(
       (session) async => (
         await AgentSubscription.db.find(
           session,
@@ -196,6 +196,8 @@ final class Subscriptions {
         await MainReading.db.find(session),
       ),
     );
+    final rows = [...kept.map(_here)];
+    final removed = [...gone.map(_here)];
     _rows
       ..clear()
       ..addAll({for (final row in rows) row.id!: row});
@@ -219,7 +221,21 @@ final class Subscriptions {
       ..clear()
       ..addAll({for (final main in mains) main.agentKind: main});
     _read = true;
+    // One a stop cut between its row and its file (S802).
+    for (final row in removed) {
+      if (row.loginFile != null) await _dropLogin(row);
+    }
   });
+
+  /// [row] with its login file where the data folder is now
+  /// ([LoginFolders.here]; S802).
+  AgentSubscription _here(AgentSubscription row) =>
+      switch ((logins, row.loginFile)) {
+        (final folders?, final file?) => row.copyWith(
+          loginFile: folders.here(row.agentKind, file),
+        ),
+        _ => row,
+      };
 
   /// Each removed subscription's agent, name and when it went, by its id: a
   /// process
@@ -573,19 +589,19 @@ final class Subscriptions {
     _refused.remove(row.id);
   }
 
-  /// Forgets [row]'s credential and marks it removed, in the store and here:
-  /// it stays for its id and its name alone. Returns it as it's kept.
+  /// Marks [row] removed, in the store and here, its token forgotten: it
+  /// stays for its id and its name alone, and for its login file until that's
+  /// gone ([_dropLogin]). Returns it as it's kept.
   Future<AgentSubscription> _forget(AgentSubscription row) async {
     final id = row.id!;
     final at = _now().toUtc();
-    final gone = row.copyWith(token: '', loginFile: null, removedAt: at);
+    final gone = row.copyWith(token: '', removedAt: at);
     await withSession(
       (session) => AgentSubscription.db.updateRow(
         session,
         gone,
         columns: (t) => [
           t.token,
-          t.loginFile,
           t.removedAt,
           t.refusedAt,
           t.refusedWith,
@@ -646,12 +662,14 @@ final class Subscriptions {
     });
   }
 
-  /// Removes the subscription [id]: its credential goes, its token, or its
-  /// login file with its login (S319), signed out first by its agent's
-  /// program ([signOut]; S411), then the whole folder Ruddr signed it in
-  /// in ([logins]; S351), and its row stays, marked removed, so its id is
-  /// never another's. A sign-out that fails is logged, and its file goes
-  /// all the same. The chats on it launch on Main from their next launch,
+  /// Removes the subscription [id]: it leaves the list first, its row
+  /// staying, marked removed, so its id is never another's; then its
+  /// credential goes, its token with its row, or its login file with its login
+  /// (S319), signed out first by its agent's program ([signOut]; S411), then
+  /// the whole folder Ruddr signed it in in ([logins]; S351). So one the disk
+  /// refuses keeps both, and one cut in between leaves a file its row still
+  /// names, which goes at the next [start] (S802). A sign-out that fails is
+  /// logged, and its file goes all the same. The chats on it launch on Main from their next launch,
   /// and those running keep their process, until one is added again under
   /// its name, which takes them up ([standingFor]; S391). One its login
   /// refused is gone already, and only what its row still tells goes
@@ -669,8 +687,8 @@ final class Subscriptions {
   Future<void> _remove(int id) async {
     // In the store's turn, as one asked while the server starts comes
     // before what it keeps is read.
-    final kept = await _serial.run(() async => _rows[id]);
-    if (kept case AgentSubscription(
+    final gone = await _serial.run(() => _unlist(id));
+    if (gone case AgentSubscription(
       :final agentKind,
       :final name,
       loginFile: final file?,
@@ -679,39 +697,54 @@ final class Subscriptions {
         await signOut?.call(agentKind, file);
       } on AccountException catch (error) {
         _log('$name couldn\'t be signed out: ${error.message}');
+      } finally {
+        await _dropLogin(gone);
       }
     }
-    await _serial.run(() => _drop(id));
   }
 
-  /// [remove]'s, in the store's turn, once it's signed out.
-  Future<void> _drop(int id) async {
+  /// Takes subscription [id] off the list, in the store's turn. Returns its
+  /// row as it's kept, which names its login file still; null for one its
+  /// login refused, gone already.
+  Future<AgentSubscription?> _unlist(int id) async {
     if (_refused[id] case final refused?) {
       await _dismiss(refused);
       _changed();
+      return null;
+    }
+    final gone = await _forget(_rows[id] ?? (throw _notFound(id)));
+    _log('subscription ${gone.name} removed');
+    _changed();
+    return gone;
+  }
+
+  /// Removes the login file of [gone], a removed subscription's, then its
+  /// name in its row. What fails is logged, and left for the next [start].
+  Future<void> _dropLogin(AgentSubscription gone) async {
+    final file = gone.loginFile!;
+    try {
+      if (logins?.holding(gone.agentKind, file) case final folder?) {
+        await logins!.drop(folder);
+      } else {
+        await File(file).delete();
+      }
+    } on PathNotFoundException {
+      // Gone already.
+    } on FileSystemException catch (error) {
+      _log('${gone.name}\'s login file couldn\'t be removed: ${error.message}');
       return;
     }
-    final row = _rows[id] ?? (throw _notFound(id));
-    // Its file first, so no login outlives the row that names it: one that
-    // stops in between keeps it, its file gone, for a remove again.
-    if (row.loginFile case final file?) {
-      try {
-        if (logins?.holding(row.agentKind, file) case final folder?) {
-          await logins!.drop(folder);
-        } else {
-          await File(file).delete();
-        }
-      } on PathNotFoundException {
-        // Gone already.
-      } on FileSystemException catch (error) {
-        _log(
-          '${row.name}\'s login file couldn\'t be removed: ${error.message}',
-        );
-      }
+    try {
+      await withSession(
+        (session) => AgentSubscription.db.updateRow(
+          session,
+          gone.copyWith(loginFile: null),
+          columns: (t) => [t.loginFile],
+        ),
+      );
+    } on Object catch (error) {
+      _log('${gone.name}\'s login file is gone, its name kept: $error');
     }
-    await _forget(row);
-    _log('subscription ${row.name} removed');
-    _changed();
   }
 
   /// Sets subscription [id]'s plan to [plan] (S222), as its row changes

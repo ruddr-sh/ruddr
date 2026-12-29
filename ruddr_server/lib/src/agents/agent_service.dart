@@ -1056,6 +1056,7 @@ final class AgentService {
   Future<void> load() async {
     var unsent = const <int, List<SentMessage>>{};
     var left = const <SentMessage>[];
+    var drafted = const <int, int>{};
     // No launch from before reads its token's file now (S203).
     await _sweepCredentials();
     // The ids of your messages kept past a day go (S301).
@@ -1116,6 +1117,7 @@ final class AgentService {
       unsent = sendOnce.unsent();
       // And those left in their agent's box (S335).
       left = sendOnce.leftInBoxes();
+      drafted = await sendOnce.draftsTaken();
       final pauses = await withSession(
         (session) => ChatPause.db.find(session, orderBy: (t) => t.id),
       );
@@ -1174,7 +1176,13 @@ final class AgentService {
       rethrow;
     }
     final untyped = sendOnce.untypedGivens();
+    // A draft its message took, whose own write a full disk refused (S802).
+    final sentDrafts = <int>[];
     for (final chat in chats) {
+      if ((chat.draft != null || chat.draftImages != null) &&
+          (drafted[chat.id] ?? -1) >= chat.draftVersion) {
+        sentDrafts.add(chat.id!);
+      }
       _chats[chat.id!] = chat.copyWith(agentRecord: null);
       // Its record is its machine's (S168), and its state (S170): the
       // row kept here holds the rest.
@@ -1190,6 +1198,9 @@ final class AgentService {
     await _keepPauseRecords();
     await _giveProjects();
     await _decideFollows();
+    await Future.wait([
+      for (final id in sentDrafts) _clearDraftFor(id, _chats[id]!.draftVersion),
+    ]);
     _isLoaded = true;
     if (!_loaded.isCompleted) _loaded.complete();
     // Closed while it read: nothing more starts. The sends a stop left go
@@ -6758,15 +6769,27 @@ final class AgentService {
   /// row write, with the time and number, then told to [draftChanges]; with
   /// [taken], the id of the call that asked is kept in that write too, with
   /// the draft it's answered. A change [change] refuses, or the database
-  /// does, changes nothing, and fails.
+  /// does, changes nothing, and fails; but one that empties the box of a
+  /// message [sent] stands, whatever the disk takes ([BoxDrafts.write]).
   Future<ChatDraft> _changeBox(
     int chatId,
-    BoxHeld Function(ChatDraft held, DateTime at, int version) change, {
+    BoxHeld? Function(ChatDraft held, DateTime at, int version) change, {
     KeepsCall? taken,
     DraftTyped? typed,
     bool asTyped = false,
+    bool sent = false,
   }) {
     late Chat chat;
+    // Only the box: any other write may have changed the row meanwhile.
+    void hold(ChatDraft draft) {
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = _boxed(current, draft);
+      }
+      if (!_draftChanges.isClosed) {
+        _draftChanges.add((chatId: chatId, draft: draft));
+      }
+    }
+
     return _drafts.write(
       chatId,
       typed: typed,
@@ -6783,28 +6806,11 @@ final class AgentService {
         return draftOf(chatId)!;
       },
       change: change,
+      unkept: sent ? hold : null,
       store: (draft) async {
-        Chat boxed(Chat chat) => chat.copyWith(
-          draft: draft.text.isEmpty ? null : draft.text,
-          draftAt: draft.at,
-          draftVersion: draft.version,
-          staged: switch (draft.staged) {
-            final staged? when staged.isNotEmpty => staged,
-            _ => null,
-          },
-          draftImages: switch (draft.images) {
-            final images? when images.isNotEmpty => images,
-            _ => null,
-          },
-          draftChips: switch (draft.chips) {
-            final chips? when chips.isNotEmpty => chips,
-            _ => null,
-          },
-          draftExtra: draft.extra,
-        );
         Future<Chat> keep(Session db, [Transaction? tx]) => Chat.db.updateRow(
           db,
-          boxed(chat),
+          _boxed(chat, draft),
           columns: (t) => [
             t.draft,
             t.draftAt,
@@ -6829,16 +6835,30 @@ final class AgentService {
                   return kept;
                 }),
         );
-        // Only the box: any other write may have changed the row meanwhile.
-        if (_chats[chatId] case final current?) {
-          _chats[chatId] = boxed(current);
-        }
-        if (!_draftChanges.isClosed) {
-          _draftChanges.add((chatId: chatId, draft: draft));
-        }
+        hold(draft);
       },
     );
   }
+
+  /// [chat], its box holding [draft].
+  static Chat _boxed(Chat chat, ChatDraft draft) => chat.copyWith(
+    draft: draft.text.isEmpty ? null : draft.text,
+    draftAt: draft.at,
+    draftVersion: draft.version,
+    staged: switch (draft.staged) {
+      final staged? when staged.isNotEmpty => staged,
+      _ => null,
+    },
+    draftImages: switch (draft.images) {
+      final images? when images.isNotEmpty => images,
+      _ => null,
+    },
+    draftChips: switch (draft.chips) {
+      final chips? when chips.isNotEmpty => chips,
+      _ => null,
+    },
+    draftExtra: draft.extra,
+  );
 
   /// Each chat as a message of yours goes in, typed or held (S51's
   /// calls): what you write in it, never a launch's task.
@@ -6849,33 +6869,36 @@ final class AgentService {
   /// yours.
   Stream<int> get yourTasks => _yourTasks.stream;
 
-  /// Clears [chatId]'s draft, tells [yoursIn], and moves its chat up once,
+  /// Clears [chatId]'s draft numbered [draft], tells [yoursIn], and moves its chat up once,
   /// as it took yours [at]: your message is news (L101; the owner,
   /// 2026-11-13: "chats that I sent a message should sort up once"), and
-  /// when you wrote in it (S292). One written in a thread's box
-  /// [keepsDraft], the chat's box's (S94).
-  void _tookYours(int chatId, DateTime at, {bool keepsDraft = false}) {
-    if (!keepsDraft) _clearDraftFor(chatId);
+  /// when you wrote in it (S292). One written in a thread's box takes no
+  /// draft, null, as the chat's box's stays (S94).
+  void _tookYours(int chatId, DateTime at, {required int? draft}) {
+    if (draft != null) unawaited(_clearDraftFor(chatId, draft));
     _news(chatId, at);
     if (!_yoursIn.isClosed) _yoursIn.add(chatId);
   }
 
-  /// Clears [chatId]'s draft once the server took your message for it,
+  /// Clears [chatId]'s draft numbered [draft] once the server took it in your
+  /// message, a newer one staying (S802),
   /// typed or held (§6): after the writes that came before, and before the
-  /// send answers, so a write after the send comes after the clear. Its
-  /// failure is logged; the send stands.
-  void _clearDraftFor(int chatId) {
+  /// send answers, so a write after the send comes after the clear. One the
+  /// disk refuses clears it all the same ([BoxDrafts.write]), the send's own
+  /// record telling the next start so (S802; [SentMessage.draftVersion]). Any
+  /// other failure is logged; the send stands.
+  Future<void> _clearDraftFor(int chatId, int draft) async {
     if (!_chats.containsKey(chatId)) return;
-    unawaited(
-      _changeBox(
+    try {
+      await _changeBox(
         chatId,
-        (held, _, _) => BoxHeld.nothing(staged: held.staged),
-      ).then<void>(
-        (_) {},
-        onError: (Object error) =>
-            _log('could not clear chat $chatId\'s draft: $error'),
-      ),
-    );
+        (held, _, _) =>
+            held.version == draft ? BoxHeld.nothing(staged: held.staged) : null,
+        sent: true,
+      );
+    } on Object catch (error) {
+      _log('could not clear chat $chatId\'s draft: $error');
+    }
   }
 
   /// The chat whose agent ran in hc terminal [terminal] at [at], or null
@@ -9592,6 +9615,8 @@ final class AgentService {
   }) async {
     final tried = attempt ?? SendAttempt();
     final yours = caller == null;
+    // The draft it takes: one written while it waits here stays (S802).
+    final draft = yours && !keepsDraft ? draftOf(chatId)?.version : null;
     // When the server took it, whatever hc's answer waits for (S292).
     final took = _now();
     // Whether it moves the chat to the agent picked for it, asked once, as
@@ -9671,6 +9696,11 @@ final class AgentService {
         saved ??
         (images.isEmpty ? const <String>[] : _saveImages(chatId, images));
     final message = ChatImages.messageWith(text, paths);
+    if (draft != null &&
+        (_chats[chatId]?.draft != null ||
+            _chats[chatId]?.draftImages != null)) {
+      tried.fromDraft = draft;
+    }
     try {
       // Taken: kept before it goes, to go again after a restart (S307).
       await tried.save(
@@ -9730,7 +9760,7 @@ final class AgentService {
           took: took,
         );
       }
-      if (yours) _tookYours(chatId, took, keepsDraft: keepsDraft);
+      if (yours) _tookYours(chatId, took, draft: draft);
       return waits;
     } on Object {
       // Refused, it never went in: nothing it saved stays, but what one

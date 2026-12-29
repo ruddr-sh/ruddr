@@ -42,6 +42,7 @@ abstract class BoxDraft
     required this.at,
     required this.version,
     this.sentAs,
+    this.leaving,
   });
 
   factory BoxDraft({
@@ -59,6 +60,7 @@ abstract class BoxDraft
     required DateTime at,
     required int version,
     List<String>? sentAs,
+    String? leaving,
   }) = _BoxDraftImpl;
 
   factory BoxDraft.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -95,6 +97,7 @@ abstract class BoxDraft
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['sentAs'],
             ),
+      leaving: jsonSerialization['leaving'] as String?,
     );
   }
 
@@ -138,6 +141,12 @@ abstract class BoxDraft
   /// app's id for it, and a new chat's first by a hash of its words.
   List<String>? sentAs;
 
+  /// The message its words are going in, as JSON, from just before that's
+  /// kept until the box is emptied (S802; BoxSend): the app's id for it, and
+  /// the thread's file it's kept in, or the project's note and when it was
+  /// saved. Null while none is on its way.
+  String? leaving;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -161,6 +170,7 @@ abstract class BoxDraft
     DateTime? at,
     int? version,
     List<String>? sentAs = const _is.$UndefinedList<String>(),
+    String? leaving,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -181,6 +191,7 @@ abstract class BoxDraft
       'at': at.toJson(),
       'version': version,
       if (sentAs != null) 'sentAs': sentAs?.toJson(),
+      if (leaving != null) 'leaving': leaving,
     };
   }
 
@@ -240,6 +251,7 @@ class _BoxDraftImpl extends BoxDraft {
     required DateTime at,
     required int version,
     List<String>? sentAs,
+    String? leaving,
   }) : super._(
          id: id,
          kind: kind,
@@ -255,6 +267,7 @@ class _BoxDraftImpl extends BoxDraft {
          at: at,
          version: version,
          sentAs: sentAs,
+         leaving: leaving,
        );
 
   /// Returns a shallow copy of this [BoxDraft]
@@ -278,6 +291,7 @@ class _BoxDraftImpl extends BoxDraft {
     DateTime? at,
     int? version,
     List<String>? sentAs = const _is.$UndefinedList<String>(),
+    Object? leaving = _Undefined,
   }) {
     return BoxDraft(
       id: id is int? ? id : this.id,
@@ -302,6 +316,7 @@ class _BoxDraftImpl extends BoxDraft {
       sentAs: sentAs is _is.UndefinedSentinel
           ? this.sentAs?.map((e0) => e0).toList()
           : sentAs,
+      leaving: leaving is String? ? leaving : this.leaving,
     );
   }
 }
@@ -380,6 +395,11 @@ class BoxDraftUpdateTable extends _is.UpdateTable<BoxDraftTable> {
         table.sentAs,
         value,
       );
+
+  _is.ColumnValue<String, String> leaving(String? value) => _is.ColumnValue(
+    table.leaving,
+    value,
+  );
 }
 
 class BoxDraftTable extends _is.Table<int?> {
@@ -438,6 +458,10 @@ class BoxDraftTable extends _is.Table<int?> {
       'sentAs',
       this,
     );
+    leaving = _is.ColumnString(
+      'leaving',
+      this,
+    );
   }
 
   late final BoxDraftUpdateTable updateTable;
@@ -475,6 +499,12 @@ class BoxDraftTable extends _is.Table<int?> {
   /// app's id for it, and a new chat's first by a hash of its words.
   late final _is.ColumnSerializable<List<String>> sentAs;
 
+  /// The message its words are going in, as JSON, from just before that's
+  /// kept until the box is emptied (S802; BoxSend): the app's id for it, and
+  /// the thread's file it's kept in, or the project's note and when it was
+  /// saved. Null while none is on its way.
+  late final _is.ColumnString leaving;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -491,6 +521,7 @@ class BoxDraftTable extends _is.Table<int?> {
     at,
     version,
     sentAs,
+    leaving,
   ];
 }
 

@@ -595,7 +595,14 @@ final class ReviewService {
     int chatId,
     FirstNote note, {
     String? sendId,
-  }) => _issuePages.noteTo(projectId, number, chatId, note, sendId: sendId);
+  }) => _issuePages.noteTo(
+    projectId,
+    number,
+    chatId,
+    note,
+    sendId: sendId,
+    sentAt: _decisions._now(),
+  );
 
   /// The chat that holds project [projectId]'s issue [number]'s page; null
   /// for none.

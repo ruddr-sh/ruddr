@@ -109,6 +109,9 @@ final class Backups {
   /// - `star.json`: your answer to Ruddr's ask for a star (StarAsks), which
   ///   isn't asked twice.
   /// - `config/`: the server's config, as the build it ran installed it.
+  /// - `logins/`: the login files of your subscriptions besides Main (S802;
+  ///   LoginFolders), as the database holds the tokens of those that are one:
+  ///   each folder and file with its own rights, yours alone.
   ///
   /// The rest of the data folder stays out: what git or a build brings
   /// back, the server's caches of what the transcripts tell, and what's
@@ -137,6 +140,7 @@ final class Backups {
     'settings.yaml',
     'star.json',
     'config',
+    'logins',
   ];
 
   /// How many backups the folder keeps: the newest and the one before, in
@@ -354,6 +358,10 @@ final class Backups {
       switch (entity) {
         case Directory():
           await Directory(target).create(recursive: true);
+          // Its own rights, as a login's folder is yours alone (S802).
+          final mode = (await entity.stat()).mode & 0x1ff;
+          // Gone meanwhile, it has none.
+          if (mode != 0) chmod(target, mode | 0x1c0);
         case Link():
           try {
             await Link(target).create(await entity.target());
@@ -408,6 +416,8 @@ final class Backups {
         if (await copied.exists()) await copied.delete();
         return;
       }
+      // A socket or a pipe a login's program left holds nothing to keep.
+      if (before.type != FileSystemEntityType.file) return;
       final alike = staged[(before.size, before.modified)] ??= [];
       if (copy == 1 && await _stagedAs(from, to, alike)) return;
       try {

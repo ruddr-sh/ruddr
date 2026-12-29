@@ -29,6 +29,11 @@ fields:
   ### sent again, its answer lost, takes nothing you wrote since: each by the
   ### app's id for it, and a new chat's first by a hash of its words.
   sentAs: List<String>?
+  ### The message its words are going in, as JSON, from just before that's
+  ### kept until the box is emptied (S802; BoxSend): the app's id for it, and
+  ### the thread's file it's kept in, or the project's note and when it was
+  ### saved. Null while none is on its way.
+  leaving: String?
 indexes:
   box_draft_idx:
     fields: kind, placeId, key

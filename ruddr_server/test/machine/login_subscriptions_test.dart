@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_folders.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart'
     show AccountException;
 import 'package:ruddr_server/src/machine/subscriptions.dart';
@@ -19,6 +20,28 @@ void main() {
   final added = DateTime.utc(2026, 12, 6, 8);
 
   withServerpod('Grok\'s subscriptions kept', (builder, _) {
+    test(
+      'Given Grok\'s Second kept, its login in the data folder of another PC, '
+      'when a backup brings it back in this PC\'s data folder, and the server starts, '
+      'then Second\'s login is the one in this PC\'s data folder (S802).',
+      () async {
+        const login = 'logins/grok/fedcba9876543210/auth.json';
+        final subscriptions = await keptSubscriptions(builder);
+        await subscriptions.addLogin(
+          AgentKind.grok,
+          'Second',
+          '/another/pc/ruddr/$login',
+        );
+
+        final here = await keptAgain(
+          builder,
+          logins: LoginFolders('/this/pc/data/logins'),
+        );
+
+        expect(here.all.single.loginFile, '/this/pc/data/$login');
+      },
+    );
+
     group(
       'Given Grok\'s Second kept, its login file made up in a scratch folder,',
       () {
