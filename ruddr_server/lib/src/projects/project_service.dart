@@ -1670,12 +1670,14 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         session,
         where: (t) => t.uuid.equals(uuid),
       );
-      if (kept?.deletedAt != null) {
+      if (kept case Note(deletedAt: _?, :final text)) {
         throw refusal(
           AgentErrorKind.gone,
           'note $uuid was deleted',
-          says: 'This note was deleted.',
-        );
+          says: text.isEmpty
+              ? 'This note was deleted.'
+              : 'This note is an issue now.',
+        )..issue = text.isEmpty ? null : text;
       }
       if (kept == null) {
         if (startsIn == null) {
@@ -1885,8 +1887,12 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   }
 
   /// Deletes the note whose id is [uuid], unless it's deleted already: its
-  /// words go, and its images, and only the id stays.
-  Future<void> _deleted(String uuid) => withSession((session) async {
+  /// words go, and its images, and only the id stays, with the page of the
+  /// issue it went to GitHub [as], if it did, in its words' place (A635).
+  Future<void> _deleted(
+    String uuid, {
+    PostedIssue? as,
+  }) => withSession((session) async {
     final kept = await Note.db.findFirstRow(
       session,
       where: (t) => t.uuid.equals(uuid),
@@ -1896,7 +1902,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       session,
       kept.copyWith(
         title: '',
-        text: '',
+        text: as?.url ?? '',
         images: null,
         deletedAt: _now().toUtc(),
       ),
@@ -2235,7 +2241,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
           words: now,
         );
       });
-      if (!stays) await _deleted(noteId);
+      if (!stays) await _deleted(noteId, as: issue);
       return linked;
     });
     if (changed || !stays) await _tellNotes([note.projectId]);

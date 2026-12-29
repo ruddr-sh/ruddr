@@ -72,6 +72,10 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   @override
   Map<Object?, String> build() => const {};
 
+  /// What came back to each box, as it was put at its top, with when you sent
+  /// it, the first you sent on top ([restore]).
+  final _cameBack = <Object?, List<({DateTime at, String words})>>{};
+
   /// What [chat]'s composer holds; none for one nothing was written in.
   String wordsIn(Object? chat) => state[chat] ?? '';
 
@@ -129,7 +133,9 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   /// Puts [back], what you sent that comes back to you, with the [images]
   /// it carried, into [chat]'s composer, ahead of what you wrote since, with
   /// a blank line between: a message that didn't go, with [why] when it
-  /// says, or what Up pulled back from the agent's queue. Each image waits
+  /// says, or what Up pulled back from the agent's queue. One you sent [at]
+  /// that time stands under those you sent before it that came back too, so
+  /// that several read in the order you wrote them (A635). Each image waits
   /// again where its token stood in the words, and one no token names after
   /// them (A66).
   void restore(
@@ -137,15 +143,54 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
     String back, {
     List<YourImage> images = const [],
     String? why,
+    DateTime? at,
   }) {
     final words = back.trim().isEmpty ? '' : back;
     final field = ref
         .read(composerImagesProvider.notifier)
         .placeBack(chat, words, images);
     if (field.isEmpty) return;
-    final since = state[chat] ?? '';
-    write(chat, since.isEmpty ? field : '$field\n\n$since');
+    final holds = state[chat] ?? '';
+    final stood = _backIn(chat, holds);
+    final before = at == null
+        ? 0
+        : stood.takeWhile((each) => !each.at.isAfter(at)).length;
+    final over = [for (final each in stood.take(before)) each.words];
+    final top = over.fold(0, (end, words) => end + words.length + _gap.length);
+    write(
+      chat,
+      [...over, field, if (top < holds.length) holds.substring(top)].join(_gap),
+    );
+    _cameBack[chat] = at == null
+        ? const []
+        : [
+            ...stood.take(before),
+            (at: at, words: field),
+            ...stood.skip(before),
+          ];
     if (why != null) notSent(chat, why);
+  }
+
+  /// What parts the words that came back from what stands under them.
+  static const _gap = '\n\n';
+
+  /// Those of what came back to [chat]'s box that still stand at the top of
+  /// what it [holds], as they came.
+  List<({DateTime at, String words})> _backIn(Object? chat, String holds) {
+    final standing = <({DateTime at, String words})>[];
+    var top = 0;
+    for (final each
+        in _cameBack[chat] ?? const <({DateTime at, String words})>[]) {
+      final end = top + each.words.length;
+      if (top > holds.length ||
+          !holds.startsWith(each.words, top) ||
+          end < holds.length && !holds.startsWith(_gap, end)) {
+        break;
+      }
+      standing.add(each);
+      top = end + _gap.length;
+    }
+    return standing;
   }
 
   /// Says why what you sent from [chat]'s composer didn't go, [why]: the
@@ -2365,6 +2410,7 @@ class MessageBox extends HookConsumerWidget {
         taken.text,
         listed: (pick, before) => listed(pick, before) ?? false,
       );
+      final at = ref.read(clockProvider).now();
       drafts.sent(from);
       controller.clear();
       if (putAway) focus.unfocus();
@@ -2372,7 +2418,7 @@ class MessageBox extends HookConsumerWidget {
         await onSend(text, going, chips);
         return true;
       } catch (error, stack) {
-        drafts.restore(from, text, images: going);
+        drafts.restore(from, text, images: going, at: at);
         drafts.notSent(from, whyNotSent(error));
         if (error is Refused) return false;
         FlutterError.reportError(

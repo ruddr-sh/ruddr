@@ -15,3 +15,7 @@ fields:
   ### The time that [says] holds a place for, as `{at}`: the app writes it
   ### there by the reader's own clock.
   at: DateTime?
+
+  ### For `gone`, the page of the issue its note went to GitHub as (A635);
+  ### null for one that was deleted.
+  issue: String?

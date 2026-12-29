@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:ruddr_client/waits_for_post.dart' show wordsAloneOnGitHub;
+import 'package:ruddr_client/waits_for_post.dart'
+    show editsBeside, wordsAloneOnGitHub;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
@@ -40,6 +42,7 @@ import 'github_words.dart' show WordsForGitHub;
 import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_boxes.dart';
 import 'kept_follow.dart';
+import 'kept_sends.dart' show keptSendsProvider;
 import 'mentions.dart' show MentionsFor;
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
@@ -1629,6 +1632,7 @@ class IssueBox extends HookConsumerWidget {
     // Read as it builds, as all it needs once its words went, when the box
     // may be gone.
     final sync = ref.read(draftSyncProvider);
+    final keeps = ref.read(keptSendsProvider);
     useIssueDraft(ref, box, issue?.draft);
     // Which of its two it writes (A473's rule): the one you chose or wrote
     // on while its words stand, else the side its kept words were written
@@ -1713,9 +1717,14 @@ class IssueBox extends HookConsumerWidget {
       List<MessageChip> chips,
     ) async {
       if (images.isNotEmpty) throw const Refused(wordsAloneOnGitHub);
-      await sync.sendFrom(
-        box,
-        () => backend.replyToIssue(project, number, text, joins: true),
+      await keeps.until(
+        keeps.made(ToIssueReply(project, number), from: box, words: text),
+        (_) => sync.sendFrom(
+          box,
+          () => backend.replyToIssue(project, number, text, joins: true),
+        ),
+        from: box,
+        draft: sync.asSent(box),
       );
       gone();
       // They're on its card now, waiting for Post: the server, which keeps

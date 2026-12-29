@@ -331,8 +331,9 @@ final class YourImage {
   YourImage get named =>
       YourImage(name: name, bytes: Uint8List(0), id: id, placement: placement);
 
-  /// It as its note's picture [placement].
-  YourImage placedAs(String placement) => YourImage(
+  /// It as its note's picture [placement]; with none, as it leaves its note
+  /// for a box of another kind, which knows it by its [id] (A635).
+  YourImage placedAs(String? placement) => YourImage(
     name: name,
     bytes: bytes,
     id: id,

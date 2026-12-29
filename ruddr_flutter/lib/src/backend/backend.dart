@@ -2527,10 +2527,13 @@ class Refused implements Exception {
   String toString() => 'Refused: $reason';
 }
 
-/// The server's word that a note was deleted, on this device or another: nothing
-/// more of it is kept (A608).
+/// The server's word that a note was deleted, on this device or another, or
+/// went to GitHub as an [issue]: nothing more of it is kept there (A608).
 class NoteGone extends Refused {
-  const NoteGone(super.reason);
+  const NoteGone(super.reason, {this.issue = false});
+
+  /// Not for one posted before the server kept that (A635).
+  final bool issue;
 }
 
 /// A role's or a team template's file that changed since it was read (A569):

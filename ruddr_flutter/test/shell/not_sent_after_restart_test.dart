@@ -532,7 +532,7 @@ void main() {
           box: boxOfP8(tester),
           why: find
               .textContaining(
-                "Not sent · Studio-PC hadn't answered before Ruddr closed, so it may have it",
+                "Not sent · Studio-PC hadn't answered before Ruddr closed, so it may have it.",
               )
               .evaluate()
               .length,
