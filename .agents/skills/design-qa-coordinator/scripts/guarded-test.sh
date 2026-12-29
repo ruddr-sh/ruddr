@@ -93,8 +93,12 @@
 # a run of its name that ended as it waited counts (S592). Its history is that of the runs with their files where its
 # own go, in memory or on disk, the folder in memory taking them when it has room for the memory they expect there:
 #   memory - it expects the highest peak its profile and command, or its GUARD_KEY, reached in their last five runs,
-#     and a quarter more, or its cap while it has no history. It starts when MemAvailable covers that, what the runs
-#     already going may still grow into (their expected peak less their cgroup's use now) and MIN_AVAILABLE_MB.
+#     and a quarter more. With no history of its own, it expects what 98 in 100 of its profile's last 200 runs without a
+#     GUARD_KEY took, or its cap where that is lower, while they are under 20 and for a run with a GUARD_KEY (S797: most
+#     runs name other test files than any before them, and each held 6 GB for the 2 it took; at 95 in 100, runs of one
+#     kind started together would have left less than MIN_AVAILABLE_MB free, by a replay of a day's). It starts when
+#     MemAvailable covers that, what the runs already going may still grow into (their expected peak less their
+#     cgroup's use now) and MIN_AVAILABLE_MB.
 #   CPUs - unless GUARD_CPU_WAIT is 0, it starts when at least half its CPUs are idle on the machine, over two
 #     seconds, less the CPUs of the runs started in the last 30 seconds, which may not show yet. Its CPU cap starts at
 #     what is free, up to its own, and rises as CPUs free up.
@@ -227,6 +231,10 @@ linux_floor=$own_floor
 lease_seconds=60
 wait_seconds=20
 ramp_seconds=30
+# The runs with no name that size one with no history of its own (S797), and where theirs go when a line doesn't say.
+unseen_runs=200
+usual_files=memory
+[[ $os == Darwin ]] && usual_files=disk
 cpu_cap=$cpus
 
 to_mb() {
@@ -315,7 +323,8 @@ group=$$
 # The command's history key: its repository, its folder there and its words without the worktree's path, so the suite
 # learns from the suite's runs in every worktree; or with GUARD_KEY, that name in place of its words (S537), marked as a
 # name, so no command's words read as it. A peak is kept by where the run's files were, in memory or on disk, so each
-# learns from its own (S592): the key holds that too ([key_of]).
+# learns from its own (S592): the key holds that too ([key_of]), and the line of a run with no name says it, for the runs
+# with no history of their own (S797; [unseen_mb]).
 named=${GUARD_KEY:-}
 words="$*"
 [[ -n $top ]] && words=${words//"$top"/}
@@ -606,8 +615,9 @@ else
 fi
 
 # What this run expects of the history's <field>: the highest of its last five peaks and a quarter more, from <floor>
-# to <cap>, or <default> without history. History lines are `profile key memory_mb time disk_mb`, and `named` after them
-# for a run of a GUARD_KEY (S537); guards that predate the disk rule wrote no disk.
+# to <cap>, or <default> without history. History lines are `profile key memory_mb time disk_mb`, and after them `named`
+# for a run of a GUARD_KEY (S537), else where its files were, `memory` or `disk` (S797), which guards before wrote
+# nothing of; guards that predate the disk rule wrote no disk.
 expected() {
   [[ -r $history_file ]] || { echo "$4"; return; }
   awk -v p="$profile" -v k="$key" -v f="$1" -v floor="$2" -v cap="$3" -v none="$4" '
@@ -620,6 +630,23 @@ expected() {
     }' "$history_file"
 }
 
+# The memory this run expects while it has no history of its own, with its files where $1 says, memory or disk (S797):
+# what 98 in 100 of its profile's last runs with no name took with theirs there, from 512 to its cap; its cap while they
+# are under 20, or for a run of a GUARD_KEY. A line that says nothing of where, as guards before wrote, had them where
+# all but a few go: in memory, or on a Mac, on disk.
+unseen_mb() {
+  [[ -z $named && -r $history_file ]] || { echo "$cap_mb"; return; }
+  awk -v p="$profile" -v where="$1" -v unsaid="$usual_files" '
+    $1 == p && $6 != "named" && ($6 == "" ? unsaid : $6) == where { print $3 }' "$history_file" \
+    | tail -n "$unseen_runs" | sort -n | awk -v cap="$cap_mb" '
+      { peaks[NR] = $1 }
+      END {
+        if (NR < 20) { print cap; exit }
+        e = peaks[int((NR * 98 + 99) / 100)]; if (e < 512) e = 512
+        print (e > cap ? cap : e)
+      }'
+}
+
 # The free space of the filesystem of folder $1, in MB; 0 when df cannot read it.
 free_mb() {
   local avail
@@ -630,26 +657,28 @@ free_mb() {
 # Where the run's temporary files go, and the memory and disk it expects (S592), worked out again each time it looks
 # for room: a run of its name may have ended as it waited, and the folder in memory may have the room by now.
 size_run() {
-  local where=disk
+  files_at=disk
   if [[ -n $given_root ]]; then
     tmp_root=$given_root
-    in_ram "$tmp_root" && where=memory
+    in_ram "$tmp_root" && files_at=memory
   else
     key=$(key_of memory)
-    expect_mb=$(expected 3 512 "$cap_mb" "$cap_mb")
+    expect_mb=$(expected 3 512 "$cap_mb" "$(unseen_mb memory)")
     if [[ -n $memory_root ]] && in_ram "$memory_root" && (( $(free_mb "$memory_root") >= expect_mb )); then
       tmp_root=$memory_root
-      where=memory
+      files_at=memory
     else
+      # In memory too where the repository is, as a worktree in /dev/shm (S797).
       tmp_root=$scratch_root
       mkdir -p "$tmp_root"
+      in_ram "$tmp_root" && files_at=memory
     fi
   fi
   # What it expects, from its runs with their files where its own go.
-  key=$(key_of "$where")
-  expect_mb=$(expected 3 512 "$cap_mb" "$cap_mb")
+  key=$(key_of "$files_at")
+  expect_mb=$(expected 3 512 "$cap_mb" "$(unseen_mb "$files_at")")
   local none=$disk_mb_on_disk
-  [[ $where == memory ]] && none=$disk_mb_in_ram
+  [[ $files_at == memory ]] && none=$disk_mb_in_ram
   expect_disk_mb=$(expected 5 256 0 "$none")
 }
 
@@ -1045,20 +1074,29 @@ took_disk() {
 
 # Appends this run's memory and disk peaks to the history, keeping its last 500 lines and, beyond them, the last five of
 # each name's (GUARD_KEY), marked `named` after its disk: a land's step runs too seldom to stay among the members' many
-# runs, whose last 500 span about half a day (S537).
+# runs, whose last 500 span about half a day (S537). So do the last of each profile's with no name that size its new
+# ones, those with their files in memory and on disk apart (S797).
 remember() {
   (( ${1:-0} > 0 )) || return 0
   (
     lock_8
     {
       [[ -r $history_file ]] && cat "$history_file"
-      echo "$profile $key $1 $(date +%s) $2${named:+ named}"
-    } | awk -v keep=500 -v each=5 '
-      { line[NR] = $0; name[NR] = ($6 == "named") ? $1 " " $2 : "" }
+      if [[ -n $named ]]; then
+        echo "$profile $key $1 $(date +%s) $2 named"
+      else
+        echo "$profile $key $1 $(date +%s) $2 $files_at"
+      fi
+    } | awk -v keep=500 -v each=5 -v unseen="$unseen_runs" -v unsaid="$usual_files" '
+      {
+        line[NR] = $0
+        named[NR] = $6 == "named"
+        of[NR] = $1 " " (named[NR] ? $2 : $6 == "" ? unsaid : $6)
+      }
       END {
         for (i = NR; i >= 1; i--) {
           if (i > NR - keep) kept[i] = 1
-          if (name[i] != "" && ++seen[name[i]] <= each) kept[i] = 1
+          if (++seen[named[i], of[i]] <= (named[i] ? each : unseen)) kept[i] = 1
         }
         for (i = 1; i <= NR; i++) if (i in kept) print line[i]
       }' > "$history_file.tmp"
