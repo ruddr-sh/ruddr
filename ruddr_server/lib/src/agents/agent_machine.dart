@@ -53,6 +53,7 @@ final class AgentWorld {
     this.membersPausing = false,
     this.allPaused = false,
     this.pull = 0,
+    this.workWaits = false,
     this.hadTurn = false,
     this.turnsRead = true,
     this.compacts = true,
@@ -99,6 +100,12 @@ final class AgentWorld {
   /// Pause all's latest pull, by its count since the server started (S776):
   /// a return that answers an earlier one ([AgentMove.answers]) is overtaken.
   final int pull;
+
+  /// Whether work waits for it outside its record (S783): what of yours, of
+  /// another agent's, of a unit's, of a wake's or of a routine's is owed to
+  /// it, or the unit it's to be handed next. What's held for it is its
+  /// record's own ([AgentRecord.held]).
+  final bool workWaits;
 
   /// Whether its session has had a turn, as its transcripts tell (S85):
   /// a pick compacts first only then, as Claude refuses to compact none,
@@ -451,10 +458,17 @@ abstract final class AgentMachine {
               : {...t.tasks, ...calls, ...pause.cutCalls},
         ),
       );
+      // One Resume all let go of before this was read (S783).
+      if (step.record.comingBack && step.nothingToResume) {
+        _Commands.letRest(step);
+      }
       return;
     }
     step.terminal(t);
-    if (rest && !t.leftRunning) return;
+    if (rest && !t.leftRunning) {
+      _restFound(step, t);
+      return;
+    }
     final closed = t.closedSeq ?? 0;
     if (record.openInterruption != null ||
         record.archived ||
@@ -475,6 +489,29 @@ abstract final class AgentMachine {
       return;
     }
     _Rules.restartOpens(step, _Rules.restartEnded(t, turn: !rest));
+  }
+
+  /// The restart that lost [t] ended nothing (S783; startup.md, The agents
+  /// after a restart): its agent was at rest, and stays so, with nothing to
+  /// come back to. One that waited on you, or that another pause than the
+  /// server's or Pause all's took since, stays paused.
+  static void _restFound(_Step step, TerminalRec t) {
+    final record = step.record;
+    final pause = record.donePause;
+    if (pause == null ||
+        (pause.cause != PauseCause.server &&
+            pause.cause != PauseCause.pauseAll) ||
+        t.phase != TerminalPhase.lost ||
+        t.waitedOnYou ||
+        !record.hasSession ||
+        !t.firstStatus ||
+        record.archived ||
+        record.openMove != null ||
+        record.openInterruption != null) {
+      return;
+    }
+    step.pause(pause.copyWith(rests: true));
+    if (record.comingBack && step.nothingToResume) _Commands.letRest(step);
   }
 
   /// Its usage limit's question met a `/compact` of Ruddr's under way
@@ -807,6 +844,10 @@ final class _Step {
     final pull? => pull != world.pull,
     null => false,
   };
+
+  /// [AgentRecord.nothingToResume], as this step has the record.
+  bool get nothingToResume =>
+      record.nothingToResume(workWaits: world.workWaits);
 
   /// Where [line], one of its chat's transcripts', stands for its live
   /// terminal (S674); with none, where this step does, past each line read

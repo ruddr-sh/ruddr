@@ -7,6 +7,7 @@ import '../grok/support/grok_lines.dart'
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/compaction_world.dart'
     show
+        claudeBackgroundCall,
         claudeCommandCall,
         claudeCommandEnded,
         claudeCompaction,
@@ -14,7 +15,9 @@ import 'support/compaction_world.dart'
         claudeInterrupt,
         claudePrompt,
         claudeReply,
+        claudeTaskStarted,
         claudeTurnEnd,
+        codexLeftRunning,
         codexPrompt,
         codexReply,
         codexTokenCount,
@@ -53,100 +56,116 @@ void main() {
       setUp(() async => world = await PullWorld.start(builder, at: startedAt));
 
       /// A Claude chat of [session] at rest since 18:40, its context of
-      /// [tokens] (mechanics only).
-      Future<PulledAgent> atRestWith(String session, {required int tokens}) =>
-          world.atRest(
-            session,
-            lines: [
-              claudePrompt('u1', 'Check the parser.', startedAt),
-              claudeReply('r1', 'It reads.', startedAt, tokens: tokens),
-              claudeTurnEnd('e1', startedAt),
-            ],
+      /// [tokens], [leaving] running in the background if given (mechanics
+      /// only).
+      Future<PulledAgent> atRestWith(
+        String session, {
+        required int tokens,
+        String? leaving,
+      }) => world.atRest(
+        session,
+        lines: [
+          claudePrompt('u1', 'Check the parser.', startedAt),
+          claudeReply('r1', 'It reads.', startedAt, tokens: tokens),
+          if (leaving != null) ...[
+            claudeBackgroundCall('b1', leaving, startedAt),
+            claudeTaskStarted('b1', startedAt),
+          ],
+          claudeTurnEnd('e1', startedAt),
+        ],
+        leftRunning: leaving == null ? 0 : 1,
+      );
+
+      group(
+        'Given a Claude chat at rest at 160,000 tokens with `sleep 300` left running,',
+        () {
+          late PulledAgent agent;
+
+          setUp(() async {
+            agent = await atRestWith(
+              's708-rest',
+              tokens: 160000,
+              leaving: 'sleep 300',
+            );
+          });
+
+          test(
+            'when Pause all is pulled compacting large contexts first, '
+            'then it compacts, not stopped yet.',
+            () async {
+              await world.pullAt(pulledAt, compactFirst: true);
+              await world.compacts(agent);
+              final isStopped = await world.stopped(agent);
+
+              expect(isStopped, false);
+            },
           );
 
-      group('Given a Claude chat at rest at 160,000 tokens,', () {
-        late PulledAgent agent;
+          test(
+            'when Pause all is pulled compacting large contexts first, and it compacts until 18:45, '
+            'then it\'s paused then, compacted to pause.',
+            () async {
+              await world.pullAt(pulledAt, compactFirst: true);
+              await world.compacts(agent);
+              world.moveTo(compactedAt);
+              await world.compacted(
+                agent,
+                lines: [
+                  claudeCompaction(
+                    'c1',
+                    compactedAt,
+                    trigger: 'manual',
+                    before: 160000,
+                    after: 20000,
+                  ),
+                ],
+              );
+              await world.untilPaused(agent);
+              final causes = await world.compactionsOf(agent);
 
-        setUp(() async {
-          agent = await atRestWith('s708-rest', tokens: 160000);
-        });
-
-        test(
-          'when Pause all is pulled compacting large contexts first, '
-          'then it compacts, not stopped yet.',
-          () async {
-            await world.pullAt(pulledAt, compactFirst: true);
-            await world.compacts(agent);
-            final isStopped = await world.stopped(agent);
-
-            expect(isStopped, false);
-          },
-        );
-
-        test(
-          'when Pause all is pulled compacting large contexts first, and it compacts until 18:45, '
-          'then it\'s paused then, compacted to pause.',
-          () async {
-            await world.pullAt(pulledAt, compactFirst: true);
-            await world.compacts(agent);
-            world.moveTo(compactedAt);
-            await world.compacted(
-              agent,
-              lines: [
-                claudeCompaction(
-                  'c1',
+              expect(
+                [world.pausedAtOf(agent), causes],
+                [
                   compactedAt,
-                  trigger: 'manual',
-                  before: 160000,
-                  after: 20000,
-                ),
-              ],
-            );
-            await world.untilPaused(agent);
-            final causes = await world.compactionsOf(agent);
+                  [CompactionCause.pause],
+                ],
+              );
+            },
+          );
 
-            expect(
-              [world.pausedAtOf(agent), causes],
-              [
-                compactedAt,
-                [CompactionCause.pause],
-              ],
-            );
-          },
-        );
+          test(
+            'when Pause all is held at 18:42, '
+            'then it\'s paused then, nothing typed into it.',
+            () async {
+              await world.pullAt(pulledAt);
+              await world.untilPaused(agent);
+              final told = await world.told(agent, count: 0);
 
-        test(
-          'when Pause all is held at 18:42, '
-          'then it\'s paused then, nothing typed into it.',
-          () async {
-            await world.pullAt(pulledAt);
-            await world.untilPaused(agent);
-            final told = await world.told(agent, count: 0);
+              expect([world.pausedAtOf(agent), told], [pulledAt, isEmpty]);
+            },
+          );
 
-            expect([world.pausedAtOf(agent), told], [pulledAt, isEmpty]);
-          },
-        );
+          test(
+            'when you pause its chat alone at 18:42, '
+            'then it\'s paused then, nothing typed into it.',
+            () async {
+              world.moveTo(pulledAt);
+              await world.pause(agent);
+              await world.untilPaused(agent);
+              final told = await world.told(agent, count: 0);
 
-        test(
-          'when you pause its chat alone at 18:42, '
-          'then it\'s paused then, nothing typed into it.',
-          () async {
-            world.moveTo(pulledAt);
-            await world.pause(agent);
-            await world.untilPaused(agent);
-            final told = await world.told(agent, count: 0);
-
-            expect([world.pausedAtOf(agent), told], [pulledAt, isEmpty]);
-          },
-        );
-      });
+              expect([world.pausedAtOf(agent), told], [pulledAt, isEmpty]);
+            },
+          );
+        },
+      );
 
       test(
-        'Given a Claude chat at rest at 149,000 tokens, '
+        'Given a Claude chat at rest at 200,000 tokens with nothing running, '
         'when Pause all is pulled at 18:42 compacting large contexts first, '
-        'then it\'s paused then, nothing typed into it.',
+        'then it\'s paused then, not compacted (S783).',
         () async {
-          final agent = await atRestWith('s708-under', tokens: 149000);
+          final agent = await atRestWith('s783-large', tokens: 200000);
           await world.pullAt(pulledAt, compactFirst: true);
           await world.untilPaused(agent);
           final told = await world.told(agent, count: 0);
@@ -156,7 +175,25 @@ void main() {
       );
 
       test(
-        'Given a Codex chat at rest at 160,000 tokens, which has no compaction switch, '
+        'Given a Claude chat at rest at 149,000 tokens with `sleep 300` left running, '
+        'when Pause all is pulled at 18:42 compacting large contexts first, '
+        'then it\'s paused then, nothing typed into it.',
+        () async {
+          final agent = await atRestWith(
+            's708-under',
+            tokens: 149000,
+            leaving: 'sleep 300',
+          );
+          await world.pullAt(pulledAt, compactFirst: true);
+          await world.untilPaused(agent);
+          final told = await world.told(agent, count: 0);
+
+          expect([world.pausedAtOf(agent), told], [pulledAt, isEmpty]);
+        },
+      );
+
+      test(
+        'Given a Codex chat at rest at 160,000 tokens with `sleep 300` left running, which has no compaction switch, '
         'when Pause all is pulled compacting large contexts first, '
         'then it compacts, not stopped yet.',
         () async {
@@ -166,9 +203,11 @@ void main() {
             lines: [
               codexPrompt('u1', 'Check the parser.', startedAt),
               codexReply('r1', 'It reads.', startedAt),
+              ...codexLeftRunning(7, 'sleep 300', startedAt),
               codexTokenCount(160000, startedAt),
               codexTurnEnd(startedAt),
             ],
+            leftRunning: 1,
           );
           await world.pullAt(pulledAt, compactFirst: true);
           await world.compacts(agent);

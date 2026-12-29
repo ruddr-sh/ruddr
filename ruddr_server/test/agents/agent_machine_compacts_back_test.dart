@@ -338,13 +338,16 @@ void main() {
   );
 
   group(
-    'Given a Claude Pause all paused, over the threshold, more than an hour after its last turn,',
+    'Given a Claude Pause all paused with `sleep 300` left running, over the threshold, more than an hour after its last turn,',
     () {
       late AgentRun run;
 
       setUp(() {
-        run = AgentRun.pausedFrom('t1', why: PauseCause.pauseAll)
-          ..comesBackLarge = true;
+        run = AgentRun.pausedFrom(
+          't1',
+          why: PauseCause.pauseAll,
+          leftRunning: 'sleep 300',
+        )..comesBackLarge = true;
       });
 
       test(

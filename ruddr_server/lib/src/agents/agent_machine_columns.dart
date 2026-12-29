@@ -22,6 +22,7 @@ final class AgentColumns {
     this.pick,
     this.takesRole,
     this.compactsForRole,
+    this.asleep = false,
   });
 
   final String? hcAddress;
@@ -42,6 +43,10 @@ final class AgentColumns {
   final RoleChoice? takesRole;
   final DateTime? compactsForRole;
 
+  /// Whether it's at rest with no process ([AgentRecord.restsDown]; S783), its
+  /// [pausedAt] beside it.
+  final bool asleep;
+
   Map<String, Object?> toJson() => {
     'hcAddress': ?hcAddress,
     'endedAt': ?endedAt?.toUtc().toIso8601String(),
@@ -58,6 +63,7 @@ final class AgentColumns {
     'pick': ?pick?.toJson(),
     if (takesRole != null) 'takesRole': {'role': takesRole!.role},
     'compactsForRole': ?compactsForRole?.toUtc().toIso8601String(),
+    if (asleep) 'asleep': true,
   };
 
   /// Equal when every column holds the same: a time by its moment.
@@ -378,6 +384,7 @@ abstract final class _Columns {
       // from there, as its row's role says (S133, as before).
       takesRole: record.choices.role ?? (joining ? null : move?.role),
       compactsForRole: role?.owedAt,
+      asleep: record.restsDown,
     );
   }
 }

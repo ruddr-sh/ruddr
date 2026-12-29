@@ -1005,6 +1005,82 @@ final class AgentRecord {
       !archived &&
       (donePause?.letGo ?? false);
 
+  /// Whether it's at rest with no process of its own (S783; startup.md, The
+  /// agents after a restart): what ended its terminal, Pause all or a
+  /// restart, found nothing under way, and holds it no more. It reads as it
+  /// did before, and starts as work comes for it, or as you resume it.
+  bool get asleep => openMove == null && restsDown;
+
+  /// Whether it's [asleep], or on its way up from there (S783): no pause
+  /// holds it, so it never reads Paused, until its terminal is its own. One
+  /// that couldn't come up reads as stopped ([endedComingBack]).
+  bool get restsDown =>
+      liveTerminal == null &&
+      openInterruption == null &&
+      !archived &&
+      !endedComingBack &&
+      switch (donePause) {
+        PauseRec(rests: true, cause: PauseCause.server) => true,
+        _ => false,
+      };
+
+  /// Whether Resume all has nothing to bring back of what Pause all took
+  /// (S783): its agent was at rest, and no work came for it since, held
+  /// here or, as [workWaits] says, owed it elsewhere
+  /// ([AgentWorld.workWaits]).
+  bool nothingToResume({required bool workWaits}) =>
+      pausedAtRest && held == 0 && !workWaits;
+
+  /// Whether Pause all took its agent at rest (S783): its turn was over as
+  /// its terminal ended, and it had left nothing running, nor waited on you.
+  /// Nothing of its own is left to come back to; what came for it since
+  /// [nothingToResume] tells.
+  bool get pausedAtRest => switch ((openPause ?? donePause, latestTerminal)) {
+    (PauseRec(cause: PauseCause.pauseAll, rests: true), _) => true,
+    (
+      PauseRec(cause: PauseCause.pauseAll, goal: != PauseGoal.archived) &&
+          final pause,
+      final t?,
+    ) =>
+      (pause.open ? t.live : pause.took == t.id) &&
+          !pause.onItsWay &&
+          !pause.tookTry &&
+          !pause.cuts &&
+          !pause.cut &&
+          t.session &&
+          !t.lossUnread &&
+          !t.inTurn &&
+          !t.leftRunning &&
+          !t.waitedOnYou &&
+          t.waitsFor == null &&
+          openInterruption == null &&
+          !choices.fresh &&
+          !handsOver,
+    _ => false,
+  };
+
+  /// Whether its agent stands at rest on its terminal with nothing under way
+  /// (S783; shell.md, A handbrake, not a button): its turn over, no command
+  /// or wake of its left running, nothing held for it, waiting on nothing.
+  bool get restsNow =>
+      settled &&
+      openInterruption == null &&
+      !liveTerminal!.leftRunning &&
+      !liveTerminal!.blockedOnYou;
+
+  /// Whether its pause has its line in its chat (S783): none for one at rest
+  /// that Pause all or a restart took, nor yet for one a restart took, while
+  /// what its terminal ended is still to be read.
+  bool get tellsPause =>
+      !pausedAtRest && !(donePause?.rests ?? false) && !lossToRead;
+
+  /// Whether hc lost its latest terminal, and what that ended is still to be
+  /// read ([TerminalRec.lossUnread]).
+  bool get lossToRead => switch (latestTerminal) {
+    final t? => t.phase == TerminalPhase.lost && t.lossUnread,
+    null => false,
+  };
+
   /// Whether Resume all, or a restart, let go of it and its new terminal has
   /// yet to report (S700): one that went with hc while no server ran
   /// launches again as the server starts ([_Recovery._lost]).

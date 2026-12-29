@@ -173,18 +173,14 @@ void main() {
                 await world.pauses.resumeAll();
 
                 await until(
-                  () => ranAfter(world, lead.chatId, calls).length == 3,
-                  what: 'all three launched',
+                  () => ranAfter(world, lead.chatId, calls).length == 2,
+                  what: 'both members launched',
                 );
                 String nameOf(int chatId) =>
                     world.chatOf(chatId).memberName ?? 'coordinator';
                 ran = ranAfter(world, lead.chatId, calls).map(nameOf).toList();
                 typed = [];
-                for (final chatId in ranAfter(
-                  world,
-                  lead.chatId,
-                  calls,
-                ).skip(1)) {
+                for (final chatId in ranAfter(world, lead.chatId, calls)) {
                   await until(
                     () => world.agentOf(chatId) != null,
                     what: 'its agent up',
@@ -203,9 +199,9 @@ void main() {
               });
 
               test(
-                'then they start after it, in the order it asked them.',
+                'then they start in the order it asked them, while it stays at rest (S783).',
                 () {
-                  expect(ran, ['coordinator', 'parser', 'lexer']);
+                  expect(ran, ['parser', 'lexer']);
                 },
               );
 

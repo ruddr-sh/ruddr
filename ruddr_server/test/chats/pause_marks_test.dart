@@ -382,7 +382,7 @@ void main() {
       );
 
       group(
-        'Given no chat held by Pause all, a coordinator idle with its session and its member "implementer" in a turn, both held by Pause all, the coordinator paused and the member\'s pause waiting for its turn\'s end, and hc holding the coordinator\'s next run and the member\'s terminal end,',
+        'Given no chat held by Pause all, a coordinator idle with its session, `sleep 600` left running, and its member "implementer" in a turn, both held by Pause all, the coordinator paused and the member\'s pause waiting for its turn\'s end, and hc holding the coordinator\'s next run and the member\'s terminal end,',
         () {
           late PauseWorld world;
           late AgentView coordinator;
@@ -393,7 +393,11 @@ void main() {
           setUpAll(() async {
             await holdNoChat(builder);
             world = await PauseWorld.start(builder, roles: await teamRoles());
-            (coordinator, member) = await teamOf(world, 'pm-older');
+            (coordinator, member) = await teamOf(
+              world,
+              'pm-older',
+              leftRunning: 'sleep 600',
+            );
             await world.status(member.id, 'working');
             await world.pauses.pauseAll();
             await until(
@@ -468,7 +472,7 @@ void main() {
       );
 
       group(
-        'Given no chat held by Pause all, and four idle Claude chats with their sessions as the server stops: "pm-paused-again", held by Pause all, brought back by Resume all, then paused by you; "pm-failed", held by Pause all, whose resume by Resume all hc refused; "pm-owed-all", held by Pause all, its terminal still ending as Resume all took it; and "pm-owed-own", paused by you, its terminal still ending as you resumed it, before its resume was marked,',
+        'Given no chat held by Pause all, and four idle Claude chats with their sessions as the server stops: "pm-paused-again", held by Pause all, `sleep 600` left running, brought back by Resume all, then paused by you; "pm-failed", held by Pause all, `sleep 600` left running, whose resume by Resume all hc refused; "pm-owed-all", held by Pause all, `sleep 600` left running, its terminal still ending as Resume all took it; and "pm-owed-own", paused by you, its terminal still ending as you resumed it, before its resume was marked,',
         () {
           late PauseWorld before;
           late AgentView pausedAgain;
@@ -487,6 +491,7 @@ void main() {
             (pausedAgain, againPath) = await idleChat(
               before,
               'pm-paused-again',
+              leftRunning: 'sleep 600',
             );
             await before.pauses.pauseAll();
             await until(
@@ -505,7 +510,11 @@ void main() {
             await before.status(back.id, 'idle');
             await before.pauses.pause(pausedAgain.chatId);
 
-            (failed, _) = await idleChat(before, 'pm-failed');
+            (failed, _) = await idleChat(
+              before,
+              'pm-failed',
+              leftRunning: 'sleep 600',
+            );
             await before.pauses.pauseAll();
             await until(() => before.stateOf(failed.chatId).pausedAt != null);
             before.core.onCall = (method, params) =>
@@ -519,7 +528,11 @@ void main() {
               () => !owesStep(before.agents.recordOf(failed.chatId)),
             );
 
-            (owedAll, _) = await idleChat(before, 'pm-owed-all');
+            (owedAll, _) = await idleChat(
+              before,
+              'pm-owed-all',
+              leftRunning: 'sleep 600',
+            );
             final ending = <String>{owedAll.id};
             before.core.onCall = (method, params) =>
                 method == 'terminal.kill' && ending.contains(params['terminal'])
@@ -574,8 +587,10 @@ void main() {
                 await after.readyResumed(owedOwn);
                 await until(
                   () =>
-                      !owesStep(after.agents.recordOf(owedAll.chatId)) &&
-                      !owesStep(after.agents.recordOf(owedOwn.chatId)),
+                      after.agents.recordOf(owedAll.chatId)?.stand
+                          is m.Running &&
+                      after.agents.recordOf(owedOwn.chatId)?.stand is m.Running,
+                  what: 'the two back, their ways back over',
                 );
                 stored = {
                   for (final agent in [pausedAgain, failed, owedAll, owedOwn])

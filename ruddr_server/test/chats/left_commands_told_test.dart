@@ -404,10 +404,10 @@ void main() {
 
       group(
         'Given a Claude chat at rest with `sleep 300` and `dart test` it left running, and one at rest with nothing running, both held by Pause all since 01:10, '
-        'when Resume all brings both back at 01:52 and their new terminals rest,',
+        'when you pull Resume all at 01:52 and the first\'s new terminal rests,',
         () {
           late List<String> waiting;
-          late List<String> resting;
+          late int restingRuns;
 
           setUpAll(() async {
             final clock = FakeClock(restedAt);
@@ -452,27 +452,22 @@ void main() {
 
             clock.moveTo(backAt);
             await world.pauses.resumeAll();
-            final typed = <int, List<String> Function()>{};
-            for (final chatId in [both, none]) {
-              final record = await world.agents.until(
-                chatId,
-                (record) => record.liveTerminal != null,
-                timeout: hangAfter,
-              );
-              final back = record!.liveTerminal!.address;
-              typed[chatId] = () => [
-                for (final (method, params) in world.core.calls)
-                  if (method == 'terminal.send' && params['terminal'] == back)
-                    params['text']! as String,
-              ];
-              await world.status(back, 'idle');
-            }
-            await until(() => typed[both]!().isNotEmpty, what: 'its line');
+            final record = await world.agents.until(
+              both,
+              (record) => record.liveTerminal != null,
+              timeout: hangAfter,
+            );
+            final back = record!.liveTerminal!.address;
+            await world.status(back, 'idle');
+            await until(
+              () => world.typedInto(back).isNotEmpty,
+              what: 'its line',
+            );
             // A move of the rules alone, through its record's own queue:
-            // whatever its rest brought is asked by then.
+            // whatever Resume all asked of it is taken by then.
             await world.agents.ask(none, const m.TeamMoved());
-            waiting = typed[both]!();
-            resting = typed[none]!();
+            waiting = world.typedInto(back);
+            restingRuns = world.runsOf(none).length;
           });
 
           test('then the first is told of its two commands, once.', () {
@@ -483,8 +478,8 @@ void main() {
             ]);
           });
 
-          test('then nothing is typed into the other.', () {
-            expect(resting, isEmpty);
+          test('then the other isn\'t started again (S783).', () {
+            expect(restingRuns, 1);
           });
         },
       );

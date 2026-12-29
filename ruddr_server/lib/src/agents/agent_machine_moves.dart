@@ -91,13 +91,17 @@ enum ResumeCause {
   /// A run of a routine its agent set (S682; routines.md, *A run*): it ends
   /// Ruddr's own pause, the weekly one's and a restart's, and nobody
   /// else's.
-  routine;
+  routine,
+
+  /// Work owed to one at rest with no process (S783;
+  /// [AgentRecord.asleep]): a member's ask, a unit's line or a wake's.
+  work;
 
   /// Whether it's your word, which brings one back while Pause all stands
   /// (S696; §21): Ruddr's own resumes wait for Resume all.
   bool get isYours => switch (this) {
     you || all || message || note => true,
-    restart || rename || unit || handback || routine => false,
+    restart || rename || unit || handback || routine || work => false,
   };
 }
 
@@ -1679,11 +1683,15 @@ final class Resume extends AgentMove {
       'its next agent didn\'t come in',
     ),
     ResumeCause.routine => const Cause(Asker.server, 'its routine runs'),
+    ResumeCause.work => const Cause(Asker.server, 'work came for it'),
   };
 
   @override
   bool get bringsWork => switch (why) {
-    ResumeCause.note || ResumeCause.unit || ResumeCause.routine => true,
+    ResumeCause.work ||
+    ResumeCause.note ||
+    ResumeCause.unit ||
+    ResumeCause.routine => true,
     ResumeCause.restart ||
     ResumeCause.message ||
     ResumeCause.you ||

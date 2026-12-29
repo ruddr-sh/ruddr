@@ -221,12 +221,16 @@ void main() {
   );
 
   group(
-    'Given a Codex at rest on "t1", over the threshold, whose idle rule is off by default,',
+    'Given a Codex at rest on "t1" with `sleep 300` left running, over the threshold, whose idle rule is off by default,',
     () {
       late AgentRun run;
 
       setUp(() {
-        run = AgentRun.restingOn('t1', kind: AgentKind.codex)..compacts = false;
+        run = AgentRun.restingOn(
+          't1',
+          kind: AgentKind.codex,
+          leftRunning: 'sleep 300',
+        )..compacts = false;
       });
 
       test(
@@ -644,86 +648,89 @@ void main() {
     },
   );
 
-  group('Given a Claude at rest on "t1", over the threshold,', () {
-    late AgentRun run;
+  group(
+    'Given a Claude at rest on "t1" with `sleep 300` left running, over the threshold,',
+    () {
+      late AgentRun run;
 
-    setUp(() => run = AgentRun.restingOn('t1'));
+      setUp(() => run = AgentRun.restingOn('t1', leftRunning: 'sleep 300'));
 
-    test(
-      'when a Pause all compacting large contexts first is pulled, '
-      'then its `/compact` goes in at once, no turn stopped for it.',
-      () {
-        run
-          ..ask(compactingFirst(run))
-          ..ask(PauseCompacts(run.attempt, compacts: true));
+      test(
+        'when a Pause all compacting large contexts first is pulled, '
+        'then its `/compact` goes in at once, no turn stopped for it.',
+        () {
+          run
+            ..ask(compactingFirst(run))
+            ..ask(PauseCompacts(run.attempt, compacts: true));
 
-        expect(
-          [typingsOf(run, 't1'), run.effects.whereType<CutTurn>()],
-          [
-            [Typing.compact],
-            isEmpty,
-          ],
-        );
-      },
-    );
+          expect(
+            [typingsOf(run, 't1'), run.effects.whereType<CutTurn>()],
+            [
+              [Typing.compact],
+              isEmpty,
+            ],
+          );
+        },
+      );
 
-    test(
-      'when Pause all is held, compacting nobody, '
-      'then its terminal is ended at once, nothing typed.',
-      () {
-        run.ask(Pause(why: PauseCause.pauseAll, by: run.now.add(minute)));
+      test(
+        'when Pause all is held, compacting nobody, '
+        'then its terminal is ended at once, nothing typed.',
+        () {
+          run.ask(Pause(why: PauseCause.pauseAll, by: run.now.add(minute)));
 
-        expect(
-          [ends(run, 't1'), typingsOf(run, 't1')],
-          [true, isEmpty],
-        );
-      },
-    );
+          expect(
+            [ends(run, 't1'), typingsOf(run, 't1')],
+            [true, isEmpty],
+          );
+        },
+      );
 
-    test(
-      'when you pause its chat, '
-      'then its terminal is ended at once, nothing typed.',
-      () {
-        run.ask(Pause(by: run.now.add(minute)));
+      test(
+        'when you pause its chat, '
+        'then its terminal is ended at once, nothing typed.',
+        () {
+          run.ask(Pause(by: run.now.add(minute)));
 
-        expect(
-          [ends(run, 't1'), typingsOf(run, 't1')],
-          [true, isEmpty],
-        );
-      },
-    );
+          expect(
+            [ends(run, 't1'), typingsOf(run, 't1')],
+            [true, isEmpty],
+          );
+        },
+      );
 
-    test(
-      'when its coordinator\'s pause takes it, '
-      'then its terminal is ended at once, nothing typed.',
-      () {
-        run.ask(Pause(why: PauseCause.team, by: run.now.add(minute)));
+      test(
+        'when its coordinator\'s pause takes it, '
+        'then its terminal is ended at once, nothing typed.',
+        () {
+          run.ask(Pause(why: PauseCause.team, by: run.now.add(minute)));
 
-        expect(
-          [ends(run, 't1'), typingsOf(run, 't1')],
-          [true, isEmpty],
-        );
-      },
-    );
+          expect(
+            [ends(run, 't1'), typingsOf(run, 't1')],
+            [true, isEmpty],
+          );
+        },
+      );
 
-    test(
-      'when the weekly pause takes it, '
-      'then its `/compact` goes in first.',
-      () {
-        run
-          ..ask(const Pause(why: PauseCause.weekly))
-          ..ask(PauseCompacts(run.attempt, compacts: true));
+      test(
+        'when the weekly pause takes it, '
+        'then its `/compact` goes in first.',
+        () {
+          run
+            ..ask(const Pause(why: PauseCause.weekly))
+            ..ask(PauseCompacts(run.attempt, compacts: true));
 
-        expect(
-          [typingsOf(run, 't1'), ends(run, 't1')],
-          [
-            [Typing.compact],
-            false,
-          ],
-        );
-      },
-    );
-  });
+          expect(
+            [typingsOf(run, 't1'), ends(run, 't1')],
+            [
+              [Typing.compact],
+              false,
+            ],
+          );
+        },
+      );
+    },
+  );
 
   group('Given a Claude at rest on "t1", its `/compact` in for you,', () {
     late AgentRun run;

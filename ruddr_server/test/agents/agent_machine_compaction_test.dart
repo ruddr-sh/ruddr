@@ -516,12 +516,12 @@ void main() {
   );
 
   group(
-    'Given an agent resting on "t1" whose Pause all compacts it first, its /compact handed to hc,',
+    'Given an agent resting on "t1" with `sleep 300` left running, whose Pause all compacts it first, its /compact handed to hc,',
     () {
       late AgentRun run;
 
       setUp(() {
-        run = AgentRun.restingOn('t1')
+        run = AgentRun.restingOn('t1', leftRunning: 'sleep 300')
           ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
         run.ask(PauseCompacts(run.attempt, compacts: true));
         run.askAll([

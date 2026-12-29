@@ -9,11 +9,13 @@ import 'package:ruddr_server/src/generated/protocol.dart'
         Compaction,
         CompactionCause,
         PauseAllTold;
+import 'package:ruddr_server/src/roles/roles.dart' show Roles;
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeLineIn;
-import 'package:test/test.dart' show addTearDown;
+import 'package:test/test.dart' show addTearDown, pumpEventQueue;
 
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/held_reads.dart' show HeldReads;
 import 'boots.dart';
 import 'fake_clock.dart';
@@ -28,17 +30,20 @@ typedef PulledAgent = ({String agentId, int chatId, String path});
 /// started and its rows' reads kept, as the server has them: mechanics
 /// alone, each scenario's times, lines and screens its own.
 final class PullWorld {
-  PullWorld._(this._builder, this._boots, this._world);
+  PullWorld._(this._builder, this._boots, this._roles, this._world);
 
   final TestSessionBuilder _builder;
   final Boots _boots;
+  final Roles? _roles;
   ResumeWorld _world;
 
   /// A server at [at], its pauses started, no chat of an earlier scenario
-  /// held, its terminals made from then on.
+  /// held, its terminals made from then on; its teams' members start in
+  /// [roles] when given.
   static Future<PullWorld> start(
     TestSessionBuilder builder, {
     required DateTime at,
+    Roles? roles,
   }) async {
     await holdNoChat(builder);
     final clock = FakeClock(at);
@@ -50,12 +55,13 @@ final class PullWorld {
       clock: clock,
       restart: restart,
       keepsReads: true,
+      roles: roles,
     );
     world
       ..chats.terminals.createdAt = at
       ..startCompactor();
     await world.pauses.start();
-    return PullWorld._(builder, boots, world);
+    return PullWorld._(builder, boots, roles, world);
   }
 
   /// Stops the server and starts it again on the same core and clock, at
@@ -79,10 +85,13 @@ final class PullWorld {
       for (final agent in agents.agents.values)
         if (agent.live) agent,
     ];
+    // One whose minute is over by then is paused meanwhile, with no screen.
+    bool isLive(int chatId) => agents.agentOf(chatId)?.live ?? false;
     for (var read = 0; read < 2; read++) {
       for (final agent in live) {
+        if (!isLive(agent.chatId)) continue;
         await agents.ask(agent.chatId, const m.TeamMoved());
-        await agents.screen(agent.id);
+        if (isLive(agent.chatId)) await agents.screen(agent.id);
       }
     }
     opens.complete();
@@ -137,6 +146,7 @@ final class PullWorld {
       keepsReads: true,
       tailPace: tailPace,
       pausesAtOnce: true,
+      roles: _roles,
     );
     _world.startCompactor();
     if (beforePauses != null) {
@@ -200,25 +210,78 @@ final class PullWorld {
   }
 
   /// A [kind] chat of [session] at rest after the turn [lines] hold, with
-  /// as many commands left running as [leftRunning].
+  /// as many commands left running as [leftRunning], and wakes of its own set
+  /// as [wakes].
   Future<PulledAgent> atRest(
     String session, {
     required List<String> lines,
     AgentKind kind = AgentKind.claude,
     int leftRunning = 0,
+    int wakes = 0,
   }) async {
     final agent = await _world.idleAgent(session, kind: kind);
+    await _restsAfter(agent, lines, leftRunning: leftRunning, wakes: wakes);
+    return agent;
+  }
+
+  /// A Claude member [name] that [lead]'s agent started on [task], of
+  /// [session], at rest after the turn [lines] hold, as [atRest] has it.
+  Future<PulledAgent> memberAtRest(
+    PulledAgent lead,
+    String session, {
+    required String name,
+    required String task,
+    required List<String> lines,
+    int leftRunning = 0,
+  }) async {
+    final agents = _world.chats.agents;
+    await _world.chats.team.start(
+      tokenOf(_world.chats.core, lead.chatId),
+      role: 'implementer',
+      name: name,
+      task: task,
+    );
+    final chatId = agents.chats.values
+        .singleWhere(
+          (chat) =>
+              chat.coordinatorChatId == lead.chatId && chat.memberName == name,
+        )
+        .id!;
+    await until(() => agents.agentOf(chatId) != null, what: 'its agent up');
+    final view = agents.agentOf(chatId)!;
+    await _world.status(view.id, 'idle');
+    await until(
+      () => _world.typedInto(view.id).isNotEmpty,
+      what: 'its task typed',
+    );
+    final path = await _world.chats.recordFor(view, const [], session: session);
+    final member = (agentId: view.id, chatId: chatId, path: path);
+    await _restsAfter(member, lines, leftRunning: leftRunning);
+    await until(() => agents.heldOf(chatId).isEmpty, what: 'its task taken');
+    return member;
+  }
+
+  /// [agent] writes [lines] and rests, its record holding what it left
+  /// running.
+  Future<void> _restsAfter(
+    PulledAgent agent,
+    List<String> lines, {
+    required int leftRunning,
+    int wakes = 0,
+  }) async {
     await _world.writes(agent.path, lines);
     await _world.readThrough(agent.chatId, agent.path);
     await _recordReads(
       agent,
       (record) => switch (record.liveTerminal) {
-        final it? => it.tasks.length == leftRunning && !it.inTurn,
+        final it? =>
+          it.tasks.length == leftRunning &&
+              it.wakes.length == wakes &&
+              !it.inTurn,
         null => false,
       },
       what: 'its rest in its record',
     );
-    return agent;
   }
 
   /// [agent] waits on you for [summary], hc saying [state], and blocked, of
@@ -417,6 +480,52 @@ final class PullWorld {
     return _world.chats.list.rowOf(agent.chatId)!;
   }
 
+  /// Each row of [agent]'s chat that's told as [act] goes on.
+  Future<List<ChatListRow>> rowsAs(
+    PulledAgent agent,
+    Future<void> Function() act,
+  ) async {
+    final rows = <ChatListRow>[];
+    final told = _world.chats.list.changes.listen((event) {
+      if (event.row case final row? when row.chatId == agent.chatId)
+        rows.add(row);
+    });
+    try {
+      await act();
+    } finally {
+      await told.cancel();
+    }
+    return rows;
+  }
+
+  /// Whether Pause all's agents come back by themselves once this PC
+  /// restarts.
+  Future<void> resumesAfterRestart(bool on) =>
+      _world.pauses.setResumesAfterRestart(on);
+
+  /// Pause all, pulled at [at], each agent's terminal slow to end: they're
+  /// stopping still once [agent]'s was told to.
+  Future<void> pullStopping(PulledAgent agent, DateTime at) async {
+    _world.chats.terminals.killsHang = true;
+    await pullAt(at);
+    await _recordReads(
+      agent,
+      (record) => record.openPause?.marked ?? false,
+      what: 'its mark',
+    );
+  }
+
+  /// Waits until [agent]'s record knows hc lost its terminal, its transcript
+  /// not read since.
+  Future<void> untilLostUnread(PulledAgent agent) => _recordReads(
+    agent,
+    (record) => switch (record.latestTerminal) {
+      final it? => !it.live && it.lossUnread,
+      null => false,
+    },
+    what: 'its loss, unread',
+  );
+
   /// What Pause all's sheet is told as it opens now.
   Future<PauseAllTold> sheetNow() => _world.pauses.watchAll().first;
 
@@ -452,7 +561,8 @@ final class PullWorld {
   Future<void> pause(PulledAgent agent, {bool now = false}) =>
       _world.pauses.begin(agent.chatId, now: now);
 
-  Future<void> resumeAll() => _world.pauses.resumeAll();
+  /// Your Resume all, and the chats it answers it brings back.
+  Future<List<int>> resumeAll() => _world.pauses.resumeAll();
 
   /// Your Resume of [agent]'s chat alone.
   Future<void> resume(PulledAgent agent) =>
@@ -615,6 +725,55 @@ final class PullWorld {
     return told(back, count: count);
   }
 
+  /// How many times hc was asked to run [agent], once its record took all it
+  /// was told so far.
+  Future<int> runsInTime(PulledAgent agent) async {
+    await _settled(agent);
+    await pumpEventQueue();
+    return _world.runsFor(agent.chatId).length;
+  }
+
+  /// The chats hc was asked to run an agent for since its first [calls]
+  /// calls, in order.
+  List<int> ranSince(int calls) => [
+    for (final (method, params) in _world.chats.core.calls.skip(calls))
+      if (method == 'terminal.run')
+        int.parse((params['labels']! as Map)['ruddr.chat']! as String),
+  ];
+
+  /// How many calls hc was asked so far.
+  int get calls => _world.chats.core.calls.length;
+
+  /// Moves the clock to each try of [agent]'s way back from a restart, as it
+  /// comes due, until hc is asked to run it again.
+  Future<void> triedBack(PulledAgent agent) => until(() {
+    final open = _world.chats.agents.recordOf(agent.chatId)?.openInterruption;
+    if (open?.interruption.nextTryAt case final at?
+        when at.isAfter(_world.clock.now())) {
+      moveTo(at);
+    }
+    return _world.runsFor(agent.chatId).length > 1;
+  }, what: 'its try');
+
+  /// The lines of pauses in [agent]'s chat, once its record took all it was
+  /// told so far, and at least [count] of them are in.
+  Future<List<ChatItem>> pauseLinesOf(
+    PulledAgent agent, {
+    int count = 0,
+  }) async {
+    await _settled(agent);
+    await until(
+      () => _world.chats.agents.pauseLinesOf(agent.chatId).length >= count,
+      what: 'its lines',
+    );
+    return _world.chats.agents.pauseLinesOf(agent.chatId);
+  }
+
+  /// What `ruddr agent ls` calls [agent]'s state.
+  String listedAs(PulledAgent agent) => _world.chats.team.standOf(
+    _world.chats.agents.chat(agent.chatId)!,
+  );
+
   /// [agent] on its next terminal, its [runs]th, up and at rest there.
   Future<PulledAgent> backUp(PulledAgent agent, {int runs = 2}) async {
     await until(
@@ -650,13 +809,6 @@ final class PullWorld {
     );
     return [for (final row in rows) row.cause];
   }
-
-  /// What was typed into [agent]'s latest terminal so far, Ruddr's line as
-  /// its words.
-  List<String> typedBack(PulledAgent agent) => [
-    for (final text in _world.typedInto(_world.latestTerminalOf(agent.chatId)))
-      resumeLineIn(text) ?? text,
-  ];
 
   /// Waits until [agent] has its next terminal, which tells nothing yet
   /// (S700).

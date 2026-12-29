@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:hc_client/testing.dart' show FakeHcCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart'
-    show AgentMachine, CancelPause;
+    show AgentMachine, CancelPause, Paused;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
@@ -1561,10 +1561,18 @@ final class UnitWorld {
   /// world runs forgetting it, its units' too (mechanics only).
   Future<void> delete(Teammate teammate) => _deletes().delete(teammate.chatId);
 
-  /// Your housekeeping over the world's chats and units as `run` wires it
-  /// (S358): a member's rename renames its units with it (S525). Its
-  /// projects' renames keep no agent's files (mechanics only).
-  Housekeeping house() {
+  /// [coordinator], which has no session yet, names one, whose first turn
+  /// took what it was typed and ended (mechanics only).
+  Future<void> firstTurnEnds(Teammate coordinator) => _sessionOf(coordinator);
+
+  /// Waits until [teammate]'s agent is paused, its terminal ended.
+  Future<void> untilPaused(Teammate teammate) => until(
+    () => chats.agents.recordOf(teammate.chatId)?.stand is Paused,
+    what: 'its pause',
+  );
+
+  /// Pause all and Resume all over the chats, as `run` wires them.
+  Pauses pausesNow() {
     final pauses = Pauses(
       agents: chats.agents,
       list: chats.list,
@@ -1572,6 +1580,15 @@ final class UnitWorld {
       team: chats.team,
       logLine: logLines.add,
     );
+    addTearDown(pauses.close);
+    return pauses;
+  }
+
+  /// Your housekeeping over the world's chats and units as `run` wires it
+  /// (S358): a member's rename renames its units with it (S525). Its
+  /// projects' renames keep no agent's files (mechanics only).
+  Housekeeping house() {
+    final pauses = pausesNow();
     return Housekeeping(
       team: chats.team,
       agents: chats.agents,

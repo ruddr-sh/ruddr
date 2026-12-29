@@ -128,6 +128,10 @@ final class FakeTerminals {
   /// `stopped` at once without it.
   Future<String> Function(String terminal)? answeringInterrupt;
 
+  /// Whether a terminal's program goes on past hc's end of it, as one that
+  /// is slow to stop.
+  var killsHang = false;
+
   /// Runs after `terminal.interrupt` answers.
   void Function(String terminal)? onInterrupt;
 
@@ -540,6 +544,7 @@ final class FakeTerminals {
         if (records[terminal] == null) {
           throw FakeHcError('not_found', 'no $terminal');
         }
+        if (killsHang) return records[terminal];
         final record = records[terminal]!
           ..['state'] = 'finished'
           ..['reason'] = 'killed'

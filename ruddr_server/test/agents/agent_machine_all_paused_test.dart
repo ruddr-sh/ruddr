@@ -1542,99 +1542,110 @@ void main() {
     );
   });
 
-  group('Given an agent Pause all holds, paused from "t1",', () {
-    late AgentRun run;
+  group(
+    'Given an agent Pause all holds, paused from "t1" with `sleep 300` left running,',
+    () {
+      late AgentRun run;
 
-    setUp(() {
-      run = AgentRun.pausedFrom('t1', why: PauseCause.pauseAll)
-        ..allPaused = true;
-    });
+      setUp(() {
+        run = AgentRun.pausedFrom(
+          't1',
+          why: PauseCause.pauseAll,
+          leftRunning: 'sleep 300',
+        )..allPaused = true;
+      });
 
-    test(
-      'when a rename brings its project\'s agents back, '
-      'then it\'s refused, its record as it was.',
-      () {
-        final before = run.record.toFullJson();
+      test(
+        'when a rename brings its project\'s agents back, '
+        'then it\'s refused, its record as it was.',
+        () {
+          final before = run.record.toFullJson();
 
-        final asked = run.ask(const Resume(why: ResumeCause.rename));
+          final asked = run.ask(const Resume(why: ResumeCause.rename));
 
-        expect([asked, run.record.toFullJson()], [isA<Refused>(), before]);
-      },
-    );
+          expect([asked, run.record.toFullJson()], [isA<Refused>(), before]);
+        },
+      );
 
-    test(
-      'when you resume it, and hc refuses it, '
-      'then it\'s paused by Pause all again.',
-      () {
-        run
-          ..ask(const Resume())
-          ..ask(LaunchRefused(run.attempt, 'no room'));
+      test(
+        'when you resume it, and hc refuses it, '
+        'then it\'s paused by Pause all again.',
+        () {
+          run
+            ..ask(const Resume())
+            ..ask(LaunchRefused(run.attempt, 'no room'));
 
-        expect(standsAs(run), 'paused by Pause all');
-      },
-    );
+          expect(standsAs(run), 'paused by Pause all');
+        },
+      );
 
-    test(
-      'when Resume all is on its way to it, its coordinator starts it fresh, and Resume all comes, '
-      'then it starts fresh only then.',
-      () {
-        run.allPaused = false;
-        // Resume all was pressed: nothing stands, and this one is held yet.
-        final asked = AgentMachine.ask(
-          run.record,
-          const StartFresh(by: Asker.agent),
-          AgentWorld(now: run.now, hadTurn: true),
-        );
-        final launched = switch (asked) {
-          Moved(:final record, :final effects) => () {
-            run.record = record;
-            return effects.whereType<Launch>().length;
-          }(),
-          Refused() => null,
-        };
-        final held = (standsAs(run), launched);
-        run.ask(const Resume(why: ResumeCause.all));
+      test(
+        'when Resume all is on its way to it, its coordinator starts it fresh, and Resume all comes, '
+        'then it starts fresh only then.',
+        () {
+          run.allPaused = false;
+          // Resume all was pressed: nothing stands, and this one is held yet.
+          final asked = AgentMachine.ask(
+            run.record,
+            const StartFresh(by: Asker.agent),
+            AgentWorld(now: run.now, hadTurn: true),
+          );
+          final launched = switch (asked) {
+            Moved(:final record, :final effects) => () {
+              run.record = record;
+              return effects.whereType<Launch>().length;
+            }(),
+            Refused() => null,
+          };
+          final held = (standsAs(run), launched);
+          run.ask(const Resume(why: ResumeCause.all));
 
-        expect(
-          [held, launchesOf(run).last.kind],
-          [('paused by Pause all', 0), LaunchKind.fresh],
-        );
-      },
-    );
+          expect(
+            [held, launchesOf(run).last.kind],
+            [('paused by Pause all', 0), LaunchKind.fresh],
+          );
+        },
+      );
 
-    test(
-      'when you archive it, '
-      'then Pause all holds it no longer.',
-      () {
-        run.ask(const Archive());
+      test(
+        'when you archive it, '
+        'then Pause all holds it no longer.',
+        () {
+          run.ask(const Archive());
 
-        expect(AgentMachine.rowOf(run.record).inPauseAll, isFalse);
-      },
-    );
+          expect(AgentMachine.rowOf(run.record).inPauseAll, isFalse);
+        },
+      );
 
-    test(
-      'when Resume all lets it go, and you pull Pause all again before it\'s back, '
-      'then the newer one holds it.',
-      () {
-        run
-          ..ask(const LetGo())
-          ..ask(const Pause(why: PauseCause.pauseAll));
+      test(
+        'when Resume all lets it go, and you pull Pause all again before it\'s back, '
+        'then the newer one holds it.',
+        () {
+          run
+            ..ask(const LetGo())
+            ..ask(const Pause(why: PauseCause.pauseAll));
 
-        expect(AgentMachine.rowOf(run.record).inPauseAll, isTrue);
-      },
-    );
-  });
+          expect(AgentMachine.rowOf(run.record).inPauseAll, isTrue);
+        },
+      );
+    },
+  );
 
   group(
-    'Given an agent Pause all held on "t1", which Resume all let go of, its new terminal "t2" up and silent yet,',
+    'Given an agent Pause all held on "t1" with `sleep 300` left running, which Resume all let go of, its new terminal "t2" up and silent yet,',
     () {
       late AgentRun run;
       late int mark;
 
       setUp(() {
-        run = AgentRun.pausedFrom('t1', why: PauseCause.pauseAll)
-          ..ask(const LetGo())
-          ..ask(const Resume(why: ResumeCause.all));
+        run =
+            AgentRun.pausedFrom(
+                't1',
+                why: PauseCause.pauseAll,
+                leftRunning: 'sleep 300',
+              )
+              ..ask(const LetGo())
+              ..ask(const Resume(why: ResumeCause.all));
         run.ask(Launched(run.attempt, 't2'));
         mark = run.effects.length;
       });

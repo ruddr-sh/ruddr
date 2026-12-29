@@ -968,6 +968,13 @@ final class Units implements OwedLines, TeamUnits {
   ]..sort((a, b) => a.id!.compareTo(b.id!));
 
   @override
+  bool handsNext(int chatId) => switch (agents.chat(chatId)) {
+    Chat(coordinatorChatId: final team?, memberName: final name?) =>
+      _inHandOf(team, name) == null && _nextToHand(team, name) != null,
+    _ => false,
+  };
+
+  @override
   Stream<TeamUnit> get changes => _unitChanges.stream;
 
   @override

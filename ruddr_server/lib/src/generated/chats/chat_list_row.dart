@@ -69,6 +69,7 @@ abstract class ChatListRow
     this.compactingSince,
     this.resuming,
     this.inPauseAll,
+    this.asleep,
     this.sessionSince,
     this.headline,
     this.headlineAt,
@@ -148,6 +149,7 @@ abstract class ChatListRow
     DateTime? compactingSince,
     bool? resuming,
     bool? inPauseAll,
+    bool? asleep,
     DateTime? sessionSince,
     String? headline,
     DateTime? headlineAt,
@@ -295,6 +297,9 @@ abstract class ChatListRow
       inPauseAll: jsonSerialization['inPauseAll'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['inPauseAll']),
+      asleep: jsonSerialization['asleep'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['asleep']),
       sessionSince: jsonSerialization['sessionSince'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(
@@ -573,6 +578,13 @@ abstract class ChatListRow
   /// everything else, or paused so, until its agent is back. Pause all's
   /// bar counts these rows, and its sheet shows their steps.
   bool? inPauseAll;
+
+  /// Whether its agent is at rest with no process (S783): Pause all or a
+  /// restart ended it with nothing under way, so its chat reads as it did
+  /// before, at rest, though pausedAt is set, which an app before this reads
+  /// as Paused. It starts as work comes for it, or as you resume it. Null
+  /// from a server before it.
+  bool? asleep;
 
   /// When its agent's session began, the first time its newest transcript
   /// tells (S95): how long it has run, on Pause all's sheet; null while
@@ -897,6 +909,7 @@ abstract class ChatListRow
     DateTime? compactingSince = const _is.$UndefinedDateTime(),
     bool? resuming,
     bool? inPauseAll,
+    bool? asleep,
     DateTime? sessionSince = const _is.$UndefinedDateTime(),
     String? headline,
     DateTime? headlineAt = const _is.$UndefinedDateTime(),
@@ -983,6 +996,7 @@ abstract class ChatListRow
       if (compactingSince != null) 'compactingSince': compactingSince?.toJson(),
       if (resuming != null) 'resuming': resuming,
       if (inPauseAll != null) 'inPauseAll': inPauseAll,
+      if (asleep != null) 'asleep': asleep,
       if (sessionSince != null) 'sessionSince': sessionSince?.toJson(),
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
@@ -1072,6 +1086,7 @@ abstract class ChatListRow
       if (compactingSince != null) 'compactingSince': compactingSince?.toJson(),
       if (resuming != null) 'resuming': resuming,
       if (inPauseAll != null) 'inPauseAll': inPauseAll,
+      if (asleep != null) 'asleep': asleep,
       if (sessionSince != null) 'sessionSince': sessionSince?.toJson(),
       if (headline != null) 'headline': headline,
       if (headlineAt != null) 'headlineAt': headlineAt?.toJson(),
@@ -1210,6 +1225,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? compactingSince,
     bool? resuming,
     bool? inPauseAll,
+    bool? asleep,
     DateTime? sessionSince,
     String? headline,
     DateTime? headlineAt,
@@ -1287,6 +1303,7 @@ class _ChatListRowImpl extends ChatListRow {
          compactingSince: compactingSince,
          resuming: resuming,
          inPauseAll: inPauseAll,
+         asleep: asleep,
          sessionSince: sessionSince,
          headline: headline,
          headlineAt: headlineAt,
@@ -1371,6 +1388,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? compactingSince = const _is.$UndefinedDateTime(),
     Object? resuming = _Undefined,
     Object? inPauseAll = _Undefined,
+    Object? asleep = _Undefined,
     DateTime? sessionSince = const _is.$UndefinedDateTime(),
     Object? headline = _Undefined,
     DateTime? headlineAt = const _is.$UndefinedDateTime(),
@@ -1481,6 +1499,7 @@ class _ChatListRowImpl extends ChatListRow {
           : compactingSince,
       resuming: resuming is bool? ? resuming : this.resuming,
       inPauseAll: inPauseAll is bool? ? inPauseAll : this.inPauseAll,
+      asleep: asleep is bool? ? asleep : this.asleep,
       sessionSince: sessionSince is _is.UndefinedSentinel
           ? this.sessionSince
           : sessionSince,

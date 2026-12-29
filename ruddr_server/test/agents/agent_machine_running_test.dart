@@ -1762,9 +1762,10 @@ void main() {
     );
 
     test(
-      'when Pause all takes it, compacting large contexts first, '
+      'when it leaves `sleep 300` running and Pause all takes it, compacting large contexts first, '
       'then its pause asks at once whether it compacts.',
       () {
+        run.ask(AgentRun.leaves('t1', 'sleep 300'));
         run.ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
 
         expect(

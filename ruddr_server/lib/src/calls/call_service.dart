@@ -543,11 +543,13 @@ final class CallService {
   }
 
   /// Why coordinator [chatId] can't take its members' asks: paused or
-  /// pausing, or with no live terminal; null while it runs, and before hc
-  /// first told its terminals.
+  /// pausing, or with no live terminal; null while it runs, or rests with no
+  /// process, and before hc first told its terminals.
   String? _awayReason(int chatId) {
     if (!agents.gateway.synced) return null;
     final row = list.rowOf(chatId);
+    // At rest with no process, a member's ask starts it (S783).
+    if (row?.asleep ?? false) return null;
     if (row != null && (row.pausedAt != null || (row.pausing ?? false))) {
       return 'Its coordinator is paused';
     }

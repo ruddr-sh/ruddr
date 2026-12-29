@@ -4,10 +4,12 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/compaction_world.dart'
     show
+        claudeBackgroundCall,
         claudeCommandCall,
         claudeCompaction,
         claudePrompt,
         claudeReply,
+        claudeTaskStarted,
         claudeTurnEnd,
         codexPrompt,
         codexReply,
@@ -36,16 +38,25 @@ void main() {
       setUp(() async => world = await PullWorld.start(builder, at: startedAt));
 
       /// A Claude chat of [session] at rest since its last request at 18:40,
-      /// its context of [tokens] (mechanics only).
-      Future<PulledAgent> atRestWith(String session, {required int tokens}) =>
-          world.atRest(
-            session,
-            lines: [
-              claudePrompt('u1', 'Check the parser.', startedAt),
-              claudeReply('r1', 'It reads.', startedAt, tokens: tokens),
-              claudeTurnEnd('e1', startedAt),
-            ],
-          );
+      /// its context of [tokens], [leftRunning] left running in the
+      /// background, which a pause ends (S783; mechanics only).
+      Future<PulledAgent> atRestWith(
+        String session, {
+        required int tokens,
+        String? leftRunning,
+      }) => world.atRest(
+        session,
+        lines: [
+          claudePrompt('u1', 'Check the parser.', startedAt),
+          claudeReply('r1', 'It reads.', startedAt, tokens: tokens),
+          if (leftRunning != null) ...[
+            claudeBackgroundCall('b1', leftRunning, startedAt),
+            claudeTaskStarted('b1', startedAt),
+          ],
+          claudeTurnEnd('e1', startedAt),
+        ],
+        leftRunning: leftRunning == null ? 0 : 1,
+      );
 
       group(
         'Given a Claude chat at 160,000 tokens, its last request at 18:40, which Pause all paused at 18:42,',
@@ -71,31 +82,6 @@ void main() {
           );
 
           test(
-            'when Resume all brings it back at 19:42, at rest, '
-            'then it compacts, to resume.',
-            () async {
-              world.moveTo(lateAt);
-              await world.resumeAll();
-              final back = await world.backUp(agent);
-              await world.compacts(back);
-              final causes = await world.compactionsOf(agent);
-
-              expect(causes, [CompactionCause.resume]);
-            },
-          );
-
-          test(
-            'when this PC restarts at 19:42, which brings back what Pause all held, at rest, '
-            'then it compacts first.',
-            () async {
-              await world.restartPc(at: lateAt);
-              final told = await world.toldBack(agent, count: 1);
-
-              expect(told, ['/compact']);
-            },
-          );
-
-          test(
             'when you write "Where were we?" to it at 19:42, and it\'s back, at rest, '
             'then it compacts first, your message waiting in its chat.',
             () async {
@@ -115,23 +101,6 @@ void main() {
           );
 
           test(
-            'when Resume all brings it back at 19:42, and hc refuses its `/compact` as its launch still starts, then takes it, '
-            'then it compacts, to resume.',
-            () async {
-              world.moveTo(lateAt);
-              world.refusesTyping('unavailable');
-              await world.resumeAll();
-              final back = await world.backUp(agent);
-              await world.askedToCompact(back, times: 2);
-              world.refusesTyping(null);
-              await world.compacts(back);
-              final causes = await world.compactionsOf(agent);
-
-              expect(causes, [CompactionCause.resume]);
-            },
-          );
-
-          test(
             'when you write "Where were we?" to it at 19:42, and it\'s back and has compacted, '
             'then your message goes in after.',
             () async {
@@ -143,19 +112,6 @@ void main() {
               final told = await world.told(back, count: 2);
 
               expect(told, ['/compact', 'Where were we?']);
-            },
-          );
-
-          test(
-            'when the server restarts meanwhile, and Resume all brings it back at 19:42, at rest, '
-            'then it compacts first.',
-            () async {
-              await world.restart();
-              world.moveTo(lateAt);
-              await world.resumeAll();
-              final told = await world.toldBack(agent, count: 1);
-
-              expect(told, ['/compact']);
             },
           );
 
@@ -183,6 +139,78 @@ void main() {
               final told = await world.told(back, count: 2);
 
               expect(told, ['/compact', 'Where were we?']);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat at 160,000 tokens, its last request at 18:40, `sleep 600` left running, which Pause all paused at 18:42,',
+        () {
+          late PulledAgent agent;
+
+          setUp(() async {
+            agent = await atRestWith(
+              's708-left',
+              tokens: 160000,
+              leftRunning: 'sleep 600',
+            );
+            await world.pullAt(pulledAt);
+            await world.untilPaused(agent);
+          });
+
+          test(
+            'when Resume all brings it back at 19:42, at rest, '
+            'then it compacts, to resume.',
+            () async {
+              world.moveTo(lateAt);
+              await world.resumeAll();
+              final back = await world.backUp(agent);
+              await world.compacts(back);
+              final causes = await world.compactionsOf(agent);
+
+              expect(causes, [CompactionCause.resume]);
+            },
+          );
+
+          test(
+            'when this PC restarts at 19:42, which brings back what Pause all held, at rest, '
+            'then it compacts first.',
+            () async {
+              await world.restartPc(at: lateAt);
+              final told = await world.toldBack(agent, count: 1);
+
+              expect(told, ['/compact']);
+            },
+          );
+
+          test(
+            'when Resume all brings it back at 19:42, and hc refuses its `/compact` as its launch still starts, then takes it, '
+            'then it compacts, to resume.',
+            () async {
+              world.moveTo(lateAt);
+              world.refusesTyping('unavailable');
+              await world.resumeAll();
+              final back = await world.backUp(agent);
+              await world.askedToCompact(back, times: 2);
+              world.refusesTyping(null);
+              await world.compacts(back);
+              final causes = await world.compactionsOf(agent);
+
+              expect(causes, [CompactionCause.resume]);
+            },
+          );
+
+          test(
+            'when the server restarts meanwhile, and Resume all brings it back at 19:42, at rest, '
+            'then it compacts first.',
+            () async {
+              await world.restart();
+              world.moveTo(lateAt);
+              await world.resumeAll();
+              final told = await world.toldBack(agent, count: 1);
+
+              expect(told, ['/compact']);
             },
           );
         },
@@ -223,7 +251,7 @@ void main() {
 
       test(
         'Given a Codex chat at 160,000 tokens, its last request at 18:40, which Pause all paused at 18:42, '
-        'when Resume all brings it back at 19:42, at rest, '
+        'when you write "Where were we?" to it at 19:42, and it\'s back, at rest, '
         'then it compacts first.',
         () async {
           final agent = await world.atRest(
@@ -239,7 +267,7 @@ void main() {
           await world.pullAt(pulledAt);
           await world.untilPaused(agent);
           world.moveTo(lateAt);
-          await world.resumeAll();
+          await world.write(agent, 'Where were we?');
           final told = await world.toldBack(agent, count: 1);
 
           expect(told, ['/compact']);

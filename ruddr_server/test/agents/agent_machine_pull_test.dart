@@ -641,12 +641,12 @@ void main() {
   );
 
   group(
-    'Given a Claude at rest on "t1", over its threshold, paused by a Pause all that compacts first, its `/compact` in,',
+    'Given a Claude at rest on "t1" with `sleep 300` left running, over its threshold, paused by a Pause all that compacts first, its `/compact` in,',
     () {
       late AgentRun run;
 
       setUp(() {
-        run = AgentRun.restingOn('t1')
+        run = AgentRun.restingOn('t1', leftRunning: 'sleep 300')
           ..ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
         run
           ..ask(PauseCompacts(run.attempt, compacts: true))

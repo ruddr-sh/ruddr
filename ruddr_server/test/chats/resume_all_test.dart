@@ -21,7 +21,7 @@ void main() {
     'Resume all',
     (builder, _) {
       group(
-        'Given an idle Claude chat reporting session "ra-idle" and one in the turn of "Go on" reporting "ra-busy", Pause all pulled, the idle one paused and the other waiting for its turn\'s end,',
+        'Given an idle Claude chat reporting session "ra-idle" with `sleep 600` left running, and one in the turn of "Go on" reporting "ra-busy", Pause all pulled, the idle one paused and the other waiting for its turn\'s end,',
         () {
           late PauseWorld world;
           late AgentView idle;
@@ -29,7 +29,11 @@ void main() {
 
           setUpAll(() async {
             world = await PauseWorld.start(builder);
-            (idle, _) = await idleChat(world, 'ra-idle');
+            (idle, _) = await idleChat(
+              world,
+              'ra-idle',
+              leftRunning: 'sleep 600',
+            );
             (busy, _) = await idleChat(world, 'ra-busy');
             await world.agents.send(busy.id, 'Go on');
             await world.status(busy.id, 'working');
@@ -94,7 +98,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator and its member "implementer", both idle with their sessions, and another idle Claude chat reporting "ra-other", all paused by Pause all,',
+        'Given a coordinator and its member "implementer", both idle with their sessions, and another idle Claude chat reporting "ra-other", each with `sleep 600` left running, all paused by Pause all,',
         () {
           late PauseWorld world;
           late AgentView coordinator;
@@ -104,8 +108,16 @@ void main() {
           setUpAll(() async {
             await noEarlierChats(builder);
             world = await PauseWorld.start(builder, roles: await teamRoles());
-            (coordinator, member) = await teamOf(world, 'ra-team');
-            (other, _) = await idleChat(world, 'ra-other');
+            (coordinator, member) = await teamOf(
+              world,
+              'ra-team',
+              leftRunning: 'sleep 600',
+            );
+            (other, _) = await idleChat(
+              world,
+              'ra-other',
+              leftRunning: 'sleep 600',
+            );
             await world.pauses.pauseAll();
             await until(
               () => [
@@ -187,7 +199,7 @@ void main() {
       );
 
       group(
-        'Given an idle Claude chat reporting session "ra-marked", marked to pause by Pause all as the server stopped, and the restarted server ending its terminal, hc yet to answer,',
+        'Given an idle Claude chat reporting session "ra-marked" with `sleep 600` left running, marked to pause by Pause all as the server stopped, and the restarted server ending its terminal, hc yet to answer,',
         () {
           late PauseWorld after;
           late AgentView agent;
@@ -196,7 +208,11 @@ void main() {
           setUpAll(() async {
             await noEarlierChats(builder);
             final before = await PauseWorld.start(builder);
-            (agent, _) = await idleChat(before, 'ra-marked');
+            (agent, _) = await idleChat(
+              before,
+              'ra-marked',
+              leftRunning: 'sleep 600',
+            );
             final answer = before.core.onCall;
             before.core.onCall = (method, params) => method == 'terminal.kill'
                 ? FakeHcCore.noReply

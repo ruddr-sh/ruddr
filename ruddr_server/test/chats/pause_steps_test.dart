@@ -607,13 +607,13 @@ void main() {
         });
 
         test(
-          'when Resume all brings it back and it rests, '
-          'then it\'s told nothing.',
+          'when you pull Resume all, '
+          'then it isn\'t started again (S783).',
           () async {
             await world.resumeAll();
-            final told = await world.toldBack(agent, count: 0);
+            final runs = await world.runsInTime(agent);
 
-            expect(told, isEmpty);
+            expect(runs, 1);
           },
         );
 

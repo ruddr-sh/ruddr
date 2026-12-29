@@ -511,13 +511,18 @@ void main() {
   );
 
   test(
-    'Given an agent Pause all held and Resume all lets go of, resumed, '
+    'Given an agent Pause all held with `sleep 600` left running and Resume all lets go of, resumed, '
     'when its new program ends before it is in, '
     'then it stands stopped by that exit, on its way back no more.',
     () {
-      final run = AgentRun.pausedFrom('t1', why: PauseCause.pauseAll)
-        ..ask(const LetGo())
-        ..ask(const Resume(why: ResumeCause.all));
+      final run =
+          AgentRun.pausedFrom(
+              't1',
+              why: PauseCause.pauseAll,
+              leftRunning: 'sleep 600',
+            )
+            ..ask(const LetGo())
+            ..ask(const Resume(why: ResumeCause.all));
 
       endsAtOnce(run, 't2');
 

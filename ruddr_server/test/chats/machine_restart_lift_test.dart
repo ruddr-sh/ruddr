@@ -148,7 +148,7 @@ void main() {
 
       /// [chat] back at rest in its new terminal, naming [session] again, at
       /// [path], as Claude does as it resumes: without it, no pause has it
-      /// to come back to.
+      /// to come back to. Told what ended, it runs `sleep 600` again.
       Future<AgentView> backNaming(
         AgentView chat,
         String session,
@@ -156,6 +156,7 @@ void main() {
       ) async {
         final back = await world.readyResumed(chat);
         await world.labelSession(back.id, sessionId: session, path: path);
+        await goesOnLeaving(world, back, path, leftRunning: 'sleep 600');
         return back;
       }
 
@@ -207,7 +208,7 @@ void main() {
       ];
 
       group(
-        'Given a coordinator, its member and a chat of no team at rest, and a chat you had paused by itself, as Pause all stands since 18:42, your switch never turned,',
+        'Given a coordinator, its member and a chat of no team, each with `sleep 600` left running, and a chat you had paused by itself, as Pause all stands since 18:42, your switch never turned,',
         () {
           late AgentView coordinator;
           late AgentView member;
@@ -216,8 +217,16 @@ void main() {
 
           setUpAll(() async {
             await newPc();
-            (coordinator, member) = await teamOf(world, 's700-lift');
-            (alone, _) = await idleChat(world, 's700-alone');
+            (coordinator, member) = await teamOf(
+              world,
+              's700-lift',
+              leftRunning: 'sleep 600',
+            );
+            (alone, _) = await idleChat(
+              world,
+              's700-alone',
+              leftRunning: 'sleep 600',
+            );
             (yours, _) = await world.pausedChat('s700-yours');
             await pullAt(pulledAt, [coordinator, member, alone]);
           });
@@ -307,7 +316,7 @@ void main() {
       );
 
       group(
-        'Given seven chats at rest that Pause all holds since 18:42, its sheet open,',
+        'Given seven chats with `sleep 600` left running that Pause all holds since 18:42, its sheet open,',
         () {
           late List<AgentView> seven;
 
@@ -324,7 +333,11 @@ void main() {
             await newPc();
             seven = [
               for (var chat = 1; chat <= 7; chat++)
-                (await idleChat(world, 's771-$chat')).$1,
+                (await idleChat(
+                  world,
+                  's771-$chat',
+                  leftRunning: 'sleep 600',
+                )).$1,
             ];
             await pullAt(pulledAt, seven);
           });
@@ -392,7 +405,7 @@ void main() {
       );
 
       group(
-        'Given three chats that Resume all let go of, each in its new terminal, none having reported yet,',
+        'Given three chats with `sleep 600` left running that Resume all let go of, each in its new terminal, none having reported yet,',
         () {
           late List<AgentView> three;
 
@@ -400,7 +413,11 @@ void main() {
             await newPc();
             three = [
               for (var chat = 1; chat <= 3; chat++)
-                (await idleChat(world, 's771-way-$chat')).$1,
+                (await idleChat(
+                  world,
+                  's771-way-$chat',
+                  leftRunning: 'sleep 600',
+                )).$1,
             ];
             await pullAt(pulledAt, three);
             await world.pauses.resumeAll();
@@ -455,243 +472,262 @@ void main() {
         },
       );
 
-      group('Given two chats at rest that Pause all holds since 18:42,', () {
-        late AgentView one;
-        late AgentView two;
-        late String onePath;
-        late String twoPath;
+      group(
+        'Given two chats with `sleep 600` left running that Pause all holds since 18:42,',
+        () {
+          late AgentView one;
+          late AgentView two;
+          late String onePath;
+          late String twoPath;
 
-        setUp(() async {
-          await newPc();
-          (one, onePath) = await idleChat(world, 's700-one');
-          (two, twoPath) = await idleChat(world, 's700-two');
-          await pullAt(pulledAt, [one, two]);
-        });
-
-        test('when the server alone starts again, '
-            'then Pause all holds both still.', () async {
-          await restartServer();
-
-          expect(held([one, two]), [true, true]);
-        });
-
-        test(
-          'when the server alone starts again, and a sheet opens before it knows its agents, '
-          'then the sheet isn\'t told whom Pause all holds yet.',
-          () async {
-            late PauseAllTold told;
-            await world.close();
-            world = await PauseWorld.start(
-              builder,
-              core: world.core,
-              terminals: world.terminals,
-              pullClock: clock,
-              roles: roles,
-              lateStart: boots.start(),
-              beforePauses: (starting) async => told = await untilDone(
-                starting.pauses.watchAll().first,
-                'what it\'s told at once',
-              ),
+          setUp(() async {
+            await newPc();
+            (one, onePath) = await idleChat(
+              world,
+              's700-one',
+              leftRunning: 'sleep 600',
             );
+            (two, twoPath) = await idleChat(
+              world,
+              's700-two',
+              leftRunning: 'sleep 600',
+            );
+            await pullAt(pulledAt, [one, two]);
+          });
 
-            expect(told.holds, isNull);
-          },
-        );
-
-        test(
-          'when the server leaves with a Ruddr that is uninstalled, and starts again once this PC restarted and Ruddr is put in again, '
-          'then Pause all holds both still (A554).',
-          () async {
-            await boots.running.forget();
-            await restartPc(at: restartedAt);
+          test('when the server alone starts again, '
+              'then Pause all holds both still.', () async {
+            await restartServer();
 
             expect(held([one, two]), [true, true]);
-          },
-        );
+          });
 
-        test('when you turn the switch off and this PC restarts, '
-            'then Pause all holds both still.', () async {
-          await world.pauses.setResumesAfterRestart(false);
-          await restartPc(at: restartedAt);
+          test(
+            'when the server leaves with a Ruddr that is uninstalled, and starts again once this PC restarted and Ruddr is put in again, '
+            'then Pause all holds both still (A554).',
+            () async {
+              await boots.running.forget();
+              await restartPc(at: restartedAt);
 
-          expect(held([one, two]), [true, true]);
-        });
+              expect(held([one, two]), [true, true]);
+            },
+          );
 
-        test(
-          'when this PC restarts with the switch off, you turn it on, and the server alone starts again, '
-          'then Pause all holds both still.',
-          () async {
+          test(
+            'when the server alone starts again, and a sheet opens before it knows its agents, '
+            'then the sheet isn\'t told whom Pause all holds yet.',
+            () async {
+              late PauseAllTold told;
+              await world.close();
+              world = await PauseWorld.start(
+                builder,
+                core: world.core,
+                terminals: world.terminals,
+                pullClock: clock,
+                roles: roles,
+                lateStart: boots.start(),
+                beforePauses: (starting) async => told = await untilDone(
+                  starting.pauses.watchAll().first,
+                  'what it\'s told at once',
+                ),
+              );
+
+              expect(told.holds, isNull);
+            },
+          );
+
+          test('when you turn the switch off and this PC restarts, '
+              'then Pause all holds both still.', () async {
             await world.pauses.setResumesAfterRestart(false);
             await restartPc(at: restartedAt);
-            await world.pauses.setResumesAfterRestart(true);
-            await restartServer();
 
             expect(held([one, two]), [true, true]);
-          },
-        );
+          });
 
-        test(
-          'when this PC restarts with the switch off, you turn it on, and it restarts again, '
-          'then both come back.',
-          () async {
-            await world.pauses.setResumesAfterRestart(false);
-            await restartPc(at: restartedAt);
-            await world.pauses.setResumesAfterRestart(true);
-            await restartPc(at: againAt);
-            await world.readyResumed(one);
-            await world.readyResumed(two);
+          test(
+            'when this PC restarts with the switch off, you turn it on, and the server alone starts again, '
+            'then Pause all holds both still.',
+            () async {
+              await world.pauses.setResumesAfterRestart(false);
+              await restartPc(at: restartedAt);
+              await world.pauses.setResumesAfterRestart(true);
+              await restartServer();
 
-            expect(held([one, two]), [false, false]);
-          },
-        );
+              expect(held([one, two]), [true, true]);
+            },
+          );
 
-        test(
-          'when this PC restarts and its server stops as it starts, before hc answered it, and starts again, '
-          'then both come back.',
-          () async {
-            await restartPc(
-              at: restartedAt,
-              startsFirst: () => boots.start().begin(),
-            );
-            await world.readyResumed(one);
-            await world.readyResumed(two);
+          test(
+            'when this PC restarts with the switch off, you turn it on, and it restarts again, '
+            'then both come back.',
+            () async {
+              await world.pauses.setResumesAfterRestart(false);
+              await restartPc(at: restartedAt);
+              await world.pauses.setResumesAfterRestart(true);
+              await restartPc(at: againAt);
+              await world.readyResumed(one);
+              await world.readyResumed(two);
 
-            expect(held([one, two]), [false, false]);
-          },
-        );
+              expect(held([one, two]), [false, false]);
+            },
+          );
 
-        test(
-          'when this PC restarts, both are back, you pull Pause all again, and the server alone starts again, '
-          'then Pause all holds both still.',
-          () async {
-            await restartPc(at: restartedAt);
-            final back = [
-              await backNaming(one, 's700-one', onePath),
-              await backNaming(two, 's700-two', twoPath),
-            ];
-            await toldAllBack();
-            await pullAt(againAt, back);
-            await restartServer();
+          test(
+            'when this PC restarts and its server stops as it starts, before hc answered it, and starts again, '
+            'then both come back.',
+            () async {
+              await restartPc(
+                at: restartedAt,
+                startsFirst: () => boots.start().begin(),
+              );
+              await world.readyResumed(one);
+              await world.readyResumed(two);
 
-            expect(held([one, two]), [true, true]);
-          },
-        );
+              expect(held([one, two]), [false, false]);
+            },
+          );
 
-        test(
-          'when this PC restarts, both are back, you pull Pause all again, and then Resume all, '
-          'then the sheet is told that both come back, and of no restart.',
-          () async {
-            await restartPc(at: restartedAt);
-            final back = [
-              await backNaming(one, 's700-one', onePath),
-              await backNaming(two, 's700-two', twoPath),
-            ];
-            await toldAllBack();
-            await pullAt(againAt, back);
-            final release = holdRunOf(two);
-            await world.pauses.resumeAll();
-            final told = await toldNow();
-            release();
+          test(
+            'when this PC restarts, both are back, you pull Pause all again, and the server alone starts again, '
+            'then Pause all holds both still.',
+            () async {
+              await restartPc(at: restartedAt);
+              final back = [
+                await backNaming(one, 's700-one', onePath),
+                await backNaming(two, 's700-two', twoPath),
+              ];
+              await toldAllBack();
+              await pullAt(againAt, back);
+              await restartServer();
 
-            expect(told.returning, [one.chatId, two.chatId]);
-            expect(told.restartedAt, isNull);
-          },
-        );
+              expect(held([one, two]), [true, true]);
+            },
+          );
 
-        test(
-          'when this PC restarts, you pull Pause all again before the second is back, and the server alone starts again, '
-          'then Pause all holds both still.',
-          () async {
-            final release = holdRunOf(two);
-            await restartPc(at: restartedAt);
-            final first = await backNaming(one, 's700-one', onePath);
-            clock.moveTo(againAt);
-            await world.pauses.pauseAll();
-            release();
-            await untilPaused([first, two]);
-            await restartServer();
+          test(
+            'when this PC restarts, both are back, you pull Pause all again, and then Resume all, '
+            'then the sheet is told that both come back, and of no restart.',
+            () async {
+              await restartPc(at: restartedAt);
+              final back = [
+                await backNaming(one, 's700-one', onePath),
+                await backNaming(two, 's700-two', twoPath),
+              ];
+              await toldAllBack();
+              await pullAt(againAt, back);
+              final release = holdRunOf(two);
+              await world.pauses.resumeAll();
+              final told = await toldNow();
+              release();
 
-            expect(held([one, two]), [true, true]);
-          },
-        );
+              expect(told.returning, [one.chatId, two.chatId]);
+              expect(told.restartedAt, isNull);
+            },
+          );
 
-        test(
-          'when this PC restarts, the first is back and you pause it, and the server alone starts again before the second is back, '
-          'then the sheet is told that the second alone comes back, and of 18:50\'s restart.',
-          () async {
-            holdRunOf(two);
-            await restartPc(at: restartedAt);
-            final back = await backNaming(one, 's700-one', onePath);
-            await untilBack(one);
-            await world.pauses.pause(one.chatId);
-            await untilPaused([back]);
-            await restartServer();
-            final told = await toldNow();
+          test(
+            'when this PC restarts, you pull Pause all again before the second is back, and the server alone starts again, '
+            'then Pause all holds both still.',
+            () async {
+              final release = holdRunOf(two);
+              await restartPc(at: restartedAt);
+              final first = await backNaming(one, 's700-one', onePath);
+              clock.moveTo(againAt);
+              await world.pauses.pauseAll();
+              release();
+              await untilPaused([first, two]);
+              await restartServer();
 
-            expect(told.returning, [two.chatId]);
-            expect(told.restartedAt, restartedAt);
-          },
-        );
+              expect(held([one, two]), [true, true]);
+            },
+          );
 
-        test(
-          'when this PC restarts, the first is back and stops at its usage limit until 22:00, and the server alone starts again before the second is back, '
-          'then the sheet is told that both come back, and the first waits for its limit still.',
-          () async {
-            holdRunOf(two);
-            await restartPc(at: restartedAt);
-            await backNaming(one, 's700-one', onePath);
-            await untilBack(one);
-            await world.agents.turnFailed(
-              one.chatId,
-              Interruption(
-                cause: InterruptionCause.usageLimit,
-                since: clock.now(),
-                nextTryAt: DateTime.utc(2026, 12, 24, 22),
-              ),
-            );
-            await restartServer();
-            final told = await toldNow();
-            // A move of the rules alone, through its record's own queue:
-            // what the start asked of it is taken by then.
-            await pumpEventQueue();
-            await world.agents.ask(one.chatId, const m.TeamMoved());
+          test(
+            'when this PC restarts, the first is back and you pause it, and the server alone starts again before the second is back, '
+            'then the sheet is told that the second alone comes back, and of 18:50\'s restart.',
+            () async {
+              holdRunOf(two);
+              await restartPc(at: restartedAt);
+              final back = await backNaming(one, 's700-one', onePath);
+              await untilBack(one);
+              await world.pauses.pause(one.chatId);
+              await untilPaused([back]);
+              await restartServer();
+              final told = await toldNow();
 
-            expect(told.returning, [one.chatId, two.chatId]);
-            expect(
-              world.agents.recordOf(one.chatId)?.stand,
-              isA<m.Interrupted>(),
-            );
-          },
-        );
+              expect(told.returning, [two.chatId]);
+              expect(told.restartedAt, restartedAt);
+            },
+          );
 
-        test(
-          'when this PC restarts, the first is back, and it restarts again at 19:10 before the second is, '
-          'then the second comes back, the sheet told of 19:10\'s restart.',
-          () async {
-            final release = holdRunOf(two);
-            await restartPc(at: restartedAt);
-            await world.readyResumed(one);
-            await restartPc(at: againAt);
-            final told = await toldNow();
-            release();
-            await world.readyResumed(two);
+          test(
+            'when this PC restarts, the first is back and stops at its usage limit until 22:00, and the server alone starts again before the second is back, '
+            'then the sheet is told that both come back, and the first waits for its limit still.',
+            () async {
+              holdRunOf(two);
+              await restartPc(at: restartedAt);
+              await backNaming(one, 's700-one', onePath);
+              await untilBack(one);
+              await world.agents.turnFailed(
+                one.chatId,
+                Interruption(
+                  cause: InterruptionCause.usageLimit,
+                  since: clock.now(),
+                  nextTryAt: DateTime.utc(2026, 12, 24, 22),
+                ),
+              );
+              await restartServer();
+              final told = await toldNow();
+              // A move of the rules alone, through its record's own queue:
+              // what the start asked of it is taken by then.
+              await pumpEventQueue();
+              await world.agents.ask(one.chatId, const m.TeamMoved());
 
-            expect(told.returning, [two.chatId]);
-            expect(told.restartedAt, againAt);
-          },
-        );
-      });
+              expect(told.returning, [one.chatId, two.chatId]);
+              expect(
+                world.agents.recordOf(one.chatId)?.stand,
+                isA<m.Interrupted>(),
+              );
+            },
+          );
+
+          test(
+            'when this PC restarts, the first is back, and it restarts again at 19:10 before the second is, '
+            'then the second comes back, the sheet told of 19:10\'s restart.',
+            () async {
+              final release = holdRunOf(two);
+              await restartPc(at: restartedAt);
+              await world.readyResumed(one);
+              await restartPc(at: againAt);
+              final told = await toldNow();
+              release();
+              await world.readyResumed(two);
+
+              expect(told.returning, [two.chatId]);
+              expect(told.restartedAt, againAt);
+            },
+          );
+        },
+      );
 
       group(
-        'Given two chats that Pause all held, both started again as this PC restarted at 18:50, neither having reported yet in its new terminal,',
+        'Given two chats with `sleep 600` left running that Pause all held, both started again as this PC restarted at 18:50, neither having reported yet in its new terminal,',
         () {
           late AgentView one;
           late AgentView two;
 
           setUp(() async {
             await newPc();
-            (one, _) = await idleChat(world, 's700-one');
-            (two, _) = await idleChat(world, 's700-two');
+            (one, _) = await idleChat(
+              world,
+              's700-one',
+              leftRunning: 'sleep 600',
+            );
+            (two, _) = await idleChat(
+              world,
+              's700-two',
+              leftRunning: 'sleep 600',
+            );
             await pullAt(pulledAt, [one, two]);
             await restartPc(at: restartedAt);
             await untilJoining([one, two]);
@@ -829,7 +865,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator, its member and a chat of no team that Pause all holds, a message of yours waiting in the member\'s chat, which you had paused and it was waking as you pulled, and the coordinator\'s next launch held in hc,',
+        'Given a coordinator, its member and a chat of no team, each with `sleep 600` left running, that Pause all holds, a message of yours waiting in the member\'s chat, which you had paused and it was waking as you pulled, and the coordinator\'s next launch held in hc,',
         () {
           late AgentView coordinator;
           late AgentView member;
@@ -838,8 +874,16 @@ void main() {
 
           setUp(() async {
             await newPc();
-            (coordinator, member) = await teamOf(world, 's700-waking');
-            (alone, _) = await idleChat(world, 's700-beside');
+            (coordinator, member) = await teamOf(
+              world,
+              's700-waking',
+              leftRunning: 'sleep 600',
+            );
+            (alone, _) = await idleChat(
+              world,
+              's700-beside',
+              leftRunning: 'sleep 600',
+            );
             await world.pauses.pause(member.chatId);
             await untilPaused([member]);
             final wakes = holdRunOf(member);
@@ -958,10 +1002,10 @@ void main() {
           });
 
           group(
-            'when this PC restarts 20 seconds later, `sleep 300` having reported back once its server had stopped, and the one at rest is back before the other\'s transcript is read,',
+            'when this PC restarts 20 seconds later, `sleep 300` having reported back once its server had stopped, its transcript read last,',
             () {
               late List<String> told;
-              late List<String> restingTold;
+              late int restingRuns;
 
               setUpAll(() async {
                 final reads = HeldReads(atWork.path)..hold();
@@ -979,11 +1023,9 @@ void main() {
                     ],
                   },
                 );
-                await pc.toldBack(atRest, count: 0);
-                await pc.untilBack(atRest);
-                restingTold = pc.typedBack(atRest);
                 reads.release();
                 told = await pc.toldBack(atWork, count: 1);
+                restingRuns = await pc.runsInTime(atRest);
               });
 
               test(
@@ -997,8 +1039,8 @@ void main() {
                 },
               );
 
-              test('then the one at rest comes back, told nothing.', () {
-                expect(restingTold, isEmpty);
+              test('then the one at rest isn\'t started again (S783).', () {
+                expect(restingRuns, 1);
               });
             },
           );

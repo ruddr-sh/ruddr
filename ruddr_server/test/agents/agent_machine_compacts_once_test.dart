@@ -249,9 +249,10 @@ void main() {
       });
 
       test(
-        'when Pause all takes it, compacting large contexts first, its context over the threshold, '
+        'when it leaves `sleep 300` running and Pause all takes it, compacting large contexts first, its context over the threshold, '
         'then the pause compacts it first, the task to compact.',
         () {
+          run.ask(AgentRun.leaves('t2', 'sleep 300'));
           run.ask(const Pause(why: PauseCause.pauseAll, compactsFirst: true));
           run.ask(PauseCompacts(run.attempt, compacts: true));
 

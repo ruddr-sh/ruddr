@@ -417,6 +417,7 @@ abstract final class _Commands {
             open.copyWith(
               cause: PauseCause.pauseAll,
               goal: PauseGoal.paused,
+              letGo: false,
               compactsFirst: compactsFirst,
             ),
           );
@@ -445,6 +446,7 @@ abstract final class _Commands {
               : open.copyWith(
                   cause: PauseCause.pauseAll,
                   goal: PauseGoal.paused,
+                  letGo: false,
                   compactsFirst: compactsFirst,
                 ),
         );
@@ -520,6 +522,20 @@ abstract final class _Commands {
         return null;
       case Moving():
         return const Refused('on its way: no process of it runs yet');
+      // At rest with no process (S783), it's paused as you asked, until you
+      // resume it.
+      case Paused() when record.asleep && why == PauseCause.you:
+        s.record = record.copyWith(pausedAt: s.now);
+        s.pause(
+          PauseRec(
+            s.id(),
+            attempt: record.attempt,
+            cause: why,
+            goal: PauseGoal.paused,
+            phase: PausePhase.done,
+          ),
+        );
+        return null;
       case Paused():
         return const Refused('paused already', kind: Refusal.shares);
       case Ended():
@@ -593,6 +609,9 @@ abstract final class _Commands {
         // The end of its terminal that the pause before it took stays taken
         // (S763): untaken, it would close its interruption.
         took: s.record.donePause?.took,
+        // That end isn't this one's: what it holds was to come back, so
+        // Resume all starts it, at rest or not (S783).
+        onItsWay: true,
         compactsFirst: compactsFirst,
       ),
     );
@@ -645,7 +664,8 @@ abstract final class _Commands {
         at: s.now,
         pulledIn: s.place(),
         by: by,
-        compactsFirst: compactsFirst,
+        // One at rest compacts as it next starts, if it should (S783).
+        compactsFirst: compactsFirst && !s.record.restsNow,
         // Until its agent names its session, a resume's too, as before.
         deadline: s.record.liveTerminal!.named || silent
             ? null
@@ -755,9 +775,22 @@ abstract final class _Commands {
         resumeFrom(s, paused);
         return null;
       }
+      // One at rest with no process waits for its Resume all (S783).
+      if (record.asleep && s.world.allPaused) {
+        holdForAll(s);
+        return null;
+      }
       return const Refused(
         'a unit wakes only what another agent\'s message would',
       );
+    }
+    // Work that came for one at rest with no process starts it (S783); while
+    // Pause all stands it's held, for its Resume all.
+    if (why == ResumeCause.work) {
+      if (!record.asleep) return const Refused('it isn\'t at rest, asleep');
+      if (s.world.projectHeld) return const Refused(AgentMachine.heldByRename);
+      s.world.allPaused ? holdForAll(s) : resumeFrom(s, stand);
+      return null;
     }
     // A routine's run ends Ruddr's own pause alone (S682): yours holds it,
     // your coordinator's and Pause all's among it, and so does what brings
@@ -839,6 +872,11 @@ abstract final class _Commands {
         // Ruddr's own calls no Pause all off (S696).
         if (!why.isYours && pause.cause == PauseCause.pauseAll) {
           return const Refused(heldByAll);
+        }
+        // Past its mark with nothing under way, it stays down (S783).
+        if (why == ResumeCause.all && pause.marked && s.nothingToResume) {
+          s.pause(pause.copyWith(goal: PauseGoal.resume, letGo: true));
+          return null;
         }
         _unpause(s, pause);
         return null;
@@ -1591,7 +1629,13 @@ abstract final class _Commands {
         hold(s, yours: false);
       case final Paused paused:
         hold(s, yours: false);
-        if (_theirsWake(s, paused)) resumeFrom(s, paused);
+        if (_theirsWake(s, paused)) {
+          resumeFrom(s, paused);
+        } else if (record.asleep && s.world.allPaused) {
+          // At rest with no process, it's Pause all's too (S783): its Resume
+          // all brings it back for what it holds.
+          holdForAll(s);
+        }
       case Ended():
         return const Refused('ended: another agent\'s message wakes nothing');
     }
@@ -2020,11 +2064,27 @@ abstract final class _Commands {
     if (s.stand case Paused(
       cause: PauseCause.pauseAll,
     ) when pause != null && !pause.letGo) {
-      s.pause(pause.copyWith(letGo: true));
+      if (s.nothingToResume) {
+        letRest(s);
+      } else {
+        s.pause(pause.copyWith(letGo: true));
+      }
       return null;
     }
     return const Refused('Pause all holds it not', kind: Refusal.shares);
   }
+
+  /// Resume all lets go of one it has nothing to bring back of (S783): it's
+  /// at rest as before the pull, with no process ([AgentRecord.asleep]).
+  static void letRest(_Step s) => s.pause(
+    s.record.donePause!.copyWith(
+      cause: PauseCause.server,
+      goal: PauseGoal.paused,
+      letGo: false,
+      rests: true,
+      compactsFirst: false,
+    ),
+  );
 
   /// One Resume all let go of didn't come back (S699): paused as yours.
   static Refused? _notBack(_Step s) {
