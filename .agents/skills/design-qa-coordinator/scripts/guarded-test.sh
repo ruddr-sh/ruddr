@@ -23,8 +23,9 @@
 #        suite  13G, 8 CPUs - the Flutter suite at -j 8, with the 1 GB its temporary files hold in memory at once;
 #        server 16G, 8 CPUs - the server suite.
 #      MAX_MEMORY (e.g. 8G or 512M), MAX_CPUS - override the profile's caps.
-#      MIN_AVAILABLE_MB (default 6144) - the free memory the machine always keeps. A run is killed when MemAvailable
-#        drops below it.
+#      MIN_AVAILABLE_MB (default 6144) - the free memory the machine always keeps. When MemAvailable drops below it, the
+#        run that started last of those of the lowest GUARD_CPU_WEIGHT is killed, and the next one only while it's still
+#        short (S801).
 #      MIN_DISK_MB (default 10240) - the disk room the machine always keeps. A run is killed when the room drops below
 #        it.
 #      MAX_QUIET_SECONDS (default 900) - a run whose log gets nothing for this long is killed: a test spinning in a
@@ -93,12 +94,19 @@
 # a run of its name that ended as it waited counts (S592). Its history is that of the runs with their files where its
 # own go, in memory or on disk, the folder in memory taking them when it has room for the memory they expect there:
 #   memory - it expects the highest peak its profile and command, or its GUARD_KEY, reached in their last five runs,
-#     and a quarter more. With no history of its own, it expects what 98 in 100 of its profile's last 200 runs without a
-#     GUARD_KEY took, or its cap where that is lower, while they are under 20 and for a run with a GUARD_KEY (S797: most
-#     runs name other test files than any before them, and each held 6 GB for the 2 it took; at 95 in 100, runs of one
-#     kind started together would have left less than MIN_AVAILABLE_MB free, by a replay of a day's). It starts when
-#     MemAvailable covers that, what the runs already going may still grow into (their expected peak less their
-#     cgroup's use now) and MIN_AVAILABLE_MB.
+#     and a quarter more. With no history of its own, it expects what the middle one of the last 20 runs of its kind and
+#     profile took, once there are five (S801; [kind_of]): a kind is `flutter test` or `dart test`, how many of its test
+#     files run at once and how many it names, and any other command is of one kind. While there are fewer, it expects
+#     what 98 in 100 of its profile's last 200 runs without a GUARD_KEY took, and its cap where that is lower, while
+#     they are under 20 and for a run with a GUARD_KEY (S797: most runs name other test files than any before them, and
+#     each held 6 GB for the 2 it took; at 95 in 100, runs of one kind started together would have left less than
+#     MIN_AVAILABLE_MB free, by a replay of a day's). It starts when MemAvailable covers that, what the runs already
+#     going may still grow into (their expected peak less their cgroup's use now) and MIN_AVAILABLE_MB.
+#     Half of a kind takes more than its middle one, so the memory may run short now and then. One run stops then, not
+#     each that sees it: the one that started last of the lowest GUARD_CPU_WEIGHT at once, and each next one three
+#     samples after, while it's still short, so a land's step goes only when nothing lighter is left. By a replay of 35
+#     hours of runs, none would have been stopped, and they'd have waited half as long as at 98 in 100; with 8 GB less
+#     on the machine, 5 of some 1,400, and a ninth as long (S801).
 #   CPUs - unless GUARD_CPU_WAIT is 0, it starts when at least half its CPUs are idle on the machine, over two
 #     seconds, less the CPUs of the runs started in the last 30 seconds, which may not show yet. Its CPU cap starts at
 #     what is free, up to its own, and rises as CPUs free up.
@@ -231,11 +239,16 @@ linux_floor=$own_floor
 lease_seconds=60
 wait_seconds=20
 ramp_seconds=30
-# The runs with no name that size one with no history of its own (S797), and where theirs go when a line doesn't say.
+# The runs with no name that size one with no history of its own: the last ones of its kind, and how many it takes
+# (S801), or else the last ones of its profile (S797); and where theirs go when a line doesn't say.
+kind_runs=20
+kind_needs=5
 unseen_runs=200
 usual_files=memory
 [[ $os == Darwin ]] && usual_files=disk
 cpu_cap=$cpus
+# The samples the memory stays short for before the next run's turn to stop comes (S801).
+turn_samples=3
 
 to_mb() {
   case $1 in
@@ -314,8 +327,13 @@ fi
 ledger_file=$state/ledger
 waiting_file=$state/waiting
 history_file=$state/history
+# The second a run last stopped for the machine's memory, once it gave its own back (S801).
+short_file=$state/stopped_for_memory
 id="$(date +%s%N).$$"
-label=${log##*/}
+# What the ledger calls the run, in one word, as its lines are read by their words: its weight, for the guards that ask
+# whose turn it is to stop, and its log, any space in it a _ (S801). Guards from before read it whole, as a name.
+label=$weight:${log##*/}
+label=${label//[[:space:]]/_}
 scope="guarded-test-${id}.scope"
 disk_file=$state/disk/$id
 # This run's process group (S765; runs_going): its guard's own process until its command starts.
@@ -337,6 +355,39 @@ fi
 # The history key of the run with its files where $1 says, memory or disk.
 key_of() { printf '%s|%s' "$key_words" "$1" | cksum | cut -d' ' -f1; }
 key=$(key_of disk)
+
+# The kind of run a command is, given its words (S801): `<tool>/<at once>/<files>` for `flutter test` and `dart test`,
+# with how many of its test files run at once, `all` of them or its -j where that is fewer, and how many it names: `few`
+# for one or two, `some` for up to eight, `many`, or a `folder`, when it names one or nothing; and `other` for any other
+# command, a script that runs such a test among them.
+kind_of() {
+  local tool=${1##*/} word at_once="" files=0 many=folder folder=0
+  if [[ $tool != flutter && $tool != dart ]] || [[ ${2:-} != test ]]; then
+    echo other
+    return
+  fi
+  shift 2
+  while (( $# )); do
+    word=$1; shift
+    case $word in
+      -j|--concurrency) at_once=${1:-}; (( $# )) && shift ;;
+      -j*) at_once=${word#-j} ;;
+      --concurrency=*) at_once=${word#*=} ;;
+      -*) ;;
+      *.dart*) files=$(( files + 1 )) ;;
+      *) [[ -d $word ]] && folder=1 ;;
+    esac
+  done
+  [[ $at_once =~ ^[1-9][0-9]*$ ]] || at_once=all
+  if (( files && ! folder )); then
+    many=many
+    (( files <= 8 )) && many=some
+    (( files <= 2 )) && many=few
+    [[ $at_once != all ]] && (( at_once >= files )) && at_once=all
+  fi
+  echo "$tool/$at_once/$many"
+}
+kind=$(kind_of "$@")
 min_cpus=$(( (cpus + 1) / 2 ))
 
 # What differs by OS (S281): each function's Linux body is as it was, and a Mac's does the same with its own tools.
@@ -616,8 +667,8 @@ fi
 
 # What this run expects of the history's <field>: the highest of its last five peaks and a quarter more, from <floor>
 # to <cap>, or <default> without history. History lines are `profile key memory_mb time disk_mb`, and after them `named`
-# for a run of a GUARD_KEY (S537), else where its files were, `memory` or `disk` (S797), which guards before wrote
-# nothing of; guards that predate the disk rule wrote no disk.
+# for a run of a GUARD_KEY (S537), else where its files were, `memory` or `disk` (S797), and its kind (S801), which
+# guards before wrote nothing of; guards that predate the disk rule wrote no disk.
 expected() {
   [[ -r $history_file ]] || { echo "$4"; return; }
   awk -v p="$profile" -v k="$key" -v f="$1" -v floor="$2" -v cap="$3" -v none="$4" '
@@ -630,12 +681,24 @@ expected() {
     }' "$history_file"
 }
 
-# The memory this run expects while it has no history of its own, with its files where $1 says, memory or disk (S797):
-# what 98 in 100 of its profile's last runs with no name took with theirs there, from 512 to its cap; its cap while they
-# are under 20, or for a run of a GUARD_KEY. A line that says nothing of where, as guards before wrote, had them where
-# all but a few go: in memory, or on a Mac, on disk.
+# The memory this run expects while it has no history of its own, with its files where $1 says, memory or disk, from 512
+# to its cap: what the middle one of the last runs of its kind and profile took with theirs there, once there are enough
+# (S801), else what 98 in 100 of its profile's last runs with no name did (S797); its cap while they are under 20, or
+# for a run of a GUARD_KEY. A line that says nothing of where, as guards before wrote, had them where all but a few go:
+# in memory, or on a Mac, on disk.
 unseen_mb() {
   [[ -z $named && -r $history_file ]] || { echo "$cap_mb"; return; }
+  local of_kind
+  of_kind=$(awk -v p="$profile" -v where="$1" -v kind="$kind" '
+    $1 == p && $6 == where && $7 == kind { print $3 }' "$history_file" \
+    | tail -n "$kind_runs" | sort -n | awk -v needs="$kind_needs" -v cap="$cap_mb" '
+      { peaks[NR] = $1 }
+      END {
+        if (NR < needs) exit
+        e = peaks[int((NR + 1) / 2)]; if (e < 512) e = 512
+        print (e > cap ? cap : e)
+      }')
+  [[ -n $of_kind ]] && { echo "$of_kind"; return; }
   awk -v p="$profile" -v where="$1" -v unsaid="$usual_files" '
     $1 == p && $6 != "named" && ($6 == "" ? unsaid : $6) == where { print $3 }' "$history_file" \
     | tail -n "$unseen_runs" | sort -n | awk -v cap="$cap_mb" '
@@ -951,7 +1014,9 @@ runs_going() {
 # The runs waiting for room keep `id weight expiry arrived due label` in $waiting_file, guards that predate the due rule
 # `id weight expiry label`: `reserve` refuses a run while one of a higher weight waits, or one of its own weight that
 # is due and came before it, and keeps a refused run's own line there for wait_seconds; a run that reserves or
-# releases drops it.
+# releases drops it. `turn` changes nothing, and prints how many runs stop before this one when the memory is short,
+# each one going of a lower weight or of an older guard, each of its own weight that started later, and one that stopped
+# for it within a turn, and how many are going in all (S801).
 # Says how many runs, $1, stand before this one, and when it is due, or since when, at time $2.
 standing() {
   local who=none
@@ -988,6 +1053,33 @@ ledger() {
       } > "$waiting_file.tmp"
       mv "$waiting_file.tmp" "$waiting_file"
     }
+    if [[ $1 == turn ]]; then
+      # Later by the second each started in its line here, this one's too, as every guard reads it, and then by id. One
+      # whose label says no weight counts under every weight: its guard is an older one, which stops it at its first
+      # short sample whatever else is going, so what it gives back comes first.
+      mine=$(awk -v id="$id" '$1 == id {print $7}' "$ledger_file")
+      sooner=0
+      runs=1
+      while read -r oid _ _ _ _ olabel ostarted; do
+        [[ -z $oid ]] && continue
+        runs=$(( runs + 1 ))
+        oweight=0
+        [[ $olabel =~ ^([0-9]+): ]] && oweight=${BASH_REMATCH[1]}
+        ostarted=${ostarted##* }
+        [[ $ostarted =~ ^[0-9]+$ ]] || ostarted=0
+        if (( oweight < weight || (oweight == weight && ostarted > ${mine:-$started}) )) \
+          || { (( oweight == weight && ostarted == ${mine:-$started} )) && [[ $oid > $id ]]; }; then
+          sooner=$(( sooner + 1 ))
+        fi
+      done <<< "$others"
+      # One that stopped for it has left the ledger, and what it gave back has its samples to show too.
+      if read -r stopped_at 2>/dev/null < "$short_file" && [[ $stopped_at =~ ^[0-9]+$ ]] \
+        && (( now - stopped_at < turn_samples * sample )); then
+        sooner=$(( sooner + 1 ))
+      fi
+      echo "$sooner $runs"
+      exit 0
+    fi
     if [[ $1 == reserve ]] && (( wait_room )); then
       # The waiting runs that stand before this one: each of a higher weight, and each of its own that is due and came
       # before it, by the second it came and then by id.
@@ -1016,7 +1108,9 @@ ledger() {
         [[ -z $oid ]] && continue
         used=$(run_held_mb "$oid")
         (( oexpect > used )) && growth=$(( growth + oexpect - used ))
-        [[ -n ${ostarted:-} ]] && (( now - ostarted < ramp_seconds )) && ramping=$(( ramping + ocpus ))
+        # The last word: an older guard's log may have spaces in its name (S801).
+        ostarted=${ostarted##* }
+        [[ $ostarted =~ ^[0-9]+$ ]] && (( now - ostarted < ramp_seconds )) && ramping=$(( ramping + ocpus ))
         if read -r odisk otaken 2>/dev/null < "$state/disk/$oid"; then
           (( odisk > otaken )) && writing=$(( writing + odisk - otaken ))
         fi
@@ -1075,7 +1169,7 @@ took_disk() {
 # Appends this run's memory and disk peaks to the history, keeping its last 500 lines and, beyond them, the last five of
 # each name's (GUARD_KEY), marked `named` after its disk: a land's step runs too seldom to stay among the members' many
 # runs, whose last 500 span about half a day (S537). So do the last of each profile's with no name that size its new
-# ones, those with their files in memory and on disk apart (S797).
+# ones, and the last of each kind's (S801), those with their files in memory and on disk apart (S797).
 remember() {
   (( ${1:-0} > 0 )) || return 0
   (
@@ -1085,18 +1179,20 @@ remember() {
       if [[ -n $named ]]; then
         echo "$profile $key $1 $(date +%s) $2 named"
       else
-        echo "$profile $key $1 $(date +%s) $2 $files_at"
+        echo "$profile $key $1 $(date +%s) $2 $files_at $kind"
       fi
-    } | awk -v keep=500 -v each=5 -v unseen="$unseen_runs" -v unsaid="$usual_files" '
+    } | awk -v keep=500 -v each=5 -v unseen="$unseen_runs" -v of_kind="$kind_runs" -v unsaid="$usual_files" '
       {
         line[NR] = $0
         named[NR] = $6 == "named"
         of[NR] = $1 " " (named[NR] ? $2 : $6 == "" ? unsaid : $6)
+        kind[NR] = named[NR] ? "" : $7
       }
       END {
         for (i = NR; i >= 1; i--) {
           if (i > NR - keep) kept[i] = 1
           if (++seen[named[i], of[i]] <= (named[i] ? each : unseen)) kept[i] = 1
+          if (kind[i] != "" && ++kinds[of[i], kind[i]] <= of_kind) kept[i] = 1
         }
         for (i = 1; i <= NR; i++) if (i in kept) print line[i]
       }' > "$history_file.tmp"
@@ -1145,7 +1241,7 @@ run_defines=""
 run_kernel=""
 mem_log="${log%.log}.mem.tsv"
 peak_rss=0; low_avail=999999; peak_tmp=0; peak_load=0; peak_run=0; first_cap=$cpu_cap
-peak_disk=0; low_room=999999999; killed=0; killed_for=""; oom_kills=0; cut=0
+peak_disk=0; low_room=999999999; killed=0; killed_for=""; killed_short=0; oom_kills=0; cut=0
 
 # Waits for the reader of the run's output (GUARD_ECHO) to have written it all: it ends once nothing of the run, stopped
 # by now, holds its pipe open. One still there after five seconds, as with a run that never opened it, is ended.
@@ -1176,6 +1272,7 @@ cleanup() {
     status=1
   fi
   end_echo
+  (( killed_short )) && date +%s > "$short_file"
   ledger release
   # A run cut short would teach the next ones too little.
   (( killed || cut || status == 130 || status == 143 )) || remember "$peak_run" "$peak_disk"
@@ -1248,6 +1345,26 @@ kill_run() {
   kill -TERM -- "-$pid" 2>/dev/null; sleep 5; kill -KILL -- "-$pid" 2>/dev/null
 }
 
+# Whether this run is the one to stop now that the memory is short, and why, in $short_for (S801). Of the runs of the
+# lowest weight, the one that started last stops at its first short sample, and each next one once the memory stayed
+# short for $turn_samples samples more for each before it, whatever became of their guards: one stopped gives its memory
+# back first.
+short_samples=0
+short_turn=0
+short_for=""
+my_turn() {
+  local sooner runs
+  if (( short_samples == 0 )); then
+    read -r sooner runs < <(ledger turn)
+    short_turn=$(( sooner * turn_samples ))
+    short_for=""
+    (( runs > 1 )) && short_for=", and of the ${runs} runs going, this one started last at the lowest weight"
+    (( sooner )) && short_for=" still, after the turn of ${sooner} lighter or started later"
+  fi
+  short_samples=$(( short_samples + 1 ))
+  (( short_samples > short_turn ))
+}
+
 cgroup=""
 cap_start
 next_renewal=$((SECONDS + 15))
@@ -1273,8 +1390,11 @@ while kill -0 "$pid" 2>/dev/null; do
     kill_run "$over"
     break
   fi
-  if (( avail < min_mb )); then
-    kill_run "MemAvailable ${avail} MB < ${min_mb} MB" room
+  if (( avail >= min_mb )); then
+    short_samples=0
+  elif my_turn; then
+    killed_short=1
+    kill_run "MemAvailable ${avail} MB < ${min_mb} MB${short_for}" room
     break
   fi
   if (( room < min_disk_mb )); then

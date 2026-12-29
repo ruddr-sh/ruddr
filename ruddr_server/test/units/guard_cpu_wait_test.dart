@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../support/scratch_files.dart';
 import 'support/guard_runs.dart';
 
@@ -83,6 +84,65 @@ void main() {
             ],
           );
         },
+      );
+    },
+  );
+
+  test(
+    'Given a guarded run of 2 CPUs that has just started, its GUARD_KEY "app few" and its log named "gradle build.log", a space in each, '
+    'when another run is guarded, with no room for the memory it keeps free, '
+    'then it waits, counting the 2 CPUs as starting, and its guard says nothing else (S801).',
+    () async {
+      final folder = await newScratch('guard-cpu-wait');
+      await GuardRun.start(
+        folder,
+        {
+          'GUARD_PROFILE': 'small',
+          'GUARD_KEY': 'app few',
+          'GUARD_WAIT': '0',
+          'GUARD_CPU_WAIT': '0',
+          'MAX_CPUS': '2',
+          'MIN_AVAILABLE_MB': '0',
+          'MIN_DISK_MB': '0',
+        },
+        ['sh', '-c', 'touch going && exec tail -f /dev/null'],
+        logName: 'gradle build.log',
+      );
+      await until(
+        () => File('$folder/going').existsSync(),
+        what: 'the first run going',
+      );
+
+      final run = await GuardRun.start(folder, _noRoom, _ran);
+      final wait = await run.firstWait;
+      await run.stop();
+
+      expect(
+        [wait, run.lines],
+        [contains(' idle, 2 starting;'), run.waits],
+      );
+    },
+  );
+
+  test(
+    'Given an older guard\'s run of 2 CPUs that has just started, whose line in the ledger has a space in its log\'s name, "gradle build.log", '
+    'when a run is guarded, with no room for the memory it keeps free, '
+    'then it waits, counting the 2 CPUs as starting, and its guard says nothing else (S801).',
+    () async {
+      final folder = await newScratch('guard-cpu-wait');
+      await Directory('$folder/state').create();
+      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      await File(
+        '$folder/state/ledger',
+      ).writeAsString('other 0 ${now + 600} 2 0 gradle build.log $now\n');
+
+      final run = await GuardRun.start(folder, _noRoom, _ran);
+      final wait = await run.firstWait;
+      await run.stop();
+
+      expect(
+        [wait, run.lines],
+        [contains(' idle, 2 starting;'), run.waits],
       );
     },
   );
@@ -203,6 +263,16 @@ void main() {
 
 /// A command that says it ran.
 const _ran = ['echo', 'ran'];
+
+/// A small run of one CPU that keeps 99999999 MB of memory free, more than
+/// a machine has, so it waits.
+const _noRoom = {
+  'GUARD_PROFILE': 'small',
+  'MAX_MEMORY': '512M',
+  'MAX_CPUS': '1',
+  'MIN_AVAILABLE_MB': '99999999',
+  'MIN_DISK_MB': '0',
+};
 
 /// A command that prints its cgroup's CPU quota, `cpu.max`, and weight,
 /// `cpu.weight`, each on a line of its own after its name.
