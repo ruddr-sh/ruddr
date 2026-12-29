@@ -217,13 +217,13 @@ Win32Window::MessageHandler(HWND hwnd,
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, TRUE);
       }
+      GiveKeys(Told::kSized);
       return 0;
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
-        SetFocus(child_content_);
-      }
+      GiveKeys(LOWORD(wparam) == WA_INACTIVE ? Told::kDeactivated
+                                             : Told::kActivated);
       return 0;
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
@@ -260,6 +260,18 @@ void Win32Window::SetChildContent(HWND content) {
              frame.bottom - frame.top, true);
 
   SetFocus(child_content_);
+}
+
+void Win32Window::GiveKeys(Told told) {
+  if (child_content_ == nullptr) return;
+  GiveKeysAfter(told, {
+                          [this] {
+                            return GetForegroundWindow() == window_handle_;
+                          },
+                          [this] { return IsIconic(window_handle_) != FALSE; },
+                          [] { return GetFocus() != nullptr; },
+                          [this] { SetFocus(child_content_); },
+                      });
 }
 
 RECT Win32Window::GetClientArea() {

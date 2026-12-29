@@ -16,6 +16,7 @@ import 'shell/sign_in_start.dart';
 import 'shell/system_drops.dart';
 import 'shell/theme_choice.dart';
 import 'shell/view_keeper.dart';
+import 'shell/window_bar.dart' show FrameKeepsKeys;
 import 'shell/window_frame.dart';
 import 'shell/window_keys.dart';
 import 'shell/wsl.dart';
@@ -203,10 +204,16 @@ class AppRoot extends HookConsumerWidget {
                               ? Shell.zoom
                               : 1,
                           // The window's one tip, over every screen (A336); Escape,
-                          // one step at a time, over every screen (A79); and the
-                          // keyboard's layout, which names the keys (L637).
+                          // one step at a time, over every screen (A79); the
+                          // keyboard's layout, which names the keys (L637); and
+                          // your keys, kept in the box as you press the
+                          // window's own frame (A552).
                           child: KeyLayoutWatch(
-                            child: TipLayer(child: EscapeKeys(child: child)),
+                            child: TipLayer(
+                              child: FrameKeepsKeys(
+                                child: EscapeKeys(child: child),
+                              ),
+                            ),
                           ),
                         ),
                       ),

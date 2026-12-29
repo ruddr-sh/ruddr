@@ -230,7 +230,7 @@ class ScreenView extends HookConsumerWidget {
                       padding: const EdgeInsets.only(bottom: _dock),
                       child: TapRegion(
                         groupId: keysGroup,
-                        onTapOutside: (_) => giveBack(),
+                        onTapOutside: WindowFrameRegion.elsewhere(giveBack),
                         child: KeyedTerminal(
                           terminal: terminal,
                           focus: focus,

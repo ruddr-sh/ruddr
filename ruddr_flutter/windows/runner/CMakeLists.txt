@@ -20,6 +20,7 @@ add_executable(${BINARY_NAME} WIN32
   "store_updates.cpp"
   "utils.cpp"
   "win32_window.cpp"
+  "window_keys.cpp"
   "window_place.cpp"
   "window_put.cpp"
   "windows_asks.cpp"

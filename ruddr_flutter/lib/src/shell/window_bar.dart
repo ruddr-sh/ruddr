@@ -101,48 +101,109 @@ class WindowButtons extends StatelessWidget {
     // Undoing the desktop's zoom, what's under it is drawn in the window's
     // own pixels.
     return Unzoomed(
-      child: SizedBox.fromSize(
-        size: size,
-        child: AnimatedBuilder(
-          animation: surface,
-          builder: (context, _) {
-            final hover = Color.lerp(
-              palette.hover,
-              palette.hoverRaised,
-              surface.value,
-            )!;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _WindowButton(
-                  Glyphs.minimize,
-                  tip: 'Minimize',
-                  ground: hover,
-                  onTap: frame.minimize,
-                ),
-                ValueListenableBuilder(
-                  valueListenable: frame.maximized,
-                  builder: (context, maximized, _) => _WindowButton(
-                    maximized ? Glyphs.restore : Glyphs.maximize,
-                    tip: maximized ? 'Restore down' : 'Maximize',
+      child: WindowFrameRegion(
+        child: SizedBox.fromSize(
+          size: size,
+          child: AnimatedBuilder(
+            animation: surface,
+            builder: (context, _) {
+              final hover = Color.lerp(
+                palette.hover,
+                palette.hoverRaised,
+                surface.value,
+              )!;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _WindowButton(
+                    Glyphs.minimize,
+                    tip: 'Minimize',
                     ground: hover,
-                    onTap: frame.toggleMaximized,
+                    onTap: frame.minimize,
                   ),
-                ),
-                _WindowButton(
-                  Glyphs.close,
-                  tip: 'Close',
-                  ground: _closeGround,
-                  glyph: _closeGlyph,
-                  onTap: frame.close,
-                ),
-              ],
-            );
-          },
+                  ValueListenableBuilder(
+                    valueListenable: frame.maximized,
+                    builder: (context, maximized, _) => _WindowButton(
+                      maximized ? Glyphs.restore : Glyphs.maximize,
+                      tip: maximized ? 'Restore down' : 'Maximize',
+                      ground: hover,
+                      onTap: frame.toggleMaximized,
+                    ),
+                  ),
+                  _WindowButton(
+                    Glyphs.close,
+                    tip: 'Close',
+                    ground: _closeGround,
+                    glyph: _closeGlyph,
+                    onTap: frame.close,
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
+}
+
+/// A part of the window's own frame, [child]: its buttons, as its bar is
+/// ([WindowDrag]). The system's own take nobody's keys, so a press here isn't
+/// one outside what you type in, which would put it down: minimized as you
+/// write, the window comes back to the same box and cursor (A552). It's in
+/// the boxes' own region, [TextFieldTapRegion]'s; a box in another is kept by
+/// [FrameKeepsKeys], and what holds your keys and is no box, as a terminal,
+/// takes a press outside it by [elsewhere].
+class WindowFrameRegion extends SingleChildRenderObjectWidget {
+  const WindowFrameRegion({super.key, required super.child});
+
+  /// Whether [press] is on the window's own frame.
+  static bool _took(PointerDownEvent press) {
+    final under = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(under, press.position, press.viewId);
+    return under.path.any((entry) => entry.target is _RenderFrameRegion);
+  }
+
+  /// What a [TapRegion] does with a press outside it, [then], but for one on
+  /// the window's own frame.
+  static TapRegionCallback elsewhere(VoidCallback then) => (press) {
+    if (!_took(press)) then();
+  };
+
+  @override
+  RenderTapRegion createRenderObject(BuildContext context) =>
+      _RenderFrameRegion(registry: TapRegionRegistry.maybeOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderTapRegion renderObject) =>
+      renderObject.registry = TapRegionRegistry.maybeOf(context);
+}
+
+class _RenderFrameRegion extends RenderTapRegion {
+  _RenderFrameRegion({super.registry}) : super(groupId: EditableText);
+}
+
+/// Keeps your keys in each box of [child], whatever region it's in, as you
+/// press the window's own frame ([WindowFrameRegion]). A press anywhere else
+/// outside a box does what it does in Flutter.
+class FrameKeepsKeys extends StatelessWidget {
+  const FrameKeepsKeys({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Actions(
+    actions: {EditableTextTapOutsideIntent: _PressOutside()},
+    child: child,
+  );
+}
+
+class _PressOutside extends Action<EditableTextTapOutsideIntent> {
+  @override
+  Object? invoke(EditableTextTapOutsideIntent intent) =>
+      WindowFrameRegion._took(intent.pointerDownEvent)
+      ? null
+      : callingAction?.invoke(intent);
 }
 
 class _WindowButton extends StatefulWidget {
@@ -255,9 +316,10 @@ class _WindowButtonState extends State<_WindowButton> {
 /// A row of the window's bar, [child]: wherever nothing in it takes the
 /// pointer itself, as a button, a link or a field does, dragging moves the
 /// window, and a double click maximizes or restores it, or does what the
-/// Mac's setting says ([WindowFrame.doubleClickHead]). A window with no
-/// frame of its own, as on a phone, has no bar, and [child] is a row like
-/// any other.
+/// Mac's setting says ([WindowFrame.doubleClickHead]). A press there leaves
+/// your keys and your cursor where they are, as in the system's own apps
+/// (A552; [WindowFrameRegion]). A window with no frame of its own, as on a
+/// phone, has no bar, and [child] is a row like any other.
 class WindowDrag extends ConsumerWidget {
   const WindowDrag({super.key, required this.child});
 
@@ -287,7 +349,11 @@ class _WindowDrag extends SingleChildRenderObjectWidget {
 
   @override
   _RenderWindowDrag createRenderObject(BuildContext context) =>
-      _RenderWindowDrag(frame, settings);
+      _RenderWindowDrag(
+        frame,
+        settings,
+        registry: TapRegionRegistry.maybeOf(context),
+      );
 
   @override
   void updateRenderObject(
@@ -296,14 +362,21 @@ class _WindowDrag extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..frame = frame
-      ..settings = settings;
+      ..settings = settings
+      ..registry = TapRegionRegistry.maybeOf(context);
   }
 }
 
 /// Takes a pointer only where nothing under it listens for one, so a press
 /// on a button or a link is theirs at once, never held for a double click.
-class _RenderWindowDrag extends RenderProxyBox {
-  _RenderWindowDrag(this.frame, DeviceGestureSettings? settings) {
+/// One it takes is the window's own ([WindowFrameRegion]), which takes
+/// nobody's keys; one it leaves is outside what you type in, as anywhere.
+class _RenderWindowDrag extends _RenderFrameRegion {
+  _RenderWindowDrag(
+    this.frame,
+    DeviceGestureSettings? settings, {
+    super.registry,
+  }) {
     this.settings = settings;
   }
 

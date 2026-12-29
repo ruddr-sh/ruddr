@@ -1,7 +1,9 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/live_terminal.dart' show ChatTerminal;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
+import 'package:ruddr_flutter/src/shell/page_markdown.dart' show PageMarkdown;
 import 'package:ruddr_flutter/src/shell/pause.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
@@ -10,18 +12,24 @@ import 'package:ruddr_flutter/src/shell/window_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../support/chat_terminals.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
-import '../support/page_fixtures.dart' show PagesPage;
-import '../support/pages.dart' show doorTo;
+import '../support/keys.dart' show pressKey;
+import '../support/page_fixtures.dart' show MarkdownPage, PagesPage;
+import '../support/pages.dart';
 import '../support/system.dart';
+import '../support/terminal.dart';
+import 'new_page_test.dart' show newPageField;
+import 'screen_view_test.dart' show clickIntoScreen, openRetryFixScreen;
 import 'side_panel_test.dart' show openDesignPages, panelOf, showP8;
 
 /// Where the window's buttons stand.
@@ -520,5 +528,265 @@ void main() {
 
     expect(tester.hasRunningAnimations, isFalse);
     expect(railDotOf(tester), Palette.light.accent);
+  });
+
+  group(
+    'Given a desktop window whose box holds "abcd", its cursor in the middle,',
+    () {
+      /// The app on [frame], with that box.
+      Future<void> pumpWritten(WidgetTester tester, FakeFrame frame) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ChatState.atRest),
+          frame: frame,
+        );
+        await showChat(tester, ChatState.search.id);
+        await tester.tap(composerField, kind: PointerDeviceKind.mouse);
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'abcd',
+            selection: TextSelection.collapsed(offset: 2),
+          ),
+        );
+        await tester.pump();
+      }
+
+      testWidgets('when you minimize it by its button, '
+          'then the box keeps the keys, its cursor where it was (A552).', (
+        tester,
+      ) async {
+        final frame = FakeFrame();
+        await pumpWritten(tester, frame);
+
+        await tester.tap(
+          findGlyph(Glyphs.minimize),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+
+        final box = tester.widget<EditableText>(composerField);
+        expect(frame.calls, [FrameCall.minimize]);
+        expect(
+          (box.focusNode.hasFocus, box.controller.selection),
+          (true, const TextSelection.collapsed(offset: 2)),
+        );
+      });
+
+      testWidgets('when you maximize it by its button, '
+          'then the box keeps the keys, its cursor where it was (A552).', (
+        tester,
+      ) async {
+        final frame = FakeFrame();
+        await pumpWritten(tester, frame);
+
+        await tester.tap(
+          findGlyph(Glyphs.maximize),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+
+        final box = tester.widget<EditableText>(composerField);
+        expect(frame.calls, [FrameCall.toggleMaximized]);
+        expect(
+          (box.focusNode.hasFocus, box.controller.selection),
+          (true, const TextSelection.collapsed(offset: 2)),
+        );
+      });
+
+      testWidgets('when you drag it by its bar, '
+          'then the box keeps the keys, its cursor where it was (A552).', (
+        tester,
+      ) async {
+        final frame = FakeFrame();
+        await pumpWritten(tester, frame);
+
+        await tester.dragFrom(
+          besideName(tester),
+          const Offset(120, 40),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+
+        final box = tester.widget<EditableText>(composerField);
+        expect(frame.calls, [FrameCall.startDragging]);
+        expect(
+          (box.focusNode.hasFocus, box.controller.selection),
+          (true, const TextSelection.collapsed(offset: 2)),
+        );
+      });
+    },
+  );
+
+  group(
+    "Given a desktop window on an agent's screen, its terminal with your keys,",
+    () {
+      late FakeFrame frame;
+      late FakeBackend backend;
+
+      setUp(() {
+        frame = FakeFrame();
+        backend = FakeBackend(
+          chats: FailedState.atRest(FailedState.blocked),
+          threads: {ChatState.retryFix.id: FailedState.thread},
+        )..screens[ChatState.retryFix.id] = FailedState.screen;
+      });
+
+      /// The app on that screen, clicked into.
+      Future<void> pumpScreen(WidgetTester tester) async {
+        setDesktopDrawingSize(tester);
+        await openRetryFixScreen(tester, backend, frame: frame);
+        await clickIntoScreen(tester);
+      }
+
+      testWidgets('when you minimize it by its button, and type l, '
+          'then l goes to the agent (A552).', (tester) async {
+        await pumpScreen(tester);
+
+        await tester.tap(
+          findGlyph(Glyphs.minimize),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+        await tester.pump();
+
+        expect(frame.calls, [FrameCall.minimize]);
+        expect(backend.typedIn(ChatState.retryFix.id), 'l');
+      });
+
+      testWidgets('when you drag it by its bar, and type l, '
+          'then l goes to the agent (A552).', (tester) async {
+        await pumpScreen(tester);
+
+        await tester.dragFrom(
+          besideName(tester),
+          const Offset(120, 40),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+        await tester.pump();
+
+        expect(frame.calls, [FrameCall.startDragging]);
+        expect(backend.typedIn(ChatState.retryFix.id), 'l');
+      });
+
+      testWidgets('when you click Projects in the rail, and type l, '
+          'then l goes to no agent.', (tester) async {
+        await pumpScreen(tester);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(Rail),
+            matching: find.text('Projects'),
+          ),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+        await tester.pump();
+
+        expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given a desktop window on a terminal of yours, flutter run, with your keys, '
+    'when you maximize it by its button, and type l, '
+    'then l goes to its shell (A552).',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.chats)
+        ..addChatTerminal(
+          ChatTerminal(
+            address: 't-run',
+            chat: ChatState.search.id,
+            name: 'flutter run',
+            startedAt: DateTime(2026, 12, 7, 13, 58),
+          ),
+        );
+      await startOnTerminals(tester, backend, chat: ChatState.search.id);
+      await openTerminals(tester);
+      await clickIntoTerminal(tester, yourTerminal);
+
+      await tester.tap(
+        findGlyph(Glyphs.maximize),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await tester.pump();
+
+      expect(backend.typedInYours('t-run'), 'l');
+    },
+  );
+
+  testWidgets(
+    "Given a desktop window on a page's Markdown, your cursor at the fifth character of its text, "
+    'when you minimize it by its button, '
+    'then the text keeps the keys, its cursor where it was (A552).',
+    (tester) async {
+      final frame = FakeFrame();
+      await startWithPage(
+        tester,
+        MarkdownPage.backend(),
+        FakePageWeb(),
+        frame: frame,
+      );
+      await openPageExpanded(tester);
+      await tester.tap(inLiveHead(find.text('Markdown')));
+      await letPageSettle(tester);
+      final text = find.descendant(
+        of: find.byType(PageMarkdown),
+        matching: find.byType(EditableText),
+      );
+      await tester.showKeyboard(text);
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: tester.widget<EditableText>(text).controller.text,
+          selection: const TextSelection.collapsed(offset: 5),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(
+        findGlyph(Glyphs.minimize),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+
+      final box = tester.widget<EditableText>(text);
+      expect(frame.calls, [FrameCall.minimize]);
+      expect(
+        (box.focusNode.hasFocus, box.controller.selection),
+        (true, const TextSelection.collapsed(offset: 5)),
+      );
+    },
+  );
+
+  testWidgets('Given a desktop window on a new page, pub written in its field, '
+      'when you minimize it by its button, '
+      'then the field is there still, pub in it, with the keys (A552).', (
+    tester,
+  ) async {
+    final frame = FakeFrame();
+    await startWithPage(
+      tester,
+      PagesPage.backend(),
+      FakePageWeb(),
+      frame: frame,
+    );
+    await pressKey(tester, LogicalKeyboardKey.keyT, ctrl: true);
+    await letPageSettle(tester);
+    await tester.enterText(newPageField, 'pub');
+    await tester.pump();
+
+    await tester.tap(findGlyph(Glyphs.minimize), kind: PointerDeviceKind.mouse);
+    await letPageSettle(tester);
+
+    final field = tester.widget<EditableText>(newPageField);
+    expect(frame.calls, [FrameCall.minimize]);
+    expect((field.focusNode.hasFocus, field.controller.text), (true, 'pub'));
   });
 }
