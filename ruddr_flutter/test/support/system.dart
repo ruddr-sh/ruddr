@@ -2,6 +2,7 @@ import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/theme/reduced_motion.dart' show SystemMotion;
 
 /// The modes the app sets the phone's own bars to from now until the test
 /// ends, in order, as `SystemChrome.setEnabledSystemUIMode` sends them to
@@ -31,16 +32,16 @@ void setSystemBrightness(WidgetTester tester, Brightness brightness) {
   addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
 }
 
-/// Turns the system's animations off until the test ends, as Windows'
-/// animation effects or Android's Remove animations do.
+/// Turns the system's animations off until the test ends, as Android's Remove
+/// animations and Linux's own setting do, by Flutter's own flag.
 void setReducedMotion(WidgetTester tester) {
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 }
 
-/// Turns the system's animations back on, as Windows' animation effects or
-/// Android's animations do once switched on again.
+/// Turns the system's animations back on, as Android's animations or an
+/// iPhone's motion do once switched on again.
 void setMotionBackOn(WidgetTester tester) =>
     tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
 
@@ -60,4 +61,36 @@ Future<void> moveAppTo(WidgetTester tester, AppLifecycleState state) async {
     await send(AppLifecycleState.resumed);
   }
   await send(state);
+}
+
+/// Answers the app as Windows' and a Mac's runner does, whose system asks for
+/// less motion or doesn't, as [reduced] says, until the test ends.
+void answerSystemMotion(WidgetTester tester, {required bool reduced}) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    SystemMotion.channel,
+    (call) async => call.method == 'reduced' ? reduced : null,
+  );
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemMotion.channel, null),
+  );
+}
+
+/// Has that runner tell the app that its system asks for less motion from now
+/// on, or no more, as [reduced] says.
+Future<void> tellSystemMotion(WidgetTester tester, {required bool reduced}) =>
+    tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      SystemMotion.channel.name,
+      SystemMotion.channel.codec.encodeMethodCall(
+        MethodCall('reduced', reduced),
+      ),
+      (_) {},
+    );
+
+/// Turns an iPhone's Reduce Motion on, until the test ends or it's turned off
+/// ([setMotionBackOn]).
+void setReduceMotionOnIPhone(WidgetTester tester) {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(reduceMotion: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 }
