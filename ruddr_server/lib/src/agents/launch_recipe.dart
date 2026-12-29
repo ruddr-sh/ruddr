@@ -370,8 +370,11 @@ final class LaunchRecipe {
   /// latest, as 43's: a running Claude takes it at its next launch; 48 the
   /// Stop hook that brings an agent's last words where its own record can't
   /// take them (S749), in the settings, which changes Claude's launch alone:
-  /// a running one has none of it until its relaunch.
-  static const version = 48;
+  /// a running one has none of it until its relaunch; 49 a screen that
+  /// exists drawn from its capture, in the CLI's skill (L663; pages.md, *A
+  /// drawing stays true to the app*), which changes neither kind's latest,
+  /// as 40's.
+  static const version = 49;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way

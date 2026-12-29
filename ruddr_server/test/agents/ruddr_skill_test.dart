@@ -40,7 +40,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a routine\'s set (S682), a page\'s open (L227), a kit\'s page (S208), a review\'s open (L341), a note\'s open on a change the owner asks you to review (S514) and your housekeeping\'s groups (S358).',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a routine\'s set (S682), a page\'s open (L227), a kit\'s page (S208), a drawing\'s shot (L663), a review\'s open (L341), a note\'s open on a change the owner asks you to review (S514) and your housekeeping\'s groups (S358).',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -57,6 +57,7 @@ void main() {
             'routine set',
             'page open',
             'page new',
+            'page shot',
             'review open',
             'note open',
             'chat ls',
@@ -128,6 +129,19 @@ void main() {
                 .split('\n')
                 .firstWhere((line) => line.startsWith('description: ')),
             contains('or the owner asks for one; to review or show a change;'),
+          );
+        },
+      );
+
+      test(
+        'then a screen that exists is drawn live from its capture until its shot matches, and a proposal from that drawing (fidelity/p2 D).',
+        () {
+          expect(
+            skill,
+            contains(
+              'Draw a screen that exists live from its capture until `ruddr page shot` matches; a proposal,\n'
+              'from that.',
+            ),
           );
         },
       );

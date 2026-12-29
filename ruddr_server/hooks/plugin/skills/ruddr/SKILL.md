@@ -12,11 +12,11 @@ Pipe Markdown in with a quoted here-document, `<<'MD'`, so `$` and backticks sta
 
 ## Pages
 
-A page for the owner is a Ruddr page, on its chat, its file in `.ruddr/pages/` at the repo root
-unless the project keeps its own: Markdown for words and tables (`ruddr page open`), in the app's
-look; HTML from the kit for anything drawn (`ruddr page new`). Make another kind, a claude.ai
-artifact or doc, or a file, only when the owner asks for it by name: what a page holds stays on
-this machine.
+A page for the owner is a Ruddr page on its chat, its file in `.ruddr/pages/` at the repo root
+unless the project keeps its own: Markdown for words and tables (`ruddr page open`), the kit's
+HTML to draw (`ruddr page new`). A claude.ai artifact or doc, or a file, only if the owner asks by
+name. Draw a screen that exists live from its capture until `ruddr page shot` matches; a proposal,
+from that.
 
 ## Reviews
 
