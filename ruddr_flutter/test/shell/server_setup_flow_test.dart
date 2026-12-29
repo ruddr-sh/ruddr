@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
 import 'package:ruddr_flutter/src/shell/carried_server.dart';
+import 'package:ruddr_flutter/src/shell/server_service.dart';
 import 'package:ruddr_flutter/src/shell/server_setup.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart';
 import 'package:ruddr_flutter/src/shell/wsl.dart';
@@ -13,6 +14,7 @@ import '../support/app.dart' show deliver;
 import '../support/calls.dart' show containerOf;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
+import '../support/server_service.dart';
 import '../support/server_setup.dart';
 import '../support/wsl.dart';
 import 'startup_test.dart' show clickOnFoot, loseServer, reachServer;
@@ -173,6 +175,146 @@ void main() {
       );
 
       expect([setup.asks, setup.installs], [<String?>[], <String?>[]]);
+    },
+  );
+
+  // Your data stays as Ruddr is uninstalled, and in it the port its server
+  // wrote, which the app goes by as it starts: a port, and no proof of a
+  // server (A554).
+  group(
+    "Given a Linux PC that ran Ruddr, its data there still, the server's port in it, and systemd with no unit of the server's,",
+    () {
+      late FakeServerSetup setup;
+      late FakeServerService service;
+
+      setUp(() {
+        setup = FakeServerSetup();
+        service = FakeServerService(ServerStands.unknown);
+      });
+
+      testWidgets(
+        'when Ruddr is put in again after its --remove, which took its server along, and no server answers, '
+        'then it sets the server up once, with install.sh (A554).',
+        (tester) async {
+          final backend = ServerNotUpYet();
+          await showDesktop(
+            tester,
+            backend,
+            overrides: [
+              ...linuxCarrying('b9', number: 9, setup: setup),
+              serverServiceProvider.overrideWithValue(service),
+            ],
+          );
+
+          await loseServer(tester, backend);
+
+          expect(setup.installs, [null]);
+        },
+      );
+
+      testWidgets(
+        'when Ruddr is opened again after uninstall.sh took its server out alone, and no server answers, '
+        'then it sets the server up once, with install.sh (A554).',
+        (tester) async {
+          final backend = ServerNotUpYet();
+          await showDesktop(
+            tester,
+            backend,
+            overrides: [
+              ...linuxCarrying('b7', number: 7, setup: setup),
+              serverServiceProvider.overrideWithValue(service),
+            ],
+          );
+
+          await loseServer(tester, backend);
+
+          expect(setup.installs, [null]);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the Linux app on its server b7, which answered, its machine read, "
+    'when uninstall.sh takes that server out with Ruddr open, '
+    'then it stays out: Ruddr sets nothing up (A554).',
+    (tester) async {
+      final setup = FakeServerSetup(hasUnit: true);
+      final service = FakeServerService(ServerStands.unknown);
+      final backend = FakeBackend(machine: MachinePage.drawn);
+      await showDesktop(
+        tester,
+        backend,
+        overrides: [
+          ...linuxCarrying('b7', number: 7, setup: setup),
+          serverServiceProvider.overrideWithValue(service),
+        ],
+      );
+
+      setup.hasUnit = false;
+      await loseServer(tester, backend);
+
+      // Its service was asked, once, so the loss was met.
+      expect(
+        [service.asks, setup.installs],
+        [
+          [null],
+          <String?>[],
+        ],
+      );
+    },
+  );
+
+  group(
+    "Given a Linux PC with Ruddr's server put in, its port in your data, and systemd with its unit,",
+    () {
+      late FakeServerSetup setup;
+
+      setUp(() {
+        setup = FakeServerSetup(hasUnit: true);
+      });
+
+      testWidgets('when Ruddr opens while that server runs, slow to answer, '
+          'then Ruddr waits for it, and sets none up (A554).', (tester) async {
+        final service = FakeServerService(ServerStands.runs);
+        final backend = ServerNotUpYet();
+        await showDesktop(
+          tester,
+          backend,
+          overrides: [
+            ...linuxCarrying('b7', number: 7, setup: setup),
+            serverServiceProvider.overrideWithValue(service),
+          ],
+        );
+
+        await loseServer(tester, backend);
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(setup.installs, isEmpty);
+        expect(footSays(tester), startsWith("Can't reach the server"));
+      });
+
+      testWidgets('when Ruddr opens once that server has ended, '
+          'then systemd starts it, and none is set up (A554).', (tester) async {
+        final service = FakeServerService(ServerStands.starts);
+        final backend = ServerNotUpYet();
+        await showDesktop(
+          tester,
+          backend,
+          overrides: [
+            ...linuxCarrying('b7', number: 7, setup: setup),
+            serverServiceProvider.overrideWithValue(service),
+          ],
+        );
+
+        await loseServer(tester, backend);
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(
+          (setUp: setup.installs.length, says: footSays(tester)),
+          (setUp: 0, says: 'Starting the server…'),
+        );
+      });
     },
   );
 

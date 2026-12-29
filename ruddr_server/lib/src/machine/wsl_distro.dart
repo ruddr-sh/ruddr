@@ -87,7 +87,35 @@ abstract final class WslDistro {
   static Future<String?> _windowsNames(
     String variable,
     Future<String?> Function() windowsDrive,
-  ) async {
+  ) async => switch (await _asked(variable, windowsDrive: windowsDrive)) {
+    final windows? when windows.isNotEmpty => windows,
+    _ => null,
+  };
+
+  /// Whether Windows has the package [family], as its Store or a `.msix` put
+  /// it in for you: asked of its PowerShell, as [localAppData] is. Null where
+  /// it doesn't say.
+  static Future<bool?> hasPackage(
+    String family, {
+    Future<String?> Function() windowsDrive = drive,
+  }) async => switch (await _asked(
+    r"$ErrorActionPreference = 'Stop'; "
+    'if (@(Get-AppxPackage | '
+    "Where-Object PackageFamilyName -eq '$family').Count) "
+    "{ 'here' } else { 'gone' }",
+    windowsDrive: windowsDrive,
+  )) {
+    'here' => true,
+    'gone' => false,
+    _ => null,
+  };
+
+  /// What Windows' PowerShell writes, run with [command]; null where it can't
+  /// run, or fails.
+  static Future<String?> _asked(
+    String command, {
+    required Future<String?> Function() windowsDrive,
+  }) async {
     final folder = await windowsDrive();
     if (folder == null) return null;
     final powershell = powershellOn(folder);
@@ -99,14 +127,13 @@ abstract final class WslDistro {
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $variable',
+          '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $command',
         ],
         // Windows' own folder: a WSL one is a UNC path PowerShell warns of.
         workingDirectory: folder,
         stdoutEncoding: const Utf8Codec(allowMalformed: true),
       );
-      final windows = '${asked.stdout}'.trim();
-      return asked.exitCode != 0 || windows.isEmpty ? null : windows;
+      return asked.exitCode == 0 ? '${asked.stdout}'.trim() : null;
     } on ProcessException {
       return null;
     }

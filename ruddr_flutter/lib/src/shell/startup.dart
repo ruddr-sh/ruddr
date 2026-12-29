@@ -248,9 +248,10 @@ class StartupState extends Notifier<Startup> {
   /// WSL's default.
   String? get _distro => ref.read(wslDistroProvider) ?? _yours;
 
-  /// Whether a server answered since the window started, so that nothing is
-  /// left of putting WSL in.
-  var _wslOver = false;
+  /// Whether a server answered since the window started, by a reading of its
+  /// machine: nothing is left then of putting WSL in, and one that's lost is
+  /// one that was here.
+  var _heard = false;
 
   @override
   Startup build() {
@@ -266,8 +267,8 @@ class StartupState extends Notifier<Startup> {
           ref.read(wslDistroProvider.notifier).named(distro);
           _serverDistro = distro;
         }
-        if (!_wslOver) {
-          _wslOver = true;
+        if (!_heard) {
+          _heard = true;
           unawaited(ref.read(wslSetUpProvider)?.over());
         }
         _readSinceLost = (answers: value.coreAnswers);
@@ -632,14 +633,24 @@ class StartupState extends Notifier<Startup> {
   }
 
   /// Asks WSL whether it runs, where there's a WSL to ask, and the service
-  /// of a server that has ended to start it.
+  /// of a server that has ended to start it. On Linux, where none has
+  /// answered since the window started, systemd is asked first whether it has
+  /// one, as where the look as it started found none: that look goes by the
+  /// port the last one wrote among your data, which stays as Ruddr is
+  /// uninstalled (A554). One you take out with Ruddr open stays out.
   void _check() {
     final wsl = ref.read(wslProvider) != null;
     if (!wsl && ref.read(serverServiceProvider) == null) return _idle();
     final course = ++_course;
     _limit?.cancel();
     state = const StartupChecking();
-    unawaited(wsl ? _ask(course) : _startEnded(course));
+    if (wsl) {
+      unawaited(_ask(course));
+    } else if (!_heard && _setsUp()) {
+      unawaited(_setUpIfNone(course, otherwise: () => _startEnded(course)));
+    } else {
+      unawaited(_startEnded(course));
+    }
   }
 
   /// Has the service of a server that doesn't answer start it where it has
