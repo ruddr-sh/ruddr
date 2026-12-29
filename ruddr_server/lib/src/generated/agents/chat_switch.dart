@@ -41,6 +41,9 @@ abstract class ChatSwitch
     this.answer,
     this.pinned,
     this.picked,
+    this.removed,
+    this.refused,
+    this.goesOnWith,
     this.by,
     this.waitsFor,
     this.goesOnAt,
@@ -61,6 +64,9 @@ abstract class ChatSwitch
     String? answer,
     bool? pinned,
     bool? picked,
+    bool? removed,
+    bool? refused,
+    String? goesOnWith,
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
@@ -92,6 +98,13 @@ abstract class ChatSwitch
       picked: jsonSerialization['picked'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['picked']),
+      removed: jsonSerialization['removed'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['removed']),
+      refused: jsonSerialization['refused'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['refused']),
+      goesOnWith: jsonSerialization['goesOnWith'] as String?,
       by: jsonSerialization['by'] as String?,
       waitsFor: jsonSerialization['waitsFor'] == null
           ? null
@@ -163,6 +176,21 @@ abstract class ChatSwitch
   /// move's own line, once it came back there, is a switch's.
   bool? picked;
 
+  /// A removal's (S779): true where [subscription] went while its chat was
+  /// on it, removed by you with the chat pinned there, or [refused]; the
+  /// chat's pin went with it, [pinned] false for one that had one. Null for
+  /// every other line.
+  bool? removed;
+
+  /// A removal's: true where the subscription went as Claude refused its
+  /// token, added before Claude answered; null where you removed it.
+  bool? refused;
+
+  /// A removal's: the subscription its chat runs on from its next launch,
+  /// by its name; null while a usage limit holds it, whose rules move it,
+  /// or have it wait, in a line of their own.
+  String? goesOnWith;
+
   /// A pin's or a pick's: who chose it, `coordinator` for a member's
   /// coordinator; null for you.
   String? by;
@@ -207,6 +235,9 @@ abstract class ChatSwitch
     String? answer,
     bool? pinned,
     bool? picked,
+    bool? removed,
+    bool? refused,
+    String? goesOnWith,
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
@@ -229,6 +260,9 @@ abstract class ChatSwitch
       if (answer != null) 'answer': answer,
       if (pinned != null) 'pinned': pinned,
       if (picked != null) 'picked': picked,
+      if (removed != null) 'removed': removed,
+      if (refused != null) 'refused': refused,
+      if (goesOnWith != null) 'goesOnWith': goesOnWith,
       if (by != null) 'by': by,
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
@@ -286,6 +320,9 @@ class _ChatSwitchImpl extends ChatSwitch {
     String? answer,
     bool? pinned,
     bool? picked,
+    bool? removed,
+    bool? refused,
+    String? goesOnWith,
     String? by,
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
@@ -304,6 +341,9 @@ class _ChatSwitchImpl extends ChatSwitch {
          answer: answer,
          pinned: pinned,
          picked: picked,
+         removed: removed,
+         refused: refused,
+         goesOnWith: goesOnWith,
          by: by,
          waitsFor: waitsFor,
          goesOnAt: goesOnAt,
@@ -328,6 +368,9 @@ class _ChatSwitchImpl extends ChatSwitch {
     Object? answer = _Undefined,
     Object? pinned = _Undefined,
     Object? picked = _Undefined,
+    Object? removed = _Undefined,
+    Object? refused = _Undefined,
+    Object? goesOnWith = _Undefined,
     Object? by = _Undefined,
     Object? waitsFor = _Undefined,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
@@ -347,6 +390,9 @@ class _ChatSwitchImpl extends ChatSwitch {
       answer: answer is String? ? answer : this.answer,
       pinned: pinned is bool? ? pinned : this.pinned,
       picked: picked is bool? ? picked : this.picked,
+      removed: removed is bool? ? removed : this.removed,
+      refused: refused is bool? ? refused : this.refused,
+      goesOnWith: goesOnWith is String? ? goesOnWith : this.goesOnWith,
       by: by is String? ? by : this.by,
       waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
       goesOnAt: goesOnAt is _is.UndefinedSentinel ? this.goesOnAt : goesOnAt,
@@ -418,6 +464,21 @@ class ChatSwitchUpdateTable extends _is.UpdateTable<ChatSwitchTable> {
 
   _is.ColumnValue<bool, bool> picked(bool? value) => _is.ColumnValue(
     table.picked,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> removed(bool? value) => _is.ColumnValue(
+    table.removed,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> refused(bool? value) => _is.ColumnValue(
+    table.refused,
+    value,
+  );
+
+  _is.ColumnValue<String, String> goesOnWith(String? value) => _is.ColumnValue(
+    table.goesOnWith,
     value,
   );
 
@@ -497,6 +558,18 @@ class ChatSwitchTable extends _is.Table<int?> {
       'picked',
       this,
     );
+    removed = _is.ColumnBool(
+      'removed',
+      this,
+    );
+    refused = _is.ColumnBool(
+      'refused',
+      this,
+    );
+    goesOnWith = _is.ColumnString(
+      'goesOnWith',
+      this,
+    );
     by = _is.ColumnString(
       'by',
       this,
@@ -569,6 +642,21 @@ class ChatSwitchTable extends _is.Table<int?> {
   /// move's own line, once it came back there, is a switch's.
   late final _is.ColumnBool picked;
 
+  /// A removal's (S779): true where [subscription] went while its chat was
+  /// on it, removed by you with the chat pinned there, or [refused]; the
+  /// chat's pin went with it, [pinned] false for one that had one. Null for
+  /// every other line.
+  late final _is.ColumnBool removed;
+
+  /// A removal's: true where the subscription went as Claude refused its
+  /// token, added before Claude answered; null where you removed it.
+  late final _is.ColumnBool refused;
+
+  /// A removal's: the subscription its chat runs on from its next launch,
+  /// by its name; null while a usage limit holds it, whose rules move it,
+  /// or have it wait, in a line of their own.
+  late final _is.ColumnString goesOnWith;
+
   /// A pin's or a pick's: who chose it, `coordinator` for a member's
   /// coordinator; null for you.
   late final _is.ColumnString by;
@@ -608,6 +696,9 @@ class ChatSwitchTable extends _is.Table<int?> {
     answer,
     pinned,
     picked,
+    removed,
+    refused,
+    goesOnWith,
     by,
     waitsFor,
     goesOnAt,

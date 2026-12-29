@@ -120,6 +120,8 @@ import 'package:ruddr_client/src/protocol/github/unposted_event.dart'
 import 'package:ruddr_client/src/protocol/machine/disk_event.dart' as _i4my6try;
 import 'package:ruddr_client/src/protocol/machine/machine_event.dart'
     as _i29enhan;
+import 'package:ruddr_client/src/protocol/machine/provider_subscription.dart'
+    as _iru4i79k;
 import 'package:ruddr_client/src/protocol/machine/subscription_plan.dart'
     as _i3i4jac7;
 import 'package:ruddr_client/src/protocol/pages/markdown_change.dart'
@@ -3589,9 +3591,31 @@ class EndpointMachine extends _isc.EndpointRef {
   /// S222 adds one, and the server asks it once a chat on it reads its
   /// windows. Providers tells it through [watch].
   ///
+  /// Returns what it kept, its id, its name and its plan, within 15 s,
+  /// less than a call waits (S779): with no answer of Claude's by then,
+  /// it's kept unconfirmed, since when in `unconfirmedSince`, and Claude is
+  /// asked on. The same call again meanwhile adds nothing more, and is
+  /// answered as the first.
+  ///
   /// Throws [AgentException] `unauthorized` for an agent's process, and
   /// `invalid` for no name, Main's or one taken, no token, or a token
-  /// Claude refused, with its words.
+  /// Claude refused, with its status.
+  _ida.Future<_iru4i79k.ProviderSubscription> keepSubscription(
+    String name,
+    String token, {
+    _i3i4jac7.SubscriptionPlan? plan,
+  }) => caller.callServerEndpoint<_iru4i79k.ProviderSubscription>(
+    'machine',
+    'keepSubscription',
+    {
+      'name': name,
+      'token': token,
+      'plan': plan,
+    },
+  );
+
+  /// [keepSubscription], telling nothing of what it kept: kept as the last
+  /// release's app calls it, as the wire only grows (startup.md).
   _ida.Future<void> addSubscription(
     String name,
     String token, {
@@ -3687,6 +3711,10 @@ class EndpointMachine extends _isc.EndpointRef {
   /// owner alone: its credential goes, a token, or a login file, signed
   /// out first (S411), with its folder; its chats launch on Main from
   /// their next launch, and those running keep their process until then.
+  ///
+  /// One Claude refused after it was added (S779;
+  /// ProviderReading.refusedSubscriptions) is gone already, and Providers
+  /// stops telling it.
   ///
   /// Throws [AgentException] `unauthorized` for an agent's process, and
   /// `notFound` for no such subscription.

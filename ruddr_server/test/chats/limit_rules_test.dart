@@ -422,6 +422,85 @@ void main() {
       expect(hold, MovesNow(third));
     },
   );
+
+  test(
+    'Given Main, its week out until Nov 30, and Second with room, its token not confirmed yet, '
+    'when a chat on Main meets its week, '
+    'then it waits for room until Main\'s reset, never moved to Second (S779).',
+    () {
+      final rooms = [
+        Room(id: null, name: 'Main', weekOutUntil: weekBack),
+        const Room(id: 2, name: 'Second', confirmed: false),
+      ];
+
+      final hold = decideLimit(
+        on: null,
+        window: UsageWindowKind.week,
+        reset: weekBack,
+        rooms: rooms,
+      );
+
+      expect(hold, WaitsForRoom(weekBack));
+    },
+  );
+
+  test(
+    'Given Main, its week out until Nov 30, and Second with room, its token not confirmed yet, which you picked for the chat, '
+    'when a chat on Main meets its week, '
+    'then it moves to Second now, as you picked (S779).',
+    () {
+      const second = Room(id: 2, name: 'Second', confirmed: false);
+
+      final hold = decideLimit(
+        on: null,
+        window: UsageWindowKind.week,
+        reset: weekBack,
+        rooms: [
+          Room(id: null, name: 'Main', weekOutUntil: weekBack),
+          second,
+        ],
+        picked: second,
+      );
+
+      expect(hold, const MovesNow(second));
+    },
+  );
+
+  test(
+    'Given Main with room and a five-hour window of its own, and Second removed since, '
+    'when a chat whose process runs on Second meets its five hours, '
+    'then it moves to Main now, never waiting for Second\'s (S779).',
+    () {
+      const main = Room(id: null, name: 'Main', fiveHourWindow: true);
+
+      final hold = decideLimit(
+        on: 2,
+        window: UsageWindowKind.fiveHours,
+        reset: fiveHoursBack,
+        rooms: [main],
+      );
+
+      expect(hold, const MovesNow(main));
+    },
+  );
+
+  test(
+    'Given Main with room, and Second removed since, '
+    'when a chat whose process runs on Second meets a limit naming neither its window nor its reset, '
+    'then it moves to Main now (S779).',
+    () {
+      const main = Room(id: null, name: 'Main');
+
+      final hold = decideLimit(
+        on: 2,
+        window: null,
+        reset: null,
+        rooms: [main],
+      );
+
+      expect(hold, const MovesNow(main));
+    },
+  );
 }
 
 /// A subscription's room whose windows read no reset: none matches a

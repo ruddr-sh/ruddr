@@ -932,7 +932,7 @@ void contract(Kit kit) {
       test(
         'Given the agent\'s recorded check of a token its login takes, played only in a process given that token, '
         'when Ruddr adds a subscription with that token, '
-        'then it\'s kept, with its name and that token.',
+        'then it\'s kept, with its name and that token, confirmed (S779).',
         () async {
           const token = 'a-token-its-login-takes';
           final accounts = ProviderAccounts(
@@ -952,9 +952,10 @@ void contract(Kit kit) {
 
           expect(
             [
-              for (final row in subscriptions.all) (row.name, row.token),
+              for (final row in subscriptions.all)
+                (row.name, row.token, row.unconfirmedSince),
             ],
-            [('Other', token)],
+            [('Other', token, null)],
           );
         },
         skip: kit.skipOf('subscriptions'),

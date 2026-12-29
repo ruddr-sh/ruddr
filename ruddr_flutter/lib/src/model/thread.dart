@@ -716,6 +716,8 @@ final class SubscriptionChange extends ThreadItem {
     this.waitsFor,
     this.goesOnAt,
     this.model,
+    this.went,
+    this.runsNextOn,
   });
 
   final bool ranOut;
@@ -750,7 +752,20 @@ final class SubscriptionChange extends ThreadItem {
 
   /// A wait's: when it goes on, or moves; null for none known.
   final DateTime? goesOnAt;
+
+  /// How [subscription] went from under the chat (S779); null for every
+  /// other line.
+  final SubscriptionWent? went;
+
+  /// The subscription the chat runs on from its next launch, by its name,
+  /// where [subscription] [went]; null while a usage limit holds the chat,
+  /// whose own line says where it goes.
+  final String? runsNextOn;
 }
+
+/// How a chat's subscription went (S779): you removed it, the chat's pin
+/// going with it; or its agent refused its token after it was added.
+enum SubscriptionWent { removed, refused }
 
 /// Where the agent moved onto a newer Claude Code or Codex (S147; agents.md,
 /// Onto a new Claude Code or Codex), Ruddr's line: what it runs from here,

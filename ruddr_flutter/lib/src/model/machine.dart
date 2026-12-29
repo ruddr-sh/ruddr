@@ -249,6 +249,8 @@ class Machine {
               state: reading.state ?? was.state,
               failure: reading.state == null ? was.failure : reading.failure,
               failedAt: reading.state == null ? was.failedAt : reading.failedAt,
+              // Those it refused are the server's own records, told whole.
+              refused: reading.refused,
             ),
             null => reading,
           },
@@ -482,6 +484,7 @@ class ProviderReading {
     this.state,
     this.failure,
     this.failedAt,
+    this.refused = const [],
   });
 
   final AgentKind vendor;
@@ -509,6 +512,12 @@ class ProviderReading {
   final String? failure;
   final DateTime? failedAt;
 
+  /// Its subscriptions its agent refused the token of after they were added
+  /// unconfirmed (S779), by name and plan alone: the server keeps none of
+  /// them, and Providers says why in their place, until you remove that or
+  /// add one again under its name.
+  final List<RefusedSubscription> refused;
+
   /// It read at [readAt], as the windows that stand after a failed read
   /// were (S286); the rest as it was.
   ProviderReading withReadAt(DateTime? readAt) => ProviderReading(
@@ -519,7 +528,21 @@ class ProviderReading {
     state: state,
     failure: failure,
     failedAt: failedAt,
+    refused: refused,
   );
+
+  /// It with its [refused] as given (S779); the rest as it was.
+  ProviderReading withRefused(List<RefusedSubscription> refused) =>
+      ProviderReading(
+        vendor: vendor,
+        readAt: readAt,
+        resetsLeft: resetsLeft,
+        firstResetExpires: firstResetExpires,
+        state: state,
+        failure: failure,
+        failedAt: failedAt,
+        refused: refused,
+      );
 
   /// It with [resetsLeft] as given, as a reset spends one; the rest as it
   /// was.
@@ -531,6 +554,7 @@ class ProviderReading {
     state: state,
     failure: failure,
     failedAt: failedAt,
+    refused: refused,
   );
 
   @override
@@ -542,7 +566,8 @@ class ProviderReading {
       other.firstResetExpires == firstResetExpires &&
       other.state == state &&
       other.failure == failure &&
-      other.failedAt == failedAt;
+      other.failedAt == failedAt &&
+      listEquals(other.refused, refused);
 
   @override
   int get hashCode => Object.hash(
@@ -553,8 +578,20 @@ class ProviderReading {
     state,
     failure,
     failedAt,
+    Object.hashAll(refused),
   );
 }
+
+/// A subscription its agent refused the token of after it was added
+/// unconfirmed (S779; [ProviderReading.refused]): its [id], by which its
+/// row is removed, its [name] and its [plan], which Add again starts from,
+/// and the [status] its agent's login answered, as 401.
+typedef RefusedSubscription = ({
+  int id,
+  String name,
+  SubscriptionPlan? plan,
+  int? status,
+});
 
 /// How an agent's usage stands (S285; other-agents.md, *Usage, read
 /// alike*): read; its account's last read failed, until one works again;
@@ -664,6 +701,7 @@ class Subscription {
     this.stale = const [],
     this.lookingSince,
     this.lookedAt,
+    this.unconfirmedSince,
   });
 
   /// Its agent, whose subscription it is, as Claude.
@@ -718,6 +756,7 @@ class Subscription {
     stale: stale,
     lookingSince: lookingSince,
     lookedAt: lookedAt,
+    unconfirmedSince: unconfirmedSince,
   );
 
   /// How many chats run on it.
@@ -787,11 +826,39 @@ class Subscription {
   /// "read N min ago" says; null otherwise.
   final DateTime? lookedAt;
 
+  /// Since when its token waits for its agent to confirm it (S779; wire's
+  /// ProviderSubscription.unconfirmedSince), added while its agent didn't
+  /// answer, which its row says as "not confirmed yet"; null once it's
+  /// confirmed, for Main, and from a server before S779.
+  final DateTime? unconfirmedSince;
+
   /// What its week weighs in its agent's combined one, in its first plan's,
   /// Pro's or Plus's: its plan's ([weighedBy]), and the first's until it
   /// has one.
   int get weeks =>
       (weighedBy ?? SubscriptionPlan.of(vendor).firstOrNull)?.weeks ?? 1;
+
+  /// It with its token confirmed (S779); the rest as it was.
+  Subscription confirmed() => Subscription(
+    vendor: vendor,
+    name: name,
+    id: id,
+    login: login,
+    readApart: readApart,
+    windows: windows,
+    readAt: readAt,
+    chats: chats,
+    tokenEnds: tokenEnds,
+    outUntil: outUntil,
+    weekOutUntil: weekOutUntil,
+    weekOutWindow: weekOutWindow,
+    modelsOutUntil: modelsOutUntil,
+    startsNew: startsNew,
+    plan: plan,
+    stale: stale,
+    lookingSince: lookingSince,
+    lookedAt: lookedAt,
+  );
 
   /// It on [plan], as you pick it on its row (A426); the rest as it was.
   Subscription withPlan(SubscriptionPlan plan) => Subscription(
@@ -813,6 +880,7 @@ class Subscription {
     stale: stale,
     lookingSince: lookingSince,
     lookedAt: lookedAt,
+    unconfirmedSince: unconfirmedSince,
   );
 
   /// It with [windows] as given, and [stale] those a failed read left
@@ -839,6 +907,7 @@ class Subscription {
     stale: stale,
     lookingSince: lookingSince,
     lookedAt: lookedAt,
+    unconfirmedSince: unconfirmedSince,
   );
 
   @override
@@ -861,7 +930,8 @@ class Subscription {
       mapEquals(other.modelsOutUntil, modelsOutUntil) &&
       listEquals(other.stale, stale) &&
       other.lookingSince == lookingSince &&
-      other.lookedAt == lookedAt;
+      other.lookedAt == lookedAt &&
+      other.unconfirmedSince == unconfirmedSince;
 
   @override
   int get hashCode => Object.hash(
@@ -883,8 +953,7 @@ class Subscription {
     startsNew,
     plan,
     Object.hashAll(stale),
-    lookingSince,
-    lookedAt,
+    Object.hash(lookingSince, lookedAt, unconfirmedSince),
   );
 }
 

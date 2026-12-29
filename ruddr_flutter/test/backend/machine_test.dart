@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show machineOf;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 
@@ -1634,13 +1635,110 @@ void main() {
 
     expect(api.calls, [
       [
-        'addSubscription',
+        'keepSubscription',
         'Second',
         'sk-ant-oat01-probe',
         wire.SubscriptionPlan.max,
       ],
     ]);
   });
+
+  test(
+    "Given a server that keeps Second unconfirmed since 18:00, Claude not answering, "
+    'when Second is added, '
+    'then the app is given it by its id, unconfirmed since 18:00 (S779).',
+    () async {
+      final since = DateTime.utc(2026, 12, 25, 18);
+      final api = FakeApi()
+        ..subscriptionKept = wire.ProviderSubscription(
+          id: 2,
+          name: 'Second',
+          unconfirmedSince: since,
+        );
+
+      final kept = await backendOver(api).addSubscription(
+        name: 'Second',
+        token: 'sk-ant-oat01-probe',
+        plan: SubscriptionPlan.max,
+      );
+
+      expect((kept?.id, kept?.unconfirmedSince), (2, since));
+    },
+  );
+
+  test(
+    'Given a server from before S779, which has no call that tells what it kept, '
+    'when Second is added, '
+    'then it is given Second by the call it has.',
+    () async {
+      final api = FakeApi()
+        ..subscriptionFailure = wire.ServerpodClientNotFound();
+
+      final kept = await backendOver(api).addSubscription(
+        name: 'Second',
+        token: 'sk-ant-oat01-probe',
+        plan: SubscriptionPlan.max,
+      );
+
+      expect(
+        [kept, api.calls.last],
+        [
+          null,
+          [
+            'addSubscription',
+            'Second',
+            'sk-ant-oat01-probe',
+            wire.SubscriptionPlan.max,
+          ],
+        ],
+      );
+    },
+  );
+
+  test(
+    "Given Claude's reading with Second unconfirmed since 18:00, and Third, on Max, refused with 401, "
+    'when the app maps the machine, '
+    'then Second alone is a subscription, unconfirmed since 18:00, and Third is told as refused, on Max, with 401 (S779).',
+    () {
+      final since = DateTime.utc(2026, 12, 25, 18);
+      final machine = machineOf(
+        wire.Machine(
+          providers: [
+            wire.ProviderReading(
+              vendor: wire.AgentKind.claude,
+              subscriptions: [
+                wire.ProviderSubscription(
+                  id: 2,
+                  name: 'Second',
+                  unconfirmedSince: since,
+                ),
+              ],
+              refusedSubscriptions: [
+                wire.ProviderSubscription(
+                  id: 3,
+                  name: 'Third',
+                  plan: wire.SubscriptionPlan.max,
+                  refusedWith: 401,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+
+      expect(
+        [
+          for (final each in machine.subscriptions)
+            (each.name, each.unconfirmedSince),
+          ...machine.providers.single.refused,
+        ],
+        [
+          ('Second', since),
+          (id: 3, name: 'Third', plan: SubscriptionPlan.max, status: 401),
+        ],
+      );
+    },
+  );
 
   test('Given Second, the subscription with id 2, '
       'when its plan is set to Ultra, '

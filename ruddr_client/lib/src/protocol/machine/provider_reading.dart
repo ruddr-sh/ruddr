@@ -32,6 +32,7 @@ abstract class ProviderReading
     this.failure,
     this.failedAt,
     this.loginSubscriptions,
+    this.refusedSubscriptions,
   });
 
   factory ProviderReading({
@@ -44,6 +45,7 @@ abstract class ProviderReading
     String? failure,
     DateTime? failedAt,
     List<_iueqhv92.ProviderSubscription>? loginSubscriptions,
+    List<_iueqhv92.ProviderSubscription>? refusedSubscriptions,
   }) = _ProviderReadingImpl;
 
   factory ProviderReading.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -82,6 +84,12 @@ abstract class ProviderReading
           : _iiuo4gst.Protocol()
                 .deserialize<List<_iueqhv92.ProviderSubscription>>(
                   jsonSerialization['loginSubscriptions'],
+                ),
+      refusedSubscriptions: jsonSerialization['refusedSubscriptions'] == null
+          ? null
+          : _iiuo4gst.Protocol()
+                .deserialize<List<_iueqhv92.ProviderSubscription>>(
+                  jsonSerialization['refusedSubscriptions'],
                 ),
     );
   }
@@ -130,6 +138,14 @@ abstract class ProviderReading
   /// Claude's.
   List<_iueqhv92.ProviderSubscription>? loginSubscriptions;
 
+  /// Its subscriptions whose token Claude refused after they were added
+  /// unconfirmed (S779), each its id, its name, its plan and the status it
+  /// was refused with alone: Ruddr forgot their tokens, and Providers says
+  /// why in their place, until you remove that or add one again under its
+  /// name. Apart from [subscriptions], which an app from before S779 would
+  /// offer a chat. Null for none.
+  List<_iueqhv92.ProviderSubscription>? refusedSubscriptions;
+
   /// Returns a shallow copy of this [ProviderReading]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -144,6 +160,8 @@ abstract class ProviderReading
     String? failure,
     DateTime? failedAt = const _isc.$UndefinedDateTime(),
     List<_iueqhv92.ProviderSubscription>? loginSubscriptions =
+        const _isc.$UndefinedList<_iueqhv92.ProviderSubscription>(),
+    List<_iueqhv92.ProviderSubscription>? refusedSubscriptions =
         const _isc.$UndefinedList<_iueqhv92.ProviderSubscription>(),
   });
   @override
@@ -162,6 +180,10 @@ abstract class ProviderReading
       if (failedAt != null) 'failedAt': failedAt?.toJson(),
       if (loginSubscriptions != null)
         'loginSubscriptions': loginSubscriptions?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
+      if (refusedSubscriptions != null)
+        'refusedSubscriptions': refusedSubscriptions?.toJson(
           valueToJson: (v) => v.toJson(),
         ),
     };
@@ -187,6 +209,10 @@ abstract class ProviderReading
         'loginSubscriptions': loginSubscriptions?.toJson(
           valueToJson: (v) => v.toJsonForProtocol(),
         ),
+      if (refusedSubscriptions != null)
+        'refusedSubscriptions': refusedSubscriptions?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
     };
   }
 
@@ -209,6 +235,7 @@ class _ProviderReadingImpl extends ProviderReading {
     String? failure,
     DateTime? failedAt,
     List<_iueqhv92.ProviderSubscription>? loginSubscriptions,
+    List<_iueqhv92.ProviderSubscription>? refusedSubscriptions,
   }) : super._(
          vendor: vendor,
          readAt: readAt,
@@ -219,6 +246,7 @@ class _ProviderReadingImpl extends ProviderReading {
          failure: failure,
          failedAt: failedAt,
          loginSubscriptions: loginSubscriptions,
+         refusedSubscriptions: refusedSubscriptions,
        );
 
   /// Returns a shallow copy of this [ProviderReading]
@@ -237,6 +265,8 @@ class _ProviderReadingImpl extends ProviderReading {
     DateTime? failedAt = const _isc.$UndefinedDateTime(),
     List<_iueqhv92.ProviderSubscription>? loginSubscriptions =
         const _isc.$UndefinedList<_iueqhv92.ProviderSubscription>(),
+    List<_iueqhv92.ProviderSubscription>? refusedSubscriptions =
+        const _isc.$UndefinedList<_iueqhv92.ProviderSubscription>(),
   }) {
     return ProviderReading(
       vendor: vendor is _i36msw6e.AgentKind? ? vendor : this.vendor,
@@ -254,6 +284,9 @@ class _ProviderReadingImpl extends ProviderReading {
       loginSubscriptions: loginSubscriptions is _isc.UndefinedSentinel
           ? this.loginSubscriptions?.map((e0) => e0.copyWith()).toList()
           : loginSubscriptions,
+      refusedSubscriptions: refusedSubscriptions is _isc.UndefinedSentinel
+          ? this.refusedSubscriptions?.map((e0) => e0.copyWith()).toList()
+          : refusedSubscriptions,
     );
   }
 }

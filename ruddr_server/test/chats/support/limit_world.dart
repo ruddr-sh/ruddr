@@ -1,6 +1,9 @@
+import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart' show ModelLists;
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show TokenCheck;
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -35,7 +38,9 @@ final class LimitWorld {
   /// first, read back at its start, as after a restart. With [models], the
   /// chats read models.yaml's names from them, as a model's own week
   /// counts them (S500). The machine's account timer comes each
-  /// [accountsEvery], an hour when null, as a [MachineWorld]'s.
+  /// [accountsEvery], an hour when null, as a [MachineWorld]'s. Each token
+  /// added is checked by [check], taken when null (S779). The agents' own
+  /// writes run through [agentSessions] when given, as a [ResumeWorld]'s.
   static Future<LimitWorld> start(
     TestSessionBuilder builder, {
     required FakeClock clock,
@@ -44,6 +49,8 @@ final class LimitWorld {
     List<SubscriptionLimit> kept = const [],
     ModelLists? models,
     Duration? accountsEvery,
+    Future<TokenCheck> Function(String token)? check,
+    WithSession? agentSessions,
   }) async {
     final limits = SubscriptionLimits(
       withSession: <T>(Future<T> Function(Session session) action) =>
@@ -66,7 +73,11 @@ final class LimitWorld {
       noReturn: true,
     );
     final windowsOf = <String, List<UsageWindow>>{};
-    final subscriptions = await keptSubscriptions(builder, now: clock.now);
+    final subscriptions = await keptSubscriptions(
+      builder,
+      check: check,
+      now: clock.now,
+    );
     final accounts = GivenAccounts(claude: main, at: clock.now);
     final ids = <String, int>{};
     for (final MapEntry(key: name, value: windows) in others.entries) {
@@ -101,6 +112,7 @@ final class LimitWorld {
       rooms: machine.machine,
       questionWithin: const Duration(seconds: 3),
       models: models,
+      agentSessions: agentSessions,
     );
     limitWorld.chats = await limitWorld._startChats();
     return limitWorld;

@@ -107,6 +107,8 @@ final class WaitsForRoom extends LimitHold {
 ///   Pin a subscription): it moves there now, as you or its coordinator
 ///   chose; no rule decides it, nor its pin, and if that one's limit holds
 ///   it there too, its rules hold it there as for any limit.
+/// - **One not confirmed yet** (S779; [Room.confirmed]) takes no chat by
+///   these rules, its token good or bad for all they know.
 /// - **It has room again where it runs:** it goes on there, as a reset of
 ///   its own, or yours, gives it.
 /// - **[pinned]:** every limit waits for its own reset where it runs, its
@@ -120,6 +122,9 @@ final class WaitsForRoom extends LimitHold {
 ///   one with its week, its five hours, and no five-hour window at all,
 ///   skipping one that has one: a move pays off only where no five hours
 ///   stop it again. With none, it waits for its own five hours.
+/// - **Where it runs is gone** (S779), removed with none in its place: its
+///   windows' resets give it nothing, so it moves to the first other one
+///   with room now, whichever of them ran out, known or not, as for a week.
 /// - **A wait where it runs** lasts until it has room there again, as its
 ///   room reads it now: a reading that keeps its window out past the reset
 ///   its limit named outlasts that reset.
@@ -153,7 +158,9 @@ LimitHold decideLimit({
   final backWindow = here?.until == null ? window : here!.untilWindow;
   // A pinned chat waits for its own reset at every limit, its five hours
   // or its week: no rule moves it (S221).
-  if (window == null || pinned) return WaitsForItsReset(back, backWindow);
+  if (pinned || (window == null && here != null)) {
+    return WaitsForItsReset(back, backWindow);
+  }
   // Its week as its readings and the limits of a known window keep it: a
   // hold of no known window, as its question gave before its line said
   // it, is this same limit.
@@ -165,9 +172,9 @@ LimitHold decideLimit({
   };
   final others = [
     for (final room in rooms)
-      if (room.id != on) room,
+      if (room.id != on && room.confirmed) room,
   ];
-  if (out == UsageWindowKind.fiveHours) {
+  if (out == UsageWindowKind.fiveHours && here != null) {
     for (final room in others) {
       if (room.hasRoom && room.fiveHourWindow == false) return MovesNow(room);
     }

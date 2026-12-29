@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show TokenCheck;
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
@@ -357,6 +359,75 @@ void main() {
             'when you resume it, '
             'then it comes back on the new Second, through the shell that reads its new token.',
             () async {
+              await world.agents.resume(paused.chatId);
+              final run = runsFor(world, paused.chatId).last;
+
+              expect(
+                [
+                  (run['labels']! as Map)[LaunchRecipe.subscriptionLabel],
+                  File(fileOf(run)).readAsStringSync(),
+                ],
+                ['$again', renewed],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, a Claude chat launched on it and paused, then Second removed and added again with another token while Claude can\'t be reached,',
+        () {
+          const renewed = 'sk-ant-oat01-second-renewed-made-up';
+          late Subscriptions subscriptions;
+          late PauseWorld world;
+          late AgentView paused;
+          late int again;
+          late TokenCheck says;
+
+          setUp(() async {
+            says = const TokenCheck();
+            subscriptions = await keptSubscriptions(
+              builder,
+              check: (_) async => says,
+            );
+            final second = (await subscriptions.add('Second', token)).id!;
+            world = await PauseWorld.start(
+              builder,
+              subscriptions: subscriptions,
+              credentials: '${(await scratchFolder()).path}/credentials',
+              startsOn: () async => second,
+            );
+            (paused, _) = await world.pausedChat('s779-on-unconfirmed');
+            await subscriptions.remove(second);
+            says = const TokenCheck.untold();
+            again = (await subscriptions.add('Second', renewed)).id!;
+            // The check it was added with is done, and told nothing.
+            await subscriptions.askAgain();
+          });
+
+          test(
+            'when you resume it, '
+            'then it comes back on Main through the login shell, as Claude hasn\'t confirmed the new token (S779).',
+            () async {
+              await world.agents.resume(paused.chatId);
+              final run = runsFor(world, paused.chatId).last;
+
+              expect(
+                [
+                  (run['argv']! as List).take(LoginShell.bash.exec.length),
+                  (run['labels']! as Map)[LaunchRecipe.subscriptionLabel],
+                ],
+                [LoginShell.bash.exec, isNull],
+              );
+            },
+          );
+
+          test(
+            'when Claude takes the new token, and you resume it, '
+            'then it comes back on the new Second, through the shell that reads its new token.',
+            () async {
+              says = const TokenCheck();
+              await subscriptions.askAgain();
               await world.agents.resume(paused.chatId);
               final run = runsFor(world, paused.chatId).last;
 

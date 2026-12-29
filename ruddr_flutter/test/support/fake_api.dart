@@ -3900,8 +3900,21 @@ class FakeApi implements ServerApi {
     if (resetFailure case final failure?) throw failure;
   }
 
-  /// What `machine.addSubscription()` throws, while it's set.
+  /// What `machine.keepSubscription()` throws, while it's set, and what it
+  /// answers that it kept, the one it was given when not set.
   Object? subscriptionFailure;
+  wire.ProviderSubscription? subscriptionKept;
+
+  @override
+  Future<wire.ProviderSubscription> keepSubscription(
+    String name,
+    String token,
+    wire.SubscriptionPlan plan,
+  ) async {
+    calls.add(['keepSubscription', name, token, plan]);
+    if (subscriptionFailure case final failure?) throw failure;
+    return subscriptionKept ?? wire.ProviderSubscription(id: 2, name: name);
+  }
 
   @override
   Future<void> addSubscription(
@@ -3910,7 +3923,6 @@ class FakeApi implements ServerApi {
     wire.SubscriptionPlan plan,
   ) async {
     calls.add(['addSubscription', name, token, plan]);
-    if (subscriptionFailure case final failure?) throw failure;
   }
 
   /// What `machine.setSubscriptionPlan()` throws, while it's set.

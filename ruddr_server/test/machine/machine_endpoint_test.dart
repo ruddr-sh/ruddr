@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/ruddr_client.dart' show Client;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/disk_service.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
+import 'package:ruddr_server/src/machine/provider_accounts.dart'
+    show TokenCheck;
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -12,7 +15,9 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/disk_folders.dart' show machineWith;
 import 'support/given_accounts.dart';
+import '../chats/support/fake_clock.dart';
 import 'support/machine_world.dart';
+import 'support/subscriptions.dart';
 import '../support/sessions.dart';
 
 /// The app's `machine.watch` (S47; SPEC §23): the machine's stream, as the
@@ -50,6 +55,99 @@ void main() {
         });
       });
     });
+
+    group(
+      'Given Claude\'s subscriptions with Main alone, and a Claude that can\'t be reached to check a token,',
+      () {
+        final added = DateTime.utc(2026, 12, 25, 18);
+
+        setUp(() async {
+          RuddrServices.subscriptions = await keptSubscriptions(
+            sessionBuilder,
+            check: (_) async => const TokenCheck.untold(),
+            now: () => added,
+          );
+          addTearDown(() => RuddrServices.subscriptions = null);
+        });
+
+        test(
+          'when the app adds Second on Max, '
+          'then it\'s told what was kept, unconfirmed since then, with no token (S779).',
+          () async {
+            final kept = await endpoints.machine.keepSubscription(
+              asOwner(sessionBuilder),
+              'Second',
+              'a-made-up-token',
+              plan: SubscriptionPlan.max,
+            );
+
+            expect(
+              [
+                (kept.name, kept.plan, kept.unconfirmedSince),
+                kept.id,
+                jsonEncode(kept.toJson()).contains('a-made-up-token'),
+              ],
+              [
+                ('Second', SubscriptionPlan.max, added),
+                RuddrServices.subscriptions.all.single.id,
+                false,
+              ],
+            );
+          },
+        );
+
+        test(
+          'when the app adds Second, and Claude never answers, '
+          'then the call is answered while the app still listens for it (S779).',
+          () async {
+            final app = Client('http://localhost:1/');
+            addTearDown(app.close);
+            final clock = FakeClock(added);
+            final claude = HeldClaude();
+            RuddrServices.subscriptions = await keptSubscriptions(
+              sessionBuilder,
+              check: claude.check,
+              now: clock.now,
+              timer: clock.timer,
+            );
+            final adding = endpoints.machine.keepSubscription(
+              asOwner(sessionBuilder),
+              'Second',
+              'a-made-up-token',
+              plan: SubscriptionPlan.max,
+            );
+            await claude.untilAsked();
+            // The last second the app's call still listens.
+            clock.moveTo(
+              added
+                  .add(app.connectionTimeout)
+                  .subtract(const Duration(seconds: 1)),
+            );
+            final kept = await untilDone(adding, 'the call\'s answer');
+
+            expect(kept.name, 'Second');
+          },
+        );
+
+        test(
+          'when the last release\'s app adds Second by the call it has, '
+          'then Second is kept all the same.',
+          () async {
+            await endpoints.machine.addSubscription(
+              asOwner(sessionBuilder),
+              'Second',
+              'a-made-up-token',
+              plan: SubscriptionPlan.max,
+            );
+
+            expect(
+              [for (final row in RuddrServices.subscriptions.all) row.name],
+              ['Second'],
+            );
+          },
+        );
+      },
+    );
 
     group(
       'Given the disk measured at 10:00, with the project sled holding 30 GiB,',

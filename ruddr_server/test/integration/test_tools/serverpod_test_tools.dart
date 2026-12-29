@@ -137,6 +137,8 @@ import 'package:ruddr_server/src/generated/machine/disk_event.dart'
     as _iw4m6igo;
 import 'package:ruddr_server/src/generated/machine/machine_event.dart'
     as _i5943jan;
+import 'package:ruddr_server/src/generated/machine/provider_subscription.dart'
+    as _ilt2k78t;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
     as _ifbwupbm;
 import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
@@ -6888,6 +6890,43 @@ class _MachineEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ilt2k78t.ProviderSubscription> keepSubscription(
+    _ist.TestSessionBuilder sessionBuilder,
+    String name,
+    String token, {
+    _ifbwupbm.SubscriptionPlan? plan,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'machine',
+            method: 'keepSubscription',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'machine',
+          methodName: 'keepSubscription',
+          parameters: _ist.testObjectToJson({
+            'name': name,
+            'token': token,
+            'plan': plan,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ilt2k78t.ProviderSubscription>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

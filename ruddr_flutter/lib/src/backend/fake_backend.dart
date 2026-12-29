@@ -13585,12 +13585,41 @@ class FakeBackend implements Backend {
   Future<void>? subscriptionHeld;
   Refused? subscriptionRefusal;
 
+  /// Whether a subscription added is kept unconfirmed (S779), as from a
+  /// server whose Claude didn't answer in time ([answersSubscription]).
+  bool subscriptionUnconfirmed = false;
+
+  /// Claude answers of the unconfirmed subscription [id]'s token after all
+  /// (S779), as each watch of the machine is told: it takes it, or refuses
+  /// it with the status [refused], which leaves its name and its plan
+  /// alone among its agent's refused.
+  void answersSubscription(int id, {int? refused}) {
+    final asked = _machine.subscriptions.firstWhere((each) => each.id == id);
+    machine = _machine.copyWith(
+      subscriptions: [
+        for (final each in _machine.subscriptions)
+          if (each.id != id) each else if (refused == null) each.confirmed(),
+      ],
+      providers: [
+        for (final reading in _machine.providers)
+          if (refused == null || reading.vendor != asked.vendor)
+            reading
+          else
+            reading.withRefused([
+              ...reading.refused,
+              (id: id, name: asked.name, plan: asked.plan, status: refused),
+            ]),
+      ],
+    );
+  }
+
   /// Adds the subscription after Claude's others, on its plan, with the id
   /// after every agent's, no chat on it yet and its token ending a year on,
   /// as each watch of the machine is told; with none before, Main comes
-  /// first, the stored login. One refused adds none.
+  /// first, the stored login. One refused adds none; one added again under
+  /// a refused one's name takes its place.
   @override
-  Future<void> addSubscription({
+  Future<Subscription?> addSubscription({
     required String name,
     required String token,
     required SubscriptionPlan plan,
@@ -13599,7 +13628,28 @@ class FakeBackend implements Backend {
     if (subscriptionRefusal case final refusal?) throw refusal;
     addedSubscriptions.add((name: name, token: token, plan: plan));
     final subscriptions = _machine.subscriptionsOf(AgentKind.claude);
+    final added = Subscription(
+      vendor: AgentKind.claude,
+      name: name,
+      id:
+          [
+            for (final each in _machine.subscriptions) ?each.id,
+            for (final reading in _machine.providers)
+              for (final each in reading.refused) each.id,
+          ].fold(0, math.max) +
+          1,
+      tokenEnds: _clock.now().add(const Duration(days: 365)),
+      plan: plan,
+      unconfirmedSince: subscriptionUnconfirmed ? _clock.now() : null,
+    );
     machine = _machine.copyWith(
+      providers: [
+        for (final reading in _machine.providers)
+          reading.withRefused([
+            for (final each in reading.refused)
+              if (reading.vendor != AgentKind.claude || each.name != name) each,
+          ]),
+      ],
       subscriptions: [
         for (final each in _machine.subscriptions)
           if (each.vendor != AgentKind.claude) each,
@@ -13618,19 +13668,10 @@ class FakeBackend implements Backend {
                 ?.readAt,
           ),
         ...subscriptions,
-        Subscription(
-          vendor: AgentKind.claude,
-          name: name,
-          id:
-              [
-                for (final each in _machine.subscriptions) ?each.id,
-              ].fold(0, math.max) +
-              1,
-          tokenEnds: _clock.now().add(const Duration(days: 365)),
-          plan: plan,
-        ),
+        added,
       ],
     );
+    return added;
   }
 
   /// Each plan set on a subscription's row, by its id, in order.
@@ -13825,6 +13866,20 @@ class FakeBackend implements Backend {
   Future<void> removeSubscription(int id) async {
     if (removeRefusal case final refusal?) throw refusal;
     removedSubscriptions.add(id);
+    if (_machine.providers.any(
+      (reading) => reading.refused.any((each) => each.id == id),
+    )) {
+      machine = _machine.copyWith(
+        providers: [
+          for (final reading in _machine.providers)
+            reading.withRefused([
+              for (final each in reading.refused)
+                if (each.id != id) each,
+            ]),
+        ],
+      );
+      return;
+    }
     final vendor = _machine.subscriptions
         .where((each) => each.id == id)
         .firstOrNull

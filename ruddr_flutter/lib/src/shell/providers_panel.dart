@@ -90,7 +90,7 @@ class ProvidersPanel extends HookConsumerWidget {
     // agents: another figure's click, or Shift+click, swaps the form for
     // their rows (providers-split/p1 A).
     final opened = useState(const <AgentKind>{});
-    final adding = useValueNotifier<AgentDescriptor?>(null, [shows]);
+    final adding = useValueNotifier<_Adding?>(null, [shows]);
     final addingTo = useValueListenable(adding);
     // Whether its views swap at once, the rows that come whole in the
     // form's place from their first frame and the form gone with it, as
@@ -103,9 +103,9 @@ class ProvidersPanel extends HookConsumerWidget {
       shownLast.value = shows;
       atOnce.value = true;
     }
-    void addTo(AgentDescriptor? vendor) {
+    void addTo(_Adding? to) {
       atOnce.value = false;
-      adding.value = vendor;
+      adding.value = to;
     }
 
     // Its vendors read the machine themselves, those it shows alone, and
@@ -133,7 +133,7 @@ class ProvidersPanel extends HookConsumerWidget {
     return BarPanel(
       title: addingTo == null
           ? 'Providers'
-          : 'Add a ${addingTo.name} subscription',
+          : 'Add a ${addingTo.vendor.name} subscription',
       width: width,
       left: true,
       onBack: addingTo != null ? () => addTo(null) : null,
@@ -149,7 +149,8 @@ class ProvidersPanel extends HookConsumerWidget {
           child: addingTo != null
               ? AddSubscription(
                   key: const ValueKey(AddSubscription),
-                  vendor: addingTo,
+                  vendor: addingTo.vendor,
+                  again: addingTo.again,
                   onDone: () => addTo(null),
                 )
               : vendors,
@@ -158,6 +159,11 @@ class ProvidersPanel extends HookConsumerWidget {
     );
   }
 }
+
+/// What Add a subscription adds in Providers: [vendor]'s, and with [again],
+/// the one it refused the token of, whose name and plan it starts from
+/// (S779).
+typedef _Adding = ({AgentDescriptor vendor, RefusedSubscription? again});
 
 /// Providers' agents ([agentsShown]), or of them those it shows ([only]),
 /// each [BarPanel.gap] under the one before, as the machine's reading has
@@ -182,8 +188,8 @@ class _Vendors extends HookConsumerWidget {
   /// it again.
   final ValueChanged<AgentKind> onOpen;
 
-  /// What an agent's Add a subscription does.
-  final ValueChanged<AgentDescriptor> onAdd;
+  /// What an agent's Add a subscription does, and a refused one's Add again.
+  final ValueChanged<_Adding> onAdd;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -221,7 +227,8 @@ class _Vendors extends HookConsumerWidget {
             first: index == 0,
             opened: opened.contains(vendor),
             onOpen: () => onOpen(vendor),
-            onAdd: () => onAdd(agents.of(vendor)),
+            onAdd: ([again]) =>
+                onAdd((vendor: agents.of(vendor), again: again)),
           ),
       ],
     );
@@ -307,10 +314,11 @@ class _Vendor extends HookConsumerWidget {
   final DateTime now;
 
   /// Whether its combined row is opened per subscription, what a click on
-  /// its head does, and what Add a subscription does.
+  /// its head does, and what Add a subscription does, and Add again on one
+  /// it refused the token of.
   final bool opened;
   final VoidCallback onOpen;
-  final VoidCallback onAdd;
+  final void Function([RefusedSubscription? again]) onAdd;
 
   /// Whether it is the panel's first, with no line over it.
   final bool first;
@@ -411,7 +419,7 @@ class _Vendor extends HookConsumerWidget {
           IconButtonGhost(
             glyph: Glyphs.plus,
             label: 'Add a subscription',
-            onPressed: onAdd,
+            onPressed: () => onAdd(),
           ),
         if (combined)
           AnimatedRotation(
@@ -497,6 +505,23 @@ class _Vendor extends HookConsumerWidget {
                   now: now,
                   cause: cause,
                 ),
+            // Each it refused the token of after it was added, in its
+            // place, whether its row is opened or not (S779).
+            for (final each
+                in providerOf(machine, kind)?.refused ??
+                    const <RefusedSubscription>[])
+              _SubscriptionBlock(
+                key: ValueKey(('refused', each.id)),
+                subscription: Subscription(
+                  vendor: kind,
+                  name: each.name,
+                  id: each.id,
+                ),
+                vendor: vendor,
+                now: now,
+                first: false,
+                onAgain: () => onAdd(each),
+              ),
             if (resets != null)
               _Resets(
                 key: const ValueKey(#resets),
@@ -802,7 +827,8 @@ class _Words extends StatelessWidget {
 
 /// Under Claude's combined bars (design page 32's `.runs`): how many chats
 /// run on each subscription with room, then when each out of its week
-/// comes back, as "Main · none until Mon 09:00". In the phone's sheet it
+/// comes back, as "Main · none until Mon 09:00", and which has a token
+/// Claude hasn't confirmed yet (S779). In the phone's sheet it
 /// stands a little further from the last bar than the bars stand apart
 /// (design page 66's n2).
 class _Runs extends StatelessWidget {
@@ -856,6 +882,8 @@ class _Runs extends StatelessWidget {
                           ' · ${countLabel(chats, 'chat')}',
                       },
                     ),
+                    if (each.unconfirmedSince != null)
+                      const TextSpan(text: ' · $_unconfirmed'),
                   ],
                 ),
                 style: TextStyle(
@@ -869,6 +897,10 @@ class _Runs extends StatelessWidget {
     );
   }
 }
+
+/// What a subscription says while its agent hasn't confirmed its token
+/// (S779).
+const _unconfirmed = 'not confirmed yet';
 
 /// [child], with the tip of a look of Ruddr's at a subscription that
 /// brought none of [vendor]'s figures, as it ended at [looked] (S663): none
@@ -917,7 +949,9 @@ String lookedTip(String vendor, DateTime at, DateTime now) =>
 /// when none can, while it has no room (p3 A); and, but for Main, Remove,
 /// shown as the pointer rests on it ([_Remove]). Then its own windows,
 /// muted while it has no room, each with its eye where it's given one
-/// ([eyeOf]).
+/// ([eyeOf]). One whose token its agent hasn't confirmed says so (S779);
+/// and one whose token it refused after all, given its [onAgain], says
+/// that alone, with Add again beside Remove.
 class _SubscriptionBlock extends HookWidget {
   const _SubscriptionBlock({
     super.key,
@@ -926,9 +960,14 @@ class _SubscriptionBlock extends HookWidget {
     required this.now,
     required this.first,
     this.eyeOf,
+    this.onAgain,
   });
 
   final Subscription subscription;
+
+  /// What Add again does, for one its agent refused the token of after it
+  /// was added (S779), which nothing runs on; null for one that's kept.
+  final VoidCallback? onAgain;
 
   /// Its agent, whose subscriptions are tokens on plans
   /// ([AgentCan.subscriptions]), which its head names, or login files on
@@ -958,6 +997,8 @@ class _SubscriptionBlock extends HookWidget {
     final sheet = Popover.inSheet(context);
     final small = sheet ? FontSizes.s : FontSizes.xs;
     final subscription = this.subscription;
+    final onAgain = this.onAgain;
+    final refused = onAgain != null;
     final plans = vendor.can.contains(AgentCan.subscriptions);
     final tiers = vendor.can.contains(AgentCan.loginSubscriptions);
     final out = subscription.outUntil;
@@ -971,8 +1012,18 @@ class _SubscriptionBlock extends HookWidget {
     // Its icon and its ground stay while its question is open, the pointer
     // gone to it.
     final asking = useState(false);
-    final lit = resting.value || asking.value;
+    // A refused one's actions stay on the phone, which has no pointer to
+    // rest: its row is there for them alone.
+    final rested = resting.value || asking.value;
+    final lit = rested || (sheet && refused);
     final says = <TextSpan?>[
+      if (refused)
+        TextSpan(
+          text: '${vendor.name} refused its token',
+          style: TextStyle(color: palette.levelBad),
+        ),
+      if (subscription.unconfirmedSince != null)
+        const TextSpan(text: _unconfirmed),
       if (ends != null)
         switch (ends) {
           _ when !ends.isAfter(now) => TextSpan(
@@ -1016,7 +1067,7 @@ class _SubscriptionBlock extends HookWidget {
     final quiet = TextStyle(fontSize: small, color: palette.ink3);
     // A token's plan, which it can't say, is yours to set; Main's is its
     // login's.
-    final chip = plans && !subscription.login && id != null
+    final chip = plans && !subscription.login && id != null && !refused
         ? _PlanChip(
             id: id,
             vendor: vendor.kind,
@@ -1061,9 +1112,10 @@ class _SubscriptionBlock extends HookWidget {
             ),
           );
     // What stands after its name takes a line under it where the phone's
-    // text is larger, which leaves the two too little on one (A496).
+    // text is larger, which leaves the two too little on one (A496), and so
+    // does why its agent refused it on the phone, beside its two actions.
     final under =
-        TextSize.larger(context) &&
+        (TextSize.larger(context) || (sheet && refused)) &&
         (chip != null || beside.isNotEmpty || said != null);
     final head = Row(
       spacing: 8,
@@ -1093,22 +1145,31 @@ class _SubscriptionBlock extends HookWidget {
                   ],
                 ),
         ),
-        Text(
-          switch ((out, subscription.chats)) {
-            (final out?, _) => 'none until ${tryLabel(out, now)}',
-            (null, 0) => 'no chats',
-            (null, final chats) => countLabel(chats, 'chat'),
-          },
-          style: TextStyle(
-            fontSize: small,
-            color: out == null ? palette.ink2 : palette.ink3,
+        if (onAgain == null)
+          Text(
+            switch ((out, subscription.chats)) {
+              (final out?, _) => 'none until ${tryLabel(out, now)}',
+              (null, 0) => 'no chats',
+              (null, final chats) => countLabel(chats, 'chat'),
+            },
+            style: TextStyle(
+              fontSize: small,
+              color: out == null ? palette.ink2 : palette.ink3,
+            ),
+          )
+        else
+          _HeadAction(
+            glyph: Glyphs.plus,
+            label: 'Add ${subscription.name} again',
+            shown: lit,
+            onPressed: onAgain,
           ),
-        ),
         if (id != null)
           _Remove(
             id: id,
             subscription: subscription,
             vendor: vendor,
+            refused: refused,
             shown: lit,
             asked: asked.value,
             onAsk: (open) => asking.value = open,
@@ -1124,7 +1185,7 @@ class _SubscriptionBlock extends HookWidget {
       child: Padding(
         padding: EdgeInsets.only(top: first ? 0 : _apart),
         child: RowGround(
-          on: id != null && lit,
+          on: id != null && rested,
           out: _Window._groundOut,
           share: _groundShare,
           corner: Radii.control(_Window._height),
@@ -1165,6 +1226,30 @@ class _SubscriptionBlock extends HookWidget {
   }
 }
 
+/// An action on a subscription's head (design page 83's `#remove`): its
+/// icon, shown while [shown], the pointer resting on its subscription, its
+/// tip its [label].
+class _HeadAction extends StatelessWidget {
+  const _HeadAction({
+    required this.glyph,
+    required this.label,
+    required this.shown,
+    required this.onPressed,
+  });
+
+  final GlyphData glyph;
+  final String label;
+  final bool shown;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => ShownFade(
+    shown: shown,
+    rest: IconButtonAtRest(label: label, onPressed: onPressed),
+    child: IconButtonGhost(glyph: glyph, label: label, onPressed: onPressed),
+  );
+}
+
 /// Remove on a subscription's head (design page 83's `#remove`;
 /// subscriptions.md, *Grok's subscriptions*): its icon, shown while [shown],
 /// the pointer resting on its subscription, its tip naming it; and its
@@ -1172,13 +1257,15 @@ class _SubscriptionBlock extends HookWidget {
 /// on the desktop, or as [asked] changes, a long press on its head on the
 /// phone, at the screen's centre (unpair/p1 B): "Remove Second?", what
 /// goes, a login file's signed out first by its agent, a token just
-/// forgotten, and where its chats start next, while any runs on it; Cancel,
-/// and Remove on the negative, which removes it on the server.
+/// forgotten, and where its chats start next, while any runs on it; or, of
+/// one [refused], that its token went already; Cancel, and Remove on the
+/// negative, which removes it on the server.
 class _Remove extends ConsumerWidget {
   const _Remove({
     required this.id,
     required this.subscription,
     required this.vendor,
+    required this.refused,
     required this.shown,
     required this.asked,
     required this.onAsk,
@@ -1187,6 +1274,9 @@ class _Remove extends ConsumerWidget {
   final int id;
   final Subscription subscription;
   final AgentDescriptor vendor;
+
+  /// Whether its agent refused its token, which Ruddr forgot then (S779).
+  final bool refused;
 
   /// Whether its icon shows, the pointer resting on its subscription.
   final bool shown;
@@ -1202,7 +1292,9 @@ class _Remove extends ConsumerWidget {
     final label = 'Remove ${subscription.name}';
     final chats = subscription.chats;
     // A login file's agent signs it out; a token just goes.
-    final goes = vendor.can.contains(AgentCan.loginSubscriptions)
+    final goes = refused
+        ? 'Ruddr forgot its token as ${vendor.name} refused it.'
+        : vendor.can.contains(AgentCan.loginSubscriptions)
         ? '${vendor.name} signs it out, and Ruddr forgets its login.'
         : 'Ruddr forgets its token.';
     final next = switch (chats) {
@@ -1231,14 +1323,11 @@ class _Remove extends ConsumerWidget {
       },
       openOn: asked,
       onOpen: onAsk,
-      anchor: (context, ask) => ShownFade(
+      anchor: (context, ask) => _HeadAction(
+        glyph: Glyphs.trash,
+        label: label,
         shown: shown,
-        rest: IconButtonAtRest(label: label, onPressed: ask),
-        child: IconButtonGhost(
-          glyph: Glyphs.trash,
-          label: label,
-          onPressed: ask,
-        ),
+        onPressed: ask,
       ),
     );
   }
@@ -1375,10 +1464,14 @@ class AddSubscription extends StatelessWidget {
     super.key,
     required this.vendor,
     required this.onDone,
+    this.again,
   });
 
   /// The agent whose subscription it adds.
   final AgentDescriptor vendor;
+
+  /// The one its agent refused the token of, which it adds again (S779).
+  final RefusedSubscription? again;
 
   /// What Cancel does, and what follows once the subscription is added:
   /// Providers comes back.
@@ -1388,7 +1481,7 @@ class AddSubscription extends StatelessWidget {
   Widget build(BuildContext context) =>
       vendor.can.contains(AgentCan.loginSubscriptions)
       ? _SignIn(vendor: vendor, onDone: onDone)
-      : _AddToken(vendor: vendor, onDone: onDone);
+      : _AddToken(vendor: vendor, again: again, onDone: onDone);
 }
 
 /// How many sign-ins Add opened, each its terminal's of its own
@@ -1564,14 +1657,26 @@ class _Steps extends StatelessWidget {
 /// and its token, masked; its plan, Pro, Max or Ultra, none picked at
 /// first, since Add guesses nothing (n9), with why it's asked under it; and
 /// Add, on the ink as what you do on your own time is (shell.md), beside
-/// Cancel, which takes all three. Add sends them to the server, which
-/// checks the token once: once it's added, Providers comes back with it,
-/// and one refused says why under the token, Add standing to try again.
+/// Cancel, which takes all three. One it refused the token of, added
+/// [again], comes with its name and its plan (S779).
+///
+/// Add sends them to the server, which has Claude check the token, "Asking
+/// Claude…" in its words' place meanwhile:
+///
+/// - **Added:** Providers comes back with it.
+/// - **Refused:** why stands under the token, Add standing to try again.
+/// - **Added, not confirmed** (S779), Claude not answering in time: that
+///   stands there, with Done alone, until Claude answers after all: its yes
+///   brings Providers back; its no says that it refused the token, with Add
+///   again.
 class _AddToken extends HookConsumerWidget {
-  const _AddToken({required this.vendor, required this.onDone});
+  const _AddToken({required this.vendor, required this.onDone, this.again});
 
   /// The agent whose token it adds, whose plans it offers.
   final AgentDescriptor vendor;
+
+  /// The one it refused the token of, whose name and plan it starts from.
+  final RefusedSubscription? again;
 
   /// What Cancel does, and Add once the subscription is added: Providers
   /// comes back.
@@ -1580,36 +1685,77 @@ class _AddToken extends HookConsumerWidget {
   /// How tall a field is, and the room between its label and it.
   static const _field = 32.0;
 
+  /// What [machine]'s reading says became of [vendor]'s subscription [id],
+  /// kept unconfirmed: whether it's confirmed, or what refused it; neither
+  /// while it still waits.
+  static ({bool confirmed, RefusedSubscription? refused}) _becameOf(
+    Machine? machine,
+    AgentKind vendor,
+    int? id,
+  ) => machine == null || id == null
+      ? (confirmed: false, refused: null)
+      : (
+          confirmed: machine
+              .subscriptionsOf(vendor)
+              .any((each) => each.id == id && each.unconfirmedSince == null),
+          refused: providerOf(
+            machine,
+            vendor,
+          )?.refused.where((each) => each.id == id).firstOrNull,
+        );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
     final small = sheet ? FontSizes.s : FontSizes.xs;
-    final name = useTextEditingController();
+    final name = useTextEditingController(text: again?.name);
     final token = useTextEditingController();
     useListenable(name);
     useListenable(token);
-    final plan = useState<SubscriptionPlan?>(null);
+    final plan = useState<SubscriptionPlan?>(again?.plan);
     final adding = useState(false);
     final failure = useState<Object?>(null);
+    // The one it added unconfirmed, by its id, and what became of it since
+    // (S779).
+    final added = useState<int?>(null);
+    final (:confirmed, :refused) = ref.watch(
+      machineProvider.select(
+        (reading) => _becameOf(reading.value, vendor.kind, added.value),
+      ),
+    );
+    final unconfirmed = added.value != null && refused == null;
+    // Confirmed: Providers comes back with it, after the frame that read it.
+    useEffect(() {
+      if (!confirmed) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) onDone();
+      });
+      return null;
+    }, [confirmed]);
+    final still = adding.value || unconfirmed;
     final ready =
         name.text.trim().isNotEmpty &&
         token.text.trim().isNotEmpty &&
         plan.value != null &&
-        !adding.value;
+        !still;
     Future<void> add() async {
       if (!ready) return;
       adding.value = true;
       failure.value = null;
+      added.value = null;
       try {
-        await ref
+        final kept = await ref
             .read(backendProvider)
             .addSubscription(
               name: name.text.trim(),
               token: token.text.trim(),
               plan: plan.value!,
             );
-        if (context.mounted) onDone();
+        if (!context.mounted) return;
+        if (kept?.unconfirmedSince == null) return onDone();
+        added.value = kept!.id;
+        adding.value = false;
       } on Object catch (error) {
         if (!context.mounted) return;
         failure.value = error;
@@ -1658,9 +1804,14 @@ class _AddToken extends HookConsumerWidget {
       hintStyle: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
       hintFadeDuration: Duration.zero,
     );
-    final why = switch (failure.value) {
-      final failure? => ["Couldn't add it", ?whyOf(failure)].join(' · '),
-      null => null,
+    final why = switch ((failure.value, refused)) {
+      (final failure?, _) => ["Couldn't add it", ?whyOf(failure)].join(' · '),
+      // It was added, then refused: "Couldn't add it" would say otherwise.
+      (null, final refused?) => [
+        '${vendor.name} refused the token',
+        if (refused.status case final status?) '($status)',
+      ].join(' '),
+      (null, null) => null,
     };
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1680,9 +1831,10 @@ class _AddToken extends HookConsumerWidget {
           'Its name',
           TextField(
             controller: name,
+            readOnly: still,
             selectionWidthStyle: BoxWidthStyle.tight,
             contextMenuBuilder: fieldMenu,
-            autofocus: true,
+            autofocus: again == null,
             maxLines: 1,
             cursorColor: palette.ink,
             style: TextStyle(
@@ -1703,6 +1855,8 @@ class _AddToken extends HookConsumerWidget {
               glyph: Glyphs.key,
               TextField(
                 controller: token,
+                readOnly: still,
+                autofocus: again != null,
                 selectionWidthStyle: BoxWidthStyle.tight,
                 contextMenuBuilder: fieldMenu,
                 obscureText: true,
@@ -1719,7 +1873,12 @@ class _AddToken extends HookConsumerWidget {
                 decoration: hint('sk-ant-oat01-…'),
               ),
             ),
-            if (why != null)
+            if (unconfirmed)
+              Text(
+                "Added. ${vendor.name} hasn't confirmed its token yet.",
+                style: TextStyle(fontSize: small, color: palette.ink2),
+              )
+            else if (why != null)
               Text(
                 why,
                 style: TextStyle(fontSize: small, color: palette.levelBad),
@@ -1748,7 +1907,9 @@ class _AddToken extends HookConsumerWidget {
                 values: SubscriptionPlan.of(vendor.kind),
                 chosen: plan.value,
                 labelOf: (each) => each!.label,
-                onChosen: (each) => plan.value = each,
+                onChosen: (each) {
+                  if (!still) plan.value = each;
+                },
                 height: sheet ? SheetSizes.tabs : 24,
               ),
             ),
@@ -1766,18 +1927,31 @@ class _AddToken extends HookConsumerWidget {
         ),
         FootButtons(
           children: [
-            Button(
-              label: 'Cancel',
-              look: ButtonLook.ghost,
-              tall: sheet,
-              onPressed: onDone,
-            ),
-            Button(
-              label: 'Add',
-              look: ButtonLook.ink,
-              tall: sheet,
-              onPressed: ready ? () => unawaited(add()) : null,
-            ),
+            if (unconfirmed)
+              Button(
+                label: 'Done',
+                look: ButtonLook.ink,
+                tall: sheet,
+                onPressed: onDone,
+              )
+            else ...[
+              Button(
+                label: 'Cancel',
+                look: ButtonLook.ghost,
+                tall: sheet,
+                onPressed: onDone,
+              ),
+              Button(
+                label: adding.value
+                    ? 'Asking ${vendor.name}…'
+                    : refused != null
+                    ? 'Add again'
+                    : 'Add',
+                look: ButtonLook.ink,
+                tall: sheet,
+                onPressed: ready ? () => unawaited(add()) : null,
+              ),
+            ],
           ],
         ),
       ],

@@ -77,6 +77,75 @@ void main() {
   );
 
   test(
+    'Given the line where you removed Second, which the chat was pinned to, '
+    'when it is drawn, '
+    'then it reads Second is removed. This chat runs on Main from its next launch., after the two arrows (S779).',
+    () {
+      final line = lineOf(
+        SubscriptionChange(
+          id: 'switch:5',
+          at: _now,
+          ranOut: false,
+          subscription: 'Second',
+          went: SubscriptionWent.removed,
+          runsNextOn: 'Main',
+        ),
+      );
+
+      expect(line, (
+        Glyphs.swap,
+        'Second is removed. This chat runs on Main from its next launch.',
+        'Second',
+        null,
+      ));
+    },
+  );
+
+  test(
+    "Given the line where Claude refused Second's token, which the chat ran on, "
+    'when it is drawn, '
+    "then it reads Claude refused Second's token. This chat runs on Main from its next launch., after the two arrows (S779).",
+    () {
+      final line = lineOf(
+        SubscriptionChange(
+          id: 'switch:6',
+          at: _now,
+          ranOut: false,
+          subscription: 'Second',
+          went: SubscriptionWent.refused,
+          runsNextOn: 'Main',
+        ),
+      );
+
+      expect(line, (
+        Glyphs.swap,
+        "Claude refused Second's token. This chat runs on Main from its next launch.",
+        'Second',
+        null,
+      ));
+    },
+  );
+
+  test(
+    'Given the line where you removed Second, which the chat was pinned to, a usage limit holding it, '
+    'when it is drawn, '
+    'then it reads Second is removed. alone (S779).',
+    () {
+      final line = lineOf(
+        SubscriptionChange(
+          id: 'switch:7',
+          at: _now,
+          ranOut: false,
+          subscription: 'Second',
+          went: SubscriptionWent.removed,
+        ),
+      );
+
+      expect(line, (Glyphs.swap, 'Second is removed.', 'Second', null));
+    },
+  );
+
+  test(
     'Given the line where its coordinator, the chat Sync v2, picked Main for the chat at 11:12, '
     'when it is drawn, '
     'then it reads Moves to Main subscription at its next rest, by Sync v2 at 11:12, after the two arrows (L539).',

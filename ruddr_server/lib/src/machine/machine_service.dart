@@ -1007,9 +1007,11 @@ $out.Flush()
         // too, at most once each half hour (TokenReads.every): its chats'
         // status lines end no wait (S539, answer 1 B).
         unawaited(Future.wait(_readHeldOut()));
+        unawaited(_askAgain());
       });
     }
     _started = true;
+    unawaited(_askAgain());
     await _tick(turn: true);
     await _startLoop();
   }
@@ -1063,10 +1065,16 @@ $out.Flush()
   /// terminal labels them: returns once each of those reads ended too, the
   /// machine sent with their ends (S663).
   Future<void> readProviders() => Future.wait([
+    _askAgain(),
     for (final AgentProgram(:kind) in agentPrograms) _readAccount(kind),
     _readLoginPlan().then((_) => _tick()),
     Future.wait(_readIdle(unread: false, asked: true)).then((_) => _tick()),
   ]);
+
+  /// Asks again of each token its login hasn't confirmed yet (S779;
+  /// Subscriptions.askAgain), as the server starts, on the accounts' timer
+  /// and as Providers opens, until it answers.
+  Future<void> _askAgain() async => subscriptions?.askAgain();
 
   /// As the server starts (S223, in place of L226's turn): once hc gave
   /// its terminals, however long that takes, reads with no message each
@@ -1790,13 +1798,14 @@ $out.Flush()
 
   /// The subscription a new chat of [vendor]'s on [model] starts on at
   /// [now] ([startsOn]): the first with room in the order chats take them,
-  /// the one whose week resets first (limits/p2 A); Main, of id null, when
+  /// the one whose week resets first (limits/p2 A), one whose token isn't
+  /// confirmed yet left out (S779; [Room.confirmed]); Main, of id null, when
   /// none has.
   int? _startsAt(AgentKind vendor, DateTime now, {String? model}) => _roomsAt(
     vendor,
     now,
     model: model,
-  ).where((room) => room.hasRoom).firstOrNull?.id;
+  ).where((room) => room.confirmed && room.hasRoom).firstOrNull?.id;
 
   /// Reads [vendor]'s account, or waits for the read under way, while
   /// another of its subscriptions is kept and no window of Main's was read
@@ -2014,6 +2023,7 @@ $out.Flush()
       fiveHourWindow: reading == null
           ? null
           : windows.any((window) => window.kind == UsageWindowKind.fiveHours),
+      confirmed: subscriptions?.byId(id)?.unconfirmedSince == null,
     );
   }
 
@@ -2295,6 +2305,20 @@ $out.Flush()
       state: state,
       failure: state == ProviderReadState.failed ? failure?.why : null,
       failedAt: state == ProviderReadState.failed ? failure?.at : null,
+      // Those Claude refused after they were added (S779), which nothing
+      // runs on.
+      refusedSubscriptions: switch (subscriptions?.refusedOf(program.kind)) {
+        final refused? when refused.isNotEmpty => [
+          for (final row in refused)
+            ProviderSubscription(
+              id: row.id,
+              name: row.name,
+              plan: row.plan,
+              refusedWith: row.refusedWith,
+            ),
+        ],
+        _ => null,
+      },
     );
   }
 
@@ -2309,8 +2333,9 @@ $out.Flush()
       int? id,
       String name,
       DateTime? tokenEndsAt,
-      SubscriptionPlan? plan,
-    ) {
+      SubscriptionPlan? plan, {
+      DateTime? unconfirmedSince,
+    }) {
       final reading = _subscribedOf(vendor, id);
       final room = _roomAt(vendor, id, now);
       return ProviderSubscription(
@@ -2342,6 +2367,7 @@ $out.Flush()
           final at? when reading == null || at.isAfter(reading.at) => at,
           _ => null,
         },
+        unconfirmedSince: unconfirmedSince,
       );
     }
 
@@ -2354,7 +2380,13 @@ $out.Flush()
       ),
       for (final row
           in subscriptions?.of(vendor) ?? const <AgentSubscription>[])
-        rowOf(row.id, row.name, row.tokenEndsAt, row.plan),
+        rowOf(
+          row.id,
+          row.name,
+          row.tokenEndsAt,
+          row.plan,
+          unconfirmedSince: row.unconfirmedSince,
+        ),
     ];
     // The first with room in the order chats take them, the one whose week
     // resets first (limits/p2 A); Main, of id null, when none has.

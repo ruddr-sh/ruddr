@@ -35,6 +35,9 @@ abstract class SubscriptionLine
     this.waitsFor,
     this.goesOnAt,
     this.model,
+    this.removed,
+    this.refused,
+    this.goesOnWith,
   });
 
   factory SubscriptionLine({
@@ -48,6 +51,9 @@ abstract class SubscriptionLine
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
     String? model,
+    bool? removed,
+    bool? refused,
+    String? goesOnWith,
   }) = _SubscriptionLineImpl;
 
   factory SubscriptionLine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -82,6 +88,13 @@ abstract class SubscriptionLine
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['goesOnAt']),
       model: jsonSerialization['model'] as String?,
+      removed: jsonSerialization['removed'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['removed']),
+      refused: jsonSerialization['refused'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['refused']),
+      goesOnWith: jsonSerialization['goesOnWith'] as String?,
     );
   }
 
@@ -130,6 +143,21 @@ abstract class SubscriptionLine
   /// week"; null for the others.
   String? model;
 
+  /// A removal's ([ChatItemKind.subscriptionChoice]; S779): true where
+  /// [subscription] went while the chat was on it, removed by you with the
+  /// chat pinned there, or [refused]; the chat's pin went with it, [pinned]
+  /// false for one that had one. Null for every other line.
+  bool? removed;
+
+  /// A removal's: true where [subscription] went as Claude refused its
+  /// token, added before Claude answered; null where you removed it.
+  bool? refused;
+
+  /// A removal's: the subscription the chat runs on from its next launch,
+  /// by its name; null while a usage limit holds it, whose rules say where
+  /// it goes in a line of their own.
+  String? goesOnWith;
+
   /// Returns a shallow copy of this [SubscriptionLine]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -144,6 +172,9 @@ abstract class SubscriptionLine
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
     String? model,
+    bool? removed,
+    bool? refused,
+    String? goesOnWith,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -159,6 +190,9 @@ abstract class SubscriptionLine
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
       if (model != null) 'model': model,
+      if (removed != null) 'removed': removed,
+      if (refused != null) 'refused': refused,
+      if (goesOnWith != null) 'goesOnWith': goesOnWith,
     };
   }
 
@@ -176,6 +210,9 @@ abstract class SubscriptionLine
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
       if (model != null) 'model': model,
+      if (removed != null) 'removed': removed,
+      if (refused != null) 'refused': refused,
+      if (goesOnWith != null) 'goesOnWith': goesOnWith,
     };
   }
 
@@ -204,6 +241,9 @@ class _SubscriptionLineImpl extends SubscriptionLine {
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
     String? model,
+    bool? removed,
+    bool? refused,
+    String? goesOnWith,
   }) : super._(
          subscription: subscription,
          window: window,
@@ -215,6 +255,9 @@ class _SubscriptionLineImpl extends SubscriptionLine {
          waitsFor: waitsFor,
          goesOnAt: goesOnAt,
          model: model,
+         removed: removed,
+         refused: refused,
+         goesOnWith: goesOnWith,
        );
 
   /// Returns a shallow copy of this [SubscriptionLine]
@@ -232,6 +275,9 @@ class _SubscriptionLineImpl extends SubscriptionLine {
     Object? waitsFor = _Undefined,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
     Object? model = _Undefined,
+    Object? removed = _Undefined,
+    Object? refused = _Undefined,
+    Object? goesOnWith = _Undefined,
   }) {
     return SubscriptionLine(
       subscription: subscription is String? ? subscription : this.subscription,
@@ -246,6 +292,9 @@ class _SubscriptionLineImpl extends SubscriptionLine {
       waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
       goesOnAt: goesOnAt is _is.UndefinedSentinel ? this.goesOnAt : goesOnAt,
       model: model is String? ? model : this.model,
+      removed: removed is bool? ? removed : this.removed,
+      refused: refused is bool? ? refused : this.refused,
+      goesOnWith: goesOnWith is String? ? goesOnWith : this.goesOnWith,
     );
   }
 }

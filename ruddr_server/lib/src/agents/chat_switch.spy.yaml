@@ -51,6 +51,18 @@ fields:
   ### [subscription] at its next rest; null for every other line. Its
   ### move's own line, once it came back there, is a switch's.
   picked: bool?
+  ### A removal's (S779): true where [subscription] went while its chat was
+  ### on it, removed by you with the chat pinned there, or [refused]; the
+  ### chat's pin went with it, [pinned] false for one that had one. Null for
+  ### every other line.
+  removed: bool?
+  ### A removal's: true where the subscription went as Claude refused its
+  ### token, added before Claude answered; null where you removed it.
+  refused: bool?
+  ### A removal's: the subscription its chat runs on from its next launch,
+  ### by its name; null while a usage limit holds it, whose rules move it,
+  ### or have it wait, in a line of their own.
+  goesOnWith: String?
   ### A pin's or a pick's: who chose it, `coordinator` for a member's
   ### coordinator; null for you.
   by: String?
