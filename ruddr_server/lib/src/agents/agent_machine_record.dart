@@ -1867,11 +1867,14 @@ final class AgentRecord {
   /// messages held for it: with [failed], hc's error too, as a turn that
   /// failed leaves it; with [shells], hc's working beside a turn's
   /// background shells too, its turn ended with them running, as
-  /// `/compact` takes it (compaction-path/p1 A).
+  /// `/compact` takes it (compaction-path/p1 A); with [typing], the typing of
+  /// its next held message under way too, for what that message itself waits
+  /// on (S791).
   bool settledWith({
     required int held,
     bool failed = false,
     bool shells = false,
+    bool typing = false,
   }) {
     final live = liveTerminal;
     return live != null &&
@@ -1880,7 +1883,11 @@ final class AgentRecord {
             (failed && live.status == AgentState.error) ||
             (shells && live.status == AgentState.working && live.shells)) &&
         !live.asks &&
-        !liveAsks.any((it) => it.isTurn) &&
+        !liveAsks.any(
+          (it) =>
+              it.isTurn &&
+              !(typing && it.what == Typing.held && it.phase == AskPhase.asked),
+        ) &&
         !live.queued &&
         held == 0 &&
         !liveTurns.any((it) => it.typed);

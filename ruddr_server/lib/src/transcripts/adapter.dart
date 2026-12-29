@@ -557,6 +557,23 @@ final _owedAhead = RegExp(
 String sentWords(String text, {bool withImages = false}) =>
     handoverNoteIn(owedAheadIn(text, withImages: withImages).work).words;
 
+/// The note a chat's move brings its next agent (S650; handoverNote), typed in
+/// by itself, ahead of a command of yours, which is none under it (S791): as one
+/// message between `<ruddr-move>` and `</ruddr-move>`, each on a line of its
+/// own, so it reads as Ruddr's, never yours.
+String moveNote(String note) => '<ruddr-move>\n$note\n</ruddr-move>';
+
+/// Whether [text] is the server's note of a move by itself ([moveNote]), whole.
+bool isMoveNote(String text) => _moveNote.hasMatch(text);
+
+final _moveNote = RegExp(
+  r'^<ruddr-move>\n(?:(?!</?ruddr-move>)[\s\S])*\n</ruddr-move>$',
+);
+
+/// The line that note reads as in its chat: an information line, never your
+/// bubble.
+const moveLine = 'What was said before, given in a message';
+
 /// What the server's resume asks of an agent whose turn ended short
 /// (S146; agents.md, Auto resume), and the line it reads as in its chat:
 /// Ruddr's information line, never your bubble.
@@ -812,7 +829,8 @@ bool isTypedWhole(String text) =>
     isResumeNote(text) ||
     routineRunIn(text) != null ||
     isSkillsNote(text) ||
-    isRoleNote(text);
+    isRoleNote(text) ||
+    isMoveNote(text);
 
 /// The tags of hc's wrapper and notices and of the server's typed note.
 final _noteTags = RegExp(r'</?(?:hc|ruddr-watch)[\s>]');
@@ -926,6 +944,9 @@ ChatItem messageItem({
   }
   if (isRoleNote(text)) {
     return chatItem(id: id, kind: ChatItemKind.notice, at: at, text: roleLine);
+  }
+  if (isMoveNote(text)) {
+    return chatItem(id: id, kind: ChatItemKind.notice, at: at, text: moveLine);
   }
   if (resumeLineIn(text) case final line?) {
     return chatItem(

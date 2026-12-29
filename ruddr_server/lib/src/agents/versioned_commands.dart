@@ -10,6 +10,7 @@ final class VersionedCommands {
     required this.byVersion,
     required this.kept,
     this.keptAlone = const {},
+    this.refusedAtWork = const {},
   });
 
   /// Each version's commands: name and description, in its menu's order.
@@ -21,6 +22,10 @@ final class VersionedCommands {
   /// What each version's terminal keeps typed alone, and runs with words
   /// after it (S775).
   final Map<String, Set<String>> keptAlone;
+
+  /// What each version refuses as its agent works, of what its terminal
+  /// doesn't keep (S791).
+  final Map<String, Set<String>> refusedAtWork;
 
   /// The version of [byVersion] a CLI on [version] takes: the newest not
   /// newer than it, else the oldest.
@@ -51,6 +56,10 @@ final class VersionedCommands {
   /// What a CLI on [version] keeps typed alone.
   Set<String> keptAloneFor(String? version) =>
       keptAlone[listedFor(version)] ?? const {};
+
+  /// What a CLI on [version] refuses as its agent works.
+  Set<String> refusedAtWorkFor(String? version) =>
+      refusedAtWork[listedFor(version)] ?? const {};
 
   /// [a] against [b], versions as `0.169.0` writes them, part by part, a
   /// part that isn't a number read as 0.

@@ -32,10 +32,12 @@ import '../transcripts/adapter.dart'
     show
         hcMessage,
         hcMessageIn,
+        isMoveNote,
         isRoleNote,
         isSkillsNote,
         lineForm,
         messageItem,
+        moveNote,
         oneLine,
         resumeLine,
         resumeNoteOf,
@@ -2930,6 +2932,14 @@ final class AgentService {
     // What waited for it by its @ goes in once its record has it at rest:
     // hc's word shows in the fleet before (S168).
     if (_readyNamed(after) && !_readyNamed(before)) _typeWaitingOn(chatId);
+    // And so does a command that waits for this one's own rest (S791).
+    if (_atRestIn(after) && !_atRestIn(before)) {
+      if (_waitingHeld(chatId).firstOrNull case final next?
+          when next.state == HeldState.waiting &&
+              _isCommandForRest(chatId, next)) {
+        _typeHeldOf(chatId);
+      }
+    }
     // Its live terminal, kept out of the fleet while its launch was sent
     // ([_joinsLater]), joins once its record and row have it, as before.
     if (after.liveTerminal?.address case final address?
@@ -5168,7 +5178,7 @@ final class AgentService {
   }) async {
     final (text: noted, :handover) = staysBehind
         ? (text: text, handover: null)
-        : await _withNote(agentId, text);
+        : await _withNote(agentId, text, theirs: sender != null);
     final owed = staysBehind ? null : await _owedAheadOf(agentId, text);
     final program = switch (_views[agentId]?.kind) {
       final kind? => programOf(kind),
@@ -5268,12 +5278,19 @@ final class AgentService {
   /// it is otherwise. With it, that move's record, owed the note until hc
   /// takes it ([_noted]): one hc refuses, as an agent still starting,
   /// leaves it owed to the next, and one going in meanwhile goes without.
+  /// Another agent's, [theirs], takes it inside its mail, whatever it says.
   Future<({String text, ChatHandover? handover})> _withNote(
     String agentId,
-    String text,
-  ) async {
+    String text, {
+    required bool theirs,
+  }) async {
     final chatId = _views[agentId]?.chatId;
     if (chatId == null || isRoleNote(text) || isSkillsNote(text)) {
+      return (text: text, handover: null);
+    }
+    // A command is none under the note, which went in ahead of it
+    // ([_holdMoveNote]), else waits for the next message that takes it.
+    if (_commandIn(chatId, text, theirs: theirs) != null) {
       return (text: text, handover: null);
     }
     final handovers = _handovers[chatId];
@@ -5286,6 +5303,8 @@ final class AgentService {
         !_noting.add(handover.id!)) {
       return (text: text, handover: null);
     }
+    // By itself, ahead of a command ([_holdMoveNote]).
+    if (isMoveNote(text)) return (text: text, handover: handover);
     try {
       return (
         text: await _handoverNoteOf(chatId, index, text),
@@ -5296,6 +5315,35 @@ final class AgentService {
       _log('could not write chat $chatId\'s note of its move: $error');
       return (text: text, handover: null);
     }
+  }
+
+  /// Holds the note chat [chatId]'s move owes its next agent, about to start,
+  /// by itself, ahead of all its line holds, where a command of yours is the
+  /// first to go in (S791): under the note no agent reads one, so it would go to
+  /// the model as a message. A plain message takes the note with it
+  /// ([_withNote]).
+  Future<void> _holdMoveNote(int chatId) async {
+    final line = _held[chatId] ?? const <HeldMessage>[];
+    final first = line
+        .where((each) => !isTypedWhole(each.text) || each.caller != null)
+        .firstOrNull;
+    if (first == null ||
+        _commandIn(chatId, first.text, theirs: first.caller != null) == null ||
+        line.any((each) => isMoveNote(each.text))) {
+      return;
+    }
+    final handovers = _handovers[chatId];
+    final index =
+        handovers?.lastIndexWhere((each) => each.failure == null) ?? -1;
+    if (index < 0 || handovers![index].notedAt != null) return;
+    final String note;
+    try {
+      note = moveNote(await _handoverNoteOf(chatId, index, null));
+    } on Object catch (error) {
+      _log('could not write chat $chatId\'s note of its move: $error');
+      return;
+    }
+    await _hold(chatId, note, place: _takePlace(chatId, note, first: true));
   }
 
   /// The moves whose note goes in now, hc's answer awaited ([_withNote]).
@@ -5325,11 +5373,15 @@ final class AgentService {
   }
 
   /// The note chat [chatId]'s move [index] of its records brings its next
-  /// agent, ahead of [message] (S650; handoverNote): who had it and since
-  /// when, what was said, from where it left for an agent the chat goes
-  /// back to, and each other agent's own transcript, of those that had it
-  /// since, oldest first.
-  Future<String> _handoverNoteOf(int chatId, int index, String message) async {
+  /// agent, ahead of [message], by itself with none (S650, S791;
+  /// handoverNote): who had it and since when, what was said, from where it
+  /// left for an agent the chat goes back to, and each other agent's own
+  /// transcript, of those that had it since, oldest first.
+  Future<String> _handoverNoteOf(
+    int chatId,
+    int index,
+    String? message,
+  ) async {
     final handovers = _handovers[chatId]!;
     final handover = handovers[index];
     final chat = _chats[chatId];
@@ -9469,8 +9521,8 @@ final class AgentService {
   ///
   /// Its [chips], the skills, commands and files you picked, are written in
   /// the agent's own form first ([withChips]); and yours that starts with a
-  /// command its agent's terminal keeps is refused, `invalid`, and never
-  /// reaches it (shortcuts/p2 A). An @ is a member's name only in your
+  /// command that the terminal of the agent it goes to keeps is refused,
+  /// `invalid`, and never reaches it (shortcuts/p2 A). An @ is a member's name only in your
   /// words: a chip names none, as Claude's `@` before a file, and neither
   /// do [before] and [after], what the server puts around them
   /// ([sendToChat]).
@@ -9494,10 +9546,24 @@ final class AgentService {
     final written = _writtenFor(chatId, given, chips);
     final text = before + written.text + after;
     final picks = MessageChips.movedBy(before.length, written.chips);
-    if (yours) {
-      if (_programOf(chatId) case final program?) {
-        MessageChips.refuseKept(text, program, _versionOf(chatId, program));
-      }
+    // Whether it moves the chat to the agent picked for it, asked once, as
+    // it comes, before the agent it would leave stops (S650; the
+    // coordinator's ruling): yours that it refuses goes back to its box,
+    // saying why, and another agent's goes as with none picked.
+    final (:moves, :refused) = await _moveAsked(chatId);
+    if (yours && refused != null) throw refused;
+    // The commands its terminal keeps are those of the agent it goes to: the
+    // next one's where it moves its chat there (S791).
+    final next = moves ? _moves.recordOf(chatId)?.choices.next?.kind : null;
+    final program = next == null ? _programOf(chatId) : programOf(next);
+    if (yours && program != null) {
+      MessageChips.refuseKept(
+        text,
+        program,
+        next == null
+            ? _versionOf(chatId, program)
+            : installedVersion?.call(next),
+      );
     }
     final named = yours
         ? _namedAsleep(chatId, MessageChips.wordsOf(given, chips))
@@ -9514,12 +9580,6 @@ final class AgentService {
         named.remove(each);
       }
     }
-    // Whether it moves the chat to the agent picked for it, asked once, as
-    // it comes, before the agent it would leave stops (S650; the
-    // coordinator's ruling): yours that it refuses goes back to its box,
-    // saying why, and another agent's goes as with none picked.
-    final (:moves, :refused) = await _moveAsked(chatId);
-    if (yours && refused != null) throw refused;
     // An ended one wakes on the session it ran last (S111), its newest
     // transcript's whose file is there, else its row's, and so does each
     // ended member it names. With none, or archived, or for another
@@ -10490,6 +10550,7 @@ final class AgentService {
         isRoleNote(text) ||
         isSkillsNote(text) ||
         isResumeNote(text) ||
+        isMoveNote(text) ||
         MessageChips.commandOf(text, program) != null ||
         !_givingOwed.add(chatId)) {
       return null;
@@ -12285,6 +12346,10 @@ final class AgentService {
     await _removeEnded(failed.terminal);
     _log('chat $chatId: $why');
     await _backToBox(chatId, why);
+    // Its move's note, for an agent that never came (S791).
+    for (final message in _waitingHeld(chatId).toList()) {
+      if (isMoveNote(message.text)) await _unhold(message);
+    }
     _heldWent(chatId, again: true);
     // A no that came late: what waited wakes the agent it left where it
     // would have with none picked (the coordinator's ruling, point 5).
@@ -15509,6 +15574,12 @@ final class AgentService {
           : 'starting chat $chatId\'s session $named, which its agent never '
                 'made',
     );
+    // Brought in by a move, it's given that move's note first, by itself, where
+    // a command of yours is what moved it (S791), and its role ahead of both.
+    if (launch.kind == m.LaunchKind.handover) {
+      await _holdMoveNote(chatId);
+      if (_leftToNextStart(chatId)) return;
+    }
     // Started fresh, a session of an agent that takes its role as text is
     // given it as its first message, ahead of all its line holds
     // (other-agents/p8 B); an Antigravity one's are in its rules (S337). What
@@ -17398,6 +17469,41 @@ final class AgentService {
   static bool _entersPausing(HeldMessage message) =>
       _isYours(message) && (message.forChatId == null || message.wakes);
 
+  /// Whether [message], next in [chatId]'s line, is a command of yours that its
+  /// agent refuses as it works (AgentProgram.takesAtWork), and it works now, as
+  /// on the note of the move that brought it in (S791): it waits until its
+  /// record has its agent at rest ([_atRestIn]).
+  bool _waitsForRest(int chatId, HeldMessage message) =>
+      _isCommandForRest(chatId, message) && !_atRestIn(_moves.recordOf(chatId));
+
+  /// Whether [message] is a command of yours that chat [chatId]'s agent takes
+  /// at rest alone.
+  bool _isCommandForRest(int chatId, HeldMessage message) {
+    final name = _commandIn(
+      chatId,
+      message.text,
+      theirs: message.caller != null,
+    );
+    final program = _programOf(chatId);
+    return name != null &&
+        program != null &&
+        !program.takesAtWork(name, _versionOf(chatId, program));
+  }
+
+  /// The command [text] is to chat [chatId]'s agent, by its name
+  /// ([MessageChips.commandOf]); null for a plain message, and for another
+  /// agent's, [theirs], which goes in as its mail, never as a command.
+  String? _commandIn(int chatId, String text, {required bool theirs}) =>
+      switch (_programOf(chatId)) {
+        final program? when !theirs => MessageChips.commandOf(text, program),
+        _ => null,
+      };
+
+  /// Whether [record]'s agent is at rest, or its turn failed, whatever is held
+  /// for it, as that is about to be typed too.
+  static bool _atRestIn(m.AgentRecord? record) =>
+      record?.settledWith(held: 0, failed: true, typing: true) ?? false;
+
   /// The message [chatId]'s agent takes next (§21): the oldest waiting
   /// one, unless one going is ahead of it, its chat is marked pausing,
   /// after which nothing is typed, or it waits for the member its @ named
@@ -17420,6 +17526,7 @@ final class AgentService {
           if (message.forChatId case final named? when !_namedReady(named)) {
             return null;
           }
+          if (_waitsForRest(chatId, message)) return null;
           return message;
       }
     }
@@ -19609,8 +19716,11 @@ final class AgentService {
       if (message.caller == null) _heldItem(chatId, message),
     for (final message in _held[chatId] ?? <HeldMessage>[])
       // Shown once its insert lands; one Up pulled back never shows, as in
-      // Claude's queue (S57).
-      if (message.id != null && !message.pulledBack) _heldItem(chatId, message),
+      // Claude's queue (S57), nor a move's note, which is Ruddr's (S791).
+      if (message.id != null &&
+          !message.pulledBack &&
+          !isMoveNote(message.text))
+        _heldItem(chatId, message),
   ];
 
   /// [message]'s item while it waits for [chatId]'s agent. Yours shows the

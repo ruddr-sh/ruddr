@@ -20,6 +20,7 @@ String typedWords(String text, {int images = 0}) {
   final words = sentWords(text, withImages: images > 0);
   if (isRoleNote(words)) return roleLine;
   if (isSkillsNote(words)) return skillsLine;
+  if (isMoveNote(words)) return moveLine;
   if (routineRunIn(words) case final run?) {
     return _runWords(run.name, run.instructions);
   }
@@ -44,7 +45,7 @@ String? takenWords(ChatItem item) => switch (item) {
     resumeNoteOf(text),
   ChatItem(
     kind: ChatItemKind.notice,
-    text: final text? && (roleLine || skillsLine),
+    text: final text? && (roleLine || skillsLine || moveLine),
   ) =>
     text,
   ChatItem(

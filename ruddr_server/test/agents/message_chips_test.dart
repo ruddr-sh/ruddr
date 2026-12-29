@@ -102,6 +102,18 @@ void main() {
         },
       );
 
+      test(
+        'when you send "/config/harbor.yaml needs a look.", a path that starts as a command its terminal keeps, '
+        'then its agent gets it as you wrote it.',
+        () async {
+          const words = '/config/harbor.yaml needs a look.';
+
+          final typed = await sent(agent, words, const []);
+
+          expect(typed, [words]);
+        },
+      );
+
       group('when you send "/config" from the box,', () {
         late Object? refused;
 

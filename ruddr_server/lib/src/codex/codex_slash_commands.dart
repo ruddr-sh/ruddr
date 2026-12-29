@@ -296,11 +296,19 @@ abstract final class CodexSlashCommands {
     '0.180.0': {'goal'},
   };
 
-  /// Both, by version, as the agents' shared piece reads them.
+  /// What each version refuses as it works (S791; its source's
+  /// `available_during_task`), of what its terminal doesn't keep.
+  static const refusedAtWorkByVersion = <String, Set<String>>{
+    '0.169.0': {'new', 'init', 'compact', 'recap', 'plan', 'cd', 'clear'},
+    '0.180.0': {'init', 'compact', 'recap', 'plan', 'cd', 'clear'},
+  };
+
+  /// All of it, by version, as the agents' shared piece reads it.
   static const _commands = VersionedCommands(
     byVersion: byVersion,
     kept: keptByVersion,
     keptAlone: keptAloneByVersion,
+    refusedAtWork: refusedAtWorkByVersion,
   );
 
   /// The version of [byVersion] a Codex on [version] takes: the newest not
@@ -316,4 +324,9 @@ abstract final class CodexSlashCommands {
   /// What a Codex on [version] keeps typed alone.
   static Set<String> keptAloneFor(String? version) =>
       _commands.keptAloneFor(version);
+
+  /// What a Codex on [version] refuses as it works, and Ruddr keeps back until
+  /// it's at rest.
+  static Set<String> refusedAtWorkFor(String? version) =>
+      _commands.refusedAtWorkFor(version);
 }

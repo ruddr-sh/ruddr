@@ -5,7 +5,9 @@ import 'package:test/test.dart';
 /// made by hand, from its public source at the version's tag,
 /// `rust-v<version>`. For a newer Codex, look there at:
 ///
-/// - `codex-rs/tui/src/slash_command.rs`: each command, its words and order;
+/// - `codex-rs/tui/src/slash_command.rs`: each command, its words and order, and
+///   in `available_during_task`, what it refuses as it works
+///   (`refusedAtWorkByVersion`);
 /// - `codex-rs/tui/src/chatwidget/slash_dispatch.rs`: what each opens typed
 ///   alone, a picker, a menu or a panel, and with words after it. What opens
 ///   one is its terminal's (`keptByVersion`, `keptAloneByVersion`), or its

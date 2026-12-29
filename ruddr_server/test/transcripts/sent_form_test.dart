@@ -169,47 +169,51 @@ void main() {
 
       const words =
           '<ruddr-watch> shell/p1 note n1 on A · “Too small” </ruddr-watch>';
-      expect(
-        [for (final (:text, at: _) in notes) typedAs(text)],
-        [words],
-      );
+      expect([for (final (:text, at: _) in notes) typedAs(text)], [words]);
       expect(typedAs(note, images: 1), words);
     },
   );
 
-  test(
-    'Given Ruddr\'s skills typed into Codex, '
-    'when Codex\'s line of them is read, '
-    'then both are known by the line that says it taught them.',
-    () {
-      final typed = skillsNote('# Work through Ruddr');
+  test('Given Ruddr\'s skills typed into Codex, '
+      'when Codex\'s line of them is read, '
+      'then both are known by the line that says it taught them.', () {
+    final typed = skillsNote('# Work through Ruddr');
 
-      final read = knownBy(
-        const CodexAdapter(),
-        codexPrompt('p1', typed, at),
-      );
+    final read = knownBy(const CodexAdapter(), codexPrompt('p1', typed, at));
 
-      expect(
-        (read: read, typed: typedAs(typed)),
-        (read: skillsLine, typed: skillsLine),
-      );
-    },
-  );
+    expect(
+      (read: read, typed: typedAs(typed)),
+      (read: skillsLine, typed: skillsLine),
+    );
+  });
 
-  test(
-    'Given "/greet" typed into Claude, a skill with no words after it, '
-    'when Claude\'s line of it is read, '
-    'then both are known by "/greet".',
-    () {
-      final read = knownBy(
-        const ClaudeAdapter(),
-        claudeSkillCommand('p1', 'greet', at),
-      );
+  test('Given the note of a chat\'s move typed into Codex by itself, '
+      'when Codex\'s line of it is read, '
+      'then both are known by the line that says what it gave.', () {
+    final typed = moveNote('You take this chat over from Claude.');
 
-      expect(
-        (read: read, typed: typedAs('/greet')),
-        (read: '/greet', typed: '/greet'),
-      );
-    },
-  );
+    final read = knownBy(const CodexAdapter(), codexPrompt('p1', typed, at));
+
+    expect(
+      (read: read, typed: typedAs(typed)),
+      (
+        read: 'What was said before, given in a message',
+        typed: 'What was said before, given in a message',
+      ),
+    );
+  });
+
+  test('Given "/greet" typed into Claude, a skill with no words after it, '
+      'when Claude\'s line of it is read, '
+      'then both are known by "/greet".', () {
+    final read = knownBy(
+      const ClaudeAdapter(),
+      claudeSkillCommand('p1', 'greet', at),
+    );
+
+    expect(
+      (read: read, typed: typedAs('/greet')),
+      (read: '/greet', typed: '/greet'),
+    );
+  });
 }

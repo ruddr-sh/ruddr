@@ -386,6 +386,12 @@ final class CodexProgram extends AgentProgram {
 
   static final _opensList = RegExp(r'(?:^|\s)[$@]\S+$');
 
+  /// All but the few it refuses then, "'/plan' is disabled while a task is in
+  /// progress.", and leaves in its box (0.180's probe, S791).
+  @override
+  bool takesAtWork(String name, String? version) =>
+      !CodexSlashCommands.refusedAtWorkFor(version).contains(name);
+
   @override
   LostEnter get lostEnter =>
       const LostEnter('Codex', codexBox, pasted: '[Pasted Content ');
