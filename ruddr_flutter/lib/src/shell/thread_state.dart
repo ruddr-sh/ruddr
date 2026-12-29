@@ -11,6 +11,7 @@ import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
+import '../model/chat_order.dart';
 import '../model/chat_thread.dart';
 import '../model/page.dart';
 import '../model/goals.dart' show GoalLine;
@@ -102,11 +103,19 @@ class Thread {
   bool get away => far.isNotEmpty;
 
   /// How many of [items] the thread draws: while [away], up to the last
-  /// read away from the foot, with what takes its time among them; else all
-  /// of them.
+  /// read away from the foot, with what takes its time among them, as the
+  /// line of a thread started on that last one, right under it; else all of
+  /// them.
   int get drawnEnd {
     if (!away) return items.length;
-    return items.lastIndexWhere((item) => far.contains(item.id)) + 1;
+    var end = items.lastIndexWhere((item) => far.contains(item.id)) + 1;
+    while (end > 0 &&
+        end < items.length &&
+        isRuddrs(items[end]) &&
+        !items[end].at.isAfter(items[end - 1].at)) {
+      end++;
+    }
+    return end;
   }
 
   /// Whether a part of the chat away from what's read is on its way, which
@@ -332,6 +341,12 @@ class ThreadStarts extends Notifier<Map<ChatThreadId, List<ThreadItem>>> {
   @override
   Map<ChatThreadId, List<ThreadItem>> build() => const {};
 
+  /// The threads the server named that you started from this window.
+  final _here = <ChatThreadId>{};
+
+  /// Whether you started [thread] from this window, once the server named it.
+  bool startedHere(ChatThreadId thread) => _here.contains(thread);
+
   /// Starts [thread] with [items], your words in it on their way.
   void put(ChatThreadId thread, List<ThreadItem> items) =>
       state = {...state, thread: List.unmodifiable(items)};
@@ -339,6 +354,7 @@ class ThreadStarts extends Notifier<Map<ChatThreadId, List<ThreadItem>>> {
   /// The server named [thread], one on its way, [named]: what it started
   /// with begins the named one.
   void named(ChatThreadId thread, ChatThreadId named) {
+    _here.add(named);
     final items = state[thread];
     state = {
       for (final MapEntry(:key, :value) in state.entries)
@@ -637,10 +653,21 @@ class ThreadNotifier extends Notifier<Thread> {
   /// model of it, as while its first after a restart is on its way.
   bool get _caughtUp => ref.read(chatModelProvider(chat))?.caughtUp ?? false;
 
-  /// The lines of the chat's Allow?s that went, as the stream's start last
-  /// brought them, by id: each takes its place among what the thread holds,
-  /// by its time, as they come and as pages come in (SPEC §10).
-  final _lines = <String, ApprovalLine>{};
+  /// Ruddr's lines that wait for their place, by id: those of the chat's
+  /// Allow?s that went, as the stream's start last brought them, and each
+  /// that came since of a time the thread doesn't hold, or ahead of what its
+  /// chat tells of its thread. Each takes its place among what the thread
+  /// holds, by its time, as pages come in (SPEC §10; A544).
+  final _lines = <String, ThreadItem>{};
+
+  /// The lines of the chat's threads, each of which stands in what the
+  /// thread holds of its time, however it came to hold it (A544); none in a
+  /// thread's own.
+  Iterable<ThreadLine> get _threadLines => thread != null
+      ? const []
+      : (ref.read(chatModelsProvider)[chat]?.threads ?? const []).map(
+          threadLineOf,
+        );
 
   /// Keeps the thread while a message of yours is on its way, so that it
   /// hears its message come, or says it didn't, while you're away from the
@@ -826,6 +853,8 @@ class ThreadNotifier extends Notifier<Thread> {
           state = state.copyWith(failed: null);
         case ChatModelFailed(:final error):
           state = state.copyWith(failed: error, rereads: false);
+        case ChatThreadsChanged():
+          _drawLines(news: true);
         case ChatModelsDropped():
           _arrive(const ThreadChange(dropped: true));
           heard.add(const ThreadChange(dropped: true));
@@ -890,7 +919,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final ids = {for (final item in fill) item.id};
     final meets = now.items.indexWhere((item) => ids.contains(item.id));
     final above = now.items.take(math.max(0, meets)).toList();
-    if (!above.any((item) => _paged(item) && !_placedByTime(item))) {
+    if (!above.any((item) => _paged(item) && !isRuddrs(item))) {
       _before = page.before;
       return _withOlder(now, page, const {});
     }
@@ -1108,7 +1137,7 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// [items], each where the chat's transcript has it, with the window's own
   /// [pieces] in place of those they had. What of yours waits to go in
-  /// ([_waitsToGoIn]) stands under all the rest, in the order you sent it:
+  /// ([waitsToGoIn]) stands under all the rest, in the order you sent it:
   /// its line comes after every line the thread holds, so what its agent
   /// writes meanwhile comes in above it, and the thread reads as it will
   /// when the chat opens again (A514). An Allow? that waits for your answer
@@ -1129,72 +1158,48 @@ class ThreadNotifier extends Notifier<Thread> {
         if (item case Stopped(kept: true, :final id)) id,
     };
     return [
-      ..._merge(
+      ...withLines(
         [
           for (final item in items)
-            if (!isWindows(item) &&
-                !(item is Pause && item.starting) &&
-                !_waitsToGoIn(item))
-              item,
+            if (standsInChat(item) && !(item is Pause && item.starting)) item,
         ],
         [
           for (final piece in pieces)
             if (piece is Pause ||
                 (piece is Stopped && !over.contains(piece.id)))
               piece,
-        ]..sort((a, b) => a.at.compareTo(b.at)),
+        ],
       ),
-      ...items.where(_waitsToGoIn),
+      ...items.where(waitsToGoIn),
       for (final piece in pieces)
         if (piece case Asked(:final approval) when !lined.contains(approval.id))
           piece,
     ];
   }
 
-  /// Whether [item] is a message of yours with no line yet, which waits to
-  /// go in: on its way from this window, kept by the server for its agent, or
-  /// in its agent's queue, one its agent took among them until its line
-  /// comes. One that says it wasn't sent waits no more, and stays where it is
-  /// as the chat goes on under it, but one sent behind its agent's turn,
-  /// which stands at the thread's foot until it goes ([entriesOf]). So does
-  /// another agent's that the server keeps, as a coordinator's that moves
-  /// its member to another agent (A525).
-  static bool _waitsToGoIn(ThreadItem item) => switch (item) {
-    _ when isQueued(item) => true,
-    YourMessage(:final sending?) => sending.behind || !sending.notSent,
-    _ => false,
-  };
-
-  /// [items] in their order, and each of [others], in theirs, just before the
-  /// first of [items] later than it comes.
-  static List<ThreadItem> _merge(
-    List<ThreadItem> items,
-    List<ThreadItem> others,
-  ) {
-    final merged = <ThreadItem>[];
-    var next = 0;
-    for (final item in items) {
-      while (next < others.length && others[next].at.isBefore(item.at)) {
-        merged.add(others[next++]);
-      }
-      merged.add(item);
-    }
-    return [...merged, ...others.skip(next)];
-  }
-
   /// Takes [lines], the lines of the chat's Allow?s that went as its
-  /// stream's start brings them: each the thread holds the time of and
-  /// doesn't hold yet takes its place, once the newest page is in, so that
-  /// one that went while the window couldn't hear comes back where its card
-  /// was. As [news], after the stream's start, it opens in.
+  /// stream's start brings them, in place of those it brought before, so
+  /// that one that went while the window couldn't hear comes back where its
+  /// card was ([_drawLines]).
   void _takeLines(List<ApprovalLine> lines, {required bool news}) {
     _lines
-      ..clear()
+      ..removeWhere((_, line) => line is ApprovalLine)
       ..addAll({for (final line in lines) line.id: line});
+    _drawLines(news: news);
+  }
+
+  /// Draws each of Ruddr's lines the thread holds the time of and doesn't
+  /// hold yet ([_withLines]), once the newest page is in. As [news], after
+  /// the stream's start, it opens in.
+  void _drawLines({required bool news}) {
     if (!state.loaded) return;
     final known = {for (final item in state.items) item.id};
-    final items = _withLines(state.items, atStart: state.atStart);
-    if (items.length == known.length) return;
+    final items = _withLines(
+      state.items,
+      atStart: state.atStart,
+      far: state.far,
+    );
+    if (identical(items, state.items)) return;
     state = state.copyWith(
       items: _place(items, _pieces),
       arrived: {
@@ -1206,25 +1211,44 @@ class ThreadNotifier extends Notifier<Thread> {
     );
   }
 
-  /// [items] with each of the stream's lines they don't hold whose time
-  /// they hold: from the oldest item a page brought, or from the chat's
-  /// start once they reach it ([atStart]). One older than that comes with
-  /// its page.
-  List<ThreadItem> _withLines(List<ThreadItem> items, {required bool atStart}) {
-    if (_lines.isEmpty) return items;
+  /// [items] with each of Ruddr's lines they don't hold whose time they do
+  /// ([TimesHeld]): those kept until then ([_lines]) and the chat's threads'
+  /// ([_threadLines]). One of another time comes with its page, as one of a
+  /// time between what's read away from the foot, [far], and the foot does.
+  /// A thread's line is its thread's alone once that is told: what was kept
+  /// for it until then goes.
+  List<ThreadItem> _withLines(
+    List<ThreadItem> items, {
+    required bool atStart,
+    Set<String> far = const {},
+  }) {
+    final threadLines = _threadLines.toList();
+    for (final line in threadLines) {
+      _lines.remove(line.id);
+    }
     final held = {for (final item in items) item.id};
-    final from = items
-        .where((item) => !_liveOnly(item) && !isWindows(item))
-        .firstOrNull
-        ?.at;
+    final times = _times(items, atStart: atStart, far: far);
+    if (!times.any) return items;
     final placed = [
-      for (final line in _lines.values)
-        if (!held.contains(line.id) &&
-            (atStart || (from != null && !line.at.isBefore(from))))
-          line,
-    ]..sort((a, b) => a.at.compareTo(b.at));
-    return placed.isEmpty ? items : _merge(items, placed);
+      for (final line in [..._lines.values, ...threadLines])
+        if (!held.contains(line.id) && times.hold(line)) line,
+    ];
+    return placed.isEmpty ? items : withLines(items, placed);
   }
+
+  /// The times of the chat [items] hold, with what's read away from its foot,
+  /// [far].
+  static TimesHeld _times(
+    List<ThreadItem> items, {
+    required bool atStart,
+    required Set<String> far,
+  }) => TimesHeld(
+    items,
+    atStart: atStart,
+    farEnd: far.isEmpty
+        ? 0
+        : items.lastIndexWhere((item) => far.contains(item.id)) + 1,
+  );
 
   /// Whether no page holds [item], so that only the thread keeps it: a
   /// message that waits for its agent ([isQueued]), one of yours on its way,
@@ -1671,11 +1695,11 @@ class ThreadNotifier extends Notifier<Thread> {
   ) {
     final at = list.indexWhere((each) => each.id == copy.id);
     final came = list.indexWhere((each) => each.id == line.id);
-    final waited = _waitsToGoIn(copy);
+    final waited = waitsToGoIn(copy);
     for (final (index, each) in list.indexed) {
       if (index == at || index == came || !drawn.contains(each.id)) continue;
       if (each is Asked) continue;
-      final waits = _waitsToGoIn(each);
+      final waits = waitsToGoIn(each);
       // What waits stands under all the rest ([_place]).
       final above = waited == waits ? index < at : waited;
       if (above != (!waits && index < came)) return true;
@@ -1983,7 +2007,11 @@ class ThreadNotifier extends Notifier<Thread> {
     // its way from this window before the page was asked for.
     final paired = _pair(
       _place(
-        _withLines([...older, ..._merge(fresh, rest)], atStart: atStart),
+        _withLines(
+          [...older, ...merged(fresh, rest)],
+          atStart: atStart,
+          far: keepsFar ? far : from.far,
+        ),
         _pieces,
       ),
       fresh: {
@@ -2132,7 +2160,9 @@ class ThreadNotifier extends Notifier<Thread> {
   void _take(ThreadChange change, {required bool news}) {
     // One that brings none, such as a draft's, leaves the thread as it is.
     if (change.items.isEmpty && change.gone.isEmpty) return;
-    change.gone.forEach(_leaving.remove);
+    change.gone
+      ..forEach(_leaving.remove)
+      ..forEach(_lines.remove);
     // A page on its way holds an older take of each of them.
     final heard = [for (final item in change.items) item.id, ...change.gone];
     for (final MapEntry(key: page, value: since) in _heard.entries) {
@@ -2170,10 +2200,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final arrived = {...state.arrived};
     final fromQueue = {...state.fromQueue};
     final fresh = <String>{};
-    // The lines of Allow?s that went and of stops that are over, new to the
-    // thread, which take their places by their time, where their cards were
-    // (SPEC §10).
-    final lines = <ThreadItem>[];
+    final times = _times(state.items, atStart: state.atStart, far: state.far);
     for (final brought in change.items) {
       // A take of a call answered before reads as answered.
       final item = answeredBy(brought, _answers);
@@ -2191,19 +2218,25 @@ class ThreadNotifier extends Notifier<Thread> {
       if (at >= 0) {
         next[at] = item;
         continue;
-      } else if (isPlacedByTime(item) ||
-          item is ThreadLine ||
-          _movedAway(item) != null) {
-        // A thread's line stands under what it started from, by its
-        // time (threads.md, *The chat shows its line alone*), and a page's
-        // move to another chat where its card stood (S114).
-        lines.add(item);
-      } else {
-        // What of yours waits stands under it ([_place]), as under a move to
-        // another agent, which your message moved the chat to and is typed
-        // after (A458).
-        next.add(item);
       }
+      // One of a time the thread doesn't hold comes with its page, and a
+      // thread's line, which says nothing before its thread is told, opens in
+      // as it is ([_drawLines]).
+      if (state.loaded &&
+          isRuddrs(item) &&
+          (!times.hold(item) ||
+              item is ThreadLine &&
+                  !_threadLines.any((line) => line.id == item.id))) {
+        _lines[item.id] = item;
+        continue;
+      }
+      // Each stands where the chat's transcript has it (A544): a thread's
+      // line under what it started from (threads.md, *The chat shows its line
+      // alone*), an Allow?'s and a page's move to another chat where their
+      // cards were (SPEC §10; S114), and what of yours waits under them all
+      // ([_place]), as under a move to another agent, which your message
+      // moved the chat to and is typed after (A458).
+      next.insert(placeOf(next, item), item);
       // A message shows once, by its id, whichever of the page and the
       // stream brings it first; a new one opens in, unless it takes the
       // place of a copy of its message the window drew ([_pair]).
@@ -2237,12 +2270,7 @@ class ThreadNotifier extends Notifier<Thread> {
     state = state.copyWith(
       // What comes takes its time among the window's own pieces: an Allow?
       // that waits stays under it.
-      items: _place(
-        lines.isEmpty
-            ? shown
-            : _merge(shown, lines..sort((a, b) => a.at.compareTo(b.at))),
-        _pieces,
-      ),
+      items: _place(shown, _pieces),
       arrived: arrived,
       fromQueue: fromQueue,
       taken: taken,
@@ -2262,10 +2290,11 @@ class ThreadNotifier extends Notifier<Thread> {
   };
 
   /// When each page last moved from this chat to another, by the lines of
-  /// those moves among [items] (S114).
+  /// those moves among [items] and those of a time the thread doesn't hold
+  /// yet (S114).
   Map<PageId, DateTime> _leftIn(Iterable<ThreadItem> items) {
     final left = <PageId, DateTime>{};
-    for (final item in items) {
+    for (final item in [...items, ..._lines.values]) {
       if (_movedAway(item) case (
         :final page,
         :final at,
@@ -2285,13 +2314,6 @@ class ThreadNotifier extends Notifier<Thread> {
         PageCard(:final page, :final at) => left[page]?.isAfter(at) ?? false,
         _ => false,
       };
-
-  /// Whether [item] takes its place by its time wherever the thread held it,
-  /// among what an older page brings: the line of an Allow? that went or of a
-  /// stop that's over ([isPlacedByTime]), or of a page's move from this chat,
-  /// where its card stood (S114).
-  bool _placedByTime(ThreadItem item) =>
-      isPlacedByTime(item) || _movedAway(item) != null;
 
   /// The queued copy of yours [id] went, and its message hasn't come for
   /// as long as one the agent took waits ([_taking]), or the newest page,
@@ -2996,9 +3018,9 @@ class ThreadNotifier extends Notifier<Thread> {
   /// keeps fresh, and none the stream took away while the page was on its
   /// way. The lines no page holds that start the thread, kept as the newest
   /// page started it again, take their time among the page's items, and so
-  /// do the lines of Allow?s that went and of pages that moved from this
-  /// chat, wherever the thread held them; such a page's card stays out
-  /// (S114). Each
+  /// do Ruddr's lines of the page's time, those the thread kept until it
+  /// came among them ([_withLines]); the card of a page that moved from this
+  /// chat stays out (S114). Each
   /// call, the page's and the thread's, takes what its result answered it,
   /// as the page's results or those the thread took before say it, but a
   /// take the stream brought meanwhile.
@@ -3082,8 +3104,8 @@ class ThreadNotifier extends Notifier<Thread> {
   /// and none the stream took away while the page was on its way, [heard].
   /// The lines no page holds that start [items], kept as the newest page
   /// started the thread again, take their time among the page's items, and
-  /// so do the lines of Allow?s that went and of pages that moved from this
-  /// chat, wherever [items] held them; such a page's card stays out (S114).
+  /// so do Ruddr's lines of the page's time, wherever [items] held them; the
+  /// card of a page that moved from this chat stays out (S114).
   /// Each call, the page's and the thread's, takes what its result answered
   /// it, as the page's results or those the thread took before say it, but
   /// a take the stream brought meanwhile. The window's own pieces, which
@@ -3114,22 +3136,21 @@ class ThreadNotifier extends Notifier<Thread> {
           item.id: heard.contains(item.id) ? item : answeredBy(item, _answers),
     };
     final held = {for (final item in standing) item.id};
-    // The lines of Allow?s that went, and of pages that moved from this
-    // chat, which the thread holds and the page doesn't, take their places
-    // again by their time, among the page's items too: one the stream
-    // brought while the page was on its way belongs where its time puts it,
-    // whichever came first (SPEC §10, S114).
-    final lines = [
-      for (final item in had.values)
-        if (_placedByTime(item) && !held.contains(item.id)) item,
-    ]..sort((a, b) => a.at.compareTo(b.at));
+    // Ruddr's lines of the page's time, which the thread holds and the page
+    // doesn't, take their places again among the page's items: one the
+    // stream brought while the page was on its way belongs where its time
+    // puts it, whichever came first (SPEC §10, S114).
+    final to = standing.lastOrNull?.at;
+    bool ofPage(ThreadItem item) =>
+        isRuddrs(item) && to != null && !item.at.isAfter(to);
+    final others = had.values.where((item) => !held.contains(item.id));
     final rest = [
-      for (final item in had.values)
-        if (!_placedByTime(item) && !held.contains(item.id)) item,
+      for (final item in others)
+        if (!ofPage(item)) item,
     ];
     final strays = rest.takeWhile(_liveOnly).length;
-    return _merge([
-      ..._merge([
+    return withLines([
+      ...merged([
         for (final item in standing)
           if (had[item.id] case final kept?)
             kept
@@ -3137,7 +3158,7 @@ class ThreadNotifier extends Notifier<Thread> {
             answeredBy(item, _answers),
       ], rest.sublist(0, strays)),
       ...rest.skip(strays),
-    ], lines);
+    ], others.where(ofPage));
   }
 
   /// Opens the thread at the part of the chat around [at] (A106; scroll/p1
@@ -3237,6 +3258,7 @@ class ThreadNotifier extends Notifier<Thread> {
       _withLines(
         _pagedBefore(page.items, state.items, heard),
         atStart: page.before == null,
+        far: onPage,
       ),
       _pieces,
     );
@@ -3319,14 +3341,30 @@ class ThreadNotifier extends Notifier<Thread> {
         cursor == null ||
         cursor == _foot?.before ||
         fresh.any((item) => atFoot.contains(_taken(item)));
+    // A line of Ruddr's that came since of a time read there already, as a
+    // thread's you started on a message there, stands there (A544).
+    final farTo = far.last.at;
+    bool ofFar(ThreadItem item) => isRuddrs(item) && !item.at.isAfter(farTo);
+    final onPage = {for (final item in fresh) item.id};
     // Each call read away from the foot takes what its result answered it
     // on this page too, but a take the stream brought meanwhile.
     final items = _place(
-      _withLines([
-        for (final item in far)
-          heard.contains(item.id) ? item : answeredBy(item, _answers),
-        ..._pagedBefore(fresh, foot, heard),
-      ], atStart: state.atStart),
+      _withLines(
+        withLines([
+          for (final item in far)
+            heard.contains(item.id) ? item : answeredBy(item, _answers),
+          ..._pagedBefore(
+            [
+              for (final item in fresh)
+                if (!ofFar(item)) item,
+            ],
+            foot,
+            heard,
+          ),
+        ], fresh.where(ofFar)),
+        atStart: state.atStart,
+        far: meets ? const {} : {...state.far, ...onPage},
+      ),
       _pieces,
     );
     if (meets) {
@@ -3343,7 +3381,6 @@ class ThreadNotifier extends Notifier<Thread> {
       return;
     }
     _readTo = cursor;
-    final onPage = {for (final item in fresh) item.id};
     state = state.copyWith(
       items: items,
       far: {

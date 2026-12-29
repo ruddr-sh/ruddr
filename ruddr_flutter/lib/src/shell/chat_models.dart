@@ -10,6 +10,7 @@ import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
+import '../model/chat_order.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
@@ -470,13 +471,15 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
 
   /// What changes in [chat] from now on, as the store takes it: its model
   /// whole again after a listing, or that it stands as held, each change of
-  /// its thread, its turn moving on, and the stream dropping.
+  /// its thread and of the threads in it, its turn moving on, and the stream
+  /// dropping.
   Stream<ChatModelChange> changesOf(ChatId chat) => _changes.stream.where(
     (change) => switch (change) {
       ChatModelWhole(:final model) => model.chat == chat,
       ChatModelHeld(chat: final held) => held == chat,
       ChatModelGone(chat: final gone) => gone == chat,
       ChatThreadChanged(chat: final changed) => changed == chat,
+      ChatThreadsChanged(chat: final changed) => changed == chat,
       ChatTurnMoved(chat: final moved) => moved == chat,
       ChatFillRead(chat: final read) => read == chat,
       ChatModelReading(chat: final reading) => reading == chat,
@@ -1048,10 +1051,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   }
 
   /// [model] with [change], as the server's model takes it (S154): each
-  /// item in its turn replacing the one with its id, or after the rest but
-  /// the messages queued now, which stay last, one placed by its time before
-  /// what came after it ([isPlacedByTime]); those that went leaving it; and
-  /// its draft, its map's change and its history's expiry.
+  /// item in its turn replacing the one with its id, or where the chat's
+  /// transcript has it ([placeOf]; A544), above the messages queued now,
+  /// which stay last; those that went leaving it; and its draft, its map's
+  /// change and its history's expiry. A line of Ruddr's of a time before the
+  /// turn, as a thread's on a message far up, is its history's, and comes
+  /// with its page.
   static ChatModel _changed(ChatModel model, ThreadChange change) {
     final turn = model.turn;
     final went = {...change.gone, ...change.pulled};
@@ -1059,24 +1064,14 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       for (final item in turn.items)
         if (!went.contains(item.id)) item,
     ];
+    final times = TimesHeld(items, atStart: turn.before == null);
     for (final item in change.items) {
       final at = items.indexWhere((each) => each.id == item.id);
       if (at >= 0) {
         items[at] = item;
-        continue;
+      } else if (!isRuddrs(item) || times.hold(item)) {
+        items.insert(placeOf(items, item), item);
       }
-      final foot = items.lastIndexWhere((each) => !isQueued(each));
-      final later = isPlacedByTime(item)
-          ? items.indexWhere((each) => each.at.isAfter(item.at))
-          : -1;
-      items.insert(
-        isQueued(item)
-            ? items.length
-            : later < 0
-            ? foot + 1
-            : math.min(later, foot + 1),
-        item,
-      );
     }
     // A decision or a page the items hold newly comes after them (S523),
     // and none is let go here: only a turn that moved on lets them go

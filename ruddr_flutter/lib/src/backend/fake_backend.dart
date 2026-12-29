@@ -55,6 +55,7 @@ import '../model/change.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
+import '../model/chat_order.dart' show placeOf, threadLineOf;
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/feedback.dart';
@@ -913,8 +914,7 @@ class FakeBackend implements Backend {
   /// time puts it, and to whoever watches it.
   void _writeByTime(ChatId chat, ThreadItem line) {
     final thread = _threads.putIfAbsent(chat, () => []);
-    final later = thread.indexWhere((item) => item.at.isAfter(line.at));
-    thread.insert(later < 0 ? thread.length : later, line);
+    thread.insert(placeOf(thread, line), line);
     _writes.add((chat, ThreadChange(items: [line])));
   }
 
@@ -1980,7 +1980,8 @@ class FakeBackend implements Backend {
   }
 
   /// Writes [items] to [chat]'s thread, as its agent's transcript grows: each
-  /// replaces the item with its id, or follows the rest. The items [gone]
+  /// replaces the item with its id, or stands where the server's pages have
+  /// it ([placeOf]). The items [gone]
   /// names leave it first, those [pulled] names among them pulled back into
   /// the agent's input, as Up does in the TUI. A line only the live tail
   /// brings reaches whoever watches the thread then, and no page.
@@ -1996,7 +1997,7 @@ class FakeBackend implements Backend {
       _queuedNow(item);
       final at = thread.indexWhere((old) => old.id == item.id);
       if (at < 0) {
-        thread.add(item);
+        thread.insert(placeOf(thread, item), item);
       } else {
         thread[at] = item;
       }
@@ -2087,6 +2088,13 @@ class FakeBackend implements Backend {
   /// before the server takes them, its answer and what it tells with it,
   /// when set, as over a slow connection (A425).
   Future<void>? threadsAfter;
+
+  /// What telling a thread that starts waits for, its line told ahead, and
+  /// what telling its line waits for, its thread told ahead, when set: the
+  /// server tells them on streams of their own, which a window hears in
+  /// either order (A544).
+  Future<void>? threadToldAfter;
+  Future<void>? threadLineAfter;
 
   /// Why the server refuses what you start or write in a thread, or a
   /// resolve of one, in its words; none is refused unless set.
@@ -2356,14 +2364,25 @@ class FakeBackend implements Backend {
       lines: lines,
       sendId: sendId,
     );
-    tellThread(thread);
-    final line = ThreadLine(
-      id: 'thread:${id.value}',
-      at: thread.fromAt ?? now,
-      thread: id,
-    );
-    items.insert(from < 0 ? items.length : from + 1, line);
-    _writes.add((chat, ThreadChange(items: [line])));
+    // Its line is told ahead of it, as the server tells them.
+    void tellLine() {
+      final line = threadLineOf(thread);
+      items.insert(placeOf(items, line), line);
+      _writes.add((chat, ThreadChange(items: [line])));
+    }
+
+    switch (threadLineAfter) {
+      case null:
+        tellLine();
+      case final after:
+        unawaited(after.then((_) => tellLine()));
+    }
+    switch (threadToldAfter) {
+      case null:
+        tellThread(thread);
+      case final after:
+        unawaited(after.then((_) => tellThread(thread)));
+    }
     _threadItems[id] = [if (from >= 0) items[from]];
     writeToThread(id, [
       YourMessage(id: 'thread:${id.value}:y1', at: now, text: text),

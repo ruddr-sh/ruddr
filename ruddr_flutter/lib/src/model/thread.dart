@@ -2293,15 +2293,6 @@ bool isWindows(ThreadItem item) => switch (item) {
   _ => false,
 };
 
-/// Whether [item] takes its place in a thread by its time, whatever came
-/// after it meanwhile: the line of an Allow? that went or of a stop that's
-/// over, each where its card was (SPEC §10).
-bool isPlacedByTime(ThreadItem item) => switch (item) {
-  ApprovalLine() => true,
-  Stopped(:final kept) => kept,
-  _ => false,
-};
-
 /// Whether [item] waits on the server for its chat's agent: a message of
 /// yours in that agent's queue, or one the server keeps until the agent is
 /// up, yours ([YourMessage.held]) or another agent's ([FromAgent.held];
