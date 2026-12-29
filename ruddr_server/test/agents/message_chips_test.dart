@@ -220,6 +220,46 @@ void main() {
           expect(typed, [r'/compact then use $test on docs/notes.md']);
         },
       );
+
+      test(
+        'when you send "/goal Ship the parser", '
+        'then Codex gets it as you typed it.',
+        () async {
+          final typed = await sent(agent, '/goal Ship the parser', const []);
+
+          expect(typed, ['/goal Ship the parser']);
+        },
+      );
+
+      group('when you send "/goal" alone, which opens a menu there,', () {
+        late Object? refused;
+
+        setUp(() async {
+          try {
+            await world.agents.sendToChat(agent.chatId, '/goal');
+            refused = null;
+          } on AgentException catch (error) {
+            refused = error;
+          }
+        });
+
+        test('then it\'s refused as Codex\'s terminal\'s.', () {
+          expect(
+            refused,
+            isA<AgentException>()
+                .having((error) => error.kind, 'kind', AgentErrorKind.invalid)
+                .having(
+                  (error) => error.message,
+                  'message',
+                  'goal is for Codex\'s terminal',
+                ),
+          );
+        });
+
+        test('then nothing reaches its terminal.', () {
+          expect(typedInto(agent), isEmpty);
+        });
+      });
     });
 
     group('Given an idle Antigravity chat,', () {

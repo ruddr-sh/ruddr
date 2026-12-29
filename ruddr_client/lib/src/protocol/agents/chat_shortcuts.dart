@@ -28,6 +28,7 @@ abstract class ChatShortcuts
     required this.skills,
     required this.commands,
     required this.kept,
+    this.keptAlone,
     required this.card,
     this.askedAt,
   });
@@ -37,6 +38,7 @@ abstract class ChatShortcuts
     required List<_iuv4y889.AgentShortcut> skills,
     required List<_iuv4y889.AgentShortcut> commands,
     required List<String> kept,
+    List<String>? keptAlone,
     required List<String> card,
     DateTime? askedAt,
   }) = _ChatShortcutsImpl;
@@ -55,6 +57,11 @@ abstract class ChatShortcuts
       kept: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['kept'],
       ),
+      keptAlone: jsonSerialization['keptAlone'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['keptAlone'],
+            ),
       card: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['card'],
       ),
@@ -76,6 +83,11 @@ abstract class ChatShortcuts
   /// nothing.
   List<String> kept;
 
+  /// The commands its terminal keeps typed alone, and runs with words after
+  /// them, by name with no mark, as Codex's `goal` (S775): [commands] has
+  /// them. Null from a server before S775.
+  List<String>? keptAlone;
+
   /// Of [kept], those the agent's card does (`model`, `effort`): typed
   /// whole, they open the card.
   List<String> card;
@@ -93,6 +105,7 @@ abstract class ChatShortcuts
     List<_iuv4y889.AgentShortcut>? skills,
     List<_iuv4y889.AgentShortcut>? commands,
     List<String>? kept,
+    List<String>? keptAlone = const _isc.$UndefinedList<String>(),
     List<String>? card,
     DateTime? askedAt = const _isc.$UndefinedDateTime(),
   });
@@ -104,6 +117,7 @@ abstract class ChatShortcuts
       'skills': skills.toJson(valueToJson: (v) => v.toJson()),
       'commands': commands.toJson(valueToJson: (v) => v.toJson()),
       'kept': kept.toJson(),
+      if (keptAlone != null) 'keptAlone': keptAlone?.toJson(),
       'card': card.toJson(),
       if (askedAt != null) 'askedAt': askedAt?.toJson(),
     };
@@ -117,6 +131,7 @@ abstract class ChatShortcuts
       'skills': skills.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commands': commands.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'kept': kept.toJson(),
+      if (keptAlone != null) 'keptAlone': keptAlone?.toJson(),
       'card': card.toJson(),
       if (askedAt != null) 'askedAt': askedAt?.toJson(),
     };
@@ -134,6 +149,7 @@ class _ChatShortcutsImpl extends ChatShortcuts {
     required List<_iuv4y889.AgentShortcut> skills,
     required List<_iuv4y889.AgentShortcut> commands,
     required List<String> kept,
+    List<String>? keptAlone,
     required List<String> card,
     DateTime? askedAt,
   }) : super._(
@@ -141,6 +157,7 @@ class _ChatShortcutsImpl extends ChatShortcuts {
          skills: skills,
          commands: commands,
          kept: kept,
+         keptAlone: keptAlone,
          card: card,
          askedAt: askedAt,
        );
@@ -154,6 +171,7 @@ class _ChatShortcutsImpl extends ChatShortcuts {
     List<_iuv4y889.AgentShortcut>? skills,
     List<_iuv4y889.AgentShortcut>? commands,
     List<String>? kept,
+    List<String>? keptAlone = const _isc.$UndefinedList<String>(),
     List<String>? card,
     DateTime? askedAt = const _isc.$UndefinedDateTime(),
   }) {
@@ -162,6 +180,9 @@ class _ChatShortcutsImpl extends ChatShortcuts {
       skills: skills ?? this.skills.map((e0) => e0.copyWith()).toList(),
       commands: commands ?? this.commands.map((e0) => e0.copyWith()).toList(),
       kept: kept ?? this.kept.map((e0) => e0).toList(),
+      keptAlone: keptAlone is _isc.UndefinedSentinel
+          ? this.keptAlone?.map((e0) => e0).toList()
+          : keptAlone,
       card: card ?? this.card.map((e0) => e0).toList(),
       askedAt: askedAt is _isc.UndefinedSentinel ? this.askedAt : askedAt,
     );

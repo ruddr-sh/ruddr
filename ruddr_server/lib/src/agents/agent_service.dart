@@ -61,6 +61,7 @@ import '../transcripts/transcript_order.dart';
 import '../transcripts/transcript_place.dart';
 import '../transcripts/transcript_service.dart'
     show labelledSessions, transcriptsIn;
+import 'agent_panels.dart';
 import 'agent_programs.dart';
 import 'rules_folder.dart';
 import 'agent_machine.dart' as m;
@@ -226,11 +227,45 @@ final class AgentService {
   /// How everything the server types into an agent goes in (S661).
   late final _wordsIn = WordsIn(
     gateway,
-    asksOn: (agentId, screen) => switch (_views[agentId]?.kind) {
-      final kind? =>
-        programOf(kind)?.dialogAnswer(allow: true, screen: screen) != null,
-      null => false,
+    asksOn: (agentId, screen) =>
+        _panels.sees(agentId, screen) ||
+        switch (_views[agentId]?.kind) {
+          final kind? =>
+            programOf(kind)?.dialogAnswer(allow: true, screen: screen) != null,
+          null => false,
+        },
+    atPanel: (agentId) =>
+        _panels.panelOn(agentId) == null ? null : _panels.look(agentId),
+    log: _log,
+  );
+
+  /// The panels standing open in the agents' terminals, which hc tells nothing
+  /// of (S775): one's agent stands at its own dialog ([_heard]), and what's for
+  /// it waits until it's closed. A dialog hc does tell of, a permission's, is
+  /// hc's to refuse at, and one still drawn once answered holds nothing back.
+  late final _panels = AgentPanels(
+    gateway,
+    panelOn: (agentId) => switch (_views[agentId]?.kind) {
+      final kind? when !EnterPressed.isBlocked(gateway.terminals[agentId]) =>
+        switch (programOf(kind)) {
+          final program? when program.panelOn != null =>
+            (screen) =>
+                program.panelOn!(screen) &&
+                program.dialogAnswer(allow: true, screen: screen) == null,
+          _ => null,
+        },
+      _ => null,
     },
+    onChange: (agentId) {
+      if (_closed) return;
+      if (gateway.terminals[agentId] case final terminal?) {
+        _update(terminal);
+        // At rest again, or still, its screen shown late: ready for what
+        // waited, though hc told nothing.
+        _reportTerminal(terminal, status: true);
+      }
+    },
+    within: lookWithin,
     log: _log,
   );
 
@@ -3852,6 +3887,7 @@ final class AgentService {
     // What waits in an agent's box for a permission stays there, for the
     // next start to press its Enter (S661).
     _wordsIn.close();
+    _panels.close();
     // A send the stop breaks off stays saved, for the next start (S307).
     sendOnce.stop();
     // What else runs terminals in hc ends meanwhile, before its connection
@@ -5275,12 +5311,16 @@ final class AgentService {
   }
 
   /// Whether [agentId]'s box still holds [going], as its screen reads now
-  /// (S335): its Send again presses Enter alone then. With no screen from hc
-  /// it throws, a refusal, as what's to go next would join a message the box
-  /// may still hold (S660): nothing was typed, though its answer was lost.
+  /// (S335): its Send again presses Enter alone then. Under a panel of its
+  /// agent's own, which would take that Enter, it throws too (S775;
+  /// [WordsIn.panel]). With no screen from hc it throws, a refusal, as what's
+  /// to go next would join a message the box may still hold (S660): nothing
+  /// was typed, though its answer was lost.
   Future<bool> _stillInBox(String agentId, _GoingIn going) async {
     try {
-      return going.heldIn((await gateway.read(agentId)).text);
+      final screen = (await gateway.read(agentId)).text;
+      if (_panels.sees(agentId, screen)) throw WordsIn.panel;
+      return going.heldIn(screen);
     } on HcUnavailableException catch (error) {
       throw HcUnavailableException(error.message, sent: false);
     }
@@ -7381,6 +7421,13 @@ final class AgentService {
     }
   }
 
+  /// The version of its CLI that chat [chatId]'s agent runs, as its terminal's
+  /// label or its transcript names it (S147), whatever was installed since; the
+  /// installed one with none running, as [program] starts on it (S775).
+  String? _versionOf(int chatId, AgentProgram program) =>
+      _moves.recordOf(chatId)?.liveTerminal?.version ??
+      installedVersion?.call(program.kind);
+
   /// [request]'s first message, its chips written in its agent's own form
   /// as a message's in its chat are ([_give]; S230, MessageChips): yours,
   /// with [yours], refused `invalid` when it starts with a command its
@@ -7913,13 +7960,23 @@ final class AgentService {
   /// [terminal] as its chat hears hc of it: with no word of its agent while
   /// that one loads the session it brings in (S693), but what it asks. An
   /// agent is idle to hc before its session is in, and a Codex that can't
-  /// take its thread is, with none of it.
-  HcTerminal _heard(HcTerminal terminal) =>
-      terminal.word != null &&
-          terminal.word?.state != 'blocked' &&
-          _isLoading(terminal)
-      ? terminal.copyWith(status: null, statusMs: null, records: const {})
-      : terminal;
+  /// take its thread is, with none of it. Under a panel of its own, it stands
+  /// at its own dialog, as of when that was seen, whatever it does under it
+  /// (S775; [_panels]): only you can close it, and what's for it waits there.
+  HcTerminal _heard(HcTerminal terminal) {
+    final word = terminal.word;
+    if (word == null || word.state == 'blocked') return terminal;
+    if (_isLoading(terminal)) {
+      return terminal.copyWith(status: null, statusMs: null, records: const {});
+    }
+    return switch (_panels.since(terminal.address)) {
+      final since? => terminal.copyWith(
+        status: HcStatus('blocked', kind: 'panel', app: word.app),
+        statusMs: since.millisecondsSinceEpoch,
+      ),
+      null => terminal,
+    };
+  }
 
   /// Follows chat [chatId]'s agent on [address] till it's in, where it's the
   /// hold of a lock that tells it loaded its session (S693;
@@ -9178,11 +9235,7 @@ final class AgentService {
     final picks = MessageChips.movedBy(before.length, written.chips);
     if (yours) {
       if (_programOf(chatId) case final program?) {
-        MessageChips.refuseKept(
-          text,
-          program,
-          installedVersion?.call(program.kind),
-        );
+        MessageChips.refuseKept(text, program, _versionOf(chatId, program));
       }
     }
     final named = yours
@@ -9540,7 +9593,7 @@ final class AgentService {
     final waitsToGo = typed.then<bool>(
       (_) => false,
       onError: (Object error) =>
-          identical(error, WordsIn.behind) ||
+          WordsIn.waits(error) ||
           (caller == null && asked && _asksYou(error)) ||
           ((place != null || (caller == null && asked)) && _notSettled(error)),
     );
@@ -15500,6 +15553,7 @@ final class AgentService {
         chat.cwd,
         LeftOut.of(role, chat.agentKind),
         session: chat.sessionId,
+        version: _moves.recordOf(chatId)?.liveTerminal?.version,
       );
     });
   }
@@ -15523,9 +15577,9 @@ final class AgentService {
   /// What a box's lists of [chat] are asked by: its agent, its folder and
   /// its session, and its role, by its name, the body it took, what its
   /// launch left out of it, as an edit of the role its agent relaunched on
-  /// turns a skill off with no other change (SPEC §19), and the project
-  /// whose roles hold it.
-  static Object _listsBy(Chat chat) => (
+  /// turns a skill off with no other change (SPEC §19), the project whose
+  /// roles hold it, and the version its agent runs (S775).
+  Object _listsBy(Chat chat) => (
     chat.agentKind,
     chat.cwd,
     chat.sessionId,
@@ -15533,6 +15587,7 @@ final class AgentService {
     chat.roleBody,
     chat.leftOutHash,
     chat.projectId,
+    _moves.recordOf(chat.id!)?.liveTerminal?.version,
   );
 
   /// What a new chat's box lists for its agent before it starts (S230;
@@ -15563,12 +15618,14 @@ final class AgentService {
     String folder,
     LeftOut leftOut, {
     String? session,
+    String? version,
   }) => switch (shortcutLists) {
     final lists? => lists.watch(
       kind,
       _folderOf(folder),
       leftOut,
       session: session,
+      version: version,
     ),
     null => Stream.error(
       AgentException(
@@ -18514,6 +18571,8 @@ final class AgentService {
       _log('could not read ${agent.id}\'s box: $error');
       return null;
     }
+    // Under a panel nothing tells: its box may be drawn there still.
+    if (_panels.sees(agent.id, screen)) return null;
     final box = lost.boxOn(screen);
     if (words == null) return box?.isEmpty ?? false ? _Went.nowhere : null;
     if (_goingOf(chatId, lost, words).heldIn(screen)) return _Went.inBox;

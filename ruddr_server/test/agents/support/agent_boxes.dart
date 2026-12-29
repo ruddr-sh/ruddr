@@ -74,3 +74,60 @@ const codexPanel = '''
   Model:               GPT-6 Luna (reasoning low, summaries auto)
 
   ←/→ tabs · ↑/↓/j/k select · c copy all · u usage settings · esc close''';
+
+/// The model picker Codex 0.180.0 opens for bare `/goal` in persistent mode.
+const codexModelPicker = '''
+• Ready.
+
+  Select a Model for Persistent Mode
+
+› 1. GPT-6.3 Astra
+
+  enter select · esc back''';
+
+/// The list of sessions Codex 0.180.0's `/resume` opens over its whole screen,
+/// as its own snapshot of a wide terminal draws it: its keys on two lines, the
+/// one that leaves it on the first.
+const codexResumePicker = '''
+Resume a previous session
+
+› Fix the parser
+
+──────────────────────────────── 1 / 1 · 100% ─
+ enter resume   esc start new   ⌃c quit   tab focus sort/filter   ←/→ change option
+ ⌃o dense view   ⌃t transcript   ⌃e expand   ↑/↓ browse''';
+
+/// Codex's screen with the menu its `/archive` opens over its thread, its
+/// empty box still drawn under it, as hc reads it (S775's probe of 0.180.0).
+const codexMenuOver = '''
+  >_ OpenAI Codex (v0.180.0)
+
+• Ready.
+
+          Archive this session?
+          Are you sure? This will archive the current session
+
+        › 1. No, don't archive  Return to the current session
+          2. Yes, archive       Archive this session now
+
+          enter select · esc back
+
+› Ask Codex to do anything
+
+  GPT-6 Luna low · Context 0% used''';
+
+/// Claude's screen with the settings its `/config` opens in its box's place, as
+/// hc reads it (S775's probe of 2.1.358).
+const claudeSettings = '''
+❯ /config
+
+────────────────────────────────────────
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ Search settings…
+
+    Auto-compact                                true
+    Show turn duration                          on
+
+  ↓ to navigate · ↑ to switch tabs · esc to go back
+''';

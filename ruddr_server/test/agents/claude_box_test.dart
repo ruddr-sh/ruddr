@@ -1,6 +1,9 @@
 import 'package:ruddr_server/src/claude/claude_box.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/limit_screens.dart' show claudeHeldScreen;
+import 'support/agent_boxes.dart' show claudeSettings;
+
 /// Claude's input box as hc reads its screen (S57's probe): the lines
 /// between its two rules, which a pull reads before Up goes in.
 void main() {
@@ -91,6 +94,39 @@ void main() {
     'then there is no box.',
     () {
       expect(claudeBox('Do you want to proceed?\n❯ 1. Yes\n  2. No'), isNull);
+    },
+  );
+
+  test(
+    'Given Claude\'s screen with its settings in its box\'s place, "esc to go back" among their keys, '
+    'when it\'s looked at for a panel, '
+    'then there is one.',
+    () {
+      expect(claudePanelOn(claudeSettings), isTrue);
+    },
+  );
+
+  test(
+    'Given Claude\'s screen as it waits for its limit, "Esc to cancel" under its box, '
+    'when it\'s looked at for a panel, '
+    'then there is none.',
+    () {
+      expect(claudePanelOn(claudeHeldScreen()), isFalse);
+    },
+  );
+
+  test(
+    'Given Claude\'s screen at work, "esc to interrupt" under its box, '
+    'when it\'s looked at for a panel, '
+    'then there is none.',
+    () {
+      const screen = '''
+────────────────────────────────────────
+❯
+────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt''';
+
+      expect(claudePanelOn(screen), isFalse);
     },
   );
 }

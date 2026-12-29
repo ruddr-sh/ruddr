@@ -23,7 +23,8 @@ void main() {
   /// adding a line to [runs], its flags kept in [flagsTo], with each
   /// answer's time one second after the last's. With [gate], each run
   /// first adds a line to [begun], then answers once [gate] exists. With
-  /// [features], each asks which of what a role turns off its agent has.
+  /// [features], each asks which of what a role turns off its agent has. A
+  /// Codex is on [codexVersion].
   ShortcutLists listsOf(
     AgentKind kind, {
     String runs = '/dev/null',
@@ -31,6 +32,7 @@ void main() {
     String? gate,
     String begun = '/dev/null',
     FeatureReads? features,
+    String codexVersion = '0.169.0',
   }) {
     var seconds = 0;
     final played = Player(
@@ -50,7 +52,7 @@ void main() {
           ...played,
         ],
       },
-      versionOf: (_) => kind == AgentKind.codex ? '0.169.0' : null,
+      versionOf: (_) => kind == AgentKind.codex ? codexVersion : null,
       features: features,
       now: () => DateTime.utc(2026, 11, 28, 12, 0, seconds++),
     );
@@ -218,6 +220,59 @@ void main() {
             ], isNot(contains('probe-kiwi')));
           },
         );
+      });
+    },
+  );
+
+  group(
+    'Given Codex 0.180 in a role that leaves out probe-kiwi,',
+    () {
+      late ShortcutLists shortcuts;
+      late String folder;
+
+      setUpAll(() async {
+        shortcuts = listsOf(AgentKind.codex, codexVersion: '0.180.0');
+        folder = (await scratchFolder()).path;
+      });
+
+      group('when a box asks for them,', () {
+        late ChatShortcuts listed;
+        const terminalCommands = [
+          'approve',
+          'archive',
+          'dot',
+          'fork',
+          'new',
+          'persistent',
+          'rc',
+          'status',
+        ];
+
+        setUpAll(() async {
+          listed = await shortcuts
+              .watch(AgentKind.codex, folder, kiwiOff)
+              .last
+              .timeout(hangAfter);
+        });
+
+        test('then /goal is offered by the box.', () {
+          expect(names(listed.commands), contains('goal'));
+        });
+
+        test('then the box omits all eight commands Codex now keeps.', () {
+          expect(
+            names(listed.commands).where(terminalCommands.contains),
+            isEmpty,
+          );
+        });
+
+        test('then all eight commands are named as its terminal\'s.', () {
+          expect(listed.kept, containsAll(terminalCommands));
+        });
+
+        test('then /goal is named as its terminal\'s typed alone.', () {
+          expect(listed.keptAlone, ['goal']);
+        });
       });
     },
   );

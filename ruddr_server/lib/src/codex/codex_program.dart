@@ -345,6 +345,9 @@ final class CodexProgram extends AgentProgram {
   LostEnter get lostEnter =>
       const LostEnter('Codex', codexBox, pasted: '[Pasted Content ');
 
+  @override
+  bool Function(String screen) get panelOn => codexPanelOn;
+
   /// Its `/model` saves the pick as your default (probed; other-agents.md,
   /// *A chat's model becomes your default*); its launch flags don't.
   @override
@@ -489,6 +492,10 @@ final class CodexProgram extends AgentProgram {
   @override
   Set<String> keptCommands(String? version) =>
       CodexSlashCommands.keptFor(version);
+
+  @override
+  Set<String> keptAlone(String? version) =>
+      CodexSlashCommands.keptAloneFor(version);
 
   /// Its `/model`, which takes its reasoning too.
   @override

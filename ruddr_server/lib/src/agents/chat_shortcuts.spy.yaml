@@ -14,6 +14,10 @@ fields:
   ### whole, each says so where the list would open, and Send sends
   ### nothing.
   kept: List<String>
+  ### The commands its terminal keeps typed alone, and runs with words after
+  ### them, by name with no mark, as Codex's `goal` (S775): [commands] has
+  ### them. Null from a server before S775.
+  keptAlone: List<String>?
   ### Of [kept], those the agent's card does (`model`, `effort`): typed
   ### whole, they open the card.
   card: List<String>

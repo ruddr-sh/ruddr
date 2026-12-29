@@ -24,11 +24,11 @@ typedef _Kept = ({
 /// ([AgentProgram.shortcuts]), in the folder the box is for, with what the
 /// chat's role leaves out off; never read from the agent's folders.
 ///
-/// Each answer is kept by its agent, its folder and what its role leaves
-/// out, so a list opens at once: asked when a box first names that agent
-/// there, and again when a box of a session it wasn't asked for opens it,
-/// as a chat's new one, the kept answer given first meanwhile. No talk
-/// stays open after it answered: a skill added mid-session shows at the
+/// Each answer is kept by its agent, its folder, what its role leaves out and
+/// the version it runs, so a list opens at once: asked when a box first names
+/// that agent there, and again when a box of a session it wasn't asked for
+/// opens it, as a chat's new one, the kept answer given first meanwhile. No
+/// talk stays open after it answered: a skill added mid-session shows at the
 /// next session (the coordinator's answer 4). A talk is the agent's
 /// program run once for its answer, failed once [wait] has passed, then
 /// told to end and stopped if it doesn't ([talkWith]), in the background:
@@ -87,6 +87,10 @@ final class ShortcutLists {
   /// told: a box's watch, which stays open, asks again as its chat starts
   /// a new session or takes another role ([AgentService.watchShortcuts]).
   ///
+  /// Its commands are those of its CLI's [version], the one the chat's agent
+  /// runs, which an install since leaves as it was (S775); the installed one's
+  /// for null, as a new chat starts on it.
+  ///
   /// Throws [AgentException]: `unavailable` when nothing's kept and the
   /// agent can't be asked or doesn't answer.
   Stream<ChatShortcuts> watch(
@@ -94,7 +98,9 @@ final class ShortcutLists {
     String folder,
     LeftOut leftOut, {
     String? session,
+    String? version,
   }) async* {
+    version ??= _versionOf(kind);
     final program = programOf(kind);
     if (program == null) {
       throw AgentException(
@@ -104,12 +110,12 @@ final class ShortcutLists {
     }
     final part = program.shortcuts;
     if (part == null) {
-      yield _shortcutsOf(program, null);
+      yield _shortcutsOf(program, null, version);
       return;
     }
-    final key = _keyOf(kind, folder, leftOut);
+    final key = _keyOf(kind, folder, leftOut, version);
     final kept = _kept[key];
-    if (kept != null) yield _shortcutsOf(program, kept);
+    if (kept != null) yield _shortcutsOf(program, kept, version);
     if (kept != null && kept.sessions.contains(session)) return;
     final asking = '$key\n${session ?? '\u0000'}';
     final ({int number, Future<AgentLists> lists}) ask;
@@ -119,7 +125,7 @@ final class ShortcutLists {
         number: ++_asks,
         // Gone once it answered: the callback returns nothing for
         // whenComplete to wait on.
-        lists: _ask(program, part, folder, leftOut).whenComplete(() {
+        lists: _ask(program, part, folder, leftOut, version).whenComplete(() {
           _asking.remove(asking);
         }),
       );
@@ -150,7 +156,7 @@ final class ShortcutLists {
       sessions: {...?before?.sessions, session},
     );
     _kept[key] = now;
-    yield _shortcutsOf(program, now);
+    yield _shortcutsOf(program, now, version);
   }
 
   /// Ends the talks under way; an ask after it fails.
@@ -159,18 +165,24 @@ final class ShortcutLists {
     await Future.wait([..._talks]);
   }
 
-  /// What a kept answer is kept by: its agent, its folder and what its role
-  /// leaves out.
-  static String _keyOf(AgentKind kind, String folder, LeftOut leftOut) =>
-      '${kind.name}\n$folder\n${leftOut.hash ?? ''}';
+  /// What a kept answer is kept by: its agent, its folder, what its role
+  /// leaves out and its CLI's version.
+  static String _keyOf(
+    AgentKind kind,
+    String folder,
+    LeftOut leftOut,
+    String? version,
+  ) => '${kind.name}\n$folder\n${leftOut.hash ?? ''}\n${version ?? ''}';
 
   /// [program]'s lists as a box takes them, from [kept], each without the
-  /// commands its terminal keeps; none for an agent that can't list.
-  ChatShortcuts _shortcutsOf(
+  /// commands its terminal keeps on its CLI's [version]; none for an agent
+  /// that can't list.
+  static ChatShortcuts _shortcutsOf(
     AgentProgram program,
     _Kept? kept,
+    String? version,
   ) {
-    final keeps = program.keptCommands(_versionOf(program.kind));
+    final keeps = program.keptCommands(version);
     return ChatShortcuts(
       agent: program.kind,
       skills: [
@@ -182,6 +194,7 @@ final class ShortcutLists {
           if (!keeps.contains(command.name)) command,
       ],
       kept: keeps.toList()..sort(),
+      keptAlone: program.keptAlone(version).toList()..sort(),
       card: [
         for (final name in program.cardCommands)
           if (keeps.contains(name)) name,
@@ -191,7 +204,7 @@ final class ShortcutLists {
   }
 
   /// Asks [program]'s agent through [part], in [folder], with [leftOut]
-  /// off: its answer, once it answered; its talk ends meanwhile.
+  /// off, its commands those of its CLI's [version]: its answer, once it answered; its talk ends meanwhile.
   ///
   /// Throws [AccountException] when it can't be asked, or doesn't answer.
   Future<AgentLists> _ask(
@@ -199,13 +212,13 @@ final class ShortcutLists {
     ShortcutPart part,
     String folder,
     LeftOut leftOut,
+    String? version,
   ) async {
     final command = programs[program.kind];
     if (command == null || _closed) {
       throw AccountException('there\'s no ${program.name} on this machine');
     }
     final answered = Completer<AgentLists>();
-    final version = _versionOf(program.kind);
     final known = await features?.known(program.kind, leftOut) ?? leftOut;
     final environment = part.environmentFor(known);
     Future<T> again<T>(

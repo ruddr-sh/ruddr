@@ -307,7 +307,7 @@ void main() {
       );
 
       group(
-        'Given a working Claude chat whose agent holds "Look" with blue.png in its box, and whose core answers no read of its screen from "Look"\'s Enter until the next words are typed, with a hold of half a second,',
+        'Given a working Claude chat whose agent holds "Look" with blue.png in its box, and whose core answers neither of the two reads of its screen that its hold, of half a second, asks for after "Look"\'s Enter,',
         () {
           late PullWorld world;
           late Completer<void> reading;
@@ -327,19 +327,16 @@ void main() {
               if (!answer.isCompleted) answer.complete();
             });
             world.showBox('[Image #1]Look');
-            var silent = false;
-            world.chats.terminals
-              ..answeringSend = (terminal, text) {
-                if (text.startsWith('Look')) silent = true;
-              }
-              ..onPaste = (terminal, text) {
-                silent = false;
-              };
+            var unanswered = 0;
+            world.chats.terminals.answeringSend = (terminal, text) {
+              if (text.startsWith('Look')) unanswered = 2;
+            };
             final answers = world.chats.core.onCall;
             world.chats.core.onCall = (method, params) {
-              if (silent &&
+              if (unanswered > 0 &&
                   method == 'terminal.read' &&
                   params['terminal'] == world.agent.id) {
+                unanswered--;
                 if (!reading.isCompleted) reading.complete();
                 return answer.future.then((_) => answers(method, params));
               }

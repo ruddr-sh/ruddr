@@ -354,6 +354,58 @@ void main() {
     );
 
     group(
+      'Given a Codex chat started on Codex 0.169.0, which answers "/status" in its chat, in a role that leaves out probe-kiwi, and Codex 0.180.0, which keeps it, installed since,',
+      () {
+        late AgentView agent;
+
+        setUp(() async {
+          final roles = await scratchFolder();
+          File('${roles.path}/reviewer.md').writeAsStringSync(
+            '---\nagent: codex\nskills-off: probe-kiwi\n---\nYou review.\n',
+          );
+          final world = await worldWithRoles(Roles(directory: roles.path));
+          var installed = '0.169.0';
+          world.agents.installedVersion = (_) => installed;
+          final lists = ShortcutLists(
+            programs: {
+              AgentKind.codex: Player(
+                Kit.named('codex'),
+              ).programTaking('shortcuts.jsonl'),
+            },
+            versionOf: (_) => installed,
+          );
+          addTearDown(lists.close);
+          world.agents.shortcutLists = lists;
+          agent = await codexIn(
+            world,
+            session: 'older-codex',
+            role: 'reviewer',
+            state: 'idle',
+          );
+          installed = '0.180.0';
+        });
+
+        test(
+          'when the app watches its box\'s lists, '
+          'then "/status" is offered, as its own version has it.',
+          () async {
+            final watch = watching(agent.chatId);
+            await until(() => watch.told.isNotEmpty, what: 'its lists');
+            final lists = watch.told.single.shortcuts!;
+
+            expect(
+              (
+                lists.commands.any((it) => it.name == 'status'),
+                lists.kept.contains('status'),
+              ),
+              (true, false),
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a Claude chat in the reviewer role on session review-session, whose Claude lists audit unless its settings turn audit off, the role leaving nothing out, its box told audit,',
       () {
         late Roles roles;
