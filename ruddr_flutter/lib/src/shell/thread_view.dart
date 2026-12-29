@@ -38,6 +38,7 @@ import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/quiet_scrollbar.dart';
 import '../widgets/room_above.dart';
+import '../widgets/room_below.dart';
 import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/tip.dart';
@@ -45,6 +46,7 @@ import '../widgets/wheel_glide.dart';
 import 'attention.dart';
 import 'chat_draws.dart';
 import 'chat_menu.dart' show chatActionsProvider;
+import 'chat_composer.dart' show useStagedRoom;
 import 'chat_models.dart';
 import 'chat_map_state.dart';
 import 'chat_threads.dart';
@@ -1624,11 +1626,11 @@ class _Jumps extends ConsumerWidget {
       context,
       _Part.jumps,
     );
-    final archived = ref.watch(
-      drawnOf(chat, (chat) => (archived: chat.archived)),
-    );
+    // Where its agent answered you stands over the composer, that keeps the
+    // tab's room itself ([AnsweredBar]), and the thread ends above both.
+    final (:over, stands: _) = _tabOver(ref, chat);
     final tabStands =
-        !(archived?.archived ?? true) &&
+        over &&
         ref.watch(
           stagedProvider.select((all) => all[chat]?.isNotEmpty ?? false),
         );
@@ -1824,6 +1826,7 @@ class _Scroll extends StatelessWidget {
                 context,
               ).copyWith(scrollbars: false),
               slivers: [
+                const _StagedRoom(),
                 ScrolledContent(
                   // One column, as wide as the window lets it be (app.css's
                   // `.thread`), centred on whole pixels.
@@ -1853,6 +1856,41 @@ class _Scroll extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Whether a tab that stands on chat [chat]'s box, of what's staged, stands
+/// [over] its thread, and whether the box [stands] at all, which an archived
+/// chat's doesn't. Where its agent answered you stands over the box, the tab
+/// stands over that instead ([AnsweredBar]).
+({bool over, bool stands}) _tabOver(WidgetRef ref, ChatId chat) {
+  final draws = ref.watch(drawnOf(chat, (chat) => (archived: chat.archived)));
+  final stands = !(draws?.archived ?? true);
+  final free = ref.watch(
+    chatModelProvider(chat).select((model) => model?.answered.isEmpty ?? true),
+  );
+  return (over: stands && free, stands: stands);
+}
+
+/// The room a chat's thread keeps at its foot, under what ends it, while the
+/// tab of what's staged stands over it (chat.md, *Stage a message, send
+/// another, bring it back*), so that the tab never covers Cancel under a
+/// message on its way, or Send again. It opens and folds with the tab
+/// ([useStagedRoom]), and it alone builds as it does. Up the thread, what you
+/// read stays where it is as the tab comes and goes, whether the room is the
+/// thread's or the bar's of its agent's answers, which lifts the thread's
+/// foot instead.
+class _StagedRoom extends HookConsumerWidget {
+  const _StagedRoom();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = _ThreadTells.at(context).chat;
+    final (:over, :stands) = _tabOver(ref, chat);
+    return RoomBelow(
+      extent: useStagedRoom(context, ref, chat, stands: over),
+      over: useStagedRoom(context, ref, chat, stands: stands),
     );
   }
 }

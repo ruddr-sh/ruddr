@@ -330,12 +330,18 @@ class ComposerUnder extends MultiChildLayoutDelegate {
 /// with the first and folding as it sinks with the last, from where it
 /// stands, on the tab's time and curve (motion.md). What holds the box
 /// keeps it that much more room as it moves, as the phone's screen does
-/// over a keyboard, so that what stands above it glides.
-double useStagedRoom(BuildContext context, WidgetRef ref, ChatId chat) {
+/// over a keyboard, so that what stands above it glides. None while the tab
+/// doesn't stand there ([stands]).
+double useStagedRoom(
+  BuildContext context,
+  WidgetRef ref,
+  ChatId chat, {
+  bool stands = true,
+}) {
   final staged = ref.watch(
     stagedProvider.select((all) => all[chat]?.isNotEmpty ?? false),
   );
-  final end = staged ? StagedTab.heightOf(context) : 0.0;
+  final end = staged && stands ? StagedTab.heightOf(context) : 0.0;
   final duration = Motion.of(context).medium;
   final moving = useAnimationController(duration: duration);
   moving.duration = duration;
