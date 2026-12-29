@@ -68,7 +68,7 @@ void main() {
     });
 
     test(
-      'when hc\'s answer is lost and 20 s pass with no terminal, '
+      'when hc\'s answer is lost and 5 minutes pass with no terminal, '
       'then it is Ended.',
       () {
         run.ask(const LaunchLost(1));
@@ -86,7 +86,7 @@ void main() {
     );
 
     test(
-      'when hc\'s answer is lost and 20 s pass with no terminal, '
+      'when hc\'s answer is lost and 5 minutes pass with no terminal, '
       'then its row still says its launch is unanswered, as hc may still run it.',
       () {
         run.ask(const LaunchLost(1));
@@ -501,7 +501,7 @@ void main() {
   );
 
   group(
-    'Given a chat launched on Claude whose answer hc lost, Ended once 20 s passed with no terminal,',
+    'Given a chat launched on Claude whose answer hc lost, Ended once 5 minutes passed with no terminal,',
     () {
       late AgentRun run;
 

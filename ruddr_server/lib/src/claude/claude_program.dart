@@ -291,6 +291,9 @@ final class ClaudeProgram extends AgentProgram {
     null => null,
   };
 
+  @override
+  bool get asksToTellStatus => true;
+
   /// Its ask tool's hook (`hooks/on-ask.sh`).
   @override
   bool get asksQuestions => true;

@@ -370,6 +370,7 @@ final class _Generator {
         ),
       },
       SessionKnown(terminal),
+      FoundMute(terminal),
       ProcessEnded(terminal),
       // Its program's exits and someone's end (S213).
       ProcessEnded(terminal, exitCode: pick(const [0, 1, 3])),
@@ -1017,7 +1018,7 @@ abstract final class _Rules {
     for (final it in after.launches) {
       final terminal = after.terminalAt(it.terminal);
       final due = switch (it.phase) {
-        LaunchPhase.lost when it.first && it.waits => NoTerminal(it.attempt),
+        LaunchPhase.lost when it.waits => NoTerminal(it.attempt),
         LaunchPhase.launched
             when it.waits &&
                 terminal != null &&
@@ -1139,6 +1140,13 @@ abstract final class _Rules {
   /// One state, with its own data.
   static String? _shape(AgentRecord after) {
     final stand = after.stand;
+    // A start whose agents tell no status runs again so often, and no more
+    // (S763).
+    for (final it in after.moves) {
+      if (it.mutes > AgentMachine.startsAgainAtMost) {
+        return 'move ${it.id} started again ${it.mutes} times';
+      }
+    }
     // Pulled by Pause all before hc answered its launch, it pauses with no
     // terminal, its try kept for Resume all; and one it holds may never
     // have come up (S696).
@@ -1225,14 +1233,17 @@ abstract final class _Rules {
   static String? _wire(AgentRecord after) {
     final stand = after.stand;
     final wire = AgentMachine.wireOf(after);
+    // One that starts again, its agent mute, is on its way as that ends
+    // (S763).
+    final again = (after.openMove?.mutes ?? 0) > 0;
+    final stopping = stand is Moving && stand.step == MoveStep.stopping;
     final launching =
         stand is Moving &&
-        (stand.step == MoveStep.launching || stand.step == MoveStep.joining);
+        (stand.step == MoveStep.launching ||
+            stand.step == MoveStep.joining ||
+            (stopping && again));
     final wired = [
-      if (wire.pausing !=
-          (stand is Pausing ||
-              (stand is Moving && stand.step == MoveStep.stopping)))
-        'pausing',
+      if (wire.pausing != (stand is Pausing || (stopping && !again))) 'pausing',
       if (wire.resuming != launching) 'resuming',
       if (stand is Paused && wire.pausedAt == null) 'pausedAt missing',
       if (wire.pausedAt != null && stand is! Paused && !launching)
@@ -1359,9 +1370,11 @@ abstract final class _Rules {
 
   /// Whether its open move's agent said nothing for as long as a start is
   /// given, or asks something as it starts, its terminal live still (S604,
-  /// S677).
+  /// S677). One that ends that terminal is on its way, whatever it still
+  /// says: a mute agent's start runs again on the same attempt (S763).
   static bool _silent(AgentRecord after) =>
       switch ((after.openMove, after.liveTerminal)) {
+        (MoveRec(step: MoveStep.stopping), _) => false,
         (final move?, final live?) => switch (after.launchOf(move.attempt)) {
           LaunchRec(phase: LaunchPhase.expired) => true,
           LaunchRec(:final terminal) =>
@@ -1453,6 +1466,7 @@ abstract final class _Rules {
             move is Queued ||
             move is BackgroundRead ||
             move is SessionKnown ||
+            move is FoundMute ||
             move is ProcessEnded ||
             move is TerminalLost ||
             // Its version, and its latest turn's end by its line's place
@@ -1590,6 +1604,7 @@ abstract final class _Rules {
             if (it.open && it.attempt == attempt) key(it),
         if (move is RoleCompactSkipped)
           for (final it in before.compactions)
+            // One that goes first as its agent is back too (S708).
             if (it.phase == CompactionPhase.owed &&
                 // One that goes first as its agent is back waits as long
                 // (S708).

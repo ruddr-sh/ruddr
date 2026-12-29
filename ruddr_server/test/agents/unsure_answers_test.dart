@@ -693,6 +693,11 @@ void main() {
                 claudeReply('built', 'It builds.', end, tokens: 41000),
                 claudeTurnEnd('built-end', end),
               ]);
+              await world.agents.until(
+                agent.chatId,
+                (record) => !(record.liveTerminal?.turnOpen ?? true),
+                timeout: hangAfter,
+              );
               await world.status(agent.id, 'idle');
               await looks();
               await until(() => typed.isNotEmpty, what: 'the mail typed');

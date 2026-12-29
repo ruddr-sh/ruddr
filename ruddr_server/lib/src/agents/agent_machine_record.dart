@@ -1034,6 +1034,34 @@ final class AgentRecord {
     null => true,
   };
 
+  /// Whether its live agent began a session of its own that took nothing
+  /// yet (S763): its transcript tells of no turn, and none that may be in is
+  /// open still, as one hc refused or that stayed in its box isn't. Its agent
+  /// keeps nothing of it, so there's none to resume, as Claude's `--resume`
+  /// finds no conversation.
+  bool get beganNothing => switch (liveTerminal) {
+    final live? =>
+      launches.any((it) => it.terminal == live.address && !it.session) &&
+          live.begunAt == null &&
+          live.endedAt == null &&
+          liveTurns.isEmpty &&
+          !liveAsks.any((it) => it.isTurn),
+    null => false,
+  };
+
+  /// Its live terminal while its agent, its session in, has told no status
+  /// there (S763): what the server listens for, till hc tells one or shows
+  /// that none will come ([FoundMute]).
+  TerminalRec? get unheard => switch (liveTerminal) {
+    final live?
+        when live.named &&
+            !live.firstStatus &&
+            !live.mute &&
+            live.status == AgentState.unknown =>
+      live,
+    _ => null,
+  };
+
   /// Whether the first message of an agent that's up, another's, waits to go
   /// in, and nothing else did (S696): a pause, which it waits through, stops
   /// it as it is, as a session to wait for comes only with that message.
@@ -1192,15 +1220,18 @@ final class AgentRecord {
   /// Its open move whose agent asks something as it starts, or whose start
   /// hc told nothing of for as long as one is given, until it reports or
   /// another operation takes over (S604, S677): it's on its way no more, and
-  /// stands Stopped by its launch, as a first launch does.
+  /// stands Stopped by its launch, as a first launch does. One that ends its
+  /// terminal is on its way, whatever that one still says: a mute agent's
+  /// start runs again on the same attempt (S763, S813).
   MoveRec? get silentMove => switch (openMove) {
     final move?
-        when switch ((launchOf(move.attempt), liveTerminal)) {
-          (LaunchRec(phase: LaunchPhase.expired), _?) => true,
-          (LaunchRec(:final terminal), final live?) =>
-            live.address == terminal && live.asksFirst,
-          _ => false,
-        } =>
+        when move.step != MoveStep.stopping &&
+            switch ((launchOf(move.attempt), liveTerminal)) {
+              (LaunchRec(phase: LaunchPhase.expired), _?) => true,
+              (LaunchRec(:final terminal), final live?) =>
+                live.address == terminal && live.asksFirst,
+              _ => false,
+            } =>
       move,
     _ => null,
   };

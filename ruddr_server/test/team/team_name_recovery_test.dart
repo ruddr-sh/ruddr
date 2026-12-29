@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -21,7 +22,7 @@ void main() {
 
         setUpAll(() async {
           final answer = TimerGate(const Duration(hours: 1));
-          final arrival = TimerGate(const Duration(seconds: 20));
+          final arrival = TimerGate(AgentMachine.noTerminalAfter);
           world = await teamWorld(builder, runTimeout: answer.delay);
           coordinator = await coordinatorIn(world);
           normal = world.core.onCall;

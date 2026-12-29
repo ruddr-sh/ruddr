@@ -365,7 +365,9 @@ abstract final class _Rules {
         case LaunchPhase.expired:
           final t = s.record.terminalAt(launch.terminal);
           if (t == null) continue;
-          if (t.live && t.firstStatus) {
+          if (t.live && t.mute && _mute(s, move)) {
+            continue;
+          } else if (t.live && t.firstStatus) {
             s.launch(
               launch.copyWith(phase: LaunchPhase.joined, deadline: null),
             );
@@ -403,10 +405,46 @@ abstract final class _Rules {
         case LaunchPhase.refused || LaunchPhase.notRun || LaunchPhase.ended
             when move != null && move.step == MoveStep.launching:
           moveFailed(s, move, refused: launch.phase != LaunchPhase.ended);
+        // Its answer lost, and no terminal of it in all the time a start is
+        // given: hc ran nothing (S763). Under Pause all's hold it waits for
+        // its resume instead ([_pauses]).
+        case LaunchPhase.lost
+            when launch.over &&
+                s.record.openPause == null &&
+                move != null &&
+                move.step == MoveStep.launching:
+          moveFailed(s, move, refused: true);
         default:
           break;
       }
     }
+  }
+
+  /// The start of an agent found mute runs again by itself (S763;
+  /// [TerminalRec.mute]): the one of [move], its launch's, or a first one's,
+  /// at most [AgentMachine.startsAgainAtMost] times. Whether it does: not
+  /// once you stopped or archived it, nor under a pause or another
+  /// operation, which ends it itself, while a rename holds its project, nor
+  /// while words that went in all the same have their turn, or left work
+  /// running, which its transcript tells.
+  static bool _mute(_Step s, MoveRec? move) {
+    final record = s.record;
+    final live = record.liveTerminal!;
+    final mutes = (move?.mutes ?? 0) + 1;
+    if (mutes > AgentMachine.startsAgainAtMost ||
+        record.openPause != null ||
+        (move == null && record.openMove != null) ||
+        s.world.projectHeld ||
+        record.archived ||
+        live.endAsked ||
+        live.turnOpen ||
+        live.holdsLaunch ||
+        record.liveTurns.isNotEmpty ||
+        record.liveAsks.any((it) => it.isTurn)) {
+      return false;
+    }
+    _Commands.startMuteAgain(s, mutes: mutes);
+    return true;
   }
 
   /// How long [launch], whose move is open as [moves] says, is given on [t],

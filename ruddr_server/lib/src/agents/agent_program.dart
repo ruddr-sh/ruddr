@@ -566,6 +566,12 @@ abstract base class AgentProgram {
   /// while, with no answer taken, is one it moved past (§10).
   String get askingState => 'blocked';
 
+  /// Whether it asks its terminal once, as it starts, whether that takes its
+  /// status, and tells none for as long as it runs where no answer comes in
+  /// time, as Claude does (`OSC 7501;?`, 2 s; S763's probe): one whose hc
+  /// stood still then is told by its screen ([queuePull]), and starts again.
+  bool get asksToTellStatus => false;
+
   /// Whether its ask tool's hook makes its question a decision, as
   /// Claude's does.
   bool get asksQuestions => false;

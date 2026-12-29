@@ -682,6 +682,19 @@ final class WindowRead extends TerminalMove {
   String get name => 'windowRead';
 }
 
+/// Its agent will never tell its status on [terminal] (S763;
+/// [TerminalRec.mute]): its session is in and its box stands, as hc showed
+/// twice, and hc has no status of it.
+final class FoundMute extends TerminalMove {
+  const FoundMute(super.terminal);
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'it tells no status');
+
+  @override
+  String get name => 'foundMute';
+}
+
 /// Its transcript named its session.
 final class SessionKnown extends TerminalMove {
   const SessionKnown(super.terminal);
@@ -898,12 +911,13 @@ final class NoStatus extends AttemptMove {
   String get name => 'noStatus';
 }
 
-/// 20 s after a launch's lost answer, no terminal of it came.
+/// No terminal of a launch came for as long as a start is given, its answer
+/// lost ([AgentWaits.noTerminal]; S763).
 final class NoTerminal extends AttemptMove {
   const NoTerminal(super.attempt);
 
   @override
-  Cause get cause => const Cause(Asker.server, 'no terminal in 20 s');
+  Cause get cause => const Cause(Asker.server, 'no terminal since its launch');
 
   @override
   String get name => 'noTerminal';
@@ -2004,15 +2018,25 @@ enum LaunchKind { first, resume, fresh, undo, handover }
 /// Runs the agent in hc for [attempt], its terminal labelled
 /// `ruddr.attempt=<attempt>`: on its session for a resume, the pick and
 /// the role it takes with it; a handover's, the agent it moves to,
-/// [next], which names what it runs on itself, with no [pick].
+/// [next], which names what it runs on itself, with no [pick]. One that
+/// [begins] a session of its own names none the chat has (S763;
+/// [MoveRec.anew]).
 final class Launch extends AgentEffect {
-  const Launch(this.attempt, this.kind, {this.pick, this.role, this.next});
+  const Launch(
+    this.attempt,
+    this.kind, {
+    this.pick,
+    this.role,
+    this.next,
+    this.begins = false,
+  });
 
   final int attempt;
   final LaunchKind kind;
   final RunsOn? pick;
   final RoleChoice? role;
   final NextChoice? next;
+  final bool begins;
 
   @override
   bool operator ==(Object other) =>
@@ -2021,7 +2045,8 @@ final class Launch extends AgentEffect {
       other.kind == kind &&
       _sameJson(other.pick?.toJson(), pick?.toJson()) &&
       other.role == role &&
-      other.next == next;
+      other.next == next &&
+      other.begins == begins;
 
   @override
   int get hashCode => Object.hash(attempt, kind, role);
@@ -2029,7 +2054,8 @@ final class Launch extends AgentEffect {
   @override
   String toString() =>
       'Launch($attempt, ${kind.name}${pick == null ? '' : ', pick'}'
-      '${role == null ? '' : ', role ${role!.role}'})';
+      '${role == null ? '' : ', role ${role!.role}'}'
+      '${begins ? ', begins' : ''})';
 }
 
 /// Finds hc's terminal of [attempt], asking [Launched] for it, else runs

@@ -63,7 +63,7 @@ void main() {
             },
           ),
           runTimeout: world.answer.delay,
-          attentionAfter: world.wait.delay,
+          startLimit: world.wait.delay,
         );
         addTearDown(world.agents.close);
         await world.agents.start();

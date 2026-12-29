@@ -553,6 +553,9 @@ abstract final class _Commands {
         goal: PauseGoal.paused,
         step: PauseStep.stop,
         phase: PausePhase.done,
+        // The end of its terminal that the pause before it took stays taken
+        // (S763): untaken, it would close its interruption.
+        took: s.record.donePause?.took,
         compactsFirst: compactsFirst,
       ),
     );
@@ -765,6 +768,12 @@ abstract final class _Commands {
         return null;
       case Interrupted() || Stopped(why: StopWhy.gaveUp):
         return _try(s);
+      case Stopped() when record.liveTerminal?.mute ?? false:
+        if (s.world.projectHeld) {
+          return const Refused(AgentMachine.heldByRename);
+        }
+        startMuteAgain(s, mutes: 1);
+        return null;
       case Stopped():
         return switch (record.silentMove) {
           final move? => _startAgain(s, move),
@@ -881,6 +890,44 @@ abstract final class _Commands {
     return null;
   }
 
+  /// Runs the start of its live agent, found mute, again (S763;
+  /// [TerminalRec.mute]), its terminal ended first: its move's on the same
+  /// attempt, with what it took, or a first launch's, as a relaunch; on the
+  /// session it had, or a new one where it took nothing
+  /// ([AgentRecord.beganNothing]). What waits for it goes in once its next
+  /// agent is ready. [mutes] counts the start's mute agents, this one too.
+  static void startMuteAgain(_Step s, {required int mutes}) {
+    final live = s.record.liveTerminal!;
+    final anew = s.record.beganNothing;
+    for (final it in s.record.launches.toList()) {
+      if (it.terminal == live.address) {
+        s.launch(it.copyWith(phase: LaunchPhase.ended, deadline: null));
+      }
+    }
+    if (s.record.openMove case final move?) {
+      s.moveRec(
+        move.copyWith(
+          step: MoveStep.stopping,
+          stops: live.address,
+          anew: anew,
+          mutes: mutes,
+        ),
+      );
+    } else {
+      s.pass();
+      _open(
+        s,
+        MoveKind.relaunch,
+        from: const Running(),
+        step: MoveStep.stopping,
+        stops: live.address,
+        anew: anew,
+        mutes: mutes,
+      );
+    }
+    s.effect(EndTerminal(live.address));
+  }
+
   /// A resume: it launches on its session, its pending pick and role with
   /// it.
   static void resumeFrom(_Step s, AgentStand from, {Cause? cause}) {
@@ -926,6 +973,8 @@ abstract final class _Commands {
     RunsOn? pick,
     NextChoice? next,
     InterruptionRec? heldBy,
+    bool anew = false,
+    int mutes = 0,
   }) => s.moveRec(
     MoveRec(
       s.id(),
@@ -941,6 +990,8 @@ abstract final class _Commands {
       leftOn: next == null ? null : s.record.latestTerminal?.id,
       heldBy: heldBy,
       awaitsFirst: next != null,
+      anew: anew,
+      mutes: mutes,
     ),
   );
 
@@ -950,19 +1001,23 @@ abstract final class _Commands {
   /// Codex agent given a role owes its compaction for it.
   static void launch(_Step s) {
     final move = s.record.openMove!;
-    if (move.next case final next? when move.kind == MoveKind.handover) {
+    final kind = move.launchKind;
+    if (move.next case final next? when kind == LaunchKind.handover) {
       _launchNext(s, move, next);
       return;
     }
     final choices = s.record.choices;
     final pick = move.pick ?? s.record.pending.pick;
     final role = move.role ?? choices.role;
-    final kind = switch (move.kind) {
-      MoveKind.fresh => LaunchKind.fresh,
-      MoveKind.undo => LaunchKind.undo,
-      _ => LaunchKind.resume,
-    };
-    s.effect(Launch(move.attempt, kind, pick: pick, role: role));
+    s.effect(
+      Launch(
+        move.attempt,
+        kind,
+        pick: pick,
+        role: role,
+        begins: move.anew,
+      ),
+    );
     s.moveRec(move.copyWith(pick: pick, role: role, step: MoveStep.launching));
     s.launch(
       LaunchRec(
@@ -975,7 +1030,8 @@ abstract final class _Commands {
           // Undo resumes the session Start fresh kept, which had one,
           // whatever its fresh agent named (S314).
           LaunchKind.undo => true,
-          LaunchKind.first || LaunchKind.resume => s.record.hasSession,
+          LaunchKind.first ||
+          LaunchKind.resume => s.record.hasSession && !move.anew,
           // A handover's is its own ([_launchNext]).
           LaunchKind.handover => false,
         },
@@ -1100,6 +1156,11 @@ abstract final class _Commands {
         // model you pick, whose resume brings it, after its note, as a
         // held message goes in once its chat is ready.
         hold(s, yours: true);
+      case Stopped() when live?.mute ?? false:
+        // Its agent will tell nothing of what it's typed there: it starts
+        // again, and takes it once it's ready (S763).
+        hold(s, yours: true);
+        if (!s.world.projectHeld) startMuteAgain(s, mutes: 1);
       case Stopped() when record.silentMove != null:
         // Never into the question its start may stand at (S604): it goes in
         // once its agent is ready, as while it was on its way.
@@ -1196,11 +1257,20 @@ abstract final class _Commands {
         move,
         sessionKept: move.sessionKept,
       ),
+      Stopped()
+          when (s.record.liveTerminal?.mute ?? false) && !s.world.projectHeld =>
+        _startForNote(s),
       _ => const Refused(
         'awake: it takes your note once it\'s ready',
         kind: Refusal.shares,
       ),
     };
+  }
+
+  /// A mute agent starts again for your note, as for your message (S763).
+  static Refused? _startForNote(_Step s) {
+    startMuteAgain(s, mutes: 1);
+    return null;
   }
 
   /// [move], a message or a note, while another agent waits to take the
@@ -1405,6 +1475,10 @@ abstract final class _Commands {
       // brings, and goes in once its chat is ready.
       case Interrupted() || Stopped() when record.onModelNotInPlan:
         hold(s, yours: false);
+      // Nor into a mute one, which starts again for it, as for yours (S763).
+      case Stopped() when live?.mute ?? false:
+        hold(s, yours: false);
+        if (!s.world.projectHeld) startMuteAgain(s, mutes: 1);
       // Nor into the question its start may stand at (S604), as yours.
       case Stopped() when record.silentMove != null:
       case Stopped(why: StopWhy.asks):
@@ -1639,6 +1713,7 @@ abstract final class _Commands {
         LaunchKind.handover,
         role: role,
         next: next,
+        begins: move.anew,
       ),
     );
     // Its pick and role are its next agent's, never the one's it leaves,
@@ -1857,7 +1932,12 @@ abstract final class _Commands {
     }
     s.effect(const Forget());
     s.closeInterruption();
-    // Its pause, under way or done, goes with it: it's Ended.
+    // Its launch waits for nothing more, a session still coming in as it
+    // was paused among them, and its pause, under way or done, goes with
+    // it: it's Ended.
+    for (final it in s.record.launches.toList()) {
+      if (it.waits) s.launch(it.copyWith(over: true, deadline: null));
+    }
     if (s.record.pauses.lastOrNull case final pause?
         when pause.open || pause.phase == PausePhase.done) {
       s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));

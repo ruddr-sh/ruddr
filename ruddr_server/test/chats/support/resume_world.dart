@@ -124,7 +124,7 @@ final class ResumeWorld {
     bool threads = false,
     OutsideSessions? outside,
     Duration runTimeout = const Duration(seconds: 60),
-    Duration attentionAfter = const Duration(seconds: 20),
+    Duration startLimit = const Duration(minutes: 5),
     LateStart? restart,
     Duration settleAfter = const Duration(seconds: 10),
   }) async {
@@ -265,7 +265,7 @@ final class ResumeWorld {
         homes: homes,
         outside: outside,
         runTimeout: runTimeout,
-        attentionAfter: attentionAfter,
+        startLimit: startLimit,
         settleAfter: settleAfter,
         // AutoResume follows the rows' tails before they open, as `run`
         // starts it (S343): a tail tells the turn its transcript holds
