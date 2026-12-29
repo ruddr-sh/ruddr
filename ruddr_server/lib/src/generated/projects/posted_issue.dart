@@ -19,17 +19,22 @@ abstract class PostedIssue
   PostedIssue._({
     required this.number,
     required this.url,
+    this.noteStays,
   });
 
   factory PostedIssue({
     required int number,
     required String url,
+    bool? noteStays,
   }) = _PostedIssueImpl;
 
   factory PostedIssue.fromJson(Map<String, dynamic> jsonSerialization) {
     return PostedIssue(
       number: jsonSerialization['number'] as int,
       url: jsonSerialization['url'] as String,
+      noteStays: jsonSerialization['noteStays'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['noteStays']),
     );
   }
 
@@ -38,12 +43,17 @@ abstract class PostedIssue
   /// Its page on GitHub, as `https://github.com/acme/app/issues/12`.
   String url;
 
+  /// Whether its note stays, as it holds pictures, which GitHub takes none
+  /// of (A618): null from a server before it, whose note goes.
+  bool? noteStays;
+
   /// Returns a shallow copy of this [PostedIssue]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   PostedIssue copyWith({
     int? number,
     String? url,
+    bool? noteStays,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -51,6 +61,7 @@ abstract class PostedIssue
       '__className__': 'PostedIssue',
       'number': number,
       'url': url,
+      if (noteStays != null) 'noteStays': noteStays,
     };
   }
 
@@ -60,6 +71,7 @@ abstract class PostedIssue
       '__className__': 'PostedIssue',
       'number': number,
       'url': url,
+      if (noteStays != null) 'noteStays': noteStays,
     };
   }
 
@@ -69,13 +81,17 @@ abstract class PostedIssue
   }
 }
 
+class _Undefined {}
+
 class _PostedIssueImpl extends PostedIssue {
   _PostedIssueImpl({
     required int number,
     required String url,
+    bool? noteStays,
   }) : super._(
          number: number,
          url: url,
+         noteStays: noteStays,
        );
 
   /// Returns a shallow copy of this [PostedIssue]
@@ -85,10 +101,12 @@ class _PostedIssueImpl extends PostedIssue {
   PostedIssue copyWith({
     int? number,
     String? url,
+    Object? noteStays = _Undefined,
   }) {
     return PostedIssue(
       number: number ?? this.number,
       url: url ?? this.url,
+      noteStays: noteStays is bool? ? noteStays : this.noteStays,
     );
   }
 }

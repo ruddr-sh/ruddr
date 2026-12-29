@@ -1821,7 +1821,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// [body] as you wrote them in Post, the files in them named as
   /// [gitHubWords] does, by your gh login. Once GitHub has
   /// it, the note goes as [delete] takes it, a flag's out of its chat's
-  /// state too. Returns the issue's number and page. A Post of a note
+  /// state too; but one with a picture stays, as GitHub takes none, with the
+  /// issue's page after its words ([_linked]; A618), and so does one the app
+  /// says [holdsPictures] that aren't here, as on their way. Returns the
+  /// issue's number and page, and whether its note stays. A Post of a note
   /// while one of it is under way answers as that one does, so it makes
   /// one issue. So does one with the [sendId] of one that made its issue,
   /// the app's id for it, across a restart too (S714; [SendOnce.call]).
@@ -1837,11 +1840,12 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     String title,
     String body, {
     String? sendId,
+    bool holdsPictures = false,
   }) {
     final id = noteId.toLowerCase();
     if (_posting[id] case final under?) return under;
     Future<PostedIssue> post(KeepsCall taken) async {
-      final issue = await _post(id, title, body);
+      final issue = await _post(id, title, body, holdsPictures: holdsPictures);
       await taken(answer: jsonEncode(issue.toJson()));
       return issue;
     }
@@ -1854,7 +1858,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
             jsonDecode(answer!) as Map<String, Object?>,
           ),
         ) ??
-        _post(id, title, body);
+        _post(id, title, body, holdsPictures: holdsPictures);
     return posting.whenComplete(() {
       if (identical(_posting[id], posting)) _posting.remove(id);
     });
@@ -1931,7 +1935,12 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     return made;
   }
 
-  Future<PostedIssue> _post(String noteId, String title, String body) async {
+  Future<PostedIssue> _post(
+    String noteId,
+    String title,
+    String body, {
+    required bool holdsPictures,
+  }) async {
     await _read.future;
     final note = await withSession(
       (session) =>
@@ -1989,12 +1998,36 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         );
     _log('note ${note.uuid} is $repository#${issue.number}');
     try {
+      if (await _linked(note.uuid, issue, holdsPictures: holdsPictures)) {
+        return issue.copyWith(noteStays: true);
+      }
       await delete(note.uuid);
     } on Object catch (error) {
       // The issue is GitHub's now: its note stays, said here.
-      _log('could not delete note ${note.uuid}, posted: $error');
+      _log('could not let go of note ${note.uuid}, posted: $error');
     }
     return issue;
+  }
+
+  /// Has note [noteId], posted as [issue], say where, after its text, once,
+  /// when it holds a picture by then, or its app says it [holdsPictures]
+  /// (A618), and says whether it does: with none, all of it is GitHub's.
+  Future<bool> _linked(
+    String noteId,
+    PostedIssue issue, {
+    required bool holdsPictures,
+  }) async {
+    var holds = holdsPictures;
+    await _changeNote(noteId, (note, now) {
+      holds = holds || (note.images?.isNotEmpty ?? false);
+      if (!holds || note.text.contains(issue.url)) return null;
+      return _written(
+        note,
+        note.copyWith(text: '${note.text.trimRight()}\n\n${issue.url}'),
+        words: now,
+      );
+    });
+    return holds;
   }
 
   /// Posts note [noteId]'s issue in [repository], in place of any whose

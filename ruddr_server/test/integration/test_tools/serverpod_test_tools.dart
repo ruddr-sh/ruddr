@@ -9181,6 +9181,7 @@ class _NotesEndpoint {
     String title,
     String body, {
     String? sendId,
+    bool? holdsPictures,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -9198,6 +9199,7 @@ class _NotesEndpoint {
             'title': title,
             'body': body,
             'sendId': sendId,
+            'holdsPictures': holdsPictures,
           }),
           serializationManager: _serializationManager,
         );

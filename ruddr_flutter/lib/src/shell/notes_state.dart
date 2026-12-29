@@ -532,7 +532,9 @@ class NotesNotifier extends Notifier<Notes> {
   /// Post as an issue (flags.md): the note [id] as a new issue of [title]
   /// and [body] in its project's repository on GitHub, as you. Once GitHub
   /// has it, the note goes, as the server let it go, and a toast names the
-  /// issue, with Open; there's no Undo. One refused is [Refused], the note
+  /// issue, with Open; there's no Undo. One with a picture stays, as the
+  /// server tells it, with the issue's page after its words (A618). One
+  /// refused is [Refused], the note
   /// as it was. One whose answer is lost throws too, since what posts on
   /// GitHub never goes again by itself (A509): your next Post of the note
   /// goes under the same id, by which the server makes one issue.
@@ -545,12 +547,19 @@ class NotesNotifier extends Notifier<Notes> {
     if (note == null) return;
     final issue = await ref.read(unansweredProvider).send(
       (#postedIssue, id),
-      (sendId) =>
-          _backend.postIssue(id, title: title, body: body, sendId: sendId),
+      (sendId) => _backend.postIssue(
+        id,
+        title: title,
+        body: body,
+        sendId: sendId,
+        holdsPictures: note.images.isNotEmpty,
+      ),
     );
     if (!ref.mounted) return;
-    _close(id);
-    unawaited(_sync.letsGo(id));
+    if (!issue.noteStays) {
+      _close(id);
+      unawaited(_sync.letsGo(id));
+    }
     ref.read(noteToastProvider.notifier).posted(project, id, issue, title);
   }
 

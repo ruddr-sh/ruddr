@@ -6883,6 +6883,7 @@ class FakeBackend implements Backend {
     required String title,
     required String body,
     String? sendId,
+    bool holdsPictures = false,
   }) => _once(sendId, () async {
     postedIssues.add((note, title: title, body: body));
     await issuePostHeld;
@@ -6900,11 +6901,22 @@ class FakeBackend implements Backend {
     }
     if (issueRefusal case final why?) throw Refused(why);
     final number = 40 + postedIssues.length;
-    await deleteNote(note);
-    return PostedIssue(
-      number: number,
-      url: Uri.parse('https://github.com/$repository/issues/$number'),
-    );
+    final url = 'https://github.com/$repository/issues/$number';
+    final stays = posted.images.isNotEmpty || holdsPictures;
+    if (stays) {
+      _changeNote(
+        note,
+        null,
+        (kept, clock, now) => (
+          note: kept.copyWith(text: '${kept.text.trimRight()}\n\n$url'),
+          title: null,
+          words: now,
+        ),
+      );
+    } else {
+      await deleteNote(note);
+    }
+    return PostedIssue(number: number, url: Uri.parse(url), noteStays: stays);
   });
 
   static DateTime _dateOf(Note note) =>
