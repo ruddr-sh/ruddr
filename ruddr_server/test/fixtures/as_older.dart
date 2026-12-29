@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:ruddr_server/server.dart' as server;
+import 'package:ruddr_server/src/generated/protocol.dart' show NoteView;
 import 'package:serverpod/serverpod.dart';
 
 import 'whole_file.dart';
@@ -11,7 +12,8 @@ import 'whole_file.dart';
 /// its method, as `notes.setTitle`, or a whole endpoint, as `pictures`. What
 /// is asked of it goes through Serverpod's own dispatch, which answers as an
 /// older release's does; it says each time that it was asked for one it lacks
-/// ([_LacksMethods]). Once they're gone, it writes `older` to its folder. With
+/// ([_LacksMethods]). What it does answer says no more than that release's did
+/// ([_answersAsThen]). Once they're gone, it writes `older` to its folder. With
 /// none, it is the server as it is, as after its update.
 Future<void> main(List<String> args) async {
   final pod = await server.run(args);
@@ -57,7 +59,8 @@ class _LacksMethods extends MapView<String, EndpointMethodConnector> {
       _lacks = lacks,
       super({
         for (final MapEntry(:key, :value) in whole.methodConnectors.entries)
-          if (!lacks.contains('${whole.name}.$key')) key: value,
+          if (!lacks.contains('${whole.name}.$key'))
+            key: _answersAsThen(value, lacks),
       });
 
   final String _endpoint;
@@ -69,4 +72,31 @@ class _LacksMethods extends MapView<String, EndpointMethodConnector> {
     if (_lacks.contains(call)) stdout.writeln('lacks $call');
     return super[key];
   }
+}
+
+/// [method] of a server that lacks [lacks], answering as that one did. One from
+/// before a note's title and words had calls of their own (A608) says neither
+/// which of its note's pictures each is nor its revision, which came with them.
+EndpointMethodConnector _answersAsThen(
+  EndpointMethodConnector method,
+  Set<String> lacks,
+) {
+  if (method is! MethodConnector || !lacks.contains('notes.setTitle')) {
+    return method;
+  }
+  NoteView then(NoteView note) => note.copyWith(
+    placements: null,
+    rev: null,
+  );
+  return MethodConnector(
+    name: method.name,
+    params: method.params,
+    returnsVoid: method.returnsVoid,
+    call: (session, params) async =>
+        switch (await method.call(session, params)) {
+          final NoteView note => then(note),
+          final List<NoteView> notes => [for (final note in notes) then(note)],
+          final answer => answer,
+        },
+  );
 }

@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_client/pictures.dart' show pictureNameOf;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
@@ -17,14 +16,11 @@ import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
-import 'package:ruddr_flutter/src/model/note_parts.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
-import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart' show AvatarPalettes;
 
-import '../support/images.dart' show gifDot;
 import '../support/iroh.dart' show until;
 import '../support/local_servers.dart' show reachLoopback;
 import '../support/scratch_core.dart';
@@ -159,79 +155,23 @@ void main() {
         );
       });
 
-      /// Note [id] as the PC keeps it, read anew by another app of yours.
-      Future<Note> onThePc(String id) async => (await appOver(
-        server,
-        token: token,
-      ).backend.notes(atlas.id)).singleWhere((note) => note.id == id);
-
       /// README.md of atlas, in its folder.
       FilesAt readme() =>
           (project: atlas.id, worktree: atlas.folder, path: 'README.md');
-
-      test('when you write a new note, its title and then its words, '
-          'then the PC has both.', () async {
-        const id = '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d01';
-
-        await backend.setNoteTitle(id, atlas.id, 'Retries');
-        await backend.setNoteWords(
-          id,
-          atlas.id,
-          const BoxDraft(text: 'Three tries, a minute apart.'),
-        );
-
-        final kept = await onThePc(id);
-        expect(
-          (kept.title, kept.text),
-          ('Retries', 'Three tries, a minute apart.'),
-        );
-      });
-
-      test('when you put a picture in a note, '
-          'then the PC has the note with it.', () async {
-        const id = '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d02';
-        await backend.setNoteTitle(id, atlas.id, 'Dial');
-
-        await backend.addNotePicture(
-          id,
-          atlas.id,
-          'dial',
-          YourImage(name: 'dial.gif', bytes: gifDot),
-          after: '',
-        );
-
-        final kept = await onThePc(id);
-        expect(
-          (kept.title, pictureNameOf(kept.images.single.id!)),
-          ('Dial', 'dial.gif'),
-        );
-      });
-
-      test('when you take the picture out of a note, '
-          'then the PC has the note without it.', () async {
-        const id = '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d03';
-        final had = await backend.addNotePicture(
-          id,
-          atlas.id,
-          'dial',
-          YourImage(name: 'dial.gif', bytes: gifDot),
-          after: '',
-        );
-
-        await backend.takeNotePicture(id, NoteParts.placementsOf(had).single);
-
-        expect((await onThePc(id)).images, isEmpty);
-      });
 
       test("when a note's title is written three times, "
           'then the PC is asked once for the call it lacks.', () async {
         const id = '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d04';
 
-        for (final title in ['R', 'Re', 'Retry']) {
-          await backend.setNoteTitle(id, atlas.id, title);
-        }
+        final told = [
+          for (final title in ['R', 'Re', 'Retry'])
+            await _failureOf(() => backend.setNoteTitle(id, atlas.id, title)),
+        ];
 
-        expect(server.asksFor('notes.setTitle'), 1);
+        expect(
+          (told.join(', '), server.asksFor('notes.setTitle')),
+          (List.filled(3, 'ServerLacks: notes.setTitle').join(', '), 1),
+        );
       });
 
       test('when a note on README.md is begun, or its changes are saved, '

@@ -161,6 +161,8 @@ final class StartedServer {
     await File(
       '${File(_executable).parent.parent.parent.path}/used',
     ).setLastModified(DateTime.now());
+    // The last run's, for this one to say it anew.
+    if (_older.existsSync()) await _older.delete();
     final process = await Process.start(
       _executable,
       ['--mode', 'development', '--apply-migrations'],
@@ -204,7 +206,6 @@ final class StartedServer {
   /// Its update: it restarts as the server is now, lacking nothing.
   Future<void> update() async {
     await _end();
-    await _older.delete();
     _lacks = const {};
     await _run();
   }
@@ -238,9 +239,11 @@ final class StartedServer {
   }
 
   /// Ends the server's process, as a crash or a restart does, and starts it
-  /// again on the same port, with the same database.
-  Future<void> restart() async {
+  /// again on the same port, with the same database, once [meanwhile], what's
+  /// done with it away, has ended.
+  Future<void> restart({Future<void> Function()? meanwhile}) async {
     await _end();
+    await meanwhile?.call();
     await _run();
   }
 

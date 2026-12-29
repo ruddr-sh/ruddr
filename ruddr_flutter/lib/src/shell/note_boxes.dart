@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/note_words.dart' show placeAfter;
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
@@ -166,6 +167,10 @@ class NoteSync extends Notifier<NotesHere> {
   /// for (S501).
   final _moves = <String, Future<void>>{};
 
+  /// The last of each note's changes on its way whole, which the next, and a
+  /// move of the note, wait for ([_savesWhole]).
+  final _wholeSaves = <String, Future<void>>{};
+
   /// The notes out of their lists while their toast shows, whose boxes wait.
   final _out = <String>{};
 
@@ -267,10 +272,11 @@ class NoteSync extends Notifier<NotesHere> {
 
   // What the server says.
 
-  /// The server has [note] so: an older word than this device knows changes
+  /// The server has [said] so: an older word than this device knows changes
   /// nothing. Each of its boxes takes its own, as any box takes a draft, but
   /// for [but], whose own answer this is.
-  void tell(Note note, {NoteBox? but}) {
+  void tell(Note said, {NoteBox? but}) {
+    final note = _placed(said);
     final id = note.id;
     if (_over.containsKey(id)) {
       _over[id] = true;
@@ -299,6 +305,9 @@ class NoteSync extends Notifier<NotesHere> {
       if (box != but) _drafts.heardIn(box, _draftOf(box, note));
     }
   }
+
+  /// [note], each of its pictures the one it was as the server last told it.
+  Note _placed(Note note) => NoteParts.placed(note, known: state.told[note.id]);
 
   /// The note [id] is in no list of its project's any more, moved or deleted on
   /// another device. What of it is on its way stays so, and finds it where it
@@ -654,17 +663,22 @@ class NoteSync extends Notifier<NotesHere> {
   }
 
   /// Moves the note [id] to project [to], once what's on its way of it that the
-  /// move follows has got there: its title and its words (S501), and, of a note
-  /// the server doesn't have, the first thing of it that lands. A picture goes
-  /// with its note wherever that is, so it holds no move. A note the server
+  /// move follows has got there: its title and its words (S501), what goes with
+  /// the whole note, and, of a note the server doesn't have, the first thing of
+  /// it that lands. A picture that goes by itself goes with its note wherever
+  /// that is, so it holds no move. A note the server
   /// still doesn't have then starts in [to] instead. Whether it went: a note
   /// whose words the server didn't take stays where it is.
   Future<bool> moves(String id, ProjectId to) async {
     final (title, words) = (_titleOf(id), _wordsOf(id));
     Future<void>? going() =>
-        switch ((_drafts.going(title), _drafts.going(words))) {
-          (null, null) => null,
-          (final one, final other) => Future.wait([?one, ?other]),
+        switch ((_drafts.going(title), _drafts.going(words), _wholeSaves[id])) {
+          (null, null, null) => null,
+          (final one, final other, final whole) => Future.wait([
+            ?one,
+            ?other,
+            ?whole,
+          ]),
         };
     while (!state.told.containsKey(id)) {
       final ways = [...?_calls[id], ?going()];
@@ -734,6 +748,7 @@ class NoteSync extends Notifier<NotesHere> {
             box: from,
             typed: typed,
           ),
+          whole: (note) => note.copyWith(title: draft.text),
         ),
       ),
       NoteWordsBox() => (draft, typed) => _writes(box, draft, typed),
@@ -770,6 +785,7 @@ class NoteSync extends Notifier<NotesHere> {
         box: from,
         typed: typed,
       ),
+      whole: (note) => note.withWords(sent),
     );
     return _draftOf(box, note);
   }
@@ -827,13 +843,15 @@ class NoteSync extends Notifier<NotesHere> {
   }
 
   /// Gives [call], a change of the note [id], to the server, once a move of it
-  /// under way has ended, and tells its answer, or lets [lands] do so. The first
+  /// under way has ended, and tells its answer, or lets [lands] do so; to one
+  /// that lacks it, the note goes [whole] ([_savesWhole]). The first
   /// that gets there empties the box the note was kept [from], if one. A note
   /// that went elsewhere since is let go of, or comes back as a new one with
   /// what you [wrote] in it ([_isGone]).
   Future<Note> _changes(
     String id,
     Future<Note> Function(DraftPlace? from) call, {
+    required Note Function(Note note) whole,
     NoteBox? but,
     void Function(Note note)? lands,
     bool wrote = true,
@@ -842,12 +860,21 @@ class NoteSync extends Notifier<NotesHere> {
     final calls = _calls[id] ??= {};
     if (_moves[id] case final moving?) await moving;
     calls.add(done.future);
+    Future<Note> goes(DraftPlace? from) async {
+      try {
+        return await call(from);
+      } on ServerLacks {
+        return _savesWhole(id, whole, from, told: done.future);
+      }
+    }
+
     try {
       final from = _fromOf(id);
-      final note = from == null
-          ? await call(null)
-          : await _drafts.sending(PlaceBox(from))(call);
-      if (!ref.mounted) return note;
+      final answer = from == null
+          ? await goes(null)
+          : await _drafts.sending(PlaceBox(from))(goes);
+      if (!ref.mounted) return answer;
+      final note = _placed(answer);
       if (from != null) isFrom(id, null);
       lands == null ? tell(note, but: but) : lands(note);
       return note;
@@ -855,8 +882,47 @@ class NoteSync extends Notifier<NotesHere> {
       if (ref.mounted) _isGone(id, gone, wrote: wrote);
       rethrow;
     } finally {
+      if (identical(_wholeSaves[id], done.future)) {
+        unawaited(_wholeSaves.remove(id));
+      }
       calls.remove(done.future);
       done.complete();
+    }
+  }
+
+  /// Saves the note [id] whole with [change], as a server from before A608
+  /// takes one alone: made on the note as the server last told it, once those
+  /// before it have been told, or one would write over another, and once a move
+  /// of it under way has ended, as it names the note's project. A note this
+  /// device was told nothing of, and didn't begin, as after a restart with its
+  /// project's Notes closed, is read first ([_asksFor]), and only one the server
+  /// doesn't have starts empty. It has been itself with [told].
+  Future<Note> _savesWhole(
+    String id,
+    Note Function(Note note) change,
+    DraftPlace? from, {
+    required Future<void> told,
+  }) async {
+    final before = _wholeSaves[id];
+    _wholeSaves[id] = told;
+    await before;
+    if (_moves[id] case final moving?) await moving;
+    if (!state.told.containsKey(id) &&
+        !state.begun.containsKey(id) &&
+        !_over.containsKey(id)) {
+      await _asksFor(id);
+    }
+    // Let go of meanwhile, there's no note here to make it on.
+    if (_over.containsKey(id)) throw const NoteGone('That note was deleted.');
+    final note = state.told[id] ?? Note(id: id, project: _projectOf(id));
+    return _backend.saveNote(change(note), box: from);
+  }
+
+  /// Reads the note [id] from its project's, for its boxes to take what the
+  /// server has of it ([tell]), where it has it.
+  Future<void> _asksFor(String id) async {
+    for (final note in await _backend.notes(_projectOf(id))) {
+      if (note.id == id) tell(note);
     }
   }
 
@@ -911,6 +977,11 @@ class NoteSync extends Notifier<NotesHere> {
                   own.image,
                   after: _before(id, placement) ?? own.before,
                   box: from,
+                ),
+                whole: (note) => note.withPicture(
+                  placement,
+                  NoteImage.added(own.image.placedAs(placement)),
+                  after: _before(id, placement) ?? own.before,
                 ),
                 lands: (note) => _landed(id, placement, note),
               );
@@ -998,6 +1069,7 @@ class NoteSync extends Notifier<NotesHere> {
           (_) => _changes(
             id,
             (_) => _backend.takeNotePicture(id, placement),
+            whole: (note) => note.withoutPicture(placement),
             wrote: false,
           ),
           waited: waited != null,

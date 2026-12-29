@@ -813,7 +813,9 @@ abstract interface class Backend {
 
   /// Writes [title] as the note [id]'s, and nothing else of it (A608). A note
   /// the server doesn't have yet starts with it in [project], which it reads for
-  /// that alone. It empties the [box] it was written in, if in one, as a message
+  /// that alone. A server from before A608 has no such change of a note, nor the
+  /// three after it: it's said so ([ServerLacks]), and takes the note whole
+  /// ([saveNote]). It empties the [box] it was written in, if in one, as a message
   /// does its own. What this device held a while says when you [typed] it, over
   /// the note's revision then ([Note.rev]): a title typed after it on another
   /// device stays (A589). Returns the note as it stands. One deleted since is
@@ -859,6 +861,12 @@ abstract interface class Backend {
   /// that isn't there. Returns the note as it stands. One deleted since is
   /// [NoteGone].
   Future<Note> takeNotePicture(String id, String placement);
+
+  /// Saves [note] whole, new or over the one with its id, as a server from
+  /// before A608 takes a change of it alone: the last save wins. It empties the
+  /// [box] it was written in, if in one. Returns it as saved, its new pictures
+  /// kept. One deleted since is [NoteGone].
+  Future<Note> saveNote(Note note, {DraftPlace? box});
 
   /// Deletes the note [id]; its id is never used again.
   Future<void> deleteNote(String id);
