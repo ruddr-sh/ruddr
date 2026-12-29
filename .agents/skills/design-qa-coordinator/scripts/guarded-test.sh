@@ -41,9 +41,10 @@
 #        A run waiting for room also holds its place by it: no run of a lower weight starts while it waits (S400).
 #      GUARD_STATE (default /tmp/guarded-test-<uid>) - the ledger of the guarded runs going on the machine and the
 #        history of their memory and disk peaks, shared by every guarded run of this user.
-#      GUARD_DRIVE (default ~/.config/guarded-test/drive) - a file whose one line, `<min free bytes> <path>`, names a
-#        path on the drive that holds the disk, such as /mnt/c for WSL's ext4.vhdx on C:, and the free space that drive
-#        must keep (the owner, disk/p4, 2026-12-04: "Change the cap to space available on C instead of WSL size").
+#      GUARD_DRIVE (default ~/.config/guarded-test/drive) - a file with a line a disk, `<min free bytes> <path>`: a path
+#        on the drive that holds the disk, such as /mnt/c for WSL's ext4.vhdx on C:, and the free space that drive must
+#        keep (the owner, disk/p4, 2026-12-04: "Change the cap to space available on C instead of WSL size"). A line of
+#        / itself sets the room Linux's own disk has for a run to start, in place of the 25 GB below (S764).
 #      GUARD_STOPPED (default none) - a file the guard writes why into, one line, when it stops the run itself: for
 #        memory, the disk, the drive or a quiet log. A land's check on another machine sets it, so a check the guard
 #        there stops goes back to the queue and checks again here, never failing its unit (S438).
@@ -110,6 +111,10 @@
 #     (their expected disk less what they took so far) and MIN_DISK_MB. The room is the disk's free space and, with
 #     GUARD_DRIVE, at most the drive's free space over its floor. While the drive is under its floor, no run starts
 #     and every run is killed.
+#     On Linux, no run starts either while / has less than 25 GB free for its users, whatever GUARD_DRIVE says of other
+#     drives (S764): WSL's disk ends short of what C: can hold, so Linux can fill up with C: far from it. A run already
+#     going goes on till MIN_DISK_MB. Where a line of GUARD_DRIVE names a folder on that same disk, its floor counts in
+#     place of the 25 GB. A Mac and GitHub's runners, told by GITHUB_ACTIONS, have no such floor.
 # Flutter keeps one incremental test cache file, about the size of the app's dill, per set of dart-defines under
 # build/test_cache/build and never deletes one; each run rewrites the one of its own defines, but for a run that keeps
 # it in memory, below. A deleted one costs the next run with those defines one full compile.
@@ -206,6 +211,11 @@ memory_root=""
 [[ $os == Darwin ]] || memory_root=${GUARD_MEMORY:-/dev/shm}/guarded-test-$(id -u)
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
 drive_config=${GUARD_DRIVE:-$HOME/.config/guarded-test/drive}
+# What Linux's own disk, /, has free for a run to start, in bytes (S764): the guard's own floor, nothing where it keeps
+# none, and the one in force, which a line of GUARD_DRIVE sets while it's there.
+own_floor=25000000000
+[[ $os == Darwin || -n ${GITHUB_ACTIONS:-} ]] && own_floor=""
+linux_floor=$own_floor
 lease_seconds=60
 wait_seconds=20
 ramp_seconds=30
@@ -252,24 +262,32 @@ if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
   echo "GUARD: SAMPLE_SECONDS and GUARD_CACHE_DAYS must be whole numbers from 1, got '${sample}' and '${cache_days}'" >&2
   exit 2
 fi
-drive_floor=0; drive_path=""
-if [[ -r $drive_config ]]; then
-  read -r drive_floor drive_path < "$drive_config"
-  if ! [[ $drive_floor =~ ^[1-9][0-9]*$ && -n $drive_path ]]; then
-    echo "GUARD: ${drive_config} needs one line, <min free bytes> <path>" >&2
-    exit 2
-  fi
-fi
-
-# Reads the drive's floor again, keeping the last one when the file can't be read: the floor can be lowered while a
-# run waits, and the run that then starts is held to the floor it started under.
-drive_cap() {
-  local floor_now path_now
-  if [[ -r $drive_config ]] && read -r floor_now path_now < "$drive_config" \
-    && [[ $floor_now =~ ^[1-9][0-9]*$ && -n $path_now ]]; then
-    drive_floor=$floor_now; drive_path=$path_now
-  fi
+# Reads the drives of $drive_config, the floor of each in $drive_floors and its path in $drive_paths, and Linux's own
+# floor, from a line of /, or the guard's own where no line has it. Fails, with the last ones kept, when the file can't
+# be read or a line of it is wrong: a floor can be lowered or taken out while a run waits, and the run that then starts
+# is held to the floors it started under.
+drive_floors=(); drive_paths=()
+read_drives() {
+  local floor path linux=$own_floor floors=() paths=() lines=0
+  [[ -r $drive_config ]] || return 1
+  while read -r floor path || [[ -n $floor ]]; do
+    [[ -z $floor ]] && continue
+    [[ $floor =~ ^[1-9][0-9]*$ && -n $path ]] || return 1
+    lines=$(( lines + 1 ))
+    if [[ $path == / && -n $linux ]]; then
+      linux=$floor
+    else
+      floors+=("$floor"); paths+=("$path")
+    fi
+  done < "$drive_config"
+  (( lines )) || return 1
+  linux_floor=$linux
+  drive_floors=(${floors[@]+"${floors[@]}"}); drive_paths=(${paths[@]+"${paths[@]}"})
 }
+if [[ -r $drive_config ]] && ! read_drives; then
+  echo "GUARD: ${drive_config} needs a line for each disk, <min free bytes> <path>" >&2
+  exit 2
+fi
 
 mkdir -p "$state/disk"
 if [[ -n $given_root ]]; then
@@ -603,36 +621,63 @@ size_run() {
   expect_disk_mb=$(expected 5 256 0 "$none")
 }
 
-# The disk room of the working directory, in MB: its free space and, with a drive, at most the drive's free space over
-# its floor. A disk df cannot read has room.
+# The drives as they are now, a line each: `<free bytes> <mount point> <floor> <path>`, the first two - for one that df
+# can't read.
+drives_now() {
+  local i free on
+  for (( i = 0; i < ${#drive_paths[@]}; i++ )); do
+    read -r free on < <(free_on "${drive_paths[i]}")
+    echo "${free:--} ${on:--} ${drive_floors[i]} ${drive_paths[i]}"
+  done
+}
+
+# The bytes that users can still write on the disk of path $1, without those it keeps for root, and its mount point;
+# nothing when df can't read it.
+free_on() { df -PB1 -- "$1" 2>/dev/null | awk 'NR == 2 && $4 ~ /^[0-9]+$/ {print $4, $6}'; }
+
+# The disk room of the working directory, in MB: its free space and at most what each drive of $1, by drives_now, has
+# over its floor. A disk df cannot read has room.
 disk_room_mb() {
-  local avail="" used=""
+  local avail="" used="" free floor
   read -r used avail < <(df -Pm -- "$PWD" 2>/dev/null | awk 'NR == 2 {print $3, $4}')
   [[ $used =~ ^[0-9]+$ && $avail =~ ^[0-9]+$ ]] || { echo 999999999; return; }
-  local free
-  if [[ -n $drive_path ]] && free=$(drive_free) && (( (free - drive_floor) / 1048576 < avail )); then
-    avail=$(( (free - drive_floor) / 1048576 ))
-  fi
+  while read -r free _ floor _; do
+    [[ $free =~ ^[0-9]+$ ]] && (( (free - floor) / 1048576 < avail )) && avail=$(( (free - floor) / 1048576 ))
+  done <<< "$1"
   echo "$avail"
 }
 
-# The drive's free space in bytes; fails without a drive or when df cannot read it.
-drive_free() {
-  [[ -n $drive_path ]] || return 1
-  local free
-  free=$(df -PB1 -- "$drive_path" 2>/dev/null | awk 'NR == 2 {print $4}')
-  [[ $free =~ ^[0-9]+$ ]] && echo "$free"
+# Why no run may start for the disks, or nothing: each drive of $1, by drives_now, under its floor or unread, and
+# Linux's own disk under its floor, unless one of those drives is on it.
+disks_short() {
+  local free on floor path linux=$linux_floor said=""
+  while read -r free on floor path; do
+    [[ -z $path ]] && continue
+    [[ $on == / ]] && linux=""
+    if [[ $free == - ]]; then
+      said="$said; cannot read the drive of ${path}"
+    elif (( free < floor )); then
+      said="$said; the drive of ${path} has $(waits_for "$free" "$floor")"
+    fi
+  done <<< "$1"
+  if [[ -n $linux ]] && read -r free on < <(free_on /) && (( free < linux )); then
+    said="$said; Linux's disk has $(waits_for "$free" "$linux")"
+  fi
+  printf '%s' "${said#; }"
 }
 
-# Why no run may start or go on for the drive, or nothing.
-drive_short() {
-  [[ -n $drive_path ]] || return 0
-  local free
-  if ! free=$(drive_free); then
-    echo "cannot read the drive of ${drive_path}"
-  elif (( free < drive_floor )); then
-    echo "the drive of ${drive_path} has ${free} bytes free, under its ${drive_floor} floor"
-  fi
+# What a disk with $1 bytes free and a floor of $2 has a run wait for, in GB: the free ones rounded down, the floor up.
+waits_for() { echo "$(( $1 / 1000000000 )) GB free, this run waits for $(( ($2 + 999999999) / 1000000000 ))"; }
+
+# Why a run going is stopped for a drive of $1, by drives_now, or nothing.
+drive_over() {
+  local free floor path
+  while read -r free _ floor path; do
+    if [[ $free =~ ^[0-9]+$ ]] && (( free < floor )); then
+      echo "the drive of ${path} has ${free} bytes free, under its ${floor} floor"
+      return
+    fi
+  done <<< "$1"
 }
 
 # What the build and .dart_tool folders of the working directory hold, in MB.
@@ -878,9 +923,10 @@ ledger() {
         grep -q "^${file##*/} " <<< "$others" || rm -f -- "$file"
       done
       avail=$(available_mb)
-      drive_cap
-      room=$(disk_room_mb)
-      over=$(drive_short)
+      read_drives
+      drives=$(drives_now)
+      room=$(disk_room_mb "$drives")
+      over=$(disks_short "$drives")
       # With GUARD_CPU_WAIT=0 the run waits for no CPU and starts at its own cap.
       cpus_short=0
       cpu_need=""
@@ -966,7 +1012,7 @@ while :; do
   sleep 3
 done
 cpu_cap=$note
-drive_cap
+read_drives
 started=$(date +%s)
 waited=$SECONDS
 
@@ -1094,7 +1140,8 @@ while kill -0 "$pid" 2>/dev/null; do
   tmp_mb=$(du -sm "$run_tmp" 2>/dev/null | cut -f1)
   load=$(load_now)
   disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
-  room=$(disk_room_mb)
+  drives=$(drives_now)
+  room=$(disk_room_mb "$drives")
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%T)" "$avail" "${rss:-0}" "${count:-0}" "${tmp_mb:-0}" "$load" "$run_mb" "$cpu_cap" "$disk_mb" "$room" >> "$mem_log"
   (( ${rss:-0} > peak_rss )) && peak_rss=${rss:-0}
   (( avail < low_avail )) && low_avail=$avail
@@ -1115,8 +1162,9 @@ while kill -0 "$pid" 2>/dev/null; do
     kill_run "disk room ${room} MB < ${min_disk_mb} MB" room
     break
   fi
-  if drive_now=$(drive_free) && (( drive_now < drive_floor )); then
-    kill_run "the drive of ${drive_path} has ${drive_now} bytes free, under its ${drive_floor} floor" room
+  over=$(drive_over "$drives")
+  if [[ -n $over ]]; then
+    kill_run "$over" room
     break
   fi
   if (( quiet_limit > 0 )); then

@@ -145,22 +145,44 @@ final class GuardRun {
   }
 }
 
+/// What a disk has free, in GB: what its [users] can still write, with what
+/// it keeps for [root] beside it, and [on], where it's mounted.
+typedef DiskRoom = ({int users, int root, String on});
+
 /// A PATH with a `df` first, in [folder], that gives each folder of
 /// [rooms], and each folder in it, the room [rooms] names, in MB, as
-/// `df -Pm` prints it, and leaves every other to this machine's own
-/// (mechanics only).
-String roomsPath(String folder, Map<String, int> rooms) {
+/// `df -Pm` prints it, and each path of [disks] the room of its disk, as
+/// `df -PB1` prints it, and leaves every other to this machine's own
+/// (mechanics only). Asked again with other rooms, it gives those.
+String roomsPath(
+  String folder,
+  Map<String, int> rooms, {
+  Map<String, DiskRoom> disks = const {},
+}) {
   final found = Process.runSync('sh', ['-c', 'command -v df']);
   final own = '${found.stdout}'.trim();
   if (found.exitCode != 0 || own.isEmpty) {
     throw StateError('this machine has no df');
   }
+  final ofRooms = [
+    for (final MapEntry(key: room, value: mb) in rooms.entries)
+      "    '$room'|'$room'/*) echo 'Filesystem 1048576-blocks Used Available Capacity Mounted on'; echo 'stand-in ${mb * 2 + 1} $mb $mb 50% $room'; exit 0 ;;\n",
+  ];
+  final ofDisks = [
+    for (final MapEntry(key: path, value: (:users, :root, :on))
+        in disks.entries)
+      "    '$path') echo 'Filesystem 1-blocks Used Available Capacity Mounted on'; echo 'stand-in ${users + root + 500}000000000 500000000000 ${users}000000000 50% $on'; exit 0 ;;\n",
+  ];
   writeExecutable(
     '$folder/df',
     '#!/bin/bash\n'
         'if [ "\$1" = -Pm ]; then\n'
         '  case \${@: -1} in\n'
-        '${[for (final MapEntry(key: room, value: mb) in rooms.entries) "    '$room'|'$room'/*) echo 'Filesystem 1048576-blocks Used Available Capacity Mounted on'; echo 'stand-in ${mb * 2 + 1} $mb $mb 50% $room'; exit 0 ;;\n"].join()}'
+        '${ofRooms.join()}'
+        '  esac\n'
+        'elif [ "\$1" = -PB1 ]; then\n'
+        '  case \${@: -1} in\n'
+        '${ofDisks.join()}'
         '  esac\n'
         'fi\n'
         'exec $own "\$@"\n',
