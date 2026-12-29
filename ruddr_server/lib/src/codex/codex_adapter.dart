@@ -79,6 +79,14 @@ final class CodexAdapter implements TranscriptAdapter {
       line.contains('"custom_tool_call"') ||
       line.contains('"function_call"');
 
+  /// A message that went in, the agent's words, or a command that writes to
+  /// another agent ([mayWrite]).
+  @override
+  bool maySay(String line) =>
+      line.contains('"UserMessage"') ||
+      line.contains('"AgentMessage"') ||
+      mayWrite(line);
+
   /// Its id, as its line writes it.
   @override
   String lineMarkOf(String itemId) => itemId;

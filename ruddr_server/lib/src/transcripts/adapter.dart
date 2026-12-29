@@ -30,6 +30,12 @@ abstract interface class TranscriptAdapter {
   /// output.
   bool mayTellAnswer(String line);
 
+  /// Whether [line] may hold what was said (S758; FindScan): your words, the
+  /// agent's, its progress notes' too, or a message to or from another
+  /// agent. A cheap test before [parse]: a line it says no to holds none,
+  /// such as a tool's output, however many of its bytes read like them.
+  bool maySay(String line);
+
   /// What a line that holds item [itemId], or an item after its first,
   /// holds as written: a cheap test before [parse] when an item is sought
   /// by its id (TranscriptService.lineOf, S94: the message a thread starts
@@ -89,6 +95,9 @@ final class _NoAdapter implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => false;
+
+  @override
+  bool maySay(String line) => false;
 
   @override
   String lineMarkOf(String itemId) => itemId;

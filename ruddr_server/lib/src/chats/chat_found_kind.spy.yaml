@@ -1,0 +1,20 @@
+### What a Find in a chat found (S758).
+enum: ChatFoundKind
+serialized: byName
+default: unknown
+values:
+  ### A message of yours.
+  - yours
+  ### The chat's agent's words, in a reply or between its calls.
+  - agent
+  ### What another agent sent its agent.
+  - mailIn
+  ### What its agent sent another, the task it started one with too.
+  - mailOut
+  ### A decision, a page or a thread of the chat's, by its name.
+  - decision
+  - page
+  - thread
+  ### An image a message of yours carried, by its name.
+  - attached
+  - unknown

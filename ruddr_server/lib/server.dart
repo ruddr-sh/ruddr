@@ -50,6 +50,7 @@ import 'src/pairing/wifi_listener.dart';
 import 'src/changes/baked_changes.dart';
 import 'src/chats/auto_resume.dart';
 import 'src/chats/chat_deletes.dart';
+import 'src/chats/chat_finds.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_goals.dart';
@@ -1391,6 +1392,16 @@ Future<Serverpod> _start(
     list: chatList,
     log: (message) => stderr.writeln('threads: $message'),
   );
+  // What was said in a chat, found by its words, with its decisions, pages
+  // and threads by their names (S758).
+  final finds = RuddrServices.finds = ChatFinds(
+    transcripts: transcripts,
+    nameOf: (card) => card.kind == ChatItemKind.threadLine
+        ? threads.nameOf(card)
+        : decisions.cardNameOf(card),
+    log: (message) => stderr.writeln('find: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Finds', finds.close);
   // What was said in each chat, a file for the agent that takes it over
   // (S649), beside the decisions, read through the chats' and their
   // threads' pages.

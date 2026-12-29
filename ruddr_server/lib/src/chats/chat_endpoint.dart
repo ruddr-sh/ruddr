@@ -147,6 +147,20 @@ class ChatEndpoint extends Endpoint {
     yield* RuddrServices.chats.watch(chatId);
   }
 
+  /// What was said in chat [chatId] that holds every one of [words], as you
+  /// typed them (S758; `find_words.dart` of the client's reads them), the
+  /// newest first, as its transcripts are read back: your messages, its
+  /// agent's, the mails between it and other agents, the images you
+  /// attached by their names, and its decisions, pages and threads by
+  /// theirs, or by their code typed alone, as `p4` or `t3`. What was said in
+  /// a thread isn't looked through, as no page of the chat's holds it. An
+  /// item found opens at its time, by its id. It ends with its
+  /// last word ([ChatFound.done]); as you stop listening; or, with none, as
+  /// the app that calls looks for something else. Nothing of it is kept.
+  /// `notFound` for a chat the server doesn't have.
+  Stream<ChatFound> find(Session session, int chatId, String words) =>
+      RuddrServices.finds.find(chatId, words, app: Pairing.appOf(session));
+
   /// Replaces chat [chatId]'s draft with [text], and its [images] in their
   /// places, its [chips] and what the app keeps beside them, [extra], as
   /// `drafts.set` takes them (S748); with no words and no picture, it's

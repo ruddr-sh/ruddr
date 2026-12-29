@@ -1,0 +1,17 @@
+### What a Find in a chat found since it last said (S758; design page 129,
+### *Find in a chat*), as the server reads the chat's transcripts back:
+### the first within half a second, then at least one a second.
+class: ChatFound
+fields:
+  ### What holds the words, the newest first, each older than those of the
+  ### event before, and each item of the chat's once.
+  items: List<ChatFoundItem>
+  ### The time it has read back to: all the chat holds since is told. Null
+  ### before it read a line with a time.
+  readBackTo: DateTime?
+  ### Whether it's the last: it read the whole chat, or found as many as it
+  ### tells.
+  done: bool
+  ### The last alone: whether it stopped at as many as it tells, some of the
+  ### chat not looked through.
+  more: bool

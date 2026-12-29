@@ -480,6 +480,26 @@ final class ChatImages {
   List<String>? itemImages(int chatId, String itemId) =>
       _notesOf(chatId).items[itemId];
 
+  /// The own name of image [id], as you attached it: what comes after its
+  /// time.
+  static String nameOf(String id) => id.substring(id.indexOf('Z-') + 2);
+
+  /// The images of chat [chatId], by their ids, each with the id of the line
+  /// Claude drew its message with, for one it took mid-turn, whose line
+  /// names no path ([taken]); none for a chat with none (S758).
+  Future<Map<String, String?>> kept(int chatId) async {
+    final folder = Directory(_folderOf(chatId));
+    return {
+      if (await folder.exists())
+        await for (final file in folder.list(followLinks: false))
+          if (file.uri.pathSegments.last case final id when isId(id)) id: null,
+      for (final MapEntry(key: item, value: ids) in _notesOf(
+        chatId,
+      ).items.entries)
+        for (final id in ids) id: item,
+    };
+  }
+
   /// A line of chat [chatId] named the paths of images [ids]: the message
   /// that carried them came, and its note goes.
   void came(int chatId, List<String> ids) => _drop(chatId, ids);

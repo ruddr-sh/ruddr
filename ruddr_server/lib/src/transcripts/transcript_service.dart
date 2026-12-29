@@ -4265,16 +4265,18 @@ final class TranscriptService {
   /// messages' images, when the server keeps them; one that reads tools'
   /// texts whole with [wholeToolText]; one that reads the lines a [pass]
   /// holds as it parsed them, once (S475; [PagesPass.over]). Its agent's,
-  /// or [agent]'s, for a transcript of the chat's that agent wrote (S648).
+  /// or [agent]'s, for a transcript of the chat's that agent wrote (S648),
+  /// each line as [own] reads it, for one read elsewhere (S758).
   ({TranscriptAdapter adapter, QueuedImages? queuedImages}) _readerOf(
     Chat chat, {
     _Resends? resends,
     bool wholeToolText = false,
     PagesPass? pass,
     AgentKind? agent,
+    TranscriptAdapter? own,
   }) {
     final kind = agent ?? chat.agentKind;
-    final own = adapterFor(kind, wholeToolText: wholeToolText);
+    own ??= adapterFor(kind, wholeToolText: wholeToolText);
     final read = _withoutLimitNotices(pass?.over(own) ?? own, chat.id!);
     final withImages = switch (images) {
       final images? => _WithImages(
@@ -4321,6 +4323,19 @@ final class TranscriptService {
       adapter: ThreadsMarked(adapter, (number) => _taggedOf(chatId, number)),
       queuedImages: withImages,
     );
+  }
+
+  /// [mail], a line of chat [chatId]'s that a search read apart (S758), a
+  /// message from another agent or to one, as the chat's page draws it: with
+  /// the chat it came from or went to, where that's one of Ruddr's.
+  ItemEntry mailDrawn(int chatId, ItemEntry mail) {
+    final chat = chatOf(chatId);
+    if (chat == null) return mail;
+    final adapter = _readerOf(chat, own: _ReadApart(mail)).adapter;
+    return switch (adapter.parse('')) {
+      final ItemEntry drawn => drawn,
+      _ => mail,
+    };
   }
 
   /// Chat [chatId]'s thread of [number], as `t4` names it (S94), as a
@@ -5101,6 +5116,9 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  bool maySay(String line) => inner.maySay(line);
+
+  @override
   String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
 
   @override
@@ -5282,6 +5300,9 @@ final class _WithTeamTargets implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  bool maySay(String line) => inner.maySay(line);
 
   @override
   String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
@@ -5887,6 +5908,9 @@ final class _WithCompactions implements TranscriptAdapter {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  bool maySay(String line) => inner.maySay(line);
+
+  @override
   String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
 
   @override
@@ -5956,6 +5980,9 @@ final class _WithoutLimitNotices implements TranscriptAdapter {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  bool maySay(String line) => inner.maySay(line);
+
+  @override
   String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
 
   @override
@@ -5977,6 +6004,35 @@ final class _WithoutLimitNotices implements TranscriptAdapter {
       _ => entry,
     };
   }
+}
+
+/// A line's [entry], read apart (S758): what the chat's readers go over is
+/// what was read there.
+final class _ReadApart implements TranscriptAdapter {
+  const _ReadApart(this.entry);
+
+  final TranscriptEntry entry;
+
+  @override
+  List<String> get queueHints => const [];
+
+  @override
+  bool mayTellAnswer(String line) => false;
+
+  @override
+  bool maySay(String line) => true;
+
+  @override
+  String lineMarkOf(String itemId) => itemId;
+
+  @override
+  VersionNamed? versionOf(String line) => null;
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => items;
+
+  @override
+  TranscriptEntry parse(String line) => entry;
 }
 
 /// [inner], with each message from another agent naming its sender's chat.
@@ -6001,6 +6057,9 @@ final class _WithSenderChats implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  bool maySay(String line) => inner.maySay(line);
 
   @override
   String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
