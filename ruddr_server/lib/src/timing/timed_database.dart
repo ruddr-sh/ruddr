@@ -67,6 +67,15 @@ final class WriterTurns {
     }
   }
 
+  /// Whether no write has the writer, nor waits for it.
+  bool get isFree => _asked.isEmpty;
+
+  /// Once no write has the writer, nor waits for it: what the server writes
+  /// for itself waits for that (S811; OwnWrites).
+  Future<void> get free =>
+      isFree ? Future<void>.value() : (_freed ??= Completer<void>()).future;
+  Completer<void>? _freed;
+
   _Moment get _now => (at: _clock.elapsed, late: loop?.late ?? Duration.zero);
 
   /// [turn] has the writer: its wait is over.
@@ -88,7 +97,11 @@ final class WriterTurns {
       if (waiting.waited == null) _countHold(waiting, now);
     }
     _asked.removeAt(0);
-    if (_asked.isEmpty) return;
+    if (_asked.isEmpty) {
+      _freed?.complete();
+      _freed = null;
+      return;
+    }
     final next = _asked.first..since = now;
     next.waited ??= now.at - next.asked.at;
   }

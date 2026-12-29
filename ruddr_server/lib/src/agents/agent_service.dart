@@ -29,6 +29,7 @@ import '../server_clock.dart';
 import '../team/tokens.dart';
 import '../tells_in_order.dart';
 import '../timing/call_timing.dart' show CallTiming;
+import '../timing/own_writes.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart'
     show
@@ -216,6 +217,7 @@ final class AgentService {
     this.homes = const {},
     this.onWsl = false,
     this.launchPaths = const LaunchPaths(),
+    this.ownWrites,
     String? home,
     SystemReader? system,
     ProcessReads? processes,
@@ -484,7 +486,7 @@ final class AgentService {
   final void Function(String message) _log;
 
   /// Every write of a chat's record, with its log (S167, S170).
-  late final _rows = AgentRows(_now, _log);
+  late final _rows = AgentRows(_now, _log, withSession, writes: ownWrites);
 
   /// The ids of your messages the app sent, each typed once, through a
   /// restart (S301): [sendToChat]'s, and a thread's message's.
@@ -2650,10 +2652,15 @@ final class AgentService {
     var histories = const <CompactionWrites>[];
     final stopped = [for (final writes in moves) ?writes.stop];
     var stops = const <StopWrite>[];
-    Future<void> Function(Transaction tx) history(Session db) => (tx) async {
-      histories = await CompactionLog.write(db, tx, owed);
-      stops = await ChatStops.write(db, tx, stopped);
-    };
+    // None for moves that write their rows alone, as most do: those go in
+    // one statement (S811).
+    Future<void> Function(Transaction tx)? history(Session db) =>
+        owed.isEmpty && stopped.isEmpty
+        ? null
+        : (tx) async {
+            histories = await CompactionLog.write(db, tx, owed);
+            stops = await ChatStops.write(db, tx, stopped);
+          };
     // One by itself gives its row back, not a list of one: by it the tests
     // that hold a chat's store tell it from the other writes.
     if (moves case [final one]) {
@@ -4331,7 +4338,15 @@ final class AgentService {
       await _choiceReads.idle;
       await Future.wait(_writes.toList());
     }
+    await keepLog();
   }
+
+  /// How the agents' log stands behind every other write (S811).
+  final OwnWrites? ownWrites;
+
+  /// Writes the rows of the agents' log that wait still (S811;
+  /// [AgentRows]).
+  Future<void> keepLog() => _rows.keepLog();
 
   /// The fleet now, then every change, and a fresh snapshot after each hc
   /// resync. Before hc's first snapshot, as while the server starts, the
@@ -19669,18 +19684,23 @@ final class AgentService {
   /// there it goes in as what's held does, or is refused as it's let go.
   Future<HeldMessage> _store(HeldMessage place) async {
     final chatId = place.chatId;
+    final sends = SendOnce.writesOf(handed: place.sendId);
     final HeldMessage message;
     try {
       message = await withSession(
-        (db) => db.db.transaction((tx) async {
-          final row = await HeldMessage.db.insertRow(
-            db,
-            place,
-            transaction: tx,
-          );
-          await SendOnce.writesOf(handed: place.sendId)?.call(db, tx);
-          return row;
-        }),
+        // One statement for one that no send of the app's waits for, as a
+        // member's mail (S811).
+        (db) => sends == null
+            ? HeldMessage.db.insertRow(db, place)
+            : db.db.transaction((tx) async {
+                final row = await HeldMessage.db.insertRow(
+                  db,
+                  place,
+                  transaction: tx,
+                );
+                await sends(db, tx);
+                return row;
+              }),
       );
     } on Object {
       _leave(place);
@@ -19771,10 +19791,12 @@ final class AgentService {
     };
     try {
       await withSession(
-        (db) => db.db.transaction((tx) async {
-          await HeldMessage.db.deleteRow(db, message, transaction: tx);
-          await settles?.call(db, tx);
-        }),
+        (db) => settles == null
+            ? HeldMessage.db.deleteRow(db, message)
+            : db.db.transaction((tx) async {
+                await HeldMessage.db.deleteRow(db, message, transaction: tx);
+                await settles(db, tx);
+              }),
       );
     } on Object catch (error) {
       _log('could not delete chat ${message.chatId}\'s held message: $error');

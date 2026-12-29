@@ -92,24 +92,43 @@ void main() {
       Future<Chat> stored(int chatId) async =>
           (await Chat.db.findById(builder.build(), chatId))!;
 
-      Future<List<AgentLog>> logOf(int chatId) => AgentLog.db.find(
-        builder.build(),
-        where: (t) => t.chatId.equals(chatId),
-        orderBy: (t) => t.id,
-      );
+      /// Chat [chatId]'s log's rows, once [agents] wrote those it owes.
+      Future<List<AgentLog>> logOf(AgentService agents, int chatId) async {
+        await agents.keepLog();
+        return AgentLog.db.find(
+          builder.build(),
+          where: (t) => t.chatId.equals(chatId),
+          orderBy: (t) => t.id,
+        );
+      }
 
-      /// The database refusing chat [chatId]'s log rows of [move], with
-      /// "the log refuses [move]", until [lift], at the group's end at the
-      /// latest.
-      Future<({Future<void> Function() lift})> refuse(
-        int chatId, {
-        required String move,
-      }) async {
-        final trigger = 'refuse_${chatId}_$move';
+      /// The database refusing chat [chatId]'s record, with "the row refuses
+      /// its record", until [lift], at the group's end at the latest.
+      Future<({Future<void> Function() lift})> refuseRecord(int chatId) async {
+        final trigger = 'refuse_record_$chatId';
+        await builder.build().db.unsafeExecute('''
+          CREATE TRIGGER $trigger BEFORE UPDATE OF "agentRecord" ON "chat"
+          WHEN NEW.id = $chatId
+          BEGIN SELECT RAISE(ABORT, 'the row refuses its record'); END;
+        ''');
+        Future<void> lift() async {
+          await builder.build().db.unsafeExecute(
+            'DROP TRIGGER IF EXISTS $trigger',
+          );
+        }
+
+        addTearDown(lift);
+        return (lift: lift);
+      }
+
+      /// The database refusing chat [chatId]'s log's rows, until [lift], at
+      /// the group's end at the latest.
+      Future<({Future<void> Function() lift})> refuseLog(int chatId) async {
+        final trigger = 'refuse_log_$chatId';
         await builder.build().db.unsafeExecute('''
           CREATE TRIGGER $trigger BEFORE INSERT ON "agent_log"
-          WHEN NEW."chatId" = $chatId AND NEW.move = '$move'
-          BEGIN SELECT RAISE(ABORT, 'the log refuses $move'); END;
+          WHEN NEW."chatId" = $chatId
+          BEGIN SELECT RAISE(ABORT, 'the log refuses its row'); END;
         ''');
         Future<void> lift() async {
           await builder.build().db.unsafeExecute(
@@ -157,9 +176,9 @@ void main() {
             late List<AgentLog> log;
 
             setUpAll(() async {
-              await started();
+              final agents = await started();
               after = await stored(before.id!);
-              log = await logOf(before.id!);
+              log = await logOf(agents, before.id!);
             });
 
             test('then its row holds an Ended record, its session kept.', () {
@@ -198,7 +217,7 @@ void main() {
           setUpAll(() async {
             await agents.ask(before.id!, const Archive());
             after = await stored(before.id!);
-            log = await logOf(before.id!);
+            log = await logOf(agents, before.id!);
           });
 
           test('then its row holds its mark.', () {
@@ -239,7 +258,7 @@ void main() {
           );
           agents = await started();
           atStart = await stored(before.id!);
-          logged = (await logOf(before.id!)).length;
+          logged = (await logOf(agents, before.id!)).length;
         });
 
         group('when you rename it "Sled",', () {
@@ -249,7 +268,7 @@ void main() {
           setUpAll(() async {
             await agents.rename(before.id!, 'Sled');
             after = await stored(before.id!);
-            log = await logOf(before.id!);
+            log = await logOf(agents, before.id!);
           });
 
           test('then its row has its name.', () {
@@ -288,7 +307,7 @@ void main() {
             setUpAll(() async {
               await agents.forget([before.id!]);
               after = await stored(before.id!);
-              log = await logOf(before.id!);
+              log = await logOf(agents, before.id!);
             });
 
             test('then its row keeps no record.', () {
@@ -304,7 +323,7 @@ void main() {
       );
 
       group(
-        'Given a chat paused at 9:00 that the server has, whose archive\'s log row the database refuses,',
+        'Given a chat paused at 9:00 that the server has, whose archived record the database refuses,',
         () {
           late Chat before;
           late AgentService agents;
@@ -316,7 +335,7 @@ void main() {
             );
             agents = await started(now: () => DateTime.utc(2026, 11, 23, 11));
             before = await stored(row.id!);
-            await refuse(row.id!, move: 'archive');
+            await refuseRecord(row.id!);
           });
 
           group('when you archive it at 11:00,', () {
@@ -331,7 +350,7 @@ void main() {
             });
 
             test('then the archive fails with the database\'s refusal.', () {
-              expect('$error', contains('the log refuses archive'));
+              expect('$error', contains('the row refuses its record'));
             });
 
             test(
@@ -352,13 +371,83 @@ void main() {
       );
 
       group(
-        'Given a chat\'s row from before its record, with its session, whose migration\'s log row the database refuses,',
+        'Given a chat paused at 9:00 that the server has, whose log\'s rows the database refuses,',
+        () {
+          late Chat before;
+          late AgentService agents;
+          late Future<void> Function() takesLog;
+
+          setUp(() async {
+            before = await pausedRow(
+              's811-log-refused',
+              DateTime.utc(2026, 11, 23, 9),
+            );
+            agents = await started(now: () => DateTime.utc(2026, 11, 23, 11));
+            await agents.keepLog();
+            takesLog = (await refuseLog(before.id!)).lift;
+          });
+
+          test(
+            'when you archive it at 11:00, '
+            'then its row holds its mark.',
+            () async {
+              await agents.ask(before.id!, const Archive());
+              await agents.keepLog();
+
+              expect(
+                (await stored(before.id!)).agentState.archivedAt,
+                DateTime.utc(2026, 11, 23, 11),
+              );
+            },
+          );
+
+          test(
+            'when you archive it at 11:00, and reopen it once the database takes its log again, '
+            'then its log holds both, in that order.',
+            () async {
+              await agents.ask(before.id!, const Archive());
+              await agents.keepLog();
+              await takesLog();
+              await agents.ask(before.id!, const Reopen());
+
+              final moves = [
+                for (final it in await logOf(agents, before.id!)) it.move,
+              ];
+              expect(
+                moves.where({'archive', 'reopen'}.contains),
+                ['archive', 'reopen'],
+              );
+            },
+          );
+
+          test(
+            'when you archive it at 11:00, and the server stops once the database takes its log again, nothing moved since, '
+            'then its log holds the archive.',
+            () async {
+              await agents.ask(before.id!, const Archive());
+              await agents.keepLog();
+              await takesLog();
+              await agents.close();
+
+              final kept = await AgentLog.db.find(
+                builder.build(),
+                where: (t) =>
+                    t.chatId.equals(before.id) & t.move.equals('archive'),
+              );
+              expect(kept, hasLength(1));
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat\'s row from before its record, with its session, whose migrated record the database refuses,',
         () {
           late Chat before;
 
           setUpAll(() async {
             before = await recordlessRow('s170-unmigrated');
-            await refuse(before.id!, move: 'migrated');
+            await refuseRecord(before.id!);
           });
 
           group('when the server starts,', () {
@@ -369,7 +458,7 @@ void main() {
             setUpAll(() async {
               agents = await started();
               after = await stored(before.id!);
-              log = await logOf(before.id!);
+              log = await logOf(agents, before.id!);
             });
 
             test('then its row keeps no record.', () {
@@ -388,13 +477,13 @@ void main() {
       );
 
       group(
-        'Given a chat\'s row from before its record, with its session, whose migration\'s log row the database refused at the server\'s first start and takes since,',
+        'Given a chat\'s row from before its record, with its session, whose migrated record the database refused at the server\'s first start and takes since,',
         () {
           late Chat before;
 
           setUpAll(() async {
             before = await recordlessRow('s170-migrated-late');
-            final refused = await refuse(before.id!, move: 'migrated');
+            final refused = await refuseRecord(before.id!);
             await started();
             await refused.lift();
           });
@@ -404,9 +493,9 @@ void main() {
             late List<AgentLog> log;
 
             setUpAll(() async {
-              await started();
+              final agents = await started();
               after = await stored(before.id!);
-              log = await logOf(before.id!);
+              log = await logOf(agents, before.id!);
             });
 
             test('then its row holds an Ended record, its session kept.', () {
@@ -495,7 +584,7 @@ void main() {
             world = await PauseWorld.start(builder);
             final refusedSession = await refuseSession('s170-last-session');
             (agent, _) = await idleChat(world, 's170-last-session');
-            final refused = await refuse(agent.chatId, move: 'terminalLost');
+            final refused = await refuseRecord(agent.chatId);
             world.terminals.finish(agent.id, reason: 'holder_lost');
             await until(
               () =>
@@ -514,7 +603,7 @@ void main() {
             setUpAll(() async {
               await world.pauses.archive(agent.chatId);
               after = await stored(agent.chatId);
-              log = await logOf(agent.chatId);
+              log = await logOf(world.agents, agent.chatId);
             });
 
             test('then its row holds it paused and archived.', () {
@@ -572,7 +661,7 @@ void main() {
                 'DROP TRIGGER IF EXISTS $pointer',
               ),
             );
-            final refused = await refuse(agent.chatId, move: 'terminalLost');
+            final refused = await refuseRecord(agent.chatId);
             final refusedSession = await refuseSession(session);
             final path = '${(await scratchFolder()).path}/$session.jsonl';
             await writeLines(path, []);

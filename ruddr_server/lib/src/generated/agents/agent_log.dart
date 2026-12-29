@@ -18,7 +18,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// before and after it, as its record reads ([AgentStand]: `starting`,
 /// `running`, `pausing` and the rest). Kept while its chat is, and gone
 /// with what else is kept beside a chat you delete. Server-only: no device
-/// reads it.
+/// reads it. Written many at a time, within a second or so of their moves
+/// (S811; AgentRows): a server that crashes loses the last second's.
 abstract class AgentLog
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   AgentLog._({

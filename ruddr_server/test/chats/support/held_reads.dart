@@ -40,12 +40,12 @@ final class HeldRowReads implements RowReads {
   Future<List<ChatRowRead>> load() => kept.load();
 
   @override
-  Future<void> keep(ChatRowRead read) {
+  Future<void> keep(List<ChatRowRead> reads) {
     _asked++;
     final held = _held?.future;
     final going = () async {
       await held;
-      await kept.keep(read);
+      await kept.keep(reads);
     }();
     _going.add(going);
     return going;

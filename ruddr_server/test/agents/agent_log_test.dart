@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -25,7 +26,12 @@ void main() {
     (builder, _) {
       /// The latest of chat [chatId]'s log rows of [move]: its move, who
       /// asked it, and why.
-      Future<(String, String, String)?> latest(int chatId, String move) async {
+      Future<(String, String, String)?> latest(
+        AgentService agents,
+        int chatId,
+        String move,
+      ) async {
+        await agents.keepLog();
         final rows = await AgentLog.db.find(
           builder.build(),
           where: (t) => t.chatId.equals(chatId) & t.move.equals(move),
@@ -66,7 +72,7 @@ void main() {
                       chat.coordinatorChatId == coordinator.chatId &&
                       chat.memberName == named,
                 );
-                launched = await latest(member.id!, 'launch');
+                launched = await latest(world.agents, member.id!, 'launch');
               });
 
               test(
@@ -114,7 +120,7 @@ void main() {
                   'implementer',
                   'reviewer',
                 );
-                given = await latest(member.chatId, 'takeRole');
+                given = await latest(world.agents, member.chatId, 'takeRole');
               });
 
               test(
@@ -168,7 +174,7 @@ void main() {
                   'Opus',
                   effort: 'high',
                 );
-                picked = await latest(member.chatId, 'pick');
+                picked = await latest(world.agents, member.chatId, 'pick');
               });
 
               test(

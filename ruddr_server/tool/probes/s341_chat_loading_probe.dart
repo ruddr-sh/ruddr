@@ -383,7 +383,11 @@ final class _KeptReads implements RowReads {
   Future<List<ChatRowRead>> load() async => [..._reads.values];
 
   @override
-  Future<void> keep(ChatRowRead read) async => _reads[read.chatId] = read;
+  Future<void> keep(List<ChatRowRead> reads) async {
+    for (final read in reads) {
+      _reads[read.chatId] = read;
+    }
+  }
 }
 
 // S341: kept reads }
