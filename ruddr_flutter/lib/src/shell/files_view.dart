@@ -49,6 +49,7 @@ import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
 import 'file_threads.dart';
+import 'file_stands.dart';
 import 'files_state.dart';
 import 'linux_web_kit.dart' show pagesRefusedProvider;
 import 'list_spots.dart';
@@ -105,8 +106,7 @@ import 'kept_boxes.dart';
 import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
-import 'review_left.dart' show codeLineRead, codeRowShowing;
-import 'review_state.dart' show linesMoved;
+import 'review_left.dart' show codeLineRead;
 import 'time.dart' show clockProvider;
 import 'side_panel.dart' show PanelWidths, sideWidthsProvider;
 import 'side_widths.dart';
@@ -1478,7 +1478,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     // as you come back, or as Save writes it: the line you read stands where
     // it stood (L630).
     final was = _readFor?.file.hash;
-    if (was != null && read != null && read.file.hash != was && _inCode) {
+    if (was != null &&
+        read != null &&
+        read.file.hash != was &&
+        _inCode &&
+        _stands.textComes()) {
       _back ??= _spotHere();
     }
     if (!identical(read, _readFor) || _laidFor == null) {
@@ -1528,6 +1532,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// screen.
   FilesSpot? _back;
 
+  /// How its code stands as another text of the file comes, and at a line a
+  /// go takes it to, as the phone's does.
+  late final _stands = FileStands(_layout, _scroll);
+
   /// Says that the code moved, for the window to keep where it stands.
   late final CodeMoves _moves = ref.read(codeMovesProvider);
 
@@ -1565,19 +1573,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       last: number,
       side: CodeSide.head,
     );
-    final index = codeRowShowing(
-      _rows,
-      file == null || file.hash == spot.hash
-          ? line
-          : linesMoved(line, from: spot.text, to: file.lines),
-    );
-    if (index == null) return;
-    holdCodeRow(
-      _layout,
-      _scroll,
-      codeRowKeyOf(_rows, index),
+    _stands.stand(
+      line,
       at: spot.y,
-      until: Future<void>.value(),
+      from: spot.text,
+      to: file?.hash == spot.hash ? null : file?.lines,
     );
   }
 
@@ -2535,25 +2535,16 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     return viewport > 0 ? width / viewport : 1.0;
   }
 
-  /// Takes the code to [line], a third down, through the one path to a
-  /// row ([goToCodeRow]; A164), by its row's id; then lights what Files'
+  /// Takes the code to [line] ([FileStands.goTo]), then lights what Files'
   /// place says lights up there.
   void _goToLine(int line) {
-    final row = _rows
-        .where((row) => row is CodeLine && row.line.newLine == line)
-        .firstOrNull;
-    if (row == null) return;
     final lit = ref.read(filesPlaceProvider(widget.files)).lit;
-    unawaited(
-      goToCodeRow(
-        _layout,
-        _scroll,
-        CodeRowOf(row.id),
-        glide: Duration.zero,
-      ).then((_) {
+    _stands.goTo(
+      line,
+      there: () {
         if (lit == null || !mounted) return;
         _flash.on(Motion.of(context), lines: litLinesOf(widget.path, lit));
-      }),
+      },
     );
   }
 

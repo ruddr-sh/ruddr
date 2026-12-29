@@ -68,6 +68,7 @@ class ReviewSpot {
     this.commit,
     this.blob,
     this.text,
+    this.file,
     this.whole = false,
     this.folds = const {},
     this.diffs = const {},
@@ -88,6 +89,10 @@ class ReviewSpot {
   final String? commit;
   final String? blob;
   final List<String>? text;
+
+  /// Its file as the review held it then, its changes' lines among it; none
+  /// for a window's next one.
+  final ReviewFile? file;
 
   final bool whole;
   final ReviewFolds folds;
@@ -158,11 +163,73 @@ class ReviewSpot {
 
   /// The line where [file], its file now, holds it, [text] being its text
   /// now, and [then] the one the line was read in, where this holds none
-  /// ([linesMoved]).
-  CodeLines lineIn(ReviewFile file, List<String>? text, {List<String>? then}) =>
-      file.blobAt(line.side) == blob
-      ? line
-      : linesMoved(line, from: this.text ?? then, to: text);
+  /// ([linesMoved]); while either text isn't here, as its changes' lines,
+  /// which come ahead of it, moved it ([linesMovedBy]).
+  CodeLines lineIn(ReviewFile file, List<String>? text, {List<String>? then}) {
+    if (file.blobAt(line.side) == blob) return line;
+    final from = this.text ?? then;
+    if (from != null && text != null) {
+      return linesMoved(line, from: from, to: text);
+    }
+    return switch (this.file) {
+      final was? => linesMovedBy(line, was: was, now: file) ?? line,
+      null => line,
+    };
+  }
+}
+
+/// Where [lines] at the head of [was], a file as the review held it, stand
+/// in [now], the file since, as the changes of both tell it with neither
+/// text: both start from one base, whose lines neither changes stand the
+/// same distance from it in both. Null with another base, or before the
+/// lines of either's changes are here.
+CodeLines? linesMovedBy(
+  CodeLines lines, {
+  required ReviewFile was,
+  required ReviewFile now,
+}) {
+  bool told(ReviewFile file) => file.linesIn && !file.folded;
+  if (lines.side != CodeSide.head || was.oldBlob != now.oldBlob) return null;
+  if (!told(was) || !told(now)) return null;
+  // The base's lines, as far as the changes and [lines] reach: each as the
+  // changes have it, or, changed by neither, told apart by its number alone.
+  final known = <int, String>{
+    for (final file in [was, now])
+      for (final change in file.changes)
+        for (final line in change.lines) ?line.oldLine: line.text,
+  };
+  final changed = [
+    for (final file in [was, now])
+      for (final change in file.changes) ?afterAt(change, CodeSide.base),
+  ].fold(0, math.max);
+  final base = [
+    for (var n = 1; n <= changed + lines.last; n++) known[n] ?? '\u0000$n',
+  ];
+  final from = _headOf(was, base);
+  final to = _headOf(now, base);
+  if (from == null || to == null) return null;
+  return linesMoved(lines, from: from, to: to);
+}
+
+/// What [file] reads at its head, each of its lines, as its changes make it
+/// of [base], its text there; null where they don't fit it.
+List<String>? _headOf(ReviewFile file, List<String> base) {
+  final head = <String>[];
+  var passed = 0;
+  for (final change in file.changes) {
+    final first = firstAt(change, CodeSide.base);
+    final after = afterAt(change, CodeSide.base);
+    if (first == null || after == null) return null;
+    if (first <= passed || after < first || after > base.length + 1) {
+      return null;
+    }
+    head.addAll(base.getRange(passed, first - 1));
+    for (final line in change.lines) {
+      if (line.newLine != null) head.add(line.text);
+    }
+    passed = after - 1;
+  }
+  return head..addAll(base.skip(passed));
 }
 
 /// The text [blob] names in the tree of [commit] of review [page], each of
@@ -189,8 +256,9 @@ Future<List<String>?> textThen(
 }
 
 /// The line you read in [layout]'s code, its view's top [pixels] down its
-/// scroll and [tall], and how far down the view it stands: the first in
-/// view from under what covers the view's top, [under]; else, where a
+/// scroll and [tall], and how far down the view it stands: the one that
+/// stays as the rows around it change ([CodeLayout.readAt]), at the code's
+/// top the first in view from under what covers it, [under]; else, where a
 /// thread fills the view, the one over it. A fold stands for the first of
 /// its lines. None for code with no line.
 ({CodeLines line, double at})? codeLineRead(
@@ -200,7 +268,7 @@ Future<List<String>?> textThen(
   required double under,
 }) {
   final rows = layout.rows;
-  final first = layout.rowInView(under, pixels);
+  final first = layout.readAt(pixels) ?? layout.rowInView(under, pixels);
   if (first == null) return null;
   ({CodeLines line, double at})? read(int at) => switch (_lineOf(rows[at])) {
     final line? => (line: line, at: layout.inView(at, pixels)),

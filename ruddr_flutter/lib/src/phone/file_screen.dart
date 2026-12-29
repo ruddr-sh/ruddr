@@ -14,6 +14,7 @@ import 'app_bar.dart' show ScreenHeadRule;
 import '../shell/code_layout.dart';
 import '../shell/code_path.dart' show FileMark;
 import '../shell/code_wrap.dart';
+import '../shell/file_stands.dart';
 import '../shell/file_threads.dart';
 import '../shell/files_page.dart';
 import '../shell/files_state.dart';
@@ -33,6 +34,7 @@ import '../shell/page_web.dart' show BlockLines, PageLayer, PageNoteClick;
 import '../shell/web_page_pane.dart' show quietly;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
+import '../shell/review_left.dart' show codeLineRead;
 import '../shell/thread_state.dart' show threadDraft;
 
 /// A file of Code's Files on the phone (A118; round 3 of design page 4,
@@ -149,7 +151,29 @@ class FilesFileScreen extends HookConsumerWidget {
       path,
       shown,
     ]);
-    if (!identical(layout.settled, rows)) layout.lay(rows);
+    // The line you read keeps its place as another text of the file comes,
+    // as the desktop's does (A575).
+    final stands = useMemoized(() => FileStands(layout, scroll), [layout]);
+    final laid = useRef<({String? path, List<String>? lines})>((
+      path: null,
+      lines: null,
+    ));
+    if (!identical(layout.settled, rows)) {
+      final was = laid.value;
+      laid.value = (path: path, lines: read?.lines);
+      final stood = was.path == path && stands.textComes()
+          ? codeLineRead(
+              layout,
+              scroll.position.pixels,
+              tall: scroll.position.viewportDimension,
+              under: layout.metrics.top,
+            )
+          : null;
+      layout.lay(rows);
+      if (stood case (:final line, :final at)) {
+        stands.stand(line, at: at, from: was.lines, to: read?.lines);
+      }
+    }
     // A long file's text stands before its colours: those in view are read
     // once it's drawn, and as it scrolls, as the desktop's are (A134).
     final reading = useRef<(FilesShown?, FilesShowing?)>((null, null));
@@ -185,19 +209,17 @@ class FilesFileScreen extends HookConsumerWidget {
     // are here, as the desktop's does.
     if (read != null && place.goes != wentFor.value) {
       wentFor.value = place.goes;
-      final at = switch (place.line) {
-        final line? => rows.indexWhere(
-          (row) => row is CodeLine && row.line.newLine == line,
-        ),
-        null => -1,
-      };
-      if (at >= 0) {
-        final key = CodeRowOf(rows[at].id);
-        WidgetsBinding.instance.addPostFrameCallback((_) async {
-          await goToCodeRow(layout, scroll, key, glide: Duration.zero);
-          if (place.lit case final lit? when context.mounted) {
-            flash.on(Motion.of(context), lines: litLinesOf(path, lit));
-          }
+      if (place.line case final line?) {
+        final lit = place.lit;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          stands.goTo(
+            line,
+            there: () {
+              if (lit == null || !context.mounted) return;
+              flash.on(Motion.of(context), lines: litLinesOf(path, lit));
+            },
+          );
         });
       }
     }

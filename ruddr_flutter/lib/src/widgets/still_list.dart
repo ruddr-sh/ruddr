@@ -3,12 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show ValueListenable, precisionErrorTolerance, setEquals;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import 'still_read.dart';
 import 'wheel_glide.dart' show WheelGlidePosition;
 
 /// A list down a scroll, [child], that never moves under you by itself
@@ -218,11 +218,6 @@ class _StillListState extends State<StillList>
     if (!_layingOut) _list?.scrolled();
   }
 
-  void _rests(PointerEvent event) => _list?.restsAt(event.position);
-
-  void _lifts(PointerEvent event) =>
-      _list?.lifts(hovers: event.kind == PointerDeviceKind.mouse);
-
   @override
   Widget build(BuildContext context) => _StillList(
     list: widget,
@@ -232,24 +227,12 @@ class _StillListState extends State<StillList>
     onHeads: _heads,
     child: !widget._blocks
         ? widget.child
-        // Where the pointer comes to rest, not where a view opens under it.
-        // It hears, and takes nothing from what's under it or behind it.
-        : Listener(
-            behavior: HitTestBehavior.translucent,
-            onPointerHover: _rests,
-            onPointerDown: (event) {
-              _list?.presses();
-              _rests(event);
-            },
-            onPointerMove: _rests,
-            onPointerUp: _lifts,
-            onPointerCancel: _lifts,
-            child: MouseRegion(
-              opaque: false,
-              hitTestBehavior: HitTestBehavior.translucent,
-              onExit: (_) => _list?.restsNowhere(),
-              child: widget.child,
-            ),
+        : RestsOn(
+            onRests: (event) => _list?.restsAt(event.position),
+            onPresses: () => _list?.presses(),
+            onLifts: ({required hovers}) => _list?.lifts(hovers: hovers),
+            onLeaves: () => _list?.restsNowhere(),
+            child: widget.child,
           ),
   );
 }
@@ -412,18 +395,13 @@ class _RenderStillList extends RenderProxyBox {
   /// It scrolled: the room under its cards goes as they come down to it, and
   /// what you read is another.
   void scrolled() {
-    _swiped = true;
-    _pressed = _kept = _heading = null;
+    _reading.scrolled();
+    _heading = null;
     if (_room > 0) markNeedsLayout();
   }
 
-  /// Where the pointer or your finger rests, down its scroll's view, and
-  /// whether it scrolled since you pressed; the block you pressed last, and
-  /// the one that has stayed without either, until you scroll.
-  Offset? _on;
-  var _swiped = false;
-  _RenderStillItem? _pressed;
-  _RenderStillItem? _kept;
+  /// Which of its blocks stays ([StillList.read]).
+  final _reading = StillRead<_RenderStillItem>();
 
   /// The block whose head glides to the view's top, none of it left in sight
   /// where it stood, how far off it that head started, and whether the glide
@@ -432,20 +410,15 @@ class _RenderStillList extends RenderProxyBox {
   var _headOff = 0.0;
   var _headWaits = false;
 
-  void restsAt(Offset global) {
-    _on = globalToLocal(global).translate(0, _over - position.pixels);
-    _pressed = _kept = null;
-  }
+  void restsAt(Offset global) => _reading.restsAt(
+    globalToLocal(global).translate(0, _over - position.pixels),
+  );
 
-  void restsNowhere() => _on = _pressed = _kept = null;
+  void restsNowhere() => _reading.restsNowhere();
 
-  void presses() => _swiped = false;
+  void presses() => _reading.presses();
 
-  /// You let go, a pointer that [hovers] still resting there.
-  void lifts({required bool hovers}) {
-    if (_on case final on? when !_swiped) _pressed = _under(on);
-    if (!hovers) _on = null;
-  }
+  void lifts({required bool hovers}) => _reading.lifts(_under, hovers: hovers);
 
   @override
   void attach(PipelineOwner owner) {
@@ -560,44 +533,21 @@ class _RenderStillList extends RenderProxyBox {
   /// laid out ([StillList.read]); null for none.
   _RenderStillItem? _staysRead(double pixels) {
     if (!position.hasContentDimensions) return null;
-    final foot = pixels + position.viewportDimension;
-    final sight = [
-      for (final (item, place) in _read)
-        if (place.bottom > pixels && place.top < foot) (item, place),
-    ];
-    _RenderStillItem? inSight(_RenderStillItem? item) =>
-        sight.any((each) => each.$1 == item) ? item : null;
     final top = pixels <= position.minScrollExtent;
     if (_items.contains(_heading)) return _heading;
     if (_opening && top) return null;
-    // One you pressed that leaves, as N more does, keeps its top until it's
-    // gone: what comes in its place comes under it.
-    final pressed = inSight(_pressed);
-    if (pressed != null && pressed.leaves) return pressed;
-    if (_on case final on?) {
-      if (_under(on) case final under?) return under;
-    }
-    if (top) return null;
-    if (pressed != null) return pressed;
-    if (inSight(_kept) case final kept? when !kept.leaves) return kept;
-    // Whole in sight first, then with its head there, each the highest;
-    // then the last that starts over the view.
-    int rank(Rect place) => place.top < pixels - .5
-        ? 2
-        : place.bottom > foot + .5
-        ? 1
-        : 0;
-    _RenderStillItem? first;
-    var (firstRank, firstTop) = (3, 0.0);
-    for (final (item, place) in sight) {
-      if (item.leaves) continue;
-      final ranked = rank(place);
-      final higher = ranked == 2 ? place.top > firstTop : place.top < firstTop;
-      if (ranked < firstRank || (ranked == firstRank && higher)) {
-        (first, firstRank, firstTop) = (item, ranked, place.top);
-      }
-    }
-    return _kept = first;
+    final stays = _reading.stays(
+      [
+        for (final (item, place) in _read)
+          (what: item, top: place.top, foot: place.bottom, leaves: item.leaves),
+      ],
+      from: pixels,
+      to: pixels + position.viewportDimension,
+      atTop: top,
+      under: _under,
+    );
+    if (stays != null) _reading.keeps(stays);
+    return stays;
   }
 
   /// The most its scroll's view can stand, and whether it stands or will

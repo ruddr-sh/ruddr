@@ -114,6 +114,50 @@ List<String> rowsOfLine(WidgetTester tester, int n, {Finder? within}) => [
     text.text.toPlainText(),
 ];
 
+/// Rests [mouse] in the middle of Files' code and turns its wheel until its
+/// line [line] stands at the view's top: a screen at a time toward it, then
+/// by what's left.
+Future<void> scrollToTop(
+  WidgetTester tester,
+  TestPointer mouse, {
+  required int line,
+}) async {
+  final view = tester.getRect(
+    find.descendant(
+      of: find.byType(ReviewCode),
+      matching: find.byType(CustomScrollView),
+    ),
+  );
+  await tester.sendEventToBinding(mouse.hover(view.center));
+  for (var step = 0; step < 12; step++) {
+    final shown = tester
+        .renderObjectList<RenderCodeLine>(inFilesCode(find.byType(LinePaint)))
+        .toList();
+    final it = shown.where((each) => each.numberShown == '$line').firstOrNull;
+    final by = switch (it) {
+      final it? => topOf(it) - view.top,
+      null when int.parse(shown.first.numberShown) < line => view.height,
+      null => -view.height,
+    };
+    if (by.abs() < .5) return;
+    await tester.sendEventToBinding(mouse.scroll(Offset(0, by)));
+    await letPageSettle(tester);
+  }
+  fail('Line $line never came to the top.');
+}
+
+/// Takes [mouse] to [at] and clicks there, and waits out what that moves.
+Future<void> clickWith(
+  WidgetTester tester,
+  TestPointer mouse, {
+  required Offset at,
+}) async {
+  await tester.sendEventToBinding(mouse.hover(at));
+  await tester.sendEventToBinding(mouse.down(at));
+  await tester.sendEventToBinding(mouse.up());
+  await letPageSettle(tester);
+}
+
 /// Wrap, in Files' head; and its button, as drawn.
 Finder get wrapButton => find.bySemanticsLabel(CodeWrapButton.label);
 Finder get wrapToggle => find.byWidgetPredicate(
@@ -341,50 +385,18 @@ void main() {
 
       testWidgets('when wide_rows.dart opens, '
           'and the code is scrolled until its line 60 stands at its top, '
-          'and Wrap is clicked, '
+          'and the pointer goes to Wrap and clicks it, '
           'then line 60 stands where it stood, each line in one row.', (
         tester,
       ) async {
         await showKestrelFiles(tester, backend);
         await openUntilDrawn(tester, widePath, wideLine(1).substring(0, 20));
         await letPageSettle(tester);
-        final view = tester.getRect(
-          find.descendant(
-            of: find.byType(ReviewCode),
-            matching: find.byType(CustomScrollView),
-          ),
-        );
         final mouse = TestPointer(1, PointerDeviceKind.mouse);
-        await tester.sendEventToBinding(mouse.hover(view.center));
-        Future<void> wheel(double by) async {
-          await tester.sendEventToBinding(mouse.scroll(Offset(0, by)));
-          await letPageSettle(tester);
-        }
-
-        // A screen at a time toward line 60, then by what's left until
-        // it stands at the top.
-        for (var step = 0; step < 12; step++) {
-          final shown = tester
-              .renderObjectList<RenderCodeLine>(
-                inFilesCode(find.byType(LinePaint)),
-              )
-              .toList();
-          final line60 = shown
-              .where((line) => line.numberShown == '60')
-              .firstOrNull;
-          if (line60 == null) {
-            final first = int.parse(shown.first.numberShown);
-            await wheel(first < 60 ? view.height : -view.height);
-            continue;
-          }
-          final by = topOf(line60) - view.top;
-          if (by.abs() < .5) break;
-          await wheel(by);
-        }
+        await scrollToTop(tester, mouse, line: 60);
         final before = topOf(lineNumbered(tester, 60));
 
-        await tester.tap(wrapButton);
-        await letPageSettle(tester);
+        await clickWith(tester, mouse, at: tester.getCenter(wrapButton));
 
         expect(
           (
@@ -394,6 +406,39 @@ void main() {
           (at: true, rows: 1),
         );
       });
+
+      testWidgets(
+        'when wide_rows.dart opens, '
+        'and the code is scrolled until its line 60 stands at its top, '
+        'and Alt+Z is pressed with the pointer at rest on line 61, which it clicked, '
+        'then line 61 stands where it stood, each line in one row.',
+        (tester) async {
+          await showKestrelFiles(tester, backend);
+          await openUntilDrawn(tester, widePath, wideLine(1).substring(0, 20));
+          await letPageSettle(tester);
+          final mouse = TestPointer(1, PointerDeviceKind.mouse);
+          await scrollToTop(tester, mouse, line: 60);
+          await clickWith(
+            tester,
+            mouse,
+            at: lineNumbered(tester, 61).localToGlobal(const Offset(200, 10)),
+          );
+          final before = topOf(lineNumbered(tester, 61));
+
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              at: (topOf(lineNumbered(tester, 61)) - before).abs() < .5,
+              rows: rowsOfLine(tester, 61).length,
+            ),
+            (at: true, rows: 1),
+          );
+        },
+      );
 
       testWidgets('when wide_rows.dart opens, Wrap is clicked, '
           'and the code is scrolled 300 across, '
