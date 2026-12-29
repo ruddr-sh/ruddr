@@ -4721,6 +4721,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
+          name: 'accountWindows',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:UsageWindow>?',
+        ),
+        _isp.ColumnDefinition(
           name: 'plan',
           columnType: _isp.ColumnType.text,
           isNullable: true,
@@ -6277,6 +6283,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
           dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'accountWindows',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:UsageWindow>?',
         ),
         _isp.ColumnDefinition(
           name: 'resetsLeft',

@@ -294,6 +294,11 @@ final class Subscriptions {
         : UsageReading(readAt, windows);
   }
 
+  /// The account's windows kept apart from the readings shown in Providers.
+  List<UsageWindow>? accountWindowsOf(AgentKind kind, int? id) => id == null
+      ? _mains[kind]?.accountWindows
+      : ofAgent(kind, id)?.accountWindows;
+
   /// Keeps [reading] as [kind]'s subscription [id]'s windows, its Main's
   /// for null (S315, S381) with its account's resets, with its record,
   /// unless the kept ones were read later: nothing older wins. A Main's
@@ -302,63 +307,73 @@ final class Subscriptions {
   /// resets, as a resumed chat's rollout: each is kept unless the kept one
   /// was read later, and its windows when none are kept. Nothing for one
   /// removed meanwhile. An unconfirmed token's are its login's word that it
-  /// took it (S779).
-  Future<void> keepWindows(AgentKind kind, int? id, UsageReading reading) =>
-      _serial.run(() async {
-        if (id == null) {
-          final kept = _mains[kind];
-          final windows =
-              kept == null ||
-              kept.windows.isEmpty ||
-              (reading.windows.isNotEmpty && !kept.readAt.isAfter(reading.at));
-          final resetsRead = kept?.resetsReadAt;
-          final resets =
-              reading.resetsLeft != null &&
-              (resetsRead == null || !resetsRead.isAfter(reading.resetsReadAt));
-          if (!windows && !resets) return;
-          final main = MainReading(
-            id: kept?.id,
-            agentKind: kind,
-            windows: windows ? reading.windows : kept.windows,
-            readAt: windows ? reading.at.toUtc() : kept.readAt,
-            resetsLeft: resets ? reading.resetsLeft : kept?.resetsLeft,
-            firstResetExpiresAt: resets
-                ? reading.firstResetExpiresAt?.toUtc()
-                : kept?.firstResetExpiresAt,
-            resetsReadAt: resets
-                ? reading.resetsReadAt.toUtc()
-                : kept?.resetsReadAt,
-          );
-          _mains[kind] = await withSession(
-            (session) => main.id == null
-                ? MainReading.db.insertRow(session, main)
-                : MainReading.db.updateRow(session, main),
-          );
-          return;
-        }
-        if (windowsOf(kind, id) case final kept?
-            when kept.at.isAfter(reading.at)) {
-          return;
-        }
-        final at = reading.at.toUtc();
-        final row = ofAgent(kind, id);
-        if (row == null) return;
-        final confirms = row.unconfirmedSince != null;
-        final read = row.copyWith(
-          windows: reading.windows,
-          readAt: at,
-          unconfirmedSince: null,
-        );
-        await withSession(
-          (session) => AgentSubscription.db.updateRow(
-            session,
-            read,
-            columns: (t) => [t.windows, t.readAt, t.unconfirmedSince],
-          ),
-        );
-        _rows[id] = read;
-        if (confirms) _confirmed(read);
-      });
+  /// took it (S779). [accountWindows], when supplied, is the account's
+  /// history at the time of this write, apart from the newest figures shown.
+  Future<void> keepWindows(
+    AgentKind kind,
+    int? id,
+    UsageReading reading, {
+    List<UsageWindow>? accountWindows,
+  }) => _serial.run(() async {
+    if (id == null) {
+      final kept = _mains[kind];
+      final windows =
+          kept == null ||
+          kept.windows.isEmpty ||
+          (reading.windows.isNotEmpty && !kept.readAt.isAfter(reading.at));
+      final resetsRead = kept?.resetsReadAt;
+      final resets =
+          reading.resetsLeft != null &&
+          (resetsRead == null || !resetsRead.isAfter(reading.resetsReadAt));
+      if (!windows && !resets && accountWindows == null) return;
+      final main = MainReading(
+        id: kept?.id,
+        agentKind: kind,
+        windows: windows ? reading.windows : kept.windows,
+        readAt: windows ? reading.at.toUtc() : kept.readAt,
+        accountWindows: accountWindows ?? kept?.accountWindows,
+        resetsLeft: resets ? reading.resetsLeft : kept?.resetsLeft,
+        firstResetExpiresAt: resets
+            ? reading.firstResetExpiresAt?.toUtc()
+            : kept?.firstResetExpiresAt,
+        resetsReadAt: resets
+            ? reading.resetsReadAt.toUtc()
+            : kept?.resetsReadAt,
+      );
+      _mains[kind] = await withSession(
+        (session) => main.id == null
+            ? MainReading.db.insertRow(session, main)
+            : MainReading.db.updateRow(session, main),
+      );
+      return;
+    }
+    final row = ofAgent(kind, id);
+    if (row == null) return;
+    final windows =
+        row.windows == null || !(row.readAt?.isAfter(reading.at) ?? false);
+    if (!windows && accountWindows == null) return;
+    final confirms = windows && row.unconfirmedSince != null;
+    final read = row.copyWith(
+      windows: windows ? reading.windows : row.windows,
+      readAt: windows ? reading.at.toUtc() : row.readAt,
+      accountWindows: accountWindows ?? row.accountWindows,
+      unconfirmedSince: windows ? null : row.unconfirmedSince,
+    );
+    await withSession(
+      (session) => AgentSubscription.db.updateRow(
+        session,
+        read,
+        columns: (t) => [
+          t.windows,
+          t.readAt,
+          t.accountWindows,
+          t.unconfirmedSince,
+        ],
+      ),
+    );
+    _rows[id] = read;
+    if (confirms) _confirmed(read);
+  });
 
   Future<void> close() => _changes.close();
 

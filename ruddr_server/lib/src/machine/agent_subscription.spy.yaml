@@ -60,6 +60,10 @@ fields:
   windows: List<UsageWindow>?
   ### When [windows] were read; null for none.
   readAt: DateTime?
+  ### The account's or subscription look's last reading of each window that
+  ### can start its pace over, with its own time and early restart. Chat
+  ### readings leave these alone. Null before the first such reading.
+  accountWindows: List<UsageWindow>?
   ### Its plan (S222), as you gave it at Add or on its row, or answered the
   ### server's question; null while unset, as for one added before S222.
   ### Add guesses nothing.

@@ -2842,6 +2842,7 @@ UsageWindow? usageWindowOf(wire.UsageWindow window) {
     usedPercent: used,
     name: window.name,
     resetsAt: window.resetsAt,
+    restartedAt: window.restartedAt,
     minutes: window.minutes,
     readAt: window.readAt,
     plan: window.plan,
