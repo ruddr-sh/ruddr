@@ -4,6 +4,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import 'glyph.dart';
+import 'quiet_scrollbar.dart';
 import 'shown_fade.dart';
 import 'state_fade.dart';
 import 'tip.dart';
@@ -19,6 +20,7 @@ class JumpButton extends StatelessWidget {
     required this.glyph,
     required this.label,
     required this.shown,
+    this.givesWay = false,
     this.dot = false,
     required this.onPressed,
   });
@@ -31,6 +33,11 @@ class JumpButton extends StatelessWidget {
 
   final bool shown;
 
+  /// Whether the day beside the thumb of what it scrolls stands, as while you
+  /// hold that thumb ([ThumbHoldNotification]): on the phone, where the day
+  /// lies over it, it fades out meanwhile (scroll.md, *The phone*).
+  final bool givesWay;
+
   /// Whether something calls you to where it jumps: the accent's dot at its
   /// top right (`.nd2`), which fades in and out as it does.
   final bool dot;
@@ -41,6 +48,14 @@ class JumpButton extends StatelessWidget {
   /// `.phone .jump`).
   static double sizeOf(BuildContext context) =>
       FormFactor.of(context) == FormFactor.phone ? 36 : 32;
+
+  /// How far in from the edge of what it scrolls it stands at the least: on
+  /// the phone, its touch room clear of the thumb's, which takes a touch all
+  /// along that edge (scroll.md, *The phone*).
+  static double fromEdgeOf(BuildContext context) =>
+      FormFactor.of(context) == FormFactor.phone
+      ? QuietScrollbar.phoneReach + (minTouch - sizeOf(context)) / 2
+      : 0;
 
   /// How wide the dot is, and the ring of the page's ground around it.
   static const _dot = 8.0;
@@ -116,7 +131,8 @@ class JumpButton extends StatelessWidget {
         ),
       ),
     );
-    return ShownFade(shown: shown, child: button);
+    final gives = givesWay && FormFactor.of(context) == FormFactor.phone;
+    return ShownFade(shown: shown && !gives, child: button);
   }
 }
 

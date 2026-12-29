@@ -9,6 +9,7 @@ import '../theme/motion.dart';
 import 'glyph.dart';
 import 'jump_button.dart';
 import 'popover.dart';
+import 'quiet_scrollbar.dart' show ThumbHoldNotification;
 import 'wheel_glide.dart';
 
 /// How near its end a thread's view is at its foot, the chat's and every
@@ -140,6 +141,9 @@ class _FollowsFootState extends State<FollowsFoot> {
   var _built = false;
   var _heading = false;
 
+  /// Whether you hold its thumb ([JumpButton.givesWay]).
+  var _thumbHeld = false;
+
   /// To the latest's glide to the foot: when it ends, while it goes there,
   /// the foot it heads for, and the glide itself, the last one [_headOn]
   /// started in its place.
@@ -216,6 +220,11 @@ class _FollowsFootState extends State<FollowsFoot> {
     if (notification.depth != 0) return false;
     _stands(notification.metrics);
     _headOn(notification.metrics);
+    return false;
+  }
+
+  bool _thumbTold(ThumbHoldNotification hold) {
+    if (hold.depth == 0) setState(() => _thumbHeld = hold.held);
     return false;
   }
 
@@ -343,18 +352,23 @@ class _FollowsFootState extends State<FollowsFoot> {
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        view,
+        NotificationListener<ThumbHoldNotification>(
+          onNotification: _thumbTold,
+          child: view,
+        ),
         // At its foot's right, over what it holds, as the chat's waits
-        // over its composer (the chat page's `.jumps`); built once it
-        // first shows, fading as it comes and goes from then on.
+        // over its composer (the chat page's `.jumps`), clear of its thumb
+        // on the phone; built once it first shows, fading as it comes and
+        // goes from then on.
         if (_built)
           Positioned(
-            right: _jumpInset,
+            right: math.max(_jumpInset, JumpButton.fromEdgeOf(context)),
             bottom: _jumpInset,
             child: JumpButton(
               glyph: Glyphs.chevronsDown,
               label: 'To the latest',
               shown: shown,
+              givesWay: _thumbHeld,
               dot: news,
               onPressed: () => unawaited(_toTheLatest()),
             ),
@@ -363,7 +377,8 @@ class _FollowsFootState extends State<FollowsFoot> {
     );
   }
 
-  /// How far in from its foot and its side To the latest stands.
+  /// How far in from its foot and its side To the latest stands, or further
+  /// from its side on the phone ([JumpButton.fromEdgeOf]).
   static const _jumpInset = 8.0;
 }
 

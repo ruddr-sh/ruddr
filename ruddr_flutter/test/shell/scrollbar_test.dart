@@ -102,22 +102,31 @@ ChatMap mapOf(List<ThreadItem> items, {int pageSize = 50}) {
   return ChatMap(stretches: stretches, days: days);
 }
 
-/// A backend whose Search holds [days] days of messages, and its map.
-FakeBackend searchOver(int days, {int perDay = 12, bool olderLonger = false}) {
+/// A backend whose Search holds [days] days of messages, [pageSize] a page,
+/// and its map; without [weekends], none on a Saturday or a Sunday.
+FakeBackend searchOver(
+  int days, {
+  int perDay = 12,
+  bool olderLonger = false,
+  bool weekends = true,
+  int pageSize = 50,
+}) {
   final items = [
     for (final item in daysOfMessages(days, perDay: perDay))
-      switch (item) {
-        YourMessage(:final id, :final at, :final text)
-            when olderLonger && at.isBefore(DateTime(2026, 11, 2)) =>
-          YourMessage(id: id, at: at, text: '$text. $longer'),
-        _ => item,
-      },
+      if (weekends || item.at.weekday < DateTime.saturday)
+        switch (item) {
+          YourMessage(:final id, :final at, :final text)
+              when olderLonger && at.isBefore(DateTime(2026, 11, 2)) =>
+            YourMessage(id: id, at: at, text: '$text. $longer'),
+          _ => item,
+        },
   ];
   return FakeBackend(
     chats: ChatState.atRest,
     threads: {ChatState.search.id: items},
     clock: drawingClock(),
-  )..chatMaps[ChatState.search.id] = mapOf(items);
+    pageSize: pageSize,
+  )..chatMaps[ChatState.search.id] = mapOf(items, pageSize: pageSize);
 }
 
 /// Opens Search on the desktop's drawing on [backend].

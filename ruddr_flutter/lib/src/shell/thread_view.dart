@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
     show
@@ -444,7 +445,7 @@ class _Thread extends HookConsumerWidget {
     final expiresAt = thread.expiry?.at;
     final time = useTime(ref.watch(clockProvider), nextMidnight);
     final today = useRef(time);
-    if (!_sameDay(today.value, time)) today.value = time;
+    if (!sameDay(today.value, time)) today.value = time;
     final now = today.value;
 
     // The line of the day its agent, as Claude, starts deleting the chat's
@@ -500,6 +501,29 @@ class _Thread extends HookConsumerWidget {
     // Whether it reads the page before what it holds for you, scrolled up
     // to its top (L104), which the line where its history will stand says.
     final readsOlder = useState(false);
+    // Going to what came at a time, as letting go of the thumb further than
+    // what's drawn does (scroll.md), with how many pages the thread had read
+    // then (below); and whether it's going, which its scrollbar keeps the
+    // thumb and its day where you let go by.
+    final goingTo = useRef<({DateTime at, int pages})?>(null);
+    final going = useValueNotifier(false);
+    void goes(({DateTime at, int pages})? to) {
+      goingTo.value = to;
+      going.value = to != null;
+    }
+
+    // Goes nowhere far now, as you take the thumb again or go elsewhere: the
+    // part of the chat on its way no longer opens.
+    void staysHere() {
+      if (goingTo.value == null) return;
+      goes(null);
+      ref.read(threadProvider(chat).notifier).stopOpening();
+    }
+
+    // Until that part comes, what it draws is another place, which goes from
+    // sight as you let go, and its agent's face stands in its middle once
+    // the wait has held.
+    final goesFar = goingTo.value != null && thread.opening;
     final wait = historyWaitOf(thread, readsOlder: readsOlder.value);
     // Its agent's face stands for its history while it comes, in its
     // middle with none of it drawn yet, else at its top, where older history
@@ -511,7 +535,7 @@ class _Thread extends HookConsumerWidget {
         : ref.watch(drawnChatOf(chat)).chats.firstOrNull;
     final face = useHistoryFace(
       chat: agent,
-      wait: wait,
+      wait: goesFar ? null : wait,
       failed: thread.failed,
       again: () => ref.read(threadProvider(chat).notifier).readAgain(),
       history: [
@@ -674,10 +698,6 @@ class _Thread extends HookConsumerWidget {
     // if a scroll of yours stops it short. What waited opens in at the end,
     // as it does when you scroll back.
     final heading = useValueNotifier(false);
-    // Going to what came at a time, as letting go of the thumb further than
-    // what's drawn does (scroll.md), with how many pages the thread had read
-    // then (below).
-    final goingTo = useRef<({DateTime at, int pages})?>(null);
     // Whether the foot opens again, from a part of the chat away from it:
     // the frame that draws it lands near its end (below).
     final toFoot = useRef(false);
@@ -687,7 +707,7 @@ class _Thread extends HookConsumerWidget {
       // goes on from there as from far up (A106).
       final reading = ref.read(threadProvider(chat));
       if (reading.away || reading.opening) {
-        goingTo.value = null;
+        goes(null);
         heading.value = true;
         toFoot.value = true;
         ref.read(threadProvider(chat).notifier).toTheFoot();
@@ -915,32 +935,38 @@ class _Thread extends HookConsumerWidget {
     // before it lands goes on to the one above it.
     final headingTo = useRef<String?>(null);
     // The piece at [place] into view, its top just under the thread's fade:
-    // from far, a jump to near it, then a glide the rest of the way, while
-    // it is still [going] there; in what the thread draws anew, as from far
-    // ([fresh]).
-    Future<void> landOn(
-      int place,
-      bool Function() going, {
-      bool fresh = false,
-    }) async {
+    // at once, in the frame that lays it out, built or not.
+    Rect Function(int, RenderBox) topOf(int place) {
       final gap = gapOver(place);
-      Rect top(int _, RenderBox _) => Rect.fromLTWH(0, gap, 0, 0);
+      return (_, _) => Rect.fromLTWH(0, gap, 0, 0);
+    }
+
+    Future<void> standAt(int place) => list.jumpToIndex(
+      place,
+      alignment: 1,
+      offset: -threadFade,
+      targetRectResolver: topOf(place),
+    );
+
+    // The same, gliding there: from far, a jump to near it, then a glide the
+    // rest of the way, while it is still [going] there.
+    Future<void> landOn(int place, bool Function() going) async {
+      final gap = gapOver(place);
       final glide = Motion.of(context).medium;
       // Where it lands: with its piece's top at the view's, and then down by
       // what's between its top and the fade's foot.
       if (glide > Duration.zero &&
-          (fresh ||
-              (list.estimateOffsetToReveal(place, 1) +
-                          threadFade -
-                          gap -
-                          scroll.position.pixels)
-                      .abs() >
-                  _glide)) {
+          (list.estimateOffsetToReveal(place, 1) +
+                      threadFade -
+                      gap -
+                      scroll.position.pixels)
+                  .abs() >
+              _glide) {
         await list.jumpToIndex(
           place,
           alignment: 1,
           offset: _glide - threadFade,
-          targetRectResolver: top,
+          targetRectResolver: topOf(place),
         );
         if (!going()) return;
       }
@@ -948,7 +974,7 @@ class _Thread extends HookConsumerWidget {
         place,
         alignment: 1,
         offset: -threadFade,
-        targetRectResolver: top,
+        targetRectResolver: topOf(place),
         duration: glide,
         curve: Motion.curve,
       );
@@ -969,10 +995,11 @@ class _Thread extends HookConsumerWidget {
 
     // When the message at [at] in the whole chat came, as the label beside
     // the thumb names it while you drag it: in what's read, where the drag
-    // scrolls the view, the first piece with a time at the view's top, as it
-    // shows, or the oldest read, once the view's top stands above them all,
-    // at the top of what's read; above it, and below it away from the foot,
-    // by the chat's map, which the thread opens at as you let go (A106).
+    // scrolls the view, the first piece with a time under the thread's fade,
+    // where the thread lands on one, or the oldest read, once the view's top
+    // stands above them all, at the top of what's read; above it, and below
+    // it away from the foot, by the chat's map, which the thread opens at as
+    // you let go (A106).
     DateTime? timeAt(WholeChat? whole, double at) {
       if (!laidOut()) return null;
       final position = scroll.position;
@@ -983,7 +1010,7 @@ class _Thread extends HookConsumerWidget {
           at <= above + read.whole &&
           list.isAttached &&
           pieces.isNotEmpty) {
-        final top = position.pixels + position.viewportDimension;
+        final top = position.pixels + position.viewportDimension - threadFade;
         final from = math.min(
           list.indexForScrollOffset(top) ?? pieces.length - 1,
           pieces.length - 1,
@@ -1025,86 +1052,64 @@ class _Thread extends HookConsumerWidget {
       )) {
         final before
             when before >= 0 &&
-                _sameDay(pieces[before].$2.items.first.at, to.at) =>
+                sameDay(pieces[before].$2.items.first.at, to.at) =>
           before,
         final before => firstFrom >= 0 ? firstFrom : math.max(0, before),
       };
       return at < 0 || pieces.isEmpty ? null : pieces.length - 1 - at;
     }
 
-    // Going to what came at a time, as letting go of the thumb further than
-    // what's drawn does (scroll.md): once the thread draws it, it lands on
-    // its piece, as on your previous message. A part of the chat it doesn't
-    // draw it opens at, reading the stretch of the chat's map that holds it
-    // and those around it at once (A106), at what's read's top, where the
-    // history's line stands while they come (L100); it lands there in the
-    // frame that draws them (below).
-    void goTo(DateTime at) {
+    // You take the thumb, or let it go: held, it chooses another place than
+    // the one the thread was going to.
+    void holdThumb(bool held) {
+      thumbHeld.value = held;
+      if (held) staysHere();
+    }
+
+    // Letting go of the thumb in what's drawn leaves the thread where the
+    // drag did. Where the view's top can't stand in it, above it or below it
+    // away from the foot, the chat opens there (A106): on the piece the
+    // label beside the thumb names, at once where the thread draws it, else
+    // reading the stretch of the chat's map that holds it and those around
+    // it at once, and none between; it stands there in the frame that draws
+    // them (below).
+    void letGo(WholeChat? whole, double at) {
       if (!laidOut() || !list.isAttached) return;
+      final read = ScrollPlace.of(scroll.position);
+      final above = whole?.unread(read.whole) ?? 0;
+      if (at >= above && at <= above + read.whole - read.view + .5) return;
+      final time = timeAt(whole, at);
+      if (time == null) return;
       final now = ref.read(threadProvider(chat));
-      final to = (at: at, pages: now.pages);
-      if (draws(now, at)) {
-        // A part of the chat on its way, which you went to before, no
-        // longer opens.
-        goingTo.value = null;
-        ref.read(threadProvider(chat).notifier).stopOpening();
+      final to = (at: time, pages: now.pages);
+      if (draws(now, time)) {
         if (placeOf(laid.value, to) case final place?) {
-          unawaited(
-            landOn(place, () => context.mounted && goingTo.value == null),
-          );
+          unawaited(standAt(place));
         }
         return;
       }
-      goingTo.value = to;
-      final notifier = ref.read(threadProvider(chat).notifier);
+      goes(to);
       unawaited(
-        notifier.openAt(at).then((opened) {
-          if (!opened && identical(goingTo.value, to)) goingTo.value = null;
+        ref.read(threadProvider(chat).notifier).openAt(time).then((opened) {
+          if (!opened && context.mounted && identical(goingTo.value, to)) {
+            goes(null);
+          }
         }),
       );
-      if (!ref.read(threadProvider(chat)).opening) return;
-      final position = scroll.position;
-      if (position.pixels < position.maxScrollExtent - .5) {
-        scroll.jumpTo(position.maxScrollExtent);
-      }
-    }
-
-    // Letting go of the thumb where the view's top can't stand in what's
-    // drawn, above it or below it away from the foot, opens the chat there
-    // (A106); in what's drawn, the thread stays where the drag left it, and
-    // a part of the chat on its way, which you let go at before, no longer
-    // opens.
-    void letGo(WholeChat? whole, double at) {
-      if (!laidOut()) return;
-      final read = ScrollPlace.of(scroll.position);
-      final above = whole?.unread(read.whole) ?? 0;
-      if (at >= above && at <= above + read.whole - read.view + .5) {
-        if (goingTo.value == null) return;
-        goingTo.value = null;
-        ref.read(threadProvider(chat).notifier).stopOpening();
-        return;
-      }
-      if (timeAt(whole, at) case final time?) goTo(time);
     }
 
     // In the frame that draws another part of the chat, or what came in
     // below what it drew, the view stands where it belongs before anything
-    // is painted (A106): on the day it went to, once what it opened at
+    // is painted (A106): on the piece it went to, once what it opened at
     // comes; near the end of the foot, as the jump to the latest opens it
     // again; and with what you read where it was, as a page comes in below.
     if (list.isAttached) {
       if (goingTo.value case final to?
           when !thread.opening && thread.pages != to.pages) {
-        goingTo.value = null;
+        goes(null);
         if (draws(thread, to.at) ? placeOf(keyed, to) : null
             case final place?) {
-          unawaited(
-            landOn(
-              place,
-              () => context.mounted && goingTo.value == null,
-              fresh: true,
-            ),
-          );
+          unawaited(standAt(place));
         }
       } else if (toFoot.value && !thread.away && !thread.opening) {
         toFoot.value = false;
@@ -1133,6 +1138,7 @@ class _Thread extends HookConsumerWidget {
           ? yoursAbove()
           : yours.where((each) => each > from).firstOrNull;
       if (place == null) return;
+      staysHere();
       final key = keyed[last - place].$1;
       headingTo.value = key;
       try {
@@ -1171,6 +1177,7 @@ class _Thread extends HookConsumerWidget {
           !list.isAttached) {
         return;
       }
+      staysHere();
       final pieces = laid.value;
       final at = pieces.lastIndexWhere(
         (each) => each.$2.items.any(landing.lands),
@@ -1234,6 +1241,7 @@ class _Thread extends HookConsumerWidget {
       ..tops = tops
       ..heading = heading
       ..thumbHeld = thumbHeld
+      ..going = going
       ..liveClicks = liveClicks
       ..opensAt = opensAt
       ..opened = opened
@@ -1246,6 +1254,7 @@ class _Thread extends HookConsumerWidget {
       ..toYourPrevious = toYourPrevious
       ..toTheLatest = toTheLatest
       ..timeAt = timeAt
+      ..holdThumb = holdThumb
       ..letGo = letGo
       ..readPages = () {
         readOlder();
@@ -1264,7 +1273,7 @@ class _Thread extends HookConsumerWidget {
       hold: hold,
       whole: whole,
       atOnce: atOnce,
-      middle: (wait: face.middle, agent: agent),
+      middle: (wait: face.middle, goesFar: goesFar, agent: agent),
       leavingFace: face.leaving,
       loaded: thread.loaded,
       roomAbove: thread.loaded && !thread.atStart,
@@ -1311,6 +1320,9 @@ class _ThreadHold {
   /// Whether you hold its thumb.
   late ValueNotifier<bool> thumbHeld;
 
+  /// Whether it's on its way to where you let go of its thumb.
+  late ValueListenable<bool> going;
+
   /// The clicks on the line of what the agent does now, each opening the
   /// live run over it or folding it back.
   late ValueNotifier<int> liveClicks;
@@ -1338,6 +1350,7 @@ class _ThreadHold {
   late int? Function() yoursAbove;
   late Future<void> Function() toYourPrevious, toTheLatest;
   late DateTime? Function(WholeChat? whole, double at) timeAt;
+  late ValueChanged<bool> holdThumb;
   late void Function(WholeChat? whole, double at) letGo;
 
   /// Reads the pages before and after what it holds, where the view stands
@@ -1398,8 +1411,9 @@ class _ThreadTells extends InheritedModel<Object> {
   final bool atOnce;
 
   /// What the face in its middle says while it draws none of its history,
-  /// and whose it is.
-  final ({ViewWait? wait, Chat? agent}) middle;
+  /// whether it stands there for a place far from what it draws, and whose
+  /// it is.
+  final ({ViewWait? wait, bool goesFar, Chat? agent}) middle;
 
   /// The face that stood at its top, as it leaves.
   final Widget leavingFace;
@@ -1609,11 +1623,19 @@ class _PieceDraws {
   int get hashCode => Object.hash(entry, leaving, first, live, ringed);
 }
 
+/// Whether the day beside the thread's thumb stands: while you hold the thumb,
+/// and until the place you let it go at is there.
+bool _useThumbDay(_ThreadHold hold) {
+  final held = useValueListenable(hold.thumbHeld);
+  return useValueListenable(hold.going) || held;
+}
+
 /// The buttons that jump through the thread. Scrolled up, one waits just
-/// above the composer at its right edge and brings you back to the latest
-/// (chat.md, *Scrolled up*). Above it, in a place of its own, which it keeps
-/// while the latest's fades, a second one takes you back to your previous
-/// message once one of yours is above the view. At the end, neither shows.
+/// above the composer at its right edge, or on the phone clear of the thumb
+/// at the thread's, and brings you back to the latest (chat.md, *Scrolled
+/// up*). Above it, in a place of its own, which it keeps while the latest's
+/// fades, a second one takes you back to your previous message once one of
+/// yours is above the view. At the end, neither shows.
 /// Their shadows fall on the composer, as the chat draws the thread over it.
 /// While a tab of staged messages stands on the composer, they stand above
 /// it, gliding up as it rises and down as it sinks (design page 22, 5).
@@ -1634,63 +1656,78 @@ class _Jumps extends ConsumerWidget {
         ref.watch(
           stagedProvider.select((all) => all[chat]?.isNotEmpty ?? false),
         );
+    final buttons = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        HookBuilder(
+          builder: (context) {
+            // Only once the view has left the end, and not on the way
+            // back to it, as the button to the latest, so that at the
+            // end it never covers your bubbles (the owner,
+            // 2026-11-09).
+            final read = useMemoized(
+              () => Listenable.merge([hold.moved, hold.tops]),
+              [hold],
+            );
+            final back = useListenableSelector(
+              read,
+              () => !hold.atEnd() && hold.yoursAbove() != null,
+            );
+            final going = useValueListenable(hold.heading);
+            return JumpButton(
+              glyph: Glyphs.chevronsUp,
+              label: 'Your previous message',
+              shown: back && !going,
+              givesWay: _useThumbDay(hold),
+              onPressed: () => unawaited(hold.toYourPrevious()),
+            );
+          },
+        ),
+        const SizedBox(height: _betweenJumps),
+        HookBuilder(
+          builder: (context) {
+            final up = useListenableSelector(hold.moved, () => !hold.atEnd());
+            final going = useValueListenable(hold.heading);
+            return JumpButton(
+              glyph: Glyphs.chevronsDown,
+              label: 'To the latest',
+              shown: (up || away) && !going,
+              givesWay: _useThumbDay(hold),
+              dot: news,
+              onPressed: () => unawaited(hold.toTheLatest()),
+            );
+          },
+        ),
+      ],
+    );
+    // Clear of the phone's thumb, where the composer's edge isn't.
+    final clear = JumpButton.fromEdgeOf(context);
+    Widget placed(double fromEnd) => ComposerColumn(
+      child: Padding(
+        padding: EdgeInsets.only(right: fromEnd),
+        child: Align(
+          alignment: Alignment.bottomRight,
+          heightFactor: 1,
+          child: buttons,
+        ),
+      ),
+    );
     return AnimatedPositioned(
       duration: Motion.of(context).medium,
       curve: Motion.curve,
       left: 0,
       right: 0,
       bottom: _overComposer + (tabStands ? StagedTab.heightOf(context) : 0),
-      child: ComposerColumn(
-        child: Align(
-          alignment: Alignment.bottomRight,
-          heightFactor: 1,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              HookBuilder(
-                builder: (context) {
-                  // Only once the view has left the end, and not on the way
-                  // back to it, as the button to the latest, so that at the
-                  // end it never covers your bubbles (the owner,
-                  // 2026-11-09).
-                  final read = useMemoized(
-                    () => Listenable.merge([hold.moved, hold.tops]),
-                    [hold],
-                  );
-                  final back = useListenableSelector(
-                    read,
-                    () => !hold.atEnd() && hold.yoursAbove() != null,
-                  );
-                  final going = useValueListenable(hold.heading);
-                  return JumpButton(
-                    glyph: Glyphs.chevronsUp,
-                    label: 'Your previous message',
-                    shown: back && !going,
-                    onPressed: () => unawaited(hold.toYourPrevious()),
-                  );
-                },
+      child: clear == 0
+          ? placed(0)
+          : LayoutBuilder(
+              builder: (context, room) => placed(
+                math.max(
+                  0,
+                  clear - ComposerColumn.endsIn(context, room.maxWidth),
+                ),
               ),
-              const SizedBox(height: _betweenJumps),
-              HookBuilder(
-                builder: (context) {
-                  final up = useListenableSelector(
-                    hold.moved,
-                    () => !hold.atEnd(),
-                  );
-                  final going = useValueListenable(hold.heading);
-                  return JumpButton(
-                    glyph: Glyphs.chevronsDown,
-                    label: 'To the latest',
-                    shown: (up || away) && !going,
-                    dot: news,
-                    onPressed: () => unawaited(hold.toTheLatest()),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 }
@@ -1704,7 +1741,7 @@ class _Jumps extends ConsumerWidget {
 /// chat, its map's estimate of what isn't read above what is (scroll.md, *It
 /// measures the whole chat*). As you drag it, the day and time you'd land on
 /// ride beside it, the day alone on the phone, and letting go where nothing
-/// is read yet opens the chat there.
+/// is read yet opens the chat there, both staying until it does.
 class _ThreadFrame extends StatelessWidget {
   const _ThreadFrame();
 
@@ -1718,32 +1755,37 @@ class _ThreadFrame extends StatelessWidget {
       fit: StackFit.passthrough,
       clipBehavior: Clip.none,
       children: [
-        QuietScrollbar(
-          controller: hold.scroll,
-          measure: whole?.measure,
-          toPixels: whole?.toPixels,
-          label: (context, at) => switch (hold.timeAt(whole, at)) {
-            final time? when FormFactor.of(context) == FormFactor.phone =>
-              ThumbLabel(day: dayNameLabel(time, hold.now)),
-            final time? => ThumbLabel(time: buildLabel(time, hold.now)),
-            null => null,
+        NotificationListener<ThumbHoldNotification>(
+          onNotification: (thumb) {
+            if (thumb.depth == 0) hold.holdThumb(thumb.held);
+            return false;
           },
-          onHold: (held) => hold.thumbHeld.value = held,
-          onLetGo: (at) => hold.letGo(whole, at),
-          // The jumps over the thread and its thumb, so that a tap on them
-          // is theirs where the phone's thumb would take a touch, and under
-          // the label, which you look at as you drag the thumb.
-          over: const _Jumps(),
-          // What came in below what's drawn, away from the foot, comes in
-          // as the view rests (A106).
-          child: NotificationListener<ScrollEndNotification>(
-            onNotification: (_) {
-              hold.scrollEnds();
-              return false;
+          child: QuietScrollbar(
+            controller: hold.scroll,
+            measure: whole?.measure,
+            toPixels: whole?.toPixels,
+            label: (context, at) => switch (hold.timeAt(whole, at)) {
+              final time? when FormFactor.of(context) == FormFactor.phone =>
+                ThumbLabel(day: dayNameLabel(time, hold.now)),
+              final time? => ThumbLabel(time: buildLabel(time, hold.now)),
+              null => null,
             },
-            child: ThumbHeld(
-              held: hold.thumbHeld,
-              child: ReadSelection(chat: chat, child: const _FaceOver()),
+            onLetGo: (at) => hold.letGo(whole, at),
+            going: hold.going,
+            // The jumps over the thread, and under the label, which you look
+            // at as you drag the thumb.
+            over: const _Jumps(),
+            // What came in below what's drawn, away from the foot, comes in
+            // as the view rests (A106).
+            child: NotificationListener<ScrollEndNotification>(
+              onNotification: (_) {
+                hold.scrollEnds();
+                return false;
+              },
+              child: ThumbHeld(
+                held: hold.thumbHeld,
+                child: ReadSelection(chat: chat, child: const _FaceOver()),
+              ),
             ),
           ),
         ),
@@ -1757,23 +1799,29 @@ class _ThreadFrame extends StatelessWidget {
 }
 
 /// What scrolls, under its agent's face while none of its history is drawn
-/// yet ([WaitsFor]).
+/// yet ([WaitsFor]); and out of sight while the thread reads the part of the
+/// chat you let go of the thumb at, which what it draws isn't: nothing stands
+/// there until that comes, but the same face once the wait has held.
 class _FaceOver extends StatelessWidget {
   const _FaceOver();
 
   @override
   Widget build(BuildContext context) {
-    final _ThreadTells(:atOnce, middle: (:wait, :agent)) = _ThreadTells.of(
-      context,
-      _Part.middle,
-    );
+    final _ThreadTells(:atOnce, middle: (:wait, :goesFar, :agent)) =
+        _ThreadTells.of(context, _Part.middle);
     return _AtOnce(
       atOnce: atOnce,
       child: WaitsFor(
         wait: wait,
         chat: agent,
         rises: true,
-        builder: (_) => const _Scroll(),
+        builder: (_) => WaitsFor(
+          wait: goesFar ? const ViewReading('Reading the history') : null,
+          chat: agent,
+          keeps: true,
+          builder: (_) =>
+              IgnorePointer(ignoring: goesFar, child: const _Scroll()),
+        ),
       ),
     );
   }
@@ -2033,15 +2081,6 @@ class _AtOnce extends StatelessWidget {
       child: child,
     );
   }
-}
-
-/// Whether [a] and [b] fall on the same day, as the label beside the
-/// thumb names them.
-bool _sameDay(DateTime a, DateTime b) {
-  final one = a.toLocal(), other = b.toLocal();
-  return one.year == other.year &&
-      one.month == other.month &&
-      one.day == other.day;
 }
 
 /// What of [thread] that arrived and isn't [shown] took its place up it,

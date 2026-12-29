@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +28,8 @@ import '../support/pages.dart';
 import '../support/phone_decision.dart';
 import '../support/steps_history.dart';
 import '../support/system.dart';
+import 'let_go_test.dart' show dragTheThumb;
+import 'scrollbar_test.dart' show daysOfMessages, mapOf, takeTheThumb;
 
 // A thing's head carries its links (navigation.md; design page 14, rule
 // 8): a decision's code and topic go back to its card in the chat, ringed,
@@ -189,6 +193,41 @@ void main() {
       expect(find.byType(DecisionHistory), findsOneWidget);
     });
   });
+
+  testWidgets(
+    "Given Design pages' 3,000 messages read fifty a page, P8's card among the newest, P8 open beside the chat, the thread's thumb let go further up at messages on their way, "
+    "when you click P8's code in its head and they come, "
+    "then P8's card is in view in the thread.",
+    (tester) async {
+      final chat = DecisionsPage.designPages.id;
+      final messages = daysOfMessages(100, perDay: 30);
+      final after = messages.indexWhere(
+        (each) => each.at.isAfter(DecisionsPage.p8Card.at),
+      );
+      final items = [...messages]..insert(after, DecisionsPage.p8Card);
+      final backend = DecisionsPage.backend(
+        decisions: DecisionsPage.decisionsWith(DecisionsPage.rows),
+        threads: {chat: items},
+      )..chatMaps[chat] = mapOf(items);
+      await _startIn(tester, backend, chat);
+      await _open(tester, DecisionsPage.p8.id);
+      final come = Completer<void>();
+      final mouse = await takeTheThumb(tester);
+      await dragTheThumb(tester, mouse, share: .45);
+      backend.threadReadsWait[chat] = come.future;
+      await mouse.up();
+      await tester.pump();
+      await mouse.removePointer();
+
+      await tester.tap(_codeInHead('P8'));
+      await tester.pump();
+      come.complete();
+      await deliver(tester);
+      await settle(tester);
+
+      expect(_shown(_p8Card), findsOneWidget);
+    },
+  );
 
   group(
     "Given Design pages, P8's card after its first of ten turns of 1,331 steps, its history read twelve pieces a page, P8 open beside the chat,",
