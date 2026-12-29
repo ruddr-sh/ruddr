@@ -23,6 +23,7 @@ import '../projects/ruddr_folder.dart';
 import '../roles/roles.dart';
 import '../server_clock.dart';
 import '../team/tokens.dart';
+import '../tells_in_order.dart';
 import '../timing/call_timing.dart' show CallTiming;
 import '../serial.dart';
 import '../transcripts/adapter.dart'
@@ -793,7 +794,7 @@ final class AgentService {
   /// agent id (S207): what the server types into the agent after it waits
   /// for, the ask's own typing first.
   final _storing = <String, Future<void>>{};
-  final _liveLines = StreamController<LiveLine>.broadcast(sync: true);
+  final _liveLines = TellsInOrder<LiveLine>();
   final _lanesAnswered = StreamController<String>.broadcast(sync: true);
   final _readyChats = StreamController<int>.broadcast(sync: true);
   final _handedBack = StreamController<int>.broadcast(sync: true);
