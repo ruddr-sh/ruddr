@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:ruddr_client/message_words.dart' show lineWordsOf;
+
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -76,7 +78,8 @@ Touch<ChatThread> writing(
 /// id on its way, below every id the server gives.
 var _started = 0;
 
-/// A thread of [chat]'s you start [at] with your first words, [text],
+/// A thread of [chat]'s you start [at] with your first words, [text], and
+/// how many [pictures] they carry,
 /// titled [title], from its message [fromItem] at [fromAt] or on the [words]
 /// you selected in it, or on a file's [lines], beside its threads [known],
 /// under [sendId], the id it's sent with, as the server will start it (S94):
@@ -91,6 +94,7 @@ Touch<ChatThread> starting(
   ChatId chat, {
   required DateTime at,
   required String text,
+  int pictures = 0,
   required String title,
   required List<ChatThread> known,
   required String sendId,
@@ -100,7 +104,9 @@ Touch<ChatThread> starting(
   FilesLines? lines,
 }) {
   final id = ChatThreadId(-++_started);
-  final topic = title.trim().isNotEmpty ? title.trim() : untitledTopicOf(text);
+  final topic = title.trim().isNotEmpty
+      ? title.trim()
+      : untitledTopicOf(text, pictures);
   final added = ChatThread(
     id: id,
     chat: chat,
@@ -134,10 +140,11 @@ Touch<ChatThread> starting(
   );
 }
 
-/// What the server titles a thread started with [text] and no title of its
-/// own (S94): its first line, at most 80 characters, or Thread.
-String untitledTopicOf(String text) {
-  final line = text.trim().split('\n').first.trim();
+/// What the server titles a thread started with [text] and its [pictures]
+/// and no title of its own (S94): its first line, at most 80 characters, or
+/// with none that it's a picture, or how many (L684), else Thread.
+String untitledTopicOf(String text, [int pictures = 0]) {
+  final line = lineWordsOf(text, pictures).trim().split('\n').first.trim();
   return line.isEmpty
       ? 'Thread'
       : line.length > 80

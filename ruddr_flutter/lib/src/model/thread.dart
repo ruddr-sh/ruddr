@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:ruddr_client/message_words.dart' show picturesLine;
+import 'package:ruddr_client/message_words.dart' show lineWordsOf;
 import 'package:ruddr_client/pictures.dart' show pictureNameOf;
 
 import 'chat.dart';
@@ -139,10 +139,7 @@ final class YourMessage extends ThreadItem {
 
   /// What a line that stands for it says: its words, or with none that it's
   /// a picture, or how many (L682).
-  String get lineText {
-    final pictures = ownImages?.length ?? images.length;
-    return text.trim().isEmpty && pictures > 0 ? picturesLine(pictures) : text;
-  }
+  String get lineText => lineWordsOf(text, ownImages?.length ?? images.length);
 
   /// It, which the server says wasn't sent, for [why].
   YourMessage notSentFor(String why) => YourMessage(

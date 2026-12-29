@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_client/message_words.dart' show lineWordsOf;
 import 'package:serverpod/serverpod.dart' show Session, Transaction;
 
 import '../agents/agent_machine.dart' show ForYouKind;
@@ -14,7 +15,7 @@ import '../generated/protocol.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show oneLine;
-import '../transcripts/answered.dart' show isAgentWords;
+import '../transcripts/answered.dart' show isAgentWords, rowTextOf;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/thread_routing.dart';
 import '../transcripts/transcript_order.dart';
@@ -542,7 +543,9 @@ final class ThreadService implements ThreadIndex {
       (attempt, taken) => _beginOnce(
         chatId,
         text,
-        topic: title.isNotEmpty ? title : _firstWords(said),
+        topic: title.isNotEmpty
+            ? title
+            : _firstWords(lineWordsOf(said, images.length)),
         from: from,
         words: words,
         images: images,
@@ -1406,8 +1409,8 @@ final class ThreadService implements ThreadIndex {
       1;
 
   /// The words of [row]'s first message, as its pages read back to its
-  /// start: the chat's message it started from, else its first; none for
-  /// one of pictures alone.
+  /// start: the chat's message it started from, else its first; for one of
+  /// pictures alone, that ([rowTextOf]; L684).
   Future<String> _firstMessageOf(ChatThread row) async {
     var page = await this.page(row.id!);
     for (var before = page.before; before != null; before = page.before) {
@@ -1420,7 +1423,7 @@ final class ThreadService implements ThreadIndex {
               item.kind == ChatItemKind.assistantText,
         )
         .firstOrNull;
-    return first?.text ?? '';
+    return first == null ? '' : rowTextOf(first) ?? '';
   }
 
   /// What [place], a file's lines, tells its agent after your words

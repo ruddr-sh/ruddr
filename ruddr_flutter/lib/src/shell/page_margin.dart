@@ -1101,7 +1101,7 @@ class NoteCard extends HookConsumerWidget {
         line: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: ThreadLines(
-            text: note.words,
+            text: note.lineText,
             end: ThreadEnd.of(
               threadSaysOf(ref, page, ReviewThread.ofNote(note)),
             ),
@@ -1306,7 +1306,7 @@ class NoteFold extends ConsumerWidget {
         .lastOrNull
         ?.words;
     final words = MessageLine(
-      note.words,
+      note.lineText,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
