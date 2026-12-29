@@ -55,6 +55,7 @@ import '../../projects/support/folders.dart';
 import '../../support/tools_here.dart';
 import '../../team/support/team_support.dart';
 import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
+import '../../support/picture_ids.dart';
 
 /// The decisions as `run` wires them, on a chat world whose chats join
 /// projects, with a data directory of their own: the chats' pages take
@@ -999,6 +1000,9 @@ ChatImage pngImage(String name) => ChatImage(
   name: name,
   bytes: ByteData.sublistView(Uint8List.fromList(pngBytes(name))),
 );
+
+/// The id the server keeps [pngImage]'s [name] by, come [at].
+String pngId(String at, String name) => pictureId(at, name, pngBytes(name));
 
 /// Commits [message] in [repository], on [branch], made from the commit
 /// checked out when it is new, and returns the commit's hash. With

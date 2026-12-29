@@ -16,17 +16,17 @@ import '../chats/support/compaction_world.dart'
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/image_paths_test.dart'
-    show enqueueLine, png, removeLine, takenLine;
+    show enqueueLine, png, removeLine, saved, takenLine;
 import '../transcripts/support/fixtures.dart';
 import 'support/thread_world.dart';
 
 DateTime at(int minute) => DateTime.utc(2026, 11, 14, 9, minute);
 
 /// The id the chat's images keep gauge.png by, saved at [at] (0).
-const gauge = '20261114T090000.000Z-gauge.png';
+final gauge = saved('20261114T090000.000Z', 'gauge.png');
 
 /// The id they keep dial.png by, saved at [at] (0).
-const dial = '20261114T090000.000Z-dial.png';
+final dial = saved('20261114T090000.000Z', 'dial.png');
 
 /// A message of yours with images in a thread stays in it (L510): Claude
 /// writes it on one line and its images' paths on the next, and the

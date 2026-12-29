@@ -12,6 +12,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show agentError, failureOf;
 import '../transcripts/support/counted_reads.dart';
 import '../transcripts/support/fixtures.dart';
+import '../support/picture_ids.dart';
 import 'support/held_messages.dart';
 import 'support/pull_world.dart';
 
@@ -745,7 +746,13 @@ void main() {
                 [answer?.text, answer?.images],
                 [
                   'Look',
-                  ['20261110T180000.000Z-blue.png'],
+                  [
+                    pictureId(
+                      '20261110T180000.000Z',
+                      'blue.png',
+                      [0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10],
+                    ),
+                  ],
                 ],
               );
             },

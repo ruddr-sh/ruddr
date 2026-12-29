@@ -1,0 +1,10 @@
+### What the server has of a picture you put up (S795; pictures.begin): its
+### [id] once it's all there, or how much of it came before its connection
+### was cut.
+class: PictureUp
+fields:
+  ### What a draft, a staged message and a message name it by
+  ### ([DraftImage.id], [ChatImage.id]); null while it isn't all there.
+  id: String?
+  ### How many of its bytes are there: the rest go from this one on.
+  got: int

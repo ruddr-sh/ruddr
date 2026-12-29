@@ -12,11 +12,16 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
+import '../support/picture_ids.dart';
 
 /// The first bytes of a PNG, then [rest]: what the server knows a PNG by.
 ByteData png(List<int> rest) => ByteData.sublistView(
   Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...rest]),
 );
+
+/// The id a [png] of [rest], sent as [name], is kept by, come [at].
+String saved(String at, String name, List<int> rest) =>
+    pictureId(at, name, bytesOf(png(rest)));
 
 /// The bytes of [data].
 List<int> bytesOf(ByteData data) =>
@@ -115,7 +120,7 @@ void main() {
             (
               agent.id,
               'Look at this\n'
-                  '$images/${agent.chatId}/20261111T150000.000Z-pasted-1432.png',
+                  '$images/${agent.chatId}/${saved('20261111T150000.000Z', 'pasted-1432.png', [1, 2])}',
               null,
             ),
           );
@@ -136,7 +141,7 @@ void main() {
 
           expect(
             File(
-              '$images/${agent.chatId}/20261111T150000.000Z-pasted-1432.png',
+              '$images/${agent.chatId}/${saved('20261111T150000.000Z', 'pasted-1432.png', [1, 2])}',
             ).readAsBytesSync(),
             bytesOf(png([1, 2])),
           );
@@ -157,7 +162,7 @@ void main() {
 
           expect(
             sends(world.core).last.$2,
-            '$images/${agent.chatId}/20261111T150000.000Z-pasted-1432.png',
+            '$images/${agent.chatId}/${saved('20261111T150000.000Z', 'pasted-1432.png', [1])}',
           );
         },
       );
@@ -178,8 +183,8 @@ void main() {
           expect(
             sends(world.core).last.$2,
             'Both\n'
-            '$images/${agent.chatId}/20261111T150000.000Z-b.png\n'
-            '$images/${agent.chatId}/20261111T150000.001Z-a.png',
+            '$images/${agent.chatId}/${saved('20261111T150000.000Z', 'b.png', [1])}\n'
+            '$images/${agent.chatId}/${saved('20261111T150000.001Z', 'a.png', [2])}',
           );
         },
       );
@@ -203,7 +208,7 @@ void main() {
 
           expect(
             sends(world.core).last.$2,
-            '$images/${agent.chatId}/20261111T150000.000Z-clip.gif',
+            '$images/${agent.chatId}/${pictureId('20261111T150000.000Z', 'clip.gif', [...'GIF89a'.codeUnits, 1, 2])}',
           );
         },
       );
@@ -222,7 +227,7 @@ void main() {
 
           expect(
             sends(world.core).last.$2,
-            '$images/${agent.chatId}/20261111T150000.000Z-my-shot-2-.png',
+            '$images/${agent.chatId}/${saved('20261111T150000.000Z', 'my-shot-2-.png', [1])}',
           );
         },
       );
@@ -323,7 +328,7 @@ void main() {
 
           expect(
             sends(world.core).last.$2,
-            'Look\n$images/${agent.chatId}/20261111T150000.000Z-big.png',
+            'Look\n$images/${agent.chatId}/${saved('20261111T150000.000Z', 'big.png', List.filled(20 * 1024 * 1024 - 8, 0))}',
           );
         },
       );
@@ -371,7 +376,9 @@ void main() {
                   [waiting.text, waiting.images],
                   [
                     'Look at this',
-                    ['20261111T150000.000Z-pasted-1432.png'],
+                    [
+                      saved('20261111T150000.000Z', 'pasted-1432.png', [1]),
+                    ],
                   ],
                 );
               },
@@ -383,7 +390,7 @@ void main() {
                 expect(
                   typed.$2,
                   'Look at this\n'
-                  '$images/${agent.chatId}/20261111T150000.000Z-pasted-1432.png',
+                  '$images/${agent.chatId}/${saved('20261111T150000.000Z', 'pasted-1432.png', [1])}',
                 );
               },
             );
@@ -426,7 +433,7 @@ void main() {
           () async {
             final bytes = await world.agents.image(
               agent.chatId,
-              '20261111T150000.000Z-mine.png',
+              saved('20261111T150000.000Z', 'mine.png', [1, 2, 3]),
             );
 
             expect(bytesOf(bytes), bytesOf(png([1, 2, 3])));
@@ -440,7 +447,7 @@ void main() {
             final failure = await failureOf(
               () => world.agents.image(
                 agent.chatId,
-                '20261111T150000.000Z-theirs.png',
+                saved('20261111T150000.000Z', 'theirs.png', [4]),
               ),
             );
 
@@ -462,7 +469,7 @@ void main() {
             final failure = await failureOf(
               () => world.agents.image(
                 agent.chatId,
-                '../${other.chatId}/20261111T150000.000Z-theirs.png',
+                '../${other.chatId}/${saved('20261111T150000.000Z', 'theirs.png', [4])}',
               ),
             );
 
@@ -507,7 +514,7 @@ void main() {
             Link(
               '$images/${agent.chatId}/20261111T150001.000Z-link.png',
             ).createSync(
-              '$images/${other.chatId}/20261111T150000.000Z-theirs.png',
+              '$images/${other.chatId}/${saved('20261111T150000.000Z', 'theirs.png', [4])}',
             );
 
             final failure = await failureOf(
@@ -810,7 +817,7 @@ void main() {
           expect(
             sends(world.core).last.$2,
             'Look at this\n'
-            '$images/${agent.chatId}/20261111T150000.000Z-pasted-1432.png',
+            '$images/${agent.chatId}/${saved('20261111T150000.000Z', 'pasted-1432.png', [1])}',
           );
         },
       );
@@ -835,7 +842,7 @@ void main() {
 
           expect(
             sends(world.core).last.$2,
-            '$images/${agent.chatId}/20261111T150000.000Z-pasted-1432.png',
+            '$images/${agent.chatId}/${saved('20261111T150000.000Z', 'pasted-1432.png', [1])}',
           );
         },
       );

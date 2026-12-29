@@ -107,10 +107,12 @@ void main() {
               test(
                 'then its entry names red.png, kept with the chat\'s images.',
                 () {
-                  expect(entry.images, ['20261109T143000.000Z-red.png']);
+                  expect(entry.images, [
+                    pngId('20261109T143000.000Z', 'red.png'),
+                  ]);
                   expect(
                     File(
-                      keptAt('20261109T143000.000Z-red.png'),
+                      keptAt(pngId('20261109T143000.000Z', 'red.png')),
                     ).readAsBytesSync(),
                     pngBytes('red.png'),
                   );
@@ -123,7 +125,7 @@ void main() {
                   expect(
                     given,
                     "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
-                    '${keptAt('20261109T143000.000Z-red.png')}',
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}',
                   );
                 },
               );
@@ -152,8 +154,8 @@ void main() {
 
               test('then its entry names red.png, then blue.png.', () {
                 expect(entry.images, [
-                  '20261109T143000.000Z-red.png',
-                  '20261109T143000.001Z-blue.png',
+                  pngId('20261109T143000.000Z', 'red.png'),
+                  pngId('20261109T143000.001Z', 'blue.png'),
                 ]);
               });
 
@@ -163,8 +165,8 @@ void main() {
                   expect(
                     given,
                     "design page note n1 on #rules “Rules” · “[image 1] or [image 2]?” · [image 1] and [image 2] are this message's images 1 and 2\n"
-                    '${keptAt('20261109T143000.000Z-red.png')}\n'
-                    '${keptAt('20261109T143000.001Z-blue.png')}',
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}\n'
+                    '${keptAt(pngId('20261109T143000.001Z', 'blue.png'))}',
                   );
                 },
               );
@@ -198,10 +200,12 @@ void main() {
               test(
                 'then the write\'s entry names red.png, kept with the chat\'s images.',
                 () {
-                  expect(entry.images, ['20261109T143000.000Z-red.png']);
+                  expect(entry.images, [
+                    pngId('20261109T143000.000Z', 'red.png'),
+                  ]);
                   expect(
                     File(
-                      keptAt('20261109T143000.000Z-red.png'),
+                      keptAt(pngId('20261109T143000.000Z', 'red.png')),
                     ).readAsBytesSync(),
                     pngBytes('red.png'),
                   );
@@ -215,7 +219,7 @@ void main() {
                     given,
                     'design page note n1 on #rules “Rules” · “Fewer?”\n'
                     "design page note n2 in n1 · “Like [image 1]” · [image 1] is this message's image 1\n"
-                    '${keptAt('20261109T143000.000Z-red.png')}',
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}',
                   );
                 },
               );
@@ -248,8 +252,8 @@ void main() {
 
               test('then the write\'s entry names red.png, then blue.png.', () {
                 expect(entry.images, [
-                  '20261109T143000.000Z-red.png',
-                  '20261109T143000.001Z-blue.png',
+                  pngId('20261109T143000.000Z', 'red.png'),
+                  pngId('20261109T143000.001Z', 'blue.png'),
                 ]);
               });
 
@@ -260,8 +264,8 @@ void main() {
                     given,
                     'design page note n1 on #rules “Rules” · “Fewer?”\n'
                     "design page note n2 in n1 · “[image 1], not [image 2]” · [image 1] and [image 2] are this message's images 1 and 2\n"
-                    '${keptAt('20261109T143000.000Z-red.png')}\n'
-                    '${keptAt('20261109T143000.001Z-blue.png')}',
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}\n'
+                    '${keptAt(pngId('20261109T143000.001Z', 'blue.png'))}',
                   );
                 },
               );
@@ -316,7 +320,7 @@ void main() {
                     given,
                     "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
                     '${world.directory}/images/${coordinator.chatId}/'
-                    '20261109T143000.000Z-red.png',
+                    '${pngId('20261109T143000.000Z', 'red.png')}',
                   );
                 },
               );
@@ -331,7 +335,7 @@ void main() {
                   [
                     [
                       'n1',
-                      ['20261109T143000.000Z-red.png'],
+                      [pngId('20261109T143000.000Z', 'red.png')],
                     ],
                   ],
                 );
@@ -404,7 +408,7 @@ void main() {
                       [
                         'n1',
                         'Fewer, as [image 1]',
-                        ['20261109T143000.000Z-red.png'],
+                        [pngId('20261109T143000.000Z', 'red.png')],
                       ],
                     ],
                   );
@@ -429,9 +433,9 @@ void main() {
           /// Whether red.png, blue.png and green.png are kept, in that order.
           List<bool> kept() => [
             for (final id in [
-              '20261109T143000.000Z-red.png',
-              '20261109T143000.000Z-blue.png',
-              '20261109T143000.001Z-green.png',
+              pngId('20261109T143000.000Z', 'red.png'),
+              pngId('20261109T143000.000Z', 'blue.png'),
+              pngId('20261109T143000.001Z', 'green.png'),
             ])
               File(keptAt(id)).existsSync(),
           ];
@@ -471,10 +475,10 @@ void main() {
               expect(
                 await world.nextWatch(coordinator),
                 "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
-                '${keptAt('20261109T143000.000Z-red.png')}\n'
+                '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}\n'
                 "design page note n2 in n1 · “[image 1] and [image 2]” · [image 1] and [image 2] are this message's images 2 and 3\n"
-                '${keptAt('20261109T143000.000Z-blue.png')}\n'
-                '${keptAt('20261109T143000.001Z-green.png')}',
+                '${keptAt(pngId('20261109T143000.000Z', 'blue.png'))}\n'
+                '${keptAt(pngId('20261109T143000.001Z', 'green.png'))}',
               );
             },
           );
@@ -570,9 +574,9 @@ void main() {
               expect(world.typedInto(coordinator.agent.id), [
                 '<ruddr-watch>\n'
                     "design page note n1 on #rules “Rules” · “Fewer, as [image 1]” · [image 1] is this message's image 1\n"
-                    '${keptAt('20261109T143000.000Z-red.png')}\n'
+                    '${keptAt(pngId('20261109T143000.000Z', 'red.png'))}\n'
                     "design page note n2 on #cards “Cards” · “Bigger, as [image 1]” · [image 1] is this message's image 2\n"
-                    '${keptAt('20261109T143000.000Z-blue.png')}\n'
+                    '${keptAt(pngId('20261109T143000.000Z', 'blue.png'))}\n'
                     '</ruddr-watch>',
               ]);
             },

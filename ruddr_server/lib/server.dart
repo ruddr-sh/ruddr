@@ -64,6 +64,7 @@ import 'src/chats/not_seen_lines.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/chats/met_goals.dart';
 import 'src/chats/pauses.dart';
+import 'src/chats/pictures_endpoint.dart';
 import 'src/chats/picks.dart';
 import 'src/chats/place_drafts.dart';
 import 'src/chats/relaunches.dart';
@@ -118,6 +119,7 @@ import 'src/machine/token_reads.dart';
 import 'src/machine/wsl_distro.dart';
 import 'src/machine/wsl_hold.dart';
 import 'src/pages/page_pictures.dart';
+import 'src/raw_bodies.dart';
 import 'src/reviews/review_git.dart';
 import 'src/roles/roles.dart';
 import 'src/routines/routine_calls.dart';
@@ -391,6 +393,8 @@ Future<Serverpod> _start(
   // machine, this one's own going as they are (S622).
   compressStreams(pod.server, asItIs: requestFromThisMachine);
   compressAnswers(pod.server, asItIs: requestFromThisMachine);
+  // A picture goes up as its own bytes (S795).
+  RawBodies.leave(pod.server, PictureBytesEndpoint.path);
   // Your data as it was, kept before a migration changes it, so an update
   // whose server doesn't start can be taken back (S814): the installed
   // server's alone, as its backups are. With no copy, nothing is migrated,
@@ -2296,6 +2300,7 @@ final class _TimedEndpoints extends Endpoints {
   @override
   void initializeEndpoints(Server server) {
     super.initializeEndpoints(server);
+    PictureBytesEndpoint.addTo(this, server);
     refuseOnDisk(this, disk, chatOf: chatOfCall);
     timeCalls(this, times, loop: loop);
   }

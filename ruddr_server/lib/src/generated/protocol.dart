@@ -194,6 +194,7 @@ import 'chats/new_chat_draft.dart' as _ihhfu33b;
 import 'chats/pause_all_choice.dart' as _i4jwxyjx;
 import 'chats/pause_all_told.dart' as _i3ex02kt;
 import 'chats/pick_phase.dart' as _i1pnxl6t;
+import 'chats/picture_up.dart' as _ig0cowym;
 import 'chats/place_draft.dart' as _imlcyme6;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
@@ -661,6 +662,7 @@ export 'chats/new_chat_draft.dart';
 export 'chats/pause_all_choice.dart';
 export 'chats/pause_all_told.dart';
 export 'chats/pick_phase.dart';
+export 'chats/picture_up.dart';
 export 'chats/place_draft.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
@@ -1140,6 +1142,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4jwxyjx.PauseAllChoice>,
           _is.getType<_i3ex02kt.PauseAllTold>,
           _is.getType<_i1pnxl6t.PickPhase>,
+          _is.getType<_ig0cowym.PictureUp>,
           _is.getType<_imlcyme6.PlaceDraft>,
           _is.getType<_iqgrgmcy.StagedMessage>,
           _is.getType<_igyhimbz.TakenRole>,
@@ -1606,6 +1609,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4jwxyjx.PauseAllChoice?>,
           _is.getType<_i3ex02kt.PauseAllTold?>,
           _is.getType<_i1pnxl6t.PickPhase?>,
+          _is.getType<_ig0cowym.PictureUp?>,
           _is.getType<_imlcyme6.PlaceDraft?>,
           _is.getType<_iqgrgmcy.StagedMessage?>,
           _is.getType<_igyhimbz.TakenRole?>,
@@ -2316,6 +2320,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'PauseAllChoice',
           'PauseAllTold',
           'PickPhase',
+          'PictureUp',
           'PlaceDraft',
           'StagedMessage',
           'TakenRole',
@@ -11122,6 +11127,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i1pnxl6t.PickPhase) {
       return _i1pnxl6t.PickPhase.fromJson(data) as T;
     }
+    if (t == _ig0cowym.PictureUp) {
+      return _ig0cowym.PictureUp.fromJson(data) as T;
+    }
     if (t == _imlcyme6.PlaceDraft) {
       return _imlcyme6.PlaceDraft.fromJson(data) as T;
     }
@@ -12566,6 +12574,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i1pnxl6t.PickPhase?>()) {
       return (data != null ? _i1pnxl6t.PickPhase.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ig0cowym.PictureUp?>()) {
+      return (data != null ? _ig0cowym.PictureUp.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_imlcyme6.PlaceDraft?>()) {
       return (data != null ? _imlcyme6.PlaceDraft.fromJson(data) : null) as T;
@@ -15472,6 +15483,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i4jwxyjx.PauseAllChoice => 'PauseAllChoice',
       _i3ex02kt.PauseAllTold => 'PauseAllTold',
       _i1pnxl6t.PickPhase => 'PickPhase',
+      _ig0cowym.PictureUp => 'PictureUp',
       _imlcyme6.PlaceDraft => 'PlaceDraft',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
@@ -16090,6 +16102,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PauseAllTold';
       case _i1pnxl6t.PickPhase():
         return 'PickPhase';
+      case _ig0cowym.PictureUp():
+        return 'PictureUp';
       case _imlcyme6.PlaceDraft():
         return 'PlaceDraft';
       case _iqgrgmcy.StagedMessage():
@@ -17177,6 +17191,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'PickPhase') {
       return deserialize<_i1pnxl6t.PickPhase>(data['data']);
+    }
+    if (dataClassName == 'PictureUp') {
+      return deserialize<_ig0cowym.PictureUp>(data['data']);
     }
     if (dataClassName == 'PlaceDraft') {
       return deserialize<_imlcyme6.PlaceDraft>(data['data']);

@@ -93,6 +93,8 @@ drafts:
   - set:
   - putUp:
   - image:
+pictures:
+  - begin:
 decisions:
   - open:
   - ask:

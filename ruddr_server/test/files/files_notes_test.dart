@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../decisions/support/decision_world.dart' show pngImage;
+import '../decisions/support/decision_world.dart' show pngId, pngImage;
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -365,7 +365,7 @@ void main() {
                     'on lib/sled.sled:5 in $app:\n'
                     '  5 |   return 1\n'
                     '${world.images}/${chat.chatId}/'
-                    '20261120T100000.000Z-pasted-1.png',
+                    '${pngId('20261120T100000.000Z', 'pasted-1.png')}',
               ],
             );
           },

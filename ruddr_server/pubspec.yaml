@@ -29,6 +29,10 @@ dependencies:
   # types words and their Enter apart (S661).
   hc_client: ^0.8.1
   http: ^1.6.0
+  # Draws a picture you sent smaller, for the size a device shows it at
+  # (S795; PictureDrawing), and reads a page's pictures in their tests (S93):
+  # one exact version, the app's, so both draw a photo alike (A584).
+  image: 4.14.0
   # Anywhere's endpoint (S479; anywhere.md, The binding): iroh's QUIC
   # between the server's Ed25519 key and a phone's, pinned to one exact
   # version, never forked. Its library is built from this pinned source
@@ -75,8 +79,6 @@ dependencies:
 dev_dependencies:
   # The memory log's hours, passed in its tests on a fake clock (S158).
   fake_async: ^1.3.3
-  # Reads a page's pictures in their tests (S93): their size and how light.
-  image: ^4.12.0
   lints: ^6.0.0
   # The project's own CLI, so `serverpod generate` never runs the global one:
   # dart run serverpod_cli generate

@@ -4,7 +4,8 @@ import 'dart:typed_data';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../decisions/support/decision_world.dart' show pngBytes, pngImage;
+import '../decisions/support/decision_world.dart'
+    show pngBytes, pngId, pngImage;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
@@ -80,10 +81,12 @@ void main() {
             test(
               "then its entry names red.png, kept with the chat's images.",
               () {
-                expect(asked.images, ['20261109T173000.000Z-red.png']);
+                expect(asked.images, [
+                  pngId('20261109T173000.000Z', 'red.png'),
+                ]);
                 expect(
                   File(
-                    keptAt('20261109T173000.000Z-red.png'),
+                    keptAt(pngId('20261109T173000.000Z', 'red.png')),
                   ).readAsBytesSync(),
                   pngBytes('red.png'),
                 );
@@ -102,7 +105,9 @@ void main() {
               () {
                 final [question] = whole.thread;
                 expect(question.text, 'Like [image 1]?');
-                expect(question.images, ['20261109T173000.000Z-red.png']);
+                expect(question.images, [
+                  pngId('20261109T173000.000Z', 'red.png'),
+                ]);
               },
             );
 
@@ -112,7 +117,7 @@ void main() {
                 expect(world.typedInto(coordinator.agent.id), [
                   '<ruddr-watch>\n'
                       "s24 question q1 · “Like [image 1]?” · [image 1] is this message's image 1\n"
-                      '${keptAt('20261109T173000.000Z-red.png')}\n'
+                      '${keptAt(pngId('20261109T173000.000Z', 'red.png'))}\n'
                       '</ruddr-watch>',
                 ]);
               },
@@ -138,7 +143,7 @@ void main() {
               expect(world.typedInto(coordinator.agent.id), [
                 '<ruddr-watch>\n'
                     "s24 question q1 · [image 1] is this message's image 1\n"
-                    '${keptAt('20261109T173000.000Z-red.png')}\n'
+                    '${keptAt(pngId('20261109T173000.000Z', 'red.png'))}\n'
                     '</ruddr-watch>',
               ]);
             },
@@ -257,9 +262,9 @@ void main() {
               expect(world.typedInto(back.id), [
                 '<ruddr-watch>\n'
                     "s25 question q1 · “Which tests? [image 1]” · [image 1] is this message's image 1\n"
-                    '${keptAt('20261109T173000.000Z-red.png')}\n'
+                    '${keptAt(pngId('20261109T173000.000Z', 'red.png'))}\n'
                     "s24 question q1 · “Like [image 1]?” · [image 1] is this message's image 2\n"
-                    '${keptAt('20261109T173100.000Z-blue.png')}\n'
+                    '${keptAt(pngId('20261109T173100.000Z', 'blue.png'))}\n'
                     '</ruddr-watch>',
               ]);
             },
@@ -286,7 +291,7 @@ void main() {
               expect(world.typedInto(back.id), [
                 '<ruddr-watch>\n'
                     "s24 question q1 · “Like [image 1]?” · [image 1] is this message's image 1\n"
-                    '${keptAt('20261109T173000.000Z-red.png')}\n'
+                    '${keptAt(pngId('20261109T173000.000Z', 'red.png'))}\n'
                     '</ruddr-watch>',
               ]);
             },
