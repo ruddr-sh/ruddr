@@ -24,6 +24,8 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_work.dart'
     show startCodeShowsProvider;
 import 'package:ruddr_flutter/src/shell/rail.dart';
+import 'package:ruddr_flutter/src/shell/list_spots.dart'
+    show startChatsStandProvider;
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/review_left.dart'
@@ -537,6 +539,7 @@ List<Override> startedWith(List<String> args) {
     startChatArchivedProvider.overrideWithValue(start.archived),
     startNewChatProvider.overrideWithValue(start.newChat),
     startRailProvider.overrideWithValue(start.rail),
+    startChatsStandProvider.overrideWithValue(start.list),
     startCodeShowsProvider.overrideWithValue(start.code),
     startFilesPlacesProvider.overrideWithValue(start.files),
     startPanelsProvider.overrideWithValue(start.panels),

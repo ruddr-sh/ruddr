@@ -49,6 +49,7 @@ import 'src/shell/rail_choices.dart';
 import 'src/shell/chat_terminals.dart' show startTerminalsProvider;
 import 'src/shell/files_state.dart'
     show startFilesPlacesProvider, startFilesSpotsProvider;
+import 'src/shell/list_spots.dart' show startChatsStandProvider;
 import 'src/shell/rail_state.dart' show startRailProvider;
 import 'src/shell/reopen.dart';
 import 'src/shell/review_left.dart' show startReviewSpotsProvider;
@@ -338,6 +339,7 @@ Future<void> main(List<String> args) async {
     startChatArchivedProvider.overrideWithValue(start.archived),
     startNewChatProvider.overrideWithValue(start.newChat),
     startRailProvider.overrideWithValue(start.rail),
+    startChatsStandProvider.overrideWithValue(start.list),
     startCodeShowsProvider.overrideWithValue(start.code),
     startFilesPlacesProvider.overrideWithValue(start.files),
     startPanelsProvider.overrideWithValue(start.panels),

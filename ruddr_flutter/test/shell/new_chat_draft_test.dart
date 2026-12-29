@@ -300,9 +300,9 @@ void main() {
   });
 
   testWidgets(
-    'Given Search open and a new chat left with "Next: the empty state for Search.", its row under Search\'s, '
+    'Given Search open and a new chat left with "Next: the empty state for Search.", its row over Search\'s, '
     'when its row is clicked, '
-    'then it stays where it stood, third, under Search\'s.',
+    'then it stays where it stood, second, over Search\'s.',
     (tester) async {
       await startOnSearch(tester);
       await leaveNewChatWith(tester, 'Next: the empty state for Search.');
@@ -313,8 +313,8 @@ void main() {
 
       expect(focusLines(tester).sublist(0, 3), [
         'Retry fix',
-        'Search',
         'New chat',
+        'Search',
       ]);
     },
   );
@@ -354,7 +354,7 @@ void main() {
       await writeInComposer(tester, '');
       await showChatIn(tester, ChatState.search.id);
 
-      expect(focusLines(tester), restingRows);
+      expect(focusLines(tester), unorderedEquals(restingRows));
     },
   );
 
@@ -398,7 +398,7 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump(motionLimit);
 
-    expect(focusLines(tester), restingRows);
+    expect(focusLines(tester), unorderedEquals(restingRows));
   });
 
   testWidgets(

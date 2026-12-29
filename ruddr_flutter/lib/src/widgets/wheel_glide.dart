@@ -72,6 +72,24 @@ class WheelGlideController extends ScrollController {
 class ScrollSpot {
   /// How far down it stood.
   double offset = 0;
+
+  /// Whether a scroll given it as it's made opens anywhere but at its top.
+  bool get opens => offset > 0;
+
+  /// How far down it has a scroll open, read at each layout until the scroll
+  /// stands there; null while that can't be told.
+  double? get opensAt => offset;
+
+  /// Whether the scroll keeps standing where it opens as what it scrolls
+  /// changes, or waits for where that is, until you or the app scroll it.
+  bool get holds => false;
+
+  /// The scroll stands [at] down as it opens, as near as it can to where
+  /// this has it.
+  void opened(double at) {}
+
+  /// Keeps where the scroll stands, [at] down, once it has opened.
+  void keep(double at) => offset = at;
 }
 
 /// A [WheelGlideController] of the hook's widget's own, disposed with it,
@@ -439,31 +457,28 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
     super.debugLabel,
     required this.opensAtEnd,
     this.spot,
-  }) : _opening = switch (spot?.offset) {
-         final offset? when offset > 0 => offset,
-         _ => null,
-       };
+  }) : _opening = spot?.opens ?? false;
 
   final bool opensAtEnd;
 
   /// Where it is kept as it stands ([ScrollSpot]).
   ScrollSpot? spot;
 
-  /// How far down [spot] has it open, until what it scrolls is long enough
-  /// to stand there, or you or the app scroll it first; meanwhile it
-  /// stands as near there as it can.
-  double? _opening;
+  /// Whether it's on its way to where [spot] has it open, until what it
+  /// scrolls is long enough to stand there, or you or the app scroll it
+  /// first; meanwhile it stands as near there as it can.
+  bool _opening;
 
   /// Keeps where it stands in [to] from now on, and goes to where [to] has
   /// it as the next layout lets it ([WheelGlideController.spot]).
   void keepIn(ScrollSpot? to) {
     spot = to;
-    _opening = to?.offset;
+    _opening = to != null;
   }
 
   /// Where it stands, in its [spot], once it stands where it was left.
   void _keep() {
-    if (_opening == null && hasPixels) spot?.offset = pixels;
+    if (!_opening && hasPixels) spot?.keep(pixels);
   }
 
   @override
@@ -480,12 +495,18 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
     }
     // Where it was left, or as near there as what it scrolls lets it until
     // it can stand there: laid out again there, in the same frame.
-    if (_opening case final at? when applied) {
-      final to = clampDouble(at, minScrollExtent, maxScrollExtent);
-      if (maxScrollExtent >= at) _opening = null;
-      if (pixels != to) {
+    if (spot case final spot? when _opening && applied) {
+      final at = spot.opensAt;
+      final to = at == null
+          ? pixels
+          : clampDouble(at, minScrollExtent, maxScrollExtent);
+      if ((pixels - to).abs() > precisionErrorTolerance) {
         correctPixels(to);
         return false;
+      }
+      spot.opened(pixels);
+      if (!spot.holds && (at == null || maxScrollExtent >= at)) {
+        _opening = false;
       }
     }
     // Where the layout leaves it, as a window grown taller at its foot
@@ -502,19 +523,19 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
 
   @override
   void pointerScroll(double delta) {
-    _opening = null;
+    _opening = false;
     super.pointerScroll(delta);
   }
 
   @override
   Drag drag(DragStartDetails details, VoidCallback dragCancelCallback) {
-    _opening = null;
+    _opening = false;
     return super.drag(details, dragCancelCallback);
   }
 
   @override
   void jumpTo(double value) {
-    _opening = null;
+    _opening = false;
     super.jumpTo(value);
   }
 
@@ -524,7 +545,7 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
     required Duration duration,
     required Curve curve,
   }) {
-    _opening = null;
+    _opening = false;
     return super.animateTo(to, duration: duration, curve: curve);
   }
 }
@@ -715,15 +736,20 @@ class _Glide extends ScrollActivity {
 /// write in is (L617): as it opens, as it grows while its foot is in sight,
 /// and as its field brings its caret into sight, the box's foot with it.
 /// Where it stood out of sight as it turned on, it glides in.
+///
+/// With [under], what its scroll fades or leaves empty under its last row,
+/// it's kept over that as well.
 class KeptInSight extends StatefulWidget {
   const KeptInSight({
     super.key,
     required this.kept,
+    this.under = 0,
     this.covered,
     required this.child,
   });
 
   final bool kept;
+  final double under;
   final EdgeInsets Function()? covered;
   final Widget child;
 
@@ -793,12 +819,30 @@ class _KeptInSightState extends State<KeptInSight> {
   void _show(Duration at) {
     final box = context.findRenderObject();
     if (box is _RenderSight) return _showOver(box, at);
+    if (widget.under > 0) return _showWithRoom(box! as RenderBox);
     for (final policy in [
       ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
       ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     ]) {
       Scrollable.ensureVisible(context, alignmentPolicy: policy);
     }
+  }
+
+  /// The least scroll that shows [box] whole, with the room under it, its
+  /// start when they're taller than the scroll.
+  void _showWithRoom(RenderBox box) {
+    final position = Scrollable.maybeOf(context)?.position;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (position == null || viewport == null) return;
+    final whole = Offset.zero & box.size + Offset(0, widget.under);
+    final foot = viewport.getOffsetToReveal(box, 1, rect: whole).offset;
+    final head = viewport.getOffsetToReveal(box, 0, rect: whole).offset;
+    final to = clampDouble(
+      math.min(math.max(position.pixels, foot), head),
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (to != position.pixels) position.jumpTo(to);
   }
 
   /// The least scroll that has [box]'s foot over what covers its view, at
