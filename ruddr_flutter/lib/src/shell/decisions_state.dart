@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,7 +34,7 @@ import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
 import '../model/named_file.dart' show FileIn;
 import '../model/thread.dart' show YourImage;
-import 'draft_sync.dart' show draftSyncProvider;
+import 'draft_sync.dart' show draftSyncProvider, sentFromHere;
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
 import 'kept_boxes.dart';
 import 'kept_follow.dart';
@@ -3189,14 +3190,68 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
         composerDraftsProvider.select((all) => all[box] ?? ''),
         (_, words) => state = state.copyWith(words: words),
       )
-      ..listen(
-        boxBesideProvider.select((all) => all[box]),
-        (_, beside) => state = _beside(state, beside),
-      );
-    return _beside(
+      ..listen(boxBesideProvider.select((all) => all[box]), (_, beside) {
+        state = _beside(state, beside);
+        _followAnswers(picked: state.repicked);
+      });
+    final field = _beside(
       DecisionField(words: ref.read(composerDraftsProvider)[box] ?? ''),
       ref.read(boxBesideProvider)[box],
     );
+    _answers = null;
+    _followAnswers(picked: field.repicked);
+    return field;
+  }
+
+  /// Hears the decision's thread while a pick stands in the field, and the
+  /// number of the last answer it held as you picked, once it's read.
+  ProviderSubscription<AsyncValue<DecisionView>>? _answers;
+  int? _pickedPast;
+
+  /// While options are [picked], an answer of yours from another device clears
+  /// them, as this one's clears its own (L693): you picked them before it. Its
+  /// thread says so, however long this device was away; what you'd begun
+  /// writing stands, as its box's. Picks that come back with an answer refused
+  /// stand [past] the last answer they first did.
+  void _followAnswers({required bool picked, int? past}) {
+    if (!picked) {
+      _answers?.close();
+      _answers = null;
+      _pickedPast = null;
+      return;
+    }
+    if (_answers != null) return;
+    _pickedPast = past;
+    final hears = _answers = ref.listen(
+      decisionViewProvider(id),
+      (_, view) => _heardAnswers(view.value),
+    );
+    _heardAnswers(hears.read().value);
+  }
+
+  void _heardAnswers(DecisionView? view) {
+    if (view == null) return;
+    final answers = [
+      for (final entry in view.thread)
+        if (entry.kind == DecisionEntryKind.answer) entry,
+    ];
+    if (_pickedPast case final past?) {
+      if (answers.any(
+        (answer) =>
+            entryNumberOf(answer.id) > past &&
+            switch (answer.sendId) {
+              final sendId? => !sentFromHere(sendId),
+              null => false,
+            },
+      )) {
+        _keepBeside(picks: null, pin: state.pin);
+      }
+    } else {
+      _pickedPast = answers.fold<int>(
+        0,
+        (last, answer) => math.max(last, entryNumberOf(answer.id)),
+      );
+    }
   }
 
   /// Whether it holds picks that only this window has, for a decision that
@@ -3227,7 +3282,11 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
 
   /// The field picks [picks], none picked anew where null, and pins to
   /// [pin], in its box beside its words.
-  void _keepBeside({required List<String>? picks, required String pin}) {
+  void _keepBeside({
+    required List<String>? picks,
+    required String pin,
+    int? past,
+  }) {
     ref.read(boxBesideProvider.notifier)
       ..put(decisionDraft(id), _picks, picks)
       ..put(decisionDraft(id), _pin, pin == 'q' ? null : pin);
@@ -3236,6 +3295,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       repicked: picks != null,
       pin: pin,
     );
+    _followAnswers(picked: state.repicked, past: past);
   }
 
   /// The field holds nothing, what it held given, but for its picks where
@@ -3346,6 +3406,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       return null;
     }
     final given = state;
+    final past = _pickedPast;
     // The picks and the pin that go with it, which its field lets go of now.
     final beside = ref
         .read(boxBesideProvider.notifier)
@@ -3438,14 +3499,14 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       await going;
       return word;
     } on Refused catch (refused) {
-      if (ref.mounted) _refused(decision, back(), refused.reason);
+      if (ref.mounted) _refused(decision, back(), refused.reason, past: past);
     } catch (error, stack) {
       // What failed before it went, as the window's list of pages that
       // tells whether it waits with them: nothing went. One that went and
       // lost its answer stays on its way, saying so past its wait (A425's
       // answer 2).
       if (ref.mounted && !went) {
-        _refused(decision, back(), "the server didn't take it");
+        _refused(decision, back(), "the server didn't take it", past: past);
       }
       FlutterError.reportError(
         FlutterErrorDetails(
@@ -3567,8 +3628,13 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   /// answer, as the field holds them now, why under it; a panel that passed
   /// on from it stays where you are, its band saying it wasn't answered and
   /// why (A425's answer 1).
-  void _refused(Decision decision, DecisionField? given, String reason) {
-    if (given != null) _giveBack(given);
+  void _refused(
+    Decision decision,
+    DecisionField? given,
+    String reason, {
+    int? past,
+  }) {
+    if (given != null) _giveBack(given, past: past);
     ref
         .read(composerDraftsProvider.notifier)
         .notSent(decisionDraft(decision.id), reason);
@@ -3594,13 +3660,14 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
 
   /// Puts back [given], what didn't go: its words ahead of what you wrote
   /// since, with a blank line between, and its pick and pin unless you made
-  /// others since.
-  void _giveBack(DecisionField given) {
+  /// others since, or another device answered [past] the last answer it knew.
+  void _giveBack(DecisionField given, {int? past}) {
     final since = state;
     final kept = since.picked.isEmpty ? given : since;
     _keepBeside(
       picks: kept.repicked ? kept.picked : null,
       pin: since.pin == 'q' ? given.pin : since.pin,
+      past: past,
     );
     write(
       since.words.isEmpty ? given.words : '${given.words}\n\n${since.words}',
