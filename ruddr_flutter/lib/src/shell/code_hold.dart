@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -40,7 +41,7 @@ class CodeHold extends StatefulWidget {
   /// How far down the view what's pinned over its lines reaches now, and
   /// how much of its foot a sheet covers: the lines in sight stand between.
   final double Function()? pinned;
-  final double covered;
+  final ValueListenable<double> covered;
 
   /// The line a pointer went down on, by its row's id ([CodeRow.id]); none
   /// for one that went down anywhere else, which holds nothing.
@@ -154,7 +155,7 @@ class _CodeHoldState extends State<CodeHold> {
     // screen, the finger's.
     final tall = view.size.height;
     final top = widget.pinned?.call() ?? 0;
-    final foot = math.max(top, tall - widget.covered);
+    final foot = math.max(top, tall - widget.covered.value);
     final down = view.globalToLocal(_at).dy;
     final to = widget.layout.rowInView(
       math.max(top, math.min(down, foot - 1)),
