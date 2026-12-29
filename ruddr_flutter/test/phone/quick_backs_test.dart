@@ -1,9 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/project_screen.dart';
-import 'package:ruddr_flutter/src/phone/push.dart' show pushProvider;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/mentions.dart' show MentionChip;
 import 'package:ruddr_flutter/src/shell/message_images.dart' show WholeImage;
@@ -13,7 +11,6 @@ import 'package:ruddr_flutter/src/widgets/head_link.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 
 import '../support/app.dart';
-import '../support/calls.dart';
 import '../support/chat_menu.dart' show headerMenu;
 import '../support/decision_fixtures.dart';
 import '../support/files_fixtures.dart';
@@ -278,27 +275,22 @@ void main() {
   );
 
   /// Search open from Home on [backend], [opens] opened over it, then its
-  /// reviewer's chat over both, from the notification that it finished.
+  /// reviewer's chat over both, as a tap on its name opens it.
   Future<void> startUnderItsReviewer(
     WidgetTester tester,
     FakeBackend backend, {
     required Finder opens,
   }) async {
-    final push = FakePush(first: 'fcm-1');
     setPhoneDrawingSize(tester);
-    await pumpApp(
-      tester,
-      backend: backend,
-      overrides: [pushProvider.overrideWithValue(push)],
-    );
+    await pumpApp(tester, backend: backend);
     await showChat(tester, ChatState.search.id);
     await tapAndSettle(tester, opens);
-    push.tap(CallItem(CallType.finished, TeamState.reviewer.id));
+    await showChat(tester, TeamState.reviewer.id);
     await letPageSettle(tester);
   }
 
   group(
-    "Given Search open on the phone, its ⋮ up in a sheet, and its reviewer's chat over both, from the notification that it finished,",
+    "Given Search open on the phone, its ⋮ up in a sheet, and its reviewer's chat opened over both,",
     () {
       testWidgets('when Back is pressed twice, 120 ms apart, '
           'then the sheet has closed over Search, and the app is still open.', (
@@ -347,7 +339,7 @@ void main() {
   );
 
   testWidgets(
-    "Given a screenshot of Search's opened whole on the phone, and its reviewer's chat over it, from the notification that it finished, "
+    "Given a screenshot of Search's opened whole on the phone, and its reviewer's chat opened over it, "
     'when Back is pressed twice, 120 ms apart, '
     'then the screenshot has closed over Search, and the app is still open.',
     (tester) async {

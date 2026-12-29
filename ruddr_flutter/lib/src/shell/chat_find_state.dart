@@ -148,7 +148,7 @@ final _openProvider = Provider.autoDispose.family<bool, ChatId>(
       ref.read(phoneFrameProvider).stands &&
           ref.watch(
             phoneLineProvider.select(
-              (line) => line.any((step) => step.panel.findShown == chat),
+              (line) => line.all.any((step) => step.panel.findShown == chat),
             ),
           ),
 );

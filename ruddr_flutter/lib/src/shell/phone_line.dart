@@ -233,35 +233,60 @@ PhoneStep? _before(PhoneStep top) {
 }
 
 /// The line under [top] where nothing says how you came to it, as in a
-/// window just narrowed to the phone's frame, and after a notification:
-/// Home, a member's coordinator's chat, the chat a project's view stands
-/// over, what [top] stands over, then what's between.
-List<PhoneStep> _standing(_Read read, PhoneStep top) {
-  final chats = read(chatsProvider).value ?? const <Chat>[];
+/// window just narrowed to the phone's frame: Home, the chat a project's view
+/// stands over, what [top] stands over, then what's between. It begins with
+/// [top]'s chat ([PhoneSteps.began]).
+PhoneSteps _standing(PhoneStep top) {
   final area = _areaOf(top);
-  final coordinator = switch (area.place) {
-    (PlaceKind.chat, final ChatId id) =>
-      chats.where((each) => each.id == id).firstOrNull?.coordinator,
-    _ => null,
-  };
-  PhoneStep thread(ChatId chat) => PhoneStep(
-    place: (PlaceKind.chat, chat),
-    owner: chat,
-    chat: chat,
-    rail: RailState(view: top.rail.view, project: top.rail.project),
+  return PhoneSteps(
+    [
+      PhoneStep(
+        place: homePlace,
+        rail: RailState(view: top.rail.view, project: top.rail.project),
+      ),
+      if (area.place.$1 == PlaceKind.view)
+        if (top.chat case final chat?) _thread(chat, top.rail),
+      area,
+      ..._between(top),
+    ],
+    began: switch (area.place) {
+      (PlaceKind.chat, final ChatId chat) => chat,
+      _ => null,
+    },
   );
-  return _once([
-    PhoneStep(
-      place: homePlace,
-      rail: RailState(view: top.rail.view, project: top.rail.project),
-    ),
-    if (coordinator != null && chats.any((each) => each.id == coordinator))
-      thread(coordinator),
-    if (area.place.$1 == PlaceKind.view)
-      if (top.chat case final chat?) thread(chat),
-    area,
-    ..._between(top),
-  ], top.place);
+}
+
+/// [chat]'s thread, over Home as [rail] has it.
+PhoneStep _thread(ChatId chat, RailState rail) => PhoneStep(
+  place: (PlaceKind.chat, chat),
+  owner: chat,
+  chat: chat,
+  rail: RailState(view: rail.view, project: rail.project),
+);
+
+/// Chat [ChatId]'s coordinator's, as the list has it; as it last had it, once
+/// the chat is deleted; null until the list comes, and for no member's.
+final _coordinatorProvider = NotifierProvider.autoDispose
+    .family<_Coordinator, ChatId?, ChatId>(_Coordinator.new);
+
+class _Coordinator extends Notifier<ChatId?> {
+  _Coordinator(this.chat);
+
+  final ChatId chat;
+
+  @override
+  ChatId? build() {
+    final listed = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            switch (chats.value?.where((each) => each.id == chat).firstOrNull) {
+              final row? => (coordinator: row.coordinator),
+              null => null,
+            },
+      ),
+    );
+    return listed == null ? stateOrNull : listed.coordinator;
+  }
 }
 
 /// [steps] with each place once, as it last stood, and none at [top], Home
@@ -315,22 +340,22 @@ bool _gone(_Read read, PhoneStep step) {
 
 /// The screens under the one that shows, Home first: what [phoneLineProvider]
 /// holds, or, where nothing says how you came here, how it stands
-/// ([_standing]); what's gone passed over. None while Home shows.
+/// ([_standing]), the coordinator's chat a member's began over
+/// ([PhoneSteps.began]); what's gone passed over. None while Home shows.
 final phoneUnderProvider = Provider.autoDispose<PhoneSteps>((ref) {
+  final top = ref.watch(phoneTopProvider);
   return PhoneSteps(
-    _under(
-      ref.watch,
-      ref.watch(phoneLineProvider),
-      ref.watch(phoneTopProvider),
-    ),
+    _under(ref.watch, _held(ref.watch, ref.watch(phoneLineProvider), top), top),
   );
 });
 
-/// The screens under [top], of [line] ([phoneUnderProvider]).
-List<PhoneStep> _under(_Read read, List<PhoneStep> line, PhoneStep top) {
-  if (top.place == homePlace) return const [];
-  final steps = line.isEmpty ? _standing(read, top) : _once(line, top.place);
-  return [
+/// The screens under [top] that [line] holds, or how it stands where that
+/// holds none ([_standing]): each once, what's gone passed over.
+PhoneSteps _held(_Read read, PhoneSteps line, PhoneStep top) {
+  if (top.place == homePlace) return PhoneSteps.none;
+  final PhoneSteps(:all, :began) = line.all.isEmpty ? _standing(top) : line;
+  final steps = _once(all, top.place);
+  return PhoneSteps([
     for (final (at, step) in steps.indexed)
       if (at == 0 || !_gone(read, step)) step,
     // A chat's Find stands over its chat, which stood over it while you were
@@ -340,22 +365,62 @@ List<PhoneStep> _under(_Read read, List<PhoneStep> line, PhoneStep top) {
       final ChatId chat,
     ) when !steps.any((step) => step.place == (PlaceKind.chat, chat)))
       _areaOf(top),
-  ];
+  ], began: began);
+}
+
+/// The screens under [top], [held] of them, with the one they began over
+/// ([_beganOver]) over Home.
+List<PhoneStep> _under(_Read read, PhoneSteps held, PhoneStep top) => [
+  for (final (at, step) in held.all.indexed) ...[
+    step,
+    if (at == 0)
+      if (_beganOver(read, held, top) case final over?
+          when !held.all.any((step) => step.place == over.place))
+        over,
+  ],
+];
+
+/// The chat of the coordinator of the one [held] began with, a member's
+/// ([PhoneSteps.began]), as the list has it now; null where the list hasn't
+/// come, has no such chat, or [top] is it.
+PhoneStep? _beganOver(_Read read, PhoneSteps held, PhoneStep top) {
+  final PhoneSteps(:all, :began) = held;
+  if (began == null) return null;
+  final coordinator = read(_coordinatorProvider(began));
+  if (coordinator == null || top.place == (PlaceKind.chat, coordinator)) {
+    return null;
+  }
+  final listed = read(
+    chatsProvider.select(
+      (chats) => chats.value?.any((each) => each.id == coordinator) ?? false,
+    ),
+  );
+  if (!listed) return null;
+  return _thread(coordinator, (all.skip(1).firstOrNull ?? top).rail);
 }
 
 /// Some steps, equal to others that are the same.
 @immutable
 class PhoneSteps {
-  const PhoneSteps(this.all);
+  const PhoneSteps(this.all, {this.began});
+
+  static const none = PhoneSteps([]);
 
   final List<PhoneStep> all;
 
-  @override
-  bool operator ==(Object other) =>
-      other is PhoneSteps && listEquals(other.all, all);
+  /// The chat they began with over Home, where a notification opened it, or
+  /// nothing says how you came to it. A member's stands over its
+  /// coordinator's, which isn't among them: the list says which that is, and
+  /// may come only later, as when the notification started Ruddr, and may
+  /// have changed by the time you go back there ([_beganOver]).
+  final ChatId? began;
 
   @override
-  int get hashCode => Object.hashAll(all);
+  bool operator ==(Object other) =>
+      other is PhoneSteps && other.began == began && listEquals(other.all, all);
+
+  @override
+  int get hashCode => Object.hash(began, Object.hashAll(all));
 }
 
 /// Whether the window has the phone's frame, as the phone's shell tells it
@@ -363,25 +428,37 @@ class PhoneSteps {
 final phoneFrameProvider = Provider<PhoneFrame>((ref) => PhoneFrame());
 
 class PhoneFrame {
-  var _shells = 0;
+  /// What closes what's open over each shell's screens.
+  final _shells = <VoidCallback>[];
 
-  bool get stands => _shells > 0;
+  bool get stands => _shells.isNotEmpty;
 
-  /// The phone's shell comes.
-  void comes() => _shells++;
+  /// The phone's shell comes, [closesOver] closing each sheet, question and
+  /// picture open over its screens, and Scan or Type it.
+  void comes(VoidCallback closesOver) => _shells.add(closesOver);
 
   /// It goes, as the window takes the desktop's frame.
-  void goes() => _shells--;
+  void goes(VoidCallback closesOver) => _shells.remove(closesOver);
+
+  /// Closes each sheet, question and picture open over the phone's screens,
+  /// under another screen or not, and Scan or Type it; none in the desktop's
+  /// frame.
+  void closeOver() {
+    for (final closesOver in [..._shells]) {
+      closesOver();
+    }
+  }
 }
 
 /// The line, while the window has the phone's frame: the screens you left,
 /// Home first, as each stood; empty while Home shows, or while nothing you
 /// opened says how you came to what shows. It goes as the window takes the
 /// desktop's frame, and never as the phone turns or its keyboard comes.
-final phoneLineProvider =
-    NotifierProvider.autoDispose<PhoneLine, List<PhoneStep>>(PhoneLine.new);
+final phoneLineProvider = NotifierProvider.autoDispose<PhoneLine, PhoneSteps>(
+  PhoneLine.new,
+);
 
-class PhoneLine extends Notifier<List<PhoneStep>> {
+class PhoneLine extends Notifier<PhoneSteps> {
   /// Whether something opens, or Back goes back: what opens within it is part
   /// of it.
   var _moving = false;
@@ -391,11 +468,12 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
   Place? _at;
 
   @override
-  List<PhoneStep> build() => const [];
+  PhoneSteps build() => PhoneSteps.none;
 
   PhoneStep get _top => ref.read(phoneTopProvider);
 
-  List<PhoneStep> get _steps => _under(ref.read, state, _top);
+  /// The line as it stands under the screen that shows.
+  PhoneSteps get _line => _held(ref.read, state, _top);
 
   void _move(void Function() move) {
     _moving = true;
@@ -424,42 +502,49 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
 
     if (_moving) return opens();
     final left = _leaving(_top);
-    final under = _steps;
+    final line = _line;
     _move(opens);
     final now = _top;
     if (now.place == left.place) return;
-    if (now.place == homePlace) {
-      state = const [];
-      return;
-    }
+    if (now.place == homePlace) return forget();
     final area = _areaOf(now);
-    final steps = [...under, if (_stays(left)) left];
+    final steps = [...line.all, if (_stays(left)) left];
     if (now.owner != left.owner && now.place != area.place && !straight) {
       steps.add(area);
     }
     if (steps.last.place == area.place) steps.addAll(_between(now));
-    state = _once(steps, now.place);
+    // Opened again, the coordinator's chat it began over goes to the top, as
+    // any place does.
+    final again = _beganOver(ref.read, line, left)?.place == now.place;
+    state = PhoneSteps(
+      _once(steps, now.place),
+      began: again ? null : line.began,
+    );
   }
 
   /// Does [open], as a notification does, which starts the line afresh: what
   /// it opens, over Home, a member's chat over its coordinator's.
   void afresh(void Function() open) {
     final left = _top;
-    final home = left.place == homePlace ? left : _steps.first;
+    final home = left.place == homePlace ? left : _line.all.first;
     _move(open);
     final now = _top;
-    state = now.place == homePlace
-        ? const []
-        : [home, ..._standing(ref.read, now).skip(1)];
+    if (now.place == homePlace) return forget();
+    final PhoneSteps(:all, :began) = _standing(now);
+    state = PhoneSteps(_once([home, ...all.skip(1)], now.place), began: began);
   }
 
   /// Goes back to the screen under the one that shows, as you left it.
   void back() {
     final top = _top;
-    final under = _steps;
-    if (under.isEmpty) return;
-    final to = under.last;
-    state = [...under]..removeLast();
+    final line = _line;
+    final to = _under(ref.read, line, top).lastOrNull;
+    if (to == null) return;
+    state = switch (line.all) {
+      // To Home, or off the line's first chat to the one it began over.
+      [_] => to.place == homePlace ? PhoneSteps.none : PhoneSteps(line.all),
+      final all => PhoneSteps([...all]..removeLast(), began: line.began),
+    };
     _move(() => _show(to, over: top));
   }
 
@@ -482,14 +567,15 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
     scheduleMicrotask(() {
       if (!ref.mounted || !byItself()) return;
       final shows = _top.place;
-      if (state.lastOrNull?.place != shows) return back();
-      state = [...state]..removeLast();
+      final PhoneSteps(:all, :began) = state;
+      if (all.lastOrNull?.place != shows) return back();
+      state = PhoneSteps([...all]..removeLast(), began: began);
       _at = shows;
     });
   }
 
   /// Forgets it, Home showing.
-  void forget() => state = const [];
+  void forget() => state = PhoneSteps.none;
 
   /// Whether [left] stays under what opened from it: not a new page asked
   /// for or a review on its way, whose place what comes takes, nor a new
