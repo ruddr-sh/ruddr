@@ -62,7 +62,7 @@ void main() {
   testWidgets(
     "Given a Claude that doesn't answer in time of a token, in the light theme, "
     'when you add Second and the window is captured, '
-    'then the capture shows Second added, not confirmed yet.',
+    'then the capture shows Second added, its token not confirmed yet.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showDesktop(
@@ -83,7 +83,7 @@ void main() {
   testWidgets(
     "Given a Claude that doesn't answer in time of a token, in the dark theme, "
     'when you add Second and the window is captured, '
-    'then the capture shows Second added, not confirmed yet.',
+    'then the capture shows Second added, its token not confirmed yet.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showDesktop(
@@ -104,7 +104,7 @@ void main() {
   testWidgets(
     "Given Second kept, its token not confirmed yet, in the light theme, "
     'when Providers opens from Claude and the window is captured, '
-    'then the capture shows Second under the combined bars, not confirmed yet.',
+    'then the capture shows Second under the combined bars, its token not confirmed yet.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showDesktop(tester, pageBackend(_secondUnconfirmed));
@@ -114,7 +114,7 @@ void main() {
 
       expect(
         providersWords(tester),
-        contains('Second · no chats · not confirmed yet'),
+        contains('Second · no chats · token not confirmed yet'),
       );
     },
   );
@@ -131,7 +131,7 @@ void main() {
       await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
       await captureWindow(tester, 's779-providers-open.light');
 
-      expect(providersWords(tester), contains('not confirmed yet'));
+      expect(providersWords(tester), contains('token not confirmed yet'));
     },
   );
 
@@ -145,7 +145,7 @@ void main() {
     await restOn(tester, inProvidersPanel(find.text('Second')));
     await captureWindow(tester, 's779-providers-refused.light');
 
-    expect(providersWords(tester), contains('Claude refused its token'));
+    expect(providersWords(tester), contains('Claude refused this token'));
   });
 
   testWidgets('Given Second refused after it was added, in the dark theme, '
@@ -158,13 +158,13 @@ void main() {
     await restOn(tester, inProvidersPanel(find.text('Second')));
     await captureWindow(tester, 's779-providers-refused.dark');
 
-    expect(providersWords(tester), contains('Claude refused its token'));
+    expect(providersWords(tester), contains('Claude refused this token'));
   });
 
   testWidgets(
     "Given the phone, and a Claude that doesn't answer in time of a token, in the light theme, "
     'when you add Second and the window is captured, '
-    'then the capture shows Second added, not confirmed yet.',
+    'then the capture shows Second added, its token not confirmed yet.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showPhone(
@@ -212,7 +212,7 @@ void main() {
     await openProvidersSheet(tester);
     await captureWindow(tester, 's779-phone-refused.light');
 
-    expect(providersWords(tester), contains('Claude refused its token'));
+    expect(providersWords(tester), contains('Claude refused this token'));
   });
 
   testWidgets(

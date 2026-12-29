@@ -262,9 +262,9 @@ List<String> rolesListOf(WidgetTester tester) => [
 ];
 
 /// Why what you wrote isn't saved, as the line under it in [place] says it,
-/// with what it offers (A569): "Its file changed at 14:31. Yours isn't
-/// saved. · Save mine · Show the file's", on the phone in two lines; null
-/// while no line shows.
+/// with what it offers (A569): "Its file changed at 14:31. Your changes
+/// aren't saved. · Save my changes · Use the file's version", on the phone in
+/// two lines; null while no line shows.
 String? unsavedIn(WidgetTester tester, Finder place) {
   final lines = <String>[];
   for (final text in tester.widgetList<Text>(

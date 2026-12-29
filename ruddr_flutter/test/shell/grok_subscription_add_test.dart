@@ -699,7 +699,7 @@ void main() {
 
       testWidgets(
         "when you open Grok's row, rest on Second and click its Remove, "
-        'then it asks once, in place, whether to remove Second: Grok signs it out, Ruddr forgets its login, and its chat starts on Main from its next launch.',
+        'then it asks once, in place, whether to remove Second: Grok signs it out, Ruddr forgets its login, and its chat starts on Main from its next start.',
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, grokFigure);
@@ -711,7 +711,7 @@ void main() {
           expect(questionWords(tester), [
             'Remove Second?',
             'Grok signs it out, and Ruddr forgets its login. Its chat starts '
-                'on Main from its next launch.',
+                'on Main from its next start.',
             'Cancel',
             'Remove',
           ]);
@@ -801,7 +801,7 @@ void main() {
               'words': [
                 'Remove Second?',
                 'Grok signs it out, and Ruddr forgets its login. Its chat starts '
-                    'on Main from its next launch.',
+                    'on Main from its next start.',
                 'Cancel',
                 'Remove',
               ],

@@ -545,7 +545,7 @@ void main() {
                     .having(
                       (error) => error.message,
                       'message',
-                      'hc\'s answer was lost, so it may have gone through',
+                      'its answer was lost, so it may have gone through',
                     ),
               );
             },

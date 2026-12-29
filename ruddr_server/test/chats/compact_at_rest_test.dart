@@ -138,7 +138,7 @@ void main() {
                         .having(
                           (error) => error.message,
                           'message',
-                          'its terminal isn\'t ready yet',
+                          'the agent\'s terminal isn\'t ready yet',
                         ),
                   ),
                 );
@@ -179,7 +179,7 @@ void main() {
                   expect(refusal?.kind, AgentErrorKind.stopped);
                   expect(
                     refusal?.message,
-                    'chat ${resting.chatId}: no agent running at rest or at work to compact',
+                    'chat ${resting.chatId}: no agent is running to compact',
                   );
                   expect(runs, 1);
                 },

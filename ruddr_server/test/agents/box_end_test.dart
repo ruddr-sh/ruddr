@@ -585,7 +585,7 @@ void main() {
                   isA<AgentException>().having(
                     (error) => error.message,
                     'message',
-                    'its terminal has ended',
+                    'the agent\'s terminal has ended',
                   ),
                   ['${agent.id} paste Fix the parser.'],
                   isEmpty,

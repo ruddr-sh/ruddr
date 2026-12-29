@@ -942,7 +942,7 @@ class _StepView extends ConsumerWidget {
         defaultTargetPlatform == TargetPlatform.macOS
             ? 'Ruddr is on this Mac already'
             : 'Ruddr is on this PC already',
-        refused ?? 'Pair this app to go on with your chats.',
+        refused ?? 'Pair this app to open your chats.',
       ),
       AgentPick(failed: (:final agent, :final words)?, :final tiles) => (
         _pickHeading,

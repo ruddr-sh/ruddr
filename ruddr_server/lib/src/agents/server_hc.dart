@@ -309,29 +309,32 @@ bool terminalEnded(Object error) =>
 /// hc's [error] as the server's own (SPEC §12.1): its kind by hc's, in the
 /// server's words where hc's name a terminal of its own, `t7`, or its own
 /// state (S755), else in hc's, as why a program didn't start; null for an
-/// error that isn't hc's. A chat's terminal's (AgentService) and a sign-in's
-/// (SignIns).
-AgentException? agentErrorOf(Object error) => switch (error) {
+/// error that isn't hc's. An agent's terminal's (AgentService); [whose] for
+/// one of yours (ChatTerminals) and a sign-in's (SignIns), which run none.
+AgentException? agentErrorOf(
+  Object error, {
+  String whose = 'the agent\'s',
+}) => switch (error) {
   HcUnavailableException() when mayHaveDone(error) => AgentException(
     kind: AgentErrorKind.unavailable,
-    message: 'hc\'s answer was lost, so it may have gone through',
+    message: 'its answer was lost, so it may have gone through',
   ),
   HcException(:final kind, :final message) => switch (kind) {
     'blocked' => AgentException(
       kind: AgentErrorKind.blocked,
-      message: 'it waits on you: answer what it asks first',
+      message: 'the agent waits on you: answer it first',
     ),
     'finished' => AgentException(
       kind: AgentErrorKind.stopped,
-      message: 'its terminal has ended',
+      message: '$whose terminal has ended',
     ),
     'not_found' => AgentException(
       kind: AgentErrorKind.notFound,
-      message: 'its terminal is gone',
+      message: '$whose terminal is gone',
     ),
     'unavailable' => AgentException(
       kind: AgentErrorKind.failed,
-      message: 'its terminal isn\'t ready yet',
+      message: '$whose terminal isn\'t ready yet',
     ),
     'invalid_params' || 'spawn_failed' => AgentException(
       kind: AgentErrorKind.invalid,
@@ -341,7 +344,7 @@ AgentException? agentErrorOf(Object error) => switch (error) {
   },
   HcUnavailableException() => AgentException(
     kind: AgentErrorKind.unavailable,
-    message: 'the server can\'t reach hc now',
+    message: 'Ruddr can\'t reach the service that runs your agents',
   ),
   HcProtocolException() => AgentException(
     kind: AgentErrorKind.failed,

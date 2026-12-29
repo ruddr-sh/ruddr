@@ -222,7 +222,7 @@ final class SignIns {
         view: view,
         sizes: sizes,
         readers: false,
-        failure: (error) => agentErrorOf(error) ?? error,
+        failure: (error) => agentErrorOf(error, whose: 'its') ?? error,
       );
       yield* _ending(signIn);
     } finally {
@@ -605,7 +605,7 @@ final class SignIns {
     } on Object catch (error) {
       // Its end, if one came meanwhile, left its folder to it.
       if (signIn.over) await _drop(folder);
-      throw agentErrorOf(error) ?? error;
+      throw agentErrorOf(error, whose: 'its') ?? error;
     } finally {
       signIn.running = false;
     }
@@ -922,7 +922,7 @@ final class SignIns {
           },
         );
       } on Object catch (error) {
-        throw agentErrorOf(error) ?? error;
+        throw agentErrorOf(error, whose: 'its') ?? error;
       }
       final signIn = _SignIn(
         kind,

@@ -248,8 +248,8 @@ final class MemberAsks implements OwedLines {
         '$name asks to use ${row.what} (approval ${row.approvalId}) · '
             'ruddr agent deny $name ${row.approvalId} · '
             'ruddr agent forward $name ${row.approvalId}',
-      // One that couldn't come back says so itself (S770).
-      _ when row.what.startsWith(AgentService.notBack) =>
+      // One whose agent couldn't come back says so itself (S770).
+      _ when agents.endedComingBack(row.chatId) =>
         '$name ${row.what}, chat ${row.chatId} (stop ${stopId(row)}) · '
             'ruddr agent forward $name ${stopId(row)}',
       _ =>

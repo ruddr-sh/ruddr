@@ -202,8 +202,8 @@ enum ChatItemKind implements _is.SerializableModel {
   /// subscriptionLine. "Pinned to `Second` subscription · by you, 11:12",
   /// "Unpinned from `Second` subscription · by you, 11:14", "Moves to
   /// `Main` subscription at its next rest · by you, 11:12". And where its
-  /// subscription went from under it (S779): "`Second` is removed. This
-  /// chat runs on Main from its next launch."
+  /// subscription went from under it (S779): "The subscription `Second`
+  /// was removed. This chat runs on Main from its next start."
   subscriptionChoice,
 
   /// What a usage limit's hold waits for, each time its rules decide it

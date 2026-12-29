@@ -537,8 +537,8 @@ void main() {
                   },
                   (
                     AgentErrorKind.invalid,
-                    'Claude\'s box still holds your message that wasn\'t '
-                        'sent: send it again, or clear it in its terminal',
+                    'a message you sent before still stands in Claude\'s terminal: '
+                        'send it again, or clear it there',
                   ),
                 );
               },
@@ -608,8 +608,8 @@ void main() {
                 () {
                   const behind = (
                     AgentErrorKind.invalid,
-                    'Claude\'s box still holds your message that wasn\'t '
-                        'sent: send it again, or clear it in its terminal',
+                    'a message you sent before still stands in Claude\'s terminal: '
+                        'send it again, or clear it there',
                   );
                   expect(
                     [
@@ -839,8 +839,8 @@ void main() {
                     },
                     (
                       AgentErrorKind.invalid,
-                      'Claude\'s box still holds your message that wasn\'t '
-                          'sent: send it again, or clear it in its terminal',
+                      'a message you sent before still stands in Claude\'s terminal: '
+                          'send it again, or clear it there',
                     ),
                   );
                 },
@@ -916,8 +916,8 @@ void main() {
                   [for (final fate in after) (fate.kind, fate.reason)],
                   List.filled(3, (
                     SendFateKind.refused,
-                    'Claude\'s box still holds your message that wasn\'t '
-                        'sent: send it again, or clear it in its terminal',
+                    'a message you sent before still stands in Claude\'s terminal: '
+                        'send it again, or clear it there',
                   )),
                 );
               },
@@ -995,8 +995,8 @@ void main() {
                   },
                   (
                     AgentErrorKind.invalid,
-                    'Claude\'s box still holds your message that wasn\'t '
-                        'sent: send it again, or clear it in its terminal',
+                    'a message you sent before still stands in Claude\'s terminal: '
+                        'send it again, or clear it there',
                   ),
                 );
               },

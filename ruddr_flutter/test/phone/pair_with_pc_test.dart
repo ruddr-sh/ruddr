@@ -310,9 +310,7 @@ void main() {
       await cameraReads(tester, scanner, studioQr().payload);
 
       expect(
-        onScan(
-          "That code doesn't pair: it's wrong, already used, or older than 5 minutes.",
-        ),
+        onScan('That code is wrong, already used, or more than 5 minutes old.'),
         findsOneWidget,
       );
     },
@@ -421,7 +419,7 @@ void main() {
 
       expect(
         onScan(
-          "Your computer answered, but the pairing didn't finish. Open Pair a phone there again.",
+          "Pairing didn't finish. Open Pair a phone on your computer and try again.",
         ),
         findsOneWidget,
       );
@@ -445,7 +443,7 @@ void main() {
 
       expect(
         onScan(
-          "This phone couldn't keep the pairing. Open Pair a phone on your computer again.",
+          "This phone couldn't save the pairing. Open Pair a phone on your computer and try again.",
         ),
         findsOneWidget,
       );
@@ -710,7 +708,7 @@ void main() {
 
         await typeIn(tester, 'Address', '192.168.1');
 
-        expect(onTypeIt("isn't an address"), findsNothing);
+        expect(onTypeIt('Enter an address'), findsNothing);
       },
     );
 
@@ -732,7 +730,7 @@ void main() {
           (
             said: under(
               'Address',
-              "That isn't an address, such as 192.168.1.23.",
+              'Enter an address, such as 192.168.1.23.',
             ).evaluate().length,
             hint: onTypeIt('As your PC shows it').evaluate().length,
           ),
@@ -808,7 +806,7 @@ void main() {
 
         expect(
           (
-            said: onTypeIt("isn't an address").evaluate().length,
+            said: onTypeIt('Enter an address').evaluate().length,
             hint: under(
               'Address',
               "As your PC shows it under Can't scan?",
@@ -831,7 +829,7 @@ void main() {
       await tapAndSlide(tester, typedField('Address'));
       await tapAndSlide(tester, typedField('Code'));
 
-      expect(onTypeIt("isn't an address"), findsNothing);
+      expect(onTypeIt('Enter an address'), findsNothing);
     });
 
     testWidgets('when 192.168.1 is typed and Back is tapped, '
@@ -850,7 +848,7 @@ void main() {
       final leaving = await eachFrame(
         tester,
         motionLimit,
-        () => onTypeIt("isn't an address").evaluate().length,
+        () => onTypeIt('Enter an address').evaluate().length,
       );
 
       expect(leaving.toSet(), {0});
@@ -1007,7 +1005,7 @@ void main() {
           tester,
           motionLimit,
           () => (
-            opacityOf(tester, onTypeIt("isn't an address")),
+            opacityOf(tester, onTypeIt('Enter an address')),
             tester.getTopLeft(find.text('Code')).dy,
           ),
         );

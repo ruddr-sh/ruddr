@@ -916,7 +916,7 @@ class _Runs extends StatelessWidget {
 
 /// What a subscription says while its agent hasn't confirmed its token
 /// (S779).
-const _unconfirmed = 'not confirmed yet';
+const _unconfirmed = 'token not confirmed yet';
 
 /// [child], with the tip of a look of Ruddr's at a subscription that
 /// brought none of [vendor]'s figures, as it ended at [looked] (S663): none
@@ -1043,7 +1043,7 @@ class _SubscriptionBlock extends HookWidget {
     final says = <TextSpan?>[
       if (refused)
         TextSpan(
-          text: '${vendor.name} refused its token',
+          text: '${vendor.name} refused this token',
           style: TextStyle(color: palette.levelBad),
         ),
       if (looking)
@@ -1147,9 +1147,11 @@ class _SubscriptionBlock extends HookWidget {
           );
     // What stands after its name takes a line under it where the phone's
     // text is larger, which leaves the two too little on one (A496), and so
-    // does why its agent refused it on the phone, beside its two actions.
+    // does what its token waits for on the phone: why its agent refused it,
+    // beside its two actions, or that it isn't confirmed yet.
+    final tokenSays = refused || subscription.unconfirmedSince != null;
     final under =
-        (TextSize.larger(context) || (sheet && refused)) &&
+        (TextSize.larger(context) || (sheet && tokenSays)) &&
         (chip != null || beside.isNotEmpty || said != null);
     // The chip's ground reaches into the room before it, so that its words
     // stand where Main's do (page 66's `.pc.gh`).
@@ -1357,14 +1359,14 @@ class _Remove extends ConsumerWidget {
     final chats = subscription.chats;
     // A login file's agent signs it out; a token just goes.
     final goes = refused
-        ? 'Ruddr forgot its token as ${vendor.name} refused it.'
+        ? 'Ruddr removed this token, as ${vendor.name} refused it.'
         : vendor.can.contains(AgentCan.loginSubscriptions)
         ? '${vendor.name} signs it out, and Ruddr forgets its login.'
         : 'Ruddr forgets its token.';
     final next = switch (chats) {
       0 => null,
-      1 => 'Its chat starts on Main from its next launch.',
-      _ => 'Its $chats chats start on Main from their next launch.',
+      1 => 'Its chat starts on Main from its next start.',
+      _ => 'Its $chats chats start on Main from their next start.',
     };
     // Its question stands though the subscription goes from under it.
     final backend = ref.watch(backendProvider);

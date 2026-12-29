@@ -112,8 +112,8 @@ void main() {
 
               expect(
                 refusal,
-                'Codex\'s box still holds your message that wasn\'t sent: send '
-                'it again, or clear it in its terminal',
+                'a message you sent before still stands in Codex\'s terminal: '
+                'send it again, or clear it there',
               );
             },
           );

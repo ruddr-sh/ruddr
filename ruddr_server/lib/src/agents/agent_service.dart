@@ -14194,11 +14194,12 @@ final class AgentService {
   /// (S779; Subscriptions.goneOf), say so in one line, once: the one picked
   /// for it while that waits, which its pin holds it on, else the one its
   /// process runs on. A pin there goes with it ([pins]), and its line comes
-  /// with that: "`Second` is removed. This chat runs on Main from its next
-  /// launch." A pin made since stays: it holds the chat on Main. One whose login refused its token tells each chat on it,
-  /// pinned or not: "Claude refused `Second`'s token. …". A chat a usage
-  /// limit holds is told the first of the two sentences alone, as its
-  /// limit's rules move it now, or have it wait, in a line of their own.
+  /// with that: "The subscription `Second` was removed. This chat runs on
+  /// Main from its next start." A pin made since stays: it holds the chat on
+  /// Main. One whose login refused its token tells each chat on it, pinned
+  /// or not: "Claude refused `Second`'s token. …". A chat a usage limit
+  /// holds is told the first of the two sentences alone, as its limit's
+  /// rules move it now, or have it wait, in a line of their own.
   /// Called as the subscriptions change, and as the server starts, for one
   /// that went before its chats were told.
   Future<void> leaveGoneSubscriptions() async {
@@ -15393,10 +15394,10 @@ final class AgentService {
 
   /// Why chat [chatId]'s agent couldn't come back
   /// ([m.AgentRecord.endedComingBack]; S770), as `ruddr agent ls` and its
-  /// coordinator's line say it: `couldn't come back: its program ended as it
-  /// started, code 1`; and how much waits for it still, where something
-  /// brings it back, as Resume all ([_endedForGood]): `; 1 message waits for
-  /// it`. Null for one that didn't try, or did.
+  /// coordinator's line say it: `couldn't resume: it ended as it started,
+  /// code 1`; and how much waits for it still, where something brings it
+  /// back, as Resume all ([_endedForGood]): `; 1 message waits for it`. Null
+  /// for one that didn't try, or did.
   Future<String?> whyNotBack(int chatId) async {
     final chat = _chats[chatId];
     final record = _moves.recordOf(chatId);
@@ -15410,20 +15411,16 @@ final class AgentService {
         await _storeHolds(chat, session) == false;
     final code = record.latestTerminal?.exitCode;
     final why = gone
-        ? 'its session\'s file is gone'
-        : 'its program ended as it started${code == null ? '' : ', code $code'}';
+        ? 'its session\'s file is missing'
+        : 'it ended as it started${code == null ? '' : ', code $code'}';
     final waits = switch (record.held) {
       _ when _endedForGood(record) => '',
       0 => '',
       1 => '; 1 message waits for it',
       final held => '; $held messages wait for it',
     };
-    return '$notBack: $why$waits';
+    return 'couldn\'t resume: $why$waits';
   }
-
-  /// What [whyNotBack]'s words start with, which say by themselves that its
-  /// agent stopped: its coordinator's line adds nothing before them.
-  static const notBack = 'couldn\'t come back';
 
   /// Runs chat [chatId]'s [launch] (S168): a resume on its session, a
   /// fresh start or its Undo, with the pick and role it takes; hc's answer
@@ -19731,7 +19728,7 @@ final class AgentService {
     if (message == null || !_goingAgain.add(message.id!)) {
       throw AgentException(
         kind: AgentErrorKind.notFound,
-        message: 'no message $id not sent in chat $chatId',
+        message: 'this message can\'t be sent again',
       );
     }
     return _goAgain(message, () {

@@ -405,7 +405,7 @@ void main() {
     "then nothing overflows, and why it didn't go and Send stand above the keyboard.",
     (tester) async {
       const why =
-          "Claude's box still holds your message that wasn't sent: send it again, or clear it in its terminal";
+          "a message you sent before still stands in Claude's terminal: send it again, or clear it there";
       setShortSideways(tester);
       await pumpApp(tester, backend: Threaded.backend()..threadRefusal = why);
       await readDecisions(tester);

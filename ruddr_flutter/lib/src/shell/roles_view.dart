@@ -1043,7 +1043,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
     return _backend.roleFile(key.name, key.place, project: project);
   }
 
-  /// Save mine: writes what you wrote over the file as it is now, or as a
+  /// Save my changes: writes what you wrote over the file as it is now, or as a
   /// file again once it's gone, and closes the instructions open full screen,
   /// as Done does.
   void saveMine() {
@@ -1061,7 +1061,8 @@ class RolesView extends Notifier<RolesAndTeams?> {
     state = state?.copyWith(editing: false);
   }
 
-  /// Show the file's: what you wrote goes, and its file shows as it is.
+  /// Use the file's version: what you wrote goes, and its file shows as it
+  /// is.
   void showTheFile() {
     final draft = _draftNow;
     final theirs = draft?.theirs;
@@ -1244,7 +1245,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
     final naming = state?.naming;
     if (naming == null) return null;
     final made = memberNameOf(typed);
-    if (made == null) return 'Letters, digits, - and _, up to 32';
+    if (made == null) return namesTakeWords;
     final key = (name: made, place: naming.place, team: naming.team);
     if (state!.lists(key)) return _takenIn(naming);
     // A copy takes what you wrote in what it copies, saved first, or as you
@@ -2300,9 +2301,9 @@ class _RolePane extends ConsumerWidget {
 
 /// Why what you wrote in a role or a team template isn't in its file (A569),
 /// under its instructions or its agents: its file changed where you changed
-/// it, and when, or it's gone, then Save mine, which writes yours over it,
-/// and Show the file's, which takes yours back; on the phone the two on a
-/// line of their own. In a composer's words for what it couldn't send, it
+/// it, and when, or it's missing, then Save my changes, which writes yours
+/// over it, and Use the file's version, which takes yours back; on the phone
+/// the two on a line of their own. In a composer's words for what it couldn't send, it
 /// opens in as it comes and folds away as either is chosen, or as what you
 /// write no longer meets what changed.
 class UnsavedLine extends ConsumerWidget {
@@ -2349,17 +2350,17 @@ class UnsavedLine extends ConsumerWidget {
     );
     final why = [
       switch (unsaved) {
-        Unsaved(gone: true) => 'Its file is gone.',
+        Unsaved(gone: true) => "The role's file is missing.",
         Unsaved(:final at?) => _changed(at, ref.read(clockProvider).now()),
         _ => 'Its file changed.',
       },
-      "Yours isn't saved.",
+      "Your changes aren't saved.",
     ].join(' ');
     final acts = [
-      act('Save mine', views.saveMine),
+      act('Save my changes', views.saveMine),
       if (!unsaved.gone) ...[
         const TextSpan(text: ' · '),
-        act("Show the file's", views.showTheFile),
+        act("Use the file's version", views.showTheFile),
       ],
     ];
     if (FormFactor.of(context) != FormFactor.phone) {

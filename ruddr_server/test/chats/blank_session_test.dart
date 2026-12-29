@@ -617,7 +617,7 @@ void main() {
 
           test(
             'when you resume it, and its program ends with code 1 at once, '
-            'then it resumed that session, and says that its file is gone.',
+            'then it resumed that session, and says that its file is missing.',
             () async {
               world.terminals.onRun = (address) =>
                   world.terminals.exit(address);
@@ -634,7 +634,7 @@ void main() {
                 ),
                 (
                   's770-gone',
-                  'couldn\'t come back: its session\'s file is gone',
+                  'couldn\'t resume: its session\'s file is missing',
                 ),
               );
             },

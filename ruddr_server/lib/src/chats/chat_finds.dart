@@ -229,7 +229,7 @@ final class _Search {
         failed: (error) => _fail(
           AgentException(
             kind: AgentErrorKind.failed,
-            message: "chat $chatId couldn't be read through",
+            message: "part of this chat couldn't be read",
           ),
           error,
         ),
@@ -240,7 +240,7 @@ final class _Search {
       _fail(
         AgentException(
           kind: AgentErrorKind.failed,
-          message: "chat $chatId couldn't be read through",
+          message: "part of this chat couldn't be read",
         ),
         '${error.runtimeType}',
       );

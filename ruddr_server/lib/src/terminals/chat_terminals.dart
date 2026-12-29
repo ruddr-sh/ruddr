@@ -328,7 +328,7 @@ final class ChatTerminals {
         },
       );
     } on Object catch (error) {
-      throw agentErrorOf(error) ?? error;
+      throw agentErrorOf(error, whose: 'its') ?? error;
     }
     _log('chat ${team.id} started ${terminal.address}');
     return _viewOf(terminal, team.id!);
@@ -383,7 +383,7 @@ final class ChatTerminals {
           view: view,
           sizes: agents.terminalSizes,
           readers: false,
-          failure: (error) => agentErrorOf(error) ?? error,
+          failure: (error) => agentErrorOf(error, whose: 'its') ?? error,
         );
       } else {
         yield* _lastScreen(terminal);
@@ -413,7 +413,7 @@ final class ChatTerminals {
         leftovers: agents.leftovers,
       );
     } on Object catch (error) {
-      throw agentErrorOf(error) ?? error;
+      throw agentErrorOf(error, whose: 'its') ?? error;
     }
     _log('ended $address');
   }
@@ -593,7 +593,7 @@ final class ChatTerminals {
     try {
       last = await _readLast(address);
     } on Object catch (error) {
-      throw agentErrorOf(error) ?? error;
+      throw agentErrorOf(error, whose: 'its') ?? error;
     }
     yield TerminalEvent(
       kind: TerminalEventKind.size,

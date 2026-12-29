@@ -103,7 +103,7 @@ void main() {
     () {
       const words = 'Check the tests.';
       const why =
-          "Claude's box still holds your message that wasn't sent: send it again, or clear it in its terminal";
+          "a message you sent before still stands in Claude's terminal: send it again, or clear it there";
       final search = ChatState.search.id;
       late Unwritten backend;
 
@@ -370,7 +370,7 @@ void main() {
     (tester) async {
       const words = 'Check the tests.';
       const why =
-          "Claude's box still holds your message that wasn't sent: send it again, or clear it in its terminal";
+          "a message you sent before still stands in Claude's terminal: send it again, or clear it there";
       final backend = KeepsReplies();
       final thread = Threaded.context.id;
       await startThreaded(tester, backend);

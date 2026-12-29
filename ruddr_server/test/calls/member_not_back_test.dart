@@ -89,8 +89,8 @@ void main() {
               await world.made();
 
               expect(told(), [
-                'implementer couldn\'t come back: its program ended as it '
-                    'started, code 1, chat '
+                'implementer couldn\'t resume: it ended as it started, '
+                    'code 1, chat '
                     '${member.chatId} (stop s${await world.stopRowOf(member.chatId)}) · '
                     'ruddr agent forward implementer '
                     's${await world.stopRowOf(member.chatId)}',
@@ -108,8 +108,7 @@ void main() {
                 await listed(),
                 (
                   'stopped',
-                  'couldn\'t come back: its program ended as it started, '
-                      'code 1',
+                  'couldn\'t resume: it ended as it started, code 1',
                 ),
               );
             },
@@ -169,8 +168,8 @@ void main() {
               expect(
                 told().last,
                 startsWith(
-                  'implementer couldn\'t come back: its program ended as it '
-                  'started, code 1, chat ',
+                  'implementer couldn\'t resume: it ended as it started, '
+                  'code 1, chat ',
                 ),
               );
             },
@@ -243,8 +242,8 @@ void main() {
               expect(
                 told().last,
                 startsWith(
-                  'implementer couldn\'t come back: its program ended as it '
-                  'started, code 1, chat ',
+                  'implementer couldn\'t resume: it ended as it started, '
+                  'code 1, chat ',
                 ),
               );
             },
@@ -261,8 +260,7 @@ void main() {
                 (view.state, view.message),
                 (
                   'stopped',
-                  'couldn\'t come back: its program ended as it started, '
-                      'code 0',
+                  'couldn\'t resume: it ended as it started, code 0',
                 ),
               );
             },

@@ -290,7 +290,7 @@ class PauseButton extends HookConsumerWidget {
     return (
       title: 'Pause $name?',
       words: working > 0 ? "It's at work. It $stops" : "It's at rest now.",
-      more: 'Its session stays, and Resume continues from there.',
+      more: 'Its session is saved, and it resumes from there.',
       works: working > 0,
     );
   }
@@ -302,7 +302,7 @@ class PauseButton extends HookConsumerWidget {
       1 => '1 of its $all agents is at work. It $stops',
       _ => '$working of its $all agents are at work. Each $stops',
     },
-    more: 'Their sessions stay, and Resume continues from there.',
+    more: 'Their sessions are saved, and they resume from there.',
     works: working > 0,
   );
 }

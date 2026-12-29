@@ -275,7 +275,7 @@ void main() {
         await tester.tap(foundRow(near.text));
         await settle(tester);
 
-        await tester.tap(find.bySemanticsLabel('The next one'));
+        await tester.tap(find.bySemanticsLabel('Next result'));
         await settle(tester);
 
         expect(
@@ -293,7 +293,7 @@ void main() {
         await tester.tap(foundRow(far.first.text));
         await settle(tester);
 
-        await tester.tap(find.bySemanticsLabel('The one before'));
+        await tester.tap(find.bySemanticsLabel('Previous result'));
         await settle(tester);
 
         expect(

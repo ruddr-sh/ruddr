@@ -38,7 +38,7 @@ import 'waits_for_test.dart' show statusBarGround;
 /// The stop's words where another app holds the pairing, on a PC.
 const onThisPc = [
   'Ruddr is on this PC already',
-  'Pair this app to go on with your chats.',
+  'Pair this app to open your chats.',
   'Pair this app',
 ];
 

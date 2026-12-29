@@ -84,6 +84,9 @@ String? memberNameOf(String name) {
   return Role.namePattern.hasMatch(made) ? made : null;
 }
 
+/// What a name's field says of one [memberNameOf] can't make.
+const namesTakeWords = 'Up to 32 letters, digits, - or _';
+
 /// The rows of [team], or of a team with its coordinator alone when null:
 /// its coordinator first, named so unless the template names it, then its
 /// members, each named as the template names it, else after its role,
@@ -1177,9 +1180,9 @@ class TeamRowView extends HookConsumerWidget {
   /// Its face on the phone (design page 68's `.mrow .av`).
   static const _phoneFace = 36.0;
 
-  /// What the row of the agent [name] says while its role is gone
+  /// What an agent's row, under its name, says while its role is gone
   /// ([roleGone]).
-  static String goneWords(String name) => "$name's role is gone";
+  static const goneWords = 'Role file missing';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1232,7 +1235,7 @@ class TeamRowView extends HookConsumerWidget {
           name: name,
           // In no role, it says so, as the desktop's row does.
           says: gone
-              ? goneWords(name)
+              ? goneWords
               : [
                   agent.role ?? 'No role',
                   runsOnLine(ref.watch(agentProvider(kind)), model, effort),
@@ -1380,7 +1383,7 @@ class TeamRowView extends HookConsumerWidget {
                     alignment: Alignment.centerLeft,
                     child: gone
                         ? Text(
-                            goneWords(name),
+                            goneWords,
                             // Two lines in its row, for a longer name.
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,

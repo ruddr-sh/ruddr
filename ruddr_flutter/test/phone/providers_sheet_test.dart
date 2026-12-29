@@ -16,7 +16,8 @@ import '../support/keys.dart' show tipSays;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart' show motionLimit, uncutOf;
-import '../support/phone.dart' show setPhoneDrawingSize;
+import '../support/phone.dart'
+    show narrowPhone, setPhoneDrawingSize, setWindowSize;
 import '../support/system.dart' show setReducedMotion;
 import '../support/templates.dart' show buttonSaying;
 import 'state_today_test.dart' show pressBack;
@@ -599,6 +600,47 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Second on Max, Claude still to confirm its token, on a phone 360 wide, "
+    "when you open Providers and tap Claude's head, "
+    "then Second's name and that its token isn't confirmed yet are both read whole.",
+    (tester) async {
+      final first = SubscriptionsDrawn.machine.subscriptions.first;
+      await showPhone(
+        tester,
+        FakeBackend(
+          machine: ProvidersDrawn.machine.copyWith(
+            subscriptions: [
+              first,
+              Subscription(
+                vendor: first.vendor,
+                name: 'Second',
+                id: 2,
+                plan: SubscriptionPlan.max,
+                unconfirmedSince: ProvidersDrawn.now,
+              ),
+            ],
+          ),
+        ),
+      );
+      setWindowSize(tester, narrowPhone);
+      await tester.pump();
+
+      await openProvidersSheet(tester);
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      bool cut(String words) => tester
+          .renderObject<RenderParagraph>(
+            inProvidersPanel(find.text(words, findRichText: true)),
+          )
+          .didExceedMaxLines;
+      expect(
+        (name: cut('Second'), token: cut('token not confirmed yet')),
+        (name: false, token: false),
+      );
+    },
+  );
+
   group(
     "Given Second read 6 h ago, at 08:31, and Ruddr's look at it under way since 14:30,",
     () {
@@ -805,7 +847,7 @@ void main() {
       final row = tester.renderObject<RenderParagraph>(says);
       expect(
         (row.text.toPlainText(), row.didExceedMaxLines),
-        ('reading… · not confirmed yet', false),
+        ('reading… · token not confirmed yet', false),
       );
     },
   );
@@ -844,7 +886,7 @@ void main() {
       final row = tester.renderObject<RenderParagraph>(says);
       expect(
         (row.text.toPlainText(), row.didExceedMaxLines),
-        ('nothing new · not confirmed yet', false),
+        ('nothing new · token not confirmed yet', false),
       );
     },
   );

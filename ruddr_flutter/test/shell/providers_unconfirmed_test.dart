@@ -143,7 +143,7 @@ void main() {
 
     testWidgets(
       'when you add Second and press Done, '
-      'then Providers names Second under the combined bars as not confirmed yet.',
+      'then Providers names Second under the combined bars, its token not confirmed yet.',
       (tester) async {
         await addSecond(tester);
 
@@ -155,7 +155,7 @@ void main() {
           providersWords(tester),
           containsAllInOrder([
             'Providers',
-            'Second · no chats · not confirmed yet',
+            'Second · no chats · token not confirmed yet',
           ]),
         );
       },
@@ -246,7 +246,9 @@ void main() {
     );
 
     testWidgets("when you add Second, press Done and open Claude's row, "
-        "then Second's head says not confirmed yet.", (tester) async {
+        "then Second's head says its token isn't confirmed yet.", (
+      tester,
+    ) async {
       await addSecond(tester);
       await tapInProviders(tester, inAdding(buttonSaying('Done')));
       await tester.pump(motionLimit);
@@ -258,7 +260,7 @@ void main() {
       expect(words.sublist(words.indexOf('Second')).take(4), [
         'Second',
         'Max',
-        'not confirmed yet',
+        'token not confirmed yet',
         'no chats',
       ]);
     });
@@ -414,7 +416,7 @@ void main() {
 
       testWidgets(
         'when you open Providers, '
-        "then Second stands under Claude's windows, saying Claude refused its token alone.",
+        "then Second stands under Claude's windows, saying Claude refused this token alone.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -423,7 +425,7 @@ void main() {
           final words = wordsOfVendor(tester, 'Claude');
           expect(words.sublist(words.indexOf('Second')), [
             'Second',
-            'Claude refused its token',
+            'Claude refused this token',
           ]);
         },
       );
@@ -478,7 +480,7 @@ void main() {
 
           expect(questionWords(tester), [
             'Remove Second?',
-            'Ruddr forgot its token as Claude refused it.',
+            'Ruddr removed this token, as Claude refused it.',
             'Cancel',
             'Remove',
           ]);
@@ -519,7 +521,7 @@ void main() {
 
           final why = tester.renderObject<RenderParagraph>(
             find.descendant(
-              of: inProvidersPanel(find.text('Claude refused its token')),
+              of: inProvidersPanel(find.text('Claude refused this token')),
               matching: find.byType(RichText),
             ),
           );

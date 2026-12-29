@@ -202,8 +202,8 @@ abstract class ProviderSubscription
   DateTime? lookedAt;
 
   /// Since when its token waits for Claude to confirm it (S779), added while
-  /// Claude didn't answer, which Providers says as "not confirmed yet"; null
-  /// once Claude took it, for Main, and from a server before S779.
+  /// Claude didn't answer, which Providers says as "token not confirmed
+  /// yet"; null once Claude took it, for Main, and from a server before S779.
   DateTime? unconfirmedSince;
 
   /// The status Claude refused its token with, as 401 (S779), for one of

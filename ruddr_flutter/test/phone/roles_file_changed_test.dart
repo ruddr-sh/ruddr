@@ -177,7 +177,7 @@ void main() {
                 (
                   box: 'Be brief.',
                   says:
-                      "Its file changed at 14:31. Yours isn't saved.\nSave mine · Show the file's",
+                      "Its file changed at 14:31. Your changes aren't saved.\nSave my changes · Use the file's version",
                   done: false,
                   file: 'Be exact.',
                 ),
@@ -185,13 +185,15 @@ void main() {
             },
           );
 
-          testWidgets('when Save mine is tapped, '
+          testWidgets('when Save my changes is tapped, '
               'then its file holds yours, and its screen shows it.', (
             tester,
           ) async {
             await showBoth(tester);
 
-            await tester.tap(on(instructionsScreen, find.text('Save mine')));
+            await tester.tap(
+              on(instructionsScreen, find.text('Save my changes')),
+            );
             await settle(tester);
 
             expect(
@@ -208,14 +210,14 @@ void main() {
             );
           });
 
-          testWidgets("when Show the file's is tapped, "
+          testWidgets("when Use the file's version is tapped, "
               "then the agent's is there to change, and Done waits no more.", (
             tester,
           ) async {
             await showBoth(tester);
 
             await tester.tap(
-              on(instructionsScreen, find.text("Show the file's")),
+              on(instructionsScreen, find.text("Use the file's version")),
             );
             await settle(tester);
 
@@ -259,11 +261,13 @@ void main() {
             await settle(tester);
           }
 
-          testWidgets('when Save mine is tapped, '
+          testWidgets('when Save my changes is tapped, '
               'then its file is there again, holding yours.', (tester) async {
             await showGone(tester);
 
-            await tester.tap(on(instructionsScreen, find.text('Save mine')));
+            await tester.tap(
+              on(instructionsScreen, find.text('Save my changes')),
+            );
             await settle(tester);
 
             expect(await fileNow(), 'Be brief.');
@@ -292,7 +296,7 @@ void main() {
 
       testWidgets(
         'when "Be brief." is written with Done and, while that is on its way, an agent deletes its file, Back is pressed and it is tapped in the lists, '
-        "then its screen shows yours, and says that its file is gone and that yours isn't saved.",
+        "then its screen shows yours, and says that the role's file is missing and that your changes aren't saved.",
         (tester) async {
           final saving = Completer<void>();
           await show(tester);
@@ -316,7 +320,11 @@ void main() {
               ).evaluate().length,
               says: unsavedIn(tester, templateScreen),
             ),
-            (shown: 1, says: "Its file is gone. Yours isn't saved.\nSave mine"),
+            (
+              shown: 1,
+              says:
+                  "The role's file is missing. Your changes aren't saved.\nSave my changes",
+            ),
           );
         },
       );
@@ -396,10 +404,7 @@ void main() {
       expect(
         (before: before, row: phoneTeamRowsOf(tester).last, starts: starts()),
         (
-          before: (
-            row: "dock-tester · dock-tester's role is gone",
-            starts: false,
-          ),
+          before: (row: "dock-tester · Role file missing", starts: false),
           row: 'dock-tester · reviewer · Codex · sol · high',
           starts: true,
         ),

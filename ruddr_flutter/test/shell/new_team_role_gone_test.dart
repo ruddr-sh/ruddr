@@ -66,7 +66,7 @@ void main() {
             (
               says: inTeamRow(
                 'dock-tester',
-                find.text("dock-tester's role is gone"),
+                find.text('Role file missing'),
               ).evaluate().length,
               rows: teamRowsOf(tester).join(' | '),
               starts: _starts(tester),
@@ -163,9 +163,7 @@ void main() {
 
       expect(
         (
-          says: inTeamSheet(
-            find.text("dock-tester's role is gone"),
-          ).evaluate().length,
+          says: inTeamSheet(find.text('Role file missing')).evaluate().length,
           starts: _starts(tester),
         ),
         (says: 1, starts: false),
@@ -185,10 +183,7 @@ void main() {
       await tester.tap(listRowSaying('Harbour crew'));
       await settle(tester);
 
-      expect(
-        inRolesView(find.text("dock-tester's role is gone")),
-        findsOneWidget,
-      );
+      expect(inRolesView(find.text('Role file missing')), findsOneWidget);
     },
   );
 }

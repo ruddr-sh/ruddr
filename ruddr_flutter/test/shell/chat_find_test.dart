@@ -480,11 +480,11 @@ void main() {
 
       await tellFound(tester, backend, const ChatFound(done: true));
 
-      expect(foundList(tester), ['No message holds “context”']);
+      expect(foundList(tester), ['No results for “context”']);
     });
 
     testWidgets('when it stops at as many as it lists with more to find, '
-        'then the list ends saying only the newest 500 are listed.', (
+        'then the list ends saying only the newest 500 results are shown.', (
       tester,
     ) async {
       await openOnContext(tester);
@@ -495,12 +495,12 @@ void main() {
         ChatFound(items: [ContextFound.question], done: true, more: true),
       );
 
-      expect(foundList(tester).last, 'Only the newest 500 are listed');
+      expect(foundList(tester).last, 'Only the newest 500 results are shown');
     });
 
     testWidgets(
       "when it found six and then can't read further back, "
-      "then the list keeps the six, and says it couldn't look further back.",
+      "then the list keeps the six, and says it couldn't search further back.",
       (tester) async {
         await openOnContext(tester);
         await tellFound(tester, backend, ContextFound.soFar);
@@ -512,28 +512,31 @@ void main() {
 
         expect(foundList(tester), [
           ...before.take(before.length - 1),
-          startsWith("Couldn't look further back"),
+          startsWith("Couldn't search further back"),
         ]);
       },
     );
 
-    testWidgets("when it couldn't look further back and Try again is pressed, "
-        'then it looks for context again.', (tester) async {
-      await openOnContext(tester);
-      backend.chatFinds.single.fails(TimeoutException('chat.find'));
-      await settle(tester);
+    testWidgets(
+      "when it couldn't search further back and Try again is pressed, "
+      'then it looks for context again.',
+      (tester) async {
+        await openOnContext(tester);
+        backend.chatFinds.single.fails(TimeoutException('chat.find'));
+        await settle(tester);
 
-      await tester.tap(findTip('Try again'));
-      await tester.pump();
+        await tester.tap(findTip('Try again'));
+        await tester.pump();
 
-      expect(backend.chatFindsAsked, [
-        (Threaded.chat.id, 'context'),
-        (Threaded.chat.id, 'context'),
-      ]);
-    });
+        expect(backend.chatFindsAsked, [
+          (Threaded.chat.id, 'context'),
+          (Threaded.chat.id, 'context'),
+        ]);
+      },
+    );
 
     testWidgets(
-      "when it couldn't look further back with you on the newest of six, and Try again finds them again, "
+      "when it couldn't search further back with you on the newest of six, and Try again finds them again, "
       "then you're still on the newest.",
       (tester) async {
         await openOnContext(tester);
@@ -552,7 +555,7 @@ void main() {
     );
 
     testWidgets(
-      "when it couldn't look further back with you on the newest of six, and Try again first says only how far back it has read, "
+      "when it couldn't search further back with you on the newest of six, and Try again first says only how far back it has read, "
       "then the six stand, you're still on the newest, its word the stronger.",
       (tester) async {
         await openOnContext(tester);
@@ -582,7 +585,7 @@ void main() {
     );
 
     testWidgets(
-      "when it couldn't look further back with you on the third of six, and Try again finds the newest two alone so far, "
+      "when it couldn't search further back with you on the third of six, and Try again finds the newest two alone so far, "
       "then the six stand, and you're still on the third.",
       (tester) async {
         await openOnContext(tester);
@@ -611,7 +614,7 @@ void main() {
     );
 
     testWidgets(
-      "when it couldn't look further back past six, and Try again reads the whole chat and finds the newest two alone, "
+      "when it couldn't search further back past six, and Try again reads the whole chat and finds the newest two alone, "
       'then it lists those two.',
       (tester) async {
         await openOnContext(tester);
@@ -636,7 +639,7 @@ void main() {
 
     testWidgets(
       "when it found six and window, typed in its place, can't be looked for, "
-      "then it lists none of the six, and says it couldn't look further back.",
+      "then it lists none of the six, and says it couldn't search further back.",
       (tester) async {
         await openOnContext(tester);
         await tellFound(tester, backend, ContextFound.soFar);
@@ -647,7 +650,7 @@ void main() {
 
         expect(
           (said: foundSaid(tester), list: foundList(tester).join('\n')),
-          (said: null, list: "Couldn't look further back"),
+          (said: null, list: "Couldn't search further back"),
         );
       },
     );

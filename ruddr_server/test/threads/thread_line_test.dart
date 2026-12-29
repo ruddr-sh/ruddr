@@ -401,7 +401,7 @@ void main() {
                   now.lastByAgent,
                 ),
                 (
-                  'its terminal has ended',
+                  'the agent\'s terminal has ended',
                   resolved.replies + 1,
                   null,
                   false,
@@ -520,7 +520,7 @@ void main() {
             test('then its start fails, saying why.', () {
               expect(
                 (refused as AgentException?)?.message,
-                'its terminal has ended',
+                'the agent\'s terminal has ended',
               );
             });
 

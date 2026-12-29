@@ -151,7 +151,7 @@ class ChatFoundList extends HookConsumerWidget {
   final ChatId chat;
 
   /// What it says under as many as it lists.
-  static const moreLabel = 'Only the newest 500 are listed';
+  static const moreLabel = 'Only the newest 500 results are shown';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -217,9 +217,7 @@ class ChatFoundList extends HookConsumerWidget {
     };
     final side = phone ? 8.0 : 7.0;
     return WaitsFor(
-      wait: none
-          ? ViewNone('No message holds “${finding.typed.trim()}”')
-          : null,
+      wait: none ? ViewNone('No results for “${finding.typed.trim()}”') : null,
       chat: chat,
       builder: (_) => GlideScrollView.slivers(
         controller: scroll,
@@ -264,7 +262,7 @@ class ChatFoundList extends HookConsumerWidget {
                   key: const ValueKey('failed'),
                   child: OnItsWayLine.failed(
                     ViewFailed.of(
-                      "Couldn't look further back",
+                      "Couldn't search further back",
                       why,
                       again: ref.read(chatFindProvider(chat).notifier).again,
                     ),
@@ -459,8 +457,8 @@ class FoundInChatBar extends ConsumerWidget {
   /// The bar it stands in, given its title and its actions.
   final Widget Function(Widget title, List<Widget> actions) builder;
 
-  static const beforeLabel = 'The one before';
-  static const nextLabel = 'The next one';
+  static const beforeLabel = 'Previous result';
+  static const nextLabel = 'Next result';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
