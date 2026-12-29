@@ -3,6 +3,8 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
+
 import '../agents/agent_programs.dart';
 import '../agents/agent_versions.dart' show AgentVersions;
 import '../generated/protocol.dart';
@@ -124,7 +126,7 @@ final class MachineAdds {
     try {
       await add(Tool.hc.name);
     } on AgentException catch (error) {
-      _fail(Tool.hc.name, error.message);
+      _fail(Tool.hc.name, error.message, says: sentenceOf(error.message));
     }
   }
 
@@ -132,8 +134,9 @@ final class MachineAdds {
   /// names it, with its maker's own installer, or tries again after one
   /// failed. Returns as its installer starts; [adding] tells the rest:
   /// under way until [what] is found where its installer put it and
-  /// [onAdded] is done, then gone; or [MachineAdding.failed], in its
-  /// installer's own last words, or why it isn't there after it.
+  /// [onAdded] is done, then gone; or [MachineAdding.failed], what to do
+  /// then, its installer's own last words, or why it isn't there after it,
+  /// in the log (S839).
   ///
   /// Throws [AgentException]: `invalid`, in words, for anything but hc or
   /// an agent's own program, one here already, one whose maker gives no
@@ -254,6 +257,9 @@ final class MachineAdds {
       return _fail(
         what,
         'its installer ran over ${limit.inMinutes} minutes, so it was stopped',
+        says:
+            'Its installer took over ${limit.inMinutes} minutes, so Ruddr '
+            'stopped it. Try again.',
       );
     }
     if (code != 0) {
@@ -291,11 +297,17 @@ final class MachineAdds {
   /// again, in the try it failed in: the last one, or the first for an
   /// add that ran no installer, as hc's as the server starts on a system
   /// its maker gives none for.
-  void _fail(String what, String why) {
+  /// What it's told by is [says], and [why] goes to the log (S839).
+  void _fail(
+    String what,
+    String why, {
+    String says =
+        'Its installer failed. Install it in a terminal, and Ruddr finds it.',
+  }) {
     _log('$what wasn\'t added: $why');
     _adding = MachineAdding(
       what: what,
-      failed: why,
+      failed: says,
       attempt: _attempts[what] ??= 1,
     );
     _changed();

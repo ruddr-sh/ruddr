@@ -840,10 +840,11 @@ exec /usr/bin/cp "$@"
             [updated.code, updated.err, pc.versions()],
             [
               1,
-              'install.sh: the new server ended as it started, so the update '
-                  'was taken back with your data as it was, but the one before '
-                  'it hadn\'t answered after 1 s; its log says why: journalctl '
-                  '--user -u ruddr-server.\n',
+              'The new server ended as it started.\n'
+                  'The one before it hadn\'t answered after 1 s.\n'
+                  'install.sh: The update didn\'t start, and neither did the '
+                  'version before it. Your data is as it was. Its log: '
+                  'journalctl --user -u ruddr-server\n',
               LinuxPc.wholeOf('old'),
             ],
           );
@@ -880,9 +881,9 @@ exec /usr/bin/cp "$@"
             (installed.code, installed.err),
             (
               1,
-              'install.sh: the new server ended as it started, so the install '
-                  'was taken back; its log says why: journalctl --user -u '
-                  'ruddr-server.\n',
+              'The new server ended as it started.\n'
+                  'install.sh: Ruddr\'s server didn\'t start, so nothing was '
+                  'installed. Its log: journalctl --user -u ruddr-server\n',
             ),
           );
         });
@@ -1158,9 +1159,9 @@ const _aStepFailed = 'ended as it started, as a step of its start failed';
 /// What install.sh says of an update whose server [fared] so, once the one
 /// before it answers.
 String _takenBack(String fared) =>
-    'install.sh: the new server $fared, so the update was taken back, and '
-    'the one before it runs again with your data as it was; its log says why: '
-    'journalctl --user -u ruddr-server.\n';
+    'The new server $fared.\n'
+    'install.sh: The update didn\'t start, so the version before it runs '
+    'again, with your data. Its log: journalctl --user -u ruddr-server\n';
 
 /// A PC with Ruddr installed, from the bundle `old`, whose server is a
 /// stand-in, [server], and whose data is `your data`.

@@ -615,8 +615,8 @@ abstract class ChatItem
   int? threadId;
 
   /// A move's line that couldn't come back ([ChatItemKind.newVersion],
-  /// S147): why, as hc refused its resume or its terminal ended before it
-  /// was ready; null for one that came back.
+  /// S147): that its agent didn't start, in words for a person, why being in
+  /// the server's log (S839); null for one that came back.
   String? failure;
 
   /// A run's rest ([ChatItemKind.runRest], A170): where the turns stand

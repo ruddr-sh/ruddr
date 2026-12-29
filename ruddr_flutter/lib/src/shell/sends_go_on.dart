@@ -292,9 +292,9 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
 
 /// Why what GitHub would have got at once is back in its box after a
 /// restart: the server hadn't got it, or GitHub hadn't answered yet.
-const notPosted = "it wasn't posted before Ruddr closed";
+const notPosted = "It wasn't posted before Ruddr closed.";
 const postUnconfirmed =
-    "GitHub hadn't answered before Ruddr closed, so it may have taken it";
+    "GitHub hadn't answered before Ruddr closed, so it may have taken it.";
 
 /// Your note [kept] on the whole of [to]'s issue goes on: on its page, as a
 /// new note there; else, sent from a glance that didn't know the page, its

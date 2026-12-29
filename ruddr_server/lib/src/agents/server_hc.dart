@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hc_client/hc_client.dart';
 
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import '../transcripts/session_files.dart';
 import '../transcripts/session_starts.dart';
 import 'terminal_leftovers.dart';
@@ -306,6 +307,10 @@ bool terminalEnded(Object error) =>
     error is HcException &&
     (error.kind == 'finished' || error.kind == 'not_found');
 
+const _didNotStart =
+    'It didn\'t start. Check that its program runs in a terminal.';
+const _didNotAnswer = 'Its agent\'s terminal didn\'t answer. Try again.';
+
 /// hc's [error] as the server's own (SPEC §12.1): its kind by hc's, in the
 /// server's words where hc's name a terminal of its own, `t7`, or its own
 /// state (S755), else in hc's, as why a program didn't start; null for an
@@ -315,14 +320,18 @@ AgentException? agentErrorOf(
   Object error, {
   String whose = 'the agent\'s',
 }) => switch (error) {
-  HcUnavailableException() when mayHaveDone(error) => AgentException(
-    kind: AgentErrorKind.unavailable,
-    message: 'its answer was lost, so it may have gone through',
+  HcUnavailableException() when mayHaveDone(error) => refusal(
+    AgentErrorKind.unavailable,
+    'its answer was lost, so it may have gone through',
+    says:
+        'Ruddr can\'t tell whether this went through. Check the chat before '
+        'you try again.',
   ),
   HcException(:final kind, :final message) => switch (kind) {
-    'blocked' => AgentException(
-      kind: AgentErrorKind.blocked,
-      message: 'the agent waits on you: answer it first',
+    'blocked' => refusal(
+      AgentErrorKind.blocked,
+      'the agent waits on you: answer it first',
+      says: 'Its agent is asking something. Answer it first.',
     ),
     'finished' => AgentException(
       kind: AgentErrorKind.stopped,
@@ -336,19 +345,21 @@ AgentException? agentErrorOf(
       kind: AgentErrorKind.failed,
       message: '$whose terminal isn\'t ready yet',
     ),
-    'invalid_params' || 'spawn_failed' => AgentException(
-      kind: AgentErrorKind.invalid,
-      message: message,
+    'invalid_params' || 'spawn_failed' => refusal(
+      AgentErrorKind.invalid,
+      message,
+      says: _didNotStart,
     ),
-    _ => AgentException(kind: AgentErrorKind.failed, message: message),
+    _ => refusal(AgentErrorKind.failed, message, says: _didNotAnswer),
   },
   HcUnavailableException() => AgentException(
     kind: AgentErrorKind.unavailable,
     message: 'Ruddr can\'t reach the service that runs your agents',
   ),
-  HcProtocolException() => AgentException(
-    kind: AgentErrorKind.failed,
-    message: error.message,
+  HcProtocolException() => refusal(
+    AgentErrorKind.failed,
+    error.message,
+    says: _didNotAnswer,
   ),
   _ => null,
 };

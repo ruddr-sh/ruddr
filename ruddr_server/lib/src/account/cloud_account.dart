@@ -7,6 +7,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 
 import '../generated/protocol.dart';
 import '../kept_then_told.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../whole_file.dart';
@@ -256,7 +257,7 @@ final class CloudAccount {
       case _SignedIn():
         throw AgentException(
           kind: AgentErrorKind.invalid,
-          message: 'this machine is signed in already: sign out first',
+          message: '$yourPc is signed in already: sign out first',
         );
       case _SignedOut():
         return _starting ??= _start(
@@ -274,7 +275,7 @@ final class CloudAccount {
     if (id == null) {
       throw AgentException(
         kind: AgentErrorKind.unavailable,
-        message: 'this machine\'s id couldn\'t be read, so it can\'t sign in',
+        message: '$yourPc couldn\'t be identified, so it can\'t sign in',
       );
     }
     final cloud.MachineSignInStarted started;
@@ -286,6 +287,7 @@ final class CloudAccount {
         cycle: cycle,
       );
     } on cloud.MachineSignInRefused catch (refused) {
+      _log('the cloud refused the sign-in: ${refused.reason.name}');
       throw AgentException(
         kind: AgentErrorKind.invalid,
         message: _wordsOf(refused.reason),
@@ -515,10 +517,9 @@ final class CloudAccount {
         kind: AgentErrorKind.unauthorized,
         message: switch (refused.reason) {
           cloud.AdminAnswerReportsRefusal.notAnAdmin =>
-            'this machine\'s account isn\'t an admin\'s: ruddr.sh gives the '
-                'reports to its admins alone',
+            'only an admin of ruddr.sh can read the reports',
           cloud.AdminAnswerReportsRefusal.unknown =>
-            'ruddr.sh refused it, for a reason this Ruddr doesn\'t know',
+            'ruddr.sh refused this. Update Ruddr, then try again',
         },
       );
     } on Object catch (error) {
@@ -967,7 +968,7 @@ final class CloudAccount {
     _SignedIn(:final credential) => credential,
     _SignedOut() || _SigningIn() => throw AgentException(
       kind: AgentErrorKind.invalid,
-      message: 'this machine isn\'t signed in: sign in first',
+      message: '$yourPc isn\'t signed in: sign in first',
     ),
   };
 
@@ -1106,9 +1107,7 @@ final class CloudAccount {
   /// What a call the cloud refused the credential for tells the app.
   static AgentException _signInAgain() => AgentException(
     kind: AgentErrorKind.invalid,
-    message:
-        'Ruddr\'s cloud no longer knows this machine\'s sign-in: sign in '
-        'again',
+    message: '$yourPc was signed out of Ruddr\'s cloud: sign in again',
   );
 
   /// The cloud's plan for the app's [plan]; null for none.
@@ -1119,7 +1118,7 @@ final class CloudAccount {
     cloud.MachinePlanName.anywhere => cloud.Plan.anywhere,
     cloud.MachinePlanName.unknown => throw AgentException(
       kind: AgentErrorKind.invalid,
-      message: 'this Ruddr doesn\'t know that plan',
+      message: 'update Ruddr to choose this plan',
     ),
   };
 
@@ -1134,7 +1133,7 @@ final class CloudAccount {
     cloud.MachinePlanCycle.yearly => cloud.BillingCycle.yearly,
     cloud.MachinePlanCycle.unknown => throw AgentException(
       kind: AgentErrorKind.invalid,
-      message: 'this Ruddr doesn\'t know that cycle',
+      message: 'update Ruddr to choose this plan',
     ),
   };
 
@@ -1143,8 +1142,8 @@ final class CloudAccount {
       'Ruddr\'s cloud took too many sign-ins from this address: try '
           'again later',
     cloud.MachineSignInRefusal.invalidMachine =>
-      'Ruddr\'s cloud doesn\'t take this machine\'s name',
-    _ => 'Ruddr\'s cloud refused the sign-in (${reason.name})',
+      'Ruddr\'s cloud doesn\'t take the name of $yourPc',
+    _ => 'the sign-in was refused. Update Ruddr, then try again',
   };
 }
 

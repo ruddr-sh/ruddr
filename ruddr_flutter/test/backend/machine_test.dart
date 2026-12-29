@@ -782,14 +782,14 @@ void main() {
           reading(
             wire.Machine(
               coreAnswers: false,
-              coreFailure: 'no systemd user manager answers',
+              coreFailure: 'No systemd user manager answers.',
             ),
           ),
         );
 
         expect(
           machines.said.single.coreFailure,
-          'no systemd user manager answers',
+          'No systemd user manager answers.',
         );
       },
     );
@@ -1545,7 +1545,7 @@ void main() {
       expect(switch (failure) {
         Refused(:final reason) => reason,
         _ => failure,
-      }, 'no systemd user manager answers');
+      }, 'No systemd user manager answers.');
     },
   );
 
@@ -1577,7 +1577,7 @@ void main() {
     expect(switch (failure) {
       Refused(:final reason) => reason,
       _ => failure,
-    }, 'Codex is on this machine already');
+    }, 'Codex is on this machine already.');
   });
 
   test(
@@ -1622,7 +1622,7 @@ void main() {
       expect(switch (failure) {
         Refused(:final reason) => reason,
         _ => failure,
-      }, "Codex's sign-in waits in your browser: cancel it first");
+      }, "Codex's sign-in waits in your browser: cancel it first.");
     },
   );
 
@@ -1808,7 +1808,7 @@ void main() {
     expect(switch (failure) {
       Refused(:final reason) => reason,
       _ => failure,
-    }, 'no subscription 2');
+    }, 'No subscription 2.');
   });
 
   test('Given a token Claude refuses, '
@@ -1831,7 +1831,7 @@ void main() {
     expect(switch (failure) {
       Refused(:final reason) => reason,
       _ => failure,
-    }, 'Claude refused the token: 401 OAuth access token is invalid');
+    }, 'Claude refused the token: 401 OAuth access token is invalid.');
   });
 
   test('Given the machine, '
@@ -1866,7 +1866,7 @@ void main() {
           Refused(:final reason, :final passes) => (reason, passes),
           _ => failure,
         },
-        ("Codex's account holds no reset", false),
+        ("Codex's account holds no reset.", false),
       );
     },
   );

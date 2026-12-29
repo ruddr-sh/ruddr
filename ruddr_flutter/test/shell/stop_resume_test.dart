@@ -148,7 +148,7 @@ void main() {
   testWidgets(
     'Given Design pages open on the desktop, its agent stopped on an error, on a server that refuses its resume for no session, '
     'when you press its card\'s Resume, '
-    'then under its card\'s foot it says Not resumed: stopped with no session to resume, the refusal is reported, and Resume takes a press again.',
+    'then under its card\'s foot it says Not resumed · stopped with no session to resume, the refusal is reported, and Resume takes a press again.',
     (tester) async {
       final backend = withDesignPages(
         designPagesStopped(AgentStop.error, screen: errorScreen),
@@ -165,7 +165,7 @@ void main() {
               .descendant(
                 of: find.byType(AttentionPiece),
                 matching: find.text(
-                  'Not resumed: stopped with no session to resume',
+                  'Not resumed · stopped with no session to resume',
                 ),
               )
               .evaluate()
@@ -279,7 +279,7 @@ void main() {
   testWidgets(
     'Given Design pages pushed on the phone, its agent stopped on an error, on a server that refuses its resume for no session, '
     'when you press its card\'s Resume, '
-    'then under its card\'s foot it says Not resumed: stopped with no session to resume, the refusal is reported, and Resume takes a press again.',
+    'then under its card\'s foot it says Not resumed · stopped with no session to resume, the refusal is reported, and Resume takes a press again.',
     (tester) async {
       final backend = withDesignPages(
         designPagesStopped(AgentStop.error, screen: errorScreen),
@@ -296,7 +296,7 @@ void main() {
               .descendant(
                 of: find.byType(AttentionPiece),
                 matching: find.text(
-                  'Not resumed: stopped with no session to resume',
+                  'Not resumed · stopped with no session to resume',
                 ),
               )
               .evaluate()

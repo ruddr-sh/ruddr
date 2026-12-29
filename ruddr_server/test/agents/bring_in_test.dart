@@ -1128,102 +1128,114 @@ void main() {
           await until(() => events.isNotEmpty);
         });
 
-        group('when the outside turn ends and the resume is refused, '
-            'the write of the chat\'s end slow,', () {
-          late AgentException error;
-          late Chat? persisted;
-          late List<AgentSession> listed;
-          late List<String?> lines;
-          late List<String?> linesWhileWriting;
-          late List<String?> reopenedWhileWriting;
-          late Chat? rowWhileWriting;
+        group(
+          'when the outside turn ends and the resume is refused, the write of the chat\'s end slow,',
+          () {
+            late Chat? persisted;
+            late List<AgentSession> listed;
+            late List<String?> lines;
+            late List<String?> linesWhileWriting;
+            late List<String?> reopenedWhileWriting;
+            late Chat? rowWhileWriting;
 
-          setUpAll(() async {
-            // The row as it is when the failure comes, read at once.
-            final failing = launching.then((failure) async {
-              persisted = await Chat.db.findById(
+            setUpAll(() async {
+              // The row as it is when the failure comes, read at once.
+              final failing = launching.then((failure) async {
+                persisted = await Chat.db.findById(
+                  sessionBuilder.build(),
+                  waiting.id!,
+                );
+                return failure;
+              });
+              await world.homes.record(
+                outside.pid,
+                sessionId: session,
+                procStart: outside.procStart,
+              );
+              await untilDone(endHeld.future, 'the write of its end, held');
+              await pumpEventQueue();
+              linesWhileWriting = [
+                for (final event in events)
+                  for (final item in event.items ?? <ChatItem>[]) item.text,
+              ];
+              final reopenedEvents = <ChatEvent>[];
+              final reopened = world.streams
+                  .watch(waiting.id!)
+                  .listen(
+                    reopenedEvents.add,
+                  );
+              addTearDown(reopened.cancel);
+              await until(
+                () => reopenedEvents.isNotEmpty,
+                what: 'the reopened chat',
+              );
+              reopenedWhileWriting = [
+                for (final event in reopenedEvents)
+                  for (final item in event.items ?? <ChatItem>[]) item.text,
+              ];
+              rowWhileWriting = await Chat.db.findById(
                 sessionBuilder.build(),
                 waiting.id!,
               );
-              return failure;
-            });
-            await world.homes.record(
-              outside.pid,
-              sessionId: session,
-              procStart: outside.procStart,
-            );
-            await endHeld.future;
-            await pumpEventQueue();
-            linesWhileWriting = [
-              for (final event in events)
-                for (final item in event.items ?? <ChatItem>[]) item.text,
-            ];
-            final reopenedEvents = <ChatEvent>[];
-            final reopened = world.streams
-                .watch(waiting.id!)
-                .listen(
-                  reopenedEvents.add,
-                );
-            addTearDown(reopened.cancel);
-            await until(() => reopenedEvents.isNotEmpty);
-            reopenedWhileWriting = [
-              for (final event in reopenedEvents)
-                for (final item in event.items ?? <ChatItem>[]) item.text,
-            ];
-            rowWhileWriting = await Chat.db.findById(
-              sessionBuilder.build(),
-              waiting.id!,
-            );
-            releaseEnd.complete();
-            error = (await failing)! as AgentException;
-            await until(
-              () => events.any((event) => event.kind == ChatEventKind.items),
-            );
-            listed = await world.agents.sessions(AgentKind.claude, folder);
-            lines = [
-              for (final event in events)
-                for (final item in event.items ?? <ChatItem>[]) item.text,
-            ];
-          });
-
-          test('then the shown chat is kept and ended in the database.', () {
-            expect(persisted?.id, waiting.id);
-            expect(persisted?.agentState.endedAt, isNotNull);
-            expect(persisted?.agentState.hcAddress, isNull);
-          });
-
-          test('then the stream tells why the session did not come in.', () {
-            expect(lines.last, 'The session didn\'t come in: ${error.message}');
-          });
-
-          test('then it tells it only once the chat\'s end is written.', () {
-            expect(
-              linesWhileWriting,
-              isNot(contains(startsWith('The session didn\'t come in'))),
-            );
-          });
-
-          test(
-            'then a reopened chat also waits to report the ended bring-in.',
-            () {
-              expect(rowWhileWriting?.id, waiting.id);
-              expect(rowWhileWriting?.agentState.endedAt, isNull);
-              expect(
-                reopenedWhileWriting,
-                isNot(
-                  contains(
-                    startsWith('Bringing this session in didn\'t finish'),
-                  ),
-                ),
+              releaseEnd.complete();
+              await failing;
+              await until(
+                () => events.any((event) => event.kind == ChatEventKind.items),
+                what: 'its stream saying why',
               );
-            },
-          );
+              listed = await world.agents.sessions(AgentKind.claude, folder);
+              lines = [
+                for (final event in events)
+                  for (final item in event.items ?? <ChatItem>[]) item.text,
+              ];
+            });
 
-          test('then the stopped session is available to bring in again.', () {
-            expect(outside.running, isFalse);
-            expect(listed.map((session) => session.id), [session]);
-          });
-        });
+            test('then the shown chat is kept and ended in the database.', () {
+              expect(persisted?.id, waiting.id);
+              expect(persisted?.agentState.endedAt, isNotNull);
+              expect(persisted?.agentState.hcAddress, isNull);
+            });
+
+            test('then the stream tells why the session did not come in.', () {
+              expect(
+                lines.last,
+                'The session couldn\'t be brought in. It didn\'t start. Check '
+                'that its program runs in a terminal.',
+              );
+            });
+
+            test('then it tells it only once the chat\'s end is written.', () {
+              expect(
+                linesWhileWriting,
+                isNot(contains(startsWith('It didn\'t start'))),
+              );
+            });
+
+            test(
+              'then a reopened chat also waits to report the ended bring-in.',
+              () {
+                expect(rowWhileWriting?.id, waiting.id);
+                expect(rowWhileWriting?.agentState.endedAt, isNull);
+                expect(
+                  reopenedWhileWriting,
+                  isNot(
+                    contains(
+                      startsWith('Bringing this session in didn\'t finish'),
+                    ),
+                  ),
+                );
+              },
+            );
+
+            test(
+              'then the stopped session is available to bring in again.',
+              () {
+                expect(outside.running, isFalse);
+                expect(listed.map((session) => session.id), [session]);
+              },
+            );
+          },
+        );
       },
     );
 
@@ -1299,7 +1311,7 @@ void main() {
                     event.items?.any(
                       (item) =>
                           item.text?.startsWith(
-                            'The session didn\'t come in',
+                            'The session couldn\'t be brought in',
                           ) ??
                           false,
                     ) ??
@@ -1333,7 +1345,8 @@ void main() {
                 for (final event in events)
                   for (final item in event.items ?? <ChatItem>[]) item.text,
               ].last,
-              'The session didn\'t come in: ${error.message}',
+              'The session couldn\'t be brought in: it\'s still running '
+              'elsewhere. Close it there, then try again.',
             );
           });
 

@@ -342,7 +342,7 @@ void main() {
           expect(
             (
               done: cardDone.evaluate().length,
-              why: saidOnCard('Not sent: C1 is settled already'),
+              why: saidOnCard('Not sent · C1 is settled already'),
             ),
             (done: 1, why: 1),
           );
@@ -363,7 +363,7 @@ void main() {
           expect(
             (
               taken: takenFor(backend, DecisionsPage.screenCheck.id),
-              why: saidOnCard('Not sent: it waited over a day'),
+              why: saidOnCard('Not sent · It waited over a day.'),
             ),
             (taken: 0, why: 1),
           );
@@ -482,7 +482,7 @@ void main() {
             (
               box: tester.widget<EditableText>(decisionWords).controller.text,
               why: inFoot(
-                find.text('Not sent: C1 is settled already'),
+                find.text('Not sent · C1 is settled already'),
               ).evaluate().length,
             ),
             (box: 'Which build is it on?', why: 1),

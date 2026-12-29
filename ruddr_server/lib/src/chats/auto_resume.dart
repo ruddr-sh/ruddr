@@ -14,6 +14,7 @@ import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountException, LoginStatus;
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
+import '../refusals.dart';
 import '../server_clock.dart';
 import 'limit_rules.dart';
 import '../transcripts/adapter.dart'
@@ -641,9 +642,10 @@ final class AutoResume {
     }
     final interruption = _interruptionOf(chatId);
     if (interruption == null) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'chat $chatId has no interruption to resume',
+      throw refusal(
+        AgentErrorKind.invalid,
+        'chat $chatId has no interruption to resume',
+        says: 'It isn\'t waiting to resume any more.',
       );
     }
     await _inTurn(() => _tryNow(chatId, interruption));

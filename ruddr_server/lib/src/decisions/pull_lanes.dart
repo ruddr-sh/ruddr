@@ -166,7 +166,7 @@ final class _PullLanes {
       before: () async {
         await _decisions._read.future;
         if (_decisions.github == null) {
-          throw DecisionService._invalid(
+          throw DecisionService._noGitHub(
             'the server reads no GitHub: a project\'s PRs need gh',
           );
         }
@@ -286,8 +286,10 @@ final class _PullLanes {
         final project = _projects[projectId];
         final pull = project?.pulls[number];
         if (project == null || pull == null) {
-          throw DecisionService._notFound(
+          throw refusal(
+            AgentErrorKind.notFound,
             'project $projectId holds no open PR #$number',
+            says: '#$number is no longer an open pull request.',
           );
         }
         if (pinned == project.pins.containsKey(number)) return;
@@ -510,8 +512,10 @@ final class _PullLanes {
         ? null
         : await projects.gitHubOf(projectId);
     if (repository == null) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'project $projectId has no repository on GitHub',
+        says: 'This project has no repository on GitHub.',
       );
     }
     return repository;
@@ -692,8 +696,11 @@ final class _PullLanes {
       if (!_holds(projectId, project)) return;
       _reached(projectId, project, false);
       if (project.readAt != null || !_lasting(error)) rethrow;
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'GitHub can\'t read project $projectId\'s PRs: ${error.message}',
+        says: error.says,
+        at: error.until,
       );
     }
     final you = await _youIn(projectId, project, github);

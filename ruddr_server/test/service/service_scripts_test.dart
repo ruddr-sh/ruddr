@@ -379,11 +379,11 @@ WantedBy=default.target
           expect(scripts.serviceFiles(), ['ruddr.db']);
         });
 
-        test('then it says where the database stays.', () {
+        test('then it says where your data stays.', () {
           expect(
             removed.stdout,
-            'ruddr-server is removed; its database stays at '
-            '${scripts.serviceDir}/ruddr.db\n',
+            'Ruddr\'s server is removed. Your data stays in '
+            '${scripts.serviceDir}.\n',
           );
         });
 
@@ -1057,8 +1057,7 @@ WantedBy=default.target
           expect(installed.exitCode, 1);
           expect(
             installed.stderr,
-            'install.sh: swapping the new server in failed; '
-            'the service is as it was.\n',
+            'install.sh: The update couldn\'t be installed. Nothing changed.\n',
           );
         });
 
@@ -1118,8 +1117,8 @@ WantedBy=default.target
             (installed.exitCode, installed.stderr),
             (
               1,
-              'install.sh: swapping the new server in failed; '
-                  'the service is as it was.\n',
+              'install.sh: The update couldn\'t be installed. '
+                  'Nothing changed.\n',
             ),
           );
         });
@@ -1303,10 +1302,10 @@ WantedBy=default.target
               (installed.exitCode, installed.stderr),
               (
                 31,
-                'install.sh: the new server couldn\'t be started, so the '
-                    'update was taken back, and the one before it runs again '
-                    'with your data as it was; its log says why: journalctl '
-                    '--user -u ruddr-server.\n',
+                'The new server couldn\'t be started.\n'
+                    'install.sh: The update didn\'t start, so the version '
+                    'before it runs again, with your data. Its log: '
+                    'journalctl --user -u ruddr-server\n',
               ),
             );
           },
@@ -1438,10 +1437,8 @@ exec /usr/bin/mv "$@"
               (installed.exitCode, installed.stderr),
               (
                 1,
-                'install.sh: swapping the new server in failed, and putting '
-                    'back what ran failed: the service is stopped, and what '
-                    'it can\'t put back is in ${scripts.serviceDir}/build.old. '
-                    'Run the install again to put it back.\n',
+                'install.sh: The update couldn\'t be installed or undone, so '
+                    'Ruddr\'s server is stopped. Run this again.\n',
               ),
             );
             expect(setAside, [
@@ -1489,9 +1486,10 @@ exec /usr/bin/mv "$@"
               (installed.exitCode, installed.stderr),
               (
                 31,
-                'install.sh: the new server couldn\'t be started, so the '
-                    'install was taken back; its log says why: journalctl '
-                    '--user -u ruddr-server.\n',
+                'The new server couldn\'t be started.\n'
+                    'install.sh: Ruddr\'s server didn\'t start, so nothing '
+                    'was installed. Its log: journalctl --user -u '
+                    'ruddr-server\n',
               ),
             );
           },
@@ -3830,9 +3828,8 @@ Around it, for your agents:
           (installed.exitCode, installed.stderr),
           (
             0,
-            'install.sh: turning lingering on for $_user failed, so '
-                'ruddr-server runs only while you\'re logged in. Run loginctl '
-                'enable-linger $_user to keep it running.\n',
+            'install.sh: Ruddr stops when you log out. To keep it running, '
+                'run: loginctl enable-linger $_user\n',
           ),
         );
       },
@@ -5445,10 +5442,10 @@ exit 1
   ];
 
   /// What an install's [stdout] ends with as still lacking: its lines after
-  /// "What this machine still lacks:"; none when it says nothing lacks.
+  /// "What your PC still lacks:"; none when it says nothing lacks.
   static List<String> lacks(String stdout) {
     final lines = stdout.trimRight().split('\n');
-    final at = lines.indexOf('What this machine still lacks:');
+    final at = lines.indexOf('What your PC still lacks:');
     return at < 0 ? const [] : lines.sublist(at + 1);
   }
 

@@ -98,7 +98,7 @@ void main() {
       );
       await deliver(tester);
       final notSent = find
-          .text("Not sent: couldn't start the agent")
+          .text("Not sent · couldn't start the agent")
           .evaluate()
           .length;
       await ctrlEnter(tester);

@@ -249,7 +249,7 @@ void main() {
             isA<NoFolder>().having(
               (refusal) => refusal.reason,
               'reason',
-              'no folder at ~/Codes/nowhere',
+              'No folder at ~/Codes/nowhere.',
             ),
           ),
         );

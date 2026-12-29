@@ -494,7 +494,7 @@ void main() {
           isA<Refused>().having(
             (refused) => refused.reason,
             'reason',
-            'the review has no change c9',
+            'The review has no change c9.',
           ),
         ),
       );
@@ -645,7 +645,7 @@ void main() {
           isA<Refused>().having(
             (refused) => refused.reason,
             'reason',
-            'no review opens',
+            'No review opens.',
           ),
         ),
       );

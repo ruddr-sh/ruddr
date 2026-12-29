@@ -1874,7 +1874,7 @@ class _RenderBoxRoomsShort extends RenderProxyBox {
 /// doesn't, there is no clip, and an image pasted does nothing.
 ///
 /// What you sent that comes back says why under the box, in the server's
-/// words, `Not sent: the chat is archived`, or as its place calls it
+/// words, `Not sent · The chat is archived.`, or as its place calls it
 /// ([notSentLabel]), until you send from it again or clear it (A228, A499):
 /// the box's own line, so that no place can forget it, the same whether its
 /// send was refused or its place says so
@@ -1979,7 +1979,7 @@ class MessageBox extends HookConsumerWidget {
   /// it under itself, and what has no box, as a check's card, under its
   /// foot.
   static String notSentWords(String why, {String label = 'Not sent'}) =>
-      '$label: $why';
+      '$label · $why';
 
   /// Whether its place takes images (A66; S84 for a thread's).
   final bool takesImages;
@@ -3398,7 +3398,7 @@ class _TakingBox extends StatelessWidget {
 /// else that it didn't take them.
 String whyNotSent(Object error) => switch (error) {
   Refused(:final reason) => reason,
-  _ => "the server didn't take it",
+  _ => "The server didn't take it.",
 };
 
 /// The marks of images [text] holds, in their order there.

@@ -13,6 +13,7 @@ import 'package:serverpod/serverpod.dart'
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
 import '../loopback.dart' show fromThisMachine;
+import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
@@ -387,7 +388,7 @@ final class Pairing {
         kind: AgentErrorKind.heldOff,
         message:
             'too many wrong codes: try again in a minute, with the code '
-            'this PC shows',
+            '$yourPc shows',
       );
     }
     _sources.remove(source);
@@ -485,8 +486,8 @@ final class Pairing {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
         message:
-            'another app holds this server\'s first pairing: in your own '
-            'terminal, run `ruddr pairing reset`',
+            'another app is paired with $yourPc. To replace it, run '
+            '`ruddr pairing reset` in a terminal',
       );
     }
     final paired = await PairedDevice.db.insertRow(session, claims);

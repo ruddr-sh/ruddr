@@ -491,9 +491,8 @@ void main() {
             MachineGap(
               what: 'agy',
               words:
-                  'Antigravity agents can\'t start: there\'s no agy on '
-                  'your login shell\'s PATH or in the usual places. Install '
-                  'it, or name it in settings.yaml.',
+                  'Antigravity agents can\'t start: agy isn\'t installed. '
+                  'Install it, or give its place in settings.yaml.',
             ),
           ],
           now: () => now,

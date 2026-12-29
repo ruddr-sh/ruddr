@@ -285,7 +285,7 @@ void main() {
       await writeInSheet(tester, overlaySized);
       await phone.tapAndSettle(tester, footButton('Answer B'));
 
-      final notSent = inFoot(find.text('Not sent: P9 is settled already'));
+      final notSent = inFoot(find.text('Not sent · P9 is settled already'));
       expect(
         (
           under: tester.getRect(notSent).top >= tester.getRect(sheetBox).bottom,

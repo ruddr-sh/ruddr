@@ -70,7 +70,7 @@ void main() {
     () async {
       final result = await cli.run(
         ['pairing', 'reset'],
-        replies: ['reset · 0 paired apps unpaired'],
+        replies: ['0 apps unpaired.'],
         token: null,
         bearers: true,
       );

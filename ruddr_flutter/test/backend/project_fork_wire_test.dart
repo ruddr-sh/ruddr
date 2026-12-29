@@ -101,7 +101,7 @@ void main() {
       expect(switch (refused) {
         Refused(:final reason) => reason,
         _ => refused,
-      }, words);
+      }, 'Harbor has no fork beside its source on GitHub.');
     });
   });
 }

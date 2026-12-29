@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart';
+import '../refusals.dart';
 import '../server_clock.dart';
 import 'agent_programs.dart';
 import 'feature_reads.dart';
@@ -133,9 +134,10 @@ final class ShortcutLists {
     } on AccountException catch (error) {
       _log('${program.name}\'s lists in $folder: ${error.message}');
       if (kept != null) return;
-      throw AgentException(
-        kind: AgentErrorKind.unavailable,
-        message: '${program.name} gave no lists: ${error.message}',
+      throw refusal(
+        AgentErrorKind.unavailable,
+        '${program.name} gave no lists: ${error.message}',
+        says: '${program.name} gave no list of its commands. Try again.',
       );
     }
     // An older ask's answer, come after a newer one's, leaves the newer
@@ -216,7 +218,7 @@ final class ShortcutLists {
   ) async {
     final command = programs[program.kind];
     if (command == null || _closed) {
-      throw AccountException('there\'s no ${program.name} on this machine');
+      throw AccountException('${program.name} isn\'t on $yourPc');
     }
     final answered = Completer<AgentLists>();
     final known = await features?.known(program.kind, leftOut) ?? leftOut;

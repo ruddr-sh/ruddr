@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
 import 'agent_programs.dart';
@@ -84,9 +85,10 @@ final class QueuePulls {
     }
     final agent = agents.agentOf(chatId);
     if (agent == null || !agent.live) {
-      throw AgentException(
-        kind: AgentErrorKind.stopped,
-        message: 'chat $chatId has no live agent',
+      throw refusal(
+        AgentErrorKind.stopped,
+        'chat $chatId has no live agent',
+        says: 'This chat has no agent running.',
       );
     }
     return agents.pulling(
@@ -105,9 +107,10 @@ final class QueuePulls {
     // was queued is never read back again for a pull.
     final tail = await transcripts.tailOf(chatId);
     if (tail == null) {
-      throw AgentException(
-        kind: AgentErrorKind.stopped,
-        message: 'chat $chatId has no live agent',
+      throw refusal(
+        AgentErrorKind.stopped,
+        'chat $chatId has no live agent',
+        says: 'This chat has no agent running.',
       );
     }
     // What left the queue once Up was on its way, and whether Up pulled it.
@@ -183,9 +186,10 @@ final class QueuePulls {
   /// [chatId]'s agent [agentId]: Up would move its choice.
   void _refuseBlocked(int chatId, String agentId) {
     if (agents.agentOf(chatId)?.status?.state == AgentState.blocked) {
-      throw AgentException(
-        kind: AgentErrorKind.blocked,
-        message: 'a dialog is open in $agentId: Up would move its choice',
+      throw refusal(
+        AgentErrorKind.blocked,
+        'a dialog is open in $agentId: Up would move its choice',
+        says: 'Its agent is asking something. Answer it first.',
       );
     }
   }
@@ -200,11 +204,14 @@ final class QueuePulls {
       final box = queue.boxOn((await agents.screen(agentId)).text);
       if (box != null && box.isEmpty) return;
       if (waited.elapsed >= boxWait) {
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message: box == null
+        throw refusal(
+          AgentErrorKind.failed,
+          box == null
               ? '$name\'s box isn\'t on $agentId\'s screen'
               : '$name\'s box holds text typed in its terminal',
+          says: box == null
+              ? '$name\'s box isn\'t on its screen. Try again.'
+              : '$name\'s box holds text typed in its terminal. Clear it there first.',
         );
       }
       await Future<void>.delayed(boxEvery);

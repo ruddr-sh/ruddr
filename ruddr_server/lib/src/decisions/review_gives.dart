@@ -234,9 +234,11 @@ final class _ReviewGives {
     final message = await _decisions._write(() async {
       final page = _pages._rows[pageId]!;
       if (page.holder case final holder? when holder != chatId) {
-        throw DecisionService._invalid(
+        throw refusal(
+          AgentErrorKind.invalid,
           'chat $holder holds review ${page.topic}: one review a PR, given '
           'to the chat that holds it',
+          says: 'Another chat has this review. Each pull request has one.',
         );
       }
       return _given(pageId, chatId, asked.text, reviewer: false);
@@ -293,9 +295,11 @@ final class _ReviewGives {
           agents.chat(holder)?.sendId == sendId) {
         return agents.launch(request, sendId: sendId);
       }
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'chat $holder holds review ${page.topic}: one review a PR, given '
         'to the chat that holds it',
+        says: 'Another chat has this review. Each pull request has one.',
       );
     }
     if (agents == null) {
@@ -303,8 +307,10 @@ final class _ReviewGives {
     }
     final folder = await _decisions.projects?.folderOf(page.projectId);
     if (folder == null) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'project ${page.projectId} has no folder to start a reviewer in',
+        says: 'This project has no folder, so no reviewer can start in it.',
       );
     }
     final ask = request.task ?? '';
@@ -333,8 +339,10 @@ final class _ReviewGives {
       message = await _decisions._write(() async {
         final now = _pages._rows[pageId]!;
         if (now.holder case final holder?) {
-          throw DecisionService._invalid(
+          throw refusal(
+            AgentErrorKind.invalid,
             'chat $holder took review ${now.topic} meanwhile',
+            says: 'Another chat took this review meanwhile.',
           );
         }
         return _given(pageId, chatId, asked.text, reviewer: true);
@@ -506,9 +514,11 @@ final class _ReviewGives {
     if (chat.projectId != projectId ||
         chat.deletedAt != null ||
         agents.rowOf(chatId)?.archivedAt != null) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'chat $chatId isn\'t one of project $projectId\'s chats to give '
         '$what to',
+        says: 'That chat isn\'t one of this project\'s any more.',
       );
     }
   }
@@ -520,8 +530,10 @@ final class _ReviewGives {
   Future<Review> _pullReviewOf(int pageId) async {
     final row = await _reviews._reviewOf(pageId);
     if (row.source != ReviewSource.pr) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'review $pageId is a branch\'s: only a PR\'s review is given',
+        says: 'Only a pull request\'s review can be given to a chat.',
       );
     }
     return row;

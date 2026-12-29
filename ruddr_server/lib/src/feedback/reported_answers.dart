@@ -5,6 +5,7 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 
 import '../account/cloud_account.dart';
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart' show oneLine;
 import '../whole_file.dart';
@@ -79,10 +80,10 @@ final class ReportedAnswers {
       await _keep(shown, {...shown, wanted.uuid});
       return _wholeOf(report);
     }
-    throw AgentException(
-      kind: AgentErrorKind.notFound,
-      message:
-          'ruddr.sh keeps no report ${wanted.uuid}: it may have been removed',
+    throw refusal(
+      AgentErrorKind.notFound,
+      'ruddr.sh keeps no report ${wanted.uuid}: it may have been removed',
+      says: 'This report is no longer on ruddr.sh.',
     );
   });
 

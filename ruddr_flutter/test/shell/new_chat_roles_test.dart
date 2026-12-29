@@ -1052,7 +1052,7 @@ void main() {
       await fresh.sendFromComposer(tester, 'Review the change below.');
       await tester.pump();
 
-      expect(find.text('Not sent: no role reviewer'), findsOneWidget);
+      expect(find.text('Not sent · no role reviewer'), findsOneWidget);
       expect(
         tester.widget<EditableText>(fresh.field).controller.text,
         'Review the change below.',

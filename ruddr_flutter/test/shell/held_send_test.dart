@@ -406,7 +406,7 @@ void main() {
         (
           box: tester.widget<EditableText>(field).controller.text,
           why: find
-              .descendant(of: box, matching: find.text('Not sent: $why'))
+              .descendant(of: box, matching: find.text('Not sent · $why'))
               .evaluate()
               .length,
         ),

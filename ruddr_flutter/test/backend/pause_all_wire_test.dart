@@ -95,7 +95,7 @@ void main() {
           isA<Refused>().having(
             (refused) => refused.reason,
             'reason',
-            "nothing paused: answer it first · chat 1's Allow?, Bash: git push",
+            "Nothing paused: answer it first · chat 1's Allow?, Bash: git push.",
           ),
         ),
       );

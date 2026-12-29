@@ -83,7 +83,7 @@ void main() {
       isA<Refused>().having(
         (refused) => refused.reason,
         'reason',
-        'no folder at /scratch/kestrel',
+        'No folder at /scratch/kestrel.',
       ),
     );
   });

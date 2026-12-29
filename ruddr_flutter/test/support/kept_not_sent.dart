@@ -98,7 +98,7 @@ String fromTheTop(WidgetTester tester, List<String> messages) {
 }
 
 /// What each line under a message of yours reads, with what you can do
-/// about it, as `Not sent: its agent ended · Send again · Edit`, from the
+/// about it, as `Not sent · its agent ended · Send again · Edit`, from the
 /// top.
 List<String> linesUnderYours(WidgetTester tester) => [
   for (final line in find.byType(WaitLine).evaluate())

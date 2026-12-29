@@ -124,7 +124,7 @@ void main() {
         expect(
           inFoot(
             find.text(
-              'Not sent: shell/p8 is settled: it takes only notes, replies '
+              'Not sent · shell/p8 is settled: it takes only notes, replies '
               'and links',
             ),
           ),

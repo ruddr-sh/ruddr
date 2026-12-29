@@ -207,11 +207,14 @@ chmod +x "$to"
         });
 
         test(
-          'then what is being added says hc failed, in its installer\'s last words.',
+          'then what is being added says hc\'s installer failed, and what to do.',
           () {
             expect(
               [adds.adding?.what, adds.adding?.failed],
-              ['hc', 'curl: (6) Could not resolve host: releases.herdr.dev'],
+              [
+                'hc',
+                'Its installer failed. Install it in a terminal, and Ruddr finds it.',
+              ],
             );
           },
         );
@@ -430,9 +433,17 @@ chmod +x "$to"
               ],
               [
                 ('claude', 1, null),
-                ('claude', 1, 'curl: (6) Could not resolve host: claude.ai'),
+                (
+                  'claude',
+                  1,
+                  'Its installer failed. Install it in a terminal, and Ruddr finds it.',
+                ),
                 ('claude', 2, null),
-                ('claude', 2, 'curl: (6) Could not resolve host: claude.ai'),
+                (
+                  'claude',
+                  2,
+                  'Its installer failed. Install it in a terminal, and Ruddr finds it.',
+                ),
               ],
             );
           },

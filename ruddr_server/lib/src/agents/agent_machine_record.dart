@@ -1335,6 +1335,13 @@ final class AgentRecord {
     _ => null,
   };
 
+  /// [moveFailure] as the app says it (S839): each way a move onto a newer
+  /// version fails is its agent not starting, and which it was is in the log.
+  String? get moveFailureSays => moveFailure == null ? null : didNotStart;
+
+  /// What a person is told of an agent that didn't start.
+  static const didNotStart = 'Its agent didn\'t start.';
+
   /// Whether [it] failed and its agent stays paused as it left it, with no
   /// launch since: a resume, and a pause after it, are its own.
   bool _keptFailed(VersionRec it) =>

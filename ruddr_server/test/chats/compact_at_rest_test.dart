@@ -181,6 +181,7 @@ void main() {
                     refusal?.message,
                     'chat ${resting.chatId}: no agent is running to compact',
                   );
+                  expect(refusal?.says, 'No agent is running to compact.');
                   expect(runs, 1);
                 },
               );

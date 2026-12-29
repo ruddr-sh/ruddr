@@ -846,7 +846,7 @@ void main() {
           expect(
             (
               box: written(tester),
-              why: notSentUnderBox('it waited over a day').evaluate().length,
+              why: notSentUnderBox('It waited over a day.').evaluate().length,
               reached: backend.reached.length,
             ),
             (box: 'B it is.', why: 1, reached: 0),
@@ -868,7 +868,7 @@ void main() {
           expect(
             (
               box: written(tester),
-              why: notSentUnderBox('it waited over a day').evaluate().length,
+              why: notSentUnderBox('It waited over a day.').evaluate().length,
               reached: backend.reached.length,
               left: (await sends.read()).sends.length,
             ),

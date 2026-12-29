@@ -29,6 +29,7 @@ import '../machine/disk_writes.dart';
 import '../projects/folder_moves.dart' show replaceFile;
 import '../projects/repositories.dart' show Repositories;
 import '../raw_columns.dart';
+import '../refusals.dart';
 import '../reviews/review_diff.dart' show patchedFilesOf;
 import '../rows/rule_rows.dart';
 import '../server_clock.dart';
@@ -3693,9 +3694,17 @@ final class Units implements OwedLines, TeamUnits {
         at: from,
       );
     } on PinnedTestsException catch (error) {
-      throw _invalid('the tests its patch changes can\'t be read: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        'the tests its patch changes can\'t be read: $error',
+        says: 'The tests its patch changes couldn\'t be read. Try again.',
+      );
     } on ReviewWorktreeException catch (error) {
-      throw _invalid('the tests its patch changes can\'t be read: $error');
+      throw refusal(
+        AgentErrorKind.invalid,
+        'the tests its patch changes can\'t be read: $error',
+        says: 'The tests its patch changes couldn\'t be read. Try again.',
+      );
     }
   }
 
@@ -6707,9 +6716,10 @@ final class Units implements OwedLines, TeamUnits {
     try {
       return await landing.holderOf(folder, branch);
     } on LandException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: 'git can\'t list the worktrees of $folder: ${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'git can\'t list the worktrees of $folder: ${error.message}',
+        says: 'The project\'s worktrees couldn\'t be listed. Try again.',
       );
     }
   }
@@ -14482,7 +14492,7 @@ final class Units implements OwedLines, TeamUnits {
         who: [unit.member],
       ),
       UnitStatus.review when unit.reviewer == null => item(
-        '${unit.name} · at your gate, round ${unit.round}',
+        '${unit.name} · with its coordinator, round ${unit.round}',
         who: [unit.member],
       ),
       UnitStatus.review => item(
@@ -14503,8 +14513,7 @@ final class Units implements OwedLines, TeamUnits {
         'it with its flags, or splits it',
       ),
       UnitStatus.parked => item(
-        '${unit.name} · parked, round ${unit.round}: a repeat, the owner\'s '
-        'decision',
+        '${unit.name} · parked, round ${unit.round}: waits for your decision',
       ),
       UnitStatus.held => item('${unit.name} · held'),
       UnitStatus.dropped => item('${unit.name} · dropped'),

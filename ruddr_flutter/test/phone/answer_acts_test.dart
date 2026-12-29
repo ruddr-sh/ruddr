@@ -110,7 +110,7 @@ void main() {
         expect(
           find.descendant(
             of: screenOf(DecisionsPage.p8.id),
-            matching: find.text("P13 wasn't answered: settled meanwhile"),
+            matching: find.text("P13 wasn't answered · settled meanwhile"),
           ),
           findsOneWidget,
         );

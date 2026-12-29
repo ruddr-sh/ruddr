@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../loopback.dart' show fromThisMachine;
+import '../refusals.dart';
 import '../services.dart';
 import 'pairing.dart' show Pairing;
 
@@ -122,9 +123,7 @@ class PairingEndpoint extends Endpoint {
     if (code == null && !fromThisMachine(session)) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
-        message:
-            'an app pairs with no code on this machine alone: pair with the '
-            'code a paired app shows',
+        message: 'enter the code $yourPc shows',
       );
     }
     return RuddrServices.pairing.claim(
@@ -175,16 +174,15 @@ class PairingEndpoint extends Endpoint {
     if (!fromThisMachine(session) && Pairing.appOf(session) == null) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
-        message:
-            'a reset is yours, from this machine\'s terminal or a paired app',
+        message: 'only a terminal on $yourPc or a paired app can reset pairing',
       );
     }
     final unpaired = await RuddrServices.pairing.reset(
       revoke: (app) => _revoke(session, app),
     );
-    return 'reset · $unpaired paired '
-        '${unpaired == 1 ? 'app' : 'apps'} unpaired: your app pairs again '
-        'as it connects, and your phone by Pair a phone\'s QR';
+    return '$unpaired ${unpaired == 1 ? 'app' : 'apps'} unpaired. Your desktop '
+        'app pairs again automatically. Pair your phone again with its QR '
+        'code.';
   }
 
   /// Every phone paired (S574; phone.md, On your own Wi-Fi), for Pair a

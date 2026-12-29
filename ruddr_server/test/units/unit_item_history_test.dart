@@ -138,6 +138,62 @@ void main() {
       );
 
       group(
+        'Given the coordinator\'s feature keys, with L81, a light unit, under it, which its light-implementer works on,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate light;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            await world.state.item(
+              coordinator.token,
+              'keys',
+              kind: StateItemKind.feature,
+              title: 'Keys in one place',
+              markdown: 'The owner: one place for the keys.',
+            );
+            light = await world.member(
+              coordinator,
+              'implementer',
+              name: 'light-implementer',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'light-implementer',
+              brief: briefOf('L81', 'A light one'),
+              item: 'keys',
+            );
+            await world.watchWith(light, 'unit L81 is yours');
+          });
+
+          test(
+            'when the light-implementer hands it in, '
+            'then keys says to you that L81 is with its coordinator, round 1.',
+            () async {
+              await world.units.done(
+                light.token,
+                'L81',
+                await world.patchAdding(coordinator, 'L81'),
+                '',
+              );
+
+              final keys = await world.state.blockOf(
+                coordinator.chatId,
+                'keys',
+              );
+
+              expect(
+                keys?.lines.first.text,
+                'L81 · with its coordinator, round 1',
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given the coordinator\'s feature grok, with S316 and S317 under it for its server-implementer, which works on S101,',
         () {
           late UnitWorld world;

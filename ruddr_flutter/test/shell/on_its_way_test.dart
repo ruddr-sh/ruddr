@@ -1339,13 +1339,14 @@ void main() {
                 tester,
                 ChatState.search.id,
               ))
-                if (text == first || text == second) '$text Not sent: $notSent',
+                if (text == first || text == second)
+                  '$text Not sent · $notSent',
               'Send again: ${find.text('Send again').evaluate().length}',
               'Typed: ${backend.typed.map((each) => each.$2).join(' | ')}',
             ],
             [
-              '$second Not sent: null',
-              '$first Not sent: true',
+              '$second Not sent · null',
+              '$first Not sent · true',
               'Send again: 1',
               'Typed: $second',
             ],
@@ -1383,13 +1384,14 @@ void main() {
                 tester,
                 ChatState.search.id,
               ))
-                if (text == first || text == second) '$text Not sent: $notSent',
+                if (text == first || text == second)
+                  '$text Not sent · $notSent',
               'Send again: ${find.text('Send again').evaluate().length}',
               'Typed: ${backend.typed.map((each) => each.$2).join(' | ')}',
             ],
             [
-              '$second Not sent: null',
-              '$first Not sent: true',
+              '$second Not sent · null',
+              '$first Not sent · true',
               'Send again: 1',
               'Typed: $second',
             ],
@@ -1644,9 +1646,9 @@ void main() {
                 ChatState.search.id,
               ))
                 if (text == 'B it is.' || text == 'B, it is!')
-                  '$text Not sent: $notSent',
+                  '$text Not sent · $notSent',
             ],
-            ['B, it is! Not sent: null'],
+            ['B, it is! Not sent · null'],
           );
         },
       );
@@ -1672,9 +1674,9 @@ void main() {
                 tester,
                 ChatState.search.id,
               ))
-                if (text == 'B it is.') 'Not sent: $notSent',
+                if (text == 'B it is.') 'Not sent · $notSent',
             ]..sort(),
-            ['Not sent: false', 'Not sent: null'],
+            ['Not sent · false', 'Not sent · null'],
           );
         },
       );

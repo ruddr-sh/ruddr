@@ -1625,7 +1625,7 @@ void main() {
         await tapAndSettle(tester, answerButton);
 
         final notSent = onDecision(
-          find.text('Not sent: P13 is settled already'),
+          find.text('Not sent · P13 is settled already'),
         );
         expect(
           tester.getRect(notSent).top >= tester.getRect(decisionField).bottom,
@@ -1958,7 +1958,7 @@ void main() {
           await tapAndSettle(tester, onDecision(find.text('Done')));
 
           expect(
-            onDecision(find.text("C1 wasn't answered: C1 is settled already")),
+            onDecision(find.text("C1 wasn't answered · C1 is settled already")),
             findsOneWidget,
           );
         },
@@ -1980,7 +1980,7 @@ void main() {
           expect(
             find.descendant(
               of: screenOf(DecisionsPage.screenCheck.id),
-              matching: find.text('Not sent: C1 is settled already'),
+              matching: find.text('Not sent · C1 is settled already'),
             ),
             findsOneWidget,
           );

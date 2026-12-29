@@ -63,7 +63,7 @@ void main() {
       await settle(tester);
 
       expect(linesUnderYours(tester), [
-        'Not sent: its agent ended · Send again · Edit',
+        'Not sent · its agent ended · Send again · Edit',
       ]);
     },
   );
@@ -86,7 +86,7 @@ void main() {
           await _open(tester, backend);
 
           expect(linesUnderYours(tester), [
-            'Not sent: its agent ended · Send again · Edit',
+            'Not sent · its agent ended · Send again · Edit',
           ]);
         },
       );
@@ -149,7 +149,7 @@ void main() {
           await _tap(tester, 'Send again');
 
           expect(linesUnderYours(tester), [
-            'Not sent: hc is out of reach · Send again · Edit',
+            'Not sent · hc is out of reach · Send again · Edit',
           ]);
         },
       );
@@ -244,7 +244,7 @@ void main() {
           'then under it, it says why alone.', (tester) async {
         await _open(tester, backend);
 
-        expect(linesUnderYours(tester), ['Not sent: its chat was archived']);
+        expect(linesUnderYours(tester), ['Not sent · its chat was archived']);
       });
 
       testWidgets('when Search is reopened, '
@@ -254,7 +254,7 @@ void main() {
         await _tap(tester, 'Reopen');
 
         expect(linesUnderYours(tester), [
-          'Not sent: its chat was archived · Send again · Edit',
+          'Not sent · its chat was archived · Send again · Edit',
         ]);
       });
     },
@@ -288,7 +288,7 @@ void main() {
           await openNotSent(tester);
 
           expect(linesUnderYours(tester), [
-            'Not sent: its agent ended · Send again · Edit',
+            'Not sent · its agent ended · Send again · Edit',
           ]);
         },
       );
@@ -389,11 +389,11 @@ void main() {
           size: narrowPhone,
         );
 
-        await tester.tap(find.text('Not sent: $why'));
+        await tester.tap(find.text('Not sent · $why'));
         await tester.pump();
         await tester.pump(motionLimit);
 
-        expect(find.text('Not sent: $why'), findsNWidgets(2));
+        expect(find.text('Not sent · $why'), findsNWidgets(2));
       });
     },
   );

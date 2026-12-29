@@ -769,7 +769,7 @@ query($ids: [ID!]!) {
       if (DecisionService._sentIn(threadNow, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
-      final row = PageService._undropped(page);
+      final row = PageService._undropped(page, unsent: 'note');
       final on = _threadRead(pageId, thread);
       final standing = _standingIn(threadNow, thread);
       final yours = _pages._yours(row, text, chips);
@@ -899,7 +899,7 @@ query($ids: [ID!]!) {
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
-      final row = PageService._undropped(page);
+      final row = PageService._undropped(page, unsent: 'note');
       final starter = _draftThreadOf(row, thread, note);
       return _pages._addToThread(row, {
         'kind': 'write',
@@ -937,7 +937,7 @@ query($ids: [ID!]!) {
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
-      final row = PageService._undropped(page);
+      final row = PageService._undropped(page, unsent: 'note');
       final standing = _summaryNoteIn(thread);
       final yours = _pages._yours(row, text, chips);
       final id = 'n${PageService._nextNumber(thread)}';
@@ -1143,7 +1143,7 @@ query($ids: [ID!]!) {
     try {
       pull = await _reviews._pullOf(address);
     } on AgentException catch (error) {
-      throw AgentException(kind: AgentErrorKind.failed, message: error.message);
+      throw error.copyWith(kind: AgentErrorKind.failed);
     }
     _pulls[pageId] = pull;
     // Its PR merged or closed as the review's read hadn't seen yet (S291).
@@ -1165,9 +1165,11 @@ query($ids: [ID!]!) {
           if (comment case {'id': final int id}) id,
       };
     } on GitHubException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: 'GitHub can\'t be read: ${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'GitHub can\'t be read: ${error.message}',
+        says: error.says,
+        at: error.until,
       );
     }
     final comment = ReviewPostComment(
@@ -1209,11 +1211,12 @@ query($ids: [ID!]!) {
         ),
       );
     } on GitHubException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message:
-            'GitHub didn\'t take your comment on $lines: ${error.message}. '
-            'It stays a draft in your review',
+      throw refusal(
+        AgentErrorKind.failed,
+        'GitHub didn\'t take your comment on $lines: ${error.message}. '
+        'It stays a draft in your review',
+        says: '${error.says} Your comment stays a draft in your review.',
+        at: error.until,
       );
     }
     if (answer == null) {
@@ -1537,8 +1540,10 @@ query($ids: [ID!]!) {
     final row = _reviews._rows[pageId];
     if (row == null) throw DecisionService._notFound('no review $pageId');
     if (row.source != ReviewSource.pr) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'review $pageId reads no PR: only a PR\'s review goes to GitHub',
+        says: 'Only a pull request\'s review can be posted to GitHub.',
       );
     }
     return row;
@@ -1610,11 +1615,15 @@ query($ids: [ID!]!) {
     final review = sheet.review;
     for (final comment in review.comments) {
       if (comment.moved ?? false) {
-        throw DecisionService._invalid(
+        throw refusal(
+          AgentErrorKind.invalid,
           'your draft on ${_linesNamed(comment.path, comment.line, comment.startLine)} '
           'was written on an older commit, and its lines changed by '
           '${ReviewService._short(review.commit)}, where your review lands: '
           'write it again or discard it. Post sent nothing',
+          says:
+              'The lines under a comment have changed. Write it again or '
+              'discard it. Nothing was posted.',
         );
       }
     }
@@ -1677,11 +1686,12 @@ query($ids: [ID!]!) {
           },
         );
       } on GitHubException catch (error) {
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message:
-              'GitHub didn\'t take your review: ${error.message}. Nothing was '
-              'sent',
+        throw refusal(
+          AgentErrorKind.failed,
+          'GitHub didn\'t take your review: ${error.message}. Nothing was '
+          'sent',
+          says: '${error.says} Nothing was sent.',
+          at: error.until,
         );
       }
       if (answer == null) {
@@ -1723,12 +1733,14 @@ query($ids: [ID!]!) {
           }, words: said),
         );
       } on GitHubException catch (error) {
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message:
-              '${went.isEmpty ? 'GitHub didn\'t take' : 'GitHub took ${went.join(' and ')}, but not'} '
-              'your reply on $lines: ${error.message}. It and the replies '
-              'after it stay drafts',
+        throw refusal(
+          AgentErrorKind.failed,
+          '${went.isEmpty ? 'GitHub didn\'t take' : 'GitHub took ${went.join(' and ')}, but not'} '
+          'your reply on $lines: ${error.message}. It and the replies '
+          'after it stay drafts',
+          says:
+              '${went.isEmpty ? '' : 'GitHub took ${went.join(' and ')}. '}${error.says} Your reply on $lines and the replies after it stay drafts.',
+          at: error.until,
         );
       }
       if (answer == null) {
@@ -1809,12 +1821,14 @@ query($ids: [ID!]!) {
       try {
         return await _found(github, pageId, address, sent, wrote);
       } on GitHubException catch (error) {
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message:
-              'GitHub didn\'t answer whether it took ${sent.what} as you '
-              'last posted, and can\'t be read now: ${error.message}. Post '
-              'sends nothing until it can',
+        throw refusal(
+          AgentErrorKind.failed,
+          'GitHub didn\'t answer whether it took ${sent.what} as you '
+          'last posted, and can\'t be read now: ${error.message}. Post '
+          'sends nothing until it can',
+          says:
+              '${error.says} Post sends nothing until GitHub says whether it took what you last posted.',
+          at: error.until,
         );
       }
     },
@@ -1996,7 +2010,7 @@ query($ids: [ID!]!) {
     try {
       pull = await _reviews._pullOf(address);
     } on AgentException catch (error) {
-      throw AgentException(kind: AgentErrorKind.failed, message: error.message);
+      throw error.copyWith(kind: AgentErrorKind.failed);
     }
     _pulls[pageId] = pull;
     await _settle(pageId, github, address);
@@ -2016,9 +2030,11 @@ query($ids: [ID!]!) {
           if (comment case {'id': final int id}) id,
       };
     } on GitHubException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: 'GitHub can\'t be read: ${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'GitHub can\'t be read: ${error.message}',
+        says: error.says,
+        at: error.until,
       );
     }
     // Its commits and its folder as the review reads them now.
@@ -2265,11 +2281,12 @@ query($ids: [ID!]!) {
         },
       );
     } on GitHubException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message:
-            'GitHub can\'t compare ${ReviewService._short(commit)} with '
-            'the PR\'s head: ${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'GitHub can\'t compare ${ReviewService._short(commit)} with '
+        'the PR\'s head: ${error.message}',
+        says: error.says,
+        at: error.until,
       );
     }
   }

@@ -7,6 +7,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
 import 'package:ruddr_client/push_note.dart' show NoteKeyPair;
+import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/star.dart';
@@ -470,7 +471,7 @@ final class ServerBackend implements Backend {
       );
     } on wire.AgentException catch (error) {
       if (!makeFolder && error.kind == wire.AgentErrorKind.notFound) {
-        throw NoFolder(error.message);
+        throw NoFolder(error.says ?? sentenceOf(error.message));
       }
       throw refusedOf(error);
     }
@@ -694,9 +695,9 @@ final class ServerBackend implements Backend {
       return note;
     } on wire.AgentException catch (error) {
       throw switch (error.kind) {
-        wire.AgentErrorKind.gone => NoteGone(error.message),
+        wire.AgentErrorKind.gone => NoteGone(saidOf(error)),
         final kind => Refused(
-          error.message,
+          saidOf(error),
           passes: kind != wire.AgentErrorKind.invalid,
         ),
       };
@@ -1834,7 +1835,7 @@ final class ServerBackend implements Backend {
       await _api.cancel(chat.value, message);
     } on wire.AgentException catch (error) {
       throw error.kind == wire.AgentErrorKind.notFound
-          ? NoMessage(error.message)
+          ? NoMessage(saidOf(error))
           : refusedOf(error);
     }
   }
@@ -1903,7 +1904,7 @@ final class ServerBackend implements Backend {
       return await _pictures.putUp(image);
     } on wire.AgentException catch (error) {
       throw Refused(
-        error.message,
+        saidOf(error),
         passes: error.kind != wire.AgentErrorKind.invalid,
       );
     }
@@ -2278,7 +2279,7 @@ final class ServerBackend implements Backend {
       return await save();
     } on wire.AgentException catch (error) {
       if (error.kind != wire.AgentErrorKind.changed) rethrow;
-      throw FileChanged(error.message);
+      throw FileChanged(saidOf(error));
     }
   }
 

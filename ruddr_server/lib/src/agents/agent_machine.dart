@@ -19,6 +19,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
+
 import '../chats/limit_rules.dart' show limitLetGo;
 import '../generated/protocol.dart'
     show
@@ -236,9 +238,17 @@ enum Refusal {
 
 /// The move refused, the record as it was.
 final class Refused extends Asked {
-  const Refused(this.reason, {this.kind = Refusal.refused});
+  const Refused(this.reason, {this.kind = Refusal.refused, this.words});
 
   final String reason;
+
+  /// [reason] for a person (`refusal`; S839), where it's in the record's own
+  /// words; null where it reads well to both.
+  final String? words;
+
+  /// What the refusal says to a person.
+  String get says => words ?? sentenceOf(reason);
+
   final Refusal kind;
 
   @override

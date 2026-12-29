@@ -31,7 +31,7 @@ String written(WidgetTester tester) =>
 /// didn't go, [why] in the server's words (A228).
 Finder notSentUnderBox(String why) => find.descendant(
   of: find.byType(Composer),
-  matching: find.text('Not sent: $why'),
+  matching: find.text('Not sent · $why'),
 );
 
 /// How much of the composer's edge shows: its line's opacity, over its

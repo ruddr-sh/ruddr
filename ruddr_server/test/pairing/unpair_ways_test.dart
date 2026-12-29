@@ -326,7 +326,7 @@ void main() {
           () {
             expect(
               [
-                said.startsWith('reset · 2 paired apps unpaired'),
+                said.startsWith('2 apps unpaired.'),
                 list.hasEnded,
                 pixel.machine.hasEnded,
               ],

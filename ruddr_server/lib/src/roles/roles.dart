@@ -10,6 +10,7 @@ import '../decisions/ref_follow.dart';
 import '../file_watch.dart';
 import '../generated/protocol.dart';
 import '../held_read.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import '../whole_file.dart';
 
@@ -789,7 +790,11 @@ final class Roles {
       return null;
     } on Object catch (error) {
       _log('could not read $what $path: ${_reason(error)}');
-      throw _invalid('$what $name can\'t be read: ${_reason(error)}');
+      throw refusal(
+        AgentErrorKind.invalid,
+        '$what $name can\'t be read: ${_reason(error)}',
+        says: 'The $what "$name" can\'t be read. Check its file for a mistake.',
+      );
     }
   }
 

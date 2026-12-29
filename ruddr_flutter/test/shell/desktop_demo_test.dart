@@ -674,7 +674,7 @@ void main() {
 
           expect(firstSays(tester), [
             'Setting up Ruddr',
-            "hc couldn't be installed: There's no curl on PATH.",
+            "hc couldn't be installed · There's no curl on PATH.",
             'Try again',
             tryDemoWords,
           ]);

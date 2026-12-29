@@ -4,6 +4,7 @@ import 'dart:io';
 import '../agents/agent_service.dart';
 import '../chats/pauses.dart';
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import '../starts/starts.dart';
 import '../threads/thread_service.dart';
 import '../units/team_settings.dart';
@@ -153,9 +154,10 @@ final class ProjectRenames {
     final to = '$parent/$named';
     if (to == from) return projects.view(projectId);
     if (!_running.add(projectId)) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'project $projectId renames now',
+      throw refusal(
+        AgentErrorKind.invalid,
+        'project $projectId renames now',
+        says: 'This project is being renamed already.',
       );
     }
     try {
@@ -226,10 +228,13 @@ final class ProjectRenames {
     } on Object catch (error) {
       _log('project $projectId\'s rename to $name failed: $error');
       await undos.run(_log);
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message:
-            'nothing moved: ${error is AgentException ? error.message : error}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'nothing moved: ${error is AgentException ? error.message : error}',
+        says: switch (error) {
+          AgentException(:final says?) => says,
+          _ => '${project.name} couldn\'t be renamed, and nothing changed.',
+        },
       );
     }
     // 6. Its agents, where it is now.
@@ -249,9 +254,12 @@ final class ProjectRenames {
   /// something there but a link to [from], or another project's folder.
   Future<void> _checkFree(String from, String to) async {
     if (!await freeFor(to, from) || await projects.holdsFolder(to)) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'nothing moved: $to is there already',
+      throw refusal(
+        AgentErrorKind.invalid,
+        'nothing moved: $to is there already',
+        says:
+            'There\'s a folder named ${to.split('/').last} there already. Pick '
+            'another name.',
       );
     }
   }
@@ -325,30 +333,36 @@ final class ProjectRenames {
         'chat $key didn\'t resume in $to: $value',
     ].join(' · ');
     _log('project $projectId\'s rename failed: $why');
+    final names = pauses.namesOf(notBack.keys);
+    final stays =
+        'It has its new name, but $names couldn\'t resume. Resume '
+        '${notBack.length > 1 ? 'each in its' : 'it in its'} chat.';
     final blocks = [for (final chatId in back) ?pauses.blockOf(chatId)];
     if (blocks.isNotEmpty) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message:
-            '$why · it stays renamed: answer '
-            '${blocks.length > 1 ? 'them' : 'it'} first · '
-            '${blocks.join(' · ')}',
+      throw refusal(
+        AgentErrorKind.failed,
+        '$why · it stays renamed: answer '
+        '${blocks.length > 1 ? 'them' : 'it'} first · '
+        '${blocks.join(' · ')}',
+        says: stays,
       );
     }
     final List<int> again;
     try {
       again = await pauses.pauseEach(back, now: true);
     } on AgentException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: '$why · it stays renamed: ${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        '$why · it stays renamed: ${error.message}',
+        says: stays,
       );
     }
     await undos.run(_log);
     await pauses.resumeEach([...notBack.keys, ...again]);
-    throw AgentException(
-      kind: AgentErrorKind.failed,
-      message: 'nothing moved: $why',
+    throw refusal(
+      AgentErrorKind.failed,
+      'nothing moved: $why',
+      says: 'It keeps its name, as $names couldn\'t resume in the new folder.',
     );
   }
 
@@ -546,11 +560,11 @@ final class ProjectRenames {
       // reads no record another git has half made, as a list does.
       final repaired = await _git(to, ['worktree', 'repair', ...inside]);
       if (repaired.exitCode != 0) {
-        throw AgentException(
-          kind: AgentErrorKind.failed,
-          message:
-              'git worktree repair failed: '
-              '${'${repaired.stderr}'.trim()}',
+        throw refusal(
+          AgentErrorKind.failed,
+          'git worktree repair failed: '
+          '${'${repaired.stderr}'.trim()}',
+          says: 'Git couldn\'t repair the project\'s worktrees.',
         );
       }
     }

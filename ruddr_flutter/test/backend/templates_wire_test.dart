@@ -267,7 +267,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          "there's no role tester",
+          "There's no role tester.",
         ),
       ),
     );

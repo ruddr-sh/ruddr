@@ -472,13 +472,14 @@ void main() {
           });
 
           test(
-            'then it is refused as blocked, naming the implementer\'s dialog.',
+            'then it is refused as blocked, naming the implementer\'s dialog, by its name to you.',
             () {
               expect(
                 switch (refusal) {
-                  AgentException(:final kind, :final message) => (
+                  AgentException(:final kind, :final message, :final says) => (
                     kind,
                     message,
+                    says,
                   ),
                   _ => refusal,
                 },
@@ -486,6 +487,8 @@ void main() {
                   AgentErrorKind.blocked,
                   'nothing paused: answer it first · chat '
                       '${implementer.chatId} is blocked on its own dialog',
+                  'Nothing changed, as implementer waits for your answer. '
+                      'Answer it first.',
                 ),
               );
             },

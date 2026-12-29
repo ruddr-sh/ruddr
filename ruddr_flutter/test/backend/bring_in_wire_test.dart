@@ -219,7 +219,7 @@ void main() {
         await letBringInCome(tester);
 
         expect(
-          inFoundRow('Design pages', find.text('no folder at ~/code/kestrel')),
+          inFoundRow('Design pages', find.text('No folder at ~/code/kestrel.')),
           findsOneWidget,
         );
       },

@@ -2,6 +2,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../loopback.dart' show fromThisMachine;
+import '../refusals.dart';
 import '../services.dart';
 
 /// `ruddr feedback` (S652; feedback.md, How it travels): the agents' answers
@@ -39,7 +40,7 @@ class ReportedAnswersEndpoint extends Endpoint {
     if (fromThisMachine(session)) return;
     throw AgentException(
       kind: AgentErrorKind.unauthorized,
-      message: 'the reports are read on this machine alone',
+      message: 'the reports can be read only on $yourPc',
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart';
 import '../chats/pictures_endpoint.dart';
 import '../loopback.dart';
 import '../raw_bodies.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import '../answer_compression.dart';
 import '../stream_compression.dart';
@@ -277,7 +278,7 @@ final class _Gated extends EndpointDispatch {
           ('ruddr', 'savings'):
         throw NotAuthorizedException(
           reason: AuthenticationFailureReason.insufficientAccess,
-          message: 'never taken on your Wi-Fi: only on this PC itself',
+          message: 'this is done on $yourPc itself, never over your Wi-Fi',
         );
     }
     if (Pairing.appOf(session) == null) {

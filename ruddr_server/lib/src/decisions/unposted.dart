@@ -381,7 +381,11 @@ final class _Unposted {
   Future<void> restore(String dropped) async {
     final restore = _drops[dropped];
     if (restore == null) {
-      throw DecisionService._notFound('this can\'t be undone any more');
+      throw refusal(
+        AgentErrorKind.notFound,
+        'this can\'t be undone any more',
+        says: 'This can\'t be undone any more.',
+      );
     }
     await restore();
   }
@@ -441,8 +445,10 @@ final class _Unposted {
     if (back.isNotEmpty) await _pages._addAllToThread(page, back);
   });
 
-  static AgentException _gone() => DecisionService._notFound(
+  static AgentException _gone() => refusal(
+    AgentErrorKind.notFound,
     'nothing waits there any more: it was posted or deleted',
+    says: 'It was posted or deleted already.',
   );
 
   /// Ends every watch, once each read under way ended.

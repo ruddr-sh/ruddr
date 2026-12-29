@@ -248,8 +248,8 @@ fields:
   ### for.
   threadId: int?
   ### A move's line that couldn't come back ([ChatItemKind.newVersion],
-  ### S147): why, as hc refused its resume or its terminal ended before it
-  ### was ready; null for one that came back.
+  ### S147): that its agent didn't start, in words for a person, why being in
+  ### the server's log (S839); null for one that came back.
   failure: String?
   ### A run's rest ([ChatItemKind.runRest], A170): where the turns stand
   ### after the lines it stands for, as a page's lead says where they stand

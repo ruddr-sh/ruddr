@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/pairing.dart';
+import 'package:ruddr_server/src/refusals.dart' show yourPc;
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
@@ -16,9 +17,7 @@ import 'support/stand_in_installs.dart';
 /// no token of your app's (S446; SPEC §20).
 void main() {
   /// The refusal of a phone's call.
-  const phones =
-      'that\'s for Ruddr on your computer: a phone adds nothing to it, and '
-      'signs no agent in';
+  final phones = 'programs are added, and agents signed in, on $yourPc itself';
 
   withServerpod('The first minutes\' calls', (builder, endpoints) {
     setUpAll(() async {

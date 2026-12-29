@@ -1180,7 +1180,7 @@ final class KeptSend {
   static const lasts = Duration(days: 1);
 
   /// Why one older than that comes back to its box.
-  static const tooOld = 'it waited over a day';
+  static const tooOld = 'It waited over a day.';
 
   /// It with [draft], its box's as it first went, and the [writing] of it
   /// not answered then.

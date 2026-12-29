@@ -100,7 +100,7 @@ void main() {
           () {
             expect(
               [for (final error in errors) (error as Refused).reason],
-              ['hc is unavailable'],
+              ['hc is unavailable.'],
             );
           },
         );

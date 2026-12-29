@@ -1230,7 +1230,7 @@ void main() {
 
     testWidgets(
       'when you ask Why not first? and the connection drops on its way, '
-      "then your words stay in the field, with Not sent: the server didn't take it under them.",
+      "then your words stay in the field, with Not sent under them, as the server didn't take it.",
       (tester) async {
         backend.questionFailures[QuietPage.round2.id] = const SocketException(
           'Connection reset',
@@ -1260,7 +1260,7 @@ void main() {
           'Why not first?',
         );
         expect(
-          inState(find.text("Not sent: the server didn't take it")),
+          inState(find.text("Not sent · The server didn't take it.")),
           findsOneWidget,
         );
       },
@@ -1318,7 +1318,10 @@ void main() {
             .text,
         'Why not first?',
       );
-      expect(inState(find.text('Not sent: the agent is gone')), findsOneWidget);
+      expect(
+        inState(find.text('Not sent · the agent is gone')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('when you ask with a server that refuses it, '
@@ -1340,7 +1343,7 @@ void main() {
       await tester.pump(midMotion);
 
       expect(
-        openedOf(tester, inState(find.text('Not sent: the agent is gone'))),
+        openedOf(tester, inState(find.text('Not sent · the agent is gone'))),
         inExclusiveRange(0, 1),
       );
     });

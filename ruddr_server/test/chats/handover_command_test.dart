@@ -452,7 +452,7 @@ void main() {
                 [
                   AgentKind.claude,
                   SendFateKind.refused,
-                  startsWith('it couldn\'t move to Codex: '),
+                  'this chat couldn\'t move to Codex, as its agent didn\'t start',
                 ],
               );
             },

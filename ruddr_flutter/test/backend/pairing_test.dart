@@ -650,7 +650,7 @@ void main() {
             isA<Refused>().having(
               (refused) => refused.reason,
               'reason',
-              'an app is paired on its server\'s own computer alone',
+              "An app is paired on its server's own computer alone.",
             ),
           );
         },
@@ -792,7 +792,7 @@ void main() {
           isA<Refused>().having(
             (r) => r.reason,
             'reason',
-            'that code pairs nothing',
+            'That code pairs nothing.',
           ),
         );
       },

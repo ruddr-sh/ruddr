@@ -37,7 +37,7 @@ Future<void> closeRuddr(WidgetTester tester) =>
 /// The words of Ruddr's stop once install.sh failed for want of a network.
 const notSetUp =
     'Setting up Ruddr\n'
-    "Ruddr's server couldn't be installed: curl: (6) Could not resolve host\n"
+    "Ruddr's server couldn't be installed · curl: (6) Could not resolve host.\n"
     'Try again';
 
 void main() {
@@ -275,7 +275,7 @@ void main() {
 
       expect(firstSays(tester), [
         'Setting up Ruddr',
-        "hc couldn't be installed: curl: (6) Could not resolve host",
+        "hc couldn't be installed · curl: (6) Could not resolve host.",
         'Try again',
       ]);
     },

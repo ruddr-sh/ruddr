@@ -482,6 +482,73 @@ void main() {
       );
 
       group(
+        'Given a Claude chat of session "loop-refused" whose loop at its own pace, set with "/loop Check the nightly build", waits for its next wake, paused,',
+        () {
+          late PauseWorld world;
+          late AgentView paused;
+          late String path;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            final at = nowToMs();
+            (paused, path) = await idleWith(
+              world,
+              'loop-refused',
+              at,
+              [
+                claudeLoopCommand('u1', words, at),
+                claudeWakeCall('w1', loop, at),
+                claudeWakeSet('w1', at.add(const Duration(minutes: 2)), at),
+                claudeTurnEnd('e1', at),
+              ],
+              leftRunning: (terminal) => terminal.wakes.isNotEmpty,
+            );
+            await world.pauses.pause(paused.chatId);
+          });
+
+          group(
+            'when you resume it and its agent rests, hc refusing what is typed into it,',
+            () {
+              late List<String> logged;
+
+              setUpAll(() async {
+                await world.agents.resume(paused.chatId);
+                final back = await world.readyResumed(paused);
+                world.terminals.refuseSend = 'internal';
+                await resumedOn(world, back, 'loop-refused', path);
+                await until(
+                  () => world.logLines.any(
+                    (line) => line.contains('could not type'),
+                  ),
+                  what: 'its log to say that it could not type',
+                );
+                logged = [
+                  for (final line in world.logLines)
+                    if (line.contains('could not type')) line,
+                ];
+              });
+
+              test(
+                'then the log names the chat, /loop and why, and none of the loop\'s words (S839).',
+                () {
+                  expect(
+                    logged.first,
+                    allOf(
+                      startsWith(
+                        'chat ${paused.chatId}: could not type /loop: ',
+                      ),
+                      contains('refused: internal'),
+                      isNot(contains(words)),
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat of session "loop-stopped" whose loop at its own pace, set with "/loop Check the nightly build", waits for its next wake, paused,',
         () {
           late PauseWorld world;

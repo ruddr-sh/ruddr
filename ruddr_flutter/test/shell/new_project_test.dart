@@ -1220,7 +1220,7 @@ void main() {
                     .onPressed !=
                 null,
             notTaken: inNewProject(
-              "the server didn't take it",
+              "The server didn't take it.",
             ).evaluate().length,
           ),
           (asked: 2, pressable: false, notTaken: 0),

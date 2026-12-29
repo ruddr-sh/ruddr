@@ -192,7 +192,7 @@ void main() {
             Refused(:final reason) => reason,
             _ => refusal,
           },
-          "Search's agent has reported no session yet: start it fresh once it has",
+          "Search's agent has reported no session yet: start it fresh once it has.",
         );
       });
 
@@ -207,7 +207,7 @@ void main() {
             Refused(:final reason) => reason,
             _ => refusal,
           },
-          "Search's agent has reported no session yet: start it fresh once it has",
+          "Search's agent has reported no session yet: start it fresh once it has.",
         );
       });
 
@@ -222,7 +222,7 @@ void main() {
             Refused(:final reason) => reason,
             _ => refusal,
           },
-          "Search's agent has reported no session yet: start it fresh once it has",
+          "Search's agent has reported no session yet: start it fresh once it has.",
         );
       });
 
@@ -237,7 +237,7 @@ void main() {
             Refused(:final reason) => reason,
             _ => refusal,
           },
-          "Search's agent has reported no session yet: start it fresh once it has",
+          "Search's agent has reported no session yet: start it fresh once it has.",
         );
       });
 
@@ -252,7 +252,7 @@ void main() {
             Refused(:final reason) => reason,
             _ => refusal,
           },
-          "Search's agent has reported no session yet: start it fresh once it has",
+          "Search's agent has reported no session yet: start it fresh once it has.",
         );
       });
 
@@ -267,7 +267,7 @@ void main() {
             Refused(:final reason) => reason,
             _ => refusal,
           },
-          "Search's agent has reported no session yet: start it fresh once it has",
+          "Search's agent has reported no session yet: start it fresh once it has.",
         );
       });
 
@@ -282,7 +282,7 @@ void main() {
             Refused(:final reason) => reason,
             _ => refusal,
           },
-          "Search's agent has reported no session yet: start it fresh once it has",
+          "Search's agent has reported no session yet: start it fresh once it has.",
         );
       });
     },
@@ -326,7 +326,7 @@ void main() {
               Refused(:final reason, :final passes) => (reason, passes),
               _ => refusal,
             },
-            ("hc hasn't told this server its terminals yet", true),
+            ("hc hasn't told this server its terminals yet.", true),
           );
         },
       );

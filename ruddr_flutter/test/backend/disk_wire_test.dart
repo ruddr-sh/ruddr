@@ -122,7 +122,7 @@ void main() {
 
     expect(
       (reason: refused.reason, passes: refused.passes),
-      (reason: "your PC's disk takes no writes", passes: false),
+      (reason: "Your PC's disk takes no writes.", passes: false),
     );
   });
 }

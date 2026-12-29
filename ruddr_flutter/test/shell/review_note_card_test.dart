@@ -304,7 +304,7 @@ void main() {
           expect(
             [
               inNewNote(
-                find.text('Not sent: GitHub took no comment now'),
+                find.text('Not sent · GitHub took no comment now'),
               ).evaluate().length,
               newNoteWords(tester),
             ],

@@ -5,6 +5,7 @@ import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../agents/compaction_log.dart';
 import '../generated/protocol.dart';
+import '../refusals.dart';
 import '../server_clock.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
@@ -184,10 +185,11 @@ final class Compactor {
         await agents.untilBack(chatId);
       case m.Moved() || m.Refused(kind: m.Refusal.shares):
         return;
-      case m.Refused(:final reason):
-        throw AgentException(
-          kind: AgentErrorKind.stopped,
-          message: 'chat $chatId: $reason',
+      case m.Refused(:final reason, :final says):
+        throw refusal(
+          AgentErrorKind.stopped,
+          'chat $chatId: $reason',
+          says: says,
         );
     }
   }

@@ -70,7 +70,7 @@ const archived = 'the chat is archived';
 
 /// What a box says once the server took nothing of what it sent, out of
 /// reach.
-const notTaken = "Not sent: the server didn't take it";
+const notTaken = "Not sent · The server didn't take it.";
 
 /// What the connection drops with.
 const dropped = SocketException('Connection reset');
@@ -202,7 +202,7 @@ void main() {
 
         expect(boxSays(tester, chat.field), [
           'B it is.',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -274,7 +274,7 @@ void main() {
 
         expect(boxSays(tester, contextBoxField), [
           'Check the tests.',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -355,7 +355,7 @@ void main() {
 
         expect(boxSays(tester, replyFields.last), [
           'Which come first?',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -429,7 +429,7 @@ void main() {
 
         expect(boxSays(tester, newThreadFields.last), [
           'What waits for round 5?',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -518,7 +518,7 @@ void main() {
 
         expect(boxSays(tester, files.newNoteBox), [
           nameTheSession,
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -579,7 +579,7 @@ void main() {
 
         expect(boxSays(tester, pageWords), [
           'Too hard for real projects?',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -648,7 +648,7 @@ void main() {
 
         expect(boxSays(tester, pageWords), [
           'Keep the App tab as it is',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -720,7 +720,7 @@ void main() {
 
         expect(boxSays(tester, inReview(find.byType(EditableText))), [
           'Why return here?',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -794,7 +794,7 @@ void main() {
 
         expect(boxSays(tester, editBox), [
           'Only who opened it.',
-          'Not kept: $archived',
+          'Not kept · $archived',
         ]);
       });
 
@@ -847,7 +847,7 @@ void main() {
 
       expect(boxSays(tester, editBox), [
         'Only who opened it.',
-        "Not kept: the server didn't take it",
+        "Not kept · The server didn't take it.",
       ]);
     },
   );
@@ -870,7 +870,7 @@ void main() {
 
         expect(boxSays(tester, decisionWords), [
           'Which screen is primary?',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -935,7 +935,7 @@ void main() {
 
         expect(boxSays(tester, boxField), [
           'Shorten the path first.',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -999,7 +999,7 @@ void main() {
 
         expect(boxSays(tester, inState(find.byType(EditableText))), [
           'Why not first?',
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 
@@ -1072,7 +1072,7 @@ void main() {
 
         expect(boxSays(tester, inAskSheet(find.byType(EditableText))), [
           askOf5602,
-          'Not sent: $archived',
+          'Not sent · $archived',
         ]);
       });
 

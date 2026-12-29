@@ -1,5 +1,17 @@
-### An agents call that failed, and why.
+### An agents call that failed, and why, for its two readers (S839;
+### `lib/src/refusals.dart`).
 exception: AgentException
 fields:
   kind: AgentErrorKind
+  ### For an agent, `ruddr` and the log: names the chat, the state and the
+  ### cause as they are.
   message: String
+  ### For a person, as the app shows it, where [message] isn't fit for one: it
+  ### names a chat or a project by number, a path of Ruddr's, a state's inner
+  ### name, or another program's words. What happened, then what to do, in a
+  ### sentence or two. None where [message] serves both, and from a server
+  ### before S839: the app shows [message] then, as a sentence.
+  says: String?
+  ### The time that [says] holds a place for, as `{at}`: the app writes it
+  ### there by the reader's own clock.
+  at: DateTime?

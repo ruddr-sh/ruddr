@@ -454,13 +454,13 @@ if [ -d "$old" ]; then
   again=""
   if [ ! -e "$old/.answered" ] && [ -e "$unit_dir/$unit" ]; then
     if ! "$systemctl" --user stop "$unit"; then
-      printf '%s\n' "install.sh: stopping $unit, to put back what an install cut short set aside in $old, failed; nothing changed." >&2
+      printf '%s\n' "install.sh: An earlier update was interrupted and couldn't be undone. Run this again." >&2
       exit 1
     fi
     again=1
   fi
   if ! take_up; then
-    printf '%s\n' "install.sh: putting back what an install cut short set aside in $old failed; nothing else changed." >&2
+    printf '%s\n' "install.sh: An earlier update was interrupted and couldn't be undone. Run this again." >&2
     exit 1
   fi
   if [ -n "$again" ] && [ -e "$unit_dir/$unit" ]; then
@@ -781,19 +781,19 @@ swap() {
 # Puts the service back as it was after a swap or a new server that failed,
 # its unit reloaded once the new one was in, and starts the old server again
 # when there was one. When what ran can't all be put back, it starts
-# nothing, as the set would be half new, and says what failed ($1).
+# nothing, as the set would be half new, and says so.
 restore() {
   drop_staged
   if ! put_back; then
-    printf '%s\n' "install.sh: $1, and putting back what ran failed: the service is stopped, and what it can't put back is in $old. Run the install again to put it back." >&2
+    printf '%s\n' "install.sh: The update couldn't be installed or undone, so Ruddr's server is stopped. Run this again." >&2
     return 1
   fi
   if [ -n "$reload" ]; then "$systemctl" --user daemon-reload || :; fi
   if [ -n "$stopped" ]; then "$systemctl" --user restart "$unit" || :; fi
 }
 if ! swap; then
-  if restore "swapping the new server in failed"; then
-    printf '%s\n' "install.sh: swapping the new server in failed; the service is as it was." >&2
+  if restore; then
+    printf '%s\n' "install.sh: The update couldn't be installed. Nothing changed." >&2
   fi
   rm -rf "$unpacked"
   exit 1
@@ -839,28 +839,31 @@ answered() {
 
 # Takes the update back, as its server $1: that server is killed, since
 # nothing it holds stays, then what ran before it comes back and answers.
+# Why is a line of its own, before what it comes to, which the app shows.
 take_back() {
-  log="its log says why: journalctl --user -u ruddr-server"
+  log="Its log: journalctl --user -u ruddr-server"
   "$systemctl" --user kill --signal=KILL "$unit" > /dev/null 2>&1 || :
   if ! "$systemctl" --user stop "$unit"; then
-    printf '%s\n' "install.sh: the new server $1, and stopping it to put back the one before failed; $log. Run the install again to put it back." >&2
+    printf '%s\n' "The new server $1." \
+      "install.sh: The update didn't start and couldn't be undone. Run this again. $log" >&2
     return
   fi
   "$systemctl" --user reset-failed "$unit" > /dev/null 2>&1 || :
   rm -f "$old/.answered"
   # Why, where the server said it (sayNotStarted, way_back.dart).
   said=$(cat "$not_started" 2> /dev/null) || said=""
-  set -- "$1${said:+, as $said}"
-  restore "the new server $1" || return 0
+  printf '%s\n' "The new server $1${said:+, as $said}." >&2
+  restore || return 0
   if [ -z "$stopped" ]; then
-    printf '%s\n' "install.sh: the new server $1, so the install was taken back; $log." >&2
+    printf '%s\n' "install.sh: Ruddr's server didn't start, so nothing was installed. $log" >&2
     return
   fi
   cut=""
   if answered; then
-    printf '%s\n' "install.sh: the new server $1, so the update was taken back, and the one before it runs again with your data as it was; $log." >&2
+    printf '%s\n' "install.sh: The update didn't start, so the version before it runs again, with your data. $log" >&2
   else
-    printf '%s\n' "install.sh: the new server $1, so the update was taken back with your data as it was, but the one before it $why; $log." >&2
+    printf '%s\n' "The one before it $why." \
+      "install.sh: The update didn't start, and neither did the version before it. Your data is as it was. $log" >&2
   fi
 }
 
@@ -918,16 +921,16 @@ rm -rf "$unpacked"
 # reboot too. Turning it on for yourself takes no sudo.
 if [ "$("$loginctl" show-user "$user" --property=Linger --value 2>/dev/null)" != yes ] &&
   ! "$loginctl" enable-linger "$user"; then
-  printf '%s\n' "install.sh: turning lingering on for $user failed, so ruddr-server runs only while you're logged in. Run loginctl enable-linger $user to keep it running." >&2
+  printf '%s\n' "install.sh: Ruddr stops when you log out. To keep it running, run: loginctl enable-linger $user" >&2
 fi
-printf '%s\n' "ruddr-server runs; its database is $service_dir/ruddr.db"
+printf '%s\n' "Ruddr's server is installed and running. Your data is in $service_dir."
 
 # What's still missing, each with what it turns off and what to do.
 count=$(gaps)
 silent=""
 if [ -n "$hc" ] && ! core_answers; then silent=1; fi
 if [ "$count" -gt 0 ] || [ -n "$silent" ]; then
-  printf '%s\n' "What this machine still lacks:"
+  printf '%s\n' "What your PC still lacks:"
   i=1
   while [ "$i" -le "$count" ]; do
     printf -- '- %s\n' "$(gap "$i" 4)"

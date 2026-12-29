@@ -2265,7 +2265,7 @@ final class PageService {
           : path.trim() == reviewItselfPath && !draft
           ? const {'path': reviewItselfPath}
           : await _decisions.reviews._linesOf(
-              _undropped(page),
+              _undropped(page, unsent: 'note'),
               path: path,
               address: address,
             );
@@ -2276,7 +2276,7 @@ final class PageService {
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
         return before(sent);
       }
-      final row = _undropped(page);
+      final row = _undropped(page, unsent: 'note');
       final yours = _yours(row, text, chips);
       if (row.hasFile && (version < 1 || version > row.latestVersion)) {
         throw DecisionService._notFound('${row.topic} has no v$version');
@@ -2330,7 +2330,7 @@ final class PageService {
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
         return _entryOf(sent);
       }
-      final row = _undropped(page);
+      final row = _undropped(page, unsent: 'reply');
       final yours = _yours(row, text, chips);
       // A reviewer's finding's thread is its reviewer's (S131).
       if (thread.any(
@@ -2519,8 +2519,10 @@ final class PageService {
       throw DecisionService._notFound('${row.topic} has no note $note');
     }
     if (!_waits(row, _numberOf(note))) {
-      throw DecisionService._invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '${row.topic}/$note went to its agent: only one that waits is deleted',
+        says: DecisionService._sentUndeletable,
       );
     }
     await _deleteFrom(
@@ -2593,9 +2595,11 @@ final class PageService {
         throw DecisionService._notFound('${row.topic} has no note $note');
       }
       if (!_waits(row, _numberOf(note))) {
-        throw DecisionService._invalid(
+        throw refusal(
+          AgentErrorKind.invalid,
           '${row.topic}/$note went to its agent: only one that waits is '
           'edited',
+          says: DecisionService._sentUneditable,
         );
       }
       final added = await _addWithImages(row, images, {
@@ -2878,10 +2882,18 @@ final class PageService {
   }
 
   /// [row], while its agent hasn't dropped it (S83): a dropped page takes
-  /// no notes, publish or replies.
-  static Page _undropped(Page row) {
+  /// no notes, publish or replies. What you meant for its agent, your
+  /// [unsent] note or reply, is refused as not sent.
+  static Page _undropped(Page row, {String? unsent}) {
     if (row.droppedAt != null) {
-      throw DecisionService._invalid('${row.topic}\'s page was dropped');
+      throw refusal(
+        AgentErrorKind.invalid,
+        '${row.topic}\'s page was dropped',
+        says: [
+          'Its agent closed this page.',
+          if (unsent != null) "Your $unsent wasn't sent.",
+        ].join(' '),
+      );
     }
     return row;
   }

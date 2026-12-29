@@ -651,10 +651,10 @@ void main() {
                 (refused as AgentException?)?.toJson(),
                 AgentException(
                   kind: AgentErrorKind.unavailable,
-                  message:
-                      'Grok\'s sign-in showed a menu Ruddr doesn\'t know: run '
-                      '`grok login` in a terminal of yours, and Ruddr sees '
-                      'once it\'s in',
+                  message: 'Grok\'s sign-in showed a menu Ruddr doesn\'t know',
+                  says:
+                      'Grok\'s sign-in didn\'t open. Run `grok login` in a '
+                      'terminal.',
                 ).toJson(),
               );
             },

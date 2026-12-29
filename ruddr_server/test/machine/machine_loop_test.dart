@@ -112,9 +112,7 @@ void main() {
           () {
             expect(
               world.machine.machine.windowsStopped,
-              'Windows\' PowerShell isn\'t at '
-              '${drive.path}/Windows/System32/WindowsPowerShell/v1.0/powershell.exe, '
-              'where WSL puts Windows\' drive C:, so Windows\' figures can\'t be read.',
+              'Windows\' figures aren\'t available: WSL can\'t reach Windows\' PowerShell.',
             );
           },
         );
@@ -601,8 +599,7 @@ exit 1''',
 
           expect(
             world.machine.machine.windowsStopped,
-            'WSL names no folder for Windows\' drive C:, so Windows\' figures '
-            'can\'t be read.',
+            'Windows\' figures aren\'t available: WSL can\'t reach drive C:.',
           );
         },
       );
@@ -620,9 +617,7 @@ exit 1''',
 
           expect(
             events.last.machine!.windowsStopped,
-            'Windows\' PowerShell isn\'t at '
-            '${drive.path}/Windows/System32/WindowsPowerShell/v1.0/powershell.exe, '
-            'where WSL puts Windows\' drive C:, so Windows\' figures can\'t be read.',
+            'Windows\' figures aren\'t available: WSL can\'t reach Windows\' PowerShell.',
           );
         },
       );

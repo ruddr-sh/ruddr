@@ -435,7 +435,7 @@ void main() {
     expect(switch (error) {
       Refused(:final reason) => reason,
       _ => error,
-    }, 'the server reads no GitHub: a project\'s PRs need gh');
+    }, "The server reads no GitHub: a project's PRs need gh.");
   });
 
   group("Given the server watching harbor's Collaborators list,", () {

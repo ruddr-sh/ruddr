@@ -20,6 +20,7 @@ import '../chats/compactions.dart';
 import '../chats/picks.dart';
 import '../generated/protocol.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
+import '../refusals.dart';
 import '../roles/roles.dart';
 import '../said_duration.dart';
 import '../serial.dart' show KeyedSerial;
@@ -372,30 +373,40 @@ final class TeamService {
       );
     }
     if (coordinator.coordinatorChatId != null) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'chat $team is a member of chat ${coordinator.coordinatorChatId}\'s '
         'team: drop it onto that one, or bring it in alone',
+        says:
+            'This team\'s coordinator is in another team. Drop it onto that one, or bring it in alone.',
       );
     }
     // A team runs in a project (S353; agents.md, *A team runs in a
     // project*).
     if (agents.inNoProject(team)) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'chat $team runs in no project, and a team runs in a project: '
         'bring it in alone',
+        says:
+            'This chat is in no project, and a team runs in one. Bring the session in alone.',
       );
     }
     if (_pausing(team)) {
-      throw AgentException(
-        kind: AgentErrorKind.stopped,
-        message: 'chat $team is pausing: it takes no more members',
+      throw refusal(
+        AgentErrorKind.stopped,
+        'chat $team is pausing: it takes no more members',
+        says: 'This team is pausing, so it takes no more members now.',
       );
     }
     // A member comes from its coordinator's project only (S67).
     if (!await agents.inProjectOf(team, request.cwd)) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         '${request.cwd} is another project\'s than chat $team\'s: a member '
         'comes from its coordinator\'s project only. Bring it in alone',
+        says:
+            'This session is from another project than the team. Bring it in alone.',
       );
     }
     // A repeat is the member the session is already, by its name, so it
@@ -1166,9 +1177,11 @@ final class TeamService {
       );
     }
     if (lead.coordinatorChatId != null) {
-      throw _invalid(
+      throw refusal(
+        AgentErrorKind.invalid,
         'chat $coordinatorChatId is a member of chat '
         '${lead.coordinatorChatId}\'s team: save that one',
+        says: 'This chat is in a team. Save its coordinator\'s team instead.',
       );
     }
     TeamTemplateAgent agentOf(Chat chat, {String? name}) {

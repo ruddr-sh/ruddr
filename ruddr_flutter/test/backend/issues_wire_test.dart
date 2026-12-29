@@ -341,7 +341,7 @@ void main() {
     expect(switch (error) {
       Refused(:final reason) => reason,
       _ => error,
-    }, 'harbor has no repository on GitHub');
+    }, 'Harbor has no repository on GitHub.');
   });
 
   group('Given harbor on the server,', () {
@@ -451,7 +451,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          '#6021 is with Retry fix',
+          '#6021 is with Retry fix.',
         ),
       ),
     );

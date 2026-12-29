@@ -253,7 +253,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'not saved: try again',
+          'Not saved: try again.',
         ),
       );
     });

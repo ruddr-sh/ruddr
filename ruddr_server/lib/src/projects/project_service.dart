@@ -19,6 +19,7 @@ import '../github/github_words.dart';
 import '../github/unanswered.dart';
 import '../held_read.dart';
 import '../machine/wsl_distro.dart';
+import '../refusals.dart';
 import '../server_clock.dart';
 import 'note_parts.dart';
 import 'repositories.dart';
@@ -351,11 +352,12 @@ final class ProjectService {
     final folder = await folderHere(typed);
     final path = Repositories.withHome(folder, home);
     if (!path.startsWith('/')) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message:
-            'a folder on this machine looks like ~/shop or '
-            '${Repositories.withHome('~/shop', home ?? '/srv')}, not $folder',
+      final shaped =
+          '~/shop or ${Repositories.withHome('~/shop', home ?? '/srv')}';
+      throw refusal(
+        AgentErrorKind.invalid,
+        'a folder on this machine looks like $shaped, not $folder',
+        says: 'A folder on $yourPc looks like $shaped, not $folder.',
       );
     }
     if (_inNoProject(path)) {
@@ -366,19 +368,21 @@ final class ProjectService {
     }
     if (!await FileSystemEntity.isDirectory(path)) {
       if (!makeFolder) {
-        throw AgentException(
-          kind: AgentErrorKind.notFound,
-          message: 'no folder at $folder',
+        throw refusal(
+          AgentErrorKind.notFound,
+          'no folder at $folder',
+          says: 'There is no folder at $folder.',
         );
       }
       try {
         await Directory(path).create(recursive: true);
       } on FileSystemException catch (error) {
-        throw AgentException(
-          kind: AgentErrorKind.invalid,
-          message:
-              'couldn\'t make a folder at $folder: '
-              '${error.osError?.message ?? error.message}',
+        throw refusal(
+          AgentErrorKind.invalid,
+          'couldn\'t make a folder at $folder: '
+          '${error.osError?.message ?? error.message}',
+          says:
+              'Ruddr couldn\'t make a folder at $folder. Check that you can write there.',
         );
       }
       _log('made the folder $path for a new project');
@@ -1478,9 +1482,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     _checkImages(note.id, named, images);
     return _changeNote(note.id, startsIn: note.projectId, (kept, now) {
       if (kept.projectId != note.projectId) {
-        throw AgentException(
-          kind: AgentErrorKind.invalid,
-          message: 'note ${note.id} is project ${kept.projectId}\'s',
+        throw refusal(
+          AgentErrorKind.invalid,
+          'note ${note.id} is project ${kept.projectId}\'s',
+          says: 'This note is in another project now.',
         );
       }
       final added = _addImages(kept.uuid, images);
@@ -1668,9 +1673,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         where: (t) => t.uuid.equals(uuid),
       );
       if (kept?.deletedAt != null) {
-        throw AgentException(
-          kind: AgentErrorKind.gone,
-          message: 'note $uuid was deleted',
+        throw refusal(
+          AgentErrorKind.gone,
+          'note $uuid was deleted',
+          says: 'This note was deleted.',
         );
       }
       if (kept == null) {
@@ -1855,9 +1861,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
           );
         }
         if (kept.deletedAt != null) {
-          throw AgentException(
-            kind: AgentErrorKind.gone,
-            message: 'note ${kept.uuid} was deleted',
+          throw refusal(
+            AgentErrorKind.gone,
+            'note ${kept.uuid} was deleted',
+            says: 'This note was deleted.',
           );
         }
         if (kept.projectId == projectId) return (kept, null);
@@ -2178,11 +2185,13 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     try {
       took = await _tookBefore(note.uuid, client, title: named, body: said);
     } on GitHubException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message:
-            'GitHub can\'t say now whether it took the issue before: '
-            '${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'GitHub can\'t say now whether it took the issue before: '
+        '${error.message}',
+        says:
+            '${error.says} Until it answers, Ruddr can\'t tell whether it took the issue before.',
+        at: error.until,
       );
     }
     final issue =
@@ -2272,9 +2281,11 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
               'next Post looks for it first',
         );
       }
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message: 'GitHub didn\'t take the issue: ${error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'GitHub didn\'t take the issue: ${error.message}',
+        says: error.says,
+        at: error.until,
       );
     }
     if (answer case {

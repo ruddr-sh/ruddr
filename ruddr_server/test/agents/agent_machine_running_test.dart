@@ -247,7 +247,7 @@ void main() {
 
     test(
       'when you delete it, '
-      'then it refuses with its reason and keeps the record.',
+      'then it refuses with its reason, says to you when to delete it, and keeps the record.',
       () {
         final before = run.record.toFullJson();
 
@@ -261,6 +261,11 @@ void main() {
                 (it) => it.reason,
                 'reason',
                 'on its way: delete it once it stands',
+              )
+              .having(
+                (it) => it.says,
+                'says',
+                'Its agent is starting. Delete it once it\'s ready.',
               ),
         );
         expect(run.record.toFullJson(), before);
@@ -1511,6 +1516,48 @@ void main() {
               .having((it) => it.reason, 'reason', 'no interruption'),
         );
         expect(run.record.toFullJson(), before);
+      },
+    );
+  });
+
+  group('Given an agent at work on "t1", pausing for your Pause,', () {
+    late AgentRun run;
+
+    setUp(() {
+      run = AgentRun.workingOn('t1')..ask(const Pause());
+    });
+
+    test(
+      'when you start it fresh, '
+      'then it says to you that it\'s pausing, and when to start it fresh.',
+      () {
+        final asked = run.ask(const StartFresh());
+
+        expect(
+          asked,
+          isA<Refused>().having(
+            (it) => it.says,
+            'says',
+            'It\'s pausing. Start it fresh once it\'s paused.',
+          ),
+        );
+      },
+    );
+
+    test(
+      'when you give it the role "coordinator", '
+      'then it says to you that it\'s pausing, and when to give it one.',
+      () {
+        final asked = run.ask(const TakeRole('coordinator'));
+
+        expect(
+          asked,
+          isA<Refused>().having(
+            (it) => it.says,
+            'says',
+            'It\'s pausing. Give it a role once it\'s paused.',
+          ),
+        );
       },
     );
   });

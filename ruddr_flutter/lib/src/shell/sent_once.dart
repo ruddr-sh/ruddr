@@ -337,7 +337,7 @@ class Unanswered {
 /// Why what GitHub gets at once is back in its box as [pc]'s answer to it was
 /// lost.
 String postUnanswered(String pc) =>
-    "$pc didn't answer, so it may have posted it";
+    "$pc didn't answer, so it may have posted it.";
 
 /// The one way a new note's words go ([PostsOnce.send]), so that GitHub gets
 /// a review's Add single comment by your press alone, and once.

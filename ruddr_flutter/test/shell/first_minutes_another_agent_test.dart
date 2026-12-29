@@ -174,7 +174,7 @@ void main() {
 
           expect(firstSays(tester), [
             'Which agent do you use?',
-            "Antigravity CLI couldn't be installed: npm ERR! code ETIMEDOUT",
+            "Antigravity CLI couldn't be installed · npm ERR! code ETIMEDOUT.",
             ...programs,
             'Try again',
           ]);

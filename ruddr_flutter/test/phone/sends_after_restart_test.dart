@@ -105,7 +105,7 @@ void main() {
             (
               words: boxWords(tester),
               why: onDecision(
-                find.text('Not sent: P13 is settled already'),
+                find.text('Not sent · P13 is settled already'),
               ).evaluate().length,
             ),
             (words: 'As today.', why: 1),
@@ -128,7 +128,7 @@ void main() {
               taken: taken().length,
               words: boxWords(tester),
               why: onDecision(
-                find.text('Not sent: it waited over a day'),
+                find.text('Not sent · It waited over a day.'),
               ).evaluate().length,
             ),
             (taken: 0, words: 'As today.', why: 1),

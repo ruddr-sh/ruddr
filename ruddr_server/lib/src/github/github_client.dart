@@ -6,7 +6,9 @@ import 'dart:math' as math;
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart' show IOClient;
+import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 
+import '../refusals.dart';
 import '../server_clock.dart';
 import '../starts/starts.dart';
 import 'github_words.dart';
@@ -43,6 +45,30 @@ final class GitHubException implements Exception {
 
   /// When calls go again, for [GitHubFailure.rateLimited].
   final DateTime? until;
+
+  /// What a refusal it ends in says to a person (`refusal`), its `{at}` being
+  /// [until].
+  String get says => switch (failure) {
+    GitHubFailure.noLogin || GitHubFailure.unauthorized => sentenceOf(
+      '$yourPc isn\'t signed in to GitHub. In a terminal there, run '
+      '`gh auth login`.',
+    ),
+    GitHubFailure.rateLimited when until != null =>
+      'GitHub\'s limit is reached. Ruddr reads it again at {at}.',
+    GitHubFailure.rateLimited =>
+      'GitHub\'s limit is reached. Try again in a few minutes.',
+    GitHubFailure.unreachable =>
+      'GitHub didn\'t answer. Check the connection of $yourPc, then try '
+          'again.',
+    GitHubFailure.refused => switch (status) {
+      HttpStatus.forbidden => 'Your GitHub account isn\'t allowed to do this.',
+      HttpStatus.notFound =>
+        'GitHub doesn\'t have this, or your account can\'t see it.',
+      final status? when status >= 400 && status < 500 =>
+        'GitHub refused this. Check it on GitHub, then try again.',
+      _ => 'GitHub had an error. Try again.',
+    },
+  };
 
   @override
   String toString() => 'GitHubException(${failure.name}): $message';

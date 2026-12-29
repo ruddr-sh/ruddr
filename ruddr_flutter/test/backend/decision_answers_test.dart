@@ -245,7 +245,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'shell/p8 is settled: it takes only notes, replies and links',
+          'shell/p8 is settled: it takes only notes, replies and links.',
         ),
       );
     });

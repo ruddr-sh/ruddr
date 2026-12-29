@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
@@ -149,9 +150,10 @@ final class RuddrFailed extends FirstStep {
   final RuddrFailure what;
   final String? words;
 
-  /// Its sentence, the failure's words after what failed, where it has
-  /// some: hc's core that didn't answer in its time has none, nor does one
-  /// a server from before L554 couldn't start.
+  /// Its sentence, and after it why, where it has some words: hc's core that
+  /// didn't answer in its time has none, nor does one a server from before
+  /// L554 couldn't start. The core's stand alone, as they say that hc didn't
+  /// start (S839).
   String get sentence {
     final failed = switch (what) {
       RuddrFailure.wsl => "WSL couldn't start",
@@ -159,7 +161,11 @@ final class RuddrFailed extends FirstStep {
       RuddrFailure.hc => "hc couldn't be installed",
       RuddrFailure.core => "hc's core couldn't start",
     };
-    return words == null ? '$failed.' : '$failed: $words';
+    return switch (words) {
+      null => '$failed.',
+      final why when what == RuddrFailure.core => sentenceOf(why),
+      final why => '$failed · ${sentenceOf(why)}',
+    };
   }
 
   @override
@@ -947,7 +953,7 @@ class _StepView extends ConsumerWidget {
       AgentPick(failed: (:final agent, :final words)?, :final tiles) => (
         _pickHeading,
         "${tiles.firstWhere((tile) => tile.agent.kind == agent).agent.program} "
-            "couldn't be installed: $words",
+            "couldn't be installed · ${sentenceOf(words)}",
       ),
       AgentPick() => (
         _pickHeading,

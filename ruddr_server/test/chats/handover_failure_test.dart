@@ -117,10 +117,7 @@ void main() {
                     [fate.kind, fate.reason, world.typedInto(back.id)],
                     [
                       SendFateKind.refused,
-                      allOf(
-                        startsWith('it couldn\'t move to Codex: '),
-                        contains('no room for it'),
-                      ),
+                      'this chat couldn\'t move to Codex, as its agent didn\'t start',
                       isEmpty,
                     ],
                   );

@@ -114,7 +114,7 @@ void main() {
             (
               server: serverStages(backend).join(' / '),
               box: written(tester),
-              why: notSentUnderBox('it waited over a day').evaluate().length,
+              why: notSentUnderBox('It waited over a day.').evaluate().length,
             ),
             (server: codex, box: efforts, why: 1),
           );

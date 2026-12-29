@@ -6,6 +6,7 @@ import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../kept_then_told.dart';
 import '../machine/late_start.dart';
+import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
@@ -668,15 +669,18 @@ final class Pauses {
     ];
     final failed = [
       for (final chatId in running)
-        if (!paused.contains(chatId))
-          'chat $chatId didn\'t pause'
-              '${errors[chatId] == null ? '' : ': ${errors[chatId]}'}',
+        if (!paused.contains(chatId)) chatId,
     ];
     if (failed.isEmpty) return paused;
     await resumeEach(paused);
-    throw AgentException(
-      kind: AgentErrorKind.stopped,
-      message: failed.join(' · '),
+    throw refusal(
+      AgentErrorKind.stopped,
+      [
+        for (final chatId in failed)
+          'chat $chatId didn\'t pause'
+              '${errors[chatId] == null ? '' : ': ${errors[chatId]}'}',
+      ].join(' · '),
+      says: 'Nothing changed, as ${namesOf(failed)} didn\'t pause. Try again.',
     );
   }
 
@@ -901,9 +905,10 @@ final class Pauses {
     final team = await _teamOf(chatId);
     if (agents.refusalOf(chatId, const m.Archive()) case final refused?
         when refused.kind != m.Refusal.shares) {
-      throw AgentException(
-        kind: AgentErrorKind.running,
-        message: 'chat $chatId: ${refused.reason}',
+      throw refusal(
+        AgentErrorKind.running,
+        'chat $chatId: ${refused.reason}',
+        says: refused.says,
       );
     }
     final lead = team.length > 1 && _runs(chatId);
@@ -1032,11 +1037,11 @@ final class Pauses {
       await agents.until(chatId, (record) => record.liveTerminal == null);
       return;
     }
-    throw AgentException(
-      kind: AgentErrorKind.stopped,
-      message:
-          'chat $chatId didn\'t pause: it stands '
-          '${record?.stand.runtimeType ?? 'deleted'}',
+    throw refusal(
+      AgentErrorKind.stopped,
+      'chat $chatId didn\'t pause: it stands '
+      '${record?.stand.runtimeType ?? 'deleted'}',
+      says: 'It didn\'t pause. Try again.',
     );
   }
 
@@ -1073,10 +1078,7 @@ final class Pauses {
       case m.Refused(kind: m.Refusal.shares):
         return agents.recordOf(chatId)?.stand is m.Pausing;
       case final refused?:
-        throw AgentException(
-          kind: AgentErrorKind.stopped,
-          message: _refusedPause(chatId, refused),
-        );
+        throw _refusedPause(chatId, refused);
       case null:
         break;
     }
@@ -1127,19 +1129,24 @@ final class Pauses {
       case m.Refused(kind: m.Refusal.shares):
         return agents.recordOf(chatId)?.stand is m.Pausing;
       case final m.Refused refused:
-        throw AgentException(
-          kind: AgentErrorKind.stopped,
-          message: _refusedPause(chatId, refused),
-        );
+        throw _refusedPause(chatId, refused);
     }
   }
 
   /// Why chat [chatId]'s pause was [refused]: one with no agent running
   /// says so as before (§21).
-  String _refusedPause(int chatId, m.Refused refused) =>
+  AgentException _refusedPause(int chatId, m.Refused refused) =>
       agents.recordOf(chatId)?.liveTerminal == null
-      ? 'chat $chatId has no agent running to pause'
-      : 'chat $chatId: ${refused.reason}';
+      ? refusal(
+          AgentErrorKind.stopped,
+          'chat $chatId has no agent running to pause',
+          says: 'It has no agent running to pause.',
+        )
+      : refusal(
+          AgentErrorKind.stopped,
+          'chat $chatId: ${refused.reason}',
+          says: refused.says,
+        );
 
   /// A record's move: a pull's minute and what Resume all brings back are
   /// read again (S699), and a weekly pause a turn called off calls off its
@@ -1208,17 +1215,32 @@ final class Pauses {
   /// before it pauses anything, which a caller that answers before it
   /// pauses asks first (S358; ProjectRenames.rename's `underWay`).
   void refuseBlocked(Iterable<int> chatIds) {
-    final blocks = [
+    final blocks = {
       for (final chatId in chatIds)
-        if (_runs(chatId)) ?blockOf(chatId),
-    ];
+        if (_runs(chatId)) chatId: ?blockOf(chatId),
+    };
     if (blocks.isEmpty) return;
-    throw AgentException(
-      kind: AgentErrorKind.blocked,
-      message:
-          'nothing paused: answer ${blocks.length > 1 ? 'them' : 'it'} '
-          'first · ${blocks.join(' · ')}',
+    final several = blocks.length > 1;
+    throw refusal(
+      AgentErrorKind.blocked,
+      'nothing paused: answer ${several ? 'them' : 'it'} '
+      'first · ${blocks.values.join(' · ')}',
+      says:
+          'Nothing changed, as ${namesOf(blocks.keys)} '
+          '${several ? 'wait' : 'waits'} for your answer. Answer '
+          '${several ? 'them' : 'it'} first.',
     );
+  }
+
+  /// The names [chatIds] show, as a refusal tells them to a person (S839):
+  /// `reviewer and tester`; an agent for a chat with no name yet.
+  String namesOf(Iterable<int> chatIds) {
+    final names = [
+      for (final chatId in chatIds) list.shownNameOf(chatId) ?? 'an agent',
+    ];
+    return names.length < 2
+        ? names.join()
+        : '${names.take(names.length - 1).join(', ')} and ${names.last}';
   }
 
   /// Asks [move] of chat [chatId]'s record; its refusal is the record's

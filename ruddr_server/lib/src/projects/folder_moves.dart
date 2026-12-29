@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../refusals.dart';
 
 /// The steps a project's rename has taken so far (S129; agents.md,
 /// Rename), each with how it's taken back: a step that fails takes back
@@ -49,9 +50,10 @@ Future<bool> freeFor(String to, String from) async {
 /// Throws [AgentException] `invalid` when [to] isn't free for [from].
 Future<void> moveLinked(String from, String to, Undos undos) async {
   if (!await freeFor(to, from)) {
-    throw AgentException(
-      kind: AgentErrorKind.invalid,
-      message: '$to is there already',
+    throw refusal(
+      AgentErrorKind.invalid,
+      '$to is there already',
+      says: 'A folder of that name is there already. Pick another name.',
     );
   }
   if (await FileSystemEntity.type(to, followLinks: false) ==
@@ -99,9 +101,10 @@ Future<void> replaceFile(File file, String text) async {
   ]);
   if (chmod.exitCode != 0) {
     await beside.delete();
-    throw AgentException(
-      kind: AgentErrorKind.failed,
-      message: 'could not give ${beside.path} its mode: ${chmod.stderr}',
+    throw refusal(
+      AgentErrorKind.failed,
+      'could not give ${beside.path} its mode: ${chmod.stderr}',
+      says: 'One of its agents\' own files couldn\'t be written.',
     );
   }
   await beside.writeAsString(text, flush: true);

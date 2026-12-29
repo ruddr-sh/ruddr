@@ -182,7 +182,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(DecisionCardView),
-          matching: find.text('Not sent: C1 is settled already'),
+          matching: find.text('Not sent · C1 is settled already'),
         ),
         findsOneWidget,
       );

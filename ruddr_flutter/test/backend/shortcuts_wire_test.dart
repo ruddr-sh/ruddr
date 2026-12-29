@@ -208,7 +208,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          '~/Codes/nowhere/ is no folder here',
+          '~/Codes/nowhere/ is no folder here.',
         ),
       ),
     );

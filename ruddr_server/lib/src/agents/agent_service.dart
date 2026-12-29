@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:hc_client/hc_client.dart';
 import 'package:meta/meta.dart';
 import 'package:ruddr_client/agent_name.dart';
+import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 import 'package:serverpod/serverpod.dart';
 
 import '../approvals/pending_approvals.dart';
@@ -23,6 +24,7 @@ import '../machine/process_reads.dart';
 import '../machine/system_reader.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
+import '../refusals.dart';
 import '../roles/roles.dart';
 import '../said_time.dart';
 import '../server_clock.dart';
@@ -1548,9 +1550,10 @@ final class AgentService {
     }
     final state = _stateOf(chatId);
     if (chat.coordinatorChatId == null) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'chat $chatId is a chat of its own already',
+      throw refusal(
+        AgentErrorKind.invalid,
+        'chat $chatId is a chat of its own already',
+        says: 'This chat is on its own already.',
       );
     }
     final projectId = await _projectFor(chat.cwd, null);
@@ -2449,12 +2452,13 @@ final class AgentService {
       case final m.Moved moved:
         return moved;
       case final m.Refused refused:
-        throw AgentException(
-          kind: switch (refused.reason) {
+        throw refusal(
+          switch (refused.reason) {
             'no record' => AgentErrorKind.notFound,
             _ => kind ?? _refusalKind(chatId),
           },
-          message: 'chat $chatId: ${refused.reason}',
+          'chat $chatId: ${refused.reason}',
+          says: refused.says,
         );
     }
   }
@@ -2486,10 +2490,15 @@ final class AgentService {
     final asked = _moves.isUnread(chatId) && move is! m.Delete
         ? AgentMoves.needsNewer
         : m.AgentMachine.ask(record, move, _worldOf(chatId, _now().toUtc()));
-    if (asked case m.Refused(:final reason, kind: m.Refusal.refused)) {
-      throw AgentException(
-        kind: kind ?? _refusalKind(chatId),
-        message: say?.call(record.stand, reason) ?? 'chat $chatId: $reason',
+    if (asked case m.Refused(
+      :final reason,
+      :final says,
+      kind: m.Refusal.refused,
+    )) {
+      throw refusal(
+        kind ?? _refusalKind(chatId),
+        say?.call(record.stand, reason) ?? 'chat $chatId: $reason',
+        says: says,
       );
     }
   }
@@ -3142,9 +3151,7 @@ final class AgentService {
       unawaited(
         _leaveNotSent(
           chatId,
-          failed == null
-              ? stopped ?? 'its agent ended'
-              : SendOnce.whyOf(failed),
+          failed ?? stopped ?? 'its agent ended',
         ),
       );
     }
@@ -3542,7 +3549,7 @@ final class AgentService {
       );
       return true;
     } on Object catch (error) {
-      _log('chat $chatId: could not type ${text.split('\n').first}: $error');
+      _log('chat $chatId: could not type ${_nameTyped(text)}: $error');
       if (ask == null || !mayHaveDone(error) || _closed) return false;
       (_unsureAsks[chatId] ??= {})[ask] = (
         words: text,
@@ -3553,6 +3560,15 @@ final class AgentService {
       return true;
     }
   }
+
+  /// What a log calls [text], which the server types itself: its command's
+  /// name, else a message, as a log never holds what somebody wrote, a loop's
+  /// words among them (S839).
+  static String _nameTyped(String text) => switch (text) {
+    goalResumeCommand => goalResumeCommand,
+    _ when text.startsWith('/loop ') => '/loop',
+    _ => 'a message',
+  };
 
   /// The words typed for a turn ask of each chat's record of the server's
   /// own, by the ask, hc's answer to them lost (S750; [_typeAsked]), and
@@ -4040,9 +4056,10 @@ final class AgentService {
             _chats[chatId]?.agentKind ?? AgentKind.unknown,
           );
           if (program == null) {
-            throw AgentException(
-              kind: AgentErrorKind.invalid,
-              message: 'chat $chatId\'s agent isn\'t one this server runs',
+            throw refusal(
+              AgentErrorKind.invalid,
+              'chat $chatId\'s agent isn\'t one this server runs',
+              says: 'Its agent doesn\'t run in Ruddr.',
             );
           }
           // Handed to hc from here: its compaction is dated so, its
@@ -6929,11 +6946,11 @@ final class AgentService {
         return (message, [...staged.where((other) => other.id != stagedId)]);
       }
     }
-    throw AgentException(
-      kind: AgentErrorKind.notFound,
-      message:
-          'chat $chatId stages no message $stagedId: '
-          'brought back or discarded already',
+    throw refusal(
+      AgentErrorKind.notFound,
+      'chat $chatId stages no message $stagedId: '
+      'brought back or discarded already',
+      says: 'That message was sent, brought back or discarded already.',
     );
   }
 
@@ -7276,9 +7293,10 @@ final class AgentService {
     if (waits()) {
       await _moves.moved.firstWhere(
         (event) => event.chatId == chatId && !waits(),
-        orElse: () => throw AgentException(
-          kind: AgentErrorKind.unavailable,
-          message: 'the server stopped while chat $chatId waited for its agent',
+        orElse: () => throw refusal(
+          AgentErrorKind.unavailable,
+          'the server stopped while chat $chatId waited for its agent',
+          says: 'Ruddr restarted before the agent started. Try again.',
         ),
       );
       await _moves.idleOf(chatId);
@@ -7556,9 +7574,10 @@ final class AgentService {
     try {
       final found = await outside.find(kind, chat.cwd, session);
       if (found == null) {
-        throw AgentException(
-          kind: AgentErrorKind.notFound,
-          message: 'no session $session in ${chat.cwd}',
+        throw refusal(
+          AgentErrorKind.notFound,
+          'no session $session in ${chat.cwd}',
+          says: 'That session\'s history is no longer there.',
         );
       }
       final (:run, :open) = await _runsNow(kind, session);
@@ -7727,11 +7746,11 @@ final class AgentService {
         (holder.coordinatorChatId != member.coordinatorChatId ||
             holder.memberName != member.name)) {
       _bringing.remove(session);
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message:
-            'session $session is chat ${holder.id}\'s'
-            '${holder.memberName == null ? '' : ', ${holder.memberName}'}',
+      throw refusal(
+        AgentErrorKind.invalid,
+        'session $session is chat ${holder.id}\'s'
+        '${holder.memberName == null ? '' : ', ${holder.memberName}'}',
+        says: 'This session is a chat in Ruddr already.',
       );
     }
     switch (coming) {
@@ -7873,8 +7892,8 @@ final class AgentService {
           return row.id!;
         },
       );
-      if (asked case m.Refused(:final reason)) {
-        throw AgentException(kind: AgentErrorKind.invalid, message: reason);
+      if (asked case m.Refused(:final reason, :final says)) {
+        throw refusal(AgentErrorKind.invalid, reason, says: says);
       }
       chat = inserted!;
       if (chat.wroteAt != null && !_yourTasks.isClosed) {
@@ -7938,11 +7957,14 @@ final class AgentService {
         if (_chats.containsKey(chat.id)) {
           await _keepSessionChoices(chat.id!, fresh!.found.path, commandLine);
         }
-        throw AgentException(
-          kind: AgentErrorKind.stopped,
-          message: heldByAll(chat.id!)
+        throw refusal(
+          AgentErrorKind.stopped,
+          heldByAll(chat.id!)
               ? 'all is paused: session $session comes in at Resume all'
               : 'chat ${chat.id} no longer waits for session $session',
+          says: heldByAll(chat.id!)
+              ? 'Everything is paused. The session comes in at Resume all.'
+              : 'The session no longer comes in. Try again.',
         );
       }
     }
@@ -8017,11 +8039,11 @@ final class AgentService {
     try {
       await Directory(folder).create(recursive: true);
     } on FileSystemException catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.failed,
-        message:
-            'couldn\'t make $folder: '
-            '${error.osError?.message ?? error.message}',
+      throw refusal(
+        AgentErrorKind.failed,
+        'couldn\'t make $folder: '
+        '${error.osError?.message ?? error.message}',
+        says: 'Ruddr couldn\'t make a folder for this chat. Try again.',
       );
     }
     _log('made $folder for chat $chatId, in no project');
@@ -8109,11 +8131,11 @@ final class AgentService {
     }
     final files = _tokenFiles;
     if (files == null) {
-      throw AgentException(
-        kind: AgentErrorKind.unavailable,
-        message:
-            'chat ${chat.id} runs on ${row.name}, and no folder keeps '
-            'its token for its launch',
+      throw refusal(
+        AgentErrorKind.unavailable,
+        'chat ${chat.id} runs on ${row.name}, and no folder keeps '
+        'its token for its launch',
+        says: 'The agent couldn\'t start: Ruddr can\'t write to its folder.',
       );
     }
     await _dropCredential(chat.id!);
@@ -8121,11 +8143,11 @@ final class AgentService {
     try {
       file = await files.write('${chat.id}', row.token);
     } on Object catch (error) {
-      throw AgentException(
-        kind: AgentErrorKind.unavailable,
-        message:
-            'chat ${chat.id}\'s token for ${row.name} couldn\'t be '
-            'written: $error',
+      throw refusal(
+        AgentErrorKind.unavailable,
+        'chat ${chat.id}\'s token for ${row.name} couldn\'t be '
+        'written: $error',
+        says: 'The agent couldn\'t start: Ruddr can\'t write to its folder.',
       );
     }
     _credentialFiles[chat.id!] = file;
@@ -8307,9 +8329,10 @@ final class AgentService {
     // before the launch: never two agents on one session (§8.5).
     final labelled = session == null ? null : _labelHolderOf(session);
     if (labelled != null) {
-      final error = AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'session $session is $labelled',
+      final error = refusal(
+        AgentErrorKind.invalid,
+        'session $session is $labelled',
+        says: 'This session is a chat in Ruddr already.',
       );
       if (shown) {
         await _didNotComeIn(chatId, error);
@@ -8342,10 +8365,7 @@ final class AgentService {
           // Shown since the request, and its session stopped outside: it
           // stays, ended, what you wrote to it Not sent (S766), and hc's
           // refusal ends its hold.
-          await _leaveNotSent(
-            chatId,
-            SendOnce.whyOf(_agentError(error) ?? error),
-          );
+          await _leaveNotSent(chatId, _agentError(error) ?? error);
           await _didNotComeIn(chatId, error);
         } else {
           await _forgetNew(chat);
@@ -8663,7 +8683,7 @@ final class AgentService {
     await keepHouseLine(
       chatId,
       ChatItemKind.notice,
-      text: 'The session didn\'t come in: $why',
+      text: 'The session couldn\'t be brought in. ${sentenceOf(why)}',
     );
     return true;
   }
@@ -8835,9 +8855,10 @@ final class AgentService {
       );
     }
     if (_bringing.contains(session)) {
-      throw refused(
+      throw refusal(
         AgentErrorKind.invalid,
         'session $session is coming in already',
+        says: 'This session is coming in already.',
       );
     }
     _bringing.add(session);
@@ -8846,7 +8867,11 @@ final class AgentService {
       if (await _heldBy(session, kind, cwd) case final held?) return held;
       final found = await outside.find(kind, cwd, session);
       if (found == null) {
-        throw refused(AgentErrorKind.notFound, 'no session $session in $cwd');
+        throw refusal(
+          AgentErrorKind.notFound,
+          'no session $session in $cwd',
+          says: 'That session\'s history is no longer there.',
+        );
       }
       if (!(program?.recordsRuns ?? false)) {
         if (waiting) {
@@ -8868,17 +8893,21 @@ final class AgentService {
           return _Coming(found, run);
         case SessionState.runningIdle || SessionState.runningBusy:
           final doing = run.state == SessionState.runningIdle ? 'idle' : 'busy';
-          throw refused(
+          throw refusal(
             AgentErrorKind.running,
             'session $session runs in process ${run.pid}, $doing: stop it '
             'there, or bring it in with stop',
+            says:
+                'The session couldn\'t be brought in: it\'s still running elsewhere. Close it there, then try again.',
           );
         // Codex's alone.
         case SessionState.unknown || SessionState.open:
-          throw refused(
+          throw refusal(
             AgentErrorKind.running,
             'can\'t tell whether session $session runs: '
             '${run.unknownBecause}',
+            says:
+                'Ruddr can\'t tell whether this session still runs elsewhere. Close it there, then try again.',
           );
       }
     } on Object {
@@ -8898,9 +8927,10 @@ final class AgentService {
   Future<_BringIn?> _heldBy(String session, AgentKind kind, String cwd) async {
     final holder = await _holderOf(session);
     if (holder == null) return null;
-    AgentException refused() => AgentException(
-      kind: AgentErrorKind.invalid,
-      message: 'session $session is $holder',
+    AgentException refused() => refusal(
+      AgentErrorKind.invalid,
+      'session $session is $holder',
+      says: 'This session is a chat in Ruddr already.',
     );
     final labelled = _labelledWith(session);
     final row = _rowHolderOf(session);
@@ -8910,9 +8940,10 @@ final class AgentService {
         await _transcriptHolderOf(session);
     final chat = _chats[chatId];
     if (chat != null && (chat.agentKind != kind || chat.cwd != cwd)) {
-      throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'no session $session in $cwd',
+      throw refusal(
+        AgentErrorKind.notFound,
+        'no session $session in $cwd',
+        says: 'That session\'s history is no longer there.',
       );
     }
     if (chat == null || _launchingNow(chat.id!)) throw refused();
@@ -9291,9 +9322,10 @@ final class AgentService {
     try {
       while (true) {
         if (_closed) {
-          throw AgentException(
-            kind: AgentErrorKind.unavailable,
-            message: 'the server stopped while session $session ran outside',
+          throw refusal(
+            AgentErrorKind.unavailable,
+            'the server stopped while session $session ran outside',
+            says: 'Ruddr restarted before the session came in. Try again.',
           );
         }
         // What the record says now, never what it said before an await.
@@ -9302,11 +9334,12 @@ final class AgentService {
           case SessionState.notRunning:
             return;
           case SessionState.unknown || SessionState.open:
-            throw AgentException(
-              kind: AgentErrorKind.running,
-              message:
-                  'can\'t tell whether session $session runs: '
-                  '${now.unknownBecause}',
+            throw refusal(
+              AgentErrorKind.running,
+              'can\'t tell whether session $session runs: '
+              '${now.unknownBecause}',
+              says:
+                  'Ruddr can\'t tell whether this session still runs elsewhere. Close it there, then try again.',
             );
           case SessionState.runningBusy:
             await _setComing(chatId, ComingIn.afterTurn);
@@ -9324,11 +9357,12 @@ final class AgentService {
             try {
               while (outside.startOf(pid) == procStart) {
                 if (!waits.isActive) {
-                  throw AgentException(
-                    kind: AgentErrorKind.running,
-                    message:
-                        'process $pid, which runs session $session, didn\'t '
-                        'end within ${stopWait.inSeconds} s',
+                  throw refusal(
+                    AgentErrorKind.running,
+                    'process $pid, which runs session $session, didn\'t '
+                    'end within ${stopWait.inSeconds} s',
+                    says:
+                        'The session couldn\'t be brought in: it\'s still running elsewhere. Close it there, then try again.',
                   );
                 }
                 await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -9414,11 +9448,12 @@ final class AgentService {
       case SessionState.runningIdle || SessionState.runningBusy:
         return (run: now, open: false);
       case SessionState.unknown || SessionState.open:
-        throw AgentException(
-          kind: AgentErrorKind.running,
-          message:
-              'can\'t tell whether session $session runs: '
-              '${now.unknownBecause}',
+        throw refusal(
+          AgentErrorKind.running,
+          'can\'t tell whether session $session runs: '
+          '${now.unknownBecause}',
+          says:
+              'Ruddr can\'t tell whether this session still runs elsewhere. Close it there, then try again.',
         );
     }
   }
@@ -9490,9 +9525,11 @@ final class AgentService {
             (state.endedAt != null &&
                 state.pausedAt == null &&
                 state.comingIn == null)) {
-          throw AgentException(
-            kind: AgentErrorKind.stopped,
-            message: 'its coordinator, chat $coordinator, didn\'t come in',
+          throw refusal(
+            AgentErrorKind.stopped,
+            'its coordinator, chat $coordinator, didn\'t come in',
+            says:
+                'Its coordinator didn\'t come in, so this chat didn\'t either. Try again.',
           );
         }
         await _poll();
@@ -9520,11 +9557,12 @@ final class AgentService {
     try {
       while (outside.holdersOf(kind, session).isNotEmpty) {
         if (_closed) {
-          throw AgentException(
-            kind: AgentErrorKind.unavailable,
-            message:
-                'the server stopped while session $session was open '
-                'elsewhere',
+          throw refusal(
+            AgentErrorKind.unavailable,
+            'the server stopped while session $session was open '
+            'elsewhere',
+            says:
+                'Ruddr restarted while the session was open elsewhere. Try again.',
           );
         }
         await _poll();
@@ -9578,10 +9616,8 @@ final class AgentService {
   /// watchers why. One paused as it waited stays so, and tries again as it's
   /// resumed (S696).
   Future<void> _didNotComeIn(int chatId, Object error) async {
-    final reason = switch (error) {
-      AgentException(:final message) => message,
-      _ => _agentError(error)?.message ?? '$error',
-    };
+    final refused = error is AgentException ? error : _agentError(error);
+    final reason = refused?.message ?? '$error';
     _log('chat $chatId\'s session didn\'t come in: $reason');
     // Noted again before the launch that brings it in, if one does.
     _startsAt.removeWhere((at, _) => at.$1 == chatId);
@@ -9591,7 +9627,16 @@ final class AgentService {
     if (_startingAttempt(chatId) case final attempt?) {
       await _moves.ask(chatId, m.DidNotComeIn(attempt, reason));
     }
-    _tell(chatId, 'bring', 'The session didn\'t come in: $reason');
+    _tell(chatId, 'bring', switch (error) {
+      // The server's own words name the session; hc's tell of its start alone.
+      AgentException(:final says?) => says,
+      _ =>
+        'The session couldn\'t be brought in. ${switch (refused) {
+          AgentException(:final says?) => says,
+          AgentException(:final message) => sentenceOf(message),
+          null => 'Try again.',
+        }}',
+    });
   }
 
   /// A launch of [chatId], its [attempt], whose answer from hc was lost
@@ -9619,11 +9664,12 @@ final class AgentService {
     }
     if (_chats[chatId] case final chat?) _announce(chat);
     final cause = _agentError(error);
-    throw AgentException(
-      kind: cause?.kind ?? AgentErrorKind.failed,
-      message:
-          'hc\'s answer to the launch was lost (${cause?.message ?? error}); '
-          'chat $chatId stays, and its agent joins it once hc reports it',
+    throw refusal(
+      cause?.kind ?? AgentErrorKind.failed,
+      'hc\'s answer to the launch was lost (${cause?.message ?? error}); '
+      'chat $chatId stays, and its agent joins it once hc reports it',
+      says:
+          'The agent may still be starting. It appears in this chat once it has.',
     );
   }
 
@@ -9911,18 +9957,19 @@ final class AgentService {
     var sessionKept = false;
     if (named.isEmpty && !unread && _moves.recordOf(chatId)?.stand is m.Ended) {
       if (!yours || _stateOf(chatId).archivedAt != null) {
-        throw AgentException(
-          kind: AgentErrorKind.stopped,
-          message: 'chat $chatId has no agent running',
+        throw refusal(
+          AgentErrorKind.stopped,
+          'chat $chatId has no agent running',
+          says: 'This chat has no agent running.',
         );
       }
       // One moving to another agent needs none of its own (S650).
       if (!await _keepLastSession(chatId) && !moves) {
-        throw AgentException(
-          kind: AgentErrorKind.stopped,
-          message:
-              'chat $chatId has no session to resume: Start fresh starts '
-              'a new one',
+        throw refusal(
+          AgentErrorKind.stopped,
+          'chat $chatId has no session to resume: Start fresh starts '
+          'a new one',
+          says: 'There is nothing to resume. Start fresh.',
         );
       }
       sessionKept = true;
@@ -10695,9 +10742,11 @@ final class AgentService {
           (_) => folder,
           onError: (Object error) {
             _log('could not write chat $chatId\'s rules: $error');
-            throw AgentException(
-              kind: AgentErrorKind.unavailable,
-              message: 'chat $chatId\'s rules couldn\'t be written: $error',
+            throw refusal(
+              AgentErrorKind.unavailable,
+              'chat $chatId\'s rules couldn\'t be written: $error',
+              says:
+                  'The agent couldn\'t start: Ruddr can\'t write to its folder.',
             );
           },
         );
@@ -11038,9 +11087,10 @@ final class AgentService {
     final agent = _liveAgentOf(chatId);
     if (agent == null) {
       return Stream.error(
-        AgentException(
-          kind: AgentErrorKind.stopped,
-          message: 'chat $chatId has no live agent',
+        refusal(
+          AgentErrorKind.stopped,
+          'chat $chatId has no live agent',
+          says: 'This chat has no agent running.',
         ),
       );
     }
@@ -11073,9 +11123,10 @@ final class AgentService {
       );
     }
     if (!agent.live) {
-      throw AgentException(
-        kind: AgentErrorKind.stopped,
-        message: '$agentId has finished',
+      throw refusal(
+        AgentErrorKind.stopped,
+        '$agentId has finished',
+        says: 'Its agent\'s terminal has ended.',
       );
     }
     await _hc(() => gateway.keys(agentId, [press]));
@@ -11501,11 +11552,11 @@ final class AgentService {
   /// fresh once it has.
   void _checkSessionFor(int chatId) {
     if (_liveAgentOf(chatId) != null && sessionOf(chatId) == null) {
-      throw AgentException(
-        kind: AgentErrorKind.running,
-        message:
-            'chat $chatId\'s agent has reported no session yet: start it '
-            'fresh once it has',
+      throw refusal(
+        AgentErrorKind.running,
+        'chat $chatId\'s agent has reported no session yet: start it '
+        'fresh once it has',
+        says: 'Its agent is still starting. Start it fresh once it\'s ready.',
       );
     }
   }
@@ -11537,9 +11588,10 @@ final class AgentService {
     final state = _stateOf(chatId);
     final earlier = chat.freshFrom;
     if (earlier == null) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'chat $chatId has no Start fresh to undo',
+      throw refusal(
+        AgentErrorKind.invalid,
+        'chat $chatId has no Start fresh to undo',
+        says: 'There is nothing to undo here any more.',
       );
     }
     final anew = earlier.isEmpty;
@@ -11916,10 +11968,15 @@ final class AgentService {
       _keepYourPin(chatId, _coordinatorBy);
     }
     final asked = await _moves.ask(chatId, m.PickAgent(choice, by: by));
-    if (asked case m.Refused(:final reason, kind: m.Refusal.refused)) {
-      throw AgentException(
-        kind: AgentErrorKind.running,
-        message: 'chat $chatId: $reason',
+    if (asked case m.Refused(
+      :final reason,
+      :final says,
+      kind: m.Refusal.refused,
+    )) {
+      throw refusal(
+        AgentErrorKind.running,
+        'chat $chatId: $reason',
+        says: says,
       );
     }
     _pickedAnew.add(chatId);
@@ -12276,9 +12333,11 @@ final class AgentService {
     } on AgentException catch (error) {
       refused = error;
     } on Object catch (error) {
-      refused = AgentException(
-        kind: AgentErrorKind.failed,
-        message: 'the agent picked couldn\'t be asked: $error',
+      refused = refusal(
+        AgentErrorKind.failed,
+        'the agent picked couldn\'t be asked: $error',
+        says:
+            'Ruddr couldn\'t check whether the agent you picked can take this chat. Try again.',
       );
     }
     _log('chat $chatId stays with its agent: ${refused.message}');
@@ -12702,7 +12761,11 @@ final class AgentService {
     _dropEndedOf(chatId);
     await _removeEnded(failed.terminal);
     _log('chat $chatId: $why');
-    await _backToBox(chatId, why);
+    await _backToBox(
+      chatId,
+      'this chat couldn\'t move to ${programNameOf(failed.to)}, as its agent '
+      'didn\'t start',
+    );
     await _dropMoveNote(chatId);
     _heldWent(chatId, again: true);
     // A no that came late: what waited wakes the agent it left where it
@@ -12737,7 +12800,7 @@ final class AgentService {
     if (record?.stand is m.Ended) {
       await _backToBox(
         chatId,
-        '${programNameOf(record!.kind)} ended with no session to resume',
+        '${programNameOf(record!.kind)} ended, and there is nothing to resume',
       );
       _heldWent(chatId, again: true);
     }
@@ -13003,9 +13066,10 @@ final class AgentService {
       // Its record refuses it on its way (S156, Delete), and so does a
       // session of it coming in.
       if (_bringing.any((session) => _chats[chatId]?.sessionId == session)) {
-        throw AgentException(
-          kind: AgentErrorKind.running,
-          message: 'chat $chatId is on its way: delete it once it stands',
+        throw refusal(
+          AgentErrorKind.running,
+          'chat $chatId is on its way: delete it once it stands',
+          says: 'Its agent is starting. Delete it once it\'s ready.',
         );
       }
       await _checkTakes(
@@ -13410,9 +13474,10 @@ final class AgentService {
       );
     }
     if (_stateOf(chatId).endedAt != null) {
-      throw AgentException(
-        kind: AgentErrorKind.stopped,
-        message: 'chat $chatId ended: it runs on nothing now',
+      throw refusal(
+        AgentErrorKind.stopped,
+        'chat $chatId ended: it runs on nothing now',
+        says: 'This chat has ended, so no agent runs in it now.',
       );
     }
     final id = (await checkRunsOn(
@@ -13817,6 +13882,7 @@ final class AgentService {
             chatId,
             (latest) => under(latest).copyWith(at: at, failure: it.why),
           );
+          _log('chat $chatId\'s move to ${it.target} failed: ${it.why}');
         case m.VersionPhase.cancelled
             when was?.phase == m.VersionPhase.launched:
           // Another move took it over: it was never over as a move's is.
@@ -13900,7 +13966,8 @@ final class AgentService {
     id: 'move:${line.id}',
     kind: ChatItemKind.newVersion,
     text: '${programNameOf(_chats[chatId]?.agentKind)} ${line.version}',
-    failure: line.failure,
+    // Why, in the record's own words, is in the log (S839).
+    failure: line.failure == null ? null : m.AgentRecord.didNotStart,
     truncated: false,
     running: false,
     queued: false,
@@ -14243,9 +14310,10 @@ final class AgentService {
       );
     }
     if (_stateOf(chatId).endedAt != null) {
-      throw AgentException(
-        kind: AgentErrorKind.stopped,
-        message: 'chat $chatId ended: it runs on nothing now',
+      throw refusal(
+        AgentErrorKind.stopped,
+        'chat $chatId ended: it runs on nothing now',
+        says: 'This chat has ended, so no agent runs in it now.',
       );
     }
     if (id != null && subscriptions?.ofAgent(chat.agentKind, id) == null) {
@@ -15637,12 +15705,13 @@ final class AgentService {
         if (_liveAgentOf(chatId) case final agent? when reason == 'it runs') {
           return agent;
         }
-      case m.Refused(:final reason):
-        throw AgentException(
-          kind: reason == m.AgentMachine.heldByRename
+      case m.Refused(:final reason, :final says):
+        throw refusal(
+          reason == m.AgentMachine.heldByRename
               ? AgentErrorKind.running
               : AgentErrorKind.stopped,
-          message: 'chat $chatId: $reason',
+          'chat $chatId: $reason',
+          says: says,
         );
       case m.Moved():
         break;
@@ -15698,9 +15767,10 @@ final class AgentService {
       final agent = address == null ? null : agents[address];
       if (agent != null) return agent;
     }
-    throw AgentException(
-      kind: AgentErrorKind.stopped,
-      message: 'chat $chatId didn\'t come back: ${record?.cause.why}',
+    throw refusal(
+      AgentErrorKind.stopped,
+      'chat $chatId didn\'t come back: ${record?.cause.why}',
+      says: 'Its agent didn\'t come back. Try again.',
     );
   }
 
@@ -16207,10 +16277,7 @@ final class AgentService {
       // as its role, which waits for its next launch.
       final owed = message.caller == null && isTypedWhole(message.text);
       if (_byHand.contains(message.sendId) || (error is _FolderGone && !owed)) {
-        await _leftNotSent(
-          message,
-          SendOnce.whyOf(_agentError(error) ?? error),
-        );
+        await _leftNotSent(message, _agentError(error) ?? error);
       }
     }
     _heldWent(chatId);
@@ -16246,9 +16313,11 @@ final class AgentService {
         outside != null) {
       final run = (await outside!.runsOf(record.kind)).of(session);
       if (run.state != SessionState.notRunning) {
-        final error = AgentException(
-          kind: AgentErrorKind.running,
-          message: 'session $session may still run: not resuming it again',
+        final error = refusal(
+          AgentErrorKind.running,
+          'session $session may still run: not resuming it again',
+          says:
+              'Its session may still be running, so Ruddr didn\'t resume it a second time.',
         );
         _launchErrors[chatId] = error;
         // Said as a resume that didn't go said it, as before.
@@ -19646,9 +19715,10 @@ final class AgentService {
   /// that goes again now among them.
   Future<void> cancelHeld(int chatId, String id) async {
     if (!_isLoaded) await loaded;
-    AgentException goingIn() => AgentException(
-      kind: AgentErrorKind.invalid,
-      message: 'message $id is going in already',
+    AgentException goingIn() => refusal(
+      AgentErrorKind.invalid,
+      'message $id is going in already',
+      says: 'That message is going in already.',
     );
     // One Not sent is taken out so by Edit, and comes back to its box
     // (S766): by one device alone, as the next finds it gone.
@@ -19660,9 +19730,10 @@ final class AgentService {
         ?.where((each) => each.id != null && heldId(each) == id)
         .firstOrNull;
     if (message == null) {
-      throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'no message $id waiting in chat $chatId',
+      throw refusal(
+        AgentErrorKind.notFound,
+        'no message $id waiting in chat $chatId',
+        says: 'That message was sent already.',
       );
     }
     // Only the one marked going is past Cancel.
@@ -19834,9 +19905,10 @@ final class AgentService {
     if (at < 0) {
       // Dropped while it was written: its chat ended.
       unawaited(_unhold(message));
-      throw AgentException(
-        kind: AgentErrorKind.stopped,
-        message: 'chat $chatId ended before its message was kept',
+      throw refusal(
+        AgentErrorKind.stopped,
+        'chat $chatId ended before its message was kept',
+        says: 'This chat ended before your message was kept. Send it again.',
       );
     }
     held![at] = message;
@@ -19997,11 +20069,12 @@ final class AgentService {
     if (!_closed && !_typingHeld.contains(chatId)) _heldAgain(chatId);
   }
 
-  /// Leaves what chat [chatId] held for its agent Not sent, for [why]: it
-  /// ended, or never ran, and doesn't come back by itself (S766). What its
+  /// Leaves what chat [chatId] held for its agent Not sent, for [why], as
+  /// [_leftNotSent] takes one: it ended, or never ran, and doesn't come back
+  /// by itself (S766). What its
   /// transcript has by now went in, and is no longer held: a message is in
   /// it or Not sent, never both.
-  Future<void> _leaveNotSent(int chatId, String why) async {
+  Future<void> _leaveNotSent(int chatId, Object why) async {
     final held = [...?_held[chatId]];
     if (held.isEmpty) return;
     _log(
@@ -20057,14 +20130,16 @@ final class AgentService {
     }
   }
 
-  /// Leaves held [message] Not sent, for [why] (S766): yours stands in its
+  /// Leaves held [message] Not sent, for [why], a reason that reads well to
+  /// anyone or the error that refused it, which says it to you in your words
+  /// and to an agent in its own (S839). As S766 has it, yours stands in its
   /// chat so, by the same item, on every device, and goes by your hand
   /// alone ([sendAgain]); another agent's shows no more, and its sender is
   /// told ([notSentOwedTo]), unless that one ended too. What the server
   /// typed itself, and what Up pulled back, goes, as nobody waits for it, but
   /// an ask you sent with no words of your own (S900; [HeldAsks.asksAlone]);
   /// so does one whose insert hasn't landed, whose send fails ([_store]).
-  Future<void> _leftNotSent(HeldMessage message, String why) async {
+  Future<void> _leftNotSent(HeldMessage message, Object why) async {
     final chatId = message.chatId;
     final yours =
         message.asksAlone ||
@@ -20086,7 +20161,10 @@ final class AgentService {
       _held[chatId]?.removeWhere((held) => held.id == message.id);
     }
     if (_held[chatId]?.isEmpty ?? false) _held.remove(chatId);
-    await _keepNotSent(message, why);
+    await _keepNotSent(
+      message,
+      yours ? SendOnce.whyOf(why) : SendOnce.agentsWhyOf(why),
+    );
     if (!yours && !_notSentOwed.isClosed) _notSentOwed.add(sender!);
   }
 
@@ -20178,9 +20256,10 @@ final class AgentService {
     await _readBoth();
     final message = _notSentOf(chatId, id);
     if (message == null || !_goingAgain.add(message.id!)) {
-      throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'this message can\'t be sent again',
+      throw refusal(
+        AgentErrorKind.notFound,
+        'this message can\'t be sent again',
+        says: 'This message can\'t be sent again.',
       );
     }
     return _goAgain(message, () {

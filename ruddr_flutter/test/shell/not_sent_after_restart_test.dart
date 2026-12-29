@@ -532,7 +532,7 @@ void main() {
           box: boxOfP8(tester),
           why: find
               .textContaining(
-                "Not sent: Studio-PC hadn't answered before Ruddr closed, so it may have it",
+                "Not sent · Studio-PC hadn't answered before Ruddr closed, so it may have it",
               )
               .evaluate()
               .length,
@@ -593,7 +593,7 @@ void main() {
       expect(leftOf(tester, backend), (
         posted: 1,
         box: 'Keep it once.',
-        why: "Not sent: Studio-PC didn't answer, so it may have posted it",
+        why: "Not sent · Studio-PC didn't answer, so it may have posted it.",
       ));
     },
   );
@@ -623,7 +623,7 @@ void main() {
         posted: 1,
         box: 'Keep it once.',
         why:
-            "Not sent: GitHub hadn't answered before Ruddr closed, so it may have taken it",
+            "Not sent · GitHub hadn't answered before Ruddr closed, so it may have taken it.",
       ));
     },
   );
@@ -1022,7 +1022,7 @@ void main() {
       ({String box, int says}) left(WidgetTester tester) => (
         box: boxOfP8(tester),
         says: inPanel(
-          find.textContaining('Not sent: the disk is full'),
+          find.textContaining('Not sent · the disk is full'),
         ).evaluate().length,
       );
 

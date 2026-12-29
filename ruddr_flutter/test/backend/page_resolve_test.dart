@@ -111,7 +111,7 @@ void main() {
       isA<Refused>().having(
         (refused) => refused.reason,
         'reason',
-        'decisions-page/n1 is resolved already',
+        'decisions-page/n1 is resolved already.',
       ),
     );
   });

@@ -484,8 +484,8 @@ void main() {
             expect(
               [for (final it in world.agents.houseLinesOf(chatId)) it.text],
               [
-                'The session didn\'t come in: it\'s open elsewhere: close it '
-                    'there first',
+                'The session couldn\'t be brought in. It\'s open elsewhere: close it '
+                    'there first.',
               ],
             );
           });
@@ -538,8 +538,8 @@ void main() {
               expect(
                 [for (final it in world.agents.houseLinesOf(chatId)) it.text],
                 [
-                  'The session didn\'t come in: it\'s open elsewhere: close it '
-                      'there first',
+                  'The session couldn\'t be brought in. It\'s open elsewhere: close it '
+                      'there first.',
                 ],
               );
             });

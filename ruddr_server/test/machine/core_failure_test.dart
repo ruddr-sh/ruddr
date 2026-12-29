@@ -11,9 +11,9 @@ import 'support/machine_world.dart';
 
 /// Why hc's core didn't start (L554; startup.md, *The first minutes*: "a
 /// failure says why and offers retry"): the machine's readings tell the
-/// server's last start's reason while the core doesn't answer, whichever
-/// asked for it, and none once one does. On a fake core, its start a
-/// script of the test's.
+/// server's last start's reason, in your words (S839), while the core doesn't
+/// answer, whichever asked for it, and none once one does. On a fake core, its
+/// start a script of the test's.
 void main() {
   group(
     'Given a starting server, hc\'s core down, and the app watching the machine,',
@@ -21,10 +21,12 @@ void main() {
       late MachineWorld world;
       late CoreStart core;
       late List<MachineEvent> events;
+      late String? hc;
 
       setUp(() async {
         world = await MachineWorld.start(hcDown: true, vm: null);
-        core = await coreStartOn(world);
+        hc = '/bin/true';
+        core = await coreStartOn(world, hc: () => hc);
         world.machine.core = core;
         core.onChange = () => world.machine.tellNow();
         events = world.watching();
@@ -35,7 +37,7 @@ void main() {
 
       test(
         'when the server\'s start of the core fails, saying "no user manager", '
-        'then the machine says the core doesn\'t answer, as "no user manager".',
+        'then the machine says the core doesn\'t answer, and that hc didn\'t start and what to do.',
         () async {
           await startFails(world, core, saying: 'no user manager');
           await until(
@@ -43,27 +45,29 @@ void main() {
             what: 'the failed start read',
           );
 
-          expect(last()?.coreFailure, 'no user manager');
+          expect(last()?.coreFailure, didNotStart);
         },
       );
 
       test(
-        'when the server\'s start of the core fails, saying "no user manager", and your click\'s then fails, saying "exit 1", '
-        'then the machine says why as "exit 1".',
+        'when the server\'s start of the core fails with no hc on this machine, and your click\'s then fails with hc there, '
+        'then the machine says why your click\'s failed.',
         () async {
-          await startFails(world, core, saying: 'no user manager');
+          hc = null;
+          await startFails(world, core, saying: '');
           await until(
-            () => last()?.coreFailure == 'no user manager',
+            () => last()?.coreFailure?.contains('Install it') ?? false,
             what: 'the first reason read',
           );
 
+          hc = '/bin/true';
           await startFails(world, core, saying: 'exit 1');
           await until(
-            () => last()?.coreFailure != 'no user manager',
+            () => !(last()?.coreFailure?.contains('Install it') ?? false),
             what: 'the first reason gone',
           );
 
-          expect(last()?.coreFailure, 'exit 1');
+          expect(last()?.coreFailure, didNotStart);
         },
       );
 
@@ -73,7 +77,7 @@ void main() {
         () async {
           await startFails(world, core, saying: 'no user manager');
           await until(
-            () => last()?.coreFailure == 'no user manager',
+            () => last()?.coreFailure == didNotStart,
             what: 'the reason read',
           );
 
@@ -93,7 +97,7 @@ void main() {
         () async {
           await startFails(world, core, saying: 'no user manager');
           await until(
-            () => last()?.coreFailure == 'no user manager',
+            () => last()?.coreFailure == didNotStart,
             what: 'the reason read',
           );
           await world.hcComesBack();
@@ -115,9 +119,16 @@ void main() {
   );
 }
 
-/// The server's start of hc's core on [world], whose script says what
-/// [startFails] wrote and fails.
-Future<CoreStart> coreStartOn(MachineWorld world) async {
+/// Why a start of hc's core failed, as you read it.
+const didNotStart =
+    'hc didn\'t start. Try again, or run `hc server start` in a terminal.';
+
+/// The server's start of hc's core on [world], with [hc] as it's found then,
+/// whose script says what [startFails] wrote and fails.
+Future<CoreStart> coreStartOn(
+  MachineWorld world, {
+  required String? Function() hc,
+}) async {
   final environment = {'XDG_RUNTIME_DIR': '${world.folder}/run'};
   await Directory(
     File(hcSocketPath(environment)).parent.path,
@@ -128,7 +139,8 @@ Future<CoreStart> coreStartOn(MachineWorld world) async {
   );
   return CoreStart(
     script: script.path,
-    hc: '/bin/true',
+    hc: null,
+    hcAdded: hc,
     shell: '/bin/sh',
     environment: environment,
   );

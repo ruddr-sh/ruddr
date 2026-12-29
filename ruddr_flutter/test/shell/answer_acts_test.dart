@@ -132,7 +132,7 @@ void main() {
         await settle(tester);
 
         expect(
-          inPanel(find.text("P8 wasn't answered: settled meanwhile")),
+          inPanel(find.text("P8 wasn't answered · settled meanwhile")),
           findsOneWidget,
         );
       });
@@ -169,7 +169,7 @@ void main() {
           expect(
             find.descendant(
               of: paneOf(DecisionsPage.p8.id),
-              matching: find.text('Not sent: settled meanwhile'),
+              matching: find.text('Not sent · settled meanwhile'),
             ),
             findsOneWidget,
           );

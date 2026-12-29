@@ -626,7 +626,7 @@ exec /bin/mv "$@"''');
       expect(
         ran.stdout,
         'Ruddr is out of your apps.\n'
-        'What allow-pages.sh wrote stays, and allows nothing now: '
+        'One system file is left. To remove it: '
         'sudo rm /etc/apparmor.d/ruddr-pages\n',
       );
     });

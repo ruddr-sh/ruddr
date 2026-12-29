@@ -517,7 +517,11 @@ void main() {
     await pumpEventQueue();
 
     expect(said, [
-      isA<Refused>().having((refused) => refused.reason, 'reason', 'no page 7'),
+      isA<Refused>().having(
+        (refused) => refused.reason,
+        'reason',
+        'No page 7.',
+      ),
     ]);
     expect(ended, isTrue);
   });
@@ -561,7 +565,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'v2 keeps no file design/decisions/app.css',
+          'It\'s no longer there.',
         ),
       );
     });
@@ -973,7 +977,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'decisions-page has no v4',
+          'Decisions-page has no v4.',
         ),
       );
     });
@@ -989,7 +993,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          'decisions-page has no v4',
+          'Decisions-page has no v4.',
         ),
       );
     });

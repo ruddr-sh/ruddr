@@ -89,7 +89,11 @@ abstract final class _Commands {
       );
     }
     if (s.record.choices.owes == move.launch) {
-      return const Refused('it owes that already', kind: Refusal.shares);
+      return const Refused(
+        'it owes that already',
+        words: 'It\'s already changing.',
+        kind: Refusal.shares,
+      );
     }
     s.record = s.record.copyWith(
       choices: s.record.choices.copyWith(owes: move.launch),
@@ -120,7 +124,11 @@ abstract final class _Commands {
     }
     switch (s.record.openVersionMove) {
       case VersionRec(phase: VersionPhase.launched):
-        return const Refused('a move goes on', kind: Refusal.shares);
+        return const Refused(
+          'a move goes on',
+          words: 'It\'s already changing.',
+          kind: Refusal.shares,
+        );
       case final VersionRec asked when asked.target == move.target:
         if (!move.now || asked.now) {
           return const Refused('it is asked', kind: Refusal.shares);
@@ -449,7 +457,11 @@ abstract final class _Commands {
           s.pause(s.record.openPause!.copyWith(hurriedAt: 0));
         }
         if (sooner || hurries || holds) return null;
-        return const Refused('it stops as it\'s up', kind: Refusal.shares);
+        return const Refused(
+          'it stops as it\'s up',
+          words: 'It\'s stopping already.',
+          kind: Refusal.shares,
+        );
       }
       // Pause all takes the hold of a pause under way to Paused, as its row
       // had it (S95): Resume all resumes it. So it does of one that was to
@@ -495,7 +507,10 @@ abstract final class _Commands {
       phase: PausePhase.ended,
       step: PauseStep.stop,
     ) when live != null) {
-      return const Refused('it ends: it reported no session to pause on');
+      return const Refused(
+        'it ends: it reported no session to pause on',
+        words: 'It ended before it could pause.',
+      );
     }
     if (why == PauseCause.pauseAll &&
         _holdsBack(s, by: by, compactsFirst: compactsFirst)) {
@@ -544,7 +559,10 @@ abstract final class _Commands {
         );
         return null;
       case Moving():
-        return const Refused('on its way: no process of it runs yet');
+        return const Refused(
+          'on its way: no process of it runs yet',
+          words: 'Its agent is starting. Pause it once it\'s ready.',
+        );
       // At rest with no process (S783), it's paused as you asked, until you
       // resume it.
       case Paused() when record.asleep && why == PauseCause.you:
@@ -882,7 +900,11 @@ abstract final class _Commands {
           s.effect(Replay(record.attempt));
           return null;
         }
-        return const Refused('it moves already', kind: Refusal.shares);
+        return const Refused(
+          'it moves already',
+          words: 'It\'s already changing.',
+          kind: Refusal.shares,
+        );
       case Pausing():
         final pause = record.openPause!;
         if (pause.cause == PauseCause.rename) {
@@ -913,7 +935,10 @@ abstract final class _Commands {
           return const Refused('archived: Reopen brings it back');
         }
         if (!record.hasSession) {
-          return const Refused('ended with no session to resume');
+          return const Refused(
+            'ended with no session to resume',
+            words: 'There is nothing to resume. Start fresh.',
+          );
         }
         // Ruddr's own waits for Resume all here too (S696).
         if (!why.isYours && s.world.allPaused) {
@@ -955,7 +980,10 @@ abstract final class _Commands {
   static Refused? _resumeStopped(_Step s) {
     final record = s.record;
     if (!record.hasSession) {
-      return const Refused('stopped with no session to resume');
+      return const Refused(
+        'stopped with no session to resume',
+        words: 'There is nothing to resume. Start fresh.',
+      );
     }
     if (s.world.projectHeld) return const Refused(AgentMachine.heldByRename);
     if (record.liveTerminal case final live?) {
@@ -1223,7 +1251,10 @@ abstract final class _Commands {
     }
     switch (s.stand) {
       case Starting() || Moving():
-        return const Refused('on its way: archive it once it stands');
+        return const Refused(
+          'on its way: archive it once it stands',
+          words: 'Its agent is starting. Archive it once it\'s ready.',
+        );
       case Pausing():
         s.record = record.copyWith(archivedAt: s.now);
         s.pause(record.openPause!.copyWith(goal: PauseGoal.archived));
@@ -1254,7 +1285,10 @@ abstract final class _Commands {
       _ => false,
     };
     if (s.stand is! Ended || !neverRan || first!.attempt != record.attempt) {
-      return const Refused('its launch isn\'t stuck');
+      return const Refused(
+        'its launch isn\'t stuck',
+        words: 'Its agent is starting. Give it a moment.',
+      );
     }
     if (s.world.projectHeld) return const Refused(AgentMachine.heldByRename);
     s.launch(first.copyWith(phase: LaunchPhase.sent, over: false));
@@ -1397,7 +1431,10 @@ abstract final class _Commands {
         _intoPause(s);
         return null;
       }
-      return const Refused('it takes nothing more before it pauses');
+      return const Refused(
+        'it takes nothing more before it pauses',
+        words: 'It\'s pausing. Send this once it has.',
+      );
     }
     return switch (s.stand) {
       Pausing()
@@ -1586,7 +1623,10 @@ abstract final class _Commands {
           return Refused('archived: ${move.cause.why} wakes nothing');
         }
         if (!record.hasSession && !sessionKept) {
-          return const Refused('ended with no session to resume');
+          return const Refused(
+            'ended with no session to resume',
+            words: 'There is nothing to resume. Start fresh.',
+          );
         }
         if (s.world.projectHeld) {
           return const Refused(AgentMachine.heldByRename);
@@ -1779,7 +1819,12 @@ abstract final class _Commands {
   /// it, as your message does ([_handOverFor]; S650).
   static Refused? _held(_Step s, Held move) {
     if (_handsOver(s, move.handsOver)) return _handOverFor(s, move);
-    if (s.stand is Ended) return const Refused('ended: nothing goes in');
+    if (s.stand is Ended) {
+      return const Refused(
+        'ended: nothing goes in',
+        words: 'It has ended, so nothing goes in.',
+      );
+    }
     hold(s, yours: move.yours, kept: true);
     return null;
   }
@@ -1844,8 +1889,16 @@ abstract final class _Commands {
     if (s.world.projectHeld) return const Refused(AgentMachine.heldByRename);
     final stand = s.stand;
     switch (stand) {
-      case Starting() || Moving() || Pausing():
-        return const Refused('on its way: start it fresh once it stands');
+      case Starting() || Moving():
+        return const Refused(
+          'on its way: start it fresh once it stands',
+          words: 'Its agent is starting. Start it fresh once it\'s ready.',
+        );
+      case Pausing():
+        return const Refused(
+          'on its way: start it fresh once it stands',
+          words: 'It\'s pausing. Start it fresh once it\'s paused.',
+        );
       case Ended() || Paused():
         s.pass();
         _open(s, kind, from: stand, step: MoveStep.launching, anew: anew);
@@ -1853,7 +1906,11 @@ abstract final class _Commands {
       // Start fresh keeps the session it leaves for Undo; Undo resumes
       // that one, whether or not its fresh agent named its own (S314).
       case _ when kind == MoveKind.fresh && !record.hasSession:
-        return const Refused('its agent has named no session yet');
+        return const Refused(
+          'its agent has named no session yet',
+          words:
+              'Its agent is still starting. Start it fresh once it\'s ready.',
+        );
       // Yours while its agent's own work runs on, which its terminal's end
       // would end for good: owed as its role's is, it goes at its next rest
       // once that work ends (L445; compaction.md, *At rest*).
@@ -2005,7 +2062,12 @@ abstract final class _Commands {
   }
 
   static Refused? _pick(_Step s, Pick move) {
-    if (s.stand is Ended) return const Refused('it runs on nothing now');
+    if (s.stand is Ended) {
+      return const Refused(
+        'it runs on nothing now',
+        words: 'It has no agent running now.',
+      );
+    }
     final choices = s.record.choices;
     // One open answers the pick's compaction too, as any ask joins it
     // (compaction.md, One path): its commands go at that one's end, done
@@ -2069,8 +2131,16 @@ abstract final class _Commands {
 
   static Refused? _takeRole(_Step s, TakeRole move) {
     switch (s.stand) {
-      case Starting() || Moving() || Pausing():
-        return const Refused('on its way: give it a role once it stands');
+      case Starting() || Moving():
+        return const Refused(
+          'on its way: give it a role once it stands',
+          words: 'Its agent is starting. Give it a role once it\'s ready.',
+        );
+      case Pausing():
+        return const Refused(
+          'on its way: give it a role once it stands',
+          words: 'It\'s pausing. Give it a role once it\'s paused.',
+        );
       case Ended():
         return const Refused('a role is for a chat that runs or is paused');
       default:
@@ -2086,7 +2156,10 @@ abstract final class _Commands {
 
   static Refused? _stop(_Step s) {
     if (s.stand is Moving) {
-      return const Refused('on its way: stop it once it stands');
+      return const Refused(
+        'on its way: stop it once it stands',
+        words: 'Its agent is starting. Stop it once it\'s ready.',
+      );
     }
     final live = s.record.liveTerminal;
     if (live == null) return const Refused('no agent running to stop');
@@ -2109,7 +2182,11 @@ abstract final class _Commands {
       }
       return null;
     }
-    return const Refused('Pause all holds it not', kind: Refusal.shares);
+    return const Refused(
+      'Pause all holds it not',
+      words: 'Pause all didn\'t pause it.',
+      kind: Refusal.shares,
+    );
   }
 
   /// Resume all lets go of one it has nothing to bring back of (S783): it's
@@ -2149,7 +2226,12 @@ abstract final class _Commands {
       _ => false,
     };
     if (waits) {
-      return const Refused('on its way: delete it once it stands');
+      return Refused(
+        'on its way: delete it once it stands',
+        words: s.stand is Pausing
+            ? 'It\'s pausing. Delete it once it\'s paused.'
+            : 'Its agent is starting. Delete it once it\'s ready.',
+      );
     }
     if (record.liveTerminal case final live?) {
       s.effect(EndTerminal(live.address));
@@ -2209,7 +2291,10 @@ abstract final class _Commands {
       return const Refused('it isn\'t ended: it stays as it is');
     }
     if (!s.record.hasSession) {
-      return const Refused('ended with no session to pause on');
+      return const Refused(
+        'ended with no session to pause on',
+        words: 'It ended before it could pause.',
+      );
     }
     _pausedAtEnd(s, at: s.now);
     return null;

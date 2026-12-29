@@ -1183,7 +1183,7 @@ void main() {
         isA<Refused>().having(
           (it) => it.reason,
           'reason',
-          's24 was dropped: it takes no new question',
+          's24 was dropped: it takes no new question.',
         ),
       ),
     );

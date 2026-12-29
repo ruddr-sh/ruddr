@@ -266,7 +266,7 @@ void main() {
             isA<Unconfirmed>().having(
               (unconfirmed) => unconfirmed.refused.reason,
               'refused',
-              "hc isn't answering",
+              "hc isn't answering.",
             ),
           ),
         );

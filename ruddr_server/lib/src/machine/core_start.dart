@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 
+import '../refusals.dart';
 import 'programs.dart';
 
 /// Whether an hc core shakes hands at [socket] within [wait]. A core that
@@ -25,11 +26,17 @@ Future<bool> coreAnswers(
   }
 }
 
-/// Why hc's core wasn't started, in words.
+/// Why hc's core wasn't started: [message] as the log has it, [says] as the
+/// app shows it (S839).
 final class CoreStartException implements Exception {
-  const CoreStartException(this.message);
+  const CoreStartException(
+    this.message, {
+    this.says =
+        'hc didn\'t start. Try again, or run `hc server start` in a terminal.',
+  });
 
   final String message;
+  final String says;
 
   @override
   String toString() => message;
@@ -221,7 +228,7 @@ final class CoreStart {
       await _start();
       _failure = null;
     } on CoreStartException catch (error) {
-      _failure = error.message;
+      _failure = error.says;
       rethrow;
     } finally {
       onChange?.call();
@@ -234,12 +241,18 @@ final class CoreStart {
       throw CoreStartException(
         'HC_SOCKET names its socket, ${asHcHasIt['HC_SOCKET']}, which no '
         'start of hc\'s makes',
+        says:
+            'HC_SOCKET sets where hc runs, so Ruddr can\'t start it. Start it '
+            'there yourself.',
       );
     }
     if (await coreAnswers(socket, wait: wait)) return;
     final hc = this.hc ?? hcAdded?.call();
     if (hc == null) {
-      throw const CoreStartException('hc isn\'t on this machine');
+      throw CoreStartException(
+        'hc isn\'t on this machine',
+        says: 'hc isn\'t on $yourPc. Install it, then try again.',
+      );
     }
     final which = session == null
         ? 'hc\'s default core'

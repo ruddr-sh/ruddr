@@ -507,7 +507,7 @@ void main() {
           isA<Refused>().having(
             (refusal) => refusal.reason,
             'reason',
-            'chat 2 has no live agent',
+            'Chat 2 has no live agent.',
           ),
         ),
       );
