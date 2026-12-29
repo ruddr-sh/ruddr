@@ -1826,6 +1826,25 @@ const _script = r'''
     },
     scrollY() { return scrollY; },
     scrollTo(y) { scrollTo(0, y); return scrollY; },
+    // The block of a file's lines you read (A625): the first in sight that
+    // holds no other, its lines, and how far down the window it stands; null
+    // for none, and at the page's very top, where what comes first is read.
+    blockRead() {
+      if (scrollY <= 0) return null;
+      for (const e of document.querySelectorAll('[data-lines]')) {
+        const l = inLayer(e) || e.querySelector('[data-lines]') ? null : blockLines(e);
+        const r = e.getBoundingClientRect();
+        if (l && r.height > 0 && r.bottom > 0 && r.top < innerHeight) return { lines: l, at: r.top };
+      }
+      return null;
+    },
+    // Scrolls the page so that the block of [lines], or the nearest before
+    // them, stands [at] down the window; how far down the page is then.
+    standBlock(lines, at) {
+      const el = landingOn(lines);
+      if (el) scrollBy({ top: el.getBoundingClientRect().top - at, left: 0, behavior: 'instant' });
+      return scrollY;
+    },
     // Scrolls the page itself [by] down, whatever is under the pointer: a
     // wheel's turn over the app's margin, eased in as Edge eases a notch
     // when it [glides], else a touchpad's move there, at once (L95). A

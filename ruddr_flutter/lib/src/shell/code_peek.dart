@@ -488,6 +488,29 @@ class CodePopups<A> extends ChangeNotifier {
     definitionMoved.tell();
   }
 
+  /// Another text takes the place of the one the peek stands in, as its file
+  /// is written (A625): it stays under its line, by the row [now] says that
+  /// line has; it goes with a line that changed or went ([drop]). Its code is
+  /// about to be drawn with that text.
+  void textComes(({Object row, bool same}) Function(Object row) now) {
+    final held = _held;
+    if (held == null) return;
+    final (:row, :same) = now(held.under);
+    if (!same) return drop();
+    CodePeekHeld<A> under(CodePeekHeld<A> held) => (
+      under: row,
+      name: held.name,
+      at: held.at,
+      read: held.read,
+      from: held.from,
+      failed: held.failed,
+      none: held.none,
+      finding: held.finding,
+    );
+    _held = under(held);
+    _back.setAll(0, [for (final before in _back) under(before)]);
+  }
+
   void _open(CodePeekHeld<A> held) {
     _held = held;
     settle.value = 1;

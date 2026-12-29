@@ -12657,6 +12657,10 @@ class FakeBackend implements Backend {
   /// slow connection; and what its tokens wait for, as its language's
   /// server still reading it.
   final filesHeld = <(String, String), Future<void>>{};
+
+  /// What a file's read waits for on its way back, with the text the file had
+  /// as the server read it, by its worktree and path.
+  final filesOnTheWay = <(String, String), Future<void>>{};
   final filesTokensHeld = <(String, String), Future<void>>{};
 
   /// What a worktree's tree waits for before its first listing, by the
@@ -12761,6 +12765,43 @@ class FakeBackend implements Backend {
     final folder = path.endsWith('/') ? path : '$path/';
     return machineFolders[folder] ?? (throw Refused('$path is no folder here'));
   }
+
+  /// The files a screen has open now ([watchFile]), by their worktree and
+  /// path, once for each screen.
+  final filesOpen = <(String, String)>[];
+
+  /// What each write of an open file waits for before it's told ([watchFile]),
+  /// as the moment the server gathers a file's writes in; none is told at
+  /// once.
+  Future<void>? filesToldAfter;
+
+  /// The file's hash as it stands, then again as an agent writes it another
+  /// text ([tellFile]).
+  @override
+  Stream<String?> watchFile(ProjectId project, String worktree, String path) =>
+      Stream.multi((listener) {
+        final at = (worktree, path);
+        filesOpen.add(at);
+        FilesFile? told;
+        void tell() {
+          final now = _files[at];
+          if (now == null || (told != null && now.hash == told!.hash)) return;
+          told = now;
+          listener.add(now.hash);
+        }
+
+        tell();
+        final came = _filesCame.stream.where((top) => top == worktree).listen((
+          _,
+        ) async {
+          if (filesToldAfter case final held?) await held;
+          if (!listener.isClosed) tell();
+        });
+        listener.onCancel = () {
+          filesOpen.remove(at);
+          return came.cancel();
+        };
+      });
 
   /// Each of its folders and files, in their paths' order, as git lists
   /// the files, once [filesTreesHeld] lets it, then again as one comes,
@@ -12867,7 +12908,7 @@ class FakeBackend implements Backend {
     filesAsked.add((worktree, path));
     await filesHeld[(worktree, path)];
     final file = _files[(worktree, path)] ?? (throw Refused('no file $path'));
-    return FilesFile(
+    final read = FilesFile(
       worktree: file.worktree,
       path: file.path,
       full: file.full,
@@ -12878,6 +12919,8 @@ class FakeBackend implements Backend {
       wslDistro: file.wslDistro,
       notes: _notesStanding(file),
     );
+    await filesOnTheWay[(worktree, path)];
+    return read;
   }
 
   /// What each note on a file's lines noted of what it read as the server took

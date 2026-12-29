@@ -4657,6 +4657,36 @@ final class ServerBackend implements Backend {
         },
       );
 
+  /// What the server tells of the file, after a drop its text of then first.
+  /// One from before A625, which has no such stream, is asked once: it says
+  /// so as the stream opens.
+  @override
+  Stream<String?> watchFile(ProjectId project, String worktree, String path) {
+    Stream<wire.FilesFileEvent?> open() => _api
+        .watchFile(project.value, worktree, path)
+        .cast<wire.FilesFileEvent?>()
+        .transform(
+          StreamTransformer.fromHandlers(
+            handleError: (error, stack, sink) => switch (error) {
+              wire.OpenMethodStreamException(
+                responseType: wire
+                    .OpenMethodStreamResponseType
+                    .endpointNotFound,
+              ) =>
+                sink.add(null),
+              _ => sink.addError(error, stack),
+            },
+          ),
+        );
+    return _watched(open, last: (event) => event == null).expand(
+      (event) => switch (event) {
+        wire.FilesFileEvent(kind: wire.FilesFileEventKind.text, :final hash) =>
+          [hash],
+        _ => const [],
+      },
+    );
+  }
+
   /// Null from a server before S741, which can't tell.
   @override
   Future<List<Map<String, NamedFile>>?> filesNamed(

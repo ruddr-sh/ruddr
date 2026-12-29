@@ -839,6 +839,15 @@ abstract class PageSurface implements WebSurface {
   /// Scrolls the page to [y].
   Future<void> scrollTo(double y);
 
+  /// The block of a file's lines you read, the first in sight, by those lines,
+  /// and how far down the window it stands (A625); null for none, and at the
+  /// page's very top.
+  Future<({BlockLines lines, double at})?> blockRead();
+
+  /// Scrolls the page so that the block that holds a file's [lines], or the
+  /// nearest before them, stands [at] down the window; how far down it is then.
+  Future<double> standBlock(BlockLines lines, {required double at});
+
   /// Completes once the view shows what the page draws now, as after
   /// [scrollTo], or as a kept view built again paints (L195).
   @override
@@ -2396,6 +2405,26 @@ class _WebSurface implements PageSurface {
 
   @override
   Future<void> scrollTo(double y) => _call('scrollTo(y)', {'y': y});
+
+  @override
+  Future<({BlockLines lines, double at})?> blockRead() async =>
+      switch (await _call('blockRead()')) {
+        {'lines': [final num first, final num last], 'at': final num at} => (
+          lines: (first: first.toInt(), last: last.toInt()),
+          at: at.toDouble(),
+        ),
+        _ => null,
+      };
+
+  @override
+  Future<double> standBlock(BlockLines lines, {required double at}) async =>
+      ((await _call('standBlock(lines, at)', {
+                'lines': [lines.first, lines.last],
+                'at': at,
+              }))
+              as num?)
+          ?.toDouble() ??
+      0;
 
   @override
   Future<void> drawn({

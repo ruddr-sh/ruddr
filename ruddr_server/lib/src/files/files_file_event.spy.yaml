@@ -1,0 +1,8 @@
+### What the stream of a file a screen has open tells of it (A625).
+class: FilesFileEvent
+fields:
+  kind: FilesFileEventKind
+  ### Its text's hash as it stands ([FilesFile.hash]), for
+  ### [FilesFileEventKind.text]; none for a binary file or a big one, which
+  ### has no text.
+  hash: String?

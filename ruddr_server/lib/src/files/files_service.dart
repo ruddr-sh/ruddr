@@ -222,6 +222,10 @@ final class FilesService {
   /// listed again.
   static const settling = Duration(milliseconds: 100);
 
+  /// The longest a write of a file a screen has open waits to be told
+  /// ([watchFile]), as it's written without a pause.
+  static const longestWait = Duration(seconds: 1);
+
   /// Project [projectId]'s repository's worktrees, its main one first,
   /// each with its branch and who works there; for a project in no
   /// repository, its folder alone (S212), as its main one, of no branch.
@@ -548,6 +552,70 @@ final class FilesService {
     );
     return out.stream;
   }
+
+  /// Which text the file at [path] of [worktree] holds, by its hash, for as
+  /// long as it's listened to, as a screen has it open (A625): first as it
+  /// stands, then after each write that changed it, heard as its worktree's
+  /// kept files hear one ([_keepTree]), many within a moment told as one
+  /// ([_OpenFile]). While it's gone nothing is told, and it's told again as
+  /// it comes back; its tree tells that it went.
+  ///
+  /// Throws [AgentException] as [file] does.
+  Future<Stream<FilesFileEvent>> watchFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final local = _local(path);
+    await _reached(top, local);
+    StreamSubscription<({String? hash})>? telling;
+    late final StreamController<FilesFileEvent> out;
+    out = StreamController<FilesFileEvent>(
+      onListen: () async {
+        final open = _openFiles[(top, local)] ??= _OpenFile(
+          read: () async {
+            try {
+              return (hash: (await _read(top, local)).hash);
+            } on AgentException {
+              return null;
+            }
+          },
+          failed: (error) => _log('$top: $local not read again: $error'),
+        );
+        open.screens++;
+        ({String? hash})? last;
+        void tell(({String? hash}) text) {
+          if (text == last || out.isClosed) return;
+          last = text;
+          out.add(
+            FilesFileEvent(kind: FilesFileEventKind.text, hash: text.hash),
+          );
+        }
+
+        telling = open.told.stream.listen(tell);
+        // Followed before it's read, so that no write falls between.
+        _keepTree(top).follow(local);
+        if (await open.now() case final now?) tell(now);
+      },
+      onCancel: () async {
+        await telling?.cancel();
+        final open = _openFiles[(top, local)];
+        if (open == null || --open.screens > 0) return;
+        // Let go of whole before anything is waited for: a screen that opens
+        // it meanwhile follows it anew.
+        _openFiles.remove((top, local));
+        _kept[top]?.unfollow(local);
+        if (!_busy.containsKey(top)) _forgetQuiet(top);
+        await open.close();
+      },
+    );
+    return out.stream;
+  }
+
+  /// The files a screen has open now ([watchFile]), by their worktree and
+  /// their path.
+  final _openFiles = <(String, String), _OpenFile>{};
 
   /// What the language server of the file at [path] of [worktree] says of
   /// what's at [start] of its line [line], from 1, as Markdown, the file
@@ -1431,6 +1499,11 @@ final class FilesService {
       timer.cancel();
     }
     _quiets.clear();
+    final open = [..._openFiles.values];
+    _openFiles.clear();
+    for (final file in open) {
+      await file.close();
+    }
     final kept = [..._kept.values];
     _kept.clear();
     for (final tree in kept) {
@@ -1539,6 +1612,7 @@ final class FilesService {
     if (_quiets.containsKey(top) || _busy.containsKey(top)) return;
     final kept = _kept[top];
     if (kept == null || kept.watchers > 0) return;
+    if (_openFiles.keys.any((at) => at.$1 == top)) return;
     _kept.remove(top);
     unawaited(kept.close());
   }
@@ -2116,6 +2190,7 @@ final class FilesService {
             index: null,
             unwatchedEvery: unwatchedEvery,
             changed: (path) => _fileChanged(top, path),
+            written: (path) => _openFiles[(top, path)]?.moved(),
             log: _log,
           )
         : _KeptTree(
@@ -2133,8 +2208,12 @@ final class FilesService {
             index: () => _git.indexOf(top),
             unwatchedEvery: unwatchedEvery,
             changed: (path) => _fileChanged(top, path),
+            written: (path) => _openFiles[(top, path)]?.moved(),
             log: _log,
           );
+    for (final (at, path) in _openFiles.keys) {
+      if (at == top) kept.follow(path);
+    }
     // One whose listing failed is listed again at the next need.
     kept.ready.catchError((Object _) {
       if (identical(_kept[top], kept)) _kept.remove(top);
@@ -2288,7 +2367,8 @@ final class FilesService {
 /// that git lists whole as [untracked], as an empty one, and one made
 /// later in a watched one, unless [ignored] says git ignores it.
 /// [changed] hears each file whose text changed. Who watches its tree
-/// hears [changes].
+/// hears [changes]. A file it's told to [follow], as a screen has it open, is
+/// heard by [written] too, one git ignores with them (A625).
 ///
 /// A folder whose watch fails, one that can't start too ([watched]), is
 /// said so once, and is looked at every [unwatchedEvery] (S601; [_look]):
@@ -2304,6 +2384,7 @@ final class _KeptTree {
     required this.index,
     required this.unwatchedEvery,
     required this.changed,
+    required this.written,
     required this.log,
   }) {
     ready = _list().then(
@@ -2343,6 +2424,7 @@ final class _KeptTree {
   /// How often it looks at what it can't watch.
   final Duration unwatchedEvery;
   final void Function(String path) changed;
+  final void Function(String path) written;
   final void Function(String message) log;
 
   /// Done once its files were first listed.
@@ -2386,6 +2468,13 @@ final class _KeptTree {
   /// there at its listing or made since, watched all the same.
   final _made = <String>{};
 
+  /// The files it follows ([follow]), and the folders they're in, watched
+  /// all the same.
+  final _followed = <String>{};
+  Set<String> get _followedIn => {
+    for (final path in _followed) _folderOf(path),
+  };
+
   /// The folders git was found to ignore, not asked of again until a
   /// `.gitignore` changes.
   final _ignored = <String>{};
@@ -2400,6 +2489,33 @@ final class _KeptTree {
 
   /// Whether [path] is one of its files.
   bool holds(String path) => _held.contains(path);
+
+  /// Has [written] hear the file at [path] from now on, one of its files or
+  /// not, as one git ignores that Files reads (S741): its folder is watched
+  /// for it alone where it wasn't.
+  void follow(String path) {
+    _followed.add(path);
+    final folder = _folderOf(path);
+    if (!_closed && !_watches.containsKey(folder)) _watch(folder);
+  }
+
+  /// Has [written] hear the file at [path] no more.
+  void unfollow(String path) {
+    _followed.remove(path);
+    final folder = _folderOf(path);
+    if (_watchedFor(folder) || _followedIn.contains(folder)) return;
+    unawaited(_watches.remove(folder)?.cancel());
+  }
+
+  /// Whether [folder] is watched for its files, not for one it follows alone.
+  bool _watchedFor(String folder) =>
+      folder.isEmpty || _folders.contains(folder) || _made.contains(folder);
+
+  /// The file at [path] was written, came or went, if it's one heard.
+  void _told(String path) {
+    if (_held.contains(path)) changed(path);
+    if (_followed.contains(path)) written(path);
+  }
 
   /// Lists its files again, once the listing under way ended when one is,
   /// and watches the folders they're in.
@@ -2438,7 +2554,7 @@ final class _KeptTree {
               folders.contains(folder) ||
               !Directory('$top/$folder').existsSync(),
         );
-        _watchOnly({'', ...folders, ..._made});
+        _watchOnly({'', ...folders, ..._made, ..._followedIn});
         if (!_same(before, entries) && !changes.isClosed) changes.add(entries);
       } while (_again && !_closed);
     }();
@@ -2513,20 +2629,23 @@ final class _KeptTree {
     _looking = true;
     final unwatched = {..._unwatched};
     _unwatched.clear();
-    final files = {..._held};
+    final files = {..._held, ..._followed};
     try {
       await _list();
     } on Object catch (error) {
       log('$top: not listed again: $error');
       _unwatched.addAll(unwatched);
     }
-    for (final path in files..addAll(_held)) {
+    for (final path
+        in files
+          ..addAll(_held)
+          ..addAll(_followed)) {
       if (_closed) return;
       if (!unwatched.contains(_folderOf(path))) continue;
       final mark = await fileMark('$top/$path');
       if (_marks[path] == mark) continue;
       _marks[path] = mark;
-      changed(path);
+      _told(path);
     }
     _looking = false;
     _lookLater();
@@ -2541,7 +2660,7 @@ final class _KeptTree {
     if (name == '.gitignore') _ignored.clear();
     if (event is FileSystemModifyEvent) {
       if (!event.isDirectory && event.contentChanged) {
-        if (_held.contains(path)) changed(path);
+        _told(path);
         if (name != '.gitignore') return;
       } else {
         return;
@@ -2551,12 +2670,15 @@ final class _KeptTree {
       destination: final to?,
     ) when to.startsWith('$top/')) {
       final moved = to.substring(top.length + 1);
-      if (_held.contains(moved)) changed(moved);
+      _told(moved);
     }
+    _told(path);
+    // What comes or goes beside a file it follows, in a folder git ignores,
+    // is none of its files.
+    if (!_watchedFor(folder)) return;
     if (event is FileSystemCreateEvent && event.isDirectory) {
       unawaited(_watchMade([path]));
     }
-    if (_held.contains(path)) changed(path);
     _settle();
   }
 
@@ -2701,5 +2823,90 @@ final class _KeptTree {
       }
     }
     return true;
+  }
+}
+
+/// A file that [screens] have open (A625; [FilesService.watchFile]), which
+/// tells them its text's hash as it changes. Writes that come together are one
+/// telling, [FilesService.settling] after the first of them. One written on
+/// and on is told as it goes, each telling twice as long after the last, up to
+/// [FilesService.longestWait], as each has the app read it again; so does one
+/// long to read, ten times as long as its last read took.
+final class _OpenFile {
+  _OpenFile({required this.read, required this.failed});
+
+  /// Reads its text's hash as it stands; null once it's gone.
+  final Future<({String? hash})?> Function() read;
+  final void Function(Object error) failed;
+
+  /// Each new text of it.
+  final told = StreamController<({String? hash})>.broadcast();
+
+  /// How many screens have it open.
+  var screens = 0;
+
+  ({String? hash})? _last;
+  var _took = Duration.zero;
+
+  /// How long the last write waited, and since when it's told.
+  var _waited = Duration.zero;
+  final _rested = Stopwatch();
+  Timer? _next;
+  Future<void>? _reading;
+  var _again = false;
+  var _closed = false;
+
+  /// It was written, came or went: it's read again in a while.
+  void moved() {
+    if (_closed || _next != null) return;
+    // The read under way may have begun before.
+    if (_reading != null) {
+      _again = true;
+      return;
+    }
+    final goesOn = _rested.isRunning && _rested.elapsed < _waited;
+    var wait = goesOn ? _waited * 2 : FilesService.settling;
+    if (_took * 10 > wait) wait = _took * 10;
+    if (wait > FilesService.longestWait) wait = FilesService.longestWait;
+    _waited = wait;
+    _next = Timer(wait, () {
+      _next = null;
+      unawaited(_read());
+    });
+  }
+
+  /// Which text it holds, read now; null for none.
+  Future<({String? hash})?> now() async {
+    await _reading;
+    await _read();
+    return _last;
+  }
+
+  Future<void> _read() => _reading ??= () async {
+    final clock = Stopwatch()..start();
+    try {
+      final text = await read();
+      if (_closed || text == null || text == _last) return;
+      _last = text;
+      told.add(text);
+    } on Object catch (error) {
+      failed(error);
+    } finally {
+      _took = clock.elapsed;
+      _rested
+        ..reset()
+        ..start();
+      _reading = null;
+      if (_again) {
+        _again = false;
+        moved();
+      }
+    }
+  }();
+
+  Future<void> close() {
+    _closed = true;
+    _next?.cancel();
+    return told.close();
   }
 }

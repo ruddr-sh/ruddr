@@ -4214,6 +4214,39 @@ class Endpoints extends _is.EndpointDispatch {
                     params['worktree'],
                   ),
         ),
+        'watchFile': _is.MethodStreamConnector(
+          name: 'watchFile',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'worktree': _is.ParameterDescription(
+              name: 'worktree',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['files'] as _idx8vriz.FilesEndpoint).watchFile(
+                session,
+                params['projectId'],
+                params['worktree'],
+                params['path'],
+              ),
+        ),
         'notes': _is.MethodStreamConnector(
           name: 'notes',
           params: {

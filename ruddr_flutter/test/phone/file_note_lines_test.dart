@@ -83,6 +83,7 @@ void main() {
       'when its agent writes sixty lines at its top, and a note is sent on mooring 100 as it still shows, '
       'then it goes on mooring 100, on line 160 now, which its card says.',
       (tester) async {
+        backend.filesToldAfter = notToldYet;
         await openMooring100(tester, backend);
         mooringsWritten(backend, swells: 60).complete();
 
@@ -103,6 +104,7 @@ void main() {
       'when its agent rewrites mooring 100, and a note is sent on it as it still shows, '
       "then its card says it's outdated, with the line as you read it.",
       (tester) async {
+        backend.filesToldAfter = notToldYet;
         await openMooring100(tester, backend);
         mooring100Rewritten(backend);
 

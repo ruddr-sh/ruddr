@@ -95,6 +95,8 @@ import 'package:ruddr_client/src/protocol/feedback/answered_wrong.dart'
 import 'package:ruddr_client/src/protocol/files/files_code.dart' as _it675tw9;
 import 'package:ruddr_client/src/protocol/files/files_entry.dart' as _imsva0j7;
 import 'package:ruddr_client/src/protocol/files/files_file.dart' as _iakffwdm;
+import 'package:ruddr_client/src/protocol/files/files_file_event.dart'
+    as _i02a0p1b;
 import 'package:ruddr_client/src/protocol/files/files_matches.dart'
     as _iidd6hwu;
 import 'package:ruddr_client/src/protocol/files/files_names.dart' as _ij728cla;
@@ -2455,6 +2457,28 @@ class EndpointFiles extends _isc.EndpointRef {
         {
           'projectId': projectId,
           'worktree': worktree,
+        },
+        {},
+      );
+
+  /// Which text the file at [path] of [worktree] holds, by its hash, while a
+  /// screen has it open (A625): first as it stands, then again after each
+  /// write that changed it, whatever wrote it. [file] reads it.
+  _ida.Stream<_i02a0p1b.FilesFileEvent> watchFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i02a0p1b.FilesFileEvent>,
+        _i02a0p1b.FilesFileEvent
+      >(
+        'files',
+        'watchFile',
+        {
+          'projectId': projectId,
+          'worktree': worktree,
+          'path': path,
         },
         {},
       );

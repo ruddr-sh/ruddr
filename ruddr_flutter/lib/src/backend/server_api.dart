@@ -1155,6 +1155,14 @@ abstract interface class ServerApi {
   /// whole tree, then whole again after each change.
   Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree);
 
+  /// `files.watchFile(projectId, worktree, path)` (A625): the hash of the
+  /// file's text, then again after each write that changed it.
+  Stream<wire.FilesFileEvent> watchFile(
+    int projectId,
+    String worktree,
+    String path,
+  );
+
   /// `files.file(projectId, worktree, path)`.
   Future<wire.FilesFile> filesFile(int projectId, String worktree, String path);
 
@@ -3730,6 +3738,13 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree) =>
       _yours(() => streams.files.watchFilesTree(projectId, worktree));
+
+  @override
+  Stream<wire.FilesFileEvent> watchFile(
+    int projectId,
+    String worktree,
+    String path,
+  ) => _yours(() => streams.files.watchFile(projectId, worktree, path));
 
   @override
   Future<wire.FilesCode?> filesCode(

@@ -1921,6 +1921,12 @@ abstract interface class Backend {
   /// nothing.
   Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree);
 
+  /// Which text the file at [path] of [worktree] holds, by its hash
+  /// ([FilesFile.hash]), for as long as it's listened to (A625's
+  /// files.watchFile): first as it stands, then after each write that changed
+  /// it, whatever wrote it. It ends at once from a server that can't tell.
+  Stream<String?> watchFile(ProjectId project, String worktree, String path);
+
   /// The chat a note on the file at [path] of [worktree] goes to unless you
   /// name another (S792's files.writer): the one that last wrote it, none
   /// for none. Null from a server that can't tell yet.

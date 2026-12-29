@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/line_marks.dart' show LinesSince;
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
@@ -48,6 +49,7 @@ import 'code_path.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
+import 'file_held.dart';
 import 'file_threads.dart';
 import 'file_stands.dart';
 import 'files_state.dart';
@@ -107,6 +109,7 @@ import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
 import 'review_left.dart' show codeLineRead;
+import 'review_state.dart' show linesMoved;
 import 'time.dart' show clockProvider;
 import 'side_panel.dart' show PanelWidths, sideWidthsProvider;
 import 'side_widths.dart';
@@ -1451,6 +1454,42 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// title reads to give its lines up before they fold.
   final _headFolds = RowFolds();
 
+  /// Another text of the file, [read], takes the place of the one shown, as
+  /// its agent writes it (A625): the cursor, its selection and the peek stay
+  /// on their lines, wherever that text has them.
+  void _textComes(FilesShown? read) {
+    final was = _readFor?.file, now = read?.file;
+    if (was == null || now == null || was.hash == now.hash) return;
+    late final since = LinesSince(
+      was.marks,
+      now: now.lines,
+      nowMarks: now.marks,
+    );
+    ({Object row, bool same}) rowNow(Object row) {
+      if (row case (
+        'line',
+        final String path,
+        final Object? change,
+        int(),
+        final int line,
+      ) when line <= was.lines.length) {
+        final stands = since.standing([was.lines[line - 1]], first: line);
+        final to =
+            stands?.first ??
+            linesMoved(
+              (file: path, first: line, last: line, side: CodeSide.head),
+              from: was.lines,
+              to: now.lines,
+            ).first;
+        return (row: ('line', path, change, to, to), same: stands != null);
+      }
+      return (row: row, same: true);
+    }
+
+    _cursor.textComes(rowNow);
+    popups.textComes(rowNow);
+  }
+
   /// Lays the rows out for [read], the file as it's shown, with [peek],
   /// growing as it moves: what changed alone, its rows again only for
   /// another text.
@@ -2521,20 +2560,24 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     return viewport > 0 ? width / viewport : 1.0;
   }
 
-  /// Takes the code to [line], [ofText] one its text is known to have there
-  /// ([FileStands.goTo]), the cursor on it once it's there, where Files' place
-  /// says on it, as a click there puts it: the code has the keys, with which
-  /// the cursor shows, unless you're writing. A thread's lines have its card
-  /// beside them, focused, and no cursor.
-  void _goToLine(int line, {bool ofText = false}) {
+  /// Takes the code to [line], one of the text it shows, else of the one that
+  /// [again] may bring ([FileStands.goTo]), the cursor on it once it's there,
+  /// where Files' place says on it, as a click there puts it: the code has the
+  /// keys, with which the cursor shows, unless you're writing. A thread's
+  /// lines have its card beside them, focused, and no cursor. It says that the
+  /// file, [known] by its text, hasn't the line where it hasn't.
+  void _goToLine(int line, {Future<FilesAgain?>? again, bool known = true}) {
     final place = ref.read(filesPlaceProvider(widget.files));
-    if (place.focused != null) return _stands.goTo(line, ofText: ofText);
-    if (!boxHasCursor()) _codeFocus.requestFocus();
+    final stands = place.focused == null;
+    if (stands && !boxHasCursor()) _codeFocus.requestFocus();
     _stands.goTo(
       line,
-      ofText: ofText,
+      again: again,
+      absent: () {
+        if (known && mounted) sayNoLine(ref, widget.path, line);
+      },
       there: (row) {
-        if (mounted) _cursor.put((row: row, offset: place.offset));
+        if (stands && mounted) _cursor.put((row: row, offset: place.offset));
       },
     );
   }
@@ -2655,10 +2698,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       } else if (ref.read(filesPlaceProvider(widget.files)).line
           case final asked?) {
         final line = note?.lines.first ?? asked;
-        // One that came since the text shown was read is on a later one's.
-        final ofText = read.notes?.containsKey(note?.thread.id) ?? false;
+        final again = ref
+            .read(filesShownProvider(_at).notifier)
+            .readFor(ref.read(filesPlaceProvider(widget.files)));
+        final known = placeFocused == null && read.file.text != null;
         void go() => WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _goToLine(line, ofText: ofText);
+          if (mounted) _goToLine(line, again: again, known: known);
         });
         if (_inCode) {
           go();
@@ -2685,6 +2730,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     if (_page != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _putLayerSoon());
     }
+    _textComes(read);
     final peek = switch (peekHeld) {
       final peek? when peek.at == widget.path => peek,
       _ => null,
@@ -2963,7 +3009,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           ),
         ),
       );
-      final stands = CodeStands(onComes: _standBack, child: code);
+      final stands = CodeStands(
+        onComes: _standBack,
+        child: FileHeld(at: _at, child: code),
+      );
       inner = switch (_page) {
         final page? => _asPage(page, stands, name),
         null => stands,

@@ -48,7 +48,7 @@ void main() {
       'when its agent writes sixty lines at its top, and a note is sent on mooring 100 as it still shows, '
       'then it goes on mooring 100, on line 160 now, its card level with it.',
       (tester) async {
-        backend = mooringsOnDisk(from: 60);
+        backend = mooringsOnDisk(from: 60)..filesToldAfter = notToldYet;
         await given(tester);
         mooringsWritten(backend, swells: 60).complete();
 
@@ -75,7 +75,9 @@ void main() {
       'when its agent takes out sixty lines above it, and a note is sent on mooring 100 as it still shows, '
       'then it goes on mooring 100, on line 100 now.',
       (tester) async {
-        backend = mooringsOnDisk(from: 60)..tellFile(mooringsFile(swells: 60));
+        backend = mooringsOnDisk(from: 60)
+          ..tellFile(mooringsFile(swells: 60))
+          ..filesToldAfter = notToldYet;
         await given(tester);
         backend.tellFile(mooringsFile());
 
@@ -96,7 +98,7 @@ void main() {
       'when its agent rewrites mooring 100, and a note is sent on it as it still shows, '
       "then its card says it's outdated, with the line as you read it.",
       (tester) async {
-        backend = mooringsOnDisk(from: 60);
+        backend = mooringsOnDisk(from: 60)..filesToldAfter = notToldYet;
         await given(tester);
         mooring100Rewritten(backend);
 
@@ -444,6 +446,7 @@ void main() {
     "then it goes on the one that's left, on line 3 now.",
     (tester) async {
       final backend = mooringsOnDisk(from: 60)
+        ..filesToldAfter = notToldYet
         ..tellFile(CodeFiles.dart(_berthsPath, '$_firstBerth$_secondBerth'));
       await showKestrelFiles(tester, backend);
       await openFileInFiles(tester, _berthsPath);

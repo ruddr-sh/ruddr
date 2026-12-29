@@ -16,6 +16,7 @@ import '../shell/code_cursor.dart';
 import '../shell/code_layout.dart';
 import '../shell/code_path.dart' show FileMark;
 import '../shell/code_wrap.dart';
+import '../shell/file_held.dart';
 import '../shell/file_stands.dart';
 import '../shell/file_threads.dart';
 import '../shell/files_page.dart';
@@ -223,12 +224,16 @@ class FilesFileScreen extends HookConsumerWidget {
       wentFor.value = place.goes;
       if (place.line case final asked?) {
         final line = focused?.lines.first ?? asked;
-        final ofText = shown.notes?.containsKey(place.focused) ?? false;
+        final again = reading.value.$2?.readFor(place);
+        final known = place.focused == null && shown.file.text != null;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           stands.goTo(
             line,
-            ofText: ofText,
+            again: again,
+            absent: () {
+              if (known && context.mounted) sayNoLine(ref, path, line);
+            },
             there: (row) {
               if (!context.mounted) return;
               place.focused == null
@@ -423,34 +428,44 @@ class FilesFileScreen extends HookConsumerWidget {
                                     : sheetShareIn(context, room.maxHeight),
                               ),
                             )
-                          : ReviewPhoneCode(
-                              layout: layout,
-                              // The code's own ground, as Files' on the
-                              // desktop (review-r6/p1 A).
-                              ground: palette.codeInks.ground,
-                              wraps: ref.watch(codeWrapsProvider),
-                              across: across,
-                              scroll: scroll,
-                              language: language,
-                              marked: const {},
-                              notes: [
-                                for (final (:thread, :lines, :were) in notes)
-                                  if (were == null)
-                                    (note: '${thread.id.value}', lines: lines),
-                              ],
-                              taken: lines,
-                              cursor: cursor,
-                              sheetTop: sheetTop,
-                              replyOn: listOpen.value && focused?.were == null
-                                  ? focused?.lines
-                                  : null,
-                              onMark: (_, _) {},
-                              onNote: startNote,
-                              onThread: (note) {
-                                listOpen.value = true;
-                                places.focus(ChatThreadId(int.parse(note)));
-                              },
-                              onOpen: (_) {},
+                          : FileHeld(
+                              at: (
+                                project: project,
+                                worktree: worktree.path,
+                                path: path,
+                              ),
+                              child: ReviewPhoneCode(
+                                layout: layout,
+                                // The code's own ground, as Files' on the
+                                // desktop (review-r6/p1 A).
+                                ground: palette.codeInks.ground,
+                                wraps: ref.watch(codeWrapsProvider),
+                                across: across,
+                                scroll: scroll,
+                                language: language,
+                                marked: const {},
+                                notes: [
+                                  for (final (:thread, :lines, :were) in notes)
+                                    if (were == null)
+                                      (
+                                        note: '${thread.id.value}',
+                                        lines: lines,
+                                      ),
+                                ],
+                                taken: lines,
+                                cursor: cursor,
+                                sheetTop: sheetTop,
+                                replyOn: listOpen.value && focused?.were == null
+                                    ? focused?.lines
+                                    : null,
+                                onMark: (_, _) {},
+                                onNote: startNote,
+                                onThread: (note) {
+                                  listOpen.value = true;
+                                  places.focus(ChatThreadId(int.parse(note)));
+                                },
+                                onOpen: (_) {},
+                              ),
                             ),
                     ),
                     Positioned.fill(
