@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/starts/starts.dart';
+
 import '../../hc/support/waits.dart' show until;
 import '../../projects/support/folders.dart';
-import '../../support/executables.dart' show writeExecutable;
+import '../../support/put_executables.dart' show putExecutable;
 
 // GitHub's pull requests, stood in for on this machine (S425; mechanics
 // only): a stand-in `gh` that keeps each pull request in a folder of its
@@ -389,7 +391,7 @@ final class StandInGh {
   /// Makes the stand-in `gh` and its scratch folder.
   static Future<StandInGh> make() async {
     final folder = await scratchFolder('gh');
-    writeExecutable('$folder/gh', _standInGh);
+    await putExecutable('$folder/gh', _standInGh);
     return StandInGh._(folder);
   }
 
@@ -510,7 +512,7 @@ final class StandInGh {
     required String branch,
     required String base,
   }) async {
-    final opened = await Process.run(gh, [
+    final opened = await Starts.here.run(gh, [
       'pr',
       'create',
       '--base',
@@ -683,7 +685,7 @@ final class StandInGh {
   /// stand-in reads a run, as gh reads one of the repository it runs in.
   static Future<String> repository() async {
     final repository = await scratchFolder('app');
-    final made = await Process.run('git', ['init', '-q', repository]);
+    final made = await Starts.here.run('git', ['init', '-q', repository]);
     if (made.exitCode != 0) throw StateError('${made.stderr}');
     await onGitHub(repository);
     return repository;
@@ -691,7 +693,7 @@ final class StandInGh {
 
   /// Makes [repository]'s `origin` that GitHub repository.
   static Future<void> onGitHub(String repository) async {
-    final done = await Process.run('git', [
+    final done = await Starts.here.run('git', [
       '-C',
       repository,
       'remote',

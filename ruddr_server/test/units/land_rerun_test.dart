@@ -31,6 +31,8 @@ void main() {
 
       setUpAll(() async {
         batches = await _compiledBatches();
+        _pubCache = await scratchFolder('packages');
+        await ownPubCache(_pubCache);
       });
 
       group(
@@ -1306,11 +1308,9 @@ Future<List<String>> _logLinesOf(List<LandFlake> flakes, String part) async {
   return (await File(flake.log).readAsLines()).map(_withoutCounts).toList();
 }
 
-/// The packages this machine has, which a fixture's land fetches from, as
-/// the land's runner starts with a home of its own (mechanics only).
-final _pubCache =
-    Platform.environment['PUB_CACHE'] ??
-    '${Platform.environment['HOME']}/.pub-cache';
+/// This server's own packages ([ownPubCache]), which a fixture's land fetches
+/// from, as the land's runner starts with a home of its own (mechanics only).
+late final String _pubCache;
 
 /// The command that fetches a scratch package's packages in its folder, and
 /// gives it `dart test`'s program as this server has it built

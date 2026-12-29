@@ -4,13 +4,14 @@ import 'dart:io';
 import 'package:ruddr_server/src/backups/backups.dart';
 import 'package:ruddr_server/src/changes/baked_changes.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/test/support/changelog_tool.dart';
 import '../backups/support/backup_world.dart'
     show makeDatabase, rowsOf, writeRandom;
-import '../support/executables.dart' show copyExecutable, writeExecutable;
 import '../support/iroh_library.dart' show irohLibraryPath;
+import '../support/put_executables.dart' show putCopy, putExecutable;
 import '../support/scratch_files.dart' show hashOf, sdkLock, writeFiles;
 import '../support/server_process.dart' show compiledServer;
 import '../support/windows_disk.dart';
@@ -3144,7 +3145,7 @@ exec /usr/bin/mv "$@"
         scripts = await _Scripts.create(root, 'restore dropped');
         await scripts.installWithNote('your note');
         backup = await scripts.backUpNote('the backup\'s note');
-        writeExecutable(
+        await putExecutable(
           '${scripts.root}/bin/dd',
           '#!/bin/sh\n/bin/dd "\$@" && rm "\${1#if=}"\n',
         );
@@ -3191,7 +3192,7 @@ exec /usr/bin/mv "$@"
         await scripts.installWithNote('your note');
         backup = await scripts.backUpNote('the backup\'s note');
         size = File(backup).lengthSync();
-        writeExecutable(
+        await putExecutable(
           '${scripts.root}/bin/dd',
           '#!/bin/sh\nhead -c 200 "\${1#if=}" > "\${2#of=}"\n',
         );
@@ -3327,7 +3328,7 @@ exec /usr/bin/mv "$@"
           folder: () async => '${scripts.root}/backups',
           now: () => DateTime.utc(2026, 11, 23, 10),
         ).take())!;
-        writeExecutable(
+        await putExecutable(
           '${scripts.root}/fakes/mv',
           '#!/bin/sh\n'
               'if [ "\$1" = "${scripts.serviceDir}/ruddr.db" ]; then exit 1; fi\n'
@@ -3419,7 +3420,7 @@ exec /usr/bin/mv "$@"
           now: () => DateTime.utc(2026, 11, 23, 10),
         ).take())!;
         unreachable = '${scripts.root}/fakes/systemctl without bus';
-        writeExecutable(
+        await putExecutable(
           unreachable,
           '#!/bin/sh\n'
           'echo "Failed to connect to bus: No medium found" >&2\n'
@@ -4825,15 +4826,15 @@ final class _Scripts {
       'install_service.sh',
       'remove_service.sh',
     ]) {
-      copyExecutable('tool/$script', '$source/tool/$script');
+      await putCopy('tool/$script', '$source/tool/$script');
     }
     // The Linux and Windows apps' stage of the server they carry (S282).
-    copyExecutable(
+    await putCopy(
       '../ruddr_flutter/tool/stage_server.sh',
       '${scripts.app}/tool/stage_server.sh',
     );
     // What gives a release's bundle its changes (S651).
-    copyExecutable(
+    await putCopy(
       '../ruddr_flutter/tool/release_steps.sh',
       '${scripts.app}/tool/release_steps.sh',
     );
@@ -4859,9 +4860,12 @@ final class _Scripts {
     await File(
       '$source/hooks/claude-settings.json',
     ).writeAsString('{"hooks": {}}\n');
-    writeExecutable('$source/hooks/on-permission.sh', '#!/bin/sh\nexit 0\n');
+    await putExecutable(
+      '$source/hooks/on-permission.sh',
+      '#!/bin/sh\nexit 0\n',
+    );
     // The start of hc's core the install runs (S232), as it ships.
-    copyExecutable('hooks/start-core.sh', '$source/hooks/start-core.sh');
+    await putCopy('hooks/start-core.sh', '$source/hooks/start-core.sh');
     // Grok's reader and the lock of the SDK it runs on, beside what an
     // earlier build installed of that SDK, which no build carries (S575).
     await File('$source/grok/reader.mjs').writeAsString('// reads\n');
@@ -5112,7 +5116,7 @@ esac
     bool withDart = true,
     String? workingDirectory,
     Map<String, String> environment = const {},
-  }) async => Process.run(
+  }) async => Starts.here.run(
     executable,
     arguments,
     workingDirectory: workingDirectory,
@@ -5168,7 +5172,7 @@ esac
   /// Runs git in the checkout with no configuration of yours, its dates
   /// [at] when given; returns what it printed.
   Future<String> _git(List<String> arguments, {String? at}) async {
-    final result = await Process.run(
+    final result = await Starts.here.run(
       'git',
       arguments,
       workingDirectory: checkout,
@@ -5396,7 +5400,7 @@ exit 1
 
   /// Puts the stand-in for [tool] in [programs], as its installer would.
   Future<void> has(String tool) async {
-    copyExecutable(
+    await putCopy(
       '$root/fakes/programs/${tool == 'hc' ? 'hc' : 'any'}',
       '$programs/$tool',
     );
@@ -5585,9 +5589,8 @@ exec /usr/bin/cp "$@"
     return file.readAsLinesSync();
   }
 
-  static Future<void> _script(String path, String text) async {
-    writeExecutable(path, text);
-  }
+  static Future<void> _script(String path, String text) =>
+      putExecutable(path, text);
 }
 
 /// The reviewer role as Ruddr shipped it until L275: on gpt-6.2-astra at

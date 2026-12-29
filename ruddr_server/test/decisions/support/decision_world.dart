@@ -30,6 +30,7 @@ import 'package:ruddr_server/src/pages/save_lines.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_links.dart';
@@ -1016,7 +1017,7 @@ Future<String> commitIn(
   String? committedAt,
 }) async {
   Future<String> git(List<String> args) async {
-    final result = await Process.run(
+    final result = await Starts.here.run(
       'git',
       [
         '-C',
@@ -1053,7 +1054,7 @@ Future<void> forgetIn(String repository, String branch) async {
     ['reflog', 'expire', '--expire=now', '--all'],
     ['gc', '-q', '--prune=now'],
   ]) {
-    final result = await Process.run('git', [
+    final result = await Starts.here.run('git', [
       '-C',
       repository,
       ...args,
@@ -1070,7 +1071,7 @@ Future<void> landIn(String repository, String branch) async {
     ['checkout', '-q', 'main'],
     ['merge', '-q', '--ff-only', branch],
   ]) {
-    final result = await Process.run('git', [
+    final result = await Starts.here.run('git', [
       '-C',
       repository,
       ...args,

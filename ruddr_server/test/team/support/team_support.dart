@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show hcMessageIn;
 import 'package:test/test.dart';
 
@@ -241,7 +242,7 @@ Future<void> gitInit(String repository, {String? refFormat}) async {
       'First',
     ],
   ]) {
-    final result = await Process.run('git', [
+    final result = await Starts.here.run('git', [
       '-C',
       repository,
       ...args,
@@ -255,7 +256,7 @@ Future<String> gitClone(String repository, {required String name}) async {
   final parent = await Directory('/dev/shm').createTemp('clones.');
   addTearDown(() => parent.delete(recursive: true));
   final clone = '${parent.path}/$name';
-  final result = await Process.run('git', [
+  final result = await Starts.here.run('git', [
     'clone',
     '-q',
     repository,
@@ -268,12 +269,12 @@ Future<String> gitClone(String repository, {required String name}) async {
 /// Sets [repository]'s remote `origin` to [url], adding it when it has
 /// none.
 Future<void> gitOrigin(String repository, String url) async {
-  final has = await Process.run('git', [
+  final has = await Starts.here.run('git', [
     '-C',
     repository,
     'remote',
   ], environment: scratchGit);
-  final result = await Process.run('git', [
+  final result = await Starts.here.run('git', [
     '-C',
     repository,
     'remote',

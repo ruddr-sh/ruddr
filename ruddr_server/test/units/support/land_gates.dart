@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/machine/system_reader.dart' show pidsIn;
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:test/test.dart';
 
 import '../../hc/support/waits.dart';
@@ -113,7 +114,10 @@ Future<bool> checkRuns(GatedCheck check) async {
 /// runs, still runs in it (mechanics only).
 Future<void> killGroupIfRunning(String file) async {
   final group = (await File(file).readAsString()).trim();
-  if (!await _landRunsIn(group)) return;
+  // None of it is left, as after most tests: asked before each process here
+  // is read (S821).
+  final there = await Starts.here.run('kill', ['-0', '--', '-$group']);
+  if (there.exitCode != 0 || !await _landRunsIn(group)) return;
   await Process.run('kill', ['-KILL', '--', '-$group']);
 }
 

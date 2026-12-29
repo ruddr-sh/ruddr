@@ -1,6 +1,5 @@
-import 'dart:io';
-
 import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 
 import '../../decisions/support/decision_world.dart';
 import '../../github/support/fake_github.dart';
@@ -20,7 +19,7 @@ Future<(DecisionWorld, int)> openPull(
   final bare = await bareRepository();
   await pushTo(repository, bare, 'main', 'refs/heads/main');
   await pushTo(repository, bare, 'pads', 'refs/pull/$number/head');
-  Future<String> tipOf(String branch) async => (await Process.run(
+  Future<String> tipOf(String branch) async => (await Starts.here.run(
     'git',
     ['rev-parse', branch],
     workingDirectory: repository,

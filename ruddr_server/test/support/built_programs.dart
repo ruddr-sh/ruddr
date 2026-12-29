@@ -19,6 +19,37 @@ String packageFolder(String name) {
   return folder.endsWith('/') ? folder.substring(0, folder.length - 1) : folder;
 }
 
+/// A pub cache in the new folder [cache] of this server's own packages alone,
+/// each a link to the one it was fetched to: what a scratch package's `dart
+/// pub get --offline` picks its own from, with [cache] as its PUB_CACHE. It
+/// reads every version a cache holds of each package it needs, so the cost
+/// follows what this machine has fetched over the years: 5 s of CPU and more
+/// of the PC's 1,753 folders, and 1 of these (S821).
+Future<void> ownPubCache(String cache) async {
+  final config =
+      jsonDecode(File('.dart_tool/package_config.json').readAsStringSync())
+          as Map<String, dynamic>;
+  final hosted = RegExp(r'^(.*)/hosted/([^/]+)/([^/]+?)/?$');
+  final hashes = <String>{};
+  for (final package
+      in (config['packages'] as List).cast<Map<String, dynamic>>()) {
+    final folder = Uri.parse('${package['rootUri']}');
+    if (!folder.isScheme('file')) continue;
+    final found = hosted.firstMatch(folder.toFilePath());
+    if (found == null) continue;
+    final [_, whole!, host!, name!] = found.groups([0, 1, 2, 3]);
+    await Link('$cache/hosted/$host/$name').create(
+      '$whole/hosted/$host/$name',
+      recursive: true,
+    );
+    hashes.add('$whole/hosted-hashes');
+  }
+  // What a lock says of each package, its sha256, is beside them.
+  for (final kept in hashes.where((it) => Directory(it).existsSync())) {
+    await Link('$cache/hosted-hashes').create(kept);
+  }
+}
+
 /// The folder of package [name]'s program as `dart run` or `dart test`
 /// built it for this server, null for none: a package's first run builds
 /// it, and every one after starts from that, while it's newer than the

@@ -16,11 +16,6 @@ final class HandedPrograms {
       '${Directory.current.parent.path}/tool/ci/programs.sh',
       '${machine._root}/tool/ci/programs.sh',
     );
-    await project
-        .file('test/fixtures/with_a_project.dart')
-        .create(
-          recursive: true,
-        );
     await Directory(machine._artifacts).create();
     writeExecutable(project.file('tools/gh').path, _gh);
     writeExecutable(project.file('tools/sleep').path, _sleep);
@@ -91,9 +86,11 @@ final class HandedPrograms {
   /// GitHub refuses each call from now on.
   Future<void> refuses() => File('$_root/refuses').create();
 
-  /// The server's executable, as a test here asks for it, its run handing it
-  /// over what the sources it checked out, now, name.
-  Future<String> asked({int? by}) async => project.build(
+  /// The executable of [target], the server's own unless given, as a test here
+  /// asks for it, its run handing it over what the sources it checked out,
+  /// now, name.
+  Future<String> asked({String? target, int? by}) async => project.build(
+    target: target,
     given: {
       'RUDDR_HANDED_OVER': '${(await programs(['names'])).stdout}'.trim(),
       'RUDDR_PROGRAMS_TOKEN': 'a-token',

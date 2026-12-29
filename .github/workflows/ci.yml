@@ -105,13 +105,14 @@ jobs:
           restore-keys: seconds-
           lookup-only: true
 
-  # The programs the server's tests start that take a minute and a half each
-  # to build, built once, beside the project job, for the server's jobs,
-  # which start as their parts are known and take each by its whole name
-  # (S735; tool/ci/programs.sh). It fails no land: each step goes on past a
-  # failure, and past its own time, which add up to less than the job's, as
-  # GitHub cancels a job past its own, and a land reads that as a failed
-  # check. A server's job builds what it doesn't leave.
+  # The server the server's tests start, in one program with their fixtures of
+  # it (S821), which takes a minute and a half to build, built once, beside the
+  # project job, for the server's jobs, which start as their parts are known
+  # and take it by its whole name (S735; tool/ci/programs.sh). It fails no
+  # land: each step goes on past a failure, and past its own time, which add
+  # up to less than the job's, as GitHub cancels a job past its own, and a
+  # land reads that as a failed check. A server's job builds it when it isn't
+  # left.
   programs:
     name: programs
     runs-on: ubuntu-latest
@@ -142,16 +143,6 @@ jobs:
         with:
           name: ${{ steps.built.outputs.program_1 }}
           path: ${{ runner.temp }}/programs/${{ steps.built.outputs.program_1 }}
-          compression-level: 0
-          retention-days: 1
-          overwrite: true
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.built.outputs.program_2 != ''
-        continue-on-error: true
-        timeout-minutes: 1
-        with:
-          name: ${{ steps.built.outputs.program_2 }}
-          path: ${{ runner.temp }}/programs/${{ steps.built.outputs.program_2 }}
           compression-level: 0
           retention-days: 1
           overwrite: true
