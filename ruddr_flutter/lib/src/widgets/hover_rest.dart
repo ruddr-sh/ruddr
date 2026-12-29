@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
@@ -15,6 +17,14 @@ import '../theme/motion.dart';
 /// - Once it shows, leaving the element closes it [leaveAfter] later,
 ///   unless the pointer comes back to the element, or into what opened,
 ///   which keeps it.
+/// - A press on the element, a click, a right-click or a drag that begins
+///   there, ends the wait, and nothing opens there until the pointer has
+///   left the element and come back: you're past looking at it (the owner,
+///   2026-12-29: "I still can't click on a chat on the chat list without
+///   seeing the hover of pending decisions"; L740).
+/// - A wait that comes due late, the app busy meanwhile, opens nothing yet:
+///   the pointer may have left with its leaving still to be heard, so it
+///   waits [heardWithin] more, and opens what the pointer is still on then.
 ///
 /// What the pointer rests on is [T], as a code's name is, or the element
 /// itself where it opens one thing: moving onto another begins the wait
@@ -33,6 +43,11 @@ class HoverRest<T extends Object> {
   /// it, for the pointer to cross between them.
   static const leaveAfter = Duration(milliseconds: 120);
 
+  /// How long after its time a wait may come due and count as on time, and
+  /// how long one that came later waits again, for what the pointer did
+  /// while the app was busy to be heard.
+  static const heardWithin = Duration(milliseconds: 50);
+
   /// How long the pointer rests before what it rests on opens.
   final Duration wait;
 
@@ -43,7 +58,13 @@ class HoverRest<T extends Object> {
   /// none where what opened folds by rules of its own, as a margin's card.
   final VoidCallback? onLeave;
 
-  /// What the pointer is on, and where its wait began, while it waits.
+  /// The element the pointer is on, until it leaves it, and whether it was
+  /// pressed there since it came.
+  T? _over;
+  var _pressed = false;
+
+  /// What the pointer waits on or rested on, and where its wait began, while
+  /// it waits.
   T? _on;
   Offset? _from;
   Timer? _waiting;
@@ -59,6 +80,8 @@ class HoverRest<T extends Object> {
   void move(Offset position, T? on) {
     if (on == null) return leave();
     _leaving?.cancel();
+    if (on != _over) _come(on);
+    if (_pressed) return;
     if (on != _on) {
       _on = on;
       return _begin(position, on);
@@ -70,13 +93,47 @@ class HoverRest<T extends Object> {
   }
 
   void _begin(Offset position, T on) {
-    _waiting?.cancel();
     _from = position;
-    _waiting = Timer(wait, () {
+    _wait(on, wait);
+  }
+
+  /// Opens [on] in [time], if the pointer is still on it then: one that comes
+  /// due later than [heardWithin] after that waits again, for as long.
+  void _wait(T on, Duration time) {
+    _waiting?.cancel();
+    final since = clock.stopwatch()..start();
+    _waiting = Timer(time, () {
+      if (since.elapsed > time + heardWithin) return _wait(on, heardWithin);
       _waiting = null;
       _from = null;
       onRest(on);
     });
+  }
+
+  /// The pointer came onto [on], where a press is heard until it leaves.
+  void _come(T on) {
+    if (_over == null) {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_heard);
+    }
+    _over = on;
+    _pressed = false;
+  }
+
+  /// The pointer is on no element.
+  void _go() {
+    if (_over == null) return;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_heard);
+    _over = null;
+    _pressed = false;
+  }
+
+  /// A press while the pointer is on the element ends its wait there.
+  void _heard(PointerEvent event) {
+    if (event is! PointerDownEvent) return;
+    _pressed = true;
+    _waiting?.cancel();
+    _waiting = null;
+    _from = null;
   }
 
   /// The pointer left the element, or what opened: its wait ends, and what
@@ -84,6 +141,7 @@ class HoverRest<T extends Object> {
   /// moves on, over what opens nothing, keep that time: they never put the
   /// close off.
   void leave() {
+    _go();
     _end();
     if (_leaving?.isActive ?? false) return;
     if (onLeave case final onLeave?) _leaving = Timer(leaveAfter, onLeave);
@@ -98,7 +156,8 @@ class HoverRest<T extends Object> {
   void closed() => _leaving?.cancel();
 
   /// What opened closes or gives way otherwise, as to a definition: the
-  /// wait and the leaving end, and the next move begins a wait.
+  /// wait and the leaving end, and the next move begins a wait, but on an
+  /// element pressed since the pointer came onto it.
   void cancel() {
     _end();
     _leaving?.cancel();
@@ -111,7 +170,10 @@ class HoverRest<T extends Object> {
     _from = null;
   }
 
-  void dispose() => cancel();
+  void dispose() {
+    _go();
+    cancel();
+  }
 }
 
 /// [child], an element that opens what [rest] opens once the pointer rests
