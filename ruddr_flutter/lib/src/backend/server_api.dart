@@ -9,6 +9,7 @@ import 'package:ruddr_client/local_server.dart' show answersAsRuddr;
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/picture_calls.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_client/server_lacks.dart';
 import 'package:web_socket_channel/web_socket_channel.dart'
     show WebSocketChannelException;
 
@@ -1669,10 +1670,25 @@ final class ServerMoved implements Exception {
 
 /// A client of the server as the app makes each one, which knows what goes
 /// through it, each call and each stream, so that it can close once the
-/// last of it has ended ([closeOnceDone]); and whose streams' connection
-/// can stand before any of them opens ([opensStreams]).
+/// last of it has ended ([closeOnceDone]); whose streams' connection
+/// can stand before any of them opens ([opensStreams]); and which knows a
+/// server that lacks a call or a stream, as [ServerLacks] (A642).
 final class _CountingClient extends wire.Client {
-  _CountingClient(super.host, {super.streamingConnectionTimeout});
+  _CountingClient(super.host, this._lacked, {super.streamingConnectionTimeout});
+
+  /// What its server said it lacks, each asked once: asked for again, it's
+  /// answered so from here. Its [ClientApi] empties it as the streams'
+  /// connection opens anew ([opens]), as each new version of the server comes
+  /// by a restart, which ends that connection.
+  final Set<String> _lacked;
+
+  /// [error], what [call] failed with, as the app takes it, what the server
+  /// lacks kept.
+  Object _told(Object error, String call) {
+    final told = ServerLacks.asTold(error, call);
+    if (told is ServerLacks) _lacked.add(call);
+    return told;
+  }
 
   /// Told as one of the app's streams opens on it with no other there, which
   /// opens its connection.
@@ -1753,26 +1769,31 @@ final class _CountingClient extends wire.Client {
     String method,
     Map<String, dynamic> args, {
     bool authenticated = true,
-  }) {
+  }) async {
     if (waits?.call() case final paired?) {
-      return paired.then(
-        (client) => client.callServerEndpoint<T>(
-          endpoint,
-          method,
-          args,
-          authenticated: authenticated,
-        ),
+      final client = await paired;
+      return client.callServerEndpoint<T>(
+        endpoint,
+        method,
+        args,
+        authenticated: authenticated,
       );
     }
+    final call = '$endpoint.$method';
+    if (_lacked.contains(call)) throw ServerLacks(call);
     _going++;
-    return super
-        .callServerEndpoint<T>(
-          endpoint,
-          method,
-          args,
-          authenticated: authenticated,
-        )
-        .whenComplete(_ended);
+    try {
+      return await super.callServerEndpoint<T>(
+        endpoint,
+        method,
+        args,
+        authenticated: authenticated,
+      );
+    } catch (error, stack) {
+      Error.throwWithStackTrace(_told(error, call), stack);
+    } finally {
+      _ended();
+    }
   }
 
   @override
@@ -1783,6 +1804,12 @@ final class _CountingClient extends wire.Client {
     Map<String, Stream> streams, {
     bool authenticated = true,
   }) {
+    final call = '$endpoint.$method';
+    // With no other stream there, this one opens the connection anew, to a
+    // server that may be another.
+    if (_streaming > 0 && _lacked.contains(call) && T == Stream<G>) {
+      return Stream<G>.error(ServerLacks(call));
+    }
     final Object? opened = super.callStreamingServerEndpoint<T, G>(
       endpoint,
       method,
@@ -1792,44 +1819,51 @@ final class _CountingClient extends wire.Client {
     );
     switch (opened) {
       case final Stream<G> stream:
-        return _counted(stream);
+        return _counted(stream, call);
       case final Future<G> answer:
         _going++;
-        return answer.whenComplete(_ended);
+        return answer
+            .onError<Object>(
+              (error, stack) =>
+                  Error.throwWithStackTrace(_told(error, call), stack),
+            )
+            .whenComplete(_ended);
       default:
         return opened;
     }
   }
 
-  /// [stream], counted from its listen until it ends or its listener
-  /// leaves it.
-  Stream<G> _counted<G>(Stream<G> stream) => Stream.multi((listener) {
-    if (_streaming++ == 0) opens?.call();
-    _going++;
-    var going = true;
-    void ends() {
-      if (!going) return;
-      going = false;
-      _streaming--;
-      _ended();
-    }
+  /// [stream], [call]'s, counted from its listen until it ends or its
+  /// listener leaves it.
+  Stream<G> _counted<G>(Stream<G> stream, String call) =>
+      Stream.multi((listener) {
+        if (_streaming++ == 0) opens?.call();
+        _going++;
+        var going = true;
+        void ends() {
+          if (!going) return;
+          going = false;
+          _streaming--;
+          _ended();
+        }
 
-    final subscription = stream.listen(
-      (event) {
-        _hears();
-        listener.add(event);
-      },
-      onError: listener.addError,
-      onDone: () {
-        ends();
-        listener.close();
-      },
-    );
-    listener
-      ..onPause = subscription.pause
-      ..onResume = subscription.resume
-      ..onCancel = () => subscription.cancel().whenComplete(ends);
-  });
+        final subscription = stream.listen(
+          (event) {
+            _hears();
+            listener.add(event);
+          },
+          onError: (Object error, StackTrace stack) =>
+              listener.addError(_told(error, call), stack),
+          onDone: () {
+            ends();
+            listener.close();
+          },
+        );
+        listener
+          ..onPause = subscription.pause
+          ..onResume = subscription.resume
+          ..onCancel = () => subscription.cancel().whenComplete(ends);
+      });
 }
 
 /// [PairedKey]'s token, held while [held] (S446): each call that asks for
@@ -1874,20 +1908,26 @@ class ClientApi implements ServerApi {
   /// given, as a test's recording client takes them all, its key then held
   /// for them alike.
   ClientApi(wire.Client client, {wire.Client? streams})
-    : this._(client, null, streams);
+    : this._(client, null, streams, {});
 
   /// The client of the server at [uri], such as `http://localhost:8740/`.
-  ClientApi.at(Uri uri) : this(_made('$uri'), streams: _made('$uri'));
+  ClientApi.at(Uri uri) : this._at('$uri', null, {});
 
   /// The client of Ruddr's server on this machine (A121), where [local]
   /// last found it. Each of its streams that ends or fails, as when the
   /// server it went to is gone, has [local] look for it again, and the
   /// calls and streams after the look go where it found it.
-  ClientApi.local(LocalServer local)
-    : this._(_made('${local.address}'), local, _made('${local.address}'));
+  ClientApi.local(LocalServer local) : this._at('${local.address}', local, {});
 
-  ClientApi._(wire.Client client, this._local, wire.Client? streams)
-    : _client = client,
+  ClientApi._at(String host, LocalServer? local, Set<String> lacked)
+    : this._(_made(host, lacked), local, _made(host, lacked), lacked);
+
+  ClientApi._(
+    wire.Client client,
+    this._local,
+    wire.Client? streams,
+    this._lacked,
+  ) : _client = client,
       _streams = streams ?? client {
     if (_streams case final _CountingClient streams) streams.opens = _opens;
     if (client is _CountingClient) client.waits = _oncePaired;
@@ -1918,15 +1958,23 @@ class ClientApi implements ServerApi {
 
   /// The generated client of the server at [host], as the app makes each
   /// one: its streams' connect gives up after [streamConnectTimeout], or
-  /// [anywhereStreamConnectTimeout] through Anywhere.
-  static _CountingClient _made(String host) => _CountingClient(
-    host,
-    streamingConnectionTimeout: PhoneWays.throughAnywhere(Uri.parse(host))
-        ? anywhereStreamConnectTimeout
-        : streamConnectTimeout,
-  );
+  /// [anywhereStreamConnectTimeout] through Anywhere. The clients of one
+  /// server hold together what it [lacked].
+  static _CountingClient _made(String host, Set<String> lacked) =>
+      _CountingClient(
+        host,
+        lacked,
+        streamingConnectionTimeout: PhoneWays.throughAnywhere(Uri.parse(host))
+            ? anywhereStreamConnectTimeout
+            : streamConnectTimeout,
+      );
 
   final LocalServer? _local;
+
+  /// The calls and the streams the server said it lacks, each by its
+  /// endpoint and its method, since the streams' connection last opened
+  /// ([_opens]).
+  final Set<String> _lacked;
   wire.Client _client;
   wire.Client _streams;
 
@@ -2021,7 +2069,7 @@ class ClientApi implements ServerApi {
     final before = [_client, _streams];
     final opened = _opening;
     _opening = null;
-    _client = _made('$address')
+    _client = _made('$address', _lacked)
       ..waits = _oncePaired
       ..authKeyProvider = _held;
     if (opened != null && opened.host == '$address') {
@@ -2033,14 +2081,17 @@ class ClientApi implements ServerApi {
     return before;
   }
 
-  _CountingClient _streamsAt(Uri address) => _made('$address')
+  _CountingClient _streamsAt(Uri address) => _made('$address', _lacked)
     ..authKeyProvider = _key
     ..opens = _opens;
 
   @override
   Listenable get opening => _opensNow;
   final _opensNow = ValueNotifier(0);
-  void _opens() => _opensNow.value++;
+  void _opens() {
+    _lacked.clear();
+    _opensNow.value++;
+  }
 
   /// The streams that moved and still stand where they were, and the ways
   /// they came by with them, until [_letGo].
@@ -2109,9 +2160,10 @@ class ClientApi implements ServerApi {
   /// it closes with an error, as a pairing reset closes yours: Serverpod's
   /// [wire.ConnectionClosedException] comes from a server that's there,
   /// and a server gone ends a stream with [wire.WebSocketClosedException]
-  /// (S446). As it is for a server the build names. Each stream of yours
-  /// waits for the pairing first ([_paired]); the [pairing]'s own doesn't.
-  /// It ends as the server is found nearer ([_untilMoved]), which is there
+  /// (S446); and so does its answer that it has no such stream
+  /// ([ServerLacks]). As it is for a server the build names. Each stream of
+  /// yours waits for the pairing first ([_paired]); the [pairing]'s own
+  /// doesn't. It ends as the server is found nearer ([_untilMoved]), which is there
   /// too, unless it [stays] where it was opened until its own end. Where the
   /// PC says that its server isn't there, it fails as [ServerGone]: for one
   /// that's looked for, only once the look has found it nowhere else, as one
@@ -2158,7 +2210,8 @@ class ClientApi implements ServerApi {
           onError: (Object error, StackTrace stack) {
             if (isTokenRefusal(error) ||
                 error is wire.ConnectionClosedException ||
-                error is ServerMoved) {
+                error is ServerMoved ||
+                error is ServerLacks) {
               answered = true;
             } else if (error is! wire.AgentException) {
               local
@@ -4191,7 +4244,7 @@ class ClientApi implements ServerApi {
     String? model,
     String? secret,
   }) async {
-    final bare = _made('$address');
+    final bare = _made('$address', {});
     try {
       return await bare.pairing.claimWithKeys(
         platform,
@@ -4238,7 +4291,7 @@ class ClientApi implements ServerApi {
       StreamTransformer.fromHandlers(
         handleData: (event, sink) => sink.add(event),
         handleError: (error, stack, sink) {
-          if (error is wire.ServerpodClientNotFound) {
+          if (error is ServerLacks) {
             sink
               ..add(null)
               ..close();
@@ -4273,7 +4326,7 @@ Future<wire.ReviewCode?> _codeOffThread(
   String path,
   String? commit,
 ) => PinnedHttps.run(() async {
-  final client = ClientApi._made(host)..authKeyProvider = _HeaderKey(key);
+  final client = ClientApi._made(host, {})..authKeyProvider = _HeaderKey(key);
   try {
     return await client.reviews.code(pageId, path, commit: commit);
   } finally {

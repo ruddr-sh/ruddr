@@ -615,7 +615,9 @@ abstract interface class Backend {
   /// What you're writing in every box but a chat's own and an issue's
   /// (S748's drafts.watch; chat.md, *Your draft follows you*): each box that
   /// holds something, whole, then each as it changes, on any device; whole
-  /// again after a drop.
+  /// again after a drop. As every watch, it tells that the server lacks it
+  /// as its error, [ServerLacks], and what it holds once that server's
+  /// update has it (A642).
   Stream<DraftsTold> watchDrafts();
 
   /// Keeps [draft] as what the box at [place] holds, for every device

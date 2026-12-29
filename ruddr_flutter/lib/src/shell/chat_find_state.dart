@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/find_words.dart';
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -182,7 +183,16 @@ class ChatFind extends Notifier<ChatFinding> {
 
   @override
   ChatFinding build() {
-    ref.onDispose(_stop);
+    // The PC's Ruddr may be back from the update it was asked for.
+    final heardAgain = ref.read(backendProvider).reach.heardAgain;
+    void back() {
+      if (state.failed is ServerLacks) _find();
+    }
+
+    heardAgain.addListener(back);
+    ref
+      ..onDispose(() => heardAgain.removeListener(back))
+      ..onDispose(_stop);
     return const ChatFinding();
   }
 

@@ -145,7 +145,7 @@ void main() {
   test('Given a server from before it could say what words name, '
       'when words of a chat are asked of, '
       "then there's no answer, and no failure.", () async {
-    final api = FakeApi()..filesNamedFailure = wire.ServerpodClientNotFound();
+    final api = FakeApi()..lacks.add('files.named');
 
     final named = await backendOver(api).filesNamed(const ChatId(5), [
       (at: DateTime.utc(2026, 11, 6), words: ['tide.dart']),
@@ -185,7 +185,7 @@ void main() {
   test('Given a server from before it could say who last wrote a file, '
       "when kestrel's lib/tide.dart's writer is asked, "
       "then there's no answer, and no failure.", () async {
-    final api = FakeApi()..filesWriterFailure = wire.ServerpodClientNotFound();
+    final api = FakeApi()..lacks.add('files.writer');
 
     final told = await backendOver(
       api,
@@ -418,23 +418,22 @@ void main() {
         expect(told, ['a1', 'b2']);
       },
     );
+  });
 
-    test('when it says it has no such stream, as a server from before it, '
-        'then the app asks it no more.', () async {
-      api.fileStreams[(3, kestrel, 'lib/socket_path.dart')]!.last
-        ..addError(
-          wire.OpenMethodStreamException(
-            wire.OpenMethodStreamResponseType.endpointNotFound,
-          ),
-        )
-        ..close().ignore();
-      await pumpEventQueue();
+  test('Given a server from before it could watch a file, '
+      "when kestrel's lib/socket_path.dart is watched, "
+      'then it is asked once, and tells nothing, with no failure.', () async {
+    final api = FakeApi()..lacks.add('files.watchFile');
 
-      expect(
-        api.fileStreams[(3, kestrel, 'lib/socket_path.dart')],
-        hasLength(1),
-      );
-    });
+    final told = <Object?>[];
+    final watching = backendOver(api)
+        .watchFile(const ProjectId(3), kestrel, 'lib/socket_path.dart')
+        .listen(told.add, onError: told.add);
+    addTearDown(watching.cancel);
+    await pumpEventQueue();
+
+    final asked = api.fileStreams[(3, kestrel, 'lib/socket_path.dart')]!.length;
+    expect((asked, told.length), (1, 0));
   });
 
   group("Given kestrel's tree watched on the server,", () {

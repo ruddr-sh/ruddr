@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart' show Refused;
 import '../model/chat.dart';
@@ -20,6 +21,7 @@ import '../widgets/view_swap.dart';
 import 'chat_avatar.dart';
 import 'copy_well.dart';
 import 'info_run.dart';
+import 'older_ruddr.dart';
 import 'out_of_reach.dart';
 import 'time.dart';
 
@@ -196,12 +198,15 @@ final class ViewFailed extends ViewWait {
   const ViewFailed(this.words, {this.why, this.again});
 
   /// [error], a reading's, as [words] says its failure: why, and [again],
-  /// unless it's a refusal trying again can't change.
+  /// unless it's a refusal trying again can't change, or a server that lacks
+  /// what it reads.
   ViewFailed.of(String words, Object error, {VoidCallback? again})
     : this(
         words,
         why: whyOf(error),
-        again: error is Refused && !error.passes ? null : again,
+        again: error is ServerLacks || error is Refused && !error.passes
+            ? null
+            : again,
       );
 
   final String words;
@@ -213,7 +218,8 @@ final class ViewFailed extends ViewWait {
 /// (A251; L373), said where a failure is, under the still face, with
 /// nothing to read again, as trying again can't change it; and [where] it
 /// looked, on a line under them, as the repository of a project's pull
-/// requests (design page 115; A470). What it read, never a wait: a lost
+/// requests (design page 115; A470), or what would have it there, as the
+/// update of a server older than the app (A642). What it read, never a wait: a lost
 /// server leaves it as it is.
 final class ViewNone extends ViewWait {
   const ViewNone(this.words, {this.where});
@@ -258,15 +264,22 @@ final class ViewElsewhere extends ViewWait {
 /// What [value], a view's reading, waits for: nothing once it has a value,
 /// whatever it reads again since; its failure, as [failed] says it, with
 /// why and, unless trying again can't change it, [again]; else, as while
-/// it's read again after it failed, that [reading] is on its way.
+/// it's read again after it failed, that [reading] is on its way. A server
+/// that lacks what it reads (A642) leaves nothing to show, nor to read again:
+/// it says that the server is older, and that its update brings [toDo], as
+/// "see Issues", where the view names it.
 ViewWait? waitOf(
   AsyncValue<Object?> value, {
   required String reading,
   required String failed,
   VoidCallback? again,
+  String? toDo,
 }) {
   if (value.hasValue) return null;
   if (value.error case final error? when !value.isLoading) {
+    if (error is ServerLacks && toDo != null) {
+      return ViewNone(olderRuddr, where: updateItTo(toDo));
+    }
     return ViewFailed.of(failed, error, again: again);
   }
   return ViewReading(reading);
@@ -283,9 +296,11 @@ AsyncValue<void> readingOf(AsyncValue<Object?> value) => switch (value) {
 };
 
 /// Why a reading failed, in the server's own words when it gave some, or
-/// that it didn't answer in time; null for none to say.
+/// that it didn't answer in time, or is older than the app; null for none to
+/// say.
 String? whyOf(Object error) => switch (error) {
   Refused(:final reason) => reason,
+  ServerLacks() => olderRuddr,
   TimeoutException(:final duration?) =>
     "The server didn't answer in ${duration.inSeconds} s",
   _ => null,

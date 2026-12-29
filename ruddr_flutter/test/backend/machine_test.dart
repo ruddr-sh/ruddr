@@ -1711,8 +1711,7 @@ void main() {
     'when Second is added, '
     'then it is given Second by the call it has.',
     () async {
-      final api = FakeApi()
-        ..subscriptionFailure = wire.ServerpodClientNotFound();
+      final api = FakeApi()..lacks.add('machine.keepSubscription');
 
       final kept = await backendOver(api).addSubscription(
         name: 'Second',

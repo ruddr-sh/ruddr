@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/pictures.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../model/picture.dart';
 import '../model/picture_size.dart';
@@ -94,7 +95,7 @@ class PictureWays {
     final String id;
     try {
       id = await _whole(image, key);
-    } on wire.ServerpodClientNotFound {
+    } on ServerLacks {
       if (begun == _begun) _onlyWithin = true;
       return null;
     } on wire.AgentException catch (error) {

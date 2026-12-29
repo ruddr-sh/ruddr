@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ruddr_client/pictures.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:ruddr_flutter/src/model/picture_size.dart';
 
@@ -53,7 +54,7 @@ class PictureServer extends FakeApi {
     void Function(int there)? onSent,
   }) async {
     begun++;
-    if (onlyWithin) throw wire.ServerpodClientNotFound();
+    if (onlyWithin) throw const ServerLacks('pictures.begin');
     onSent?.call(_began[key] ?? 0);
     if (upsWait.isNotEmpty) await upsWait.removeAt(0);
     if (!kept.containsKey(key)) {

@@ -43,6 +43,15 @@ Future<void> showPhoneFound(WidgetTester tester) async {
   await tellFound(tester, backend, ContextFound.soFar);
 }
 
+/// Design pages on a phone newer than its PC's Ruddr, which lacks Find, open
+/// on *context*.
+Future<void> showPhoneOlder(WidgetTester tester) async {
+  await startThreadedPhone(tester, Threaded.backend()..lacks.add('chat.find'));
+  await chooseChatFind(tester);
+  await lookInChat(tester, 'context');
+  await settle(tester);
+}
+
 /// The phone's Design pages at the newest of them.
 Future<void> showPhoneAtFound(WidgetTester tester) async {
   await showPhoneFound(tester);
@@ -154,6 +163,34 @@ void main() {
       await showPhoneAtFound(tester);
 
       final size = await captureWindow(tester, 'phone-at.dark');
+
+      expect(size, tester.view.physicalSize / tester.view.devicePixelRatio);
+    },
+  );
+
+  testWidgets(
+    "Given Find in Design pages on a phone newer than its PC's Ruddr, in the light theme, "
+    'when the screen is captured, '
+    'then the capture is the size of the screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPhoneOlder(tester);
+
+      final size = await captureWindow(tester, 'phone-find-older.light');
+
+      expect(size, tester.view.physicalSize / tester.view.devicePixelRatio);
+    },
+  );
+
+  testWidgets(
+    "Given Find in Design pages on a phone newer than its PC's Ruddr, in the dark theme, "
+    'when the screen is captured, '
+    'then the capture is the size of the screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPhoneOlder(tester);
+
+      final size = await captureWindow(tester, 'phone-find-older.dark');
 
       expect(size, tester.view.physicalSize / tester.view.devicePixelRatio);
     },

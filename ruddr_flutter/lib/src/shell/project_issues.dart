@@ -606,6 +606,7 @@ class IssuesTabList extends HookConsumerWidget {
             reading: "Reading ${project.name}'s issues",
             failed: failed,
             again: readAgain,
+            toDo: 'see Issues',
           );
     final shown = switch ((issues, drawn)) {
       (final issues?, final drawn?) => drawn.rowsOf(issues),

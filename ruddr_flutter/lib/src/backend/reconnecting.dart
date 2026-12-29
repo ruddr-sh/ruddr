@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_client/server_lacks.dart';
 
 import 'reach.dart';
 import 'server_api.dart' show ServerGone, ServerMoved, isTokenRefusal;
@@ -40,6 +41,12 @@ Duration backoff(int attempt) {
 /// as it opened, says the app was paired since, as after its claim; it
 /// tells nothing meanwhile, and waits no time.
 ///
+/// A server that has no such stream, as one older than the app ([ServerLacks];
+/// A642), is asked for it no more: its answer is the stream's error, which
+/// stays open, and it opens again once [reach] hears the server after a drop
+/// ([Reach.heardAgain]), as each new version of the server comes by a restart.
+/// Without a [reach], which alone hears that, it ends.
+///
 /// One that ends as the phone's PC was found nearer ([ServerMoved]; A435)
 /// opens again at once, where the PC is now, with its [dropped] event, as
 /// what it told starts over: [reach] hears nothing of it, as the server
@@ -61,6 +68,8 @@ Stream<T> reconnecting<T>(
   var first = 0;
   var anew = 0;
   var over = false;
+  // What opens it again once the server that lacks it is back.
+  void Function()? whenBack;
   late final void Function() connect;
 
   bool ends(Object error) =>
@@ -88,6 +97,17 @@ Stream<T> reconnecting<T>(
     waiting = Timer(after, connect);
   }
 
+  void waitsForAnother(Reach reach) {
+    reach.forget(listener);
+    void back() {
+      reach.heardAgain.removeListener(back);
+      whenBack = null;
+      connect();
+    }
+
+    reach.heardAgain.addListener(whenBack = back);
+  }
+
   void end([Object? error, StackTrace? stack]) {
     over = true;
     reach?.forget(listener);
@@ -105,6 +125,7 @@ Stream<T> reconnecting<T>(
     var refused = false;
     var moved = false;
     var gone = false;
+    var lacked = false;
     final Stream<T> stream;
     try {
       stream = open();
@@ -125,6 +146,9 @@ Stream<T> reconnecting<T>(
           refused = true;
         } else if (error is ServerGone) {
           gone = true;
+        } else if (error is ServerLacks) {
+          lacked = true;
+          listener.addError(error, stack);
         } else if (ends(error)) {
           end(error, stack);
         }
@@ -136,6 +160,8 @@ Stream<T> reconnecting<T>(
           connect();
         } else if (refused) {
           pairedSince!.then((_) => connect()).ignore();
+        } else if (lacked) {
+          reach == null ? end() : waitsForAnother(reach);
         } else {
           again(gone: gone);
         }
@@ -147,6 +173,7 @@ Stream<T> reconnecting<T>(
   listener.onCancel = () {
     over = true;
     reach?.forget(listener);
+    if (whenBack case final back?) reach?.heardAgain.removeListener(back);
     waiting?.cancel();
     return current?.cancel();
   };

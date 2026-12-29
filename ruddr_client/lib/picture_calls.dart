@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 
 import 'pictures.dart';
 import 'ruddr_client.dart';
+import 'server_lacks.dart';
 
 /// Where a picture is read from: a chat's message, a note on a page, a note
 /// on a project, or your boxes. One with a key ([pictureKeyOf]) is found
@@ -71,9 +72,9 @@ final class PictureCalls {
   ///
   /// Throws [AgentException] `invalid` for one it never takes, over 20 MB or
   /// not a picture, with why; [ServerpodClientException] for a connection
-  /// that was cut, to go on by the same call; [ServerpodClientNotFound] for a
-  /// server from before S748, which keeps a picture only as what holds it is
-  /// sent, with none of its bytes sent.
+  /// that was cut, to go on by the same call; [ServerLacks] for a server from
+  /// before S748, which keeps a picture only as what holds it is sent, with
+  /// none of its bytes sent.
   Future<String> putUp(
     String name,
     Uint8List bytes, {
@@ -83,8 +84,8 @@ final class PictureCalls {
     key ??= pictureKey(bytes);
     final PictureUp up;
     try {
-      up = await client().pictures.begin(name, key, bytes.length);
-    } on ServerpodClientNotFound {
+      up = await _begin(name, key, bytes.length);
+    } on ServerLacks {
       return _olderPutUp(name, bytes);
     }
     if (up.id case final id?) return id;
@@ -100,8 +101,7 @@ final class PictureCalls {
       body: Uint8List.sublistView(bytes, up.got),
       from: up.got,
       onSent: onSent,
-      there: () async =>
-          (await client().pictures.begin(name, key!, bytes.length)).got,
+      there: () async => (await _begin(name, key!, bytes.length)).got,
     );
     final sent = PictureUp.fromJson(
       jsonDecode(utf8.decode(await _bytesOf(answer))) as Map<String, dynamic>,
@@ -117,8 +117,10 @@ final class PictureCalls {
   /// one from before S748 lacks this call too, and would hear them for
   /// nothing.
   Future<String> _olderPutUp(String name, Uint8List bytes) async {
-    Future<String> send(ByteData bytes) =>
-        client().drafts.putUp(ChatImage(name: name, bytes: bytes));
+    Future<String> send(ByteData bytes) => _told(
+      'drafts.putUp',
+      () => client().drafts.putUp(ChatImage(name: name, bytes: bytes)),
+    );
     if (!_olderKeeps) {
       try {
         await send(ByteData(0));
@@ -128,6 +130,21 @@ final class PictureCalls {
       _olderKeeps = true;
     }
     return send(ByteData.sublistView(bytes));
+  }
+
+  Future<PictureUp> _begin(String name, String key, int size) => _told(
+    'pictures.begin',
+    () => client().pictures.begin(name, key, size),
+  );
+
+  /// What [ask], [call] of the generated client, gives; [ServerLacks] from a
+  /// server without it.
+  static Future<T> _told<T>(String call, Future<T> Function() ask) async {
+    try {
+      return await ask();
+    } on Exception catch (error, stack) {
+      Error.throwWithStackTrace(ServerLacks.asTold(error, call), stack);
+    }
   }
 
   /// Whether an older server was found to keep pictures of a draft.
@@ -154,7 +171,7 @@ final class PictureCalls {
         'width': ?width?.toString(),
         'height': ?height?.toString(),
       });
-    } on ServerpodClientNotFound {
+    } on ServerLacks {
       return (bytes: await _olderRead(id, place), whole: null);
     }
     final size = answer.headers['x-picture-size']?.split('x');
@@ -240,6 +257,7 @@ final class PictureCalls {
       server,
       answer.statusCode,
       utf8.decode(await _bytesOf(answer), allowMalformed: true),
+      'pictureBytes.$method',
     );
   }
 
@@ -257,23 +275,21 @@ final class PictureCalls {
   static Exception _cut(Object error) =>
       ServerpodClientNetworkException('$error');
 
-  /// The server's refusal, as Serverpod's own calls throw it: its exception
-  /// in [data], else by [status].
-  static Exception _refusalOf(Client server, int status, String data) {
+  /// The server's refusal of [call], as Serverpod's own calls throw it: its
+  /// exception in [data], else by [status]; [ServerLacks] from one without it.
+  static Exception _refusalOf(
+    Client server,
+    int status,
+    String data,
+    String call,
+  ) {
     try {
       final said = server.serializationManager.decodeWithType(data);
       if (said is SerializableException) return said;
     } on Object {
       // Words of Serverpod's own.
     }
-    return switch (status) {
-      400 => ServerpodClientBadRequest(data),
-      401 => ServerpodClientUnauthorized(),
-      403 => ServerpodClientForbidden(),
-      404 => ServerpodClientNotFound(),
-      500 => ServerpodClientInternalServerError(),
-      _ => ServerpodClientUnknownHttpException(data, status),
-    };
+    return ServerLacks.ofAnswer(status, data, call);
   }
 }
 

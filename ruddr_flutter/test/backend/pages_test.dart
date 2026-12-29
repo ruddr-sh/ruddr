@@ -599,7 +599,7 @@ void main() {
 
     test('when the app reads a part of it from a server before L557, '
         'then there is none, so the file comes whole.', () async {
-      api.fileParts[('clip.mp4', 6, null)] = wire.ServerpodClientNotFound();
+      api.lacks.add('pages.filePart');
 
       final part = await backendOver(api).agentPageFilePart(
         const PageId(1),

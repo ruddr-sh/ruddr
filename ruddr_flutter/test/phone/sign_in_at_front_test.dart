@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_client/ruddr_client.dart' show ServerpodClientNotFound;
+import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show OutOfReach;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/account.dart';
@@ -307,7 +307,7 @@ void main() {
           backend.planReadsWait.add(ask.future);
           await moveAppTo(tester, AppLifecycleState.resumed);
           await deliver(tester);
-          ask.completeError(ServerpodClientNotFound());
+          ask.completeError(const ServerLacks('account.readPlan'));
           await tester.pump(const Duration(minutes: 2));
 
           expect(backend.accountCalls, ['readPlan']);

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/find_words.dart';
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart' show drawnChatOf;
 import '../backend/clock.dart';
@@ -28,6 +29,7 @@ import 'decisions_state.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
 import 'list_spots.dart';
+import 'older_ruddr.dart';
 import 'on_its_way.dart';
 import 'phone_line.dart';
 import 'side_panel.dart' show WindowBody, sideWidthsProvider;
@@ -218,7 +220,11 @@ class ChatFoundList extends HookConsumerWidget {
     };
     final side = phone ? 8.0 : 7.0;
     return WaitsFor(
-      wait: none ? ViewNone('No results for “${finding.typed.trim()}”') : null,
+      wait: finding.failed is ServerLacks
+          ? ViewNone(olderRuddr, where: updateItTo('search further back'))
+          : none
+          ? ViewNone('No results for “${finding.typed.trim()}”')
+          : null,
       chat: chat,
       builder: (_) => GlideScrollView.slivers(
         controller: scroll,
