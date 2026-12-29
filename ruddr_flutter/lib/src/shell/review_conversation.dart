@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
@@ -27,6 +28,7 @@ import 'pages_state.dart' show agentPageProvider, pageViewProvider;
 import 'review_history.dart' show HistoryMark, HistoryMarkKind;
 import 'review_post.dart';
 import 'review_state.dart';
+import 'sent_once.dart' show sendUnderId, sendsAgainProvider;
 import 'time.dart';
 
 // A PR's Conversation (S258; review.md, *The list*: "Conversation is the
@@ -623,6 +625,7 @@ class YourReviewCard extends ConsumerWidget {
       ),
     );
 
+    final asksLate = ref.watch(actLateProvider(_summaryAsk(page)));
     final pending = review.github?.pending;
     final words = switch ((drafted?.words, pending?.body)) {
       (final drafted?, _) when drafted.trim().isNotEmpty => drafted.trim(),
@@ -665,6 +668,9 @@ class YourReviewCard extends ConsumerWidget {
       foot: [
         if (goes.isNotEmpty)
           Text('With ${namesLabel(goes)} on its lines', style: small),
+        // Your ask past its wait, before its button, which stays where it
+        // was, taking no click meanwhile (A509).
+        if (drafted == null && asksLate) Text('On its way', style: small),
         // Its agent drafts it on your ask while nothing is drafted; the
         // head's pencil edits what is.
         if (drafted == null)
@@ -672,7 +678,9 @@ class YourReviewCard extends ConsumerWidget {
             label: 'Draft comment',
             glyph: Glyphs.review,
             small: true,
-            onPressed: () => unawaited(_askSummary(ref, page)),
+            onPressed: asksLate
+                ? null
+                : () => unawaited(_askSummary(ref, page)),
           ),
         PostReviewButton(page: page, small: true),
       ],
@@ -847,11 +855,33 @@ class DraftedBy extends ConsumerWidget {
   }
 }
 
-/// Draft comment on your review: asks the page's agent for its summary; a
-/// call the server doesn't take is reported.
+/// What Draft comment on your review of [page] is on its way as
+/// ([Act.what]): one ask at a time.
+Object _summaryAsk(PageId page) => (#reviewSummary, page);
+
+/// Draft comment on your review: asks the page's agent for its summary, once
+/// however often it's pressed before the server answers, an answer lost on
+/// the way asked again under its send's id (A509), its foot saying On its
+/// way past [Acts.wait]; a call the server doesn't take is reported.
 Future<void> _askSummary(WidgetRef ref, PageId page) async {
+  final what = _summaryAsk(page);
+  if (ref.read(actsProvider).any((act) => act.what == what)) return;
+  final backend = ref.read(backendProvider);
+  // Its rule read from the providers above, as each answer is lost: you may
+  // have left the review by then.
+  final providers = ProviderScope.containerOf(ref.context, listen: false);
   try {
-    await ref.read(backendProvider).askReviewSummary(page, '');
+    await ref
+        .read(actsProvider.notifier)
+        .act(
+          const [],
+          () => sendUnderId(
+            backend.reach,
+            (sendId) => backend.askReviewSummary(page, '', sendId: sendId),
+            again: () => providers.read(sendsAgainProvider),
+          ),
+          what: what,
+        );
   } catch (error, stack) {
     FlutterError.reportError(
       FlutterErrorDetails(

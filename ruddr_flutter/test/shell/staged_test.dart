@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -219,9 +220,15 @@ Future<void> openSearch(
   WidgetTester tester,
   FakeBackend backend, {
   String words = '',
+  List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
-  await pumpApp(tester, backend: backend, frame: FakeFrame());
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    overrides: overrides,
+  );
   await showChat(tester, ChatState.search.id);
   await tester.tap(boxField);
   await tester.pump();
@@ -298,8 +305,8 @@ class HoldsChanges extends FakeBackend {
   }
 
   @override
-  Future<ChatDraft> stage(ChatId chat, String text) =>
-      _hold(() => super.stage(chat, text));
+  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) =>
+      _hold(() => super.stage(chat, text, sendId: sendId));
 
   @override
   Future<ChatDraft> bringBack(ChatId chat, int staged) =>
@@ -353,7 +360,7 @@ class RefusesStage extends FakeBackend {
   RefusesStage() : super(chats: ChatState.atRest);
 
   @override
-  Future<ChatDraft> stage(ChatId chat, String text) async =>
+  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) async =>
       throw const Refused('the server is out of reach');
 }
 

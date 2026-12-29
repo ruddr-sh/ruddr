@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/acts.dart' show actLateProvider;
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -303,15 +304,25 @@ class _StagedRow extends HookConsumerWidget {
         ),
       ],
     );
+    // Its stage past its wait, in its time's place, as an act on a chat's
+    // row says it (A425's answer 2), and under its words on the phone, whose
+    // row has no time (A509).
+    final late = switch (staged.token) {
+      final token? => ref.watch(actLateProvider(token)),
+      null => false,
+    };
+    final stamp = TextStyle(
+      fontSize: FontSizes.xs,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: palette.ink3,
+    );
     final time = Padding(
       padding: const EdgeInsets.only(top: 2),
       child: Text(
-        stampLabel(staged.at, ref.read(clockProvider).now()),
-        style: TextStyle(
-          fontSize: FontSizes.xs,
-          fontFeatures: const [FontFeature.tabularFigures()],
-          color: palette.ink3,
-        ),
+        late
+            ? 'On its way'
+            : stampLabel(staged.at, ref.read(clockProvider).now()),
+        style: stamp,
       ),
     );
     final placedActs = Transform.translate(
@@ -370,7 +381,16 @@ class _StagedRow extends HookConsumerWidget {
               ],
             ),
           ),
-          child: words,
+          child: phone && late
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    words,
+                    Text('On its way', style: stamp),
+                  ],
+                )
+              : words,
         ),
       ),
     );

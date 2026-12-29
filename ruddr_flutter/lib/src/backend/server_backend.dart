@@ -585,10 +585,11 @@ final class ServerBackend implements Backend {
     String note, {
     required String title,
     required String body,
+    String? sendId,
   }) async {
     final wire.PostedIssue posted;
     try {
-      posted = await _api.postIssue(note, title, body);
+      posted = await _api.postIssue(note, title, body, sendId: sendId);
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     }
@@ -1625,8 +1626,8 @@ final class ServerBackend implements Backend {
       chatMapOf(await _api.chatMap(chat.value));
 
   @override
-  Future<ChatDraft> stage(ChatId chat, String text) async =>
-      draftOf(await _api.stage(chat.value, text));
+  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) async =>
+      draftOf(await _api.stage(chat.value, text, sendId: sendId));
 
   @override
   Future<ChatDraft> bringBack(ChatId chat, int staged) async =>
@@ -2440,8 +2441,8 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> resolvePageNote(PageId id, String note) =>
-      _takenOnPage(() => _api.resolvePageNote(id.value, note));
+  Future<PageEntry> resolvePageNote(PageId id, String note, {String? sendId}) =>
+      _takenOnPage(() => _api.resolvePageNote(id.value, note, sendId: sendId));
 
   @override
   Future<void> setPageNotes(PageId id, PageNotes notes) => _refusedIn(
@@ -3027,9 +3028,16 @@ final class ServerBackend implements Backend {
     ChatId chat,
     String ask, {
     bool keepAsk = true,
+    String? sendId,
   }) => _refusedIn(
     () async => _givenPageOf(
-      await _api.giveReview(page.value, chat.value, ask, keepAsk: keepAsk),
+      await _api.giveReview(
+        page.value,
+        chat.value,
+        ask,
+        keepAsk: keepAsk,
+        sendId: sendId,
+      ),
     ),
   );
 
@@ -3043,6 +3051,7 @@ final class ServerBackend implements Backend {
     String? model,
     String? effort,
     bool keepAsk = true,
+    String? sendId,
   }) => _refusedIn(() async {
     // The server sets its folder, its name and its message, from the ask
     // as the box has it (S567).
@@ -3058,6 +3067,7 @@ final class ServerBackend implements Backend {
         effort: effort,
       ),
       keepAsk: keepAsk,
+      sendId: sendId,
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
     return ChatId(agent.chatId);
@@ -3681,8 +3691,13 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> askReviewSummary(PageId page, String words) =>
-      _takenOnPage(() => _api.askReviewSummary(page.value, words));
+  Future<PageEntry> askReviewSummary(
+    PageId page,
+    String words, {
+    String? sendId,
+  }) => _takenOnPage(
+    () => _api.askReviewSummary(page.value, words, sendId: sendId),
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -3735,8 +3750,8 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> resolveHere(PageId page, int thread) =>
-      _takenOnPage(() => _api.resolveHere(page.value, thread));
+  Future<PageEntry> resolveHere(PageId page, int thread, {String? sendId}) =>
+      _takenOnPage(() => _api.resolveHere(page.value, thread, sendId: sendId));
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -5448,7 +5463,10 @@ final class ServerBackend implements Backend {
   ({String mark, ServerChanges runs})? _runs;
 
   @override
-  Future<AnswerReported> reportAnswer(AnswerReport report) async {
+  Future<AnswerReported> reportAnswer(
+    AnswerReport report, {
+    String? sendId,
+  }) async {
     final outcome = await _refusedIn(
       () => _api.reportAnswer(
         wire.AnsweredWrong(
@@ -5457,6 +5475,7 @@ final class ServerBackend implements Backend {
           agent: wireKindOf(report.agent),
           model: report.model,
         ),
+        sendId: sendId,
       ),
     );
     return switch (outcome) {

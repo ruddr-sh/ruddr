@@ -1189,8 +1189,12 @@ class FakeApi implements ServerApi {
       );
 
   @override
-  Future<wire.ChatDraft> stage(int chatId, String text) async {
-    calls.add(['stage', chatId, text]);
+  Future<wire.ChatDraft> stage(
+    int chatId,
+    String text, {
+    String? sendId,
+  }) async {
+    calls.add(['stage', chatId, text, ?_sendIdNamed(sendId)]);
     return _staged(chatId);
   }
 
@@ -1497,9 +1501,10 @@ class FakeApi implements ServerApi {
   Future<wire.PostedIssue> postIssue(
     String noteId,
     String title,
-    String body,
-  ) async {
-    calls.add(['postIssue', noteId, title, body]);
+    String body, {
+    String? sendId,
+  }) async {
+    calls.add(['postIssue', noteId, title, body, ?_sendIdNamed(sendId)]);
     if (postRefusal case final words?) {
       throw wire.AgentException(
         kind: wire.AgentErrorKind.failed,
@@ -1921,8 +1926,12 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<wire.PageEntry> resolvePageNote(int pageId, String note) async {
-    calls.add(['resolvePageNote', pageId, note]);
+  Future<wire.PageEntry> resolvePageNote(
+    int pageId,
+    String note, {
+    String? sendId,
+  }) async {
+    calls.add(['resolvePageNote', pageId, note, ?_sendIdNamed(sendId)]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
       kind: wire.PageEntryKind.resolve,
@@ -2089,6 +2098,7 @@ class FakeApi implements ServerApi {
     int chatId,
     String ask, {
     required bool keepAsk,
+    String? sendId,
   }) async {
     calls.add([
       'giveReview',
@@ -2096,6 +2106,7 @@ class FakeApi implements ServerApi {
       chatId,
       ask,
       if (!keepAsk) 'its own ask kept',
+      ?_sendIdNamed(sendId),
     ]);
     return _pullPageOr('giveReview');
   }
@@ -2105,6 +2116,7 @@ class FakeApi implements ServerApi {
     int pageId,
     wire.LaunchRequest request, {
     required bool keepAsk,
+    String? sendId,
   }) async {
     calls.add([
       'startReviewer',
@@ -2116,6 +2128,7 @@ class FakeApi implements ServerApi {
       request.model,
       request.effort,
       if (!keepAsk) 'its own ask kept',
+      ?_sendIdNamed(sendId),
     ]);
     return wire.AgentView(
       id: 't9',
@@ -2673,8 +2686,12 @@ class FakeApi implements ServerApi {
   wire.AgentException? reviewPostRefusal;
 
   @override
-  Future<wire.PageEntry> askReviewSummary(int pageId, String text) async {
-    calls.add(['askReviewSummary', pageId, text]);
+  Future<wire.PageEntry> askReviewSummary(
+    int pageId,
+    String text, {
+    String? sendId,
+  }) async {
+    calls.add(['askReviewSummary', pageId, text, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
       id: 'n1',
       kind: wire.PageEntryKind.note,
@@ -2762,8 +2779,12 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<wire.PageEntry> resolveHere(int pageId, int thread) async {
-    calls.add(['resolveHere', pageId, thread]);
+  Future<wire.PageEntry> resolveHere(
+    int pageId,
+    int thread, {
+    String? sendId,
+  }) async {
+    calls.add(['resolveHere', pageId, thread, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
       kind: wire.PageEntryKind.resolve,
       at: DateTime.utc(2026, 12, 1),
@@ -4010,9 +4031,10 @@ class FakeApi implements ServerApi {
   /// `feedback.answer(answer)`, with what it carried.
   @override
   Future<wire.AnswerReportOutcome> reportAnswer(
-    wire.AnsweredWrong answer,
-  ) async {
-    calls.add(['reportAnswer', answer]);
+    wire.AnsweredWrong answer, {
+    String? sendId,
+  }) async {
+    calls.add(['reportAnswer', answer, ?_sendIdNamed(sendId)]);
     return answerOutcome;
   }
 

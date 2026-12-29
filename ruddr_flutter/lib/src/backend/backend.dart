@@ -574,8 +574,10 @@ abstract interface class Backend {
   /// messages, and clears its draft, as a send does (S118; chat.md, *Stage
   /// a message, send another, bring it back*): the staged message's id is
   /// the number of the draft it answers with, its staged messages with it.
-  /// Each device watching the chat's thread gets that draft too.
-  Future<ChatDraft> stage(ChatId chat, String text);
+  /// Each device watching the chat's thread gets that draft too. With
+  /// [sendId], the app's id for it, it's staged once (S714): a call again
+  /// with it answers as the first did, and stages nothing more.
+  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId});
 
   /// Brings [chat]'s staged message [staged] back as its draft, the
   /// draft's words, when it holds any, staged in its place in the same
@@ -695,11 +697,14 @@ abstract interface class Backend {
   /// of [title] and [body] in [note]'s project's repository on GitHub, as
   /// you. The note goes, a flag from its chat's state too. Returns the
   /// issue. One GitHub or the server refuses, as for a project with no
-  /// repository there, is [Refused], in their words, nothing changed.
+  /// repository there, is [Refused], in their words, nothing changed. With
+  /// [sendId], it's posted once, as [stage] stages once (S714): a call again
+  /// answers with the issue the first made.
   Future<PostedIssue> postIssue(
     String note, {
     required String title,
     required String body,
+    String? sendId,
   });
 
   /// Saves [note], new or over the one with its id; the last save wins, and
@@ -969,7 +974,7 @@ abstract interface class Backend {
   /// yours in it until you write in it again. Returns its entry, which the
   /// page's thread gains too. One the server refuses, as one resolved
   /// already, is [Refused].
-  Future<PageEntry> resolvePageNote(PageId id, String note);
+  Future<PageEntry> resolvePageNote(PageId id, String note, {String? sendId});
 
   /// Sets how your notes on page [id] and its questions reach its agent, as
   /// its bar's switch does (S81's pages.setNotes): together keeps each until
@@ -1116,12 +1121,14 @@ abstract interface class Backend {
   /// is [Refused].
   ///
   /// With [keepAsk] false, the review keeps the ask it had (S698), as [ask] is
-  /// about one of its checks; an older server keeps [ask] all the same.
+  /// about one of its checks; an older server keeps [ask] all the same. With
+  /// [sendId], it's given once (S714), as [stage] stages once.
   Future<AgentPage> giveReview(
     PageId page,
     ChatId chat,
     String ask, {
     bool keepAsk = true,
+    String? sendId,
   });
 
   /// New reviewer's Start reviewer (S567): a new chat in the review's
@@ -1129,7 +1136,8 @@ abstract interface class Backend {
   /// on [model] and [effort] as [launch] takes them, the message
   /// [giveReview] sends, made from [ask], its first, its avatar drawn from
   /// [seed]. The review goes to it, keeping its own ask or not as
-  /// [giveReview] says. Returns the new chat.
+  /// [giveReview] says. With [sendId], it starts once (S591). Returns the
+  /// new chat.
   Future<ChatId> startReviewer(
     PageId page, {
     required AgentKind kind,
@@ -1139,6 +1147,7 @@ abstract interface class Backend {
     String? model,
     String? effort,
     bool keepAsk = true,
+    String? sendId,
   });
 
   /// Undo of [giveReview] or [startReviewer] (S567): review [page] is
@@ -1549,8 +1558,13 @@ abstract interface class Backend {
   /// Draft comment on your review of PR review [page] (S258's
   /// `reviews.askSummary`): your [words], which may be none, asking its
   /// agent for your review's summary, which waits as a draft until Post
-  /// review. Returns its entry, which the page's thread gains too.
-  Future<PageEntry> askReviewSummary(PageId page, String words);
+  /// review. With [sendId], it's asked once (S714), as [noteOnPage] is taken
+  /// once. Returns its entry, which the page's thread gains too.
+  Future<PageEntry> askReviewSummary(
+    PageId page,
+    String words, {
+    String? sendId,
+  });
 
   /// Your [words] in GitHub's thread [thread] of PR review [page], by its
   /// first comment's id, with the [images] and the [chips] they carry, as
@@ -1612,7 +1626,7 @@ abstract interface class Backend {
   /// words when there's none yet, waking no agent, and leaves GitHub's
   /// thread as it is. Returns the resolve, which the page's thread gains
   /// too, after the note it begins.
-  Future<PageEntry> resolveHere(PageId page, int thread);
+  Future<PageEntry> resolveHere(PageId page, int thread, {String? sendId});
 
   /// Comment, from the box of GitHub's thread [thread] of PR review
   /// [page], by its first comment's id (S492's `reviews.commentOnGitHub`;
@@ -2250,8 +2264,9 @@ abstract interface class Backend {
   /// sends it to ruddr.sh with no account (S581, `feedback.answer`;
   /// feedback.md, *How it travels*), and says what came of it. One the
   /// server refuses, as one too long, is [Refused], in its words; one that
-  /// can't reach the server throws.
-  Future<AnswerReported> reportAnswer(AnswerReport report);
+  /// can't reach the server throws. With [sendId], it goes on once (S714): a
+  /// call again answers what came of the first.
+  Future<AnswerReported> reportAnswer(AnswerReport report, {String? sendId});
 }
 
 /// A call the server refused, and why, in its own words, which the window

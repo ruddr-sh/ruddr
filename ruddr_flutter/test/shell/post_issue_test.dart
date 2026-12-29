@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -52,9 +53,13 @@ FakeBackend kestrelsNotes(Project project) => FakeBackend(
 );
 
 /// Starts the app on [backend] in a desktop window and shows kestrel's Notes.
-Future<void> openNotes(WidgetTester tester, FakeBackend backend) async {
+Future<void> openNotes(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
   setDesktopDrawingSize(tester);
-  await pumpApp(tester, backend: backend);
+  await pumpApp(tester, backend: backend, overrides: overrides);
   await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
   await settle(tester);
 }

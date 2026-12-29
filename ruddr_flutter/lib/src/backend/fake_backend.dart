@@ -2928,10 +2928,11 @@ class FakeBackend implements Backend {
   /// Stages [text] as the server does (S118): on top of [chat]'s staged
   /// messages, its id the number of the change, and the draft cleared.
   @override
-  Future<ChatDraft> stage(ChatId chat, String text) async {
-    staging.add(('stage', text));
-    return stageElsewhere(chat, text);
-  }
+  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) =>
+      _once(sendId, () async {
+        staging.add(('stage', text));
+        return stageElsewhere(chat, text);
+      });
 
   /// Brings [chat]'s staged message [staged] back as the server does
   /// (S118): its words the draft, the draft's words, when it holds any,
@@ -6316,7 +6317,8 @@ class FakeBackend implements Backend {
     String note, {
     required String title,
     required String body,
-  }) async {
+    String? sendId,
+  }) => _once(sendId, () async {
     postedIssues.add((note, title: title, body: body));
     final posted = _notes.values
         .expand((notes) => notes)
@@ -6337,7 +6339,7 @@ class FakeBackend implements Backend {
       number: number,
       url: Uri.parse('https://github.com/$repository/issues/$number'),
     );
-  }
+  });
 
   static DateTime _dateOf(Note note) =>
       note.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -7639,31 +7641,35 @@ class FakeBackend implements Backend {
   /// (S333). One the page hasn't, or one resolved already, is refused, in
   /// the server's words.
   @override
-  Future<PageEntry> resolvePageNote(PageId id, String note) async {
-    pageNotesResolved.add((id, note));
-    await notedAfter;
-    if (pageRefusals[id] case final reason?) throw Refused(reason);
-    final page = _pageNamed(id);
-    final view = _pageViews[id];
-    if (page == null || view == null) throw Refused('no page ${id.value}');
-    final found = view.notes.where((each) => each.id == note).firstOrNull;
-    if (found == null) throw Refused('${page.topic} has no note $note');
-    if (!found.open) throw Refused('${page.topic}/$note is resolved already');
-    final entry = PageEntry(
-      kind: PageEntryKind.resolve,
-      at: _clock.now(),
-      note: note,
-      upTo: found.thread.fold<int>(
-        0,
-        (last, each) => each.yours || each.kind == PageEntryKind.agentNote
-            ? math.max(last, entryNumberOf(each.id))
-            : last,
-      ),
-      byYou: true,
-    );
-    tellPage(id, view.gained(entry));
-    return entry;
-  }
+  Future<PageEntry> resolvePageNote(PageId id, String note, {String? sendId}) =>
+      _once(sendId, () async {
+        pageNotesResolved.add((id, note));
+        await notedAfter;
+        if (pageRefusals[id] case final reason?) throw Refused(reason);
+        final page = _pageNamed(id);
+        final view = _pageViews[id];
+        if (page == null || view == null) throw Refused('no page ${id.value}');
+        final found = view.notes.where((each) => each.id == note).firstOrNull;
+        if (found == null) throw Refused('${page.topic} has no note $note');
+        if (!found.open) {
+          throw Refused('${page.topic}/$note is resolved already');
+        }
+        final entry = PageEntry(
+          kind: PageEntryKind.resolve,
+          at: _clock.now(),
+          note: note,
+          upTo: found.thread.fold<int>(
+            0,
+            (last, each) => each.yours || each.kind == PageEntryKind.agentNote
+                ? math.max(last, entryNumberOf(each.id))
+                : last,
+          ),
+          byYou: true,
+          sendId: _carried(sendId),
+        );
+        tellPage(id, view.gained(entry));
+        return entry;
+      });
 
   /// The answers the server loses, one for each of your notes, writes,
   /// answers, Draft comments, edits of a note or a draft, Comments and
@@ -7698,7 +7704,8 @@ class FakeBackend implements Backend {
 
   /// Takes what [take] makes, as the server does, once for [sendId] (S491):
   /// a call again with an id it took, or is taking, writes nothing more and
-  /// answers what that one made; one with none takes it each time. The
+  /// answers what that one made; one with none takes it each time. One
+  /// refused keeps no id, so that a call again goes as a first (S714). The
   /// first of [answersLost] loses its answer ([answersLost]).
   Future<T> _once<T>(String? sendId, Future<T> Function() take) {
     if (sendId != null) {
@@ -7709,7 +7716,15 @@ class FakeBackend implements Backend {
     }
     final lost = answersLost.isEmpty ? null : answersLost.removeAt(0);
     final taking = lost == null ? take() : lost.then((_) => take());
-    if (sendId != null) _sentOnce[sendId] = taking;
+    if (sendId != null) {
+      _sentOnce[sendId] = taking;
+      taking.then<void>(
+        (_) {},
+        onError: (Object _) {
+          _sentOnce.remove(sendId);
+        },
+      );
+    }
     if (lost == null) return _heldBack(taking);
     taking.ignore();
     return Future.error(TimeoutException("the app's wait ended"));
@@ -8317,7 +8332,8 @@ class FakeBackend implements Backend {
     ChatId chat,
     String ask, {
     bool keepAsk = true,
-  }) async {
+    String? sendId,
+  }) => _once(sendId, () async {
     reviewsGiven.add((page, chat, ask));
     await givesAfter;
     if (reviewGiveRefusal case final refusal?) {
@@ -8330,7 +8346,7 @@ class FakeBackend implements Backend {
     final given = _given(page, chat);
     await givenAnswerAfter;
     return given;
-  }
+  });
 
   /// Each reviewer Start reviewer started, by its review and its chat.
   final reviewersStarted = <(PageId, ChatId)>[];
@@ -8345,7 +8361,8 @@ class FakeBackend implements Backend {
     String? model,
     String? effort,
     bool keepAsk = true,
-  }) async {
+    String? sendId,
+  }) => _once(sendId, () async {
     final row = _pages.firstWhere((each) => each.id == page);
     final project = _projects.firstWhere((each) => each.id == row.project);
     final chat = await launch(
@@ -8365,7 +8382,7 @@ class FakeBackend implements Backend {
     if (keepAsk) _keepAsk(page, ask);
     _given(page, chat);
     return chat;
-  }
+  });
 
   /// Each review taken back, in order.
   final reviewsTakenBack = <PageId>[];
@@ -10940,7 +10957,11 @@ class FakeBackend implements Backend {
   Future<void>? reviewPostHeld;
 
   @override
-  Future<PageEntry> askReviewSummary(PageId page, String words) {
+  Future<PageEntry> askReviewSummary(
+    PageId page,
+    String words, {
+    String? sendId,
+  }) => _once(sendId, () {
     final view = _pageViews[page];
     // Your review's summary's thread, begun with the first ask, as the
     // server's is (S258).
@@ -10957,9 +10978,10 @@ class FakeBackend implements Backend {
         words: trimmedWithChips(words, const []).text,
         path: standing == null ? reviewSummaryPath : null,
         asksDraft: true,
+        sendId: _carried(sendId),
       ),
     );
-  }
+  });
 
   /// Your note in GitHub's thread [thread] of page [page]'s view, the one
   /// your first words there began (S258); none before them.
@@ -11178,31 +11200,33 @@ class FakeBackend implements Backend {
   /// yours when there's none, which wakes no agent and waits for no Send
   /// notes; GitHub's thread stays as it is.
   @override
-  Future<PageEntry> resolveHere(PageId page, int thread) async {
-    reviewThreadsResolved.add((page, thread));
-    await notedAfter;
-    final on = reviewOf(page)?.github?.threadOf(thread);
-    final view = _pageViews[page];
-    if (on == null || view == null) {
-      throw Refused('the review has no GitHub thread $thread');
-    }
-    final standing =
-        _noteInGitHubThread(page, thread) ?? _begunInGitHubThread(page, on);
-    final now = _pageViews[page]!;
-    final entry = PageEntry(
-      kind: PageEntryKind.resolve,
-      at: _clock.now(),
-      note: standing.id,
-      upTo: standing.thread.fold<int>(
-        0,
-        (last, each) =>
-            each.yours ? math.max(last, entryNumberOf(each.id)) : last,
-      ),
-      byYou: true,
-    );
-    tellPage(page, now.gained(entry));
-    return entry;
-  }
+  Future<PageEntry> resolveHere(PageId page, int thread, {String? sendId}) =>
+      _once(sendId, () async {
+        reviewThreadsResolved.add((page, thread));
+        await notedAfter;
+        final on = reviewOf(page)?.github?.threadOf(thread);
+        final view = _pageViews[page];
+        if (on == null || view == null) {
+          throw Refused('the review has no GitHub thread $thread');
+        }
+        final standing =
+            _noteInGitHubThread(page, thread) ?? _begunInGitHubThread(page, on);
+        final now = _pageViews[page]!;
+        final entry = PageEntry(
+          kind: PageEntryKind.resolve,
+          at: _clock.now(),
+          note: standing.id,
+          upTo: standing.thread.fold<int>(
+            0,
+            (last, each) =>
+                each.yours ? math.max(last, entryNumberOf(each.id)) : last,
+          ),
+          byYou: true,
+          sendId: _carried(sendId),
+        );
+        tellPage(page, now.gained(entry));
+        return entry;
+      });
 
   /// Your note in GitHub's thread [on] of PR review [page], begun with no
   /// words of yours, as the server's Resolve and Comment begin one (S304;
@@ -13545,17 +13569,18 @@ class FakeBackend implements Backend {
   Object? answerFailure;
 
   @override
-  Future<AnswerReported> reportAnswer(AnswerReport report) async {
-    if (answerWaits.isNotEmpty) await answerWaits.removeAt(0);
-    if (answerFailure case final failure?) {
-      answerFailure = null;
-      throw failure;
-    }
-    answersReported.add(report);
-    return answerOutcomes.isEmpty
-        ? AnswerReported.sent
-        : answerOutcomes.removeAt(0);
-  }
+  Future<AnswerReported> reportAnswer(AnswerReport report, {String? sendId}) =>
+      _once(sendId, () async {
+        if (answerWaits.isNotEmpty) await answerWaits.removeAt(0);
+        if (answerFailure case final failure?) {
+          answerFailure = null;
+          throw failure;
+        }
+        answersReported.add(report);
+        return answerOutcomes.isEmpty
+            ? AnswerReported.sent
+            : answerOutcomes.removeAt(0);
+      });
 
   /// The paused member of [to]'s team an @ in [text] names, if any.
   Chat? _pausedNamedIn(Chat to, String text) {

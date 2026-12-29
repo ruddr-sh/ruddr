@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
@@ -51,9 +52,10 @@ Future<void> openSearchOnThePhone(
   WidgetTester tester,
   FakeBackend backend, {
   String words = '',
+  List<Override> overrides = const [],
 }) async {
   setPhoneDrawingSize(tester);
-  await pumpApp(tester, backend: backend);
+  await pumpApp(tester, backend: backend, overrides: overrides);
   await showChat(tester, ChatState.search.id);
   if (words.isNotEmpty) await writeInComposer(tester, words);
   await settle(tester);
