@@ -27,6 +27,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
 import '../widgets/shown_fade.dart';
@@ -2208,6 +2209,7 @@ class NoteCard extends HookConsumerWidget {
     }) => Material(
       type: MaterialType.transparency,
       child: TextField(
+        textCapitalization: sentenceCapitalization,
         controller: controller,
         focusNode: focusNode,
         selectionWidthStyle: BoxWidthStyle.tight,

@@ -21,6 +21,7 @@ import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import '../widgets/toast.dart';
 import 'box_lists.dart' show listsForChat;
@@ -760,6 +761,7 @@ class _NoteDialog extends HookConsumerWidget {
       child: Material(
         type: MaterialType.transparency,
         child: TextField(
+          textCapitalization: sentenceCapitalization,
           controller: titled,
           focusNode: title,
           selectionWidthStyle: BoxWidthStyle.tight,

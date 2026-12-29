@@ -43,6 +43,7 @@ import '../widgets/head_link.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/marked_words.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/sentence_input.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/still_list.dart';
 import '../widgets/thread_keyboard.dart';
@@ -3056,6 +3057,7 @@ class _TitleField extends HookWidget {
       child: Semantics(
         label: typed ? hint : null,
         child: TextField(
+          textCapitalization: sentenceCapitalization,
           controller: controller,
           focusNode: focus,
           selectionWidthStyle: BoxWidthStyle.tight,

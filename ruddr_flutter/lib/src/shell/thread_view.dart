@@ -46,6 +46,7 @@ import '../widgets/room_above.dart';
 import '../widgets/room_below.dart';
 import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/system_bars.dart' show StatusBarScroll;
 import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
@@ -498,6 +499,9 @@ class _Thread extends HookConsumerWidget {
     // The line where the history will stand while it's on its way (L100),
     // which what's drawn is measured without, as it comes and goes.
     final waitLine = useMemoized(GlobalKey.new);
+    // A status-bar tap lands within the window of history already read.
+    // Fetch again once the reader scrolls or takes another way through it.
+    final atLoadedTop = useRef(false);
     double? drawnHeight() => switch (content.currentContext
         ?.findRenderObject()) {
       final RenderSliver sliver => switch (sliver.geometry?.scrollExtent) {
@@ -524,6 +528,7 @@ class _Thread extends HookConsumerWidget {
     // thumb and its day where you let go by.
     // Its Find goes by an item, and holds no thumb (A550).
     final goingTo = useRef<_GoingTo?>(null);
+    final seeks = useRef<FoundItem?>(null);
     final going = useValueNotifier(false);
     void goes(_GoingTo? to) {
       goingTo.value = to;
@@ -533,6 +538,7 @@ class _Thread extends HookConsumerWidget {
     // Goes nowhere far now, as you take the thumb again or go elsewhere: the
     // part of the chat on its way no longer opens.
     void staysHere() {
+      atLoadedTop.value = false;
       if (goingTo.value == null) return;
       goes(null);
       ref.read(threadProvider(chat).notifier).stopOpening();
@@ -592,7 +598,12 @@ class _Thread extends HookConsumerWidget {
     // the thread wherever it went at once (A106).
     final thumbHeld = useValueNotifier(false);
     void readOlder() {
-      if (!context.mounted || !laidOut() || thumbHeld.value) return;
+      if (!context.mounted ||
+          !laidOut() ||
+          thumbHeld.value ||
+          atLoadedTop.value) {
+        return;
+      }
       // Only from what the last frame laid out: what the thread holds since
       // reads on once a frame has laid it out.
       final now = ref.read(threadProvider(chat));
@@ -651,7 +662,8 @@ class _Thread extends HookConsumerWidget {
       if (!context.mounted ||
           !laidOut() ||
           holdsBelow.value ||
-          thumbHeld.value) {
+          thumbHeld.value ||
+          atLoadedTop.value) {
         return;
       }
       final now = ref.read(threadProvider(chat));
@@ -720,6 +732,7 @@ class _Thread extends HookConsumerWidget {
     final toFoot = useRef(false);
     Future<void> toTheLatest() async {
       if (!laidOut()) return;
+      atLoadedTop.value = false;
       // Find holds you on none of what it found any more.
       if (atFound) ref.read(chatFindProvider(chat).notifier).letGo();
       // Away from the foot, the foot opens first, near its end, and the way
@@ -1026,6 +1039,20 @@ class _Thread extends HookConsumerWidget {
       );
     }
 
+    // The status bar lands on the oldest piece already loaded, without
+    // fetching history while the reader stays there.
+    void toLoadedTop() {
+      if (!laidOut() || !list.isAttached) return;
+      final oldest = keyed.indexWhere((piece) => !leaving.contains(piece.$1));
+      if (oldest < 0) return;
+      staysHere();
+      seeks.value = null;
+      atLoadedTop.value = true;
+      unawaited(
+        landOn(last - oldest, () => context.mounted && atLoadedTop.value),
+      );
+    }
+
     // What [at] says of the piece at [place] to [alignment] of the view, as
     // [landOn] lands: at its middle at .5, at its foot at 0.
     Future<void> bring(
@@ -1176,6 +1203,7 @@ class _Thread extends HookConsumerWidget {
     // and none between (A106): it lands there in the frame that draws them
     // (below).
     void openAtIt(_GoingTo to) {
+      atLoadedTop.value = false;
       goes(to);
       unawaited(
         ref.read(threadProvider(chat).notifier).openAt(to.at).then((opened) {
@@ -1292,7 +1320,6 @@ class _Thread extends HookConsumerWidget {
       chatFindProvider(chat).select((finding) => finding.goes),
     );
     final found = useRef(finds?.serial);
-    final seeks = useRef<FoundItem?>(null);
     // The word it goes to, down the view; null while it isn't drawn.
     Rect? wordInView() {
       final view = scroll.position.context.notificationContext
@@ -1449,6 +1476,7 @@ class _Thread extends HookConsumerWidget {
       ..moved = moved
       ..content = content
       ..waitLine = waitLine
+      ..toLoadedTop = toLoadedTop
       ..tops = tops
       ..heading = heading
       ..thumbHeld = thumbHeld
@@ -1479,6 +1507,10 @@ class _Thread extends HookConsumerWidget {
         });
       }
       ..youScroll = () {
+        if (atLoadedTop.value) {
+          atLoadedTop.value = false;
+          afterFrame();
+        }
         seeks.value = null;
       }
       ..left = (key) {
@@ -1540,6 +1572,7 @@ class _ThreadHold {
 
   /// The scroll view's content, and the line where its history will stand.
   late GlobalKey content, waitLine;
+  late VoidCallback toLoadedTop;
 
   /// Where each piece in view starts, up from the view's foot, by its key.
   late ValueNotifier<Map<String, double>> tops;
@@ -2111,41 +2144,44 @@ class _Scroll extends StatelessWidget {
           // lines (A319); nor does a step of the phone's keyboard, which
           // leaves it less height (A178).
           child: ScrolledSelection(
-            child: CustomScrollView(
-              controller: hold.scroll,
-              reverse: true,
-              // Its bar is the thread's own, around it, which measures
-              // the whole chat (scroll.md).
-              scrollBehavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              slivers: [
-                const _StagedRoom(),
-                ScrolledContent(
-                  // One column, as wide as the window lets it be (app.css's
-                  // `.thread`), centred on whole pixels.
-                  child: SliverCentredColumn(
-                    key: hold.content,
-                    padding: sizes.threadPadding,
-                    column: sizes.threadColumn,
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        const _SaidEnded(),
-                        // There with the newest page, or with the stream's
-                        // start once it comes after that page (A63).
-                        if (loaded) const _ExpiryNotice(),
-                        const _Pieces(),
-                        const _HistoryTop(),
-                      ],
+            child: StatusBarScroll(
+              toTop: () => hold.toLoadedTop(),
+              child: CustomScrollView(
+                controller: hold.scroll,
+                reverse: true,
+                // Its bar is the thread's own, around it, which measures
+                // the whole chat (scroll.md).
+                scrollBehavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                slivers: [
+                  const _StagedRoom(),
+                  ScrolledContent(
+                    // One column, as wide as the window lets it be (app.css's
+                    // `.thread`), centred on whole pixels.
+                    child: SliverCentredColumn(
+                      key: hold.content,
+                      padding: sizes.threadPadding,
+                      column: sizes.threadColumn,
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          const _SaidEnded(),
+                          // There with the newest page, or with the stream's
+                          // start once it comes after that page (A63).
+                          if (loaded) const _ExpiryNotice(),
+                          const _Pieces(),
+                          const _HistoryTop(),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                // Above that, while the chat has history older than
-                // what's drawn, room to scroll up into, however little
-                // is drawn: it reads the page before, and the scrollbar
-                // shows there's more. None at the chat's start (L104).
-                if (roomAbove) const RoomAbove(extent: _roomAbove),
-              ],
+                  // Above that, while the chat has history older than
+                  // what's drawn, room to scroll up into, however little
+                  // is drawn: it reads the page before, and the scrollbar
+                  // shows there's more. None at the chat's start (L104).
+                  if (roomAbove) const RoomAbove(extent: _roomAbove),
+                ],
+              ),
             ),
           ),
         ),

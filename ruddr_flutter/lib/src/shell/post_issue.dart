@@ -13,6 +13,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import 'github_words.dart' show NamesYourFolder, gitHubReadsOtherwise;
 import 'notes_state.dart';
@@ -297,6 +298,7 @@ class _IssueField extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: TextField(
+            textCapitalization: sentenceCapitalization,
             controller: controller,
             focusNode: focus,
             selectionWidthStyle: BoxWidthStyle.tight,

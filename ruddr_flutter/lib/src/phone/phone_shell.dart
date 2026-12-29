@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/rendering.dart' show HitTestResult, RenderBox;
 import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -44,6 +45,7 @@ import '../theme/palette.dart';
 import '../widgets/once_moved.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/system_bars.dart';
+import '../widgets/wheel_glide.dart' show jumpThenGlide;
 import '../widgets/zoom.dart';
 import 'bring_in_screen.dart';
 import 'chat_screen.dart';
@@ -121,12 +123,17 @@ final _chatShownProvider = Provider<(ChatId?, {bool listed})>((ref) {
   );
 });
 
-class _PhoneShellState extends ConsumerState<PhoneShell> {
+class _PhoneShellState extends ConsumerState<PhoneShell>
+    with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
+  final _lists = <ScrollableState>{};
+
+  static bool get _onIPhone => defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void initState() {
     super.initState();
+    if (_onIPhone) WidgetsBinding.instance.addObserver(this);
     _frame.comes();
     // Resting on Pair with your PC, nothing over it, it tells its root
     // once what took it there has moved (A387): Scan or Type it slid out,
@@ -143,6 +150,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _frame.goes();
     _resting?.call();
     super.dispose();
@@ -364,23 +372,82 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// Whether Back that nothing in the app takes leaves it, as Android's does.
   bool _leavesApp() => defaultTargetPlatform == TargetPlatform.android;
 
-  /// The system's Back: a sheet or a question over the screens closes, or the
-  /// screen that shows goes back ([PhoneRoute.back]), never one still sliding
-  /// out over them ([PhoneRoute.shows]; A563). On Home, it leaves the app.
-  void _back() {
-    final navigator = _navigator.currentState;
-    if (navigator == null) return;
-    // What stands on top, which nothing here takes off.
+  /// The sheet or screen taking input. A kept page leaving the stack can
+  /// still be above it while it slides out.
+  Route<Object?>? _front() {
     Route<Object?>? top;
-    navigator.popUntil((route) {
+    _navigator.currentState?.popUntil((route) {
       top = route;
       return true;
     });
-    final shows = switch (top) {
+    return switch (top) {
       final PhoneRoute screen => screen.shows,
       final over => over,
     };
-    switch (shows) {
+  }
+
+  bool _noticeList(ScrollMetricsNotification notice) {
+    final origin = notice.context;
+    if (notice.metrics.axis == Axis.vertical &&
+        origin.findAncestorWidgetOfExactType<EditableText>() == null) {
+      if (Scrollable.maybeOf(origin) case final list?
+          when Scrollable.maybeOf(list.context, axis: Axis.vertical) == null) {
+        _lists
+          ..removeWhere((list) => !list.mounted)
+          ..add(list);
+      }
+    }
+    return false;
+  }
+
+  @override
+  void handleStatusBarTap() {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final route = _front();
+    if (route == null) return;
+    _lists.removeWhere((list) => !list.mounted);
+    ScrollableState? primary;
+    for (final list in _lists) {
+      if (ModalRoute.of(list.context) != route) continue;
+      final viewport = list.position.context.notificationContext
+          ?.findRenderObject();
+      if (viewport is! RenderBox || !viewport.attached || !viewport.hasSize) {
+        continue;
+      }
+      // Lists in the same route can be kept under its current content too.
+      final hit = HitTestResult();
+      WidgetsBinding.instance.hitTestInView(
+        hit,
+        viewport.localToGlobal(viewport.size.center(Offset.zero)),
+        View.of(context).viewId,
+      );
+      if (!hit.path.any((entry) => entry.target == viewport)) continue;
+      if (primary == null ||
+          list.position.viewportDimension >
+              primary.position.viewportDimension) {
+        primary = list;
+      }
+    }
+    if (primary == null) return;
+    if (StatusBarScroll.actionOf(primary.context) case final toTop?) {
+      toTop();
+      return;
+    }
+    final position = primary.position;
+    final top = position.axisDirection == AxisDirection.up
+        ? position.maxScrollExtent
+        : position.minScrollExtent;
+    if (position.pixels == top) return;
+    unawaited(jumpThenGlide(position, top, Motion.of(primary.context).medium));
+  }
+
+  /// The system's Back: a sheet or a question over the screens closes, or the
+  /// screen that shows goes back ([PhoneRoute.back]; A563). On Home, it
+  /// leaves the app.
+  void _back() {
+    final navigator = _navigator.currentState;
+    if (navigator == null) return;
+    switch (_front()) {
       case final PhoneRoute screen:
         if (!screen.back() && _leavesApp()) unawaited(SystemNavigator.pop());
       case final over? when over.isCurrent:
@@ -569,7 +636,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     _comes.removeWhere((place, _) => !line.contains(place));
     _screenAt.removeWhere((place, _) => !line.contains(place));
     _line = line;
-    return ColoredBox(
+    final shell = ColoredBox(
       color: palette.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -714,6 +781,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
         ],
       ),
     );
+    return _onIPhone
+        ? NotificationListener<ScrollMetricsNotification>(
+            onNotification: _noticeList,
+            child: shell,
+          )
+        : shell;
   }
 
   /// Leaves every place over Home ([openHome]).

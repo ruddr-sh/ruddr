@@ -180,3 +180,17 @@ class BetweenBars extends StatelessWidget {
     );
   }
 }
+
+/// The status-bar action for a scroll view whose loaded top is different
+/// from its scroll extent, such as a chat with more history above it.
+class StatusBarScroll extends InheritedWidget {
+  const StatusBarScroll({super.key, required this.toTop, required super.child});
+
+  final VoidCallback toTop;
+
+  static VoidCallback? actionOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<StatusBarScroll>()?.toTop;
+
+  @override
+  bool updateShouldNotify(StatusBarScroll oldWidget) => false;
+}

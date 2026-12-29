@@ -30,6 +30,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/held_here.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/selection_lines.dart';
@@ -2552,6 +2553,7 @@ class RoleInstructions extends HookWidget {
               const SingleActivator(LogicalKeyboardKey.escape): focus.unfocus,
             },
             child: TextField(
+              textCapitalization: sentenceCapitalization,
               controller: field,
               focusNode: focus,
               selectionWidthStyle: BoxWidthStyle.tight,
