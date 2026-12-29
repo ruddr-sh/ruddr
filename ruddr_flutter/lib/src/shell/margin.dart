@@ -916,7 +916,11 @@ class _MarginCardsState extends State<MarginCards>
       return;
     }
     _fresh = false;
-    _rests.cancel();
+    if (over == _over) {
+      _rests.cancel();
+    } else {
+      _rests.leave();
+    }
     if (_kept != null && _kept != over) _kept = null;
     final rects = widget.rects.value;
     // The card it leaves peeking folds toward its edge nearest the pointer,
@@ -991,7 +995,7 @@ class _MarginCardsState extends State<MarginCards>
   /// The pointer leaves the margin: the card that peeked folds, nothing is
   /// anchored, and every card glides to its place.
   void _left(PointerExitEvent event) {
-    _rests.cancel();
+    _rests.leave();
     _over = null;
     _kept = null;
     _anchor = null;
