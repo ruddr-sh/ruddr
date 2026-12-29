@@ -16,6 +16,10 @@ fields:
   windows: List<UsageWindow>
   ### When they were read: the newest of their sources'.
   readAt: DateTime
+  ### The account's last reading of each window that can start its pace
+  ### over, with its own time and early restart. Chat readings leave these
+  ### alone. Null before the account has been read.
+  accountWindows: List<UsageWindow>?
   ### How many resets its account held as it was last read, as Codex's
   ### does (S381; machine.md, Codex's resets); null for an agent with none.
   resetsLeft: int?

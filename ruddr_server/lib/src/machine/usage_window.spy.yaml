@@ -11,6 +11,9 @@ fields:
   ### How much of it is used, in percent.
   usedPercent: double?
   resetsAt: DateTime?
+  ### When a newer account reading found less used with the same reset.
+  ### The pace starts there until this window ends.
+  restartedAt: DateTime?
   ### How long the window runs, in minutes (S145): 300 for the five hours,
   ### 10080 for a week, a model's own window's too, or what Codex says of
   ### its own; null when unknown. The app places the pace mark by it.

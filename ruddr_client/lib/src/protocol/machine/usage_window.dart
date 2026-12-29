@@ -26,6 +26,7 @@ abstract class UsageWindow
     this.name,
     this.usedPercent,
     this.resetsAt,
+    this.restartedAt,
     this.minutes,
     this.readAt,
     this.plan,
@@ -38,6 +39,7 @@ abstract class UsageWindow
     String? name,
     double? usedPercent,
     DateTime? resetsAt,
+    DateTime? restartedAt,
     int? minutes,
     DateTime? readAt,
     String? plan,
@@ -61,6 +63,11 @@ abstract class UsageWindow
       resetsAt: jsonSerialization['resetsAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['resetsAt']),
+      restartedAt: jsonSerialization['restartedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['restartedAt'],
+            ),
       minutes: jsonSerialization['minutes'] as int?,
       readAt: jsonSerialization['readAt'] == null
           ? null
@@ -81,6 +88,10 @@ abstract class UsageWindow
   double? usedPercent;
 
   DateTime? resetsAt;
+
+  /// When a newer account reading found less used with the same reset.
+  /// The pace starts there until this window ends.
+  DateTime? restartedAt;
 
   /// How long the window runs, in minutes (S145): 300 for the five hours,
   /// 10080 for a week, a model's own window's too, or what Codex says of
@@ -110,6 +121,7 @@ abstract class UsageWindow
     String? name,
     double? usedPercent,
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
+    DateTime? restartedAt = const _isc.$UndefinedDateTime(),
     int? minutes,
     DateTime? readAt = const _isc.$UndefinedDateTime(),
     String? plan,
@@ -124,6 +136,7 @@ abstract class UsageWindow
       if (name != null) 'name': name,
       if (usedPercent != null) 'usedPercent': usedPercent,
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
+      if (restartedAt != null) 'restartedAt': restartedAt?.toJson(),
       if (minutes != null) 'minutes': minutes,
       if (readAt != null) 'readAt': readAt?.toJson(),
       if (plan != null) 'plan': plan,
@@ -140,6 +153,7 @@ abstract class UsageWindow
       if (name != null) 'name': name,
       if (usedPercent != null) 'usedPercent': usedPercent,
       if (resetsAt != null) 'resetsAt': resetsAt?.toJson(),
+      if (restartedAt != null) 'restartedAt': restartedAt?.toJson(),
       if (minutes != null) 'minutes': minutes,
       if (readAt != null) 'readAt': readAt?.toJson(),
       if (plan != null) 'plan': plan,
@@ -162,6 +176,7 @@ class _UsageWindowImpl extends UsageWindow {
     String? name,
     double? usedPercent,
     DateTime? resetsAt,
+    DateTime? restartedAt,
     int? minutes,
     DateTime? readAt,
     String? plan,
@@ -172,6 +187,7 @@ class _UsageWindowImpl extends UsageWindow {
          name: name,
          usedPercent: usedPercent,
          resetsAt: resetsAt,
+         restartedAt: restartedAt,
          minutes: minutes,
          readAt: readAt,
          plan: plan,
@@ -188,6 +204,7 @@ class _UsageWindowImpl extends UsageWindow {
     Object? name = _Undefined,
     Object? usedPercent = _Undefined,
     DateTime? resetsAt = const _isc.$UndefinedDateTime(),
+    DateTime? restartedAt = const _isc.$UndefinedDateTime(),
     Object? minutes = _Undefined,
     DateTime? readAt = const _isc.$UndefinedDateTime(),
     Object? plan = _Undefined,
@@ -199,6 +216,9 @@ class _UsageWindowImpl extends UsageWindow {
       name: name is String? ? name : this.name,
       usedPercent: usedPercent is double? ? usedPercent : this.usedPercent,
       resetsAt: resetsAt is _isc.UndefinedSentinel ? this.resetsAt : resetsAt,
+      restartedAt: restartedAt is _isc.UndefinedSentinel
+          ? this.restartedAt
+          : restartedAt,
       minutes: minutes is int? ? minutes : this.minutes,
       readAt: readAt is _isc.UndefinedSentinel ? this.readAt : readAt,
       plan: plan is String? ? plan : this.plan,

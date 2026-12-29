@@ -603,11 +603,9 @@ class CombinedWindow {
   double _rateAt(DateTime now) {
     var rate = 0.0;
     for (final (:window, :share) in paces) {
-      final (minutes, resetsAt) = (window.minutes, window.resetsAt);
-      if (minutes == null || minutes <= 0 || resetsAt == null) continue;
-      final gone = (window.readAt ?? now).difference(
-        resetsAt.subtract(Duration(minutes: minutes)),
-      );
+      final start = _paceStart(window);
+      if (start == null) continue;
+      final gone = (window.readAt ?? now).difference(start);
       if (gone <= Duration.zero) continue;
       rate += window.usedPercent / 100 * share / gone.inMicroseconds;
     }
@@ -994,18 +992,32 @@ DateTime? _firstAfter(List<DateTime> times, DateTime now) {
   return first;
 }
 
+/// The start used by all pace projections. A window that restarted early
+/// keeps its end, but its used share was spent since the restart.
+DateTime? _paceStart(UsageWindow window) {
+  final (reset, restarted, minutes) = (
+    window.resetsAt,
+    window.restartedAt,
+    window.minutes,
+  );
+  if (reset == null) return null;
+  if (restarted != null && restarted.isBefore(reset)) return restarted;
+  if (minutes == null || minutes <= 0) return null;
+  return reset.subtract(Duration(minutes: minutes));
+}
+
 /// Where [window]'s pace mark stands on its bar at [now] (machine/p5 A):
-/// at the share of its time still to run, from its length and its reset;
-/// none without either, or once past its reset. A window has a pace only
+/// at the share of its time still to run, from its start to its reset;
+/// none without both, or once past its reset. A window has a pace only
 /// while it has something left and its subscription isn't [out] (design
 /// page 66): with nothing left, its subscription says when it's back.
 double? paceOf(UsageWindow window, DateTime now, {bool out = false}) {
   if (out || leftOf(window).shown == 0) return null;
-  final (minutes, resetsAt) = (window.minutes, window.resetsAt);
-  if (minutes == null || minutes <= 0 || resetsAt == null) return null;
+  final (start, resetsAt) = (_paceStart(window), window.resetsAt);
+  if (start == null || resetsAt == null) return null;
   final left =
       resetsAt.difference(now).inMicroseconds /
-      Duration(minutes: minutes).inMicroseconds;
+      resetsAt.difference(start).inMicroseconds;
   if (left <= 0) return null;
   return math.min(left, 1.0);
 }
@@ -1017,9 +1029,8 @@ double? paceOf(UsageWindow window, DateTime now, {bool out = false}) {
 /// share, so it uses the rest at that rate and runs out once the time gone
 /// is 100 over that share of what it was then.
 DateTime? runOutOf(UsageWindow window, DateTime now) {
-  final (minutes, resetsAt) = (window.minutes, window.resetsAt);
-  if (minutes == null || minutes <= 0 || resetsAt == null) return null;
-  final start = resetsAt.subtract(Duration(minutes: minutes));
+  final (start, resetsAt) = (_paceStart(window), window.resetsAt);
+  if (start == null || resetsAt == null) return null;
   final gone = (window.readAt ?? now).difference(start);
   final used = window.usedPercent;
   if (gone <= Duration.zero || used <= 0) return null;
@@ -1032,10 +1043,10 @@ DateTime? runOutOf(UsageWindow window, DateTime now) {
 /// time gone, both at its reading, as [runOutOf] takes them; none with
 /// nothing used, or without its length or its reset.
 double? roomOf(UsageWindow window, DateTime now) {
-  final (minutes, resetsAt) = (window.minutes, window.resetsAt);
-  if (minutes == null || minutes <= 0 || resetsAt == null) return null;
+  final (start, resetsAt) = (_paceStart(window), window.resetsAt);
+  if (start == null || resetsAt == null) return null;
   final at = window.readAt ?? now;
-  final gone = at.difference(resetsAt.subtract(Duration(minutes: minutes)));
+  final gone = at.difference(start);
   final left = resetsAt.difference(at);
   final used = window.usedPercent;
   if (gone <= Duration.zero || left <= Duration.zero || used <= 0) return null;

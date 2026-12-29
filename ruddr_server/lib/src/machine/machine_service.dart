@@ -30,6 +30,8 @@ import 'token_reads.dart';
 import 'usage_reading.dart';
 import 'wsl_distro.dart';
 
+typedef _WindowEnd = (UsageWindowKind?, String?, DateTime);
+
 /// The machine and each vendor's remaining (SPEC §23; shell.md, The status
 /// bar, RAM as really used, Only the main disk; machine.md, S47's answers).
 ///
@@ -827,6 +829,11 @@ $out.Flush()
   /// none before this start's first read.
   final _ownReads = <(AgentKind, int?), UsageReading>{};
 
+  /// The account's last figures for each window, even when a chat reads
+  /// newer figures or omits that window. Each keeps its early restart
+  /// until it ends, and survives a server restart.
+  final _accountWindows = <(AgentKind, int?), Map<_WindowEnd, UsageWindow>>{};
+
   /// Each agent whose Main had a window read since this start, by any of
   /// its sources ([_knowRooms]).
   final _mainRead = <AgentKind>{};
@@ -935,19 +942,28 @@ $out.Flush()
   Future<void> start() async {
     // What was kept begins the kept windows and resets, before any read.
     for (final (kind, id) in _keptOnes) {
+      final key = (kind, id);
+      final account = subscriptions?.accountWindowsOf(kind, id);
+      if (account != null) {
+        _accountWindows[key] = {
+          for (final window in account)
+            if (window.resetsAt case final end? when end.isAfter(_now()))
+              _windowEnd(window, end): window,
+        };
+      }
       if (subscriptions?.windowsOf(kind, id) case final kept?) {
         if (kept.windows.isNotEmpty) {
-          _keptWindows[(kind, id)] = UsageReading(kept.at, kept.windows);
+          _keptWindows[key] = UsageReading(kept.at, kept.windows);
           final named = [
             for (final window in kept.windows)
               if (window.kind == UsageWindowKind.model)
                 window.readAt ?? kept.at,
           ];
-          _modelsAt[(kind, id)] = named.isEmpty
+          _modelsAt[key] = named.isEmpty
               ? kept.at
               : named.reduce((newest, at) => at.isAfter(newest) ? at : newest);
         }
-        _keptSent[(kind, id)] = _encoded(kept);
+        _keptSent[key] = _encoded(kept, accountWindows: account);
         if (id == null) _resetsRead(kind, kept);
       }
     }
@@ -1324,10 +1340,13 @@ $out.Flush()
     if (!windows && !named) return;
     if (named) _modelsAt[key] = reading.at;
     final plan = kept?.windows.map((each) => each.plan).nonNulls.firstOrNull;
-    UsageWindow planned(UsageWindow window) =>
-        window.plan == null && plan != null
-        ? window.copyWith(plan: plan)
-        : window;
+    UsageWindow planned(UsageWindow window) => _withRestart(
+      key,
+      window.plan == null && plan != null
+          ? window.copyWith(plan: plan)
+          : window,
+    );
+
     _keptWindows[key] = UsageReading(windows ? reading.at : kept.at, [
       for (final each in (windows ? reading : kept).windows)
         if (!ofModel(each)) planned(each),
@@ -1339,6 +1358,19 @@ $out.Flush()
     ]);
   }
 
+  static _WindowEnd _windowEnd(UsageWindow window, DateTime end) =>
+      (window.kind, window.name, end.toUtc());
+
+  UsageWindow _withRestart((AgentKind, int?) key, UsageWindow window) {
+    final end = window.resetsAt;
+    final restart = end == null
+        ? null
+        : _accountWindows[key]?[_windowEnd(window, end)]?.restartedAt;
+    return restart == window.restartedAt
+        ? window
+        : window.copyWith(restartedAt: restart);
+  }
+
   /// Takes [reading], Ruddr's own read of [key]'s account, as the newest
   /// such read ([_ownReads]) unless a later one is kept. Returns whether
   /// it's a later one than that kept.
@@ -1346,8 +1378,48 @@ $out.Flush()
     final kept = _ownReads[key];
     if (kept == null || !kept.at.isAfter(reading.at)) {
       _ownReads[key] = reading;
+      _paceReadOf(key, reading);
     }
     return kept == null || reading.at.isAfter(kept.at);
+  }
+
+  /// An early reset is a drop between two account readings of the same
+  /// window. Keep that time on later readings, including when a chat shows
+  /// the first post-reset figure or leaves the window out altogether.
+  void _paceReadOf((AgentKind, int?) key, UsageReading reading) {
+    final now = _now();
+    final history = _accountWindows.putIfAbsent(key, () => {});
+    history.removeWhere((id, _) => !id.$3.isAfter(now));
+    var restarted = false;
+    for (final window in reading.windows) {
+      final at = window.readAt ?? reading.at;
+      final end = window.resetsAt;
+      final used = window.usedPercent;
+      if (end == null ||
+          !end.isAfter(now) ||
+          !end.isAfter(at) ||
+          used == null) {
+        continue;
+      }
+      final id = _windowEnd(window, end);
+      final previous = history[id];
+      final previousAt = previous?.readAt;
+      if (previousAt != null && !at.isAfter(previousAt)) continue;
+      final before = previous?.usedPercent;
+      final reset = before != null && used < before;
+      if (reset) restarted = true;
+      history[id] = window.copyWith(
+        readAt: at,
+        restartedAt: reset ? at : previous?.restartedAt,
+      );
+    }
+    // The account response can have started before the chat's displayed
+    // reading. Keep the displayed figures and apply the account's reset.
+    if (_keptWindows[key] case final shown? when restarted) {
+      _keptWindows[key] = UsageReading(shown.at, [
+        for (final window in shown.windows) _withRestart(key, window),
+      ]);
+    }
   }
 
   /// Takes [reading]'s resets as [vendor]'s ([_keptResets]) when it tells a
@@ -2228,26 +2300,34 @@ $out.Flush()
         firstResetExpiresAt: resets?.firstResetExpiresAt,
         resetsReadAt: resets?.resetsReadAt,
       );
-      final encoded = _encoded(reading);
-      if (_keptSent[(kind, id)] == encoded) continue;
-      _keptSent[(kind, id)] = encoded;
+      final key = (kind, id);
+      final account = _accountWindows[key]?.values.toList();
+      final encoded = _encoded(reading, accountWindows: account);
+      if (_keptSent[key] == encoded) continue;
+      _keptSent[key] = encoded;
       unawaited(
-        kept.keepWindows(kind, id, reading).catchError((Object error) {
-          _log('could not keep ${_nameOf(kind, id)}\'s windows: $error');
-        }),
+        kept.keepWindows(kind, id, reading, accountWindows: account).catchError(
+          (Object error) {
+            _log('could not keep ${_nameOf(kind, id)}\'s windows: $error');
+          },
+        ),
       );
     }
   }
 
   /// [reading] as one text: when it was read, its windows, and its
   /// account's resets with when they were read.
-  static String _encoded(UsageReading reading) => jsonEncode([
+  static String _encoded(
+    UsageReading reading, {
+    List<UsageWindow>? accountWindows,
+  }) => jsonEncode([
     reading.at.toIso8601String(),
     reading.windows,
     reading.resetsLeft,
     reading.firstResetExpiresAt?.toUtc().toIso8601String(),
     if (reading.resetsLeft != null)
       reading.resetsReadAt.toUtc().toIso8601String(),
+    ?accountWindows,
   ]);
 
   /// The windows of [vendor]'s subscription [id], Main's for null.

@@ -31,6 +31,7 @@ abstract class MainReading
     _i36msw6e.AgentKind? agentKind,
     required this.windows,
     required this.readAt,
+    this.accountWindows,
     this.resetsLeft,
     this.firstResetExpiresAt,
     this.resetsReadAt,
@@ -41,6 +42,7 @@ abstract class MainReading
     _i36msw6e.AgentKind? agentKind,
     required List<_iig8yivk.UsageWindow> windows,
     required DateTime readAt,
+    List<_iig8yivk.UsageWindow>? accountWindows,
     int? resetsLeft,
     DateTime? firstResetExpiresAt,
     DateTime? resetsReadAt,
@@ -58,6 +60,11 @@ abstract class MainReading
         jsonSerialization['windows'],
       ),
       readAt: _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      accountWindows: jsonSerialization['accountWindows'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
+              jsonSerialization['accountWindows'],
+            ),
       resetsLeft: jsonSerialization['resetsLeft'] as int?,
       firstResetExpiresAt: jsonSerialization['firstResetExpiresAt'] == null
           ? null
@@ -88,6 +95,11 @@ abstract class MainReading
   /// When they were read: the newest of their sources'.
   DateTime readAt;
 
+  /// The account's last reading of each window that can start its pace
+  /// over, with its own time and early restart. Chat readings leave these
+  /// alone. Null before the account has been read.
+  List<_iig8yivk.UsageWindow>? accountWindows;
+
   /// How many resets its account held as it was last read, as Codex's
   /// does (S381; machine.md, Codex's resets); null for an agent with none.
   int? resetsLeft;
@@ -112,6 +124,8 @@ abstract class MainReading
     _i36msw6e.AgentKind? agentKind,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
+    List<_iig8yivk.UsageWindow>? accountWindows =
+        const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     int? resetsLeft,
     DateTime? firstResetExpiresAt = const _is.$UndefinedDateTime(),
     DateTime? resetsReadAt = const _is.$UndefinedDateTime(),
@@ -124,6 +138,10 @@ abstract class MainReading
       'agentKind': agentKind.toJson(),
       'windows': windows.toJson(valueToJson: (v) => v.toJson()),
       'readAt': readAt.toJson(),
+      if (accountWindows != null)
+        'accountWindows': accountWindows?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       if (resetsLeft != null) 'resetsLeft': resetsLeft,
       if (firstResetExpiresAt != null)
         'firstResetExpiresAt': firstResetExpiresAt?.toJson(),
@@ -172,6 +190,7 @@ class _MainReadingImpl extends MainReading {
     _i36msw6e.AgentKind? agentKind,
     required List<_iig8yivk.UsageWindow> windows,
     required DateTime readAt,
+    List<_iig8yivk.UsageWindow>? accountWindows,
     int? resetsLeft,
     DateTime? firstResetExpiresAt,
     DateTime? resetsReadAt,
@@ -180,6 +199,7 @@ class _MainReadingImpl extends MainReading {
          agentKind: agentKind,
          windows: windows,
          readAt: readAt,
+         accountWindows: accountWindows,
          resetsLeft: resetsLeft,
          firstResetExpiresAt: firstResetExpiresAt,
          resetsReadAt: resetsReadAt,
@@ -194,6 +214,8 @@ class _MainReadingImpl extends MainReading {
     _i36msw6e.AgentKind? agentKind,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
+    List<_iig8yivk.UsageWindow>? accountWindows =
+        const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     Object? resetsLeft = _Undefined,
     DateTime? firstResetExpiresAt = const _is.$UndefinedDateTime(),
     DateTime? resetsReadAt = const _is.$UndefinedDateTime(),
@@ -203,6 +225,9 @@ class _MainReadingImpl extends MainReading {
       agentKind: agentKind ?? this.agentKind,
       windows: windows ?? this.windows.map((e0) => e0.copyWith()).toList(),
       readAt: readAt ?? this.readAt,
+      accountWindows: accountWindows is _is.UndefinedSentinel
+          ? this.accountWindows?.map((e0) => e0.copyWith()).toList()
+          : accountWindows,
       resetsLeft: resetsLeft is int? ? resetsLeft : this.resetsLeft,
       firstResetExpiresAt: firstResetExpiresAt is _is.UndefinedSentinel
           ? this.firstResetExpiresAt
@@ -232,6 +257,12 @@ class MainReadingUpdateTable extends _is.UpdateTable<MainReadingTable> {
 
   _is.ColumnValue<DateTime, DateTime> readAt(DateTime value) => _is.ColumnValue(
     table.readAt,
+    value,
+  );
+
+  _is.ColumnValue<List<_iig8yivk.UsageWindow>, List<_iig8yivk.UsageWindow>>
+  accountWindows(List<_iig8yivk.UsageWindow>? value) => _is.ColumnValue(
+    table.accountWindows,
     value,
   );
 
@@ -270,6 +301,10 @@ class MainReadingTable extends _is.Table<int?> {
       'readAt',
       this,
     );
+    accountWindows = _is.ColumnSerializable<List<_iig8yivk.UsageWindow>>(
+      'accountWindows',
+      this,
+    );
     resetsLeft = _is.ColumnInt(
       'resetsLeft',
       this,
@@ -295,6 +330,11 @@ class MainReadingTable extends _is.Table<int?> {
   /// When they were read: the newest of their sources'.
   late final _is.ColumnDateTime readAt;
 
+  /// The account's last reading of each window that can start its pace
+  /// over, with its own time and early restart. Chat readings leave these
+  /// alone. Null before the account has been read.
+  late final _is.ColumnSerializable<List<_iig8yivk.UsageWindow>> accountWindows;
+
   /// How many resets its account held as it was last read, as Codex's
   /// does (S381; machine.md, Codex's resets); null for an agent with none.
   late final _is.ColumnInt resetsLeft;
@@ -314,6 +354,7 @@ class MainReadingTable extends _is.Table<int?> {
     agentKind,
     windows,
     readAt,
+    accountWindows,
     resetsLeft,
     firstResetExpiresAt,
     resetsReadAt,

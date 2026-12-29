@@ -1287,6 +1287,7 @@ class UsageWindow {
     required this.usedPercent,
     this.name,
     this.resetsAt,
+    this.restartedAt,
     this.minutes,
     this.readAt,
     this.plan,
@@ -1306,6 +1307,9 @@ class UsageWindow {
 
   /// When it starts again; none once past it, until a newer reading.
   final DateTime? resetsAt;
+
+  /// When an account read found this window restarted before its reset.
+  final DateTime? restartedAt;
 
   /// How long it runs, in minutes (S145): 300 for the five hours, 10080 for
   /// a week, a billing period's for a pool of a month; null when unknown,
@@ -1346,6 +1350,7 @@ class UsageWindow {
       other.usedPercent == usedPercent &&
       other.name == name &&
       other.resetsAt == resetsAt &&
+      other.restartedAt == restartedAt &&
       other.minutes == minutes &&
       other.readAt == readAt &&
       other.plan == plan &&
@@ -1358,6 +1363,7 @@ class UsageWindow {
     usedPercent,
     name,
     resetsAt,
+    restartedAt,
     minutes,
     readAt,
     plan,

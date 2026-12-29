@@ -45,6 +45,7 @@ abstract class AgentSubscription
     this.removedAt,
     this.windows,
     this.readAt,
+    this.accountWindows,
     this.plan,
     this.planAskedAt,
     this.planQuestionId,
@@ -64,6 +65,7 @@ abstract class AgentSubscription
     DateTime? removedAt,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
+    List<_iig8yivk.UsageWindow>? accountWindows,
     _idjx4ap3.SubscriptionPlan? plan,
     DateTime? planAskedAt,
     int? planQuestionId,
@@ -106,6 +108,11 @@ abstract class AgentSubscription
       readAt: jsonSerialization['readAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['readAt']),
+      accountWindows: jsonSerialization['accountWindows'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iig8yivk.UsageWindow>>(
+              jsonSerialization['accountWindows'],
+            ),
       plan: jsonSerialization['plan'] == null
           ? null
           : _idjx4ap3.SubscriptionPlan.fromJson(
@@ -185,6 +192,11 @@ abstract class AgentSubscription
   /// When [windows] were read; null for none.
   DateTime? readAt;
 
+  /// The account's or subscription look's last reading of each window that
+  /// can start its pace over, with its own time and early restart. Chat
+  /// readings leave these alone. Null before the first such reading.
+  List<_iig8yivk.UsageWindow>? accountWindows;
+
   /// Its plan (S222), as you gave it at Add or on its row, or answered the
   /// server's question; null while unset, as for one added before S222.
   /// Add guesses nothing.
@@ -221,6 +233,8 @@ abstract class AgentSubscription
     List<_iig8yivk.UsageWindow>? windows =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     DateTime? readAt = const _is.$UndefinedDateTime(),
+    List<_iig8yivk.UsageWindow>? accountWindows =
+        const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     _idjx4ap3.SubscriptionPlan? plan,
     DateTime? planAskedAt = const _is.$UndefinedDateTime(),
     int? planQuestionId,
@@ -244,6 +258,10 @@ abstract class AgentSubscription
       if (windows != null)
         'windows': windows?.toJson(valueToJson: (v) => v.toJson()),
       if (readAt != null) 'readAt': readAt?.toJson(),
+      if (accountWindows != null)
+        'accountWindows': accountWindows?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       if (plan != null) 'plan': plan?.toJson(),
       if (planAskedAt != null) 'planAskedAt': planAskedAt?.toJson(),
       if (planQuestionId != null) 'planQuestionId': planQuestionId,
@@ -300,6 +318,7 @@ class _AgentSubscriptionImpl extends AgentSubscription {
     DateTime? removedAt,
     List<_iig8yivk.UsageWindow>? windows,
     DateTime? readAt,
+    List<_iig8yivk.UsageWindow>? accountWindows,
     _idjx4ap3.SubscriptionPlan? plan,
     DateTime? planAskedAt,
     int? planQuestionId,
@@ -317,6 +336,7 @@ class _AgentSubscriptionImpl extends AgentSubscription {
          removedAt: removedAt,
          windows: windows,
          readAt: readAt,
+         accountWindows: accountWindows,
          plan: plan,
          planAskedAt: planAskedAt,
          planQuestionId: planQuestionId,
@@ -341,6 +361,8 @@ class _AgentSubscriptionImpl extends AgentSubscription {
     List<_iig8yivk.UsageWindow>? windows =
         const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     DateTime? readAt = const _is.$UndefinedDateTime(),
+    List<_iig8yivk.UsageWindow>? accountWindows =
+        const _is.$UndefinedList<_iig8yivk.UsageWindow>(),
     Object? plan = _Undefined,
     DateTime? planAskedAt = const _is.$UndefinedDateTime(),
     Object? planQuestionId = _Undefined,
@@ -369,6 +391,9 @@ class _AgentSubscriptionImpl extends AgentSubscription {
           ? this.windows?.map((e0) => e0.copyWith()).toList()
           : windows,
       readAt: readAt is _is.UndefinedSentinel ? this.readAt : readAt,
+      accountWindows: accountWindows is _is.UndefinedSentinel
+          ? this.accountWindows?.map((e0) => e0.copyWith()).toList()
+          : accountWindows,
       plan: plan is _idjx4ap3.SubscriptionPlan? ? plan : this.plan,
       planAskedAt: planAskedAt is _is.UndefinedSentinel
           ? this.planAskedAt
@@ -453,6 +478,12 @@ class AgentSubscriptionUpdateTable
         value,
       );
 
+  _is.ColumnValue<List<_iig8yivk.UsageWindow>, List<_iig8yivk.UsageWindow>>
+  accountWindows(List<_iig8yivk.UsageWindow>? value) => _is.ColumnValue(
+    table.accountWindows,
+    value,
+  );
+
   _is.ColumnValue<_idjx4ap3.SubscriptionPlan, _idjx4ap3.SubscriptionPlan> plan(
     _idjx4ap3.SubscriptionPlan? value,
   ) => _is.ColumnValue(
@@ -524,6 +555,10 @@ class AgentSubscriptionTable extends _is.Table<int?> {
     );
     readAt = _is.ColumnDateTime(
       'readAt',
+      this,
+    );
+    accountWindows = _is.ColumnSerializable<List<_iig8yivk.UsageWindow>>(
+      'accountWindows',
       this,
     );
     plan = _is.ColumnEnum(
@@ -601,6 +636,11 @@ class AgentSubscriptionTable extends _is.Table<int?> {
   /// When [windows] were read; null for none.
   late final _is.ColumnDateTime readAt;
 
+  /// The account's or subscription look's last reading of each window that
+  /// can start its pace over, with its own time and early restart. Chat
+  /// readings leave these alone. Null before the first such reading.
+  late final _is.ColumnSerializable<List<_iig8yivk.UsageWindow>> accountWindows;
+
   /// Its plan (S222), as you gave it at Add or on its row, or answered the
   /// server's question; null while unset, as for one added before S222.
   /// Add guesses nothing.
@@ -631,6 +671,7 @@ class AgentSubscriptionTable extends _is.Table<int?> {
     removedAt,
     windows,
     readAt,
+    accountWindows,
     plan,
     planAskedAt,
     planQuestionId,
