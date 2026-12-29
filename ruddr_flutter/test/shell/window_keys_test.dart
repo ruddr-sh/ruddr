@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -153,6 +154,23 @@ void main() {
 
         expect(findHasKeys(tester), isTrue);
       });
+
+      testWidgets(
+        "when All is clicked in the rail, its Pages opened by Ctrl+1 and Ctrl+F pressed, "
+        'then the Find of its pages holds the keys.',
+        (tester) async {
+          await openDesignPages(tester, withAllDoors());
+          await tester.tap(find.text('All'), kind: PointerDeviceKind.mouse);
+          await tester.pump();
+          await pressKey(tester, LogicalKeyboardKey.digit1, ctrl: true);
+          await letPageSettle(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await tester.pump();
+
+          expect(findHasKeys(tester), isTrue);
+        },
+      );
 
       testWidgets("when Ctrl+F is pressed in its Threads' box, "
           'then the Find of its threads holds the keys.', (tester) async {

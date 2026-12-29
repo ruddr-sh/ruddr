@@ -15,6 +15,7 @@ import 'chat_menu.dart' show chatActionsProvider, renameAskProvider;
 import 'chat_threads.dart' show threadRenameAskProvider;
 import 'chats_opened.dart';
 import 'project_rename.dart' show projectRenameAskProvider;
+import 'rail_find.dart' show findHere;
 import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
@@ -457,7 +458,7 @@ class WindowKeys extends ConsumerWidget {
     return CallbackShortcuts(
       bindings: {
         Keys.newChat: () => windowKey(ref, SiteKey.newChat),
-        Keys.find: FindKeys.find,
+        Keys.find: () => findHere(ref),
         Keys.rename: () => windowKey(ref, SiteKey.rename),
         Keys.pages: () => windowKey(ref, SiteKey.pages),
         Keys.decisions: () => windowKey(ref, SiteKey.decisions),

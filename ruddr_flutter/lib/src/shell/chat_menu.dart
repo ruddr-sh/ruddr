@@ -1611,6 +1611,13 @@ class ArchivedBar extends HookConsumerWidget {
   }
 }
 
+/// The archived of [chats] as their list shows them at its foot: the last
+/// archived first, a member's coordinator's row standing for it.
+List<Chat> archivedIn(List<Chat> chats) => [
+  for (final chat in listedChats(chats))
+    if (chat.archivedAt != null) chat,
+]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+
 /// The archived chats at the list's foot (design page 17, archived;
 /// agents.md, *Archived chats wait at the list's foot*): Archived and how
 /// many, which a click opens downward, the latest archived first, each a
@@ -1630,6 +1637,7 @@ class ArchivedChats extends HookConsumerWidget {
     this.project,
     this.finding = false,
     this.under = 0,
+    this.picked,
   });
 
   /// The chats the list shows, members among them: every one in Chats, the
@@ -1647,6 +1655,9 @@ class ArchivedChats extends HookConsumerWidget {
   /// had them open (L642).
   final bool finding;
 
+  /// While a Find looks, the chat Enter opens, selected where it stands here.
+  final ChatId? picked;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // The list it was opened in, so that another's starts folded.
@@ -1654,11 +1665,10 @@ class ArchivedChats extends HookConsumerWidget {
     final opened = openIn.value == (project: project);
     final open = finding || opened;
     final openChat = ref.watch(openChatIdProvider);
-    final archived = [
-      for (final chat in listedChats(chats))
-        if (chat.archivedAt != null) chat,
-    ]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
-    final selected = archived.where((chat) => chat.id == openChat).firstOrNull;
+    final archived = archivedIn(chats);
+    final selected = archived
+        .where((chat) => chat.id == (finding ? picked : openChat))
+        .firstOrNull;
     return Fold(
       fades: true,
       child: archived.isEmpty
@@ -1696,6 +1706,8 @@ class ArchivedChats extends HookConsumerWidget {
                                       key: ValueKey(chat.id),
                                       chat: chat.id,
                                       selected: chat.id == selected?.id,
+                                      picked:
+                                          finding && chat.id == selected?.id,
                                     ),
                                 ],
                               ),

@@ -5,7 +5,7 @@ import 'package:ruddr_flutter/src/phone/home.dart' show Home;
 import 'package:ruddr_flutter/src/widgets/section_label.dart' show SectionLabel;
 import 'package:ruddr_flutter/src/shell/rail_choices.dart';
 
-import '../phone/home_find_test.dart' show homeGlass, typeIn;
+import '../phone/home_find_test.dart' show clearOf, homeGlass, typeIn;
 import '../phone/projects_test.dart' show tapAndSettle;
 import '../support/app.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
@@ -474,4 +474,62 @@ void main() {
       expect(topRowIn(tester, homeList), before);
     },
   );
+
+  testWidgets('Given 40 chats on the phone, the list scrolled down 700 px, '
+      "when you type 'larch 2' in Find, which finds none, and tap its ×, "
+      'then the row at the top of its view is the same, as far down it.', (
+    tester,
+  ) async {
+    setWindowSize(tester, phoneDrawing);
+    await pumpApp(tester, backend: FakeBackend(chats: LongRail.tasks(1, 40)));
+    await readDecisions(tester);
+    await scrollDown(tester, homeList, 700);
+    final left = topRowIn(tester, homeList);
+
+    await tapAndSettle(tester, homeGlass);
+    await typeIn(tester, Home, 'larch 2');
+    await tapAndSettle(tester, clearOf(Home));
+
+    expect(left.name, isNot('Task 1'));
+    expect(topRowIn(tester, homeList), left);
+  });
+
+  testWidgets(
+    'Given 40 chats on the phone, the list scrolled down 700 px, '
+    "when you type 'larch' in Find, which finds them all, scroll them to their top, have a chat come on top, and tap Find's ×, "
+    'then the row that was at the top of its view is there again, as far down it.',
+    (tester) async {
+      setWindowSize(tester, phoneDrawing);
+      final backend = FakeBackend(chats: LongRail.tasks(2, 41));
+      await pumpApp(tester, backend: backend);
+      await readDecisions(tester);
+      await scrollDown(tester, homeList, 700);
+      final left = topRowIn(tester, homeList);
+
+      await tapAndSettle(tester, homeGlass);
+      await typeIn(tester, Home, 'larch');
+      await scrollDown(tester, homeList, -5000);
+      backend.chats = LongRail.tasks(1, 41);
+      await letRowsGlide(tester);
+      await tapAndSettle(tester, clearOf(Home));
+
+      expect(topRowIn(tester, homeList), left);
+    },
+  );
+
+  testWidgets('Given 40 chats on the phone, the list at its top, '
+      "when you type 'larch' in Find, which finds them all, scroll them down 700 px, and tap Find's ×, "
+      'then the list is at its top.', (tester) async {
+    setWindowSize(tester, phoneDrawing);
+    await pumpApp(tester, backend: FakeBackend(chats: LongRail.tasks(1, 40)));
+    await readDecisions(tester);
+    final before = topRowIn(tester, homeList);
+
+    await tapAndSettle(tester, homeGlass);
+    await typeIn(tester, Home, 'larch');
+    await scrollDown(tester, homeList, 700);
+    await tapAndSettle(tester, clearOf(Home));
+
+    expect(topRowIn(tester, homeList), before);
+  });
 }
