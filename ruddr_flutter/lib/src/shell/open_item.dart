@@ -108,12 +108,20 @@ void openItem(
 
 /// Opens what a call of [item] is about, as [openItem] does; one of no
 /// chat, your PC's disk's (A536), opens Home, whose foot says what's wrong,
-/// on the phone, the one place it's called.
-void openCall(WidgetRef ref, CallItem item, {required DecisionShows shows}) =>
-    switch (item.chat) {
-      final chat? => openItem(ref, chat, decision: item.decision, shows: shows),
-      null => openHome(ref),
-    };
+/// on the phone, the one place it's called. On the phone, each sheet and
+/// question that stood open closes first, on Home and any screen, so that
+/// none is there again as you go back, and so do Scan and Type it, which
+/// would stand over what opens (A586); a sheet you open something from
+/// yourself stays, for you to go back to.
+void openCall(WidgetRef ref, CallItem item, {required DecisionShows shows}) {
+  ref.read(phoneFrameProvider).closeOver();
+  switch (item.chat) {
+    case final chat?:
+      openItem(ref, chat, decision: item.decision, shows: shows);
+    case null:
+      openHome(ref);
+  }
+}
 
 /// Leaves every place over Home: a decision, a new page, a new chat, a
 /// chat, a project's view, Bring in, Roles and teams, and Home's panel. A

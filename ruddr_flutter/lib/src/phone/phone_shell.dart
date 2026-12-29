@@ -123,10 +123,30 @@ final _chatShownProvider = Provider<(ChatId?, {bool listed})>((ref) {
   );
 });
 
+/// The sheets, questions and pictures open over the phone's screens,
+/// wherever each stands in the stack, the last to open last.
+class _Over extends NavigatorObserver {
+  final open = <PopupRoute<Object?>>[];
+
+  @override
+  void didPush(Route<Object?> route, Route<Object?>? previousRoute) {
+    if (route is PopupRoute) open.add(route);
+  }
+
+  @override
+  void didPop(Route<Object?> route, Route<Object?>? previousRoute) =>
+      open.remove(route);
+
+  @override
+  void didRemove(Route<Object?> route, Route<Object?>? previousRoute) =>
+      open.remove(route);
+}
+
 class _PhoneShellState extends ConsumerState<PhoneShell>
     with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   final _lists = <ScrollableState>{};
+  final _over = _Over();
 
   static bool get _onIPhone => defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -134,7 +154,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   void initState() {
     super.initState();
     if (_onIPhone) WidgetsBinding.instance.addObserver(this);
-    _frame.comes();
+    _frame.comes(_makesWay);
     // Resting on Pair with your PC, nothing over it, it tells its root
     // once what took it there has moved (A387): Scan or Type it slid out,
     // or Pair with your PC faded in as a reset took Home's place.
@@ -151,7 +171,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _frame.goes();
+    _frame.goes(_makesWay);
     _resting?.call();
     super.dispose();
   }
@@ -653,10 +673,21 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
                 onPopWithResult: (_) => _back(),
                 child: Navigator(
                   key: _navigator,
+                  observers: [_over],
                   pages: [
                     PhonePage(
                       key: _home,
-                      child: BetweenBars(child: _HomeOrFirst(stand: stand)),
+                      // While what you opened waits for the list to have it,
+                      // as a chat a notification opened at a start, Back goes
+                      // back from that, and never out of the app (A586).
+                      child: PopScope(
+                        canPop: top == homePlace || pages.containsKey(top),
+                        onPopInvokedWithResult: (popped, _) {
+                          if (popped) return;
+                          ref.read(phoneLineProvider.notifier).back();
+                        },
+                        child: BetweenBars(child: _HomeOrFirst(stand: stand)),
+                      ),
                     ),
                     if (bringing)
                       PhonePage(
@@ -794,9 +825,32 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
   /// Leaves every place over Home ([openHome]).
   void _leaveAll() {
     // The sheet or the question open over them goes too, as Machine's, which
-    // Unpair was asked from (S574), each as it closes.
-    _navigator.currentState?.popUntil((route) => route is! PopupRoute);
+    // Unpair was asked from (S574).
+    _closeOver();
     openHome(ref);
+  }
+
+  /// What a notification opens takes the place of what stood open over the
+  /// screens ([PhoneFrame.closeOver]): Scan or Type it too, as Back closes
+  /// them.
+  void _makesWay() {
+    _closeOver();
+    if (ref.read(pairScreenProvider) == null) return;
+    ref.read(pairScreenProvider.notifier).leave();
+  }
+
+  /// Closes each sheet, question and picture open over a screen: what shows
+  /// as it closes, and what's under another screen, or slides out there, at
+  /// once. A picture opened whole stands over the shell itself.
+  void _closeOver() {
+    Navigator.of(context).popUntil((route) => route is! PopupRoute);
+    for (final over in _over.open.reversed.toList()) {
+      if (over.isCurrent) {
+        over.navigator!.pop();
+      } else {
+        over.navigator!.removeRoute(over);
+      }
+    }
   }
 
   /// The page of the chat known by [known], at [place] in the line: its
@@ -844,14 +898,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
     opaque: place.$1 != PlaceKind.agentScreen && place.$1 != PlaceKind.threads,
     child: _screenAt[place] ??= BetweenBars(
       // Nothing reaches it once it leaves, or while another screen stands
-      // over it.
+      // over it. Before the list has its chat, as after a notification with
+      // no connection, its ← goes back (A586); once that's deleted, it leaves
+      // by itself.
       child: InputWhileShown(
-        shows: (ref) =>
-            ref.read(phoneTopProvider).place == place &&
-            switch (ref.read(_chatShownProvider)) {
-              (null, listed: _) => true,
-              (_, :final listed) => listed,
-            },
+        shows: (ref) => ref.read(phoneTopProvider).place == place,
         child: StandsAt(
           place: place,
           child: _screenFor(ref.read(phoneTopProvider), place),
