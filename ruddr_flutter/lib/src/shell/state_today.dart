@@ -1,3 +1,4 @@
+import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'dart:math' as math;
@@ -3920,7 +3921,7 @@ class NextRow extends HookWidget {
             SizedBox(
               width: marker,
               child: Text.rich(
-                WidgetSpan(
+                AmongWords(
                   alignment: PlaceholderAlignment.middle,
                   child: Glyph(
                     ringed ? Glyphs.ring : _markerOf(unit),

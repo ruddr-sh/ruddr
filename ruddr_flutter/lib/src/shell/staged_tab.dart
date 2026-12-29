@@ -10,6 +10,7 @@ import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
@@ -425,7 +426,7 @@ class _StagedPictures extends StatelessWidget {
     TextSpan(
       children: [
         for (final (index, picture) in pictures.indexed)
-          WidgetSpan(
+          AmongWords(
             alignment: PlaceholderAlignment.middle,
             child: Padding(
               padding: EdgeInsetsDirectional.only(

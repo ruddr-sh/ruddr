@@ -848,15 +848,15 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// number and a stop.
   Widget _bullet(MarkdownBulletParameters bullet) => switch (bullet.style) {
     // On the item's first line, where the disc places itself.
-    BulletStyle.unorderedList => const Text.rich(
+    BulletStyle.unorderedList => Text.rich(
       TextSpan(
         children: [
           // Its foot on the baseline, which a bubble measuring its width
           // first can find with no baseline of the disc's own.
-          WidgetSpan(
+          AmongWords(
             alignment: PlaceholderAlignment.aboveBaseline,
             baseline: TextBaseline.alphabetic,
-            child: ListDisc(),
+            child: const ListDisc(),
           ),
         ],
       ),
