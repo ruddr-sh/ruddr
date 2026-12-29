@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
+import '../machine/libc.dart';
 import '../server_clock.dart';
 
 /// Ruddr's own data, backed up every hour while the installed server runs
@@ -17,7 +18,9 @@ import '../server_clock.dart';
 ///   changing, and checked with `PRAGMA integrity_check` before it's
 ///   archived. The copy is one file, with no log of its own.
 /// - **What only Ruddr holds** ([entries]), each one the data folder has.
-///   What git or a build brings back stays out.
+///   What git or a build brings back stays out. Files that are one on disk,
+///   as the pages' versions keep theirs (KeptFiles), are one in it too, and
+///   one again once restored (S788).
 ///
 /// It's made in [stageName] in the data folder, on WSL's disk: the database's
 /// copy, then each entry's, each file copied whole while the server writes
@@ -53,6 +56,7 @@ final class Backups {
     this.settle = const Duration(minutes: 1),
     DateTime Function()? now,
     void Function(String message)? log,
+    this.link = hardLink,
   }) : dataFolder = Directory(dataFolder).absolute.path,
        database = File(database).absolute.path,
        _now = now ?? serverNow,
@@ -77,6 +81,9 @@ final class Backups {
 
   /// How long after the start the first is due, at the soonest.
   final Duration settle;
+
+  /// Gives the file at a path one more name.
+  final LinkFile link;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -255,8 +262,9 @@ final class Backups {
         () => _copyAside(database, '${stage.path}/ruddr.db'),
       );
       if (copied != null) throw _Failure(copied);
+      final _Staged staged = {};
       for (final entry in entries) {
-        await _untilStopped(() => _copyIn(entry, stage.path));
+        await _untilStopped(() => _copyIn(entry, stage.path, staged));
       }
       final held = [
         for (final entry in entries)
@@ -335,10 +343,10 @@ final class Backups {
   };
 
   /// Copies [entry], the data folder's, into [stage] as it is there: its
-  /// folders, links and files, each file whole ([_copyFile]). One that went
-  /// meanwhile is left out, as it's no longer the folder's. Once the
-  /// backups stop, no more of it is copied.
-  Future<void> _copyIn(String entry, String stage) async {
+  /// folders, links and files, each file whole ([_copyFile]), and once
+  /// among those [staged]. One that went meanwhile is left out, as it's no
+  /// longer the folder's. Once the backups stop, no more of it is copied.
+  Future<void> _copyIn(String entry, String stage, _Staged staged) async {
     final from = '$dataFolder/$entry';
     final to = '$stage/$entry';
     Future<void> copy(FileSystemEntity entity, String target) async {
@@ -357,6 +365,7 @@ final class Backups {
             entity.path,
             target,
             shown: '$entry${entity.path.substring(from.length)}',
+            staged: staged,
           );
       }
     }
@@ -383,11 +392,13 @@ final class Backups {
   /// server rewrote it meanwhile, which a read can catch half written, or
   /// when it was replaced; [copies] times at most, then the backup fails,
   /// saying it by [shown], its path in the data folder. One that went
-  /// meanwhile is left out.
-  static Future<void> _copyFile(
+  /// meanwhile is left out, and another name of a file [staged] is given to
+  /// its copy ([_stagedAs]).
+  Future<void> _copyFile(
     String from,
     String to, {
     required String shown,
+    required _Staged staged,
   }) async {
     final copied = File(to);
     await copied.parent.create(recursive: true);
@@ -397,11 +408,14 @@ final class Backups {
         if (await copied.exists()) await copied.delete();
         return;
       }
+      final alike = staged[(before.size, before.modified)] ??= [];
+      if (copy == 1 && await _stagedAs(from, to, alike)) return;
       try {
         await File(from).copy(to);
         final after = await FileStat.stat(from);
         if (after.size == before.size && after.modified == before.modified) {
           await copied.setLastModified(before.modified);
+          alike.add((from: from, to: to));
           return;
         }
       } on PathNotFoundException {
@@ -411,6 +425,26 @@ final class Backups {
         throw _Failure('$shown changed each time it was copied, $copies times');
       }
     }
+  }
+
+  /// Gives the copy of the file [from] is a name of, among [alike], the name
+  /// [to] too, so tar holds its bytes once, and a restore makes one file of
+  /// them again; false where none of them is it, or the disk takes no links.
+  Future<bool> _stagedAs(
+    String from,
+    String to,
+    List<({String from, String to})> alike,
+  ) async {
+    for (final copied in alike) {
+      try {
+        if (!await FileSystemEntity.identical(copied.from, from)) continue;
+        link(copied.to, to);
+        return true;
+      } on FileSystemException {
+        // One of them went meanwhile, or it takes no more names.
+      }
+    }
+    return false;
   }
 
   /// Runs [program], tar or cp, with [arguments], for [doing], and gives
@@ -607,6 +641,10 @@ Future<String?> copyDatabase(String source, String target) async {
     return 'the database\'s copy fails SQLite\'s integrity check: $error';
   }
 }
+
+/// The files a backup copied so far, each with its copy, by the size and the
+/// time it had, which a file has under each of its names.
+typedef _Staged = Map<(int, DateTime), List<({String from, String to})>>;
 
 /// A backup's failure, in words.
 final class _Failure implements Exception {

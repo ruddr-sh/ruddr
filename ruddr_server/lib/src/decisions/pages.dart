@@ -109,6 +109,13 @@ final class PageService {
   /// Whether the rows kept were read.
   var _isRead = false;
 
+  /// The files the versions keep, each one's bytes once on disk (S788).
+  late final _keptFiles = KeptFiles(
+    '$_directory/pages',
+    link: _decisions.linkFile,
+    log: _decisions._log,
+  );
+
   /// A note's, a write's or a reply's id in its page: `n` and its number.
   static final _entryId = RegExp(r'^n([1-9][0-9]*)$');
 
@@ -220,6 +227,7 @@ final class PageService {
   Future<void> _close() async {
     await _changes.close();
     await _views.close();
+    await _keptFiles.close();
     await _decisions.pictures?.close();
   }
 
@@ -3995,10 +4003,10 @@ final class PageService {
 
   /// Writes version [number] of the page at [path], from [root], into
   /// [folder]: the file and every file it loads by a relative address,
-  /// recursively ([_loadsOf]), copied under `v<N>/files/` at their paths
+  /// recursively ([_loadsOf]), kept under `v<N>/files/` at their paths
   /// from [root], and `v<N>/version.json` naming them and those the page
-  /// names that weren't there. Written in a part folder, then renamed, so
-  /// a version is whole or none, and never written twice.
+  /// names that weren't there. It's whole or none, never written twice, and
+  /// takes no room for a file another version keeps ([KeptFiles.keep]).
   ///
   /// For a Markdown file, the page the server draws of it comes first, at
   /// [_openedAs]'s path, then the file, then what the drawn page loads
@@ -4044,24 +4052,15 @@ final class PageService {
         if (resolved != null) queue.add(resolved);
       }
     }
-    final part = Directory('$_directory/$folder/v$number.part');
-    if (await part.exists()) await part.delete(recursive: true);
-    for (final file in kept) {
-      final target = File('${part.path}/files/$file');
-      await target.parent.create(recursive: true);
-      if (drawn != null && file == opened) {
-        await target.writeAsString(drawn, flush: true);
-      } else {
-        await File('$root/$file').copy(target.path);
-      }
-    }
-    await File(
-      '${part.path}/version.json',
-    ).writeAsString(
-      jsonEncode({'files': kept, 'missing': missing}),
-      flush: true,
+    await _keptFiles.keep(
+      '$_directory/$folder/v$number',
+      files: {
+        for (final file in kept)
+          if (drawn == null || file != opened) 'files/$file': '$root/$file',
+      },
+      texts: {'files/$opened': ?drawn},
+      json: jsonEncode({'files': kept, 'missing': missing}),
     );
-    await part.rename('$_directory/$folder/v$number');
     return PageVersion(
       pageId: 0,
       version: number,

@@ -27,6 +27,12 @@ final _chmod = _system
       int Function(Pointer<Uint8>, int)
     >('chmod');
 
+final _link = _system
+    .lookupFunction<
+      Int32 Function(Pointer<Uint8>, Pointer<Uint8>),
+      int Function(Pointer<Uint8>, Pointer<Uint8>)
+    >('link');
+
 final _strerror = _system
     .lookupFunction<
       Pointer<Uint8> Function(Int32),
@@ -62,15 +68,41 @@ void chmod(String path, int mode) {
   final name = cString(path);
   try {
     if (_chmod(name, mode) == 0) return;
-    final code = _errno().value;
-    throw FileSystemException(
-      'chmod ${mode.toRadixString(8)}',
-      path,
-      OSError(cText(_strerror(code)), code),
-    );
+    throw _failed('chmod ${mode.toRadixString(8)}', path);
   } finally {
     freeC(name);
   }
+}
+
+/// Gives the file at [path] the name [name] too.
+typedef LinkFile = void Function(String path, String name);
+
+/// Gives the file at [path] the name [name] too, on the same disk, as `ln`
+/// does (link(2)): one file, its bytes once, under either name, until the
+/// last of them goes.
+///
+/// Throws [FileSystemException] naming [name], with `errno`'s [OSError],
+/// when it fails, as on a disk that takes no links.
+void hardLink(String path, String name) {
+  final from = cString(path);
+  final to = cString(name);
+  try {
+    if (_link(from, to) == 0) return;
+    throw _failed('link', name);
+  } finally {
+    freeC(from);
+    freeC(to);
+  }
+}
+
+/// The failure of [call] on [path] that `errno` tells, read at once.
+FileSystemException _failed(String call, String path) {
+  final code = _errno().value;
+  return FileSystemException(
+    call,
+    path,
+    OSError(cText(_strerror(code)), code),
+  );
 }
 
 /// The C string at [pointer], read up to its 0.
