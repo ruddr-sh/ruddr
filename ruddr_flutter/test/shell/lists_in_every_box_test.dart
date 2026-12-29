@@ -34,7 +34,8 @@ import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'answer_lost_test.dart' show openS25;
 import 'decision_field_test.dart' show takenBy;
-import 'feedback_test.dart' show openSendFeedback, wordsField;
+import 'feedback_test.dart'
+    show openSendFeedback, quoteField, sendIt, wordsField;
 import 'notes_test.dart' show kestrelsNotes, noteCard, textField;
 import 'page_pane_test.dart' show pageWords, ruleClicked;
 import 'quick_note_test.dart' show noteBox, notesOn, openNoteDialog, startWith;
@@ -926,17 +927,87 @@ void main() {
     },
   );
 
-  // Its words go to Ruddr's makers.
-  testWidgets('Given Search open, its agent listing simplify, '
-      r'when Send feedback is opened and $simp written in its box, '
-      'then no list opens.', (tester) async {
-    final backend = FakeBackend(chats: ChatState.atRest)
-      ..shortcuts = {ChatState.search.id: ShortcutsPage.claudeLists};
-    await startWith(tester, backend, chat: ChatState.search.id);
+  // Its words go to Ruddr's makers, and to no agent.
+  group(
+    'Given Send feedback open over Search and its reply, its agent listing simplify, and lib/greeting.dart in its project,',
+    () {
+      late FakeBackend backend;
 
-    await openSendFeedback(tester);
-    await typeIn(tester, wordsField, r'$simp');
+      setUp(() {
+        backend = FakeBackend(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        )..shortcuts = {ChatState.search.id: ShortcutsPage.claudeLists};
+        holdFile(backend, Projects.larch, greeting);
+      });
 
-    expect(mentionList, findsNothing);
-  });
+      testWidgets(r'when $simp is written in its box, '
+          'then no list opens.', (tester) async {
+        await startWith(tester, backend, chat: ChatState.search.id);
+        await openSendFeedback(tester);
+
+        await typeIn(tester, wordsField, r'$simp');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets('when #greet is written in its box, '
+          'then no list opens.', (tester) async {
+        await startWith(tester, backend, chat: ChatState.search.id);
+        await openSendFeedback(tester);
+
+        await typeIn(tester, wordsField, '#greet');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets('when /comp is written in its box, '
+          'then no list opens.', (tester) async {
+        await startWith(tester, backend, chat: ChatState.search.id);
+        await openSendFeedback(tester);
+
+        await typeIn(tester, wordsField, '/comp');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets('when @Sear is written in its box, '
+          'then no list opens.', (tester) async {
+        await startWith(tester, backend, chat: ChatState.search.id);
+        await openSendFeedback(tester);
+
+        await typeIn(tester, wordsField, '@Sear');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets('when @Sear is written over the reply it quotes, '
+          'then no list opens.', (tester) async {
+        await startWith(tester, backend, chat: ChatState.search.id);
+        await openSendFeedback(tester);
+
+        await typeIn(tester, quoteField, '@Sear');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets(
+        'when an address and @Sear are written in its box, and Send it clicked, '
+        'then they go as they were typed.',
+        (tester) async {
+          await startWith(tester, backend, chat: ChatState.search.id);
+          await openSendFeedback(tester);
+
+          await typeIn(tester, wordsField, 'Ask ada@example.com or @Sear');
+          await tester.tap(sendIt);
+          await settle(tester);
+
+          expect(
+            backend.answersReported.single.words,
+            'Ask ada@example.com or @Sear',
+          );
+        },
+      );
+    },
+  );
 }
