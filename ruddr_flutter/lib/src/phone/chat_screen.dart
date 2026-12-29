@@ -12,6 +12,7 @@ import '../shell/new_chat.dart';
 import '../shell/new_chat_face.dart';
 import '../shell/project_rename.dart' show ChatProjectName, RenamingAfter;
 import '../shell/state_strip.dart';
+import '../shell/system_drops.dart' show DropArea;
 import '../shell/team.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -220,7 +221,7 @@ class ChatScreen extends HookConsumerWidget {
     // them standing on the keyboard, its top going out of sight, as the
     // agent's screen does, and its body gives way under them. The keyboard's
     // steps lay it out again, and build none of it (A178).
-    return OverKeyboard(
+    final screen = OverKeyboard(
       least:
           (full ? 0 : PhoneAppBar.heightOf(context) + StateStrip.height) +
           doorsHeight,
@@ -322,6 +323,9 @@ class ChatScreen extends HookConsumerWidget {
         ],
       ),
     );
+    // What's dropped anywhere on it goes in its box, in a desktop's narrow
+    // window (A541).
+    return DropArea(child: screen);
   }
 }
 

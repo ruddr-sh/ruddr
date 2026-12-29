@@ -10,6 +10,7 @@ import 'open_chat.dart';
 import 'phone_line.dart' show phoneTopProvider;
 import 'rail_state.dart';
 import 'roles_view.dart' show rolesViewProvider;
+import 'system_drops.dart' show DropArea;
 
 /// Whether the chat area shows the view of the chat known by [known], the
 /// key its new chat had or its id: its thread, which a new chat's composer
@@ -45,12 +46,20 @@ bool chatAreaShows(WidgetRef ref, Object? known, {bool screen = false}) {
 /// fade, so that nothing pressed or clicked in between goes to a chat on
 /// its way out.
 class InputWhileShown extends HookConsumerWidget {
-  const InputWhileShown({super.key, required this.shows, required this.child});
+  const InputWhileShown({
+    super.key,
+    required this.shows,
+    this.takesDrops = false,
+    required this.child,
+  });
 
   /// Whether the chat area shows the view, from the new chat, the open chat,
   /// its screen, the chats' list and their keys, the project's view open,
   /// and the screen the phone shows over them ([phoneTopProvider]).
   final bool Function(WidgetRef ref) shows;
+
+  /// Whether what's dropped anywhere on it goes in its box ([DropArea]; A541).
+  final bool takesDrops;
 
   final Widget child;
 
@@ -83,7 +92,10 @@ class InputWhileShown extends HookConsumerWidget {
     return Focus.withExternalFocusNode(
       focusNode: keyboard,
       includeSemantics: false,
-      child: PointerGateScope(gate: pointer, child: pointer.guard(child)),
+      child: PointerGateScope(
+        gate: pointer,
+        child: pointer.guard(takesDrops ? DropArea(child: child) : child),
+      ),
     );
   }
 }

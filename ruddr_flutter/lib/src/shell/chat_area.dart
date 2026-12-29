@@ -446,6 +446,7 @@ class _ChatView extends HookConsumerWidget {
     // thread name with an @ is for its agent, the open chat or a preview.
     final view = InputWhileShown(
       shows: (ref) => chatAreaShows(ref, known),
+      takesDrops: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
