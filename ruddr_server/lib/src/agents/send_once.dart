@@ -7,7 +7,7 @@ import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../refusals.dart';
 import '../tells_in_order.dart';
-import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
+import '../transcripts/chat_tail.dart' show TailLoopStop;
 import '../transcripts/goal_book.dart' show goalClearCommand, goalNotice;
 import '../chats/box_drafts.dart' show BoxSend;
 import '../transcripts/transcript_place.dart';
@@ -38,7 +38,7 @@ typedef KeepsCall =
 ///   carries its id ([withSendId]); for one that stops its chat's loop
 ///   (S531; [SentMessage.stopsLoop]), drawn nowhere, and the loop's stop
 ///   its agent makes in the turn it opened or went into drawn by you
-///   ([follow]; [SentMessage.stopLine]);
+///   ([loopStopped]; [SentMessage.stopLine]);
 /// - **refused**, with why: nothing went, and the next send of its id
 ///   goes as a first. So is one held that you canceled ([writesOf]);
 /// - **none**, once its agent's box still held it as the server stopped
@@ -90,10 +90,8 @@ final class SendOnce {
   final _stopOfLine = <String, String>{};
 
   /// Each agent's line of a loop's stop whose message of yours no line
-  /// proved a send's yet, by that message's item's id ([follow]).
+  /// proved a send's yet, by that message's item's id ([loopStopped]).
   final _stopAfter = <String, String>{};
-
-  StreamSubscription<({int chatId, TailEvent event})>? _following;
 
   /// The writes of [_stopOfLine] under way, which [close] waits for.
   final _stopWrites = <Future<void>>{};
@@ -324,7 +322,7 @@ final class SendOnce {
   /// [SentMessage.stopsLoop]) draws nothing, neither your message nor a
   /// line: the record says so, never its words. The loop's stop its agent
   /// made in the turn that Stop opened or went into is the one line,
-  /// by you, with the Stop's id ([follow]); any other stays its agent's.
+  /// by you, with the Stop's id ([loopStopped]); any other stays its agent's.
   /// The server's own `/loop` that set its chat's loop again (S532;
   /// [loopSetAgain]) is the loop set again, with its words, Ruddr's, and
   /// no id of the app's. Its own `/goal resume` (S541; [goalResumed]) is
@@ -353,23 +351,24 @@ final class SendOnce {
         _ => item,
       };
 
-  /// Follows each chat's tail for the loop's stops its agent makes
-  /// ([TailLoopStop]): one in the turn a Stop of yours opened or went into
-  /// answers it, and is kept on its record ([SentMessage.stopLine]), so a
-  /// restart draws it so too. One whose message no line proved a send's
-  /// yet waits for that proof ([typed]).
-  void follow(Stream<({int chatId, TailEvent event})> events) {
-    _following ??= events.listen((told) {
-      if (told.event case TailLoopStop(:final yours, :final stop)) {
-        switch (_sendOfItem[yours]) {
-          case final sendId?:
-            _answered(sendId, stop);
-          case null:
-            _stopAfter[yours] = stop;
-        }
-      }
-    });
+  /// The loop's stop [stop] its agent made ([TailLoopStop]; S531): one in the
+  /// turn [yours], a Stop of yours, opened or went into answers it, and is kept
+  /// on its record ([SentMessage.stopLine]), so a restart draws it so too. One
+  /// whose message no line proved a send's yet waits for that proof ([typed]).
+  /// Read back, it's told so again (S869), and changes nothing.
+  void loopStopped({required String yours, required String stop}) {
+    switch (_sendOfItem[yours]) {
+      case final sendId?:
+        _answered(sendId, stop);
+      case null:
+        _stopAfter[yours] = stop;
+    }
   }
+
+  /// Whether send [sendId] is a Stop of yours whose loop's stop no line has
+  /// told yet ([loopStopped]).
+  bool awaitsStop(String? sendId) =>
+      _loopStops.contains(sendId) && !_stopOfLine.containsValue(sendId);
 
   /// The loop's stop [line], its agent's, made in the turn the send
   /// [sendId] opened or went into: kept as that Stop's, where it is one.
@@ -1056,7 +1055,6 @@ final class SendOnce {
   /// nothing more.
   Future<void> close() async {
     _stopping = true;
-    await _following?.cancel();
     await Future.wait(List.of(_stopWrites));
     leaveUnsent();
     await _retypes.close();

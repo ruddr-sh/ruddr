@@ -57,7 +57,13 @@ import '../transcripts/adapter.dart'
         typedNote;
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart'
-    show QueuedMessage, TailDequeued, TailEvent, TailItems, TailNoteIn;
+    show
+        QueuedMessage,
+        TailDequeued,
+        TailEvent,
+        TailItems,
+        TailLoopStop,
+        TailNoteIn;
 import '../transcripts/file_tail.dart' show FileTail;
 import '../transcripts/goal_book.dart'
     show
@@ -18672,24 +18678,62 @@ final class AgentService {
   /// How far back a start reads chat [chatId]'s transcript to prove the turn
   /// asks its record holds open, as a tail that starts reads none of it
   /// ([transcriptTakes], [transcriptPulls]): from where the oldest was asked
-  /// ([_askedFrom]), the same proof applied to the same session's transcript
-  /// (S207). Null for none.
-  TranscriptPlace? proofFrom(int chatId) => _askedFrom(chatId)?.place;
+  /// ([askedFrom]), the same proof applied to the same session's transcript
+  /// (S207); or a Stop of yours its agent took, in the turn under way then,
+  /// which its loop's stop answers (S531). Null for none.
+  TranscriptPlace? proofFrom(int chatId) => _askedOn(
+    chatId,
+    (terminal) => terminal.live,
+    (ask) => ask.open && (ask.takenAt == null || sendOnce.awaitsStop(ask.send)),
+  )?.place;
 
   /// Where the oldest turn ask chat [chatId]'s record holds open, not taken
-  /// yet, was asked, one from before S207 with no form too. One with no
-  /// place, as a server before S674 kept it, stands where its terminal's
-  /// launch found that transcript ending, or, for a session it started, before
-  /// its start. Null for no such ask.
-  PlacedLine? _askedFrom(int chatId) {
+  /// yet, was asked, one from before S207 with no form too. Null for no such
+  /// ask.
+  PlacedLine? askedFrom(int chatId) => _askedOn(
+    chatId,
+    (terminal) => terminal.live,
+    (ask) => ask.open && ask.takenAt == null,
+  );
+
+  /// Where the oldest message typed into chat [chatId]'s agent whose line may
+  /// have come with no tail to tell it was typed (S869), its ask open no more:
+  /// one its terminal ended with, not taken as far as its record heard; or one
+  /// that stands with no line (S752). Null for none.
+  PlacedLine? lateFrom(int chatId) =>
+      [
+        _askedOn(
+          chatId,
+          (terminal) => !terminal.live,
+          (ask) => ask.phase == m.AskPhase.lost && ask.takenAt == null,
+        ),
+        for (final it in sendOnce.awaitingLine(chatId))
+          (place: it.after!, at: it.at),
+      ].fold(
+        null,
+        (oldest, it) => _olderOf(chatId, oldest, it),
+      );
+
+  /// Where the oldest turn ask of chat [chatId]'s latest terminal that
+  /// [awaits] was asked, that terminal one that [stands] so. One with no place,
+  /// as a server before S674 kept it, stands where its terminal's launch found
+  /// that transcript ending, or, for a session it started, before its start.
+  /// Null for no such ask.
+  PlacedLine? _askedOn(
+    int chatId,
+    bool Function(m.TerminalRec terminal) stands,
+    bool Function(m.AskRec ask) awaits,
+  ) {
     final record = _moves.recordOf(chatId);
+    final terminal = record?.liveTerminal ?? record?.latestTerminal;
+    if (record == null || terminal == null || !stands(terminal)) return null;
     // In the order they were asked, the oldest first.
-    final oldest = record?.liveAsks
-        .where((it) => it.isTurn && it.takenAt == null)
+    final oldest = record.asks
+        .where((it) => it.isTurn && it.terminal == terminal.address)
+        .where(awaits)
         .firstOrNull;
-    if (oldest == null) return null;
-    final place = record?.liveTerminal?.placeAt(oldest.from ?? m.Place.start);
-    return place == null
+    final place = terminal.placeAt(oldest?.from ?? m.Place.start);
+    return oldest == null || place == null
         ? null
         : (place: place, at: oldest.at ?? DateTime.utc(0));
   }
@@ -18978,7 +19022,8 @@ final class AgentService {
   /// Tells chat [chatId]'s record what [event], its transcript's, proves of
   /// what was typed into its agent (S207, S296): the messages it took, or that
   /// wait in its queue, the server's typed notes among them, and those pulled
-  /// back. A line read again proves nothing twice.
+  /// back; and which of your Stops a loop's stop answers. A line read again
+  /// proves nothing twice.
   void proveBy(int chatId, TailEvent event) {
     switch (event) {
       case TailItems(:final items, :final places):
@@ -19002,6 +19047,10 @@ final class AgentService {
           queued: queued,
           whole: whole,
         );
+      // A loop's stop its agent made in the turn a Stop of yours opened is that
+      // Stop's, by you (S531).
+      case TailLoopStop(:final yours, :final stop):
+        sendOnce.loopStopped(yours: yours, stop: stop);
       default:
     }
   }
@@ -19165,7 +19214,7 @@ final class AgentService {
   Future<bool> _readToEnd(int chatId) async {
     final oldest = _oldestGoing(chatId);
     final sentAfter = TranscriptPlace.parse(oldest?.sentAfter);
-    final asked = _askedFrom(chatId);
+    final asked = askedFrom(chatId);
     if (oldest == null && asked == null) return true;
     try {
       final events = await readSince?.call(

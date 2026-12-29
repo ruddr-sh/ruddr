@@ -106,6 +106,20 @@ void main() {
           (item.id, item.goalLine?.by, item.sendId),
     ];
 
+    /// The lines of a page of [agent]'s thread in [world] that say a loop
+    /// stopped, once one of them is yours (mechanics only).
+    Future<List<(String, GoalActor?, String?)>> stopsYours(
+      ChatWorld world,
+      AgentView agent,
+    ) async {
+      var stops = const <(String, GoalActor?, String?)>[];
+      await until(() async {
+        stops = stopsIn((await world.transcripts.page(agent.chatId)).items);
+        return stops.any((stop) => stop.$2 == GoalActor.you);
+      }, what: 'a loop\'s stop by you');
+      return stops;
+    }
+
     group(
       'Given an idle Claude chat running the loop 4f2a9c10, your Stop of it sent from the strip with the id stop-1, its line read as Claude records it, then Claude\'s CronDelete of that loop in the turn it opened, and that turn\'s end,',
       () {
@@ -183,6 +197,83 @@ void main() {
             expect(stopsIn(items), [('call-d1', GoalActor.you, 'stop-1')]);
           },
         );
+      },
+    );
+
+    test(
+      'Given an idle Claude chat running the loop 4f2a9c10, and your Stop of it, sent from the strip with the id stop-6, as the server stopped, before Claude took it, '
+      'when Claude takes it, stops that loop and ends its turn, and the server starts again, '
+      'then the loop\'s stop is one line, by you, with your Stop\'s id.',
+      () async {
+        final before = await ChatWorld.start(builder);
+        final now = DateTime.now().toUtc();
+        final (agent, path) = await loopIn(
+          before,
+          'loop-stop-6',
+          now.subtract(const Duration(minutes: 1)),
+        );
+        await before.agents.sendToChat(
+          agent.chatId,
+          stop,
+          sendId: 'stop-6',
+          stopsLoop: true,
+        );
+        await before.close();
+
+        final at = DateTime.now().toUtc();
+        await writeLines(path, [
+          claudePrompt('line-stop-6', stop, at),
+          claudeCronDeleteCall('d6', '4f2a9c10', at),
+          claudeCronDeleted('d6', '4f2a9c10', at),
+          claudeTurnEnd('end', at.add(const Duration(seconds: 1))),
+        ]);
+        final after = await ChatWorld.start(
+          builder,
+          core: before.core,
+          terminals: before.terminals,
+        );
+        final stops = await stopsYours(after, agent);
+
+        expect(stops, [('call-d6', GoalActor.you, 'stop-6')]);
+      },
+    );
+
+    test(
+      'Given an idle Claude chat running the loop 4f2a9c10, and your Stop of it, sent from the strip with the id stop-7, which Claude took as the server stopped, '
+      'when Claude stops that loop and ends its turn, and the server starts again, '
+      'then the loop\'s stop is one line, by you, with your Stop\'s id.',
+      () async {
+        final before = await ChatWorld.start(builder);
+        final now = DateTime.now().toUtc();
+        final (agent, path) = await loopIn(
+          before,
+          'loop-stop-7',
+          now.subtract(const Duration(minutes: 1)),
+        );
+        await before.agents.sendToChat(
+          agent.chatId,
+          stop,
+          sendId: 'stop-7',
+          stopsLoop: true,
+        );
+        final at = DateTime.now().toUtc();
+        await writeLines(path, [claudePrompt('line-stop-7', stop, at)]);
+        await fateOnce(before, 'stop-7', SendFateKind.typed);
+        await before.close();
+
+        await writeLines(path, [
+          claudeCronDeleteCall('d7', '4f2a9c10', at),
+          claudeCronDeleted('d7', '4f2a9c10', at),
+          claudeTurnEnd('end', at.add(const Duration(seconds: 1))),
+        ]);
+        final after = await ChatWorld.start(
+          builder,
+          core: before.core,
+          terminals: before.terminals,
+        );
+        final stops = await stopsYours(after, agent);
+
+        expect(stops, [('call-d7', GoalActor.you, 'stop-7')]);
       },
     );
 

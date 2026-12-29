@@ -27,6 +27,10 @@ abstract interface class ThreadIndex {
   /// order.
   List<ThreadSpan> spansOf(int chatId);
 
+  /// Knows what chat [chatId]'s transcripts gained of its threads' lines that
+  /// no tail told (S869), as while the server was away.
+  Future<void> readOn(int chatId);
+
   /// Chat [chatId]'s transcript [from] is in the file [to] now (S778), its
   /// lines where they were: so are its threads'. Before any line of it is
   /// told there.

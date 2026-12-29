@@ -2038,6 +2038,13 @@ final class ChatList {
           await tail.close();
           return;
         }
+        // Its threads' lines that came before the tail started, before anyone
+        // reads the chat by it (S869).
+        await transcripts.threads?.readOn(chatId);
+        if (_closed || !_rows.containsKey(chatId)) {
+          await tail.close();
+          return;
+        }
         // Not caught up as its tail follows, till that's read too.
         _readLate(chatId);
         _tails[chatId] = tail;
