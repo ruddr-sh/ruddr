@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Builds the WPE WebKit that Ruddr's app on Linux carries, which draws its
 # pages and sites (platform.md, How people get it). It takes 1.5 hours or more on
-# GitHub's runner, so the release keeps what it made for as long as nothing it's
-# made from changes (.github/workflows/release.yml), and try.sh runs it when
-# it's given none.
+# GitHub's runner, so GitHub keeps what it made for as long as nothing it's
+# made from changes (.github/actions/webkit), and try.sh runs it when it's
+# given none.
 #
 #   ruddr_flutter/linux/webkit/build.sh <folder>
 #

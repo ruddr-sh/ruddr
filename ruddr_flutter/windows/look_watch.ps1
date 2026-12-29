@@ -56,7 +56,7 @@ while (Test-Look) {
   try {
     . (Join-Path $PSScriptRoot 'look.ps1')
     Save-Screen 'not-over'
-    Note 'failed' "The look was still at this after $Minutes minutes, and was ended here: not-over.png is its screen then, and machine.txt the machine each minute."
+    Note 'failed' 'It comes to its end.' "not-over.png; it was still at this after $Minutes minutes, and was ended here; machine.txt has the machine each minute"
     if ($Also -and (Test-Path $Also)) {
       foreach ($file in Get-ChildItem $Also -Recurse -Include *.png, *.log, report.md, shown.txt) {
         $to = Join-Path $Out $file.Name

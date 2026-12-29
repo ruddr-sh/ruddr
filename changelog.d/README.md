@@ -147,14 +147,21 @@ A release is what people outside get, once the owner approves it (first-release/
 
    It refuses, changing nothing: while an entry is pending; at a commit that doesn't hold every install since the last release; with no line, or one that isn't an entry; for a change no install since the last release brought, or that two lines tell; and for a version that isn't after the newest.
 3. **Land `CHANGELOG.md`** as `chore: Ruddr 1.1.0`. The release is built from that commit, and takes its build number, `dart run tool/changelog.dart number --at <that commit>`, which the server's bundle bakes too.
-4. **Print what each place shows:**
+4. **Walk it,** on that commit, which the release is built from, with nothing else landing until step 6 is done: a day with it on every system it runs on:
+
+   ```bash
+   gh workflow run walks.yml --ref main
+   ```
+
+   The run's page says first what was walked, which has to be `main` as it is, then whether it holds, and each step of it in a table, a column a system. A step that failed has its picture's name there. The run makes packages of its own for it, on GitHub's machines (`ruddr_flutter/README.md`, *Its walks*).
+5. **Print what each place shows:**
 
    ```bash
    dart run tool/changelog.dart notes --version 1.1.0 --for github
    ```
 
    `github` has the lines, then the rest by kind, folded. `google-play` and `app-store` have the lines the phone shows, in order and in plain text, as many whole ones as fit 500 and 4,000 characters; what doesn't fit is named on stderr, and it refuses when not even the first does.
-5. **Put it out,** with nothing else landing until `release.yml`'s run is done:
+6. **Put it out,** once it holds, with nothing else landing until `release.yml`'s run is done:
 
    ```bash
    gh workflow run ci.yml --ref main   # every check, on that commit

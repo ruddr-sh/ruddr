@@ -6,7 +6,8 @@
 #                                `you`, whom it starts as, and what the
 #                                server's bundle builds with
 #   look_wsl.sh stage <folder>   as you: builds the bundle and stages it in
-#                                <folder>, a path of Windows', as C:/x
+#                                <folder>, a path of Windows', as C:/x; a
+#                                second time, of the commit checked out since
 set -euo pipefail
 checkout=$(cd "$(dirname "$0")/../../.." && pwd)
 
@@ -24,14 +25,20 @@ case ${1:-} in
   stage)
     to=$(wslpath -u "$2")
     # In its own disk, where a build is many times faster than in Windows'.
-    git -c "safe.directory=$checkout" -c "safe.directory=$checkout/.git" \
-      clone --quiet "file://$checkout" "$HOME/ruddr"
-    cd "$HOME/ruddr"
-    version=$(sed -n 's/^ *flutter-version: *//p' .github/actions/setup/action.yml | sort -u)
-    git clone --quiet --depth 1 --branch "$version" \
-      https://github.com/flutter/flutter.git "$HOME/flutter"
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
-      sh -s -- -y --profile minimal > /dev/null
+    reads=(-c "safe.directory=$checkout" -c "safe.directory=$checkout/.git")
+    if [ -d "$HOME/ruddr" ]; then
+      cd "$HOME/ruddr"
+      git "${reads[@]}" fetch --quiet origin HEAD
+      git checkout --quiet --detach FETCH_HEAD
+    else
+      git "${reads[@]}" clone --quiet "file://$checkout" "$HOME/ruddr"
+      cd "$HOME/ruddr"
+      version=$(sed -n 's/^ *flutter-version: *//p' .github/actions/setup/action.yml | sort -u)
+      git clone --quiet --depth 1 --branch "$version" \
+        https://github.com/flutter/flutter.git "$HOME/flutter"
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+        sh -s -- -y --profile minimal > /dev/null
+    fi
     export PATH="$HOME/flutter/bin:$HOME/.cargo/bin:$PATH"
     dart --version
     tool/ci/fetch.sh ruddr_client ruddr_server

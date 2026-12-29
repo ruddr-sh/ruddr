@@ -8,6 +8,8 @@ environment:
 dependencies:
   # test_style.dart reads the test files' syntax (L214).
   analyzer: ^14.5.0
+  # walks.dart reads which walks walks.yml lists (S762).
+  yaml: ^3.1.3
 
 dev_dependencies:
   lints: ^6.0.0

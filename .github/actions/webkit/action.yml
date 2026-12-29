@@ -1,0 +1,28 @@
+# The WebKit that Linux's app carries (A485), left in build/webkit/ as
+# webkit-dev.tar.xz, for a release (release.yml) and for the walks of a day
+# (walks.yml). It takes 1.5 hours or more to compile, so GitHub keeps it by
+# what it's made from: its version, our changes to it, and how it's built.
+# Each night's rehearsal of a release asks for it, so it stays kept, and one
+# that changed is compiled by that night, before the release that takes it.
+# The repository is checked out before it.
+name: The WebKit Linux's app carries
+description: Takes the one GitHub keeps, or compiles it and has it kept.
+runs:
+  using: composite
+  steps:
+    - name: The one kept
+      id: kept
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/webkit/webkit-dev.tar.xz
+        key: webkit-${{ hashFiles('ruddr_flutter/linux/webkit/Containerfile', 'ruddr_flutter/linux/webkit/build.sh', 'ruddr_flutter/linux/webkit/build_in.sh', 'ruddr_flutter/linux/webkit/*.patch') }}
+    - name: Compile it
+      if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      run: ruddr_flutter/linux/webkit/build.sh build/webkit
+    - name: Keep it for the runs to come
+      if: steps.kept.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/webkit/webkit-dev.tar.xz
+        key: ${{ steps.kept.outputs.cache-primary-key }}
