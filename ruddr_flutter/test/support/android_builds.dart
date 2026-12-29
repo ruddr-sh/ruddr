@@ -119,6 +119,9 @@ Future<Built> buildAndroid(
       'RUDDR_GOOGLE_SERVICES': googleServices,
       'GRADLE_OPTS': '-Dorg.gradle.daemon=false',
       'ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy': 'in-process',
+      // A guarded run's own settings have Flutter build in memory (S760):
+      // this build goes in build/, by the settings it has otherwise.
+      'XDG_CONFIG_HOME': ?Platform.environment['GUARD_FLUTTER_SETTINGS'],
     },
   );
   addTearDown(() => stopTree(build.pid));
