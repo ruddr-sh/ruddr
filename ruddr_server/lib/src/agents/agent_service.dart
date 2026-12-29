@@ -1860,14 +1860,15 @@ final class AgentService {
                 member.coordinatorChatId == chatId &&
                 _moves.recordOf(member.id!)?.stand is m.Pausing,
           ),
-      // Read for one with nothing of it up alone, whose start or resume it
-      // holds back.
+      // Read for one with nothing of it up alone, or that pauses, whose start
+      // or resume it holds back.
       allPaused:
           switch (_moves.recordOf(chatId)?.stand) {
-            m.Paused() || m.Ended() => true,
+            m.Paused() || m.Pausing() || m.Ended() => true,
             _ => false,
           } &&
           pauseAllStands,
+      pull: _pullOfAll,
       hadTurn: hadTurn?.call(chatId) ?? false,
       turnsRead: turnsRead?.call(chatId) ?? true,
       compacts: chat == null || compactsOn(chat),
@@ -1983,6 +1984,21 @@ final class AgentService {
   bool? _pulled;
   var _pullsOfAll = 0;
 
+  /// Pause all's latest pull, by its count since this server started (S776;
+  /// [m.AgentWorld.pull]): what brings an agent back some time after it was
+  /// asked carries the one it answers, and a later pull overtakes it.
+  int get pullOfAll => _pullOfAll;
+  var _pullOfAll = 0;
+
+  /// The pull that what Ruddr asks of a chat, from its record as it reads
+  /// it now, answers (S776): while a pull is under way, the one before it,
+  /// as that record may be still to hear the newest.
+  int get _pullRead => _pulled ?? false ? _pullOfAll - 1 : _pullOfAll;
+
+  /// Whether a move of chat [chatId]'s record is under way, which
+  /// [recordOf] doesn't tell yet (S776): what it brings may go on.
+  bool isMoving(int chatId) => _moves.isMoving(chatId);
+
   /// Runs [pull], Pause all's when it [holds], else Resume all's, which
   /// every way an agent gets to run reads from here on ([pauseAllStands]).
   Future<T> pullingAll<T>(
@@ -1990,6 +2006,7 @@ final class AgentService {
     required bool holds,
   }) async {
     final mine = ++_pullsOfAll;
+    if (holds) _pullOfAll++;
     _pulled = holds;
     try {
       return await pull();
@@ -4059,7 +4076,7 @@ final class AgentService {
       _ => false,
     };
     final m.AgentMove move = waits
-        ? const m.Resume()
+        ? m.Resume(pull: _pullRead)
         : m.NextTry(restart: newProcess || triesOnNewProcess(chatId));
     final took = await _moves.ask(chatId, move) is m.Moved;
     // Its note's typing, once hc answered it, as the try waited before:
@@ -6852,6 +6869,7 @@ final class AgentService {
     Asker by = Asker.you,
     String? sendId,
   }) async {
+    final askedUnder = _pullOfAll;
     await _readBoth();
     if (request.kind == AgentKind.unknown) {
       throw AgentException(
@@ -7125,8 +7143,9 @@ final class AgentService {
         wait ?? ComingIn.loading,
       );
     }
-    // Pulled as its row was written: it stops as it's up (S696).
-    if (by != Asker.you && pauseAllStands) {
+    // Pulled as its row was written, or since you asked it (S776): it stops
+    // as it's up (S696). One you start while it stands runs.
+    if (pauseAllStands && (by != Asker.you || askedUnder != _pullOfAll)) {
       await _moves.ask(chat.id!, const m.Pause(why: m.PauseCause.pauseAll));
     }
     // Shown from the request on, while its session waits.
@@ -7215,7 +7234,10 @@ final class AgentService {
     }
     _log('chat $chatId waits to start: Pause all stands');
     if (!_standsBeside(chatId)) {
-      await _moves.ask(chatId, const m.Resume(why: m.ResumeCause.all));
+      await _moves.ask(
+        chatId,
+        m.Resume(why: m.ResumeCause.all, pull: _pullOfAll),
+      );
     }
     return _notLive(chat);
   }
@@ -14596,8 +14618,10 @@ final class AgentService {
   /// goes in once it is ready. A second resume while one runs shares it; a
   /// chat whose agent is live returns that agent; one pausing resumes once
   /// paused (rule 4). One of Ruddr's own while Pause all stands leaves it
-  /// paused, held for Resume all (S696). When hc's answer is lost, the chat
-  /// waits for hc to report its terminal, as a launch's does (§12.3).
+  /// paused, held for Resume all (S696), and one that answers a [pull] of
+  /// it brings nobody back once a later one was made (S776). When hc's
+  /// answer is lost, the chat waits for hc to report its terminal, as a
+  /// launch's does (§12.3).
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `stopped` for one that ended, is archived, or has no
@@ -14606,6 +14630,7 @@ final class AgentService {
   Future<AgentView> resume(
     int chatId, {
     m.ResumeCause why = m.ResumeCause.you,
+    int? pull,
   }) async {
     await _readBoth();
     if (!_chats.containsKey(chatId)) {
@@ -14614,7 +14639,7 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
-    final asked = await _moves.ask(chatId, m.Resume(why: why));
+    final asked = await _moves.ask(chatId, m.Resume(why: why, pull: pull));
     switch (asked) {
       case m.Refused(:final reason, kind: m.Refusal.shares):
         if (_liveAgentOf(chatId) case final agent? when reason == 'it runs') {
@@ -15673,9 +15698,13 @@ final class AgentService {
   }
 
   /// Resumes [chatId], its failure logged.
-  void _resumeLogged(int chatId, {m.ResumeCause why = m.ResumeCause.you}) {
+  void _resumeLogged(
+    int chatId, {
+    m.ResumeCause why = m.ResumeCause.you,
+    int? pull,
+  }) {
     unawaited(
-      resume(chatId, why: why).then<void>(
+      resume(chatId, why: why, pull: pull).then<void>(
         (_) {},
         onError: (Object error) {
           _log('could not resume chat $chatId for its message: $error');
@@ -16861,7 +16890,9 @@ final class AgentService {
       if (message.forChatId == null || message.wakes) continue;
       _setWakes(message, true);
       for (final each in _namedAsleep(chatId, message.text)) {
-        if (_moves.recordOf(each)?.stand is! m.Ended) _resumeLogged(each);
+        if (_moves.recordOf(each)?.stand is m.Ended) continue;
+        // Not your word of now: a pull its chat is yet to hear holds both.
+        _resumeLogged(each, pull: _pullRead);
       }
     }
   }

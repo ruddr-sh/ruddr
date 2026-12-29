@@ -134,6 +134,9 @@ final class AgentRun {
   /// Whether Pause all stands: it holds a chat, this one or another (S696).
   bool allPaused = false;
 
+  /// Pause all's latest pull, by its count (S776).
+  int pull = 0;
+
   /// Whether its session has had a turn, as its transcripts tell.
   bool hadTurn = false;
 
@@ -190,6 +193,7 @@ final class AgentRun {
     membersPausing: membersPausing,
     // It stands while it holds this one, whatever else it holds.
     allPaused: allPaused || AgentMachine.rowOf(record).inPauseAll,
+    pull: pull,
     hadTurn: hadTurn,
     compacts: compacts,
     compactionOff: compactionOff,

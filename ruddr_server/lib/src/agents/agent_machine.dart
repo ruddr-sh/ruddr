@@ -52,6 +52,7 @@ final class AgentWorld {
     this.teamPausing = false,
     this.membersPausing = false,
     this.allPaused = false,
+    this.pull = 0,
     this.hadTurn = false,
     this.turnsRead = true,
     this.compacts = true,
@@ -94,6 +95,10 @@ final class AgentWorld {
   /// agent it holds is let go. What runs meanwhile is what you let go or
   /// started yourself: every other start and resume waits for Resume all.
   final bool allPaused;
+
+  /// Pause all's latest pull, by its count since the server started (S776):
+  /// a return that answers an earlier one ([AgentMove.answers]) is overtaken.
+  final int pull;
 
   /// Whether its session has had a turn, as its transcripts tell (S85):
   /// a pick compacts first only then, as Claude refuses to compact none,
@@ -257,6 +262,9 @@ abstract final class AgentMachine {
       'its project is being renamed: the rename resumes it once its folder '
       'moved';
 
+  /// The refusal of a return that a later pull of Pause all has overtaken.
+  static const overtaken = 'Pause all was pulled again since';
+
   /// A record's first move: a launch or a bring-in, refused while a rename
   /// holds its project. One you didn't ask yourself waits while Pause all
   /// stands (S696): it's Paused for it, nothing launched, and starts as it's
@@ -342,6 +350,10 @@ abstract final class AgentMachine {
   static Asked ask(AgentRecord record, AgentMove move, AgentWorld world) {
     if (record.deleted) return const Refused('deleted');
     final step = _Step(record, move, world);
+    // What brings an agent back answers the pull it was asked under (S776):
+    // one Pause all was pulled again since brings back nobody. Reopen still
+    // takes its chat out of the archive ([_Commands._reopen]).
+    if (step.overtaken && move is! Reopen) return const Refused(overtaken);
     AgentRecord? reported;
     if (_Reports.reports(move)) {
       if (_Reports.apply(step) case final refused?) return refused;
@@ -784,6 +796,12 @@ final class _Step {
   bool moveFailed = false;
 
   DateTime get now => world.now;
+
+  /// Whether Pause all was pulled again since the pull [move] answers (S776).
+  bool get overtaken => switch (move.answers) {
+    final pull? => pull != world.pull,
+    null => false,
+  };
 
   /// Where [line], one of its chat's transcripts', stands for its live
   /// terminal (S674); with none, where this step does, past each line read

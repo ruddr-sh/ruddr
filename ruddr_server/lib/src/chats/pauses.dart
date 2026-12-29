@@ -543,17 +543,21 @@ final class Pauses {
     await agents.pullingAll(
       holds: true,
       () => Future.wait([
-        for (final chatId in _chatsWhere((record) => record.goesOn))
-          _ask(
-            chatId,
-            _pauseOf(
+        // One whose move is still under way too (S776): its record says in
+        // its turn whether it goes on.
+        for (final chatId in agents.chats.keys)
+          if (agents.isMoving(chatId) ||
+              (agents.recordOf(chatId)?.goesOn ?? false))
+            _ask(
               chatId,
-              m.PauseCause.pauseAll,
-              now: now,
-              by: by,
-              compactsFirst: compactsFirst,
+              _pauseOf(
+                chatId,
+                m.PauseCause.pauseAll,
+                now: now,
+                by: by,
+                compactsFirst: compactsFirst,
+              ),
             ),
-          ),
       ]),
     );
     if (!identical(_pull, pull)) return;
@@ -687,7 +691,8 @@ final class Pauses {
   /// team yet to start one after the other. [afterStart], as the server
   /// starts, each waits for what its last terminal ended to be read, which
   /// it's told as it's back (S683): the reads begin as this does, and end
-  /// within their own bound (AutoResume.lossReadWithin).
+  /// within their own bound (AutoResume.lossReadWithin). Resume all's
+  /// answers the pull it began under, whichever of them it's at (S776).
   Future<Map<int, String>> _resumeInOrder(
     List<int> chatIds,
     m.ResumeCause why, {
@@ -695,6 +700,7 @@ final class Pauses {
     bool afterStart = false,
   }) async {
     final failed = <int, String>{};
+    final pull = agents.pullOfAll;
     Future<void> back(int chatId) async {
       final record = await agents.until(
         chatId,
@@ -709,9 +715,12 @@ final class Pauses {
         if (moves) {
           await agents.untilBack(chatId);
         } else {
-          await agents.resume(chatId, why: why);
+          await agents.resume(chatId, why: why, pull: pull);
         }
       } on Object catch (error) {
+        // Pause all was pulled again since (S776): that pull has it, or the
+        // Resume all after it.
+        if (why == m.ResumeCause.all && pull != agents.pullOfAll) return;
         // Ruddr's own resume, as a rename's: it waits for Resume all.
         if (agents.rowOf(chatId)?.inPauseAll ?? false) return;
         _logLine('could not resume chat $chatId: $error');
@@ -780,12 +789,16 @@ final class Pauses {
   /// folder, a coordinator before its members: one paused comes back, one
   /// still short of its mark goes back where it was, one past it comes
   /// back after its stop (rule 4). Each interrupted agent takes its try.
-  /// One that can't come back stays paused. Returns the chats Pause all
+  /// One that can't come back stays paused. One you pulled Pause all again
+  /// after brings back nobody (S776): each step of it answers its own pull
+  /// ([m.AgentMove.answers]). Returns the chats Pause all
   /// held, paused or pausing, as they stood, at once, for the app to
   /// reopen their panels; the resumes go on, each failure logged.
   Future<List<int>> resumeAll() async {
+    final pulled = _pulled;
     await agents.untilRead();
-    await _pulled;
+    await pulled;
+    if (!identical(pulled, _pulled)) return const [];
     return _lift(
       also: [
         for (final chat in agents.chats.values)
@@ -804,6 +817,7 @@ final class Pauses {
     List<int> back = const [],
     bool afterStart = false,
   }) async {
+    final pull = agents.pullOfAll;
     final held = [
       for (final chat in agents.chats.values)
         if (agents.rowOf(chat.id!)?.inPauseAll ?? false) chat.id!,
@@ -834,11 +848,13 @@ final class Pauses {
       () => Future.wait([
         for (final chatId in held)
           if (agents.recordOf(chatId)?.stand is m.Pausing)
-            _ask(chatId, const m.Resume(why: m.ResumeCause.all))
+            _ask(chatId, m.Resume(why: m.ResumeCause.all, pull: pull))
           else if (agents.recordOf(chatId)?.stand is m.Paused)
-            _ask(chatId, const m.LetGo()),
+            _ask(chatId, m.LetGo(pull: pull)),
       ]),
     );
+    // Pulled again meanwhile: that pull has them all (S776).
+    if (pull != agents.pullOfAll) return shown;
     _lettingGo.removeAll(held);
     _bringBack(
       [...letGo, ...held],
@@ -886,14 +902,16 @@ final class Pauses {
   /// [AgentService.resume] does, the coordinator before its members; one
   /// whose pause is still under way goes back where it was, or comes back
   /// after its stop (rule 4). Completes once each is back; one that can't
-  /// come back is logged, and stays as it is.
+  /// come back is logged, and stays as it is. Those still to come as you pull
+  /// Pause all are reopened held by it, for its Resume all (S776).
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's.
   Future<void> reopen(int chatId) async {
+    final pull = agents.pullOfAll;
     final team = await _teamOf(chatId);
     Future<void> back(int each) async {
-      await _ask(each, const m.Reopen());
+      await _ask(each, m.Reopen(pull: pull));
       final stand = agents.recordOf(each)?.stand;
       if (stand is! m.Pausing && stand is! m.Moving) return;
       // Back as a resume is: hc's answer to its launch (S168, as before).

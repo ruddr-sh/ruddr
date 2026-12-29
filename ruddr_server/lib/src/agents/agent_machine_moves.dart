@@ -134,6 +134,11 @@ sealed class AgentMove {
   /// The log keeps one only when it moves the record to another state.
   bool get turn => false;
 
+  /// The pull of Pause all it was asked under ([AgentWorld.pull]; S776), for
+  /// one that brings an agent back in its order, some time after what asked
+  /// it: a later pull overtakes it. Null for any other.
+  int? get answers => null;
+
   /// Its name in the log.
   String get name;
 }
@@ -1548,9 +1553,17 @@ final class CancelPause extends AgentMove {
 
 /// Resume, Resume all, the restart's, the rename's or a unit's.
 final class Resume extends AgentMove {
-  const Resume({this.why = ResumeCause.you});
+  const Resume({this.why = ResumeCause.you, this.pull});
 
   final ResumeCause why;
+
+  /// The pull it answers ([answers]): Resume all's always has one, the first
+  /// with none given, so that one asked without it brings back nobody once
+  /// Pause all was pulled. Yours, asked as you ask it, has none.
+  final int? pull;
+
+  @override
+  int? get answers => pull ?? (why == ResumeCause.all ? 0 : null);
 
   @override
   Cause get cause => switch (why) {
@@ -1604,7 +1617,14 @@ final class Rerun extends AgentMove {
 
 /// Reopen.
 final class Reopen extends AgentMove {
-  const Reopen();
+  const Reopen({this.pull = 0});
+
+  /// The pull it answers ([answers]): a coordinator's members reopen once
+  /// it's back (S776).
+  final int pull;
+
+  @override
+  int? get answers => pull;
 
   @override
   Cause get cause => const Cause(Asker.you, 'Reopen');
@@ -1901,7 +1921,13 @@ final class Stop extends AgentMove {
 /// paused (S161, as before): it's held no longer, and resumes in its turn
 /// of Resume all's order.
 final class LetGo extends AgentMove {
-  const LetGo();
+  const LetGo({this.pull = 0});
+
+  /// The pull it lets go of ([answers]).
+  final int pull;
+
+  @override
+  int? get answers => pull;
 
   @override
   Cause get cause => const Cause(Asker.you, 'Resume all');
