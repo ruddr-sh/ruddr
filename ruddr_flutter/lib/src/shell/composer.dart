@@ -1472,14 +1472,17 @@ class MessageBox extends HookConsumerWidget {
         ? null
         : ref.watch(shortcutsProvider(listsFor));
     // The names a chat is written out by are its own whoever the words
-    // are for; a pick comes back as its chip as the agent lists it.
-    String marked(String text) => mentions.markedIn(
+    // are for; a pick comes back as its chip as the agent lists it. Only
+    // words that come into the field are marked with its lists, since a
+    // name marked is one you picked from then on: one you type out whole
+    // stays your words.
+    String marked(String text, {bool comes = true}) => mentions.markedIn(
       text,
       ref.read(mentionTargetsProvider(null)),
-      lists: shortcuts?.value,
+      lists: comes ? shortcuts?.value : null,
     );
     final controller = useComposerText(
-      text: marked(words.read(ref)),
+      text: () => marked(words.read(ref)),
       mentions: mentions,
     );
     final images = ref.read(composerImagesProvider.notifier);
@@ -1618,7 +1621,10 @@ class MessageBox extends HookConsumerWidget {
         clears();
         // What its place keeps comes into the field with its chips spaced
         // ([chipsApart]): that spacing alone is no write of yours.
-        if (chipsApartIn(marked(words.read(ref))) == controller.text) return;
+        if (chipsApartIn(marked(words.read(ref), comes: false)) ==
+            controller.text) {
+          return;
+        }
         words.write(ref, mentions.writtenOut(controller.text));
       }
 

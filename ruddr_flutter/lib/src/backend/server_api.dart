@@ -444,7 +444,7 @@ abstract interface class ServerApi {
   Future<ByteData> capture(int decisionId, String name);
 
   /// `decisions.note(decisionId, version, pin, text, path:, element:,
-  /// address:, pageVersion:, images:, sendId:)`: its entry.
+  /// address:, pageVersion:, images:, chips:, sendId:)`: its entry.
   Future<wire.DecisionEntry> note(
     int decisionId,
     int version,
@@ -455,18 +455,20 @@ abstract interface class ServerApi {
     String? address,
     int? pageVersion,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   });
 
   /// `decisions.answer(decisionId, version, options, note, images:,
-  /// withNotes:, sendId:)`: its entry.
+  /// chips:, withNotes:, sendId:)`: its entry.
   Future<wire.DecisionEntry> answerDecision(
     int decisionId,
     int version,
     List<String> options,
     String? note, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     bool? withNotes,
     String? sendId,
     wire.DraftPlace? box,
@@ -475,13 +477,14 @@ abstract interface class ServerApi {
   /// `decisions.delete(decisionId, note)`.
   Future<void> deleteDecisionNote(int decisionId, String note);
 
-  /// `decisions.edit(decisionId, note, text, images:, sendId:)`: its
-  /// entry.
+  /// `decisions.edit(decisionId, note, text, images:, chips:, sendId:)`:
+  /// its entry.
   Future<wire.DecisionEntry> editDecisionNote(
     int decisionId,
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   });
@@ -625,12 +628,13 @@ abstract interface class ServerApi {
   /// `reviews.setAsk(pageId, ask)` (S567).
   Future<void> setReviewAsk(int pageId, String ask);
 
-  /// `reviews.giveTo(pageId, chatId, ask, keepAsk: keepAsk, sendId:)` (S567;
-  /// S698; S714).
+  /// `reviews.giveTo(pageId, chatId, ask, chips: chips, keepAsk: keepAsk,
+  /// sendId:)` (S567; S698; S714; S757).
   Future<wire.Page> giveReview(
     int pageId,
     int chatId,
     String ask, {
+    List<wire.MessageChip>? chips,
     required bool keepAsk,
     String? sendId,
     wire.DraftPlace? box,
@@ -728,12 +732,14 @@ abstract interface class ServerApi {
     String words,
   );
 
-  /// `issues.giveTo(projectId, number, chatId, ask, sendId:)` (S579, S591).
+  /// `issues.giveTo(projectId, number, chatId, ask, chips:, sendId:)`
+  /// (S579, S591, S757).
   Future<void> giveIssue(
     int projectId,
     int number,
     int chatId,
     String ask, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   });
@@ -773,13 +779,14 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
   });
 
-  /// `issues.askDraft(projectId, number, note, text, sendId:)` (S591): the
-  /// ask's entry.
+  /// `issues.askDraft(projectId, number, note, text, chips:, sendId:)`
+  /// (S591, S757): the ask's entry.
   Future<wire.PageEntry> askIssueDraft(
     int projectId,
     int number,
     String? note,
     String text, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   });
@@ -960,11 +967,13 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
   });
 
-  /// `reviews.askDraft(pageId, note, text, sendId: sendId)` (S258; S491).
+  /// `reviews.askDraft(pageId, note, text, chips: chips, sendId: sendId)`
+  /// (S258; S491; S757).
   Future<wire.PageEntry> askDraft(
     int pageId,
     String note,
     String text, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   });
@@ -1217,12 +1226,14 @@ abstract interface class ServerApi {
   /// `state.closed(chatId, at)`.
   Future<void> closedState(int chatId, DateTime at);
 
-  /// `state.ask(chatId, block, text, images:, sendId:)`: its entry.
+  /// `state.ask(chatId, block, text, images:, chips:, sendId:)`: its
+  /// entry.
   Future<wire.StateEntry> askState(
     int chatId,
     String block,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   });
@@ -2555,6 +2566,7 @@ class ClientApi implements ServerApi {
     String? address,
     int? pageVersion,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) => client.decisions.note(
@@ -2567,6 +2579,7 @@ class ClientApi implements ServerApi {
     address: address,
     pageVersion: pageVersion,
     images: images,
+    chips: chips,
     sendId: sendId,
     box: box,
   );
@@ -2578,6 +2591,7 @@ class ClientApi implements ServerApi {
     List<String> options,
     String? note, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     bool? withNotes,
     String? sendId,
     wire.DraftPlace? box,
@@ -2587,6 +2601,7 @@ class ClientApi implements ServerApi {
     options,
     note,
     images: images,
+    chips: chips,
     withNotes: withNotes,
     sendId: sendId,
     box: box,
@@ -2602,6 +2617,7 @@ class ClientApi implements ServerApi {
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) => client.decisions.edit(
@@ -2609,6 +2625,7 @@ class ClientApi implements ServerApi {
     note,
     text,
     images: images,
+    chips: chips,
     sendId: sendId,
     box: box,
   );
@@ -2798,6 +2815,7 @@ class ClientApi implements ServerApi {
     int pageId,
     int chatId,
     String ask, {
+    List<wire.MessageChip>? chips,
     required bool keepAsk,
     String? sendId,
     wire.DraftPlace? box,
@@ -2805,6 +2823,7 @@ class ClientApi implements ServerApi {
     pageId,
     chatId,
     ask,
+    chips: chips,
     keepAsk: keepAsk,
     sendId: sendId,
     box: box,
@@ -2924,6 +2943,7 @@ class ClientApi implements ServerApi {
     int number,
     int chatId,
     String ask, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) => client.issues.giveTo(
@@ -2931,6 +2951,7 @@ class ClientApi implements ServerApi {
     number,
     chatId,
     ask,
+    chips: chips,
     sendId: sendId,
     box: box,
   );
@@ -2999,6 +3020,7 @@ class ClientApi implements ServerApi {
     int number,
     String? note,
     String text, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) => client.issues.askDraft(
@@ -3006,6 +3028,7 @@ class ClientApi implements ServerApi {
     number,
     note,
     text,
+    chips: chips,
     sendId: sendId,
     box: box,
   );
@@ -3203,9 +3226,17 @@ class ClientApi implements ServerApi {
     int pageId,
     String note,
     String text, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
-  }) => client.reviews.askDraft(pageId, note, text, sendId: sendId, box: box);
+  }) => client.reviews.askDraft(
+    pageId,
+    note,
+    text,
+    chips: chips,
+    sendId: sendId,
+    box: box,
+  );
 
   @override
   Future<wire.PageEntry> editDraft(
@@ -3535,6 +3566,7 @@ class ClientApi implements ServerApi {
     String block,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) => client.state.ask(
@@ -3542,6 +3574,7 @@ class ClientApi implements ServerApi {
     block,
     text,
     images: images,
+    chips: chips,
     sendId: sendId,
     box: box,
   );

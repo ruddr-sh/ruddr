@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
 import 'decision.dart';
+import 'shortcuts.dart' show MessageChip;
 
 /// A chat's state as the window shows it (quiet.md, *The state*): its
 /// blocks, in the order each was first written, `now`, the headline, among
@@ -680,6 +681,7 @@ class StateEntry {
     this.question,
     required this.text,
     this.images = const [],
+    this.chips = const [],
     required this.at,
     this.sendId,
   });
@@ -701,6 +703,10 @@ class StateEntry {
   /// them by, in order: none for an answer.
   final List<String> images;
 
+  /// The skills and files you picked in your question, where each stands in
+  /// [text] (S757): none for an answer.
+  final List<MessageChip> chips;
+
   /// When the server took it.
   final DateTime at;
 
@@ -717,10 +723,19 @@ class StateEntry {
       other.question == question &&
       other.text == text &&
       listEquals(other.images, images) &&
+      listEquals(other.chips, chips) &&
       other.at == at &&
       other.sendId == sendId;
 
   @override
-  int get hashCode =>
-      Object.hash(id, kind, question, text, Object.hashAll(images), at, sendId);
+  int get hashCode => Object.hash(
+    id,
+    kind,
+    question,
+    text,
+    Object.hashAll(images),
+    Object.hashAll(chips),
+    at,
+    sendId,
+  );
 }

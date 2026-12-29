@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -145,31 +146,18 @@ BoxLists listsForChat(
   VoidCallback? openCard,
   bool answersBelow = false,
 }) {
-  // Its project and the agent that waits alone, so that a box builds
+  // Its project and whose lists they are alone, so that a box builds
   // nothing as the chat's row changes otherwise, as it's seen (A280).
-  final (project: its, :next) = chat == null
-      ? (project: null, next: null)
+  final (project: its, :agent) = chat == null
+      ? (project: null, agent: null)
       : ref.watch(
           chatsProvider.select((all) {
             final row = all.value?.where((each) => each.id == chat).firstOrNull;
-            return (
-              project: row?.projectId,
-              next: switch ((row, row?.nextAgent, row?.folder)) {
-                (final row?, final next?, final folder?)
-                    when next.kind != row.kind =>
-                  NewChatListsFor(
-                    next.kind,
-                    folder,
-                    role: next.role,
-                    project: row.projectId,
-                  ),
-                _ => null,
-              },
-            );
+            return (project: row?.projectId, agent: _listsOf(chat, row));
           }),
         );
   return BoxLists(
-    agent: chat == null ? null : next ?? ChatListsFor(chat),
+    agent: agent,
     commands: commands,
     files:
         files ??
@@ -180,6 +168,78 @@ BoxLists listsForChat(
     openCard: openCard,
     answersBelow: answersBelow,
   );
+}
+
+/// Whose lists words to chat [chat], [row] as the app lists it, go by: its
+/// agent's, or, while another waits to take the chat, that one's, who reads
+/// them ([listsForChat]; A458).
+ListsFor _listsOf(ChatId chat, Chat? row) => switch ((
+  row,
+  row?.nextAgent,
+  row?.folder,
+)) {
+  (final row?, final next?, final folder?) when next.kind != row.kind =>
+    NewChatListsFor(next.kind, folder, role: next.role, project: row.projectId),
+  _ => ChatListsFor(chat),
+};
+
+/// What you picked in words that their place gives itself, and not their
+/// box's Send ([MessageBox.onEnter]): the picks that go with them.
+final givenPicksProvider = Provider<GivenPicks>(GivenPicks.new);
+
+class GivenPicks {
+  GivenPicks(this._ref);
+
+  final Ref _ref;
+
+  /// The picks among [chips] that chat [chat]'s agent takes ([takenBy]).
+  FutureOr<List<MessageChip>> takenIn(ChatId chat, List<MessageChip> chips) =>
+      takenBy(
+        _listsOf(
+          chat,
+          _ref
+              .read(chatsProvider)
+              .value
+              ?.where((each) => each.id == chat)
+              .firstOrNull,
+        ),
+        chips,
+      );
+
+  /// The picks among [chips] that [agent] takes as its box's Send gives
+  /// them ([chipListed]), the rest going as their words: at once where its
+  /// lists are known, else once they come, which the words wait for as Send
+  /// does. Never a command, as these words reach the agent inside a note, an
+  /// answer or an ask, where none runs.
+  FutureOr<List<MessageChip>> takenBy(ListsFor agent, List<MessageChip> chips) {
+    if (chips.isEmpty) return chips;
+    final lists = BoxLists(agent: agent);
+    List<MessageChip>? taken(AsyncValue<ChatShortcuts> shortcuts) {
+      final kept = <MessageChip>[];
+      for (final chip in chips) {
+        final pick = ShortcutChip(chip.kind, chip.value);
+        switch (chipListed(pick, lists, shortcuts, '')) {
+          case null:
+            return null;
+          case true:
+            kept.add(chip);
+          case false:
+        }
+      }
+      return kept;
+    }
+
+    final came = Completer<List<MessageChip>>();
+    final reading = _ref.container.listen(shortcutsProvider(agent), (_, now) {
+      if (came.isCompleted) return;
+      if (taken(now) case final kept?) came.complete(kept);
+    });
+    if (taken(reading.read()) case final kept?) {
+      reading.close();
+      return kept;
+    }
+    return came.future.whenComplete(reading.close);
+  }
 }
 
 /// What a box lists for [ListsFor]'s agent (S230): the kept lists at once,

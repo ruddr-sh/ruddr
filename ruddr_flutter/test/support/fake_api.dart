@@ -1500,6 +1500,10 @@ class FakeApi implements ServerApi {
   /// [saveNote] got them (L114).
   final savedNoteImages = <List<wire.ChatImage>>[];
 
+  /// The picks each save of a note named, in order, null for one that named
+  /// none at all, which the server reads as an older app's (S757).
+  final savedNoteChips = <List<wire.MessageChip>?>[];
+
   /// The notes' images the server keeps, by note and id, which [noteImage]
   /// reads.
   final noteImages = <(String, String), ByteData>{};
@@ -1519,8 +1523,10 @@ class FakeApi implements ServerApi {
       note.title,
       note.text,
       ...?note.images,
+      ...?chipsNamed(note.chips),
     ]);
     savedNoteImages.add([...images]);
+    savedNoteChips.add(note.chips);
     if (noteRefusal case final refusal?) throw refusal;
     var next = 0;
     return note.copyWith(
@@ -1680,6 +1686,7 @@ class FakeApi implements ServerApi {
     String? address,
     int? pageVersion,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
@@ -1691,6 +1698,7 @@ class FakeApi implements ServerApi {
       text,
       if (path != null) ...[path, element, address, pageVersion],
       ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
     if (decisionRefusal case final refusal?) throw refusal;
@@ -1718,6 +1726,7 @@ class FakeApi implements ServerApi {
     List<String> options,
     String? note, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     bool? withNotes,
     String? sendId,
     wire.DraftPlace? box,
@@ -1730,6 +1739,7 @@ class FakeApi implements ServerApi {
       note,
       if (withNotes != null) 'withNotes: $withNotes',
       ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
     if (decisionRefusal case final refusal?) throw refusal;
@@ -1756,6 +1766,7 @@ class FakeApi implements ServerApi {
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
@@ -1765,6 +1776,7 @@ class FakeApi implements ServerApi {
       note,
       text,
       ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
     if (decisionRefusal case final refusal?) throw refusal;
@@ -2181,6 +2193,7 @@ class FakeApi implements ServerApi {
     int pageId,
     int chatId,
     String ask, {
+    List<wire.MessageChip>? chips,
     required bool keepAsk,
     String? sendId,
     wire.DraftPlace? box,
@@ -2190,6 +2203,7 @@ class FakeApi implements ServerApi {
       pageId,
       chatId,
       ask,
+      ...?chipsNamed(chips),
       if (!keepAsk) 'its own ask kept',
       ?_sendIdNamed(sendId),
     ]);
@@ -2209,6 +2223,7 @@ class FakeApi implements ServerApi {
       pageId,
       request.kind,
       request.task,
+      ...?chipsNamed(request.chips),
       request.avatarSeed,
       request.role,
       request.model,
@@ -2423,6 +2438,7 @@ class FakeApi implements ServerApi {
     int number,
     int chatId,
     String ask, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
@@ -2432,6 +2448,7 @@ class FakeApi implements ServerApi {
       number,
       chatId,
       ask,
+      ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
     if (issueRefusal case final refusal?) throw refusal;
@@ -2458,6 +2475,7 @@ class FakeApi implements ServerApi {
       request.kind,
       request.cwd,
       request.task,
+      ...?chipsNamed(request.chips),
       request.avatarSeed,
       request.role,
       request.model,
@@ -2529,6 +2547,7 @@ class FakeApi implements ServerApi {
     int number,
     String? note,
     String text, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
@@ -2538,6 +2557,7 @@ class FakeApi implements ServerApi {
       number,
       note,
       text,
+      ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
     if (issueRefusal case final refusal?) throw refusal;
@@ -2829,10 +2849,18 @@ class FakeApi implements ServerApi {
     int pageId,
     String note,
     String text, {
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
-    calls.add(['askDraft', pageId, note, text, ?_sendIdNamed(sendId)]);
+    calls.add([
+      'askDraft',
+      pageId,
+      note,
+      text,
+      ...?chipsNamed(chips),
+      ?_sendIdNamed(sendId),
+    ]);
     return wire.PageEntry(
       id: 'n2',
       kind: wire.PageEntryKind.write,
@@ -3218,6 +3246,7 @@ class FakeApi implements ServerApi {
     String block,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
@@ -3227,6 +3256,7 @@ class FakeApi implements ServerApi {
       block,
       text,
       ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
     if (askRefusal case final refusal?) throw refusal;

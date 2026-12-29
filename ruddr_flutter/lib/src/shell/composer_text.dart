@@ -559,10 +559,14 @@ bool _spacing(int unit) => unit == _space || unit == _tab;
 
 const _space = 0x20, _tab = 0x09, _newline = 0x0A;
 
-/// A [ComposerText] for as long as the widget that uses it.
-ComposerText useComposerText({String? text, MentionMarks? mentions}) {
+/// A [ComposerText] for as long as the widget that uses it, holding what
+/// [text] gives as it's made.
+ComposerText useComposerText({
+  required String Function() text,
+  MentionMarks? mentions,
+}) {
   final controller = useMemoized(
-    () => ComposerText(text: text, mentions: mentions),
+    () => ComposerText(text: text(), mentions: mentions),
   );
   useEffect(() => controller.dispose, [controller]);
   return controller;

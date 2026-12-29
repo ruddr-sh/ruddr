@@ -155,7 +155,7 @@ class DecisionThread extends HookConsumerWidget {
             edit: (
               draft: PlaceBox(DraftPlace.decision(decision.id, 'edit:$id')),
               words: entry.text ?? '',
-              chips: const [],
+              chips: entry.chips,
               // As a page's note's edit does, since a note on the page's
               // question's element carries them (S191).
               images: () => keptImagesOf(
@@ -166,7 +166,7 @@ class DecisionThread extends HookConsumerWidget {
               // On its way until the decision's thread holds the edit it
               // made, an answer lost on the way sent again under its id
               // (A347).
-              keep: (going, words, images, _) {
+              keep: (going, words, images, chips) {
                 final backend = ref.read(backendProvider);
                 final from = ref
                     .read(draftSyncProvider)
@@ -183,6 +183,7 @@ class DecisionThread extends HookConsumerWidget {
                           id,
                           words,
                           images: images,
+                          chips: chips,
                           sendId: sendId,
                           box: box,
                         ),
@@ -287,6 +288,7 @@ class DecisionThread extends HookConsumerWidget {
                   pin: going.pin,
                   options: going.options ?? const [],
                   text: going.words,
+                  chips: going.chips,
                 ),
                 going: going,
                 now: now,
@@ -307,7 +309,7 @@ class DecisionThread extends HookConsumerWidget {
 }
 
 /// One entry of the thread, as its kind draws it.
-class _EntryOf extends StatelessWidget {
+class _EntryOf extends ConsumerWidget {
   const _EntryOf({
     required this.decision,
     required this.view,
@@ -336,33 +338,48 @@ class _EntryOf extends StatelessWidget {
 
   /// Your note or answer as a message of yours in a thread, [over] leading
   /// the line over its words; the version it saw follows, when a patch came
-  /// since, then when.
-  Widget _yours({required List<Widget> over}) => ThreadNote(
-    // The decision's chat keeps its images.
-    chat: decision.chat,
-    bubble: Bubble([
-      going?.message(entry.text ?? '') ??
-          YourMessage(
-            id: entry.id ?? '',
-            at: entry.at,
-            text: entry.text ?? '',
-            images: entry.images,
-          ),
-    ]),
-    face: decision.chat,
-    now: now,
-    over: over,
-    detail: switch (entry.version) {
-      final version? when version < view.version => 'at v$version',
-      _ => null,
-    },
-    box: box,
-  );
+  /// since, then when. Its words are as its agent gets them, the skills and
+  /// files you picked in its own form, which your words draw back as their
+  /// chips (A175).
+  Widget _yours(WidgetRef ref, {required List<Widget> over}) {
+    final words = writtenFor(
+      entry.text ?? '',
+      entry.chips,
+      ref.watch(
+        agentProvider(
+          ref.watch(drawnOf(decision.chat, (chat) => chat.kind)) ??
+              AgentKind.unknown,
+        ),
+      ),
+    );
+    return ThreadNote(
+      // The decision's chat keeps its images.
+      chat: decision.chat,
+      bubble: Bubble([
+        going?.message(words) ??
+            YourMessage(
+              id: entry.id ?? '',
+              at: entry.at,
+              text: words,
+              images: entry.images,
+            ),
+      ]),
+      face: decision.chat,
+      now: now,
+      over: over,
+      detail: switch (entry.version) {
+        final version? when version < view.version => 'at v$version',
+        _ => null,
+      },
+      box: box,
+    );
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return switch (entry.kind) {
       DecisionEntryKind.note => _yours(
+        ref,
         over: [
           // In the question's own thread, a note on the question needs no
           // mark; one on an option or a capture keeps its.
@@ -377,6 +394,7 @@ class _EntryOf extends StatelessWidget {
         ],
       ),
       DecisionEntryKind.answer => _yours(
+        ref,
         over: [PinChip(label: answeredLabel(decision, entry.options))],
       ),
       DecisionEntryKind.reply => ThreadNote(

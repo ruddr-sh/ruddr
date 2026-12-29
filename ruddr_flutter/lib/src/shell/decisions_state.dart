@@ -14,8 +14,9 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
-import '../model/shortcuts.dart' show trimmedWithChips;
+import '../model/shortcuts.dart' show MessageChip, trimmedWithChips;
 import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
+import 'box_lists.dart' show givenPicksProvider;
 import 'composer.dart' show composerDraftsProvider, composerNotSentProvider;
 import 'composer_images.dart' show composerImagesProvider;
 import 'new_chat.dart';
@@ -32,6 +33,7 @@ import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
 import 'kept_boxes.dart';
 import 'kept_follow.dart';
 import 'list_spots.dart' show ListFolds, listSpotsProvider;
+import 'mentions.dart' show mentionMarksProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
@@ -2930,8 +2932,15 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
     _clear();
     _saysNoMore();
-    // Trimmed as every note is, a picture's space kept (A343).
-    final kept = trimmedWithChips(text, const []).text;
+    // Trimmed as every note is, a picture's space kept (A343), with what
+    // you picked in it that its agent takes (S757).
+    final kept = trimmedWithChips(
+      text,
+      ref.read(mentionMarksProvider).chipsIn(text),
+    );
+    final picks = ref
+        .read(givenPicksProvider)
+        .takenIn(decision.chat, kept.chips);
     final backend = ref.read(backendProvider);
     // What didn't go comes back with its images, each where its token
     // stood.
@@ -2951,13 +2960,15 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
               decisionDraft(id),
               (sendId) async {
                 await after;
+                final chips = await picks;
                 return from(
                   (box) => backend.noteDecision(
                     id,
                     version: view.version,
                     pin: giving.pin,
-                    text: kept,
+                    text: kept.text,
                     images: images,
+                    chips: chips,
                     sendId: sendId,
                     box: box,
                   ),
@@ -2965,8 +2976,9 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
               },
               landed: (sendId, {made}) =>
                   decisionEntrySent(id, sendId, made: made),
-              words: kept,
+              words: kept.text,
               images: images,
+              chips: picks is List<MessageChip> ? picks : kept.chips,
               pin: giving.pin,
             );
         return null;
@@ -2983,20 +2995,25 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
           .actThatWaits(
             _answeringIn(decision, view, giving.options, withNotes: withNotes),
             (waits) => _sends(
-              (sendId) => from(
-                (box) => backend.answerDecision(
-                  id,
-                  version: view.version,
-                  options: giving.options,
-                  note: kept.isEmpty ? null : kept,
-                  images: images,
-                  withNotes: withNotes,
-                  sendId: sendId,
-                  box: box,
-                ),
-              ),
+              (sendId) async {
+                final chips = await picks;
+                return from(
+                  (box) => backend.answerDecision(
+                    id,
+                    version: view.version,
+                    options: giving.options,
+                    note: kept.text.isEmpty ? null : kept.text,
+                    images: images,
+                    chips: chips,
+                    withNotes: withNotes,
+                    sendId: sendId,
+                    box: box,
+                  ),
+                );
+              },
               options: giving.options,
-              words: kept,
+              words: kept.text,
+              chips: picks is List<MessageChip> ? picks : kept.chips,
               images: images,
               waits: waits,
             ),
@@ -3041,6 +3058,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     required List<String> options,
     required void Function() waits,
     String words = '',
+    List<MessageChip> chips = const [],
     List<YourImage> images = const [],
   }) => ref
       .read(goingProvider.notifier)
@@ -3050,6 +3068,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
         landed: (sendId, {made}) => decisionEntrySent(id, sendId, made: made),
         options: options,
         words: words,
+        chips: chips,
         images: images,
         waits: waits,
       );

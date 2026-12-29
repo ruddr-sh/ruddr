@@ -4,6 +4,7 @@ import 'package:ruddr_client/standing.dart';
 
 import 'chat.dart';
 import 'project.dart';
+import 'shortcuts.dart' show MessageChip;
 
 // How a decision is answered, which a call's words read too (A386).
 export 'package:ruddr_client/call_words.dart' show DecisionKind;
@@ -616,6 +617,7 @@ class DecisionEntry {
     this.version,
     this.text,
     this.images = const [],
+    this.chips = const [],
     this.options = const [],
     this.block,
     this.commits = const [],
@@ -661,6 +663,10 @@ class DecisionEntry {
   /// images are served by. [text] holds `[image 1]` where each stood.
   final List<String> images;
 
+  /// The skills and files you picked in your note or your answer's note,
+  /// where each stands in [text] (S757).
+  final List<MessageChip> chips;
+
   /// An answer's options, or the settle's.
   final List<String> options;
 
@@ -689,12 +695,13 @@ class DecisionEntry {
   /// edited, or edited without an id.
   final List<String> editsTaken;
 
-  /// It with [text] and [images] in place of its own, as an edit leaves a
-  /// note (S136), with [editSendId], the edit's send id, among those it took
-  /// ([editsTaken]).
+  /// It with [text], [images] and [chips] in place of its own, as an edit
+  /// leaves a note (S136), with [editSendId], the edit's send id, among those
+  /// it took ([editsTaken]).
   DecisionEntry edited(
     String? text,
-    List<String> images, [
+    List<String> images,
+    List<MessageChip> chips, [
     String? editSendId,
   ]) => DecisionEntry(
     id: id,
@@ -708,6 +715,7 @@ class DecisionEntry {
     version: version,
     text: text,
     images: images,
+    chips: chips,
     options: options,
     block: block,
     commits: commits,
@@ -746,6 +754,7 @@ class DecisionEntry {
       other.version == version &&
       other.text == text &&
       listEquals(other.images, images) &&
+      listEquals(other.chips, chips) &&
       listEquals(other.options, options) &&
       other.block == block &&
       listEquals(other.commits, commits) &&
@@ -767,6 +776,7 @@ class DecisionEntry {
     version,
     text,
     Object.hashAll(images),
+    Object.hashAll(chips),
     Object.hashAll(options),
     block,
     Object.hashAll(commits),
@@ -970,7 +980,7 @@ class DecisionView {
       thread: List.unmodifiable([
         for (final each in thread)
           each.id == edits && each.kind == DecisionEntryKind.note
-              ? each.edited(entry.text, entry.images, entry.sendId)
+              ? each.edited(entry.text, entry.images, entry.chips, entry.sendId)
               : each,
       ]),
     ),

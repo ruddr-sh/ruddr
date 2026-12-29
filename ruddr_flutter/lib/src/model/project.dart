@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart';
+import 'shortcuts.dart' show MessageChip;
 import 'thread.dart';
 
 /// A project's id: the server's project row (SPEC §19).
@@ -404,6 +405,7 @@ class Note {
     this.title = '',
     this.text = '',
     this.images = const [],
+    this.chips = const [],
     this.updatedAt,
     this.by,
   });
@@ -414,6 +416,7 @@ class Note {
       title = '',
       text = '',
       images = const [],
+      chips = const [],
       updatedAt = null,
       by = null;
 
@@ -429,6 +432,10 @@ class Note {
 
   /// The images its [text] carries, image N the Nth (L114).
   final List<NoteImage> images;
+
+  /// What you picked in its [text] with $ and #, where each stands in it,
+  /// kept for the message it's sent to an agent in (S757).
+  final List<MessageChip> chips;
 
   /// When the server last saved it; null until it has.
   final DateTime? updatedAt;
@@ -448,6 +455,7 @@ class Note {
     String? title,
     String? text,
     List<NoteImage>? images,
+    List<MessageChip>? chips,
     DateTime? updatedAt,
   }) => Note(
     id: id,
@@ -455,6 +463,7 @@ class Note {
     title: title ?? this.title,
     text: text ?? this.text,
     images: images ?? this.images,
+    chips: chips ?? this.chips,
     updatedAt: updatedAt ?? this.updatedAt,
     by: by,
   );
@@ -467,6 +476,7 @@ class Note {
       other.title == title &&
       other.text == text &&
       listEquals(other.images, images) &&
+      listEquals(other.chips, chips) &&
       other.updatedAt == updatedAt &&
       other.by == by;
 
@@ -477,6 +487,7 @@ class Note {
     title,
     text,
     Object.hashAll(images),
+    Object.hashAll(chips),
     updatedAt,
     by,
   );
