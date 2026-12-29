@@ -935,10 +935,22 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
     }
     final starting = draft.starting;
     if (starting != null) {
+      // What's written in its box while it waits stays there, on every
+      // device: of the chat's draft, only its own words go with it (A612).
+      final sync = ref.read(draftSyncProvider);
+      final wrote = sync.asSent(key);
       final chat = await starting;
-      return ref
-          .read(draftSyncProvider)
-          .send(chat, text, images: images, chips: chips);
+      await sync.send(
+        chat,
+        text,
+        images: images,
+        chips: chips,
+        keepsDraft: true,
+      );
+      sync
+        ..wentLate(chat, wrote)
+        ..went(key);
+      return;
     }
     // Its draft's own id, by which the server empties its box as it makes its
     // chat, and makes one chat from however many devices (S748).
