@@ -315,6 +315,10 @@ const _licences = [
   ('Boost 1.0', ['boost software license - version 1.0']),
   ('CC0 1.0', ['cc0 1.0 universal']),
   (
+    'CC BY 4.0',
+    ['creative commons attribution 4.0 international public license'],
+  ),
+  (
     'CC BY-SA 3.0',
     ['creative commons attribution-sharealike 3.0 unported license'],
   ),

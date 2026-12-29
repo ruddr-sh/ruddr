@@ -70,13 +70,16 @@ void main() {
         );
 
         test(
-          'then it says where their source is, the Eclipse Layout Kernel\'s and its Dart port\'s.',
+          'then it says where their source is, the Eclipse Layout Kernel\'s and its Dart port\'s at the version the lock holds.',
           () {
+            final version = _versionOf(elk);
             expect(
               entries.single.paragraphs.elementAt(1).text,
               'Their source: the Eclipse Layout Kernel, '
               'https://github.com/eclipse-elk/elk, and its Dart port and '
-              'generators, https://github.com/orestesgaolin/mermaid.',
+              'generators, at the version held here, '
+              'https://pub.dev/api/archives/elk-$version.tar.gz and '
+              'https://github.com/orestesgaolin/mermaid/tree/elk-v$version.',
             );
           },
         );
@@ -215,6 +218,80 @@ void main() {
           'then each entry that says what carries it names a version its lock holds.',
           () {
             expect(_behind(entries, locked), isEmpty);
+          },
+        );
+
+        test(
+          'then dbus, under the MPL-2.0, says where the source of the version its lock holds is.',
+          () {
+            expect(
+              _of(entries, 'dbus').single,
+              contains(
+                'https://pub.dev/api/archives/dbus-${locked['dbus']}.tar.gz',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the root certificates in Dart\'s runtime say where the source of its Flutter\'s are.',
+          () {
+            final flutter = _lockedPackage('flutter').parent.parent.path;
+            final dart = File(
+              '$flutter/bin/cache/dart-sdk/version',
+            ).readAsStringSync().trim();
+
+            expect(
+              _of(entries, 'fallback_root_certificates').single,
+              contains(
+                'https://github.com/dart-lang/sdk/tree/$dart/'
+                'third_party/fallback_root_certificates',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then zlib.js, which the locked archive\'s inflate is from, has its copyright and its whole permission.',
+          () {
+            expect(
+              _words(_of(entries, 'zlib.js').single),
+              allOf(
+                startsWith('Of zlib.js in archive ${locked['archive']}:'),
+                contains('Copyright (c) 2012 imaya'),
+                contains('Permission is hereby granted, free of charge'),
+                contains('THE SOFTWARE IS PROVIDED "AS IS"'),
+              ),
+            );
+          },
+        );
+
+        test(
+          'then Simple Icons stands at each version a mark is drawn from, and at no other.',
+          () {
+            final drawn = tool.simpleIconsDrawn('..');
+
+            expect(drawn, isNotEmpty);
+            expect({
+              for (final text in _of(entries, 'Simple Icons'))
+                for (final named in RegExp(
+                  r'Simple Icons ([\d.]+)[;:]',
+                ).allMatches(text.split('\n').first))
+                  named[1],
+            }, drawn);
+          },
+        );
+
+        test(
+          'then Flutter\'s icons\' says that they are Google\'s, and where they are.',
+          () {
+            expect(
+              _of(entries, _fontNames[_flutterIcons]!).single.split('\n').first,
+              allOf(
+                contains('by Google'),
+                contains('https://github.com/google/material-design-icons'),
+              ),
+            );
           },
         );
 
@@ -376,6 +453,22 @@ void main() {
           },
         );
 
+        test(
+          'then gRPC says where the source of its root certificates is, at the version its lock holds.',
+          () {
+            final grpc = tool
+                .applePins('macos')
+                .singleWhere((pin) => pin.name == 'grpc-binary');
+            expect(
+              _of(entries, 'grpc-binary').join('\n'),
+              contains(
+                'https://github.com/grpc/grpc/blob/v${grpc.version}/'
+                'etc/roots.pem',
+              ),
+            );
+          },
+        );
+
         test('then no other platform\'s SDK stands.', () {
           expect(_sdks(entries), {'firebase-ios-sdk'});
         });
@@ -392,6 +485,22 @@ void main() {
           'then each Swift package and pod its locks hold stands at its version.',
           () {
             expect(_missing(tool.applePins('ios'), entries), isEmpty);
+          },
+        );
+
+        test(
+          'then gRPC says where the source of its root certificates is, at the version its lock holds.',
+          () {
+            final grpc = tool
+                .applePins('ios')
+                .singleWhere((pin) => pin.name == 'grpc-binary');
+            expect(
+              _of(entries, 'grpc-binary').join('\n'),
+              contains(
+                'https://github.com/grpc/grpc/blob/v${grpc.version}/'
+                'etc/roots.pem',
+              ),
+            );
           },
         );
 

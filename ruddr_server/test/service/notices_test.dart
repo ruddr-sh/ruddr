@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:test/test.dart';
 
+import '../../../tool/notices.dart' show simpleIconsDrawn;
 import '../support/scratch_files.dart' show newScratch;
 
 /// The NOTICES of the server's bundle, as build_bundle.sh has
@@ -119,6 +120,33 @@ void main() {
               of('SQLite').single,
               contains('The author disclaims copyright to this source code'),
             );
+          },
+        );
+
+        test(
+          'then zlib.js, which archive\'s inflate is from, has its copyright and its whole permission.',
+          () {
+            expect(
+              of('zlib.js').single,
+              allOf(
+                contains('Copyright (c) 2012 imaya'),
+                contains('Permission is hereby granted, free of charge'),
+                contains('THE SOFTWARE IS PROVIDED "AS IS"'),
+              ),
+            );
+          },
+        );
+
+        test(
+          'then Simple Icons\' stand at each version that a mark is drawn from, and at no other.',
+          () {
+            final drawn = simpleIconsDrawn('..');
+
+            expect(drawn, isNotEmpty);
+            expect({
+              for (final text in of('Simple Icons'))
+                RegExp(r'^Of Simple Icons ([\d.]+):').firstMatch(text)?[1],
+            }, drawn);
           },
         );
 

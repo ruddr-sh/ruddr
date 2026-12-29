@@ -213,7 +213,9 @@ class _ElkLicence extends LicenseEntry {
     const LicenseParagraph(
       'Their source: the Eclipse Layout Kernel, '
       'https://github.com/eclipse-elk/elk, and its Dart port and '
-      'generators, https://github.com/orestesgaolin/mermaid.',
+      'generators, at the version held here, '
+      'https://pub.dev/api/archives/elk-$elkVersion.tar.gz and '
+      'https://github.com/orestesgaolin/mermaid/tree/elk-v$elkVersion.',
       0,
     ),
     const LicenseParagraph('Under the EPL-2.0 alone:', 0),

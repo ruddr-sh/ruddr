@@ -81,21 +81,36 @@ class LockedPackage {
     final parts = read(text);
     if (text.contains(separator)) return parts;
     return [
-      Notice([name], text.contains(_sspl) ? '$_source\n\n$text' : text),
+      Notice([
+        name,
+      ], source == null ? text : '$name $version is $source\n\n$text'),
     ];
   }
 
-  static const _sspl = 'Server Side Public License';
+  /// The licences that have whoever hands out a build say where its source
+  /// is, each by how its text starts: Flutter's own LICENSE only holds one
+  /// among the many it gathers. The EPL-2.0 is another, which elk's
+  /// LICENSE only points at: the app says elk's
+  /// (ruddr_flutter/lib/src/licences.dart).
+  static const _askForSource = {
+    'Server Side Public License': 'Server Side Public License, version 1',
+    'Mozilla Public License Version 2.0': 'Mozilla Public License, version 2.0',
+  };
 
-  /// Where its source is, which the SSPL has whoever hands out a build of it
-  /// say.
-  String get _source {
+  /// What it's under and where its source is, at its version, where its
+  /// licence has whoever hands out a build of it say so; null where not.
+  String? get source {
+    final text = _textOf(File('$root/LICENSE')).trimLeft();
+    final under = [
+      for (final MapEntry(key: line, value: called) in _askForSource.entries)
+        if (text.startsWith(line)) called,
+    ].firstOrNull;
+    if (under == null) return null;
     final repository = RegExp(
       r'^repository: *(\S+)',
       multiLine: true,
     ).firstMatch(File('$root/pubspec.yaml').readAsStringSync())?[1];
-    return '$name $version is under the $_sspl, version 1, below. Its source, '
-        'at the version carried here, is at '
+    return 'under the $under. Its source, at the version carried here, is at '
         'https://pub.dev/api/archives/$name-$version.tar.gz'
         '${repository == null ? '' : ' and $repository/tree/$version'}.';
   }
@@ -140,6 +155,20 @@ class LockedPackage {
     ];
   }
 }
+
+/// The versions of Simple Icons whose marks the server and the app in
+/// [repository] draw, as the comment over each mark says it.
+Set<String> simpleIconsDrawn(String repository) => {
+  for (final app in ['ruddr_server', 'ruddr_flutter'])
+    for (final file in Directory(
+      '$repository/$app/lib',
+    ).listSync(recursive: true))
+      if (file is File && file.path.endsWith('.dart'))
+        for (final drawn in RegExp(
+          r'Simple Icons[\s/]+(\d[\d.]*\d)',
+        ).allMatches(file.readAsStringSync()))
+          drawn[1]!,
+};
 
 final _notice = RegExp(
   r'^[^.]*(licen[sc]e|notice|copying|copyright|third.?party)[^.]*'
