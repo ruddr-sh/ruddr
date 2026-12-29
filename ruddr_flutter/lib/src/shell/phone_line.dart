@@ -10,6 +10,7 @@ import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import 'chat_find_state.dart' show chatFindProvider;
 import 'decisions_state.dart';
 import 'files_state.dart';
 import 'issue_view.dart' show IssueOpened, issueOpenedProvider;
@@ -120,7 +121,8 @@ FilesOf? _filesShown(_Read read, Object? owner, SidePanel panel) {
 }
 
 /// What [panel] shows as a screen of its own on the phone; null while it's
-/// closed, or holds what a sheet shows, a chat's terminals or its routines.
+/// closed, or holds what a sheet shows, a chat's terminals or its routines,
+/// or its chat's Find with the chat itself at one it found.
 Place? _panelPlace(SidePanel panel, Object? owner) =>
     switch (panel.placeShown) {
       (PlaceKind.decision, final DecisionId id) => switch (panel.page) {
@@ -135,6 +137,7 @@ Place? _panelPlace(SidePanel panel, Object? owner) =>
       (PlaceKind.reviewAsked, _) => (PlaceKind.reviewAsked, owner),
       (PlaceKind.terminals || PlaceKind.routines || PlaceKind.routine, _) =>
         null,
+      (PlaceKind.find, _) when panel.find!.inChat => null,
       final place => place,
     };
 
@@ -327,6 +330,13 @@ List<PhoneStep> _under(_Read read, List<PhoneStep> line, PhoneStep top) {
   return [
     for (final (at, step) in steps.indexed)
       if (at == 0 || !_gone(read, step)) step,
+    // A chat's Find stands over its chat, which stood over it while you were
+    // at one it found (A550).
+    if (top.place case (
+      PlaceKind.find,
+      final ChatId chat,
+    ) when !steps.any((step) => step.place == (PlaceKind.chat, chat)))
+      _areaOf(top),
   ];
 }
 
@@ -509,6 +519,10 @@ class PhoneLine extends Notifier<List<PhoneStep>> {
     final panel = ref.read(sidePanelProvider.notifier);
     if (over.place.$1 == PlaceKind.newPage) {
       ref.read(liveNewPageProvider.notifier).leave();
+    }
+    // Off a chat's Find, the chat is where you were reading.
+    if (over.place case (PlaceKind.find, final ChatId chat)) {
+      ref.read(chatFindProvider(chat).notifier).goBack();
     }
     if (over.file != null && step.file == null) _file(over)?.closeFile();
     if ((over.owner, over.issue) case (

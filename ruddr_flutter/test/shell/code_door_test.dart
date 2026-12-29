@@ -866,14 +866,15 @@ void main() {
       setUp(() => backend = CodeWork.backend(work: ManyWork.toReview(24)));
 
       testWidgets(
-        'when the composer is clicked and Ctrl+F pressed, '
+        "when Ctrl+F is pressed, the chat's composer clicked before it opened, "
         'then its Find takes the keys, as Ctrl+F finds in the list showing (doors/p1 A).',
         (tester) async {
           await startOnKestrel(tester, backend);
+          await showChat(tester, CodeWork.optimizer.id);
+          await clickComposer(tester);
           await openCodeDoor(tester, CodeWork.optimizer.id);
           await scrollWork(tester, const Offset(0, -1600));
 
-          await clickComposer(tester);
           await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
           await settle(tester);
 
@@ -881,18 +882,22 @@ void main() {
         },
       );
 
-      testWidgets('when the composer is clicked and Ctrl+F pressed, '
-          'then its Find scrolls back into sight.', (tester) async {
-        await startOnKestrel(tester, backend);
-        await openCodeDoor(tester, CodeWork.optimizer.id);
-        await scrollWork(tester, const Offset(0, -1600));
+      testWidgets(
+        "when Ctrl+F is pressed, the chat's composer clicked before it opened, "
+        'then its Find scrolls back into sight.',
+        (tester) async {
+          await startOnKestrel(tester, backend);
+          await showChat(tester, CodeWork.optimizer.id);
+          await clickComposer(tester);
+          await openCodeDoor(tester, CodeWork.optimizer.id);
+          await scrollWork(tester, const Offset(0, -1600));
 
-        await clickComposer(tester);
-        await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
-        await settle(tester);
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await settle(tester);
 
-        expect(findIn(inPanel(codeWork)).hitTestable(), findsOneWidget);
-      });
+          expect(findIn(inPanel(codeWork)).hitTestable(), findsOneWidget);
+        },
+      );
     },
   );
 }

@@ -1312,6 +1312,18 @@ class FakeApi implements ServerApi {
   Future<wire.ChatMap> chatMap(int chatId) async =>
       chatMapOf[chatId] ?? wire.ChatMap(first: 0, stretches: [], days: []);
 
+  /// Each search of a chat's words, by its chat, in order: what the test
+  /// sends on it (S758).
+  final chatFinds = <int, List<StreamController<wire.ChatFound>>>{};
+
+  @override
+  Stream<wire.ChatFound> findInChat(int chatId, String words) {
+    calls.add(['findInChat', chatId, words]);
+    final finds = StreamController<wire.ChatFound>();
+    chatFinds.putIfAbsent(chatId, () => []).add(finds);
+    return finds.stream;
+  }
+
   /// Each chat's artifacts and links, by chat, which [chatLinks] gives; none
   /// where none is set.
   final chatLinksOf = <int, wire.ChatLinks>{};

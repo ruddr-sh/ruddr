@@ -15,6 +15,7 @@ import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_find.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
@@ -4288,6 +4289,41 @@ ThreadPage pageOf(wire.ChatPage page) {
       ),
       null => null,
     },
+  );
+}
+
+/// [told], what a Find in a chat found since it last said (S758), less what
+/// is of a kind the app doesn't know.
+ChatFound chatFoundOf(wire.ChatFound told) => ChatFound(
+  items: [for (final item in told.items) ?_foundItemOf(item)],
+  readBackTo: told.readBackTo,
+  done: told.done,
+  more: told.more,
+);
+
+/// [item] as Find lists it: another agent's by its name, and a decision by
+/// its code, as P4. Its marks stay behind: the app lights the words by the
+/// same reading of them wherever it draws them ([FindWords]).
+FoundItem? _foundItemOf(wire.ChatFoundItem item) {
+  final kind = switch (item.kind) {
+    wire.ChatFoundKind.yours => FoundKind.yours,
+    wire.ChatFoundKind.agent => FoundKind.agent,
+    wire.ChatFoundKind.mailIn => FoundKind.mailIn,
+    wire.ChatFoundKind.mailOut => FoundKind.mailOut,
+    wire.ChatFoundKind.decision => FoundKind.decision,
+    wire.ChatFoundKind.page => FoundKind.page,
+    wire.ChatFoundKind.thread => FoundKind.thread,
+    wire.ChatFoundKind.attached => FoundKind.attached,
+    wire.ChatFoundKind.unknown => null,
+  };
+  if (kind == null) return null;
+  return FoundItem(
+    itemId: item.itemId,
+    kind: kind,
+    at: item.at,
+    name: item.by ?? item.code?.toUpperCase(),
+    seed: item.bySeed,
+    text: item.text,
   );
 }
 

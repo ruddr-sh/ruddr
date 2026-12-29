@@ -160,6 +160,8 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
             )
             ? 0
             : null;
+      case PanelKind.find:
+        return null;
     }
   },
 );
@@ -169,7 +171,7 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
 /// Threads, Code, Terminals and Routines, on both devices (navigation.md,
 /// *Doors, menus and keys*, rule 6; A257; A477).
 List<Widget> chatDoorsOf(WidgetRef ref, ChatId chat, {bool phone = false}) => [
-  for (final kind in PanelKind.values)
+  for (final kind in PanelKind.doors)
     if (ref.watch(chatDoorProvider((chat, kind))) case final waiting?)
       ChatDoor(
         key: ValueKey(kind),
@@ -246,7 +248,7 @@ class ChatDoor extends HookConsumerWidget {
           PanelKind.decisions => Keys.decisions,
           PanelKind.threads => Keys.threads,
           PanelKind.code => Keys.code,
-          PanelKind.terminals || PanelKind.routines => null,
+          PanelKind.terminals || PanelKind.routines || PanelKind.find => null,
         },
         // On the phone too, where it is its icon alone (L270; L436).
         onPhone: true,
@@ -389,6 +391,7 @@ class DoorFace extends StatelessWidget {
       PanelKind.code => Glyphs.code,
       PanelKind.terminals => Glyphs.terminal,
       PanelKind.routines => Glyphs.clock,
+      PanelKind.find => Glyphs.search,
     };
     // Terminals' says with a dot that one printed while hidden (A257).
     final dot = kind == PanelKind.terminals;
@@ -628,7 +631,7 @@ class NameAndDoors extends StatelessWidget {
             for (final door in doors)
               if (door case ChatDoor(:final kind)) kind,
           ]
-        : PanelKind.values;
+        : PanelKind.doors;
     return _NameAndDoorsRow(
       gap: gap,
       apart: phone ? doorsGap : _desktopDoorsGap,

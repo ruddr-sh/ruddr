@@ -107,6 +107,9 @@ abstract final class Radii {
   /// A run's mark in the code, as a found word's.
   static const runMark = 2.0;
 
+  /// A word a chat's Find lights, over what draws it.
+  static const foundMark = 3.0;
+
   /// A part's little square in a list's group or row.
   static const partMark = 2.0;
 

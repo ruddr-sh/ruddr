@@ -1006,12 +1006,12 @@ final class SiteLink {
 /// head*), Ctrl+L for its address and Ctrl+W to close it; and those that
 /// reach the app from inside any page's view (navigation.md, *Doors, menus
 /// and keys*, rule 5): Ctrl+T for a new page (L119, A109), Escape once the
-/// page leaves it, Ctrl+Shift+N for a note, Ctrl+N for a new chat, F2 to
-/// rename, Ctrl+1 to 3 for the chat's doors, Ctrl+Shift+L for the theme's
-/// next (navigation.md, *Ctrl+Shift+L turns the theme*), and Ctrl+/ for
-/// Keys (navigation.md, *Ctrl+/ opens Keys*). The site's own view takes
-/// Alt+←, Alt+→ and Ctrl+R itself, and a page keeps
-/// Ctrl+F, and Ctrl+Enter: none of these is Send notes, which no page's
+/// page leaves it, Ctrl+Shift+N for a note, Ctrl+N for a new chat, Ctrl+K to
+/// find a chat, once a site leaves it (small-r7/p2), F2 to rename, Ctrl+1 to
+/// 3 for the chat's doors, Ctrl+Shift+L for the theme's next (navigation.md,
+/// *Ctrl+Shift+L turns the theme*), and Ctrl+/ for Keys (navigation.md,
+/// *Ctrl+/ opens Keys*). The site's own view takes Alt+←, Alt+→ and Ctrl+R
+/// itself, and a page keeps Ctrl+F, and Ctrl+Enter: none of these is Send notes, which no page's
 /// script may raise (A205), and which the view reads from the key itself
 /// ([PageSendKey]; L355).
 enum SiteKey {
@@ -1021,6 +1021,7 @@ enum SiteKey {
   escape('escape'),
   newNote('note'),
   newChat('n'),
+  findChat('k'),
   terminal('terminal'),
   newTerminal('new terminal'),
   rename('f2'),
@@ -3002,6 +3003,9 @@ final plainHttpOnIPhone = [
 /// first Tab since Ctrl went down in the page after that Ctrl's own, so
 /// that a walk whose Ctrl the window never heard let go ends (A370); on the
 /// phone's app, the page keeps them.
+/// Ctrl+K goes too; from a site, which has the [head], only once it leaves
+/// it: one that does something of its own with it, as GitHub does, keeps it
+/// (A550).
 /// Escape goes to the app only once the page leaves it: no handler of the
 /// page's prevented its keydown, and no dialog of the page's closed on it,
 /// so that a site's own dialog still closes on Escape, and only that.
@@ -3056,7 +3060,7 @@ String handedKeys({required bool head, bool links = false}) {
     '2',
     '3',
     '4',
-    if (head) ...['l', 'w'],
+    if (head) ...['l', 'w'] else SiteKey.findChat.code,
   ])};
   const keyOf = (e) => {
     if (e.ctrlKey && !e.altKey && !e.metaKey && ($backquote)) {
@@ -3075,6 +3079,21 @@ ${phone ? '' : '''    if (e.$primary && (e.key === '/' || e.key === '?')) return
     if (e.shiftKey) return null;
     return key === 'F2' ? '${SiteKey.rename.code}' : null;
   };
+  // Does [take] with [e] once every handler of the page's had it, heard last,
+  // unless one of them prevented it or stopped it short of the window: then
+  // it's the page's, and the browser's.
+  const ifLeft = (e, take) => {
+    const last = (event) => {
+      if (event !== e) return;
+      removeEventListener(e.type, last);
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      take();
+    };
+    addEventListener(e.type, last);
+    // Gone by the next event, should the page have stopped this one first.
+    setTimeout(() => removeEventListener(e.type, last));
+  };
   // Whether a Tab went to the app since Ctrl went down in the page.
   let tabbed = false;
   addEventListener('keydown', (e) => {
@@ -3089,7 +3108,11 @@ ${phone ? '' : '''    if (e.$primary && (e.key === '/' || e.key === '?')) return
     }
     hand(key);
   }, true);
-  addEventListener('keydown', (e) => {
+${head ? '''  addEventListener('keydown', (e) => {
+    if (e.key?.toLowerCase() !== '${SiteKey.findChat.code}' || !e.$primary || e.$other || e.altKey || e.shiftKey) return;
+    ifLeft(e, () => hand('${SiteKey.findChat.code}'));
+  }, true);
+''' : ''}  addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
     let closed = false;
     const cancel = () => { closed = true; };
@@ -3124,19 +3147,9 @@ const _handedLinks =
     const way = wayOf(e);
     const href = way === null ? null : linkIn(e);
     if (href === null) return;
-    // Heard last, once every handler of the page's had it: taken unless one
-    // of them prevented it. One the page stops short of the window is left
-    // to the browser, which opens it as its own default does.
-    const last = (event) => {
-      if (event !== e) return;
-      removeEventListener(type, last);
-      if (e.defaultPrevented) return;
-      e.preventDefault();
+    ifLeft(e, () => {
       try { window.flutter_inappwebview.callHandler('$siteLinksHandler', way, href); } catch (_) {}
-    };
-    addEventListener(type, last);
-    // Gone by the next event, should the page have stopped this one first.
-    setTimeout(() => removeEventListener(type, last));
+    });
   }, true);
   handLinks('auxclick', (e) => e.button === 1 ? 'behind' : null);
   handLinks('click', (e) => e.button === 0 && e.shiftKey && !e.ctrlKey

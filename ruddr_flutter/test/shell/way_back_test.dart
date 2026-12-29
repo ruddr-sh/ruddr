@@ -14,6 +14,7 @@ import '../support/app.dart';
 import '../phone/phone_line_test.dart' show withALinkInP13;
 import '../support/calls.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
+import '../support/chat_find.dart' show openChatFind;
 import '../support/code_cursor.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show inPanel;
@@ -618,6 +619,25 @@ void main() {
             desktopShows(tester),
             "Design pages' Decisions beside Design pages",
           );
+        },
+      );
+
+      testWidgets(
+        "when P8 is picked from Decisions, the chat's Find opened over it and Escape pressed to the end, "
+        'then you go back to P8, to the list, then the chat.',
+        (tester) async {
+          await showDesignPages(tester, backend);
+          await pickP8FromDecisions(tester);
+          await openChatFind(tester);
+
+          final way = await escapeToTheEnd(tester);
+
+          expect(way, [
+            "Design pages' Find beside Design pages",
+            'P8 beside Design pages',
+            "Design pages' Decisions beside Design pages",
+            'Design pages',
+          ]);
         },
       );
 

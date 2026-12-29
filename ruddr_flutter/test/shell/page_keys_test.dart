@@ -38,6 +38,36 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault();
 </body></html>
 ''';
 
+/// A page whose own script opens something of its own on Ctrl+K, preventing
+/// its keydown, and counts the times it did.
+const takingCtrlK = '''
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Keys</title></head>
+<body><p>Example page</p>
+<script>
+window.keysHeard = 0;
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key === 'k') { e.preventDefault(); window.keysHeard++; }
+});
+</script>
+</body></html>
+''';
+
+/// A page whose own script takes Ctrl+K, stopping it there, and counts the
+/// times it did.
+const stoppingCtrlK = '''
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Keys</title></head>
+<body><p>Example page</p>
+<script>
+window.keysHeard = 0;
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && e.key === 'k') { e.stopPropagation(); window.keysHeard++; }
+});
+</script>
+</body></html>
+''';
+
 /// A page with a dialog of its own open, modal, which Escape closes.
 const withDialog = '''
 <!doctype html>
@@ -193,6 +223,19 @@ void main() {
 
           expect(await heard(page), {
             'app': ['n'],
+            'page': 0,
+          });
+        },
+      );
+
+      test(
+        'when Ctrl+K is pressed in it, '
+        "then the app hears Find a chat's key, and the page none (small-r7/p2 A).",
+        () async {
+          await page.pressLetter('k', ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['k'],
             'page': 0,
           });
         },
@@ -483,6 +526,26 @@ void main() {
         },
       );
 
+      test(
+        'when Ctrl+K is pressed in it, '
+        "then the page hears it, and the app Find a chat's key, the page leaving it (small-r7/p2 A).",
+        () async {
+          await page.pressLetter('k', ctrl: true);
+
+          expect(await heard(page), {
+            'app': ['k'],
+            'page': 1,
+          });
+        },
+      );
+
+      test('when K is pressed in it without Ctrl, '
+          'then the page hears it, and the app none.', () async {
+        await page.pressLetter('k');
+
+        expect(await heard(page), {'app': <Object?>[], 'page': 1});
+      });
+
       test('when Escape is pressed in it, '
           'then the app hears it, the page leaving it.', () async {
         await pressEscape(page);
@@ -496,6 +559,38 @@ void main() {
 
         expect(await heard(page), {'app': <Object?>[], 'page': 1});
       });
+    },
+  );
+
+  test(
+    "Given a site that opens something of its own on Ctrl+K, the window's keys heard as the app hears them, "
+    'when Ctrl+K is pressed in it, '
+    'then the site keeps it, and the app hears none.',
+    () async {
+      final page = await chromium.show(takingCtrlK, site: true);
+      addTearDown(page.close);
+      await hearKeysAsApp(page);
+
+      await page.pressLetter('k', ctrl: true);
+      await page.nextFrame();
+
+      expect(await heard(page), {'app': <Object?>[], 'page': 1});
+    },
+  );
+
+  test(
+    "Given a site that takes Ctrl+K and stops it there, the window's keys heard as the app hears them, "
+    'when Ctrl+K is pressed in it, '
+    'then the site keeps it, and the app hears none.',
+    () async {
+      final page = await chromium.show(stoppingCtrlK, site: true);
+      addTearDown(page.close);
+      await hearKeysAsApp(page);
+
+      await page.pressLetter('k', ctrl: true);
+      await page.nextFrame();
+
+      expect(await heard(page), {'app': <Object?>[], 'page': 1});
     },
   );
 

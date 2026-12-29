@@ -54,6 +54,7 @@ import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_find.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/chat_order.dart' show placeOf, threadLineOf;
@@ -2696,6 +2697,24 @@ class FakeBackend implements Backend {
     final map = chatMaps[chat] ?? const ChatMap();
     if (chatMapWaits.remove(chat) case final wait?) await wait;
     return map;
+  }
+
+  /// The searches of a chat's words asked for and not ended, the latest
+  /// last, each told what it finds by the test.
+  final chatFinds = <FakeFind>[];
+
+  /// The words each search asked for looked for, by their chats.
+  final chatFindsAsked = <(ChatId, String)>[];
+
+  @override
+  Stream<ChatFound> findInChat(ChatId chat, String words) {
+    chatFindsAsked.add((chat, words));
+    late final FakeFind find;
+    final told = StreamController<ChatFound>(
+      onCancel: () => chatFinds.remove(find),
+    );
+    chatFinds.add(find = FakeFind._(chat, words, told));
+    return told.stream;
   }
 
   /// [chat]'s map changes from its stretch [first] on to [change]'s, as the
@@ -14704,5 +14723,31 @@ class FakeSession {
       agentVersion: session.agentVersion,
       subscription: session.subscription,
     );
+  }
+}
+
+/// A search of [chat] for [words] a window asked for, which the test has
+/// find what it says.
+class FakeFind {
+  FakeFind._(this.chat, this.words, this._told);
+
+  final ChatId chat;
+  final String words;
+  final StreamController<ChatFound> _told;
+
+  /// It found [found], or read as far back as that says.
+  void finds(ChatFound found) {
+    _told.add(found);
+    if (found.done) unawaited(_told.close());
+  }
+
+  /// The server ends it before its last word, as another Find of this
+  /// device's takes its place.
+  void ends() => unawaited(_told.close());
+
+  /// It failed with [error].
+  void fails(Object error) {
+    _told.addError(error);
+    unawaited(_told.close());
   }
 }

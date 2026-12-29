@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
@@ -108,6 +109,25 @@ void main() {
 
           expect(railFind, findsNothing);
           expect(boxStands(tester).keys, isTrue);
+        },
+      );
+
+      testWidgets(
+        "when Ctrl+K is pressed, 'sync' typed and then Escape pressed, "
+        'then Find is gone, and the box has the keys again, its cursor after Draw.',
+        (tester) async {
+          await _writing(tester, 'Draw the rail', back: 9);
+
+          await pressFindChat(tester);
+          await typeInRailFind(tester, 'sync');
+          await pressAndSettle(tester, LogicalKeyboardKey.escape);
+
+          expect(railFind, findsNothing);
+          expect(boxStands(tester), (
+            words: 'Draw the rail',
+            cursor: 4,
+            keys: true,
+          ));
         },
       );
 
@@ -479,6 +499,49 @@ void main() {
         expect(findHasKeys(tester, find.byType(Rail)), isTrue);
       },
     );
+
+    testWidgets("when Ctrl+K is pressed and 'cadernos' typed, "
+        'then Cadernos shows, a chat of another project.', (tester) async {
+      await _onKestrel(tester);
+
+      await pressFindChat(tester);
+      await typeInRailFind(tester, 'cadernos');
+
+      expect(railFound(tester), ['Cadernos']);
+    });
+
+    testWidgets("when Ctrl+K is pressed, 'cadernos' typed and Enter pressed, "
+        'then Cadernos opens, the rail on Chats.', (tester) async {
+      await _onKestrel(tester);
+
+      await pressFindChat(tester);
+      await typeInRailFind(tester, 'cadernos');
+      await pressAndSettle(tester, LogicalKeyboardKey.enter);
+
+      expect(
+        (
+          chat: _open(tester),
+          view: containerOf(tester).read(railProvider).view,
+        ),
+        (chat: ChatState.cadernos.id, view: RailView.chats),
+      );
+    });
+
+    testWidgets(
+      "when Ctrl+K is pressed, 'cadernos' typed and Escape pressed, "
+      "then the rail is on Projects, kestrel's Overview shown, as you had it.",
+      (tester) async {
+        await _onKestrel(tester);
+        final before = containerOf(tester).read(railProvider);
+
+        await pressFindChat(tester);
+        await typeInRailFind(tester, 'cadernos');
+        await pressAndSettle(tester, LogicalKeyboardKey.escape);
+
+        expect(containerOf(tester).read(railProvider), before);
+        expect(find.text('Projects').hitTestable(), findsOneWidget);
+      },
+    );
   });
 
   testWidgets(
@@ -501,6 +564,32 @@ void main() {
       await pressAndSettle(tester, LogicalKeyboardKey.escape);
 
       expect(_scrolled(tester), before);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' panel given the whole window on the desktop, "
+    'when Ctrl+K is pressed and then Escape, '
+    'then Find had the keys in the rail, and the panel has the whole window again.',
+    (tester) async {
+      await showAgentsPage(
+        tester,
+        AgentsPage.backend(),
+        chat: ChatState.designPages.id,
+      );
+      containerOf(tester).read(sidePanelProvider.notifier)
+        ..listPages(ChatState.designPages.id)
+        ..expand();
+      await settle(tester);
+
+      await pressFindChat(tester);
+      final had = findHasKeys(tester, find.byType(Rail));
+      await pressAndSettle(tester, LogicalKeyboardKey.escape);
+
+      expect(
+        (had: had, whole: containerOf(tester).read(sidePanelProvider).expanded),
+        (had: true, whole: true),
+      );
     },
   );
 
@@ -565,7 +654,7 @@ void main() {
     });
 
     testWidgets('when the pointer rests on the magnifier, '
-        'then its tip reads Find a chat.', (tester) async {
+        'then its tip reads Find a chat, with its key.', (tester) async {
       await showAgentsPage(tester, AgentsPage.backend());
 
       final mouse = await mouseIn(tester);
@@ -573,7 +662,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await settle(tester);
 
-      expect(tipSays(railGlass, 'Find a chat'), findsOneWidget);
+      expect(tipSays(railGlass, 'Find a chat', keys: 'Ctrl+K'), findsOneWidget);
     });
   });
 }

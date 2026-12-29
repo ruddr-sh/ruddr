@@ -45,6 +45,12 @@ Future<void> clickRailGlass(WidgetTester tester) async {
   await settle(tester);
 }
 
+/// Presses Ctrl+K, and lets what it opens come to rest.
+Future<void> pressFindChat(WidgetTester tester) async {
+  await pressKey(tester, LogicalKeyboardKey.keyK, ctrl: true);
+  await settle(tester);
+}
+
 /// Presses [key] where the keys are, and lets what it does come to rest.
 Future<void> pressAndSettle(WidgetTester tester, LogicalKeyboardKey key) async {
   await pressKey(tester, key);

@@ -255,7 +255,7 @@ void main() {
   test(
     "Given the keys Keys declares in window_keys.dart, "
     'when the keys its lines name are read, '
-    'then each key it declares is named once, so that a key with no line, or a line naming another key in its place, fails here (the coordinator on A394, 5).',
+    "then each key it declares is named once, and Ctrl+F twice, for a list's Find and a chat's (small-r7/p2 A), so that a key with no line, or a line naming another key in its place, fails here (the coordinator on A394, 5).",
     () {
       final source = File('lib/src/shell/window_keys.dart').readAsStringSync();
       final from = source.indexOf('abstract final class Keys {');
@@ -267,7 +267,7 @@ void main() {
           multiLine: true,
         ).allMatches(body))
           key.group(1) ?? key.group(2)!,
-      ]..sort();
+      ];
       final linesFrom = body.indexOf('static List<KeyLine> get lines');
 
       final named = [
@@ -278,7 +278,7 @@ void main() {
             if (key.trim().isNotEmpty) key.trim(),
       ]..sort();
 
-      expect(named, declared);
+      expect(named, [...declared, 'find']..sort());
     },
   );
 

@@ -16,6 +16,7 @@ import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
+import '../model/chat_find.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
@@ -1687,6 +1688,12 @@ final class ServerBackend implements Backend {
     final box? => wireDraftPlaceOf(box),
     null => null,
   };
+
+  /// One search, never opened again after a drop, which would find it all
+  /// twice: it ends without its last word then, and whoever asked asks again.
+  @override
+  Stream<ChatFound> findInChat(ChatId chat, String words) =>
+      _refusedOn(_api.findInChat(chat.value, words)).map(chatFoundOf);
 
   @override
   Future<ChatMap> chatMap(ChatId chat) async =>
@@ -5810,22 +5817,27 @@ final class ServerBackend implements Backend {
     Stream<T> Function() open, {
     T Function()? dropped,
     bool Function(T event)? last,
-  }) =>
-      reconnecting(
-        open,
-        wait: wait,
-        reach: reach,
-        repaired: _repaired,
-        dropped: dropped,
-        last: last,
-      ).transform(
-        StreamTransformer.fromHandlers(
-          handleError: (error, stack, sink) => sink.addError(
-            error is wire.AgentException ? refusedOf(error) : error,
-            stack,
-          ),
-        ),
-      );
+  }) => _refusedOn(
+    reconnecting(
+      open,
+      wait: wait,
+      reach: reach,
+      repaired: _repaired,
+      dropped: dropped,
+      last: last,
+    ),
+  );
+
+  /// [events], the server's refusal as [Refused], in its words, as
+  /// [_refusedIn] gives a call's.
+  static Stream<T> _refusedOn<T>(Stream<T> events) => events.transform(
+    StreamTransformer.fromHandlers(
+      handleError: (error, stack, sink) => sink.addError(
+        error is wire.AgentException ? refusedOf(error) : error,
+        stack,
+      ),
+    ),
+  );
 
   /// What [call] does, and gives, the server's refusal as [Refused], in its
   /// words.

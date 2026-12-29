@@ -166,7 +166,7 @@ void main() {
 
       testWidgets(
         "when Contagens's row in its Terminals is right-clicked, "
-        "then its chat's menu opens, as on its Overview's row: New's thread, page and terminal, a line, Rename, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (navigation.md, Doors, menus and keys, rule 2; L379; small-r4/p2 A).",
+        "then its chat's menu opens, as on its Overview's row: New's thread, page and terminal, a line, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, a line, Archive and Delete… (navigation.md, Doors, menus and keys, rule 2; L379; small-r4/p2 A).",
         (tester) async {
           await startOnFieldNotebook(
             tester,
@@ -179,7 +179,7 @@ void main() {
 
           expect(
             menuOf(tester),
-            "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+            "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
           );
         },
       );

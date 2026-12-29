@@ -11,7 +11,8 @@ import 'package:flutter/rendering.dart'
         LayerHandle,
         PipelineOwner,
         RenderProxyBox,
-        RenderSliver;
+        RenderSliver,
+        ScrollDirection;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -20,6 +21,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/chat_find.dart' show FoundItem;
 import '../model/chat_order.dart';
 import '../model/chat_thread.dart';
 import '../model/goals.dart' show GoalStep, everyLabel;
@@ -32,6 +34,7 @@ import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/fold.dart';
+import '../widgets/found_words.dart';
 import '../widgets/follows_foot.dart' show atFoot;
 import '../widgets/glyph.dart';
 import '../widgets/jump_button.dart';
@@ -46,6 +49,8 @@ import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import 'attention.dart';
 import 'chat_draws.dart';
+import 'chat_find_state.dart' show chatFindProvider;
+import 'chat_find_view.dart' show FoundInThread;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'chat_composer.dart' show useStagedRoom;
 import 'chat_models.dart';
@@ -220,10 +225,18 @@ class _Thread extends HookConsumerWidget {
     // thread opened at away from it is not, nor what it drew there while
     // what came in below waits to be drawn (A106; below).
     final wasAway = useRef(false);
-    bool atEnd() =>
+    bool atItsFoot() =>
         !ref.read(threadProvider(chat)).away &&
         !wasAway.value &&
         (!laidOut() || atFoot(scroll.position));
+    // Nor is it while its Find has you at one it found, so that nothing that
+    // arrives moves it (A550).
+    final atFound = ref.watch(
+      chatFindProvider(
+        chat,
+      ).select((finding) => finding.on != null && !finding.stays),
+    );
+    bool atEnd() => !atFound && atItsFoot();
 
     // What arrived and is shown. Coming back to the end shows the rest.
     final shown = useMemoized(() => <String>{});
@@ -505,11 +518,12 @@ class _Thread extends HookConsumerWidget {
     // what's drawn does (scroll.md), with how many pages the thread had read
     // then (below); and whether it's going, which its scrollbar keeps the
     // thumb and its day where you let go by.
-    final goingTo = useRef<({DateTime at, int pages})?>(null);
+    // Its Find goes by an item, and holds no thumb (A550).
+    final goingTo = useRef<_GoingTo?>(null);
     final going = useValueNotifier(false);
-    void goes(({DateTime at, int pages})? to) {
+    void goes(_GoingTo? to) {
       goingTo.value = to;
-      going.value = to != null;
+      going.value = to != null && to.item == null;
     }
 
     // Goes nowhere far now, as you take the thumb again or go elsewhere: the
@@ -649,6 +663,7 @@ class _Thread extends HookConsumerWidget {
     // moves, again after each frame that comes, until it rests. Once a
     // frame, and whether the thread built in it.
     final measuring = useRef(false);
+    final looksAgain = useRef<VoidCallback?>(null);
     final buildsIn = useRef(false);
     void afterFrame({bool build = false}) {
       if (build) buildsIn.value = true;
@@ -661,6 +676,7 @@ class _Thread extends HookConsumerWidget {
         buildsIn.value = false;
         final rests = measure(built: fresh);
         if (!rests) afterFrame();
+        looksAgain.value?.call();
         readOlder();
         readNewer();
       });
@@ -700,6 +716,8 @@ class _Thread extends HookConsumerWidget {
     final toFoot = useRef(false);
     Future<void> toTheLatest() async {
       if (!laidOut()) return;
+      // Find holds you on none of what it found any more.
+      if (atFound) ref.read(chatFindProvider(chat).notifier).letGo();
       // Away from the foot, the foot opens first, near its end, and the way
       // goes on from there as from far up (A106).
       final reading = ref.read(threadProvider(chat));
@@ -977,6 +995,40 @@ class _Thread extends HookConsumerWidget {
       );
     }
 
+    // What [at] says of the piece at [place] to [alignment] of the view, as
+    // [landOn] lands: at its middle at .5, at its foot at 0.
+    Future<void> bring(
+      int place,
+      bool Function() going, {
+      required bool fresh,
+      required double alignment,
+      required Rect Function(RenderBox box) at,
+    }) async {
+      Rect rect(int _, RenderBox box) => at(box);
+      final glide = Motion.of(context).medium;
+      // In the frame that draws it, it isn't laid out yet to say how far.
+      final away = fresh
+          ? _glide + 1
+          : list.estimateOffsetToReveal(place, alignment) -
+                scroll.position.pixels;
+      if (glide > Duration.zero && away.abs() > _glide) {
+        await list.jumpToIndex(
+          place,
+          alignment: alignment,
+          offset: away < 0 ? -_glide : _glide,
+          targetRectResolver: rect,
+        );
+        if (!going()) return;
+      }
+      await list.scrollToIndex(
+        place,
+        alignment: alignment,
+        targetRectResolver: rect,
+        duration: glide,
+        curve: Motion.curve,
+      );
+    }
+
     // The chat's map, which its scrollbar measures the whole chat by (S119;
     // scroll.md), and the label beside the thumb tells the time by: away
     // from the foot, with what lies below what's drawn (A106).
@@ -1037,11 +1089,15 @@ class _Thread extends HookConsumerWidget {
     // thread showed at its time, the last that began at it or before, as
     // the label beside the thumb names the view's top while you drag it, on
     // the day it names: one of the day before gives way to the first after
-    // it.
-    int? placeOf(
-      List<(String, ThreadEntry)> pieces,
-      ({DateTime at, int pages}) to,
-    ) {
+    // it. One Find went to is the piece that holds its item, where one does
+    // (A550).
+    int? placeOf(List<(String, ThreadEntry)> pieces, _GoingTo to) {
+      if (to.item case final id?) {
+        final holds = pieces.lastIndexWhere(
+          (piece) => piece.$2.items.any((item) => item.id == id),
+        );
+        if (holds >= 0) return pieces.length - 1 - holds;
+      }
       bool from(ThreadItem item) => !item.at.isBefore(to.at);
       final firstFrom = pieces.indexWhere((piece) => piece.$2.items.any(from));
       final at = switch (pieces.lastIndexWhere(
@@ -1056,6 +1112,49 @@ class _Thread extends HookConsumerWidget {
       return at < 0 || pieces.isEmpty ? null : pieces.length - 1 - at;
     }
 
+    // Takes the view to the piece at [place], which [to] is, [fresh] in the
+    // frame that draws it: where you let go of the thumb stands there at
+    // once; what Find goes to lands by its item, its word in sight, and
+    // going back to where you were reading stands as it stood
+    // ([_GoingTo.item], [_GoingTo.edge]).
+    void land(int place, _GoingTo to, {bool fresh = false}) {
+      bool going() => context.mounted && goingTo.value == null;
+      unawaited(switch (to) {
+        _GoingTo(item: null) => standAt(place),
+        _GoingTo(:final edge?) => bring(
+          place,
+          going,
+          fresh: fresh,
+          alignment: edge,
+          at: (box) => Rect.fromLTWH(0, box.size.height, 0, 0),
+        ),
+        _ => bring(
+          place,
+          going,
+          fresh: fresh,
+          alignment: .5,
+          at: (box) =>
+              RenderFoundWords.strongIn(box) ??
+              Rect.fromLTWH(0, gapOver(place), 0, 0),
+        ),
+      });
+    }
+
+    // Opens the chat at [to], which the thread doesn't draw, reading the
+    // stretch of the chat's map that holds it and those around it at once,
+    // and none between (A106): it lands there in the frame that draws them
+    // (below).
+    void openAtIt(_GoingTo to) {
+      goes(to);
+      unawaited(
+        ref.read(threadProvider(chat).notifier).openAt(to.at).then((opened) {
+          if (!opened && context.mounted && identical(goingTo.value, to)) {
+            goes(null);
+          }
+        }),
+      );
+    }
+
     // You take the thumb, or let it go: held, it chooses another place than
     // the one the thread was going to.
     void holdThumb(bool held) {
@@ -1066,10 +1165,8 @@ class _Thread extends HookConsumerWidget {
     // Letting go of the thumb in what's drawn leaves the thread where the
     // drag did. Where the view's top can't stand in it, above it or below it
     // away from the foot, the chat opens there (A106): on the piece the
-    // label beside the thumb names, at once where the thread draws it, else
-    // reading the stretch of the chat's map that holds it and those around
-    // it at once, and none between; it stands there in the frame that draws
-    // them (below).
+    // label beside the thumb names, at once where the thread draws it, else as
+    // the chat opens at it.
     void letGo(WholeChat? whole, double at) {
       if (!laidOut() || !list.isAttached) return;
       final read = ScrollPlace.of(scroll.position);
@@ -1078,21 +1175,24 @@ class _Thread extends HookConsumerWidget {
       final time = timeAt(whole, at);
       if (time == null) return;
       final now = ref.read(threadProvider(chat));
-      final to = (at: time, pages: now.pages);
+      final to = _GoingTo(at: time, pages: now.pages);
       if (draws(now, time)) {
-        if (placeOf(laid.value, to) case final place?) {
-          unawaited(standAt(place));
-        }
+        if (placeOf(laid.value, to) case final place?) land(place, to);
         return;
       }
-      goes(to);
-      unawaited(
-        ref.read(threadProvider(chat).notifier).openAt(time).then((opened) {
-          if (!opened && context.mounted && identical(goingTo.value, to)) {
-            goes(null);
-          }
-        }),
-      );
+      openAtIt(to);
+    }
+
+    // Its Find goes to [item], which came at [at], or, given [edge], back to
+    // it as it stood (A550): once the thread draws it, it lands there, and a
+    // part of the chat it doesn't draw it opens at.
+    void goTo(DateTime at, {required String item, double? edge}) {
+      if (!laidOut() || !list.isAttached) return;
+      final now = ref.read(threadProvider(chat));
+      final to = _GoingTo(at: at, pages: now.pages, item: item, edge: edge);
+      if (!draws(now, at)) return openAtIt(to);
+      staysHere();
+      if (placeOf(laid.value, to) case final place?) land(place, to);
     }
 
     // In the frame that draws another part of the chat, or what came in
@@ -1106,7 +1206,7 @@ class _Thread extends HookConsumerWidget {
         goes(null);
         if (draws(thread, to.at) ? placeOf(keyed, to) : null
             case final place?) {
-          unawaited(standAt(place));
+          land(place, to, fresh: true);
         }
       } else if (toFoot.value && !thread.away && !thread.opening) {
         toFoot.value = false;
@@ -1143,6 +1243,82 @@ class _Thread extends HookConsumerWidget {
       } finally {
         if (headingTo.value == key) headingTo.value = null;
       }
+    }
+
+    // Where its Find goes (A550): to one it found, your word in sight, or
+    // back to where you were reading before it went anywhere. The word may
+    // come only once the run that folds it opens, or what it stands for is
+    // read, so each frame that lays the thread out looks for it again until
+    // it's in sight, or you scroll.
+    final finds = ref.watch(
+      chatFindProvider(chat).select((finding) => finding.goes),
+    );
+    final found = useRef(finds?.serial);
+    final seeks = useRef<FoundItem?>(null);
+    // The word it goes to, down the view; null while it isn't drawn.
+    Rect? wordInView() {
+      final view = scroll.position.context.notificationContext
+          ?.findRenderObject();
+      if (view == null || !view.attached) return null;
+      return RenderFoundWords.strongIn(view);
+    }
+
+    bool inSight(Rect word) =>
+        word.top >= threadFade &&
+        word.bottom <= scroll.position.viewportDimension;
+    // Takes the view to [word], drawn already: its middle at the view's, or
+    // as near it as the thread's ends let it. Whether it had to.
+    bool toWord(Rect word) {
+      final position = scroll.position;
+      final end =
+          (position.pixels + position.viewportDimension / 2 - word.center.dy)
+              .clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (inSight(word) || (end - position.pixels).abs() < .5) return false;
+      unawaited(jumpThenGlide(position, end, Motion.of(context).medium));
+      return true;
+    }
+
+    void seek() {
+      if (seeks.value == null || !laidOut() || !list.isAttached) return;
+      if (goingTo.value != null || scroll.position.isScrollingNotifier.value) {
+        return;
+      }
+      final word = wordInView();
+      if (word == null || toWord(word)) return;
+      if (drew.value?.$4 ?? true) seeks.value = null;
+    }
+
+    looksAgain.value = seek;
+    void goNow() {
+      final finds = ref.read(chatFindProvider(chat)).goes;
+      if (!context.mounted ||
+          finds == null ||
+          finds.serial == found.value ||
+          !laidOut() ||
+          !list.isAttached) {
+        return;
+      }
+      found.value = finds.serial;
+      if (finds.back case (:final place, :final at)?) {
+        seeks.value = null;
+        if (place?.at case final item? when at != null) {
+          goTo(at, item: item, edge: place!.edge);
+        } else {
+          unawaited(toTheLatest());
+        }
+        return;
+      }
+      final to = seeks.value = finds.to;
+      if (to == null) return;
+      if (wordInView() case final word?) {
+        toWord(word);
+      } else {
+        goTo(to.at, item: to.itemId);
+      }
+    }
+
+    if (finds != null && finds.serial != found.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => goNow());
     }
 
     // Back to the card a decision's head or a page's title goes back to
@@ -1246,7 +1422,7 @@ class _Thread extends HookConsumerWidget {
       ..pushes = pushes
       ..built = built
       ..now = now
-      ..atEnd = atEnd
+      ..atItsFoot = atItsFoot
       ..yoursAbove = yoursAbove
       ..toYourPrevious = toYourPrevious
       ..toTheLatest = toTheLatest
@@ -1259,7 +1435,13 @@ class _Thread extends HookConsumerWidget {
       }
       ..scrollEnds = () {
         if (holdsBelow.value || holdsUp.value) rests.value++;
-        WidgetsBinding.instance.addPostFrameCallback((_) => rested());
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          rested();
+          if (context.mounted) looksAgain.value?.call();
+        });
+      }
+      ..youScroll = () {
+        seeks.value = null;
       }
       ..left = (key) {
         folded.add(key);
@@ -1277,7 +1459,7 @@ class _Thread extends HookConsumerWidget {
       ended: farHere ? null : ended.value,
       notice: (words: farHere ? null : notice.value, started: thread.started),
       top: face.top,
-      jumps: (away: farHere, news: news),
+      jumps: (away: farHere, news: news, waits: waiting.isNotEmpty),
       yours: [for (final place in yours) keyed[last - place].$1],
       keyed: keyed,
       places: places,
@@ -1292,6 +1474,19 @@ class _Thread extends HookConsumerWidget {
       child: const _ThreadFrame(),
     );
   }
+}
+
+/// Where the thread goes: what came [at] a time, with how many [pages] it
+/// had read as it set out, as you let go of its thumb; or, of what came then,
+/// the piece that holds [item], as Find goes to what it found, its foot
+/// [edge] up the view when it goes back to where you were reading (A550).
+class _GoingTo {
+  const _GoingTo({required this.at, required this.pages, this.item, this.edge});
+
+  final DateTime at;
+  final int pages;
+  final String? item;
+  final double? edge;
 }
 
 /// What the parts of a chat's thread share, made once with it ([_Thread]):
@@ -1343,7 +1538,9 @@ class _ThreadHold {
   /// The day it tells the time by.
   late DateTime now;
 
-  late bool Function() atEnd;
+  /// Whether the view stands at the chat's foot, its Find having you at one
+  /// it found there too.
+  late bool Function() atItsFoot;
   late int? Function() yoursAbove;
   late Future<void> Function() toYourPrevious, toTheLatest;
   late DateTime? Function(WholeChat? whole, double at) timeAt;
@@ -1354,8 +1551,9 @@ class _ThreadHold {
   /// near them.
   late VoidCallback readPages;
 
-  /// Called as a scroll of it ends.
-  late VoidCallback scrollEnds;
+  /// Called as a scroll of it ends, and as you scroll it, which ends what
+  /// its Find still goes to.
+  late VoidCallback scrollEnds, youScroll;
 
   /// Called as the piece known by a key has folded away.
   late void Function(String key) left;
@@ -1428,9 +1626,10 @@ class _ThreadTells extends InheritedModel<Object> {
   /// The face where older history will come, while it's on its way.
   final Widget? top;
 
-  /// Whether it draws a part of the chat away from its foot, and whether
-  /// what waits holds something you'd stop to read.
-  final ({bool away, bool news}) jumps;
+  /// Whether it draws a part of the chat away from its foot; whether
+  /// anything that arrived waits to be drawn, and whether that holds
+  /// something you'd stop to read.
+  final ({bool away, bool news, bool waits}) jumps;
 
   /// Your messages' pieces, by key, the nearest the end first.
   final List<String> yours;
@@ -1641,10 +1840,8 @@ class _Jumps extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final _ThreadTells(:chat, :hold, jumps: (:away, :news)) = _ThreadTells.of(
-      context,
-      _Part.jumps,
-    );
+    final _ThreadTells(:chat, :hold, jumps: (:away, :news, :waits)) =
+        _ThreadTells.of(context, _Part.jumps);
     // Where its agent answered you stands over the composer, that keeps the
     // tab's room itself ([AnsweredBar]), and the thread ends above both.
     final (:over, stands: _) = _tabOver(ref, chat);
@@ -1668,7 +1865,7 @@ class _Jumps extends ConsumerWidget {
             );
             final back = useListenableSelector(
               read,
-              () => !hold.atEnd() && hold.yoursAbove() != null,
+              () => !hold.atItsFoot() && hold.yoursAbove() != null,
             );
             final going = useValueListenable(hold.heading);
             return JumpButton(
@@ -1683,12 +1880,15 @@ class _Jumps extends ConsumerWidget {
         const SizedBox(height: _betweenJumps),
         HookBuilder(
           builder: (context) {
-            final up = useListenableSelector(hold.moved, () => !hold.atEnd());
+            final up = useListenableSelector(
+              hold.moved,
+              () => !hold.atItsFoot(),
+            );
             final going = useValueListenable(hold.heading);
             return JumpButton(
               glyph: Glyphs.chevronsDown,
               label: 'To the latest',
-              shown: (up || away) && !going,
+              shown: (up || away || waits) && !going,
               givesWay: _useThumbDay(hold),
               dot: news,
               onPressed: () => unawaited(hold.toTheLatest()),
@@ -1804,7 +2004,7 @@ class _FaceOver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final _ThreadTells(:atOnce, middle: (:wait, :goesFar, :chat)) =
+    final _ThreadTells(:hold, :atOnce, middle: (:wait, :goesFar, :chat)) =
         _ThreadTells.of(context, _Part.middle);
     return _AtOnce(
       atOnce: atOnce,
@@ -1816,8 +2016,16 @@ class _FaceOver extends StatelessWidget {
           wait: goesFar ? const ViewReading('Reading the history') : null,
           chat: chat,
           keeps: true,
-          builder: (_) =>
-              IgnorePointer(ignoring: goesFar, child: const _Scroll()),
+          builder: (_) => IgnorePointer(
+            ignoring: goesFar,
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: (scrolls) {
+                if (scrolls.direction != ScrollDirection.idle) hold.youScroll();
+                return false;
+              },
+              child: FoundInThread(chat: chat, child: const _Scroll()),
+            ),
+          ),
         ),
       ),
     );
@@ -3444,7 +3652,7 @@ class _ParagraphState extends State<_Paragraph> with TickerProviderStateMixin {
           (:final chat, :final item) => QuotableWords(
             chat: chat,
             item: item,
-            child: text,
+            child: FoundWords(item: item, child: text),
           ),
           null => text,
         },

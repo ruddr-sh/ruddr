@@ -56,6 +56,7 @@ import 'issue_screen.dart';
 import 'live_page_screen.dart';
 import 'code_screen.dart';
 import 'page_screen.dart';
+import 'find_screen.dart';
 import 'threads_screen.dart';
 import 'pair_with_pc.dart';
 import 'phone_page.dart';
@@ -203,6 +204,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// The places of the line as it was built last, the one on top last.
   var _line = const <Place>[];
 
+  /// The chat sliding out over its Find's list, which it stood over at one
+  /// that found, on its way under it (A550); null for none.
+  Place? _sinks;
+
   /// Which time each place was last opened again from further down the line
   /// ([PhonePage.comes]), and how many there were.
   final _comes = <Place, int>{};
@@ -346,6 +351,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
   /// [known]'s screen has slid out of sight: it is kept, hidden where it
   /// stands, now under what shows.
   void _gone(Object? known) {
+    _sinks = null;
     final page = _going.remove(known);
     if (page == null) return;
     _kept.leaves(known);
@@ -442,9 +448,21 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     // it left out.
     final top = ref.watch(phoneTopProvider.select((top) => top.place));
     final under = ref.watch(phoneUnderProvider).all;
+    // The chat at one its Find found, which Back takes off Find's list,
+    // slides out over it, and stands under it again once it's out.
+    if (_line case [
+      ...,
+      final list,
+      final chat,
+    ] when top == list && top == (PlaceKind.find, chat.$2)) {
+      _sinks = chat;
+    } else if (top != (PlaceKind.find, _sinks?.$2)) {
+      _sinks = null;
+    }
     final line = [
       for (final (at, step) in under.indexed)
-        if (at > 0 && at >= under.length - _built) step.place,
+        if (at > 0 && at >= under.length - _built && step.place != _sinks)
+          step.place,
       if (top != homePlace) top,
     ];
     // What shows of a chat goes as its chat is deleted, as Back takes it off.
@@ -800,6 +818,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
       (PlaceKind.pages, final ChatId chat) => PagesScreen(chat: chat),
       (PlaceKind.decisions, final ChatId chat) => DecisionsScreen(chat: chat),
       (PlaceKind.threads, final ChatId chat) => ThreadsScreen(chat: chat),
+      (PlaceKind.find, final ChatId chat) => FindScreen(chat: chat),
       (PlaceKind.code, final ChatId chat) => ChatCodeScreen(chat: chat),
       (PlaceKind.page, final PageId page) => PageScreen(page: page),
       (PlaceKind.site, final chat) => LivePageScreen(chat: chat as ChatId?),

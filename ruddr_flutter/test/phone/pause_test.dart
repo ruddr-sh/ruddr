@@ -53,7 +53,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          "New: New thread · New page · New terminal, —, Rename, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
+          "New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Agent's terminal, Pause…, —, Archive, Delete…",
         );
       });
 
@@ -90,7 +90,7 @@ void main() {
 
         expect(
           menuOf(tester),
-          'New: New thread · New page · New terminal, —, Rename, Start fresh, Resume, —, Archive, Delete…',
+          'New: New thread · New page · New terminal, —, Rename, Find in this chat, Start fresh, Resume, —, Archive, Delete…',
         );
       });
     },

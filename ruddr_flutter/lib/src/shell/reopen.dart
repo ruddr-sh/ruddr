@@ -396,7 +396,7 @@ Object? _ownerNamed(String key) {
 /// stand as [doors] and [doorSpots] have it (A278), and the tab its terminals
 /// show as [terminals] has it: none for one that holds nothing.
 List<String> _panelArgs(
-  SidePanel panel, {
+  SidePanel shown, {
   required Object? holder,
   Object? of,
   required Map<PageId, ReviewPlace> places,
@@ -406,6 +406,8 @@ List<String> _panelArgs(
   required Map<ChatId, String> terminals,
   required Map<Object?, PanelTrail> trail,
 }) {
+  // What a chat's Find stands over, never what you looked for (A550).
+  final panel = shown.underFind;
   if (!panel.open) return const [];
   final opened = {
     for (final thing in panel.things)

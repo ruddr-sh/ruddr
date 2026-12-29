@@ -49,6 +49,9 @@ enum PlaceKind {
   terminals,
   routines,
 
+  /// What a chat's Find found, by the chat (A550).
+  find,
+
   /// A page of Ruddr's, by its id; for the trail, a review too.
   page,
 
@@ -248,6 +251,7 @@ final backToProvider = Provider.autoDispose.family<String, Place>((ref, place) {
     (PlaceKind.code, _) => PanelKind.code.label,
     (PlaceKind.terminals, _) => PanelKind.terminals.label,
     (PlaceKind.routines, _) => PanelKind.routines.label,
+    (PlaceKind.find, _) => PanelKind.find.label,
     (PlaceKind.decision, final DecisionId id) => ref.watch(
       decisionsProvider.select(
         (decisions) => decisions.value

@@ -12,6 +12,7 @@ import '../backend/backend.dart';
 import '../backend/wire.dart' show colourOfHex;
 import '../model/agents.dart' show AgentDescriptor;
 import '../model/chat.dart';
+import '../model/chat_find.dart' show FoundItem;
 import '../model/goals.dart';
 import '../model/project.dart' show ProjectPalette;
 import '../model/state.dart';
@@ -23,6 +24,7 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/fold.dart';
+import '../widgets/found_words.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
@@ -183,7 +185,29 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
       _visitsFolded++;
     }
     _visit = visit;
+    // One of its lines the chat's Find took you to opens all of it, for the
+    // words found to show (A550).
+    final found = FoundScope.onOf(context);
+    if (found != _found) {
+      _found = found;
+      if (found != null && _holds(found)) {
+        _open = true;
+        _all = true;
+        _frameIt();
+      }
+    }
   }
+
+  /// What the chat's Find last had you on.
+  FoundItem? _found;
+
+  /// Whether [found] is one of its lines, or of those a rest among them
+  /// stands for.
+  bool _holds(FoundItem found) => widget.run.lines.any(
+    (line) => line is RunRest
+        ? restHolds(line, found, end: _lineAfter(widget.run.lines, line))
+        : line.id == found.itemId,
+  );
 
   @override
   void didUpdateWidget(InfoRun oldWidget) {
@@ -325,7 +349,7 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
                     _RestLines(
                       key: ValueKey(line.id),
                       rest: line,
-                      end: _lineAfter(lines, line)?.id,
+                      after: _lineAfter(lines, line),
                       chat: widget.chat,
                       last: last,
                       resting: resting,
@@ -553,6 +577,12 @@ class _Side extends CustomPainter {
   bool shouldRepaint(_Side old) => old.color != color;
 }
 
+/// Whether [rest] stands for [found], what a chat's Find took you to, by its
+/// time, [end] the run's line after the rest: the server reads a chat back
+/// without its runs, so what it finds has no place in one (S758).
+bool restHolds(RunRest rest, FoundItem found, {required ThreadItem? end}) =>
+    !found.at.isBefore(rest.at) && !(end != null && found.at.isAfter(end.at));
+
 /// The line of [lines], a run's, after [line]; none for its last.
 ThreadItem? _lineAfter(List<ThreadItem> lines, ThreadItem line) =>
     lines.elementAtOrNull(lines.indexOf(line) + 1);
@@ -571,7 +601,7 @@ class _RestLines extends HookConsumerWidget {
   const _RestLines({
     super.key,
     required this.rest,
-    required this.end,
+    required this.after,
     required this.chat,
     this.last,
     this.resting = false,
@@ -580,7 +610,7 @@ class _RestLines extends HookConsumerWidget {
   final RunRest rest;
 
   /// The run's line after it, where its lines end; null for none.
-  final String? end;
+  final ThreadItem? after;
 
   final ChatId chat;
 
@@ -603,8 +633,14 @@ class _RestLines extends HookConsumerWidget {
       count: rest.count,
       firstId: rest.firstId,
       cursor: cursor ?? '',
-      end: end,
+      end: after?.id,
     );
+    // What the chat's Find took you to among its lines, which it reads back
+    // to (A550).
+    final found = switch (FoundScope.onOf(context)) {
+      final found? when restHolds(rest, found, end: after) => found.itemId,
+      _ => null,
+    };
     final read = cursor == null
         ? const RestLines(whole: true)
         : ref.watch(runRestProvider(of));
@@ -643,7 +679,8 @@ class _RestLines extends HookConsumerWidget {
       final now = ref.read(runRestProvider(of));
       if (now.reading || now.whole || now.failed != null) return;
       if (now.lines.isEmpty ||
-          (whole && above < historyScreensAhead * view.size.height)) {
+          (whole && above < historyScreensAhead * view.size.height) ||
+          (found != null && now.lines.every((line) => line.id != found))) {
         readOn();
       }
     }
@@ -676,7 +713,7 @@ class _RestLines extends HookConsumerWidget {
     useEffect(() {
       lookAfterFrame();
       return null;
-    }, [read.lines.length, read.reading, whole]);
+    }, [read.lines.length, read.reading, whole, found]);
     final failed = read.failed;
     final face = useHistoryFace(
       chat: chat,
@@ -901,6 +938,20 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   /// Whether the pointer is over it, on a line that copies.
   var _hovered = false;
 
+  /// What the chat's Find last had you on.
+  FoundItem? _found;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // One the chat's Find took you to opens whole, for the words found to
+    // show (A550).
+    final found = FoundScope.onOf(context);
+    if (found == _found) return;
+    _found = found;
+    if (found?.itemId == widget.item.id && !widget.live) _unfolded = true;
+  }
+
   @override
   void didUpdateWidget(InfoLine oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -1075,7 +1126,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         height: _wholeHeight,
         color: Palette.of(context).ink3,
       ),
-      child: MessageText(words, onPage: true),
+      child: FoundWords(item: item.id, child: MessageText(words, onPage: true)),
     );
     // The agent's words, whose line is its words alone, grow into the whole
     // of them from where its quote stands, its face kept, and fold back
