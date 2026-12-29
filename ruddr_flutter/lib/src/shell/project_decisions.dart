@@ -18,6 +18,7 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
+import 'found_words.dart';
 import 'phone_line.dart' show PanelHereOf;
 import 'decisions_state.dart';
 import 'list_spots.dart';
@@ -1041,82 +1042,19 @@ String? _whereOf(DecisionMatch match) => switch (match.where) {
 /// cut, so that the match shows on one line.
 List<TextSpan> _excerpt(List<TextSpan> line, String find) {
   const before = 40;
-  final words = _wordsOf(line);
+  final words = wordsOf(line);
   final at = words.toLowerCase().indexOf(find.toLowerCase());
   if (at <= before) return line;
   final start = words.indexOf(' ', at - before) + 1;
   final from = start <= 0 || start > at ? at : start;
   return [
     const TextSpan(text: '…'),
-    for (final (span, (begin, end)) in _placed(line))
+    for (final (span, (begin, end)) in placed(line))
       if (end > from)
         TextSpan(
           text: span.text!.substring(begin < from ? from - begin : 0),
           style: span.style,
         ),
-  ];
-}
-
-/// The words [spans] draw.
-String _wordsOf(List<TextSpan> spans) =>
-    spans.map((span) => span.text ?? '').join();
-
-/// Each of [spans] with where its words start and end in theirs.
-List<(TextSpan, (int, int))> _placed(List<TextSpan> spans) {
-  var at = 0;
-  return [
-    for (final span in spans) (span, (at, at += (span.text ?? '').length)),
-  ];
-}
-
-/// Whether [unit] is part of a word, a letter or a figure, as a mark runs
-/// to its word's end.
-bool _inWord(String unit) =>
-    RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(unit);
-
-/// [words], drawn in spans, with each match of [find] in them, case aside,
-/// marked in [mark] to the end of its word (the find state's `mark`).
-List<TextSpan> _markedSpans(List<TextSpan> words, String find, TextStyle mark) {
-  final wanted = find.toLowerCase();
-  if (wanted.isEmpty) return words;
-  final text = _wordsOf(words);
-  final lower = text.toLowerCase();
-  final marked = <(int, int)>[];
-  var from = 0;
-  while (from < text.length) {
-    final at = lower.indexOf(wanted, from);
-    if (at < 0) break;
-    var end = at + wanted.length;
-    while (end < text.length && _inWord(text[end])) {
-      end++;
-    }
-    marked.add((at, end));
-    from = end;
-  }
-  // Each span cut where a match starts or ends within it.
-  return [
-    for (final (span, (begin, end)) in _placed(words))
-      for (final (cut, next) in _cuts(begin, end, marked))
-        TextSpan(
-          text: span.text!.substring(cut - begin, next - begin),
-          style: marked.any((match) => match.$1 <= cut && next <= match.$2)
-              ? span.style?.merge(mark) ?? mark
-              : span.style,
-        ),
-  ];
-}
-
-/// The pieces from [begin] to [end] that the starts and ends of [marked]
-/// cut it in.
-List<(int, int)> _cuts(int begin, int end, List<(int, int)> marked) {
-  final at = {
-    begin,
-    end,
-    for (final (start, stop) in marked) ...[start, stop],
-  }.where((at) => at >= begin && at <= end).toList()..sort();
-  return [
-    for (var index = 0; index + 1 < at.length; index++)
-      (at[index], at[index + 1]),
   ];
 }
 
@@ -1135,14 +1073,14 @@ class _Marked extends StatelessWidget {
     final palette = Palette.of(context);
     return Text.rich(
       TextSpan(
-        children: _markedSpans(
+        children: foundMarked(
           messageLineSpans(
             text,
             palette: palette,
             fontSize: style.fontSize ?? FontSizes.m,
           ),
           find,
-          TextStyle(backgroundColor: palette.accentSoft),
+          palette,
         ),
       ),
       maxLines: 1,
@@ -1269,7 +1207,7 @@ class _DecisionRow extends HookConsumerWidget {
                 TextSpan(text: where),
                 if (line != null && match?.where != MatchedIn.question) ...[
                   const TextSpan(text: ' · '),
-                  ..._markedSpans(
+                  ...foundMarked(
                     _excerpt(
                       messageLineSpans(
                         line,
@@ -1279,7 +1217,7 @@ class _DecisionRow extends HookConsumerWidget {
                       look.find,
                     ),
                     look.find,
-                    TextStyle(backgroundColor: palette.accentSoft),
+                    palette,
                   ),
                 ],
               ],

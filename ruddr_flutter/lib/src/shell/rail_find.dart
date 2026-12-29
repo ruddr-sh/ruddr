@@ -19,6 +19,7 @@ import 'chat_list.dart';
 import 'chat_menu.dart' show ArchivedChats;
 import 'decisions_state.dart' show sidePanelProvider;
 import 'find_field.dart' show FindKeys;
+import 'found_words.dart' show FoundWords;
 import 'new_chat.dart' show newChatDraftsProvider, newChatProvider;
 import 'open_chat.dart';
 import 'projects_rail.dart' show projectsFound;
@@ -408,7 +409,10 @@ class RailFound extends HookConsumerWidget {
         ShownFade(
           shown: shows,
           rest: const SizedBox.shrink(),
-          child: FoundChats(find: last.value),
+          child: FoundWords(
+            find: last.value,
+            child: FoundChats(find: last.value),
+          ),
         ),
       ],
     );

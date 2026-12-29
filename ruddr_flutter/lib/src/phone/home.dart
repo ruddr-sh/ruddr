@@ -15,6 +15,7 @@ import '../shell/chat_list.dart';
 import '../shell/disk_trouble.dart' show phoneDiskTroubleProvider;
 import '../shell/empty_states.dart';
 import '../shell/feedback.dart' show FeedbackDoor;
+import '../shell/found_words.dart' show FoundWords;
 import '../shell/list_spots.dart' show chatsSpotProvider;
 import '../shell/on_its_way.dart';
 import '../shell/pairing_state.dart' show readsNothingProvider;
@@ -129,15 +130,20 @@ class Home extends HookConsumerWidget {
                   failed: "Couldn't read your chats",
                   again: () => ref.invalidate(chatsProvider),
                 ),
-          builder: (context) => blank
-              ? const SizedBox.shrink()
-              : _HomeList(
-                  projects: projects,
-                  project: project,
-                  choices: ref.watch(railChoicesProvider),
-                  find: projects ? '' : ref.watch(chatsFindProvider),
-                  toFocus: toFocus,
-                ),
+          builder: (context) {
+            if (blank) return const SizedBox.shrink();
+            final find = projects ? '' : ref.watch(chatsFindProvider);
+            return FoundWords(
+              find: find,
+              child: _HomeList(
+                projects: projects,
+                project: project,
+                choices: ref.watch(railChoicesProvider),
+                find: find,
+                toFocus: toFocus,
+              ),
+            );
+          },
         ),
       ),
     );
