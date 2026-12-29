@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_client/local_server.dart'
+    show installedDataFolder, notStartedFileName, whyNotStartedIn;
 
 import 'mac_install.dart' show MacApps;
 import 'server_setup.dart' show serverUnit;
@@ -37,6 +39,11 @@ abstract interface class ServerService {
   /// is WSL's to ask in, else its default.
   Future<ServerStands> startEnded({String? distro});
 
+  /// Why the server couldn't start, as it said since it was last started
+  /// (S814); null while it hasn't, and on Linux and in WSL, where install.sh
+  /// says it and puts the server before it back.
+  Future<String?> whyNotStarted();
+
   /// Opens the system's place where you switch the server back on, where it
   /// has one.
   Future<void> openSwitch();
@@ -57,18 +64,23 @@ const _askWithin = Duration(seconds: 30);
 /// What a shell asks of systemd: `starts` once it starts the server's unit,
 /// `runs` for one that runs, that systemd starts again by itself, that is
 /// stopping, whose stop a start would call off, or that an install.sh is
-/// putting in, by the folders it stages in and sets the old
-/// one aside in. A swap cut short leaves the second, whose half new set
-/// nothing starts but the next install; one cut short before it leaves the
-/// first, which holds the server back for 10 minutes. A unit that failed too
-/// often is let start again.
+/// putting in, which holds the lock on the folder as it works. One cut short
+/// holds none, and the server's start takes up what it left (S814).
+///
+/// An install.sh from before that left no copy of itself in the folder, and
+/// is known by the folders it works in: nothing but the next install starts
+/// what may be a half new set, with the old one aside in build.old, and one
+/// staged in build.new holds the server back for 10 minutes. A unit that
+/// failed too often is let start again.
 const _startEnded =
     'unit=$serverUnit; '
     r'folder=$(systemctl --user show -p WorkingDirectory --value "$unit"); '
     r'if [ -n "$folder" ]; then '
-    r'[ ! -e "$folder/build.old" ] || { echo runs; exit; }; '
-    r'[ -z "$(find "$folder/build.new" -maxdepth 0 -mmin -10 2> /dev/null)" ] '
-    r'|| { echo runs; exit; }; '
+    r'if [ -e "$folder/install.sh" ]; then '
+    r'flock -s -n "$folder" true || { echo runs; exit; }; '
+    r'elif [ -e "$folder/build.old" ] || '
+    r'[ -n "$(find "$folder/build.new" -maxdepth 0 -mmin -10 2> /dev/null)" ]; '
+    'then echo runs; exit; fi; '
     'fi; '
     r'case $(systemctl --user is-active "$unit") in '
     'active | activating | reloading | deactivating) echo runs; exit ;; '
@@ -106,6 +118,9 @@ final class LinuxServerService implements ServerService {
     }
   }
 
+  @override
+  Future<String?> whyNotStarted() async => null;
+
   /// systemd's has none.
   @override
   Future<void> openSwitch() async {}
@@ -134,19 +149,46 @@ final class WslServerService implements ServerService {
   }
 
   @override
+  Future<String?> whyNotStarted() async => null;
+
+  @override
   Future<void> openSwitch() async {}
 }
 
 /// A Mac's launchd, which runs the server the app carries as a login item;
-/// a test names its own [launchctl].
+/// a test names its own [launchctl] and [environment].
 final class MacServerService implements ServerService {
   const MacServerService({
     this.apps = const MacApps(),
     this.launchctl = '/bin/launchctl',
+    this.environment,
   });
 
   final MacApps apps;
   final String launchctl;
+  final Map<String, String>? environment;
+
+  /// The server's data folder; null with no home to find it in.
+  String? get _folder =>
+      installedDataFolder(environment ?? Platform.environment, macOS: true);
+
+  @override
+  Future<String?> whyNotStarted() async => switch (_folder) {
+    final folder? => whyNotStartedIn(folder),
+    null => null,
+  };
+
+  /// Lets go of what an earlier start said ([whyNotStarted]), as another
+  /// begins, which says its own.
+  Future<void> _startsAnew() async {
+    final folder = _folder;
+    if (folder == null) return;
+    try {
+      await File('$folder/$notStartedFileName').delete();
+    } on FileSystemException {
+      // It said nothing.
+    }
+  }
 
   /// The server's job, as its LaunchAgent names it.
   static const job = 'sh.ruddr.server';
@@ -176,11 +218,13 @@ final class MacServerService implements ServerService {
     final told = await _run(launchctl, ['print', service]);
     if (told == null) return ServerStands.unknown;
     if (told.code != 0) {
+      await _startsAnew();
       return await apps.registerServer(anew: true) == 'registered'
           ? ServerStands.starts
           : ServerStands.unknown;
     }
     if (_running.hasMatch(told.out)) return ServerStands.runs;
+    await _startsAnew();
     final started = await _run(launchctl, ['kickstart', service]);
     return started?.code == 0 ? ServerStands.starts : ServerStands.unknown;
   }

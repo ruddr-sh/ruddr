@@ -21,11 +21,12 @@ import '../pairing/support/anywhere_phones.dart'
 import '../support/executables.dart' show writeExecutable;
 import '../support/iroh_library.dart';
 import '../support/scratch_files.dart' show writeFiles;
-import '../support/server_process.dart' show noWindows;
+import '../support/server_process.dart' show noWindows, serverEnvironment;
+import 'support/linux_pc.dart' show StandInSystemd;
 
 /// The real `tool/install_service.sh` from this checkout, building the
 /// server's bundle for production and installing it into scratch XDG folders
-/// with fakes for `systemctl` and `loginctl`, and a stand-in for hc, which
+/// with a [StandInSystemd], a fake `loginctl`, and a stand-in for hc, which
 /// the install's check finds and starts its core with (S139), where a
 /// systemd user manager answers, as a stand-in for busctl on the scratch
 /// profile's PATH says to sh, the login shell it names (S232), then the unit's command run as systemd
@@ -46,9 +47,18 @@ void main() {
         root = await Directory.systemTemp.createTemp('service.');
         addTearDown(() => root.delete(recursive: true));
         final bin = await Directory('${root.path}/bin').create();
-        final systemctl = writeExecutable(
-          '${bin.path}/systemctl',
-          '#!/bin/sh\nexit 0\n',
+        // The install waits for its server to answer (S814), so its systemd
+        // runs it, in a home of its own with no hc.
+        final systemd = await StandInSystemd.create(
+          '${root.path}/systemd',
+          unit: '${root.path}/config/systemd/user/ruddr-server.service',
+          environment: {
+            ...serverEnvironment('${root.path}/first', carrying: const {}),
+            'RUDDR_SHELL': '/bin/sh',
+            'RUDDR_PROXY_PORT': '0',
+            ...await anywhereEnvironment()
+              ..remove(AnywhereEndpoint.libraryVariable),
+          },
         );
         // Lingering, as the install asks, is on already: it turns none on.
         final loginctl = writeExecutable(
@@ -88,7 +98,7 @@ void main() {
             'XDG_STATE_HOME': '${root.path}/state',
             'XDG_DATA_HOME': '${root.path}/data',
             'XDG_CONFIG_HOME': '${root.path}/config',
-            'SYSTEMCTL': systemctl.path,
+            'SYSTEMCTL': systemd.command,
             'LOGINCTL': loginctl.path,
             'RUDDR_HC': hc.path,
             'RUDDR_SHELL': '/bin/sh',
@@ -102,6 +112,18 @@ void main() {
           );
         }
         serviceDir = '${root.path}/data/ruddr';
+        // The service stopped, and the data and the port of that first start
+        // gone, for the start below to be the first.
+        await systemd.run(['stop']);
+        for (final name in [
+          'ruddr.db',
+          'ruddr.db-wal',
+          'ruddr.db-shm',
+          'port',
+        ]) {
+          final made = File('$serviceDir/$name');
+          if (await made.exists()) await made.delete();
+        }
         final lines = File(
           '${root.path}/config/systemd/user/ruddr-server.service',
         ).readAsLinesSync();

@@ -273,14 +273,16 @@ exec env -i HOME='$root/home' PATH=/usr/local/bin:/usr/bin:/bin \\
 /// in its state/systemctl.log. `cat` prints the unit, as systemd's does,
 /// and fails with none. `restart` stops the server it started, by its pid,
 /// and runs the unit's command as systemd does, in its folder, in the
-/// background, its pid in state/server.pid; `stop` stops it. The rest
-/// change nothing.
+/// background, its pid in state/server.pid; `stop` stops it. `show`, asked
+/// while the install waits for the server, is no call to log, and says
+/// nothing of it. The rest change nothing.
 String _systemctl(String root) =>
     '''#!/bin/sh
 unit='$root/config/systemd/user/ruddr-server.service'
 state='$root/state'
 '''
     r'''mkdir -p "$state"
+if [ "$2" = show ]; then exit 0; fi
 printf '%s\n' "$*" >> "$state/systemctl.log"
 stop() {
   [ -f "$state/server.pid" ] || return 0

@@ -49,13 +49,14 @@ enum StartStep {
   core("Starting hc's core", Duration(seconds: 15)),
 
   /// The server the app carries is set up by its install.sh, on Linux and
-  /// in WSL, where systemd had none (S282), within install.sh's own time;
-  /// its start is waited for after.
-  setup('Setting up the server', Duration(minutes: 2)),
+  /// in WSL, where systemd had none (S282), within install.sh's own time
+  /// ([installWithin]); its start is waited for after.
+  setup('Setting up the server', installWithin),
 
   /// The server runs the app's build: the Mac's restarts from it (S309),
-  /// and on Linux and in WSL install.sh installs it (S282), until the
-  /// server says it runs that one, in the server's time.
+  /// and on Linux and in WSL install.sh installs it (S282), within its own
+  /// time ([installWithin]), until the server says it runs that one, in the
+  /// server's time.
   update('Updating the server', Duration(seconds: 60));
 
   const StartStep(this.words, this.within);
@@ -115,6 +116,13 @@ final class StartupWslSetUp extends Startup {
 /// the foot opens them (A539).
 final class StartupSwitchedOff extends Startup {
   const StartupSwitchedOff();
+}
+
+/// The server ended as it started: [why], as it said (S814).
+final class StartupServerFailed extends Startup {
+  const StartupServerFailed(this.why);
+
+  final String why;
 }
 
 /// [step] is on its way.
@@ -178,6 +186,10 @@ class StartupState extends Notifier<Startup> {
   /// When the step on its way runs out of time.
   Timer? _limit;
 
+  /// Looks, while the server doesn't answer, for why it couldn't start
+  /// ([_lookForWhy]).
+  Timer? _whyLooks;
+
   /// Each course the way back took, counted: an answer to an earlier one
   /// changes nothing.
   var _course = 0;
@@ -237,7 +249,9 @@ class StartupState extends Notifier<Startup> {
 
   @override
   Startup build() {
-    ref.onDispose(() => _limit?.cancel());
+    ref
+      ..onDispose(() => _limit?.cancel())
+      ..onDispose(() => _whyLooks?.cancel());
     ref.listen(serverReachProvider.select((reach) => reach.lost), (_, lost) {
       lost ? _lost() : _reached();
     });
@@ -265,6 +279,7 @@ class StartupState extends Notifier<Startup> {
     _answers =
         !ref.read(serverReachProvider).lost &&
         ref.read(serverFoundAtStartProvider);
+    if (!_answers) _lookForWhy();
     if (!_answers && ref.read(wslProvider) != null) {
       _ask(++_course);
       return const StartupChecking();
@@ -283,10 +298,36 @@ class StartupState extends Notifier<Startup> {
   }
 
   /// Opens every stream waiting to open again, at once, as a click on
-  /// "Can't reach the server" asks, and asks WSL again whether it runs.
+  /// "Can't reach the server" asks, and asks WSL again whether it runs; or
+  /// has a server that couldn't start started again, as "Couldn't start the
+  /// server" asks.
   void tryNow() {
     ref.read(serverReachProvider.notifier).tryNow();
-    if (state is StartupIdle && !_answers) _check();
+    if (state is StartupIdle || state is StartupServerFailed) {
+      if (!_answers) _check();
+    }
+  }
+
+  /// Looks each second, until the server answers, whether it said why it
+  /// couldn't start ([ServerService.whyNotStarted]; S814), which then stands
+  /// in place of its wait, or of its being out of reach.
+  void _lookForWhy() {
+    final service = ref.read(serverServiceProvider);
+    if (service == null) return;
+    _whyLooks?.cancel();
+    _whyLooks = Timer.periodic(const Duration(seconds: 1), (_) async {
+      final course = _course;
+      final why = await service.whyNotStarted();
+      if (why == null || !ref.mounted || _answers || course != _course) return;
+      switch (state) {
+        case StartupIdle() ||
+            StartupOnItsWay(step: StartStep.server || StartStep.update):
+          ++_course;
+          _limit?.cancel();
+          state = StartupServerFailed(why);
+        case _:
+      }
+    });
   }
 
   /// Starts WSL, as Start the WSL, or the words of a start that failed,
@@ -354,6 +395,7 @@ class StartupState extends Notifier<Startup> {
   void _lost() {
     _answers = false;
     _readSinceLost = null;
+    _lookForWhy();
     switch (state) {
       case StartupIdle() ||
           StartupReading() ||
@@ -375,6 +417,7 @@ class StartupState extends Notifier<Startup> {
   void _reached() {
     if (_answers) return;
     _answers = true;
+    _whyLooks?.cancel();
     if (!_installing) _answered();
   }
 
@@ -543,12 +586,12 @@ class StartupState extends Notifier<Startup> {
   }
 
   /// Runs the install.sh the app carries in [distro], else WSL's default,
-  /// as a set-up or, when [update], an update, within its step's time
-  /// (S282), which its end alone ends: the server stopped, started or put
-  /// back meanwhile changes nothing. One that fails says so in its own
-  /// words, which try again. A set-up then waits for the server's start,
-  /// and its core, as a return does; an update, in the server's time, for
-  /// the server to say it runs the app's build.
+  /// as a set-up or, when [update], an update, within its own time
+  /// ([installWithin]), which its end alone ends (S282): the server stopped,
+  /// started or put back meanwhile changes nothing. One that fails says so in
+  /// its own words, which try again. A set-up then waits for the server's
+  /// start, and its core, as a return does; an update, in the server's time,
+  /// for the server to say it runs the app's build.
   Future<void> _install(
     int course, {
     required bool update,
@@ -559,10 +602,7 @@ class StartupState extends Notifier<Startup> {
     String? why;
     _installing = true;
     try {
-      await setup.install(
-        distro: distro,
-        within: update ? StartStep.update.within : StartStep.setup.within,
-      );
+      await setup.install(distro: distro, within: installWithin);
     } on SetupFailed catch (failed) {
       why = failed.words;
     } catch (error) {
@@ -845,6 +885,23 @@ final class FootSwitchedOff extends FootLine {
   bool get detailed => true;
 }
 
+/// The server can't be reached, as it ended as it started, and [why]: the
+/// words try again (S814).
+final class FootServerFailed extends FootLine {
+  const FootServerFailed(this.why);
+
+  final String why;
+
+  @override
+  bool get painted => true;
+
+  @override
+  String get words => "Couldn't start the server";
+
+  @override
+  bool get detailed => true;
+}
+
 /// WSL doesn't run, beside Start the WSL: nothing is wrong.
 final class FootWslOff extends FootLine {
   const FootWslOff();
@@ -1035,6 +1092,8 @@ class StartLine extends Notifier<FootLine?> {
       StartupOnItsWay(step: final on) => step ? FootOnItsWay(on) : null,
       StartupChecking() => asked && reach.lost ? FootUnreached(reach) : null,
       StartupSwitchedOff() => reach.lost ? const FootSwitchedOff() : null,
+      StartupServerFailed(:final why) =>
+        reach.lost ? FootServerFailed(why) : null,
       // Said in the chat's place, at WSL's own stop.
       StartupWslSetUp() || StartupReading() => null,
       StartupCoreRefused(:final why) =>
@@ -1153,6 +1212,13 @@ class FootLineView extends ConsumerWidget {
         detail: "in your Mac's Login Items",
         tip: 'Open Login Items',
         onTap: startup.openSwitch,
+        wraps: wraps,
+      ),
+      FootServerFailed(:final why) => FootButton(
+        words: line.words,
+        detail: why,
+        tip: 'Try again',
+        onTap: startup.tryNow,
         wraps: wraps,
       ),
       FootWslOff() => switch ((

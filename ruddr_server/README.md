@@ -256,14 +256,27 @@ Only you run these: an agent never does. Run an install again with a newer
 bundle to update in place: the agents running keep running, and the server
 reconnects to them. An install copies the bundle's files into `build.new/`
 beside the running service first, and stops the service only to swap the new set
-in, then starts it. What it replaced waits in `build.old/` until the new server
-has started: a failed copy, swap or start leaves the service as it was, the old
+in, then starts it. A failed copy or swap leaves the service as it was, the old
 server running again, and says so. When what ran can't all be put back, it
-starts nothing and says so, and the next install puts back the rest. An install
-cut short is taken up by the next one, or by `install_service.sh` before it
-builds, which first puts the whole old set back and starts it. systemd can't run
-a program whose path holds a quote, a backslash or a control character, so
-`install.sh` refuses such a folder before changing anything.
+starts nothing and says so, and the next start or install puts back the rest.
+systemd can't run a program whose path holds a quote, a backslash or a control
+character, so `install.sh` refuses such a folder before changing anything.
+
+An update is done once the new server's whole start has gone through and it
+answers, and until then the one before can come back whole, with your data:
+
+- What the install replaced waits in `build.old/`, and the new server copies the
+  database to `ruddr.db.way-back` before it migrates it. With no room for that
+  copy, the install stops before it changes anything. When a migration fails,
+  the server puts the copy back itself and ends, as the one in the Mac app does.
+- The install waits up to 2 minutes for the new server to answer. If the server
+  ends or doesn't answer in that time, the install puts everything back, starts
+  the server from before, says why, and fails.
+- Once the new server answers, `build.old/` goes. The copy stays as
+  `ruddr.db.before-update` until the next update, one at most.
+- An install cut short, by a restart of the machine too, is taken up at the
+  service's next start, or by the next install. Either puts the whole old set
+  back, or keeps the whole new one if its server had answered.
 
 The service runs from its own folder, `$XDG_DATA_HOME/ruddr` (by default
 `~/.local/share/ruddr`), the one the server finds as its data folder; when
@@ -271,7 +284,8 @@ the install's shell sets `XDG_DATA_HOME`, which systemd doesn't, the unit
 names it, and `RUDDR_DART` too, which `install_service.sh` sets to the Dart
 it built with. In that folder are the server in `bundle/`, `config/`,
 `migrations/` and `hooks/`, the `uninstall.sh`, and what is yours, which
-reinstalls and removal keep: the database, `ruddr.db`, the roles, `roles/`,
+reinstalls and removal keep: the database, `ruddr.db`, and its copy from before
+the last update, `ruddr.db.before-update`, the roles, `roles/`,
 the team's workflow, `team.yaml`, the units' briefs and queues in `units/`,
 and `settings.yaml`. An install copies in a role the bundle ships that the
 folder hasn't, and updates one you haven't edited since it was shipped:

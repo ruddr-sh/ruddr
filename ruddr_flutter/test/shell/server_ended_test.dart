@@ -185,6 +185,64 @@ void main() {
     });
   });
 
+  group("Given a Mac whose new server can't start, as there's no room,", () {
+    late FakeBackend backend;
+    late FakeServerService service;
+
+    setUp(() {
+      backend = FakeBackend(machine: MachinePage.drawn);
+      service = FakeServerService(ServerStands.starts)..why = "there's no room";
+    });
+
+    testWidgets(
+      'when the server is lost, started, and has said why, '
+      "then the foot says that it couldn't start, and why, and its tip that a click tries again.",
+      (tester) async {
+        await showDesktop(tester, backend, overrides: on(service));
+
+        await loseServer(tester, backend);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+
+        expect(footSays(tester), "Couldn't start the server · there's no room");
+        expect(onBar(findTip(RegExp(r'^(.*\n)?Try again$'))), findsOneWidget);
+      },
+    );
+
+    testWidgets("when it couldn't start and the foot is clicked, "
+        'then it is started again.', (tester) async {
+      await showDesktop(tester, backend, overrides: on(service));
+      await loseServer(tester, backend);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      await clickOnFoot(tester, "Couldn't start the server");
+
+      expect(service.asks.length, 2);
+      await reachServer(tester, backend);
+    });
+
+    testWidgets(
+      "when it couldn't start, and answers later, its machine read with hc's core answering, "
+      'then the foot says nothing, as always.',
+      (tester) async {
+        await showDesktop(tester, backend, overrides: on(service));
+        await loseServer(tester, backend);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+
+        await reachServer(tester, backend);
+        await tellMachine(
+          tester,
+          backend,
+          MachinePage.drawn.copyWith(coreAnswers: true),
+        );
+
+        expect(footSays(tester), isNull);
+      },
+    );
+  });
+
   group('Given a Mac whose server you switched off in Login Items,', () {
     late FakeBackend backend;
     late FakeServerService service;

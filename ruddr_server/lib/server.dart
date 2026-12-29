@@ -37,6 +37,7 @@ import 'src/agents/window_follow.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
 import 'src/backups/backups.dart';
+import 'src/backups/way_back.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
@@ -182,6 +183,12 @@ import 'src/agents/model_reads.dart';
 /// It finds itself on [os], its system's own files under [root]: the system
 /// it runs on, unless a test gives another (ThisMachine.find).
 ///
+/// An update that put it in is done once its whole start has gone through,
+/// every step that [_start] awaits, and it answers (S814): what a start needs
+/// goes in there, so nothing the server awaits can come after the update is
+/// told as done. Where a step throws before that, the server ends as one that
+/// can't start ([WayBack.ends]), and the one before it can come back.
+///
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
 Future<Serverpod> run(
   List<String> args, {
@@ -189,6 +196,66 @@ Future<Serverpod> run(
   String root = '',
 }) async {
   if (args case [startsArgument]) exit(await serveStarts(stdin, stdout));
+  WayBack? update;
+  final Serverpod pod;
+  try {
+    pod = await _start(
+      args,
+      os: os,
+      root: root,
+      tellWayBack: (wayBack) => update = wayBack,
+    );
+  } on Object catch (error, stack) {
+    final wayBack = update;
+    if (wayBack == null || !wayBack.underWay) rethrow;
+    stderr.writeln('update: a step of its start failed: $error\n$stack');
+    await _cantStart(
+      wayBack,
+      'a step of its start failed'
+      // Else its install says where.
+      '${CarriedServer.startedBy(args) ? ', and its log says why: '
+                '${CarriedServer.logIn('~')}' : ''}',
+    );
+  }
+  if (update case final wayBack?) _updateDone(pod, wayBack);
+  return pod;
+}
+
+/// Says that the update which put [pod]'s server in is done, once it answers
+/// ([WayBack.answered]), or as it can't be said ends it where its install
+/// waits to hear it.
+void _updateDone(Serverpod pod, WayBack wayBack) {
+  pod.experimental.shutdownTasks.addTask('Update', () async => wayBack.close());
+  unawaited(
+    wayBack.answered().onError<FileSystemException>((error, _) async {
+      final why =
+          'saying that it answers failed: '
+          '${error.osError?.message ?? error.message}';
+      // Its install would take it for one that never answered.
+      if (wayBack.installing) await _cantStart(wayBack, why);
+      stderr.writeln('update: $why');
+    }),
+  );
+}
+
+/// Ends a server an update put in that can't start, saying [why]
+/// ([WayBack.ends]).
+Future<Never> _cantStart(WayBack wayBack, String why) async {
+  stderr.writeln('update: this server can\'t start: $why');
+  final status = await wayBack.ends(why);
+  await stderr.flush();
+  exit(status);
+}
+
+/// The whole start of [run]'s server, each step it awaits, with [os] and
+/// [root] as there. Tells its way back from an update, where it has one
+/// ([tellWayBack]), before anything changes your data.
+Future<Serverpod> _start(
+  List<String> args, {
+  required MachineOs? os,
+  required String root,
+  required void Function(WayBack wayBack) tellWayBack,
+}) async {
   final environment = Platform.environment;
   final carried = CarriedServer.startedBy(args);
   // Serverpod drops every argument when it meets one it doesn't know, the
@@ -306,6 +373,25 @@ Future<Serverpod> run(
   // machine, this one's own going as they are (S622).
   compressStreams(pod.server, asItIs: requestFromThisMachine);
   compressAnswers(pod.server, asItIs: requestFromThisMachine);
+  // Your data as it was, kept before a migration changes it, so an update
+  // whose server doesn't start can be taken back (S814): the installed
+  // server's alone, as its backups are. With no copy, nothing is migrated,
+  // and the server ends.
+  final wayBack = switch (pod.config.database) {
+    final SqliteDatabaseConfig database
+        when installed && pod.config.applyMigrations =>
+      WayBack(
+        database: database
+            .withResolvedLocalPath(pod.serverDirectory.path)
+            .filePath,
+        server: pod.serverDirectory,
+      ),
+    _ => null,
+  };
+  if (wayBack != null) {
+    tellWayBack(wayBack);
+    if (await wayBack.keep() case final why?) await _cantStart(wayBack, why);
+  }
   if (adoptFormerMigrations(
     database: pod.config.database,
     serverDirectory: pod.serverDirectory,
@@ -1641,6 +1727,28 @@ Future<Serverpod> run(
     pod.experimental.shutdownTasks.addTask('App', () async => gone.close());
   }
   await onLoopbackOnly(pod.start);
+  // Serverpod says that a migration failed, and serves on the data of the
+  // version before: this server ends instead, that data as it was (S814).
+  if (wayBack != null && await wayBack.migrates()) {
+    try {
+      await pod
+          .shutdown(exitProcess: false)
+          .timeout(const Duration(seconds: 10));
+    } on Object catch (error) {
+      stderr.writeln('update: its shutdown failed: $error');
+    }
+    try {
+      await wayBack.putBack();
+    } on FileSystemException catch (error) {
+      stderr.writeln('update: the copy of your data isn\'t back: $error');
+    }
+    await _cantStart(
+      wayBack,
+      'your data couldn\'t be brought to this version'
+      // Else its install says so.
+      '${wayBack.installing ? '' : ', and stays as it was'}',
+    );
+  }
   await _writePort(thisMachine.dataFolder, pod.server.port);
   // A localhost link opens on the phone through Ruddr (S375; SPEC §14):
   // the proxy its web view sends localhost requests to, on 127.0.0.1,
@@ -1873,7 +1981,8 @@ Future<Serverpod> run(
   // later. The calls and AutoResume follow as their starts are called,
   // the calls after the decisions, whose changes they follow too, and
   // AutoResume after the pauses, as ever.
-  final calling = calls.start();
+  // What the calls' start throws meanwhile is thrown where it's awaited.
+  final calling = calls.start()..ignore();
   unawaited(pauses.start());
   // Its tails tell each turn that ended short.
   unawaited(autoResume.start());

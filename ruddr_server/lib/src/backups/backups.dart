@@ -110,8 +110,9 @@ final class Backups {
   /// the build's; `maps/` and `work/` are read again from the transcripts;
   /// `call-times/` keeps a day of call times; `port` is written at each
   /// start; the database's `-wal` and `-shm` are in its copy;
-  /// `ruddr.db.before-*` are copies by hand before a migration; and the
-  /// scripts, `uninstall.sh` and `restore.sh`, are the install's.
+  /// `ruddr.db.before-*` are copies from before a migration, an update's
+  /// (WayBack) or by hand; and the scripts, `install.sh`, `uninstall.sh` and
+  /// `restore.sh`, are the install's.
   static const entries = [
     'decisions',
     'pages',

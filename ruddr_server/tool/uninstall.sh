@@ -3,12 +3,13 @@
 # ruddr-server and its unit; in the data folder, the server, its config,
 # migrations, hooks and Grok's reader, with the SDK the server fetched for
 # it (S575), what an install that stopped short staged, a backup or a
-# restore cut short left, and this script and restore.sh; and the agents'
-# CLI on PATH, ~/.local/bin/ruddr, with nothing else there touched.
+# restore cut short left, and this script, restore.sh and install.sh; and the
+# agents' CLI on PATH, ~/.local/bin/ruddr, with nothing else there touched.
 # The data folder keeps what is yours: the database, ruddr.db, with the
-# chats, the roles in roles/ and the record of what they were shipped as,
-# the team's workflow, team.yaml, the units' briefs in units/ (S79),
-# settings.yaml, and the backups (S176) and what a restore set aside.
+# chats, and its copy from before the last update (S814), the roles in
+# roles/ and the record of what they were shipped as, the team's workflow,
+# team.yaml, the units' briefs in units/ (S79), settings.yaml, and the
+# backups (S176) and what a restore set aside.
 #
 #   uninstall.sh
 #
@@ -29,6 +30,13 @@ systemctl=${SYSTEMCTL:-systemctl}
 
 if [ -e "$unit_dir/$unit" ]; then
   "$systemctl" --user disable --now "$unit"
+  # An update cut short may have left your data half a version on: it goes
+  # back to what it was, or on to what it became, before its copy goes.
+  if [ -d "$service_dir/build.old" ] && [ -e "$service_dir/install.sh" ] &&
+    ! sh "$service_dir/install.sh" --before-start; then
+    printf '%s\n' "uninstall.sh: ruddr-server is stopped, and nothing is removed, as your data couldn't be put back as it was" >&2
+    exit 1
+  fi
   rm -f "$unit_dir/$unit"
   "$systemctl" --user daemon-reload
 fi
@@ -43,7 +51,8 @@ if [ -d "$service_dir" ] && [ ! -L "$service_dir" ]; then
   done
   rm -rf "$service_dir"/*.new "$service_dir"/*.old
   rm -f "$service_dir/uninstall.sh" "$service_dir/.uninstall.sh.part" \
-    "$service_dir/restore.sh" "$service_dir/.restore.sh.part"
+    "$service_dir/restore.sh" "$service_dir/.restore.sh.part" \
+    "$service_dir/install.sh"
 fi
 rm -f "$HOME/.local/bin/ruddr" "$HOME/.local/bin/.ruddr.new"
 if [ -e "$service_dir/ruddr.db" ]; then

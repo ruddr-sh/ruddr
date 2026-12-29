@@ -14,6 +14,9 @@
 # fails puts back what it set aside, each move it made undone, and starts
 # the server it stopped.
 #
+# An update cut short is taken up first (S814), as the service's next start
+# would, which would put the data it kept over the backup's.
+#
 # SYSTEMCTL names another command to run, for tests.
 set -eu
 
@@ -89,6 +92,11 @@ elif command -v "$systemctl" > /dev/null 2>&1 &&
   ! "$systemctl" --user show-environment > /dev/null 2>&1; then
   rmdir "$aside"
   fail "systemd's user manager doesn't answer here, so $unit can't be stopped: run it from your own login, where systemctl --user works"
+fi
+if [ -d "$service_dir/build.old" ] && [ -e "$service_dir/install.sh" ] &&
+  ! sh "$service_dir/install.sh" --before-start; then
+  rmdir "$aside"
+  fail "an update cut short couldn't be taken up"
 fi
 
 # What the backup puts back, by name in the data folder: each folder and

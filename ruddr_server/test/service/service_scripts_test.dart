@@ -95,6 +95,7 @@ Description=The app's server, on 127.0.0.1
 [Service]
 Type=simple
 WorkingDirectory=${scripts.serviceDir.replaceAll('%', '%%')}
+ExecStartPre=/bin/sh -c '[ ! -d build.old ] || exec /bin/sh ./install.sh --before-start'
 ExecStart="${scripts.serviceDir.replaceAll('%', '%%')}/bundle/bin/main" --mode production --apply-migrations
 Environment="RUDDR_DART=${scripts.root.replaceAll('%', '%%')}/bin/dart"
 Environment="XDG_DATA_HOME=${scripts.root.replaceAll('%', '%%')}/${scripts.dataFolder}"
@@ -135,7 +136,7 @@ WantedBy=default.target
         );
 
         test(
-          'then the service\'s folder holds the server, its production config, model lists and installers, the migrations, the hooks and its uninstall.sh and restore.sh, and nothing half made.',
+          'then the service\'s folder holds the server, its production config, model lists and installers, the migrations, the hooks and its install.sh, uninstall.sh and restore.sh, and nothing half made.',
           () {
             expect(scripts.serviceFiles(), [
               'bundle/bin/libirohdart_ffi.so',
@@ -150,6 +151,7 @@ WantedBy=default.target
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
+              'install.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
               'restore.sh',
@@ -226,6 +228,7 @@ WantedBy=default.target
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
+              'install.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
               'restore.sh',
@@ -1072,6 +1075,8 @@ WantedBy=default.target
         test('then it stopped the service and started the old one again.', () {
           expect(scripts.systemctlCalls(), [
             '--user stop ruddr-server.service',
+            '--user daemon-reload',
+            '--user daemon-reload',
             '--user restart ruddr-server.service',
           ]);
         });
@@ -1124,8 +1129,12 @@ WantedBy=default.target
           },
         );
 
-        test('then it started nothing.', () {
-          expect(scripts.systemctlCalls(), isEmpty);
+        test('then it started nothing, and systemd has no unit again.', () {
+          expect(scripts.systemctlCalls(), [
+            '--user daemon-reload',
+            '--user disable ruddr-server.service',
+            '--user daemon-reload',
+          ]);
         });
       });
     },
@@ -1285,14 +1294,16 @@ WantedBy=default.target
         });
 
         test(
-          'then it fails with systemd\'s status, saying the service is as it was.',
+          'then it fails with systemd\'s status, saying that the update was taken back.',
           () {
             expect(
               (installed.exitCode, installed.stderr),
               (
                 31,
-                'install.sh: starting the new server failed; '
-                    'the service is as it was.\n',
+                'install.sh: the new server couldn\'t be started, so the '
+                    'update was taken back, and the one before it runs again '
+                    'with your data as it was; its log says why: journalctl '
+                    '--user -u ruddr-server.\n',
               ),
             );
           },
@@ -1316,13 +1327,16 @@ WantedBy=default.target
         });
 
         test(
-          'then it reloaded the old unit and started the old server again.',
+          'then it ended the new server, reloaded the old unit and started the old server again.',
           () {
             expect(scripts.systemctlCalls(), [
               '--user stop ruddr-server.service',
               '--user daemon-reload',
               '--user enable ruddr-server.service',
               '--user restart ruddr-server.service',
+              '--user kill --signal=KILL ruddr-server.service',
+              '--user stop ruddr-server.service',
+              '--user reset-failed ruddr-server.service',
               '--user daemon-reload',
               '--user restart ruddr-server.service',
             ]);
@@ -1333,7 +1347,7 @@ WantedBy=default.target
   );
 
   group(
-    'Given an installed service whose unit\'s copy into build.old/ will fail after writing part of it,',
+    'Given an installed service whose unit\'s copy, to be put back from, will fail after writing part of it,',
     () {
       late _Scripts scripts;
       late String unit;
@@ -1342,10 +1356,11 @@ WantedBy=default.target
         scripts = await _Scripts.create(root, 'partial-unit-copy');
         await scripts.run('install_service.sh');
         unit = scripts.unit.readAsStringSync();
+        scripts.clearCalls();
         await _Scripts._script('${scripts.root}/bin/cp', r'''
 #!/bin/sh
 case "$3" in
-  */build.old/ruddr-server.service*)
+  */build.new/old/ruddr-server.service)
     printf '%s' 'part of a unit' > "$3"
     exit 24
     ;;
@@ -1368,7 +1383,7 @@ exec /usr/bin/cp "$@"
             (installed.exitCode, installed.stderr),
             (
               1,
-              'install.sh: swapping the new server in failed; '
+              'install.sh: copying ruddr-server.service failed; '
                   'the service is as it was.\n',
             ),
           );
@@ -1376,6 +1391,10 @@ exec /usr/bin/cp "$@"
 
         test('then its unit is whole, as it was.', () {
           expect(after, unit);
+        });
+
+        test('then the service was never stopped.', () {
+          expect(scripts.systemctlCalls(), isEmpty);
         });
       });
     },
@@ -1410,7 +1429,7 @@ exec /usr/bin/mv "$@"
         });
 
         test(
-          'then it fails, saying the service is stopped with the old config in build.old/.',
+          'then it fails, saying the service is stopped, with the old config in build.old/ and the old unit, for the next start to put back.',
           () {
             expect(
               (installed.exitCode, installed.stderr),
@@ -1426,6 +1445,7 @@ exec /usr/bin/mv "$@"
               'config/installers',
               'config/models.yaml',
               'config/production.yaml',
+              'ruddr-server.service',
             ]);
           },
         );
@@ -1433,6 +1453,7 @@ exec /usr/bin/mv "$@"
         test('then it starts nothing once it has stopped the service.', () {
           expect(scripts.systemctlCalls(), [
             '--user stop ruddr-server.service',
+            '--user daemon-reload',
           ]);
         });
       });
@@ -1459,14 +1480,15 @@ exec /usr/bin/mv "$@"
         });
 
         test(
-          'then it fails with systemd\'s status, saying the service is as it was.',
+          'then it fails with systemd\'s status, saying that the install was taken back.',
           () {
             expect(
               (installed.exitCode, installed.stderr),
               (
                 31,
-                'install.sh: starting the new server failed; '
-                    'the service is as it was.\n',
+                'install.sh: the new server couldn\'t be started, so the '
+                    'install was taken back; its log says why: journalctl '
+                    '--user -u ruddr-server.\n',
               ),
             );
           },
@@ -1488,6 +1510,9 @@ exec /usr/bin/mv "$@"
               '--user daemon-reload',
               '--user enable ruddr-server.service',
               '--user restart ruddr-server.service',
+              '--user kill --signal=KILL ruddr-server.service',
+              '--user stop ruddr-server.service',
+              '--user reset-failed ruddr-server.service',
               '--user disable ruddr-server.service',
               '--user daemon-reload',
             ]);
@@ -1542,9 +1567,10 @@ exec /usr/bin/mv "$@"
         });
 
         test(
-          'then it started the old server again, which the cut install had stopped.',
+          'then it started the old server again, once nothing of the cut install ran.',
           () {
             expect(scripts.systemctlCalls(), [
+              '--user stop ruddr-server.service',
               '--user daemon-reload',
               '--user restart ruddr-server.service',
             ]);
@@ -2194,7 +2220,7 @@ exec /usr/bin/mv "$@"
         });
 
         test(
-          'then the service\'s folder holds the bundle\'s server, config, migrations, hooks and role, its uninstall.sh and restore.sh and the record of the role as shipped, and nothing it unpacked.',
+          'then the service\'s folder holds the bundle\'s server, config, migrations, hooks and role, its install.sh, uninstall.sh and restore.sh and the record of the role as shipped, and nothing it unpacked.',
           () {
             expect(scripts.serviceFiles(), [
               'bundle/bin/libirohdart_ffi.so',
@@ -2209,6 +2235,7 @@ exec /usr/bin/mv "$@"
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
+              'install.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
               'restore.sh',

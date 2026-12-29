@@ -19,6 +19,21 @@ const serverPorts = [8740, 8741, 8742];
 /// number on one line.
 const portFileName = 'port';
 
+/// The file in the data folder that says, on one line, why the server there
+/// couldn't start (S814); none once it has.
+const notStartedFileName = 'not-started';
+
+/// Why the server in [folder] couldn't start, as it last said there; null
+/// when it has since, or never said.
+String? whyNotStartedIn(String folder) {
+  try {
+    final why = File('$folder/$notStartedFileName').readAsStringSync().trim();
+    return why.isEmpty ? null : why;
+  } on FileSystemException {
+    return null;
+  }
+}
+
 /// The data folder an installed server keeps its database, its files and
 /// its port in: `ruddr` in XDG's data folder on Linux, `$XDG_DATA_HOME`
 /// when it's an absolute path, else `~/.local/share`; `Ruddr` in

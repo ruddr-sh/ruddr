@@ -7,10 +7,14 @@
 #
 #   install.sh [<bundle folder> | <bundle>.tar.gz]
 #   install.sh --recover
+#   install.sh --before-start
 #
 # With no bundle named, it installs the one it sits in. With --recover, it
-# only puts back what an install cut short set aside, as every install does
-# first: tool/install_service.sh runs it before it builds. tool/build_bundle.sh
+# only takes up an install cut short, as every install does first:
+# tool/install_service.sh runs it before it builds. With --before-start, the
+# service itself has it do so before its server starts, and uninstall.sh and
+# restore.sh before their own work, in the data folder it sits in, starting
+# nothing. tool/build_bundle.sh
 # builds one from a checkout, and tool/install_service.sh builds one and
 # installs it. Run it again with a newer bundle to update in place: the
 # agents running keep running, and the server reconnects to them (SPEC §8.6).
@@ -23,18 +27,42 @@
 # absolute path, else in ~/.local/share. The database there, ruddr.db,
 # outlives every reinstall. Beside it go the bundle's server, bundle/, and its
 # config/, migrations/, hooks/ and grok/, Grok's reader (S317). An install
-# stages all five in build.new/ first; only once they're all there does it
-# stop the service, swap them in and start it, so the service never runs a
-# half-new set. What it replaces, the five parts, the agents' CLI and the
-# unit, waits in build.old/ until the new server has started, with cursor/,
+# stages all five in build.new/ first, with every other copy it makes; only
+# once they're all there does it stop the service, swap them in, by renames
+# alone, and start it, so the service never runs a half-new set. What it
+# replaces, the five parts, the agents' CLI and the
+# unit, waits in build.old/ until the new server has answered, with cursor/,
 # Cursor's reader, which an earlier release installed and none ships since
 # Cursor went (S316): the CLI goes in with the parts, so the new server
-# finds it as it starts (S267), and a swap or a start that fails puts it all
-# back, takes away what the install added where there was none, and starts
-# the old server again.
+# finds it as it starts (S267).
+#
+# An update is done once the new server's whole start has gone through and it
+# answers, as the app asks a server who it is, and until then the one before
+# can come back whole (S814):
+#
+# - The new server copies the database before it migrates it, to
+#   ruddr.db.way-back (lib/src/backups/way_back.dart). With no room for that
+#   copy, the install stops before it changes anything.
+# - The install waits for its answer, ANSWER_WITHIN seconds at most, 120
+#   unless named: on a busy PC, with 120 MB of data, a server answers in under
+#   2 s, its migrations applied (S809), and a longer migration has the rest.
+# - One that ends, or hasn't answered by then, is taken back: it's stopped,
+#   what build.old/ holds and the database's copy go back, what the install
+#   added where there was none goes, and the server before it starts again.
+#   The install says so, and fails.
+# - Once it answers, build.old/ goes, and the copy stays as
+#   ruddr.db.before-update until the next update, one at most.
+#
 # An install cut short, killed or with the machine down, is taken up by the
-# next one, which first puts back the whole set the cut one replaced, and
-# starts it. Only once the new server runs do the uninstall.sh and
+# service's next start or the next install, whichever comes first, so no
+# half-new set ever runs: the unit goes in before the rest, and has the copy
+# of this script in the data folder run before its server, which finds
+# build.old/ there and puts it all back, or, where the new server had said
+# that it answers, ends the update. An install at work holds a lock on the
+# data folder (flock), which tells it from one cut short, and holds a second
+# one back.
+#
+# Only once the new server runs do the uninstall.sh and
 # restore.sh, and the roles change. The service runs with
 # the environment systemd gives it, never a shell's, so it starts no core
 # and passes no session's variables to its agents (SPEC §9.1). When this shell
@@ -86,7 +114,8 @@
 #
 # SYSTEMCTL and LOGINCTL name other commands to run, for tests; ANSWERS a
 # file of answers to the offers, a line each, and INSTALL_ROOT the folder
-# the system's own files (/proc, /run, /etc) are read under.
+# the system's own files (/proc, /run, /etc) are read under. ANSWER_WITHIN
+# names another wait for the new server, in seconds.
 set -eu
 # A cd here goes to the folder its path names, never to one your CDPATH
 # finds by the same name.
@@ -95,6 +124,8 @@ unset CDPATH
 here=$(cd "$(dirname "$0")" && pwd)
 recover_only=""
 if [ "${1:-}" = --recover ]; then recover_only=1; shift; fi
+before_start=""
+if [ "${1:-}" = --before-start ]; then before_start=1; shift; fi
 systemd_only=""
 if [ "${1:-}" = --systemd ]; then systemd_only=1; shift; fi
 from=${1:-$here}
@@ -148,19 +179,31 @@ case ${XDG_DATA_HOME:-} in
   *) data_home=$HOME/.local/share ;;
 esac
 service_dir=$data_home/ruddr
+# The data folder's own copy of this script takes up what's in that folder.
+if [ -n "$before_start" ]; then service_dir=$here; fi
 stage=$service_dir/build.new
 old=$service_dir/build.old
+# Where build.old/ goes at once as its install ends, on its way out.
+gone=$service_dir/build.gone.old
 unpacked=$service_dir/archive.new
+db=$service_dir/ruddr.db
+# The new server's copy of the database, while its update isn't done.
+way_back=$db.way-back
+# Why a server couldn't start, as it says there itself (way_back.dart).
+not_started=$service_dir/not-started
+answer_within=${ANSWER_WITHIN:-120}
 parts="bundle config migrations hooks grok"
 # The parts an earlier release installed and this one doesn't ship: the swap
 # sets each aside in build.old/ with the rest, so it goes once the new server
-# starts, and comes back with them when it doesn't.
+# answers, and comes back with them when it doesn't.
 retired="cursor"
 systemctl=${SYSTEMCTL:-systemctl}
 loginctl=${LOGINCTL:-loginctl}
 system_root=${INSTALL_ROOT:-}
 user=$(id -un)
 tab=$(printf '\t')
+nl='
+'
 
 # systemd refuses quotes, backslashes and control characters in the path of
 # the program it runs (ExecStart), so such a folder can't hold the service.
@@ -173,9 +216,16 @@ case "$service_dir" in *'"'*) refuse 'a double quote (")' ;; esac
 case "$service_dir" in *"'"*) refuse "a single quote (')" ;; esac
 case "$service_dir" in *'\'*) refuse 'a backslash (\)' ;; esac
 
+# Drops what an install staged: build.new/, and the unit and the agents' CLI,
+# each beside the one it goes over.
+drop_staged() {
+  rm -rf "$stage" "$unit_dir/$unit.new" "$bin_home/.$cli.new"
+}
+
 # Gives up before the swap: drops what was staged, leaves the rest.
 fail() {
-  rm -rf "$stage" "$unpacked" "$unit_dir/$unit.new"
+  drop_staged
+  rm -rf "$unpacked"
   printf 'install.sh: %s; the service is as it was.\n' "$1" >&2
   exit 1
 }
@@ -283,6 +333,8 @@ if grep -qi microsoft "$system_root/proc/sys/kernel/osrelease" 2> /dev/null &&
 fi
 
 mkdir -p "$service_dir" "$unit_dir"
+# What this script locks, until it ends, however it ends.
+exec 9< "$service_dir"
 
 # Puts the CLI at $1 in $bin_home whole: a copy beside it, renamed over it.
 replace_cli() {
@@ -293,15 +345,32 @@ replace_cli() {
   fi
 }
 
+# Takes build.old/ away whole, so a removal cut short is never found as an
+# install's, and why the new server couldn't start, which is over.
+drop_old() {
+  rm -f "$not_started"
+  rm -rf "$gone" && mv "$old" "$gone" && rm -rf "$gone"
+}
+
 # Puts back what an install set aside in build.old/: each part it moved
-# there, over what replaced it, the agents' CLI and the unit it replaced;
-# and takes away each part, the CLI and the unit it added where there was
-# none, as build.old/ marks them with a .none file. A part the swap hadn't
-# reached is still the one that ran, and stays. Each part is tried: what
-# can't be put back stays in build.old/, for the next install to try again,
-# and says so.
+# there, over what replaced it, the agents' CLI and the unit it replaced,
+# and the database, from the copy the new server made before it migrated it;
+# and takes away each part, the CLI, the unit and the database it added
+# where there was none, as build.old/ marks them with a .none file. A part
+# the swap hadn't reached is still the one that ran, and stays. Each part is
+# tried: what can't be put back stays in build.old/, for the next start or
+# install to try again, and says so. The unit goes back last, once all else
+# has: the new one is what has a start take this up.
 put_back() {
   back=0
+  if [ -e "$way_back" ]; then
+    { rm -f "$db-wal" "$db-shm" "$db-journal" && mv -f "$way_back" "$db"; } ||
+      back=1
+  elif [ -e "$old/ruddr.db.none" ]; then
+    # Once: a database made after this is yours.
+    { rm -f "$db" "$db-wal" "$db-shm" "$db-journal" &&
+      rm -f "$old/ruddr.db.none"; } || back=1
+  fi
   for part in $parts $retired; do
     if [ -e "$old/$part" ] || [ -L "$old/$part" ]; then
       { rm -rf "${service_dir:?}/$part" &&
@@ -315,31 +384,80 @@ put_back() {
   elif [ -e "$old/$cli.none" ]; then
     rm -f "$bin_home/$cli" || back=1
   fi
+  [ "$back" -eq 0 ] || return 1
   if [ -e "$old/$unit" ]; then
-    mv -f "$old/$unit" "$unit_dir/$unit" || back=1
+    mv -f "$old/$unit" "$unit_dir/$unit" || return 1
   elif [ -e "$old/$unit.none" ]; then
     "$systemctl" --user disable "$unit" > /dev/null 2>&1 || :
-    rm -f "$unit_dir/$unit" || back=1
+    rm -f "$unit_dir/$unit" || return 1
   fi
-  [ "$back" -eq 0 ] && rm -rf "$old"
+  if [ -e "$old/install.sh.none" ]; then
+    rm -f "$service_dir/install.sh" || return 1
+  fi
+  drop_old
 }
 
+# Ends an update whose server has answered: the database's copy becomes the
+# one from before the update, and what the update replaced goes.
+keep_new() {
+  if [ -e "$way_back" ]; then
+    mv -f "$way_back" "$db.before-update" || return 1
+  fi
+  drop_old
+}
+
+# Takes up an install cut short, by what it left in build.old/: done where
+# its server had said that it answers, else put back.
+take_up() {
+  if [ -e "$old/.answered" ]; then keep_new; else put_back; fi
+}
+
+# The service's own start (ExecStartPre), which runs this only with a
+# build.old/ there. An install at work has the lock, and starts its new
+# server itself. Nothing is reloaded, as systemd is in the middle of a start.
+if [ -n "$before_start" ]; then
+  if [ -d "$old" ] && flock -s -n 9; then
+    if ! take_up; then
+      printf '%s\n' "install.sh: putting back what an install cut short set aside in $old failed, so ruddr-server doesn't start. Run the install again to put it back." >&2
+      exit 1
+    fi
+    # Left there, the app takes it for an install at work.
+    drop_staged || :
+  fi
+  exit 0
+fi
+
+if ! flock -w 3 9; then
+  printf '%s\n' "install.sh: another install of Ruddr is at work here; nothing changed. Run this one again once it ends." >&2
+  exit 1
+fi
+
 # An install cut short (killed, or the machine down) may have swapped part
-# of the set, or all of it before its server started. Before anything else,
+# of the set, or all of it before its server answered. Before anything else,
 # put the whole set that ran back, so the hooks the agents run are there and
-# the service is one release whatever this install does, and start it.
+# the service is one release whatever this install does, and start it; one
+# whose server had answered is done, and runs on.
 if [ -d "$old" ]; then
-  if ! put_back; then
+  again=""
+  if [ ! -e "$old/.answered" ] && [ -e "$unit_dir/$unit" ]; then
+    if ! "$systemctl" --user stop "$unit"; then
+      printf '%s\n' "install.sh: stopping $unit, to put back what an install cut short set aside in $old, failed; nothing changed." >&2
+      exit 1
+    fi
+    again=1
+  fi
+  if ! take_up; then
     printf '%s\n' "install.sh: putting back what an install cut short set aside in $old failed; nothing else changed." >&2
     exit 1
   fi
-  if [ -e "$unit_dir/$unit" ]; then
+  if [ -n "$again" ] && [ -e "$unit_dir/$unit" ]; then
     { "$systemctl" --user daemon-reload &&
       "$systemctl" --user restart "$unit"; } ||
       printf '%s\n' "install.sh: starting $unit again, as an install cut short left it, failed." >&2
   fi
 fi
-rm -rf "$stage" "$unpacked" "$unit_dir/$unit.new"
+rm -rf "$gone" "$unpacked"
+drop_staged
 if [ -n "$recover_only" ]; then exit 0; fi
 
 # The bundle: the folder named, or what the archive named holds, at its top
@@ -453,7 +571,8 @@ installer_of() {
 }
 
 # Each tool missing, offered one at a time with its installer; the check
-# runs again after any you take, for what's still missing.
+# runs again after any you take, for what's still missing. What an installer
+# leaves running has no hold on the lock, nor has hc's core below.
 check
 took=""
 i=1
@@ -466,7 +585,7 @@ while [ "$i" -le "$count" ]; do
       *) by="its official installer" ;;
     esac
     if ask "$what is missing: $(gap "$i" 3). Install it with $by, $how?"; then
-      sh -c "$how" ||
+      sh -c "$how" 9<&- ||
         printf '%s\n' "install.sh: installing $what failed; the install goes on without it." >&2
       took=1
     fi
@@ -481,7 +600,7 @@ if [ -n "$took" ]; then check; fi
 hc=$(found_at hc)
 if [ -n "$hc" ] && ! core_answers; then
   printf '%s\n' "Starting hc's core with $hc server start, in a login shell of yours"
-  if "$bundle/hooks/start-core.sh" "$hc" "$(shell_found)" > /dev/null; then
+  if "$bundle/hooks/start-core.sh" "$hc" "$(shell_found)" > /dev/null 9<&-; then
     check
   else
     printf '%s\n' "install.sh: starting hc's core failed; the install goes on." >&2
@@ -491,10 +610,49 @@ fi
 printf '%s\n' "Staging $from in $stage"
 mkdir "$stage" || fail "making $stage failed"
 for part in $parts; do
-  { mkdir "$stage/$part" && cp -Rp "$bundle/$part/." "$stage/$part/"; } ||
-    fail "copying $part/ failed"
+  said=$(mkdir "$stage/$part" && cp -Rp "$bundle/$part/." "$stage/$part/" 2>&1) || {
+    [ -z "$said" ] || printf '%s\n' "$said" >&2
+    # Why, as the first line ends: a full disk, as a rule.
+    said=${said%%"$nl"*}
+    fail "copying $part/ failed${said:+: ${said##*: }}"
+  }
 done
-cp -p "$bundle/$cli" "$stage/$cli" || fail "copying $cli failed"
+cp -p "$bundle/install.sh" "$stage/install.sh" ||
+  fail "copying install.sh failed"
+
+# build.old/ as the swap starts it: the unit there now, and a mark for each
+# thing this install adds where there was none.
+staged_old=$stage/old
+mark_none() { touch "$staged_old/$1.none" || fail "writing in $staged_old failed"; }
+mkdir "$staged_old" || fail "making $staged_old failed"
+[ -e "$db" ] || mark_none ruddr.db
+[ -e "$service_dir/install.sh" ] || mark_none install.sh
+if [ -e "$unit_dir/$unit" ]; then
+  cp -p "$unit_dir/$unit" "$staged_old/$unit" || fail "copying $unit failed"
+else
+  mark_none "$unit"
+fi
+for part in $parts; do
+  [ -e "$service_dir/$part" ] || [ -L "$service_dir/$part" ] || mark_none "$part"
+done
+
+# The agents' CLI, copied beside the one on PATH, and a copy of that one for
+# build.old/, so it's never missing. With either copy failed, the one before
+# stays and the install goes on, saying so once the new server runs.
+stage_cli() {
+  mkdir -p "$bin_home" || return 1
+  if [ -e "$bin_home/$cli" ] || [ -L "$bin_home/$cli" ]; then
+    cp -p "$bin_home/$cli" "$stage/$cli.old" || return 1
+  else
+    mark_none "$cli"
+  fi
+  cp -p "$bundle/$cli" "$bin_home/.$cli.new"
+}
+cli_kept=""
+if ! stage_cli; then
+  rm -f "$stage/$cli.old" "$bin_home/.$cli.new"
+  cli_kept=1
+fi
 
 # The data folder and the Dart for a review's language server as this shell
 # has them, for the server to find the same: lines of the unit, or none.
@@ -518,6 +676,7 @@ Description=The app's server, on 127.0.0.1
 [Service]
 Type=simple
 WorkingDirectory=$(unit_path "$service_dir")
+ExecStartPre=/bin/sh -c '[ ! -d build.old ] || exec /bin/sh ./install.sh --before-start'
 ExecStart="$(unit_path "$service_dir/bundle/bin/main")" --mode production --apply-migrations
 ${dart_env}${data_env}Restart=on-failure
 RestartSec=2
@@ -535,6 +694,23 @@ if [ -d "$service_dir/grok/node_modules" ]; then
     printf '%s\n' "install.sh: keeping Cursor's SDK failed; the new server fetches it from npm." >&2
 fi
 
+# On the disk before anything is swapped, so a machine that goes down once the
+# new set is in finds it whole.
+sync -f "$stage" 2> /dev/null || sync || :
+
+# The new server copies the database before it migrates it: with no room for
+# that beside all that's staged, nothing changes. Every copy this install
+# makes before that server starts is made by now, and the swap only renames,
+# so the room it finds is the server's. A look that fails leaves it to the
+# server's start.
+short=$(cd "$bundle" && ./bundle/bin/main --update-room "$service_dir" 2> /dev/null) || short=""
+[ -z "$short" ] || fail "$short"
+
+# From here on, a stop asked of this script, as the app asks of one that takes
+# too long, waits for the swap, then takes the update back.
+cut=""
+trap 'cut=1' HUP INT TERM
+
 # Everything is staged: stop the service, when it's installed, and swap.
 stopped=""
 if [ -e "$unit_dir/$unit" ]; then
@@ -542,31 +718,29 @@ if [ -e "$unit_dir/$unit" ]; then
   stopped=1
 fi
 
-# The agents' CLI on PATH, set aside in build.old/ whole, or marked there as
-# added where there was none.
-set_aside_cli() {
-  mkdir -p "$bin_home" || return 1
-  if [ -e "$bin_home/$cli" ] || [ -L "$bin_home/$cli" ]; then
-    if ! { cp -p "$bin_home/$cli" "$old/$cli.part" &&
-      mv "$old/$cli.part" "$old/$cli"; }; then
-      rm -f "$old/$cli.part"
-      return 1
-    fi
-  else
-    : > "$old/$cli.none"
+# The agents' CLI staged beside the one on PATH, renamed over it once that
+# one's copy is in build.old/.
+swap_cli() {
+  if [ -e "$stage/$cli.old" ]; then
+    mv "$stage/$cli.old" "$old/$cli" || return 1
   fi
+  mv "$bin_home/.$cli.new" "$bin_home/$cli"
 }
 
-# Each part, the agents' CLI, and then the unit, set aside in build.old/ as
-# it's replaced, or marked there as added where there was none.
-cli_kept=""
+# The unit, then each part and the agents' CLI, set aside in build.old/ as
+# it's replaced, by renames alone, which take no room. The unit is first,
+# with the script it runs before its server and systemd told of it, so any
+# start from here on finds build.old/ and takes this up.
+reload=""
 swap() {
-  mkdir "$old" || return 1
+  mv "$staged_old" "$old" || return 1
+  mv "$stage/install.sh" "$service_dir/install.sh" || return 1
+  mv "$unit_dir/$unit.new" "$unit_dir/$unit" || return 1
+  reload=1
+  "$systemctl" --user daemon-reload || return 1
   for part in $parts; do
     if [ -e "$service_dir/$part" ] || [ -L "$service_dir/$part" ]; then
       mv "$service_dir/$part" "$old/$part" || return 1
-    else
-      : > "$old/$part.none" || return 1
     fi
     mv "$stage/$part" "$service_dir/$part" || return 1
   done
@@ -577,54 +751,120 @@ swap() {
   done
   # The agents' CLI on PATH, in before the new server starts, which looks
   # for it as it starts (S267): whole or not at all, beside nothing else
-  # there, the old one set aside by a copy, so it's never missing. One
-  # that can't go in leaves the one before, and the install goes on,
-  # saying so once the new server runs.
-  set_aside_cli && replace_cli "$stage/$cli" || cli_kept=1
-  # The unit's copy is whole or none: a part of it never stands for it.
-  if [ -e "$unit_dir/$unit" ]; then
-    if ! { cp -p "$unit_dir/$unit" "$old/$unit.part" &&
-      mv "$old/$unit.part" "$old/$unit"; }; then
-      rm -f "$old/$unit.part"
-      return 1
-    fi
-  else
-    : > "$old/$unit.none" || return 1
+  # there. One that can't go in leaves the one before, and the install goes
+  # on, saying so once the new server runs.
+  if [ -z "$cli_kept" ] && ! swap_cli; then
+    rm -f "$bin_home/.$cli.new"
+    cli_kept=1
   fi
-  mv "$unit_dir/$unit.new" "$unit_dir/$unit"
 }
 
-# Puts the service back as it was after a swap or a start that failed, its
-# unit reloaded once the new one was in, and starts the old server again
+# Puts the service back as it was after a swap or a new server that failed,
+# its unit reloaded once the new one was in, and starts the old server again
 # when there was one. When what ran can't all be put back, it starts
 # nothing, as the set would be half new, and says what failed ($1).
-reload=""
 restore() {
-  rm -rf "$stage" "$unpacked" "$unit_dir/$unit.new"
+  drop_staged
   if ! put_back; then
     printf '%s\n' "install.sh: $1, and putting back what ran failed: the service is stopped, and what it can't put back is in $old. Run the install again to put it back." >&2
     return 1
   fi
   if [ -n "$reload" ]; then "$systemctl" --user daemon-reload || :; fi
   if [ -n "$stopped" ]; then "$systemctl" --user restart "$unit" || :; fi
-  printf '%s\n' "install.sh: $1; the service is as it was." >&2
 }
 if ! swap; then
-  restore "swapping the new server in failed" || :
+  if restore "swapping the new server in failed"; then
+    printf '%s\n' "install.sh: swapping the new server in failed; the service is as it was." >&2
+  fi
+  rm -rf "$unpacked"
   exit 1
 fi
 
-# The new server, started; the old set goes only once it is.
+# How long this machine has been up, in seconds: setting its clock changes no
+# wait.
+up() {
+  read -r since rest < /proc/uptime
+  printf '%s' "${since%%.*}"
+}
+
+# Whether the server the service started has ended, as systemd has it,
+# whether or not it starts it again.
+ended() {
+  "$systemctl" --user show "$unit" --property=ActiveState \
+    --property=SubState --property=NRestarts 2> /dev/null |
+    awk -F= '
+      $1 == "ActiveState" && ($2 == "failed" || $2 == "inactive") { over = 1 }
+      $1 == "SubState" && $2 ~ /^auto-restart/ { over = 1 }
+      $1 == "NRestarts" && $2 > 0 { over = 1 }
+      END { exit !over }'
+}
+
+# Waits for the server the service started to answer, asked by the bundle's
+# own; $why says how one that doesn't fared.
+answered() {
+  deadline=$(($(up) + answer_within))
+  while ! (cd "$bundle" && ./bundle/bin/main --answers "$service_dir") > /dev/null 2>&1; do
+    if ended; then
+      why="ended as it started"
+      return 1
+    elif [ -n "$cut" ]; then
+      why="hadn't answered when this install was stopped"
+      return 1
+    elif [ "$(up)" -ge "$deadline" ]; then
+      why="hadn't answered after $answer_within s"
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+# Takes the update back, as its server $1: that server is killed, since
+# nothing it holds stays, then what ran before it comes back and answers.
+take_back() {
+  log="its log says why: journalctl --user -u ruddr-server"
+  "$systemctl" --user kill --signal=KILL "$unit" > /dev/null 2>&1 || :
+  if ! "$systemctl" --user stop "$unit"; then
+    printf '%s\n' "install.sh: the new server $1, and stopping it to put back the one before failed; $log. Run the install again to put it back." >&2
+    return
+  fi
+  "$systemctl" --user reset-failed "$unit" > /dev/null 2>&1 || :
+  rm -f "$old/.answered"
+  # Why, where the server said it (sayNotStarted, way_back.dart).
+  said=$(cat "$not_started" 2> /dev/null) || said=""
+  set -- "$1${said:+, as $said}"
+  restore "the new server $1" || return 0
+  if [ -z "$stopped" ]; then
+    printf '%s\n' "install.sh: the new server $1, so the install was taken back; $log." >&2
+    return
+  fi
+  cut=""
+  if answered; then
+    printf '%s\n' "install.sh: the new server $1, so the update was taken back, and the one before it runs again with your data as it was; $log." >&2
+  else
+    printf '%s\n' "install.sh: the new server $1, so the update was taken back with your data as it was, but the one before it $why; $log." >&2
+  fi
+}
+
+# The new server, started: the update is done once it answers. The copy of
+# the data that the update before kept goes as this one starts.
+rm -f "$db.before-update" "$not_started"
 status=0
-reload=1
-{ "$systemctl" --user daemon-reload &&
-  "$systemctl" --user enable "$unit" &&
+{ "$systemctl" --user enable "$unit" &&
   "$systemctl" --user restart "$unit"; } || status=$?
 if [ "$status" -ne 0 ]; then
-  restore "starting the new server failed" || :
+  take_back "couldn't be started"
+  rm -rf "$unpacked"
   exit "$status"
 fi
-rm -rf "$old"
+printf '%s\n' "Waiting for the new server to answer, $answer_within s at most"
+if ! answered; then
+  take_back "$why"
+  rm -rf "$unpacked"
+  exit 1
+fi
+# What can't go now goes at the next start, as the new server has started.
+keep_new || :
+trap - HUP INT TERM
 if [ -n "$cli_kept" ]; then
   printf '%s\n' "install.sh: putting $cli in $bin_home failed; the server runs, but its agents can't call it. Run the install again." >&2
 fi

@@ -565,6 +565,24 @@ void main() {
     );
   });
 
+  test(
+    'Given the install.sh the app carries, which waits for the new server, then for the one before it once it took that back, '
+    'when both waits run to their end, '
+    'then the app still gives it time to say so.',
+    () {
+      final wait = RegExp(r'^answer_within=\$\{ANSWER_WITHIN:-(\d+)\}$')
+          .firstMatch(
+            File('../ruddr_server/tool/install.sh')
+                .readAsLinesSync()
+                .firstWhere((line) => line.startsWith('answer_within=')),
+          )!;
+
+      final waits = Duration(seconds: 2 * int.parse(wait[1]!));
+
+      expect(installWithin, greaterThan(waits));
+    },
+  );
+
   test('Given WSL whose install runs out of its 2 minutes, '
       'when the Windows app sets the server up, '
       'then it fails, saying install.sh didn\'t end in 120 s.', () async {
