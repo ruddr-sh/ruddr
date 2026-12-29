@@ -1260,7 +1260,7 @@ class TeamRowView extends HookConsumerWidget {
 
   /// What an agent's row, under its name, says while its role is gone
   /// ([roleGone]).
-  static const goneWords = 'Role file missing';
+  static const goneWords = 'This role is gone. Choose another.';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1551,7 +1551,7 @@ class _PhoneRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onLeaveOut;
 
-  /// How tall it stands, and how much room its ✕ takes.
+  /// How tall it stands at least, and how much room its ✕ takes.
   static const _height = 60.0, _leave = 40.0;
 
   @override
@@ -1572,16 +1572,18 @@ class _PhoneRow extends StatelessWidget {
             ),
             child: row,
           ),
-          child: SizedBox(
-            height: TextSize.box(
-              context,
-              _height,
-              fontSize: SheetSizes.words,
-              height: Fonts.height,
-              under: FontSizes.m,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: TextSize.box(
+                context,
+                _height,
+                fontSize: SheetSizes.words,
+                height: Fonts.height,
+                under: FontSizes.m,
+              ),
             ),
             child: Padding(
-              padding: const EdgeInsets.only(left: SheetSizes.side, right: 8),
+              padding: const EdgeInsets.fromLTRB(SheetSizes.side, 8, 8, 8),
               child: Row(
                 spacing: 12,
                 children: [
@@ -1605,9 +1607,10 @@ class _PhoneRow extends StatelessWidget {
                         ),
                         Text(
                           says,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
+                          // What's wrong reads whole, and its row grows.
+                          maxLines: refused ? null : 1,
+                          softWrap: refused,
+                          overflow: refused ? null : TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: FontSizes.m,
                             color: refused ? palette.negative : palette.ink3,

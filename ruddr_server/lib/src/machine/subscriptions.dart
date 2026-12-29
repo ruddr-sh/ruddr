@@ -444,7 +444,7 @@ final class Subscriptions {
     final checked = await _within(asked);
     if (checked.refused case final refused?) {
       _log('a token for $named was refused ($refused)');
-      throw _invalid('${_nameOf(kind)} refused the token ($refused)');
+      throw _invalid("${_nameOf(kind)} didn't accept the token ($refused)");
     }
     final row = await _serial.run(() async {
       // Taken meanwhile, as its check ran.

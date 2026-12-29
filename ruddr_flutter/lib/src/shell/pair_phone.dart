@@ -102,7 +102,10 @@ class PairPhone extends Notifier<PairPhoneShown> {
             qr: state.qr,
             endsAt: state.endsAt,
             paired: null,
-            refused: error.reason,
+            refused: switch (error) {
+              RefusedOnPc() => error.on(ref.read(thisPcProvider)),
+              _ => error.reason,
+            },
           );
           return;
         }

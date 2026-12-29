@@ -432,21 +432,24 @@ void main() {
       });
 
       test('when the phone leaves its PC, '
-          "then it says the server can't unpair one phone yet.", () async {
+          'then it says to update Ruddr there to unpair one phone.', () async {
         final failed = await _failureOf(backend.leave);
 
-        expect('$failed', "Refused: This server can't unpair one phone yet");
+        expect(
+          '$failed',
+          'Refused: Update Ruddr on your PC to unpair one phone',
+        );
       });
 
       test(
         'when a phone is to pair by a code, '
-        "then the app says the server can't pair one on your Wi-Fi yet.",
+        'then the app says to update Ruddr there to pair on your Wi-Fi.',
         () async {
           final told = await _toldBy(backend.pairPhone());
 
           expect(
             told.join(),
-            "Refused: This server can't pair a phone on your Wi-Fi yet",
+            'Refused: Update Ruddr on your PC to pair on your Wi-Fi',
           );
         },
       );

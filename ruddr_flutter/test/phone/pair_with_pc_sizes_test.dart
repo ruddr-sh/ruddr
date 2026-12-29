@@ -19,7 +19,7 @@ FakeBackend phoneKeepingNothing() => FakeBackend(machine: MachineDrawn.pc)
   ..pairedToken = null;
 
 /// Opens Scan on a phone of [size], its text [text] times its size, whose
-/// claim breaks off once Studio-PC answered: the longest of its refusals.
+/// code Studio-PC refuses: the longest of its refusals.
 Future<StillScanner> openScan(
   WidgetTester tester, {
   required Size size,
@@ -29,7 +29,7 @@ Future<StillScanner> openScan(
   final scanner = StillScanner();
   await showPairingPhone(
     tester,
-    phoneKeepingNothing()..claimFails = ClaimBroke.new,
+    phoneKeepingNothing()..claimFails = CodeRefused.new,
     scanner: scanner,
     size: size,
   );
@@ -55,7 +55,7 @@ Future<void> readsStudio(WidgetTester tester, StillScanner scanner) async {
   final bar = tester.getRect(find.text('Scan the code on your PC'));
   return (
     square: tester.getRect(find.byType(ScanSquare)),
-    words: tester.getRect(find.text(claimBrokeWords)),
+    words: tester.getRect(find.text(codeRefusedWords)),
     type: tester.getRect(find.text('Type it instead')),
     room: Rect.fromLTRB(screen.left, bar.bottom, screen.right, screen.bottom),
   );
@@ -137,7 +137,7 @@ Future<void> pressPair(WidgetTester tester, {required double keyboard}) async {
 void main() {
   group('Given Scan on a phone upright, 412 × 915,', () {
     testWidgets(
-      'at 100 % text, when the pairing doesn\'t finish, '
+      'at 100 % text, when its code is refused, '
       'then the square, the line that says so and Type it instead stand apart, whole on the screen.',
       (tester) async {
         final scanner = await openScan(tester, size: phoneDrawing, text: 1);
@@ -150,7 +150,7 @@ void main() {
     );
 
     testWidgets(
-      'at 160 % text, when the pairing doesn\'t finish, '
+      'at 160 % text, when its code is refused, '
       'then the square stays where it stood, and the line that says so and Type it instead stand apart under it, whole on the screen.',
       (tester) async {
         final scanner = await openScan(tester, size: phoneDrawing, text: 1.6);
@@ -169,7 +169,7 @@ void main() {
 
   testWidgets(
     'Given Scan on a small phone upright, 360 × 640, at 160 % text, '
-    'when the pairing doesn\'t finish, '
+    'when its code is refused, '
     'then the square stays where it stood, and the line that says so and Type it instead stand apart under it, whole on the screen.',
     (tester) async {
       final scanner = await openScan(
@@ -188,7 +188,7 @@ void main() {
 
   group('Given Scan on a phone on its side, 915 × 412,', () {
     testWidgets(
-      'at 100 % text, when the pairing doesn\'t finish, '
+      'at 100 % text, when its code is refused, '
       'then the line that says so and Type it instead stand beside the square, apart and whole on the screen.',
       (tester) async {
         final scanner = await openScan(tester, size: phoneSideways, text: 1);
@@ -207,7 +207,7 @@ void main() {
     );
 
     testWidgets(
-      'at 160 % text, when the pairing doesn\'t finish, '
+      'at 160 % text, when its code is refused, '
       'then the line that says so and Type it instead stand beside the square, apart and whole on the screen.',
       (tester) async {
         final scanner = await openScan(tester, size: phoneSideways, text: 1.6);
@@ -228,7 +228,7 @@ void main() {
 
   testWidgets(
     'Given Scan on a small phone on its side, 640 × 360, at 160 % text, '
-    'when the pairing doesn\'t finish, '
+    'when its code is refused, '
     'then the line that says so and Type it instead stand beside the square, apart and whole on the screen.',
     (tester) async {
       final scanner = await openScan(

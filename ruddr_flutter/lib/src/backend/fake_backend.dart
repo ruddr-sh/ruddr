@@ -14790,8 +14790,8 @@ class FakeBackend implements Backend {
   static const phoneKey =
       '3f9ac21e7b04d5a8e61f2c93b8d047ae5c19f6b2a83d40e7c5b91f28d6a4e03b';
 
-  /// Why the server refuses to pair a phone, in its words, while it's set.
-  String? phonePairingRefusal;
+  /// What the server refuses to pair a phone with, while it's set.
+  Refused? phonePairingRefusal;
 
   /// Each code the window ended before a phone paired with it, in order.
   final phoneCodesEnded = <String>[];
@@ -14807,8 +14807,8 @@ class FakeBackend implements Backend {
 
   @override
   Stream<PhonePairing> pairPhone() {
-    if (phonePairingRefusal case final reason?) {
-      return Stream.error(Refused(reason));
+    if (phonePairingRefusal case final refusal?) {
+      return Stream.error(refusal);
     }
     late final StreamController<PhonePairing> pairing;
     void offer() {

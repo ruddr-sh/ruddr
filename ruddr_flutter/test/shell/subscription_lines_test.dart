@@ -104,7 +104,7 @@ void main() {
   test(
     "Given the line where Claude refused Second's token, which the chat ran on, "
     'when it is drawn, '
-    "then it reads Claude refused Second's token. This chat runs on Main from its next start., after the two arrows (S779).",
+    "then it reads Claude didn't accept Second's sign-in. Add the subscription again. This chat runs on Main from its next start., after the two arrows (S779).",
     () {
       final line = lineOf(
         SubscriptionChange(
@@ -119,7 +119,7 @@ void main() {
 
       expect(line, (
         Glyphs.swap,
-        "Claude refused Second's token. This chat runs on Main from its next start.",
+        "Claude didn't accept Second's sign-in. Add the subscription again. This chat runs on Main from its next start.",
         'Second',
         null,
       ));
@@ -312,7 +312,7 @@ void main() {
   test(
     "Given a wait's line on Friday for room, which none has until Sunday at 01:00, "
     'when it is drawn, '
-    'then it reads No subscription has room, waiting until Sun 01:00, naming none.',
+    'then it reads No subscription has usage left, waiting until Sun 01:00, naming none.',
     () {
       final line = lineOf(
         SubscriptionChange(
@@ -327,7 +327,7 @@ void main() {
 
       expect(line, (
         Glyphs.clock,
-        'No subscription has room',
+        'No subscription has usage left',
         null,
         '· waits until Sun 01:00',
       ));

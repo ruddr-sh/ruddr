@@ -2529,6 +2529,38 @@ class Refused implements Exception {
   String toString() => 'Refused: $reason';
 }
 
+/// A refusal that names the server's machine: [on] says it by the name the
+/// window gives that machine, and [reason], with none, says your PC.
+abstract class RefusedOnPc extends Refused {
+  const RefusedOnPc(super.reason);
+
+  /// What it says on [pc], as "Studio-PC" or "this Mac".
+  String on(String pc);
+}
+
+/// A call that Ruddr's server is too old for: [toDo] is what it does once
+/// Ruddr is updated there.
+class ServerTooOld extends RefusedOnPc {
+  const ServerTooOld(this.toDo) : super('Update Ruddr on your PC to $toDo');
+
+  final String toDo;
+
+  @override
+  String on(String pc) => 'Update Ruddr on $pc to $toDo';
+}
+
+/// A server whose Wi-Fi listener didn't start, its port taken or its
+/// certificate missing, so that no phone pairs there until it starts again.
+class NoWiFiPairing extends RefusedOnPc {
+  const NoWiFiPairing() : super('Your PC $_says');
+
+  static const _says =
+      "can't pair a phone over your Wi-Fi now. Restart it, then try again.";
+
+  @override
+  String on(String pc) => '${pc[0].toUpperCase()}${pc.substring(1)} $_says';
+}
+
 /// The server's word that a note was deleted, on this device or another, or
 /// went to GitHub as an [issue]: nothing more of it is kept there (A608).
 class NoteGone extends Refused {

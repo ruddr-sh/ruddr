@@ -19,4 +19,5 @@ const editsBeside = 'edits';
 
 /// What a comment for GitHub that holds a picture is refused with, which stays
 /// in its box (S516): GitHub takes no pictures from Ruddr.
-const wordsAloneOnGitHub = 'a comment on GitHub takes words alone';
+const wordsAloneOnGitHub =
+    'GitHub takes no pictures from here. Remove the picture, then post.';

@@ -1756,7 +1756,7 @@ void main() {
               refusal,
               agentError(
                 AgentErrorKind.invalid,
-                'a comment on GitHub takes words alone',
+                'GitHub takes no pictures from here. Remove the picture, then post.',
               ),
             );
             expect(

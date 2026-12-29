@@ -284,7 +284,7 @@ void main() {
 
     testWidgets(
       'when you add Second, and Claude then refuses its token with 401, '
-      'then Add says Claude refused the token, with Add again.',
+      "then Add says Claude didn't accept the token, with Add again.",
       (tester) async {
         await addSecond(tester);
 
@@ -295,7 +295,7 @@ void main() {
         expect(
           [says, buttons],
           [
-            ['Claude refused the token (401)'],
+            ["Claude didn't accept the token (401)"],
             ['Cancel', 'Add again'],
           ],
         );
@@ -385,7 +385,7 @@ void main() {
 
       testWidgets(
         'when you add Second, and Claude then refuses its token with 401, '
-        'then Add says Claude refused the token, with Add again.',
+        "then Add says Claude didn't accept the token, with Add again.",
         (tester) async {
           await addSecond(tester);
 
@@ -396,7 +396,7 @@ void main() {
           expect(
             [says, buttons],
             [
-              ['Claude refused the token (401)'],
+              ["Claude didn't accept the token (401)"],
               ['Cancel', 'Add again'],
             ],
           );
@@ -416,7 +416,7 @@ void main() {
 
       testWidgets(
         'when you open Providers, '
-        "then Second stands under Claude's windows, saying Claude refused this token alone.",
+        "then Second stands under Claude's windows, saying Claude didn't accept this token alone.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -425,7 +425,7 @@ void main() {
           final words = wordsOfVendor(tester, 'Claude');
           expect(words.sublist(words.indexOf('Second')), [
             'Second',
-            'Claude refused this token',
+            "Claude didn't accept this token",
           ]);
         },
       );
@@ -521,7 +521,9 @@ void main() {
 
           final why = tester.renderObject<RenderParagraph>(
             find.descendant(
-              of: inProvidersPanel(find.text('Claude refused this token')),
+              of: inProvidersPanel(
+                find.text("Claude didn't accept this token"),
+              ),
               matching: find.byType(RichText),
             ),
           );

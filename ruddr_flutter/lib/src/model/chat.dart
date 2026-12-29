@@ -580,7 +580,7 @@ enum LimitWait {
   /// Another subscription's five hours, to move there as they reset.
   moveAt,
 
-  /// Room, which no subscription has: "No subscription has room".
+  /// Room, which no subscription has: "No subscription has usage left".
   room,
 }
 

@@ -276,7 +276,7 @@ void main() {
   testWidgets(
     "Given a phone that keeps nothing, and Studio-PC's claim answering with another EndpointId, _FHNjmIY…, than its QR's, 11qYAYKx…, "
     'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
-    "then the line under the square says the code didn't come from this PC (A331).",
+    "then the line under the square says the code is another PC's, and which to use (A331).",
     (tester) async {
       final scanner = StillScanner();
       await showPairingPhone(
@@ -295,14 +295,14 @@ void main() {
         ).payload,
       );
 
-      expect(onScan("This code didn't come from this PC."), findsOneWidget);
+      expect(onScan(notFromThisPcWords), findsOneWidget);
     },
   );
 
   testWidgets(
     'Given a phone that keeps nothing, and Studio-PC taking no such code, '
     'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
-    "then the line under the square says the code is wrong, used or older than 5 minutes, in Ruddr's words (A571).",
+    "then the line under the square says the code is wrong, used or older than 5 minutes, and where a new one is (A571).",
     (tester) async {
       final scanner = StillScanner();
       await showPairingPhone(
@@ -314,10 +314,7 @@ void main() {
       await tapAndSlide(tester, find.text('Scan the code'));
       await cameraReads(tester, scanner, studioQr().payload);
 
-      expect(
-        onScan('That code is wrong, already used, or more than 5 minutes old.'),
-        findsOneWidget,
-      );
+      expect(onScan(codeRefusedWords), findsOneWidget);
     },
   );
 

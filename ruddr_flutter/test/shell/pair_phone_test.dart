@@ -1,6 +1,8 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart'
+    show NoWiFiPairing, ServerTooOld;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/account.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
@@ -744,16 +746,15 @@ void main() {
   });
 
   testWidgets(
-    "Given a server that can't pair a phone on the Wi-Fi yet, this PC on its Wi-Fi at 192.168.1.23, "
+    "Given a server too old to pair a phone on the Wi-Fi, this PC on its Wi-Fi at 192.168.1.23, "
     'when Pair a phone is clicked in the R\'s menu, '
-    "then a toast says why, \"This server can't pair a phone on your Wi-Fi yet\", as its panel goes (the coordinator on A308, 1).",
+    'then a toast says "Update Ruddr on this PC to pair on your Wi-Fi", as its panel goes (the coordinator on A308, 1).',
     (tester) async {
       final clock = halfPastTwo();
       await startPairing(
         tester,
         FakeBackend(chats: [ChatState.search], clock: clock)
-          ..phonePairingRefusal =
-              "This server can't pair a phone on your Wi-Fi yet",
+          ..phonePairingRefusal = const ServerTooOld('pair on your Wi-Fi'),
         clock: clock,
         network: TableNetwork([
           (address: '192.168.1.23', interface: 12),
@@ -765,7 +766,39 @@ void main() {
       expect(
         (
           toast: inMenuToast(
-            find.text("This server can't pair a phone on your Wi-Fi yet"),
+            find.text('Update Ruddr on this PC to pair on your Wi-Fi'),
+          ).evaluate().length,
+          panel: pairPanel.evaluate().length,
+        ),
+        (toast: 1, panel: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a server whose Wi-Fi listener didn't start, this PC on its Wi-Fi at 192.168.1.23, "
+    "when Pair a phone is clicked in the R's menu, "
+    "then a toast says this PC can't pair one now, and to restart it, as its panel goes (L706).",
+    (tester) async {
+      final clock = halfPastTwo();
+      await startPairing(
+        tester,
+        FakeBackend(chats: [ChatState.search], clock: clock)
+          ..phonePairingRefusal = const NoWiFiPairing(),
+        clock: clock,
+        network: TableNetwork([
+          (address: '192.168.1.23', interface: 12),
+        ], routed: 12),
+      );
+
+      await openPairPhone(tester);
+
+      expect(
+        (
+          toast: inMenuToast(
+            find.text(
+              "This PC can't pair a phone over your Wi-Fi now. Restart it, then try again.",
+            ),
           ).evaluate().length,
           panel: pairPanel.evaluate().length,
         ),

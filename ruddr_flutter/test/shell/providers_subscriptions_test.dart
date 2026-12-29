@@ -958,7 +958,7 @@ void main() {
     setUp(() {
       backend = FakeBackend(machine: ProvidersDrawn.machine)
         ..subscriptionRefusal = const Refused(
-          'Claude refused the token: 401 OAuth access token is invalid',
+          "Claude didn't accept the token: 401 OAuth access token is invalid",
         );
     });
 
@@ -988,7 +988,7 @@ void main() {
           ),
         ),
         [
-          "Couldn't add it · Claude refused the token: 401 OAuth access token is invalid",
+          "Couldn't add it · Claude didn't accept the token: 401 OAuth access token is invalid",
         ],
       );
     });

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart'
-    show OutOfReach, Refused;
+    show OutOfReach, ServerTooOld;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
@@ -315,12 +315,10 @@ void main() {
     );
 
     testWidgets(
-      "when Studio-PC's server can't unpair one phone yet, and Unpair… is tapped, then Unpair, "
-      'then the question stays with why, the phone still paired.',
+      "when Studio-PC's server is too old to unpair one phone, and Unpair… is tapped, then Unpair, "
+      'then the question stays, saying to update Ruddr on Studio-PC, the phone still paired.',
       (tester) async {
-        backend.leaveFails = const Refused(
-          "This server can't unpair one phone yet",
-        );
+        backend.leaveFails = const ServerTooOld('unpair one phone');
         await openMachine(tester);
         await tapOnPhone(tester, unpairLink);
 
@@ -329,7 +327,7 @@ void main() {
         expect(
           (says: questionWords(tester)[2], stand: backend.pairing.value),
           (
-            says: "This server can't unpair one phone yet",
+            says: 'Update Ruddr on Studio-PC to unpair one phone',
             stand: AppPairing.paired,
           ),
         );

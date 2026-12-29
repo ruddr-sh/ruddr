@@ -70,7 +70,7 @@ void main() {
 
   test("Given the server's line of a start given 300 s that told nothing, "
       'when the app maps it, '
-      'then it reads No status 5 min after launch.', () {
+      'then it reads It wasn\'t ready within 5 min.', () {
     final item = itemOf(
       itemOfKind(wire.ChatItemKind.stopped).copyWith(
         id: 'stop:1793975400000',
@@ -88,7 +88,7 @@ void main() {
       stoppedAt,
       AgentKind.claude,
       true,
-      'No status 5 min after launch',
+      "It wasn't ready within 5 min",
     ));
   });
 

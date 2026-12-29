@@ -404,7 +404,10 @@ void main() {
       expect(
         (before: before, row: phoneTeamRowsOf(tester).last, starts: starts()),
         (
-          before: (row: "dock-tester · Role file missing", starts: false),
+          before: (
+            row: "dock-tester · This role is gone. Choose another.",
+            starts: false,
+          ),
           row: 'dock-tester · reviewer · Codex · sol · high',
           starts: true,
         ),

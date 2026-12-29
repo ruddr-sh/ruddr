@@ -314,7 +314,7 @@ void main() {
   testWidgets(
     "Given Design pages held by Claude's usage limit with no subscription that has room, until Sunday at 01:00, "
     'when the rail shows, '
-    "then its row says No subscription has room, and Sun 01:01 in its time's place.",
+    "then its row says No subscription has usage left, and Sun 01:01 in its time's place.",
     (tester) async {
       final backend = FakeBackend(
         chats: withChat(
@@ -339,7 +339,7 @@ void main() {
 
       expect(
         [
-          rowSays('No subscription has room'),
+          rowSays('No subscription has usage left'),
           rowSays('Sun 01:01'),
         ].map((finder) => finder.evaluate().length),
         [1, 1],

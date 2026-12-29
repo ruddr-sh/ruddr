@@ -6047,15 +6047,18 @@ final class ServerBackend implements Backend {
         ).listen(
           (event) {
             switch (event) {
-              case null ||
-                  wire.PhonePairingEvent(
-                    kind: wire.PhonePairingEventKind.code,
-                    code: wire.PairingQr(port: null) ||
-                        wire.PairingQr(key: null),
-                  ):
+              case null:
                 unawaited(events.cancel());
                 listener
-                  ..addError(const Refused(_noWiFi))
+                  ..addError(const ServerTooOld('pair on your Wi-Fi'))
+                  ..close();
+              case wire.PhonePairingEvent(
+                kind: wire.PhonePairingEventKind.code,
+                code: wire.PairingQr(port: null) || wire.PairingQr(key: null),
+              ):
+                unawaited(events.cancel());
+                listener
+                  ..addError(const NoWiFiPairing())
                   ..close();
               case final event:
                 if (phonePairingOf(event) case final pairing?) {
@@ -6107,7 +6110,7 @@ final class ServerBackend implements Backend {
     } on wire.ServerpodClientUnauthorized {
       // As such.
     } on ServerLacks {
-      throw const Refused(_noLeaving);
+      throw const ServerTooOld('unpair one phone');
     } on Exception {
       throw const OutOfReach();
     } finally {
@@ -6117,9 +6120,6 @@ final class ServerBackend implements Backend {
     await _forgetToken();
     if (_pairsByQr) pairing.value = AppPairing.unpaired;
   }
-
-  /// Why a server from before it unpairs no phone by itself.
-  static const _noLeaving = "This server can't unpair one phone yet";
 
   @override
   Future<String> signIn({PlanCycle? checkout}) => _refusedIn(
@@ -6160,10 +6160,6 @@ final class ServerBackend implements Backend {
   Future<void> renameMachine(String name) async {
     await _refusedIn(() => _api.renameMachine(name));
   }
-
-  /// Why a server with no Wi-Fi listener, or from before it, pairs no phone
-  /// there.
-  static const _noWiFi = "This server can't pair a phone on your Wi-Fi yet";
 
   @override
   Future<ServerChanges> serverChanges() async {

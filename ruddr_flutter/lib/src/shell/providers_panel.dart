@@ -1047,7 +1047,7 @@ class _SubscriptionBlock extends HookWidget {
     final says = <TextSpan?>[
       if (refused)
         TextSpan(
-          text: '${vendor.name} refused this token',
+          text: "${vendor.name} didn't accept this token",
           style: TextStyle(color: palette.levelBad),
         ),
       if (looking)
@@ -1888,7 +1888,7 @@ class _AddToken extends HookConsumerWidget {
       (final failure?, _) => ["Couldn't add it", ?whyOf(failure)].join(' · '),
       // It was added, then refused: "Couldn't add it" would say otherwise.
       (null, final refused?) => [
-        '${vendor.name} refused the token',
+        "${vendor.name} didn't accept the token",
         if (refused.status case final status?) '($status)',
       ].join(' '),
       (null, null) => null,

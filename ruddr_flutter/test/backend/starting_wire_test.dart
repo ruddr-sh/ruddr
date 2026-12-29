@@ -28,7 +28,7 @@ void main() {
   test(
     "Given Retry fix's row, its agent called as its start told nothing for 300 s, "
     'when the app maps it, '
-    'then its stop reads No status 5 min after launch.',
+    'then its stop reads It wasn\'t ready within 5 min.',
     () {
       final chat = chatOf(
         retryFixRow(
@@ -38,7 +38,7 @@ void main() {
 
       expect(
         stopReasonOf(chat, FakeAgents.claude),
-        'No status 5 min after launch',
+        "It wasn't ready within 5 min",
       );
     },
   );
@@ -46,13 +46,13 @@ void main() {
   test(
     "Given Retry fix's row from a server that doesn't say how long a start is given, its agent called for no status, "
     'when the app maps it, '
-    'then its stop reads No status 20 s after launch.',
+    'then its stop reads It wasn\'t ready within 20 s.',
     () {
       final chat = chatOf(retryFixRow(stopped: wire.AgentStop.noStatus));
 
       expect(
         stopReasonOf(chat, FakeAgents.claude),
-        'No status 20 s after launch',
+        "It wasn't ready within 20 s",
       );
     },
   );

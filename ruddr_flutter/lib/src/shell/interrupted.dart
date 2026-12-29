@@ -68,7 +68,7 @@ String limitWaitWords(Interruption wait, {bool code = true}) => limitWaitSays(
 /// subscription as given, "Waits for Second's 5 hours", its own where none
 /// is named, [model]'s own week by its name (S502), "Waits for Second's
 /// Fable week"; "Waits for Second's 5 hours to move there"; "No
-/// subscription has room".
+/// subscription has usage left".
 String limitWaitSays(
   LimitWait waitsFor, {
   String? on,
@@ -81,7 +81,7 @@ String limitWaitSays(
   };
   final named = limitWindowWords(window, model: model);
   return switch (waitsFor) {
-    LimitWait.room => 'No subscription has room',
+    LimitWait.room => 'No subscription has usage left',
     LimitWait.moveAt => 'Waits for $whose ${named ?? '5 hours'} to move there',
     LimitWait.itsReset => 'Waits for $whose ${named ?? 'reset'}',
   };
@@ -156,7 +156,7 @@ DateTime? limitWaitChange(Interruption? wait, DateTime now) =>
 /// "Claude's Fable week ran out on Second" (S502); for a move as another's
 /// five hours reset, which window ran out on [runsOn], where they run,
 /// "Claude's week ran out on Main"; with room nowhere, "No subscription has
-/// room". A subscription not known is unnamed.
+/// usage left". A subscription not known is unnamed.
 String limitHead(Interruption wait, AgentDescriptor agent, {String? runsOn}) {
   final window =
       limitWindowWords(wait.window, model: wait.model) ?? 'usage limit';
@@ -165,7 +165,7 @@ String limitHead(Interruption wait, AgentDescriptor agent, {String? runsOn}) {
     _ => runsOn,
   };
   return switch ((wait.waitsFor, on)) {
-    (LimitWait.room, _) => 'No subscription has room',
+    (LimitWait.room, _) => 'No subscription has usage left',
     (_, final on?) => "${agent.name}'s $window ran out on $on",
     _ => "${agent.name}'s $window ran out",
   };
