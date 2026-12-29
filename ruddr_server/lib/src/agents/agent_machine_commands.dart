@@ -1135,6 +1135,7 @@ abstract final class _Commands {
   static Refused? _reopen(_Step s) {
     final record = s.record;
     if (!record.archived) return const Refused('not archived');
+    final held = s.overtaken && s.world.allPaused;
     switch (s.stand) {
       case final Paused paused:
         if (s.world.projectHeld) {
@@ -1144,12 +1145,21 @@ abstract final class _Commands {
         // One archived by a server from before S683 kept what its terminal
         // ended: Reopen tells it of nothing, as ever (S685).
         _Rules.dropLeft(s);
-        resumeFrom(s, paused);
+        // Pulled since, it's Pause all's as it's reopened, for its Resume
+        // all (S776).
+        held ? holdForAll(s) : resumeFrom(s, paused);
       // Its archive's pause goes on, and it resumes once paused, as
       // before (S168, archive_test).
       case Pausing():
         s.record = record.copyWith(archivedAt: null);
-        s.pause(record.openPause!.copyWith(goal: PauseGoal.resume));
+        s.pause(
+          held
+              ? record.openPause!.copyWith(
+                  cause: PauseCause.pauseAll,
+                  goal: PauseGoal.paused,
+                )
+              : record.openPause!.copyWith(goal: PauseGoal.resume),
+        );
       default:
         s.record = record.copyWith(archivedAt: null);
     }

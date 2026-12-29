@@ -114,6 +114,10 @@ final class AgentMoves {
   /// Completes once each move under way now is done.
   Future<void> get idle => _turns.idle;
 
+  /// Whether a move of chat [chatId]'s is asked or being stored, which its
+  /// record doesn't tell yet ([recordOf]).
+  bool isMoving(int chatId) => !_turns.isIdleOf(chatId);
+
   /// Completes once each move of chat [chatId]'s asked by now is done.
   Future<void> idleOf(int chatId) => _turns.idleOf(chatId);
 
