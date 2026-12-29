@@ -79,9 +79,9 @@ String headingOf(CallType type, {DecisionKind? decision, String? chatName}) =>
 /// The [title] of a call of [type] as a system notification says it, which
 /// draws no marks: words its agent wrote ([titleWrittenOf]) as their first
 /// line's words, as their bubble reads them (A69), each chat [chats] lists
-/// written by its number `@name` (L181); any other as written. A device
-/// with no list of chats, as the phone's push behind the app, names them by
-/// the call's own (`titleChats`, S376: [ChatNames.byNumber]).
+/// written by its number `@name` (L181); any other as written. The server
+/// names them as it writes a push, whose phone has no list of chats behind
+/// the app (S376, S557: [ChatNames.byNumber]).
 String? notifiedTitleOf(
   CallType type,
   String? title, {

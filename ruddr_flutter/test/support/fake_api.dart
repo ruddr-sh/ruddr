@@ -3925,20 +3925,6 @@ class FakeApi implements ServerApi {
     await pumpEventQueue();
   }
 
-  /// The call [readCall] reads, by its chat, kind, decision and Allow?.
-  final callReads = <(int, wire.CallType, int?, String?), wire.CallView>{};
-
-  @override
-  Future<wire.CallView?> readCall(
-    int chatId,
-    wire.CallType type,
-    int? decisionId,
-    String? approvalId,
-  ) async {
-    calls.add(['readCall', chatId, type, decisionId, approvalId]);
-    return callReads[(chatId, type, decisionId, approvalId)];
-  }
-
   @override
   Future<void> registerDevice(
     wire.DevicePlatform platform,

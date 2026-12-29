@@ -18,8 +18,9 @@ class CallsEndpoint extends Endpoint {
       RuddrServices.calls.watch(place);
 
   /// The newest call of [type] on chat [chatId], of [decisionId] or
-  /// [approvalId] when its push named one, as the phone's notification
-  /// shows it; null for none.
+  /// [approvalId] when its push named one; null for none. An Android
+  /// phone's Ruddr from before A576 reads its notification's words here;
+  /// one since shows those its push carries.
   Future<CallView?> read(
     Session session,
     int chatId,

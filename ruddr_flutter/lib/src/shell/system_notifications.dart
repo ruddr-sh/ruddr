@@ -61,8 +61,7 @@ String toastXml(Call call, {ChatNames chats = ChatNames.none}) {
 /// [call]'s title as a system notification says it, which draws no marks
 /// ([notifiedTitleOf]): words its agent wrote as their first line's words,
 /// as their bubble reads them (A69), each chat [chats] lists written by its
-/// number `@name` (L181); any other as written. The phone's push, with no
-/// list of chats, names them by the call's own ([Call.titleChats], S376).
+/// number `@name` (L181); any other as written.
 String? notifiedTitle(Call call, {ChatNames chats = ChatNames.none}) =>
     notifiedTitleOf(call.item.type, call.title, chats: chats);
 

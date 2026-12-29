@@ -2239,10 +2239,6 @@ abstract interface class Backend {
   /// snapshot: a call made before it watched never comes.
   Stream<Call> watchCalls(Stream<AppPlace> places);
 
-  /// [item]'s call as the server reads it now, for the phone's
-  /// notification, or null when it has none.
-  Future<Call?> readCall(CallItem item);
-
   /// Registers the phone's FCM [token] as a push target, on the platform
   /// the app runs on, with the public half of the note key its pushes are
   /// sealed to (SPEC §24); registering it again keeps one.

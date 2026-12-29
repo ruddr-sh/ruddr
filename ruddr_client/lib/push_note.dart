@@ -10,7 +10,7 @@
 /// clear, `{type, callId, chatId?, decisionId?, approvalId?, gone?}`, as
 /// JSON: an opened note goes down the same paths as a clear message's data.
 /// A call's own, not its gone's, carries its words too, `heading` and
-/// `title`, which an iPhone shows before Ruddr opens (S557).
+/// `title`, which the phone shows with nothing asked of the PC (S557, A576).
 library;
 
 import 'dart:convert';

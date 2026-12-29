@@ -44,8 +44,8 @@ void main() {
     FakeIOSNotifications(messenger);
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
     await notifications.start();
-    await notifications.post(
-      CallsPage.searchDecision.item,
+    await postPushed(
+      notifications,
       CallsPage.searchDecision,
       posted: CallsPage.at,
     );
@@ -54,13 +54,7 @@ void main() {
 
     expect(
       [for (final shown in showing) (shown.id, shown.item, shown.posted)],
-      [
-        (
-          CallsPage.searchDecision.id,
-          CallsPage.searchDecision.item,
-          CallsPage.at,
-        ),
-      ],
+      [(42, pushedAs(42, CallsPage.searchDecision.item), CallsPage.at)],
     );
   });
 
@@ -70,8 +64,8 @@ void main() {
     final iOS = FakeIOSNotifications(messenger);
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
     await notifications.start();
-    await notifications.post(
-      CallsPage.searchDecision.item,
+    await postPushed(
+      notifications,
       CallsPage.searchDecision,
       posted: CallsPage.at,
     );
@@ -141,7 +135,7 @@ void main() {
   );
 
   group(
-    "Given Search's decision, call 42, and Observações's check, call 41, pushed to an iPhone, neither read in time,",
+    "Given Search's decision, call 42, and Observações's check, call 41, pushed to an iPhone,",
     () {
       late FakeIOSNotifications iOS;
       late CallNotifications notifications;
@@ -157,16 +151,14 @@ void main() {
         "then iOS shows both, each under its call's id (S548, S564).",
         () async {
           await Future.wait([
-            notifications.post(
-              pushedAs(42, CallsPage.searchDecision.item),
-              null,
-              posted: CallsPage.at,
-            ),
-            notifications.post(
-              pushedAs(41, CallsPage.screenCheck.item),
-              null,
-              posted: CallsPage.at,
-            ),
+            notifications.post(pushedAs(42, CallsPage.searchDecision.item), (
+              title: 'Search · Decision',
+              body: 'Search: empty state',
+            ), posted: CallsPage.at),
+            notifications.post(pushedAs(41, CallsPage.screenCheck.item), (
+              title: 'Observações · Ready to check',
+              body: 'Observações screen',
+            ), posted: CallsPage.at),
           ]);
           final showing = await notifications.showing();
 
@@ -185,16 +177,14 @@ void main() {
         "then iOS shows Observações's check alone, call 41's (S564).",
         () async {
           await Future.wait([
-            notifications.post(
-              pushedAs(42, CallsPage.searchDecision.item),
-              null,
-              posted: CallsPage.at,
-            ),
-            notifications.post(
-              pushedAs(41, CallsPage.screenCheck.item),
-              null,
-              posted: CallsPage.at,
-            ),
+            notifications.post(pushedAs(42, CallsPage.searchDecision.item), (
+              title: 'Search · Decision',
+              body: 'Search: empty state',
+            ), posted: CallsPage.at),
+            notifications.post(pushedAs(41, CallsPage.screenCheck.item), (
+              title: 'Observações · Ready to check',
+              body: 'Observações screen',
+            ), posted: CallsPage.at),
           ]);
           await onPushBehind(
             RemoteMessage(
@@ -212,7 +202,7 @@ void main() {
   );
 
   test(
-    "Given two replies to your notes on Search's decision, calls 46 and 47, pushed to an iPhone, the server reading the newest, 47, for either, "
+    "Given two replies to your notes on Search's decision, calls 46 and 47, pushed to an iPhone, alike but for their rows, "
     'when the app posts both, '
     'then iOS shows both, under 46 and 47 (S564).',
     () async {
@@ -222,14 +212,13 @@ void main() {
       );
       await notifications.start();
 
-      await notifications.post(
-        pushedAs(46, CallsPage.searchReply.item),
-        CallsPage.searchSecondReply,
-        posted: CallsPage.searchReply.at,
-      );
+      await notifications.post(pushedAs(46, CallsPage.searchReply.item), (
+        title: 'Search · Reply',
+        body: 'Search: empty state',
+      ), posted: CallsPage.searchReply.at);
       await notifications.post(
         pushedAs(47, CallsPage.searchSecondReply.item),
-        CallsPage.searchSecondReply,
+        (title: 'Search · Reply', body: 'Search: empty state'),
         posted: CallsPage.searchSecondReply.at,
       );
 
@@ -238,7 +227,7 @@ void main() {
   );
 
   test(
-    "Given two replies to your notes on Search's decision pushed to an iPhone, alike in what their pushes name, neither call read in time, "
+    "Given two replies to your notes on Search's decision pushed to an iPhone by a server from before S564, whose pushes name no row, "
     'when the app posts the first and, a minute later, the second, '
     'then iOS shows both, each posted when it was (S548).',
     () async {
@@ -248,16 +237,14 @@ void main() {
       );
       await notifications.start();
 
-      await notifications.post(
-        CallsPage.searchReply.item,
-        null,
-        posted: CallsPage.searchReply.at,
-      );
-      await notifications.post(
-        CallsPage.searchSecondReply.item,
-        null,
-        posted: CallsPage.searchSecondReply.at,
-      );
+      await notifications.post(CallsPage.searchReply.item, (
+        title: 'Reply',
+        body: null,
+      ), posted: CallsPage.searchReply.at);
+      await notifications.post(CallsPage.searchSecondReply.item, (
+        title: 'Reply',
+        body: null,
+      ), posted: CallsPage.searchSecondReply.at);
       final showing = await notifications.showing();
 
       expect(
@@ -335,10 +322,11 @@ void main() {
   );
 
   group(
-    "Given Retry fix's Allow?'s notification showing on an iPhone, on a phone that holds no token and keeps Studio-PC, as after its PC reset its pairing,",
+    "Given Retry fix's Allow?'s notification showing on an iPhone, on a phone that holds no token and keeps Studio-PC, as after its PC reset its pairing, a push of Search's decision sealed to it before the reset,",
     () {
       late FakeIOSNotifications iOS;
       late Outside outside;
+      late RemoteMessage sealedBefore;
 
       setUp(() async {
         reachLoopback();
@@ -346,46 +334,50 @@ void main() {
         outside = await Outside.stand(messenger);
         final keep = KeychainTokens();
         await keep.writePaired('token-1', outside.studio);
+        sealedBefore = sealedPush({
+          ...pushedAs(42, CallsPage.searchDecision.item).data,
+          'heading': 'Search · Decision',
+          'title': 'Search: empty state',
+        }, await keep.noteKey());
         await keep.clear();
         iOS = FakeIOSNotifications(messenger);
         final notifications = CallNotifications(
           FlutterLocalNotificationsPlugin(),
         );
         await notifications.start();
-        await notifications.post(
-          CallsPage.retryPush.item,
+        await postPushed(
+          notifications,
           CallsPage.retryPush,
           posted: CallsPage.at,
         );
       });
 
-      group(
-        "when FCM brings Search's decision's own push while the app is behind,",
-        () {
-          setUp(
-            () => onPushBehind(
-              RemoteMessage(data: CallsPage.searchDecision.item.data),
-            ),
-          );
+      group("when FCM brings that push while the app is behind,", () {
+        setUp(() => onPushBehind(sealedBefore));
 
-          test(
-            "then Search's decision's notification shows too, its kind alone (A387).",
-            () {
-              expect(
-                [for (final shown in iOS.shown.values) shown['title']],
-                [CallsPage.retryPush.heading, 'Decision'],
-              );
-            },
-          );
+        test(
+          "then Search's decision's notification shows too, in the words its push carries (A576).",
+          () {
+            expect(
+              [
+                for (final shown in iOS.shown.values)
+                  (shown['title'], shown['body']),
+              ],
+              [
+                (CallsPage.retryPush.heading, CallsPage.retryPush.title),
+                ('Search · Decision', 'Search: empty state'),
+              ],
+            );
+          },
+        );
 
-          test(
-            'then the handler looks for no PC: Studio-PC\'s ways in see no look (A387).',
-            () {
-              expect(outside.looks, 0);
-            },
-          );
-        },
-      );
+        test(
+          'then the handler looks for no PC: Studio-PC\'s ways in see no look (A387).',
+          () {
+            expect(outside.looks, 0);
+          },
+        );
+      });
     },
   );
 }

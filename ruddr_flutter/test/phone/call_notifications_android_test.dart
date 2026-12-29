@@ -29,8 +29,8 @@ void main() {
     FakeAndroidNotifications(messenger);
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
     await notifications.start();
-    await notifications.post(
-      CallsPage.searchDecision.item,
+    await postPushed(
+      notifications,
       CallsPage.searchDecision,
       posted: CallsPage.at,
     );
@@ -39,13 +39,7 @@ void main() {
 
     expect(
       [for (final shown in showing) (shown.id, shown.item, shown.posted)],
-      [
-        (
-          CallsPage.searchDecision.id,
-          CallsPage.searchDecision.item,
-          CallsPage.at,
-        ),
-      ],
+      [(42, pushedAs(42, CallsPage.searchDecision.item), CallsPage.at)],
     );
   });
 
@@ -55,8 +49,8 @@ void main() {
     final android = FakeAndroidNotifications(messenger);
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
     await notifications.start();
-    await notifications.post(
-      CallsPage.searchDecision.item,
+    await postPushed(
+      notifications,
       CallsPage.searchDecision,
       posted: CallsPage.at,
     );
@@ -78,13 +72,13 @@ void main() {
         FlutterLocalNotificationsPlugin(),
       );
       await notifications.start();
-      await notifications.post(
-        CallsPage.searchDecision.item,
+      await postPushed(
+        notifications,
         CallsPage.searchDecision,
         posted: CallsPage.at,
       );
-      await notifications.post(
-        CallsPage.retryPush.item,
+      await postPushed(
+        notifications,
         CallsPage.retryPush,
         posted: CallsPage.at,
       );
@@ -103,7 +97,7 @@ void main() {
   );
 
   group(
-    "Given Cadernos's two finished turns, calls 44 and 48, pushed to Android, neither read in time,",
+    "Given Cadernos's two finished turns, calls 44 and 48, pushed to Android,",
     () {
       late FakeAndroidNotifications android;
       late CallNotifications notifications;
@@ -119,16 +113,14 @@ void main() {
         "then Android shows both, each under its call's id (S564).",
         () async {
           await Future.wait([
-            notifications.post(
-              pushedAs(44, CallsPage.cadernosFinished.item),
-              null,
-              posted: CallsPage.at,
-            ),
-            notifications.post(
-              pushedAs(48, CallsPage.cadernosFinished.item),
-              null,
-              posted: CallsPage.at,
-            ),
+            notifications.post(pushedAs(44, CallsPage.cadernosFinished.item), (
+              title: 'Cadernos · Finished',
+              body: 'The notes view landed',
+            ), posted: CallsPage.at),
+            notifications.post(pushedAs(48, CallsPage.cadernosFinished.item), (
+              title: 'Cadernos · Finished',
+              body: 'Its captures follow',
+            ), posted: CallsPage.at),
           ]);
 
           expect([
@@ -142,16 +134,14 @@ void main() {
         "then call 48's alone shows (S564).",
         () async {
           await Future.wait([
-            notifications.post(
-              pushedAs(44, CallsPage.cadernosFinished.item),
-              null,
-              posted: CallsPage.at,
-            ),
-            notifications.post(
-              pushedAs(48, CallsPage.cadernosFinished.item),
-              null,
-              posted: CallsPage.at,
-            ),
+            notifications.post(pushedAs(44, CallsPage.cadernosFinished.item), (
+              title: 'Cadernos · Finished',
+              body: 'The notes view landed',
+            ), posted: CallsPage.at),
+            notifications.post(pushedAs(48, CallsPage.cadernosFinished.item), (
+              title: 'Cadernos · Finished',
+              body: 'Its captures follow',
+            ), posted: CallsPage.at),
           ]);
           await onPushBehind(
             RemoteMessage(
@@ -178,11 +168,10 @@ void main() {
         FlutterLocalNotificationsPlugin(),
       );
       await notifications.start();
-      await notifications.post(
-        CallsPage.searchDecision.item,
-        null,
-        posted: CallsPage.at,
-      );
+      await notifications.post(CallsPage.searchDecision.item, (
+        title: 'Decision',
+        body: null,
+      ), posted: CallsPage.at);
 
       await onPushBehind(
         RemoteMessage(
@@ -203,11 +192,7 @@ void main() {
     final android = FakeAndroidNotifications(messenger);
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
     await notifications.start();
-    await notifications.post(
-      CallsPage.retryPush.item,
-      CallsPage.retryPush,
-      posted: CallsPage.at,
-    );
+    await postPushed(notifications, CallsPage.retryPush, posted: CallsPage.at);
 
     await onPushBehind(
       RemoteMessage(data: {...CallsPage.searchDecision.item.data, 'gone': '1'}),
@@ -219,41 +204,12 @@ void main() {
     );
   });
 
-  test(
-    "Given Retry fix's Allow?'s notification showing on Android, on a phone that holds its pairing's token, "
-    "when FCM brings Search's decision's own push while the app is behind and the server refuses its read, "
-    "then Search's decision's notification shows too, its kind alone.",
-    () async {
-      FlutterSecureStorage.setMockInitialValues({});
-      await KeychainTokens().write('token-1');
-      final android = FakeAndroidNotifications(messenger);
-      final notifications = CallNotifications(
-        FlutterLocalNotificationsPlugin(),
-      );
-      await notifications.start();
-      await notifications.post(
-        CallsPage.retryPush.item,
-        CallsPage.retryPush,
-        posted: CallsPage.at,
-      );
-
-      // The test binding answers every request with a 400.
-      await onPushBehind(
-        RemoteMessage(data: CallsPage.searchDecision.item.data),
-      );
-
-      expect(
-        [for (final shown in android.shown.values) shown['title']],
-        [CallsPage.retryPush.heading, 'Decision'],
-      );
-    },
-  );
-
   group(
-    "Given Retry fix's Allow?'s notification showing on Android, on a phone that holds no token and keeps Studio-PC, as after its PC reset its pairing,",
+    "Given Retry fix's Allow?'s notification showing on Android, on a phone that holds no token and keeps Studio-PC, as after its PC reset its pairing, a push of Search's decision sealed to it before the reset,",
     () {
       late FakeAndroidNotifications android;
       late Outside outside;
+      late RemoteMessage sealedBefore;
 
       setUp(() async {
         reachLoopback();
@@ -261,46 +217,50 @@ void main() {
         outside = await Outside.stand(messenger);
         final keep = KeychainTokens();
         await keep.writePaired('token-1', outside.studio);
+        sealedBefore = sealedPush({
+          ...pushedAs(42, CallsPage.searchDecision.item).data,
+          'heading': 'Search · Decision',
+          'title': 'Search: empty state',
+        }, await keep.noteKey());
         await keep.clear();
         android = FakeAndroidNotifications(messenger);
         final notifications = CallNotifications(
           FlutterLocalNotificationsPlugin(),
         );
         await notifications.start();
-        await notifications.post(
-          CallsPage.retryPush.item,
+        await postPushed(
+          notifications,
           CallsPage.retryPush,
           posted: CallsPage.at,
         );
       });
 
-      group(
-        "when FCM brings Search's decision's own push while the app is behind,",
-        () {
-          setUp(
-            () => onPushBehind(
-              RemoteMessage(data: CallsPage.searchDecision.item.data),
-            ),
-          );
+      group("when FCM brings that push while the app is behind,", () {
+        setUp(() => onPushBehind(sealedBefore));
 
-          test(
-            "then Search's decision's notification shows too, its kind alone (A387).",
-            () {
-              expect(
-                [for (final shown in android.shown.values) shown['title']],
-                [CallsPage.retryPush.heading, 'Decision'],
-              );
-            },
-          );
+        test(
+          "then Search's decision's notification shows too, in the words its push carries (A576).",
+          () {
+            expect(
+              [
+                for (final shown in android.shown.values)
+                  (shown['title'], shown['body']),
+              ],
+              [
+                (CallsPage.retryPush.heading, CallsPage.retryPush.title),
+                ('Search · Decision', 'Search: empty state'),
+              ],
+            );
+          },
+        );
 
-          test(
-            'then the handler looks for no PC: Studio-PC\'s ways in see no look (A387).',
-            () {
-              expect(outside.looks, 0);
-            },
-          );
-        },
-      );
+        test(
+          'then the handler looks for no PC: Studio-PC\'s ways in see no look (A387).',
+          () {
+            expect(outside.looks, 0);
+          },
+        );
+      });
     },
   );
 }

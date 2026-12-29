@@ -164,37 +164,6 @@ void main() {
     );
   });
 
-  group("Given the server's call of Observações's check,", () {
-    late FakeApi api;
-
-    setUp(() {
-      api = FakeApi()
-        ..callReads[(4, wire.CallType.decision, 31, null)] = screenCheck
-            .copyWith(showAs: null);
-    });
-
-    test("when the phone reads the check's call, "
-        'then it has its words.', () async {
-      final call = await backendOver(api).readCall(
-        const CallItem(CallType.decision, ChatId(4), decision: DecisionId(31)),
-      );
-
-      expect(
-        (call?.heading, call?.title),
-        ('Observações · Ready to check', 'Observações screen'),
-      );
-    });
-
-    test('when the phone reads the call of a decision the server has none of, '
-        'then it has no call.', () async {
-      final call = await backendOver(api).readCall(
-        const CallItem(CallType.decision, ChatId(4), decision: DecisionId(30)),
-      );
-
-      expect(call, isNull);
-    });
-  });
-
   test('Given a phone with an FCM token, '
       'when it registers the token, '
       'then the server registers it as an Android push target.', () async {

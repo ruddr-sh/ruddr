@@ -4724,19 +4724,6 @@ final class ServerBackend implements Backend {
   });
 
   @override
-  Future<Call?> readCall(CallItem item) async {
-    final chat = item.chat;
-    if (chat == null) return null;
-    final view = await _api.readCall(
-      chat.value,
-      wireCallTypeOf(item.type),
-      item.decision?.value,
-      item.approval,
-    );
-    return view == null ? null : callOf(view);
-  }
-
-  @override
   Future<void> registerDevice(String token) async => _api.registerDevice(
     devicePlatformOf(defaultTargetPlatform),
     token,

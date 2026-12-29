@@ -36,7 +36,7 @@ public enum PushNote {
   /// What a push whose message carried [userInfo] shows, its note opened
   /// with [key], posted at [posted]: its call's heading over its title, as
   /// Android's notification of it, when the note carries them, else its
-  /// kind alone, as Android's shows when it can't read them; or, for a
+  /// kind alone, as Android's (push.dart, pushedWords); or, for a
   /// note that doesn't open, a gone's, one of a kind the app doesn't know,
   /// one of no chat but the disk's (S749), or no key, [Shown.placeholder].
   public static func shown(
