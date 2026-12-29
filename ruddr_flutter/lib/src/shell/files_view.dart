@@ -1284,7 +1284,7 @@ CodeLines? fileLinesOf(ChatThread thread) => switch (thread.lines) {
 /// Binary or Over 4 MB; nothing for a file whose lines show, the bar naming
 /// its folders, the file and its symbols alone (A298; code-ground/p1 A).
 String? fileHeadOf(FilesFile file) => switch (file.text) {
-  null => file.size > 4 << 20 ? 'Over 4 MB' : 'Binary',
+  null => file.size > 4 << 20 ? 'Over 4 MB' : binaryFile,
   _ => null,
 };
 

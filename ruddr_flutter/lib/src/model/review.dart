@@ -592,6 +592,12 @@ class ReviewFile {
         linesIn: linesIn,
       );
 
+  /// Whether it was renamed with no line changed: it shows none.
+  bool get renamedAlone =>
+      status == ReviewFileStatus.renamed &&
+      !binary &&
+      lines == (added: 0, removed: 0);
+
   /// The key its folder gives commit [sha], as the review's state names
   /// its commits ([ReviewCommit.key]): the sha itself where the chat
   /// started, else `<folder's key>@<sha>`.
