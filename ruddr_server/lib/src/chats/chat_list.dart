@@ -13,6 +13,8 @@ import '../server_clock.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../tells_in_order.dart';
+import '../timing/own_writes.dart';
+import '../timing/timed_database.dart' show WriterTurns;
 import '../transcripts/adapter.dart';
 import '../transcripts/answered.dart' show isRowWords, rowTextOf;
 import '../transcripts/chat_links.dart' show tellsArtifact;
@@ -92,6 +94,7 @@ final class ChatList {
     this.asks,
     this.titles,
     this.reads,
+    OwnWrites? writes,
     this.keepAfter = const Duration(seconds: 2),
     this.tailPace,
     int? startReadsAtOnce,
@@ -100,8 +103,14 @@ final class ChatList {
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : _now = now ?? serverNow,
-       _timer = timer ?? Timer.new,
        _log = log ?? ((_) {}) {
+    _keeping = OwnWrite(
+      writes ?? OwnWrites(WriterTurns()),
+      _keepChanged,
+      after: keepAfter,
+      within: keepWithin,
+      timer: timer,
+    );
     startReads = StartReads(
       activityOf: (chatId) => switch (_rows[chatId]) {
         final row? => _activity(row),
@@ -185,6 +194,10 @@ final class ChatList {
   /// chat's lines are kept a few at a time.
   final Duration keepAfter;
 
+  /// How long a row's change waits at most, however busy the database is:
+  /// what a start after a crash reads again (S811; [OwnWrites]).
+  static const keepWithin = Duration(seconds: 10);
+
   /// Waited for before each live chat's tail opens, as a test holds one
   /// opening; none waits in the server.
   final Future<void>? Function(int chatId)? tailPace;
@@ -201,10 +214,6 @@ final class ChatList {
 
   final DateTime Function() _now;
 
-  /// Makes the timer a row's change waits on before its read is kept
-  /// ([keepAfter]): [Timer.new]'s unless given, as a test holds one
-  /// (S461).
-  final Timer Function(Duration duration, void Function() callback) _timer;
   final void Function(String message) _log;
 
   /// Each row's read as the server's start found it kept ([restore]),
@@ -318,10 +327,13 @@ final class ChatList {
   final _sinceOf = <int, String>{};
 
   /// Each row's read as last kept, encoded, so an unchanged one isn't
-  /// kept again; and its keep waiting ([keepAfter]).
+  /// kept again; the rows changed since, and the reads a stop took of them
+  /// ([keepNow]); and their keep, one for them all, whose timers a test
+  /// holds (S461).
   final _kept = <int, String>{};
-  final _keeping = <int, Timer>{};
-  var _keeps = Future<void>.value();
+  final _changed = <int>{};
+  final _toKeep = <int, ChatRowRead>{};
+  late final OwnWrite _keeping;
   final _rows = <int, ChatListRow>{};
   final _running = <int, Map<String, ChatItem>>{};
 
@@ -595,43 +607,55 @@ final class ChatList {
         _ => null,
       };
 
-  /// Keeps [chatId]'s row's read once [keepAfter] passed since the first
-  /// change not kept yet.
+  /// Keeps [chatId]'s row's read, with every other that changed meanwhile,
+  /// once [keepAfter] passed since the first change not kept yet and nobody
+  /// waits for the database, and [keepWithin] at the latest ([OwnWrites]).
   void _keep(int chatId) {
     if (reads == null || _closed || !_rows.containsKey(chatId)) return;
-    _keeping[chatId] ??= _timer(keepAfter, () => _keepOf(chatId));
+    _changed.add(chatId);
+    _keeping.owe();
   }
 
   /// Keeps now what each row read and hasn't kept yet, as the server
   /// stops, its tail's lines that changed nothing on it included, and
   /// returns once they're kept. Once the list is stopped, it keeps nothing
   /// more ([close]), and returns once what it was keeping is kept.
-  Future<void> keepNow() async {
-    for (final chatId in [..._rows.keys]) {
-      _keepOf(chatId);
+  Future<void> keepNow() {
+    if (reads != null && !_closed) {
+      _changed.addAll(_rows.keys);
+      _take();
+      _keeping.owe();
     }
-    await _keeps;
+    return _keeping.now();
   }
 
-  void _keepOf(int chatId) {
-    _keeping.remove(chatId)?.cancel();
-    // Nothing after the stop's keep, the list's last write (S461).
-    if (_closed) return;
-    final reads = this.reads;
-    if (reads == null) return;
-    final read = _readOf(chatId);
-    if (read == null) return;
-    final encoded = _encoded(read);
-    if (_kept[chatId] == encoded) return;
-    _kept[chatId] = encoded;
-    _keeps = _keeps.then((_) async {
-      try {
-        await reads.keep(read);
-      } on Object catch (error) {
-        _kept.remove(chatId);
-        _log('could not keep chat $chatId\'s row\'s read: $error');
+  /// Takes the read of each row that changed since it was last kept.
+  void _take() {
+    for (final chatId in _changed) {
+      final read = _readOf(chatId);
+      if (read == null) continue;
+      final encoded = _encoded(read);
+      if (_kept[chatId] == encoded) continue;
+      _kept[chatId] = encoded;
+      _toKeep[chatId] = read;
+    }
+    _changed.clear();
+  }
+
+  /// Keeps the read of each row that changed, in one write.
+  Future<void> _keepChanged() async {
+    _take();
+    final reads = _toKeep.values.toList();
+    _toKeep.clear();
+    if (reads.isEmpty) return;
+    try {
+      await this.reads!.keep(reads);
+    } on Object catch (error) {
+      for (final read in reads) {
+        _kept.remove(read.chatId);
       }
-    });
+      _log('could not keep ${reads.length} rows\' reads: $error');
+    }
   }
 
   /// What [chatId]'s row read of its transcripts, as it's kept; none for
@@ -3490,7 +3514,8 @@ final class ChatList {
       _sinceOf.remove(chatId);
       _signInRead.remove(chatId);
       _kept.remove(chatId);
-      _keeping.remove(chatId)?.cancel();
+      _changed.remove(chatId);
+      _toKeep.remove(chatId);
       _titles.remove(chatId);
       _summariesBegun.remove(chatId);
       _summaryLanded.remove(chatId);

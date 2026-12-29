@@ -159,6 +159,7 @@ import 'src/units/team_settings.dart';
 import 'src/timing/call_chat.dart';
 import 'src/timing/call_times.dart';
 import 'src/timing/loop_watch.dart';
+import 'src/timing/own_writes.dart';
 import 'src/timing/timed_database.dart';
 import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
@@ -361,6 +362,8 @@ Future<Serverpod> _start(
   final loop = LoopWatch(onStall: callTimes.recordStall)..start();
   // Each write's turn on the database's one writer, whichever session asks.
   final writer = WriterTurns(loop: loop);
+  // What the server writes for itself stands behind them all (S811).
+  final ownWrites = OwnWrites(writer);
   final pod = _RuddrPod(
     args,
     Protocol(),
@@ -734,6 +737,7 @@ Future<Serverpod> _start(
     home: home,
     hooksDirectory: '${pod.serverDirectory.path}/hooks',
     withSession: sessionsOf('agents'),
+    ownWrites: ownWrites,
     roles: roles,
     projectOf: projects.projectFor,
     projectHeld: projects.projectHolding,
@@ -1222,6 +1226,7 @@ Future<Serverpod> _start(
   final linesGone = statusLines.follow(gateway.changes);
   final scans = KeptScans(
     DatabaseScanKeeps(sessionsOf('transcript scans')),
+    writes: ownWrites,
     log: diskWrites.once((message) => stderr.writeln('transcripts: $message')),
   );
   // What the scans read and haven't kept yet is kept as the server stops.
@@ -1396,6 +1401,7 @@ Future<Serverpod> _start(
           // Each row's read, kept as it changes, which a start serves at once
           // (S301).
           reads: DatabaseRowReads(sessionsOf('row reads')),
+          writes: ownWrites,
           log: diskWrites.once((message) => stderr.writeln('chats: $message')),
         )
         ..routines = routines

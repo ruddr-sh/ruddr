@@ -773,7 +773,8 @@ final class SendOnce {
     _ => '$error',
   };
 
-  /// Writes, in [tx], what became of sends (S307), with what tells it:
+  /// Writes, in [tx], or by itself where it's the one thing written, what
+  /// became of sends (S307), with what tells it:
   /// [handed], the send handed on, as its turn ask's form is stored for hc
   /// to type it, or as it's held for its agent; [typed], the sends their
   /// own lines proved, each with its item; [refused], those held that
@@ -783,7 +784,7 @@ final class SendOnce {
   /// go in (S335), unless a line proved it typed; and [unseen], those of
   /// [chatId] that went in with no line that draws them (S752). None for
   /// nothing to write.
-  static Future<void> Function(Session db, Transaction tx)? writesOf({
+  static Future<void> Function(Session db, Transaction? tx)? writesOf({
     String? handed,
     List<({String sendId, String item})> typed = const [],
     List<({String sendId, String why})> refused = const [],
@@ -889,9 +890,8 @@ final class SendOnce {
     // back and the live tail may both read it, it's no other's (S752).
     _drawnBy(chatId, sendId, item);
     await withSession(
-      (session) => session.db.transaction(
-        (tx) => writesOf(typed: [(sendId: sendId, item: item)])!(session, tx),
-      ),
+      (session) =>
+          writesOf(typed: [(sendId: sendId, item: item)])!(session, null),
     );
     typed(chatId, sendId, item);
   }
@@ -899,9 +899,7 @@ final class SendOnce {
   /// Keeps the send [sendId] left in its agent's box (S335; [writesOf]):
   /// its fate is none from here, unless a line proved it typed.
   Future<void> leftInBox(String sendId) => withSession(
-    (session) => session.db.transaction(
-      (tx) => writesOf(leftInBox: sendId)!(session, tx),
-    ),
+    (session) => writesOf(leftInBox: sendId)!(session, null),
   );
 
   /// Has [fateOf] [sendId] wait for [watch], the server watching its

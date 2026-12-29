@@ -348,6 +348,7 @@ void main() {
                 builder.build(),
                 agent.chatId,
               ))!;
+              await world.agents.keepLog();
               yours = [
                 for (final row in await AgentLog.db.find(
                   builder.build(),

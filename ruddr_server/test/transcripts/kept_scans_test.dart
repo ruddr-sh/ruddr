@@ -18,10 +18,12 @@ import 'package:serverpod/serverpod.dart'
     show
         Column,
         Database,
+        DatabaseResult,
         Expression,
         Include,
         LockBehavior,
         LockMode,
+        QueryParameters,
         Session,
         TableRow,
         Transaction,
@@ -375,6 +377,31 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      test(
+        'Given the probe\'s rollout with `sleep 15; echo probe-done` left running (lines 1 to 28), its scan kept, then its CommandExecution (line 29) scanned by a server that crashed before it kept that, '
+        'when the server starts again and reads its commands, '
+        'then none runs.',
+        () async {
+          final chatId = await chatOf(AgentKind.codex);
+          final path = '${(await scratchFolder()).path}/rollout.jsonl';
+          await writeLines(path, probeLines(1, 28));
+          final keeping = keepingIn([]);
+          await (CodexCommands(path)..keepIn(keeping, chatId)).left();
+          await keeping.keepNow();
+          await appendLines(path, [probeLine(29)]);
+          final crashing = KeptScans(
+            _Crashed(DatabaseScanKeeps(withSession)),
+            keepAfter: const Duration(milliseconds: 10),
+          );
+          await (CodexCommands(path)..keepIn(crashing, chatId)).left();
+          await crashing.keepNow();
+
+          final after = CodexCommands(path)..keepIn(keepingIn([]), chatId);
+
+          expect((await after.left()).commands, isEmpty);
         },
       );
 
@@ -1779,6 +1806,19 @@ void main() {
   );
 }
 
+/// [keeps], as a server that crashes leaves it: no keep it asks for lands.
+final class _Crashed implements ScanKeeps {
+  _Crashed(this.keeps);
+
+  final ScanKeeps keeps;
+
+  @override
+  Future<KeptScan?> load(String path) => keeps.load(path);
+
+  @override
+  Future<void> keep(List<KeptScan> scans) async {}
+}
+
 /// [keeps], each scan it kept added to [written] once kept.
 final class _Written implements ScanKeeps {
   _Written(this.keeps, this.written);
@@ -1875,6 +1915,22 @@ final class _CountedDatabase implements Database {
     lockMode: lockMode,
     lockBehavior: lockBehavior,
   );
+
+  @override
+  Future<DatabaseResult> unsafeQuery(
+    String query, {
+    int? timeoutInSeconds,
+    Transaction? transaction,
+    QueryParameters? parameters,
+  }) {
+    _writes.count++;
+    return _inner.unsafeQuery(
+      query,
+      timeoutInSeconds: timeoutInSeconds,
+      transaction: transaction,
+      parameters: parameters,
+    );
+  }
 
   @override
   Future<T> insertRow<T extends TableRow>(T row, {Transaction? transaction}) {

@@ -13,17 +13,10 @@ import 'package:serverpod/serverpod.dart'
         Column,
         ColumnOrderingOperations,
         ColumnSelections,
-        ColumnStructured,
         QueryParameters,
         Session,
         TableRowDatabaseJsonExtension,
-        Transaction,
-        ValueEncoder;
-// The encoder's own parameters, which the units' statements by a land's key
-// bind as Serverpod's own update does (S613): no export holds them.
-// ignore: implementation_imports
-import 'package:serverpod_database/src/adapters/sqlite/value_encoder.dart'
-    show SqliteValueEncoder;
+        Transaction;
 
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_programs.dart' show programOf;
@@ -35,6 +28,7 @@ import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../projects/folder_moves.dart' show replaceFile;
 import '../projects/repositories.dart' show Repositories;
+import '../raw_columns.dart';
 import '../reviews/review_diff.dart' show patchedFilesOf;
 import '../rows/rule_rows.dart';
 import '../server_clock.dart';
@@ -7881,29 +7875,23 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// [column]'s name, quoted, as SQL names it.
-  static String _columnOf(Column<Object?> column) => '"${column.columnName}"';
+  static String _columnOf(Column<Object?> column) => column.quoted;
 
   /// Where [column]'s value, bound as [name], goes in a statement, as
   /// Serverpod's own update writes it (S613): a structured column's as
   /// SQLite's binary JSON, any other's as it's bound.
   static String _slotOf(Column<Object?> column, String name) =>
-      column is ColumnStructured ? 'jsonb(@$name)' : '@$name';
+      column.held('@$name');
 
   /// [value], [column]'s as a row's `toJsonForDatabase` gives it, as
   /// Serverpod's own update binds it (S613): its encoder's parameter.
   static Object? _parameterOf(Column<Object?> column, Object? value) =>
-      (ValueEncoder.instance as SqliteValueEncoder).encodeColumnParameter(
-        column,
-        value,
-      );
+      column.bound(value);
 
   /// [value], [column]'s as the database gives it, as Serverpod reads it
   /// into a row (S613): a date's, a list's.
   static Object? _valueOf(Column<Object?> column, Object? value) =>
-      (ValueEncoder.instance as SqliteValueEncoder).coerceColumnValue(
-        column,
-        value,
-      );
+      column.read(value);
 
   /// Keeps the turns of [shifted], written by [_shiftTurns], in the open
   /// lands still holding them.

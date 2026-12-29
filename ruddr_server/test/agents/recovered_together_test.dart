@@ -119,19 +119,23 @@ void main() {
       Future<T> plainly<T>(Future<T> Function(Session session) action) =>
           action(builder.build());
 
-      /// The moves [chat]'s log holds, in their order.
-      Future<List<String>> movesOf(Chat chat) async => [
-        for (final row in await AgentLog.db.find(
-          builder.build(),
-          where: (t) => t.chatId.equals(chat.id!),
-          orderBy: (t) => t.id,
-        ))
-          row.move,
-      ];
+      /// The moves [chat]'s log holds, in their order, once [service] wrote
+      /// those it owes.
+      Future<List<String>> movesOf(AgentService service, Chat chat) async {
+        await service.keepLog();
+        return [
+          for (final row in await AgentLog.db.find(
+            builder.build(),
+            where: (t) => t.chatId.equals(chat.id!),
+            orderBy: (t) => t.id,
+          ))
+            row.move,
+        ];
+      }
 
       /// How many times the start of a server with [agents] agents running
-      /// alone asks the database to write, until its state is whole; it stops
-      /// after, and they go.
+      /// alone asks the database to write, until its state is whole and it
+      /// stopped, its log written; they go after.
       Future<int> writesOfAStart({required int agents}) async {
         final chats = await agentsRunning(agents);
         final writes = <String>[];
@@ -147,8 +151,8 @@ void main() {
         });
         await service.start();
         await service.ready;
-        final asked = writes.length;
         await service.close();
+        final asked = writes.length;
         await Chat.db.delete(builder.build(), chats);
         return asked;
       }
@@ -193,7 +197,7 @@ void main() {
               final service = server(plainly, log: logs.add);
               await service.start();
               await service.ready;
-              moves = [for (final chat in chats) await movesOf(chat)];
+              moves = [for (final chat in chats) await movesOf(service, chat)];
               refusals = [
                 for (final line in logs)
                   if (line.startsWith('could not keep chat ')) line,
@@ -236,7 +240,10 @@ void main() {
                 what: 'the second one\'s end',
               );
 
-              expect(await movesOf(chats[1]), ['recovered', 'processEnded']);
+              expect(await movesOf(service, chats[1]), [
+                'recovered',
+                'processEnded',
+              ]);
             },
           );
         },
@@ -407,7 +414,10 @@ void main() {
                 what: 'its end in its record',
               );
 
-              expect(await movesOf(chats[1]), ['recovered', 'processEnded']);
+              expect(await movesOf(service, chats[1]), [
+                'recovered',
+                'processEnded',
+              ]);
             },
           );
 
@@ -420,7 +430,7 @@ void main() {
               await again.ready;
 
               expect(
-                [for (final chat in chats) await movesOf(chat)],
+                [for (final chat in chats) await movesOf(again, chat)],
                 [
                   ['recovered'],
                   ['recovered'],
