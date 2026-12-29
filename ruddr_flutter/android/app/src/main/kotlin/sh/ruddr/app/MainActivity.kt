@@ -1,7 +1,12 @@
 package sh.ruddr.app
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -12,8 +17,10 @@ import io.flutter.plugin.common.MethodChannel
  * asks Android 17 to reach devices on the Wi-Fi (A315): ACCESS_LOCAL_NETWORK,
  * on API 37 and later, while it isn't allowed. Each ask answers whether it's
  * allowed. Its other channel answers the phone's model, which Pair a phone
- * lists it by on the PC (S574). And the channel that tells the app each
- * change of the phone's network (A435, [NetworkChanges]).
+ * lists it by on the PC (S574); whether Android asks you again for the
+ * permission to notify, which you refused once; and opens Ruddr's page in the
+ * phone's settings (A599). And the channel that tells the app each change of
+ * the phone's network (A435, [NetworkChanges]).
  */
 class MainActivity : FlutterActivity() {
     /** The ask Android is answering now, one at a time. */
@@ -45,9 +52,33 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "model" -> result.success(Build.MODEL)
+                    "asksToNotifyAgain" -> result.success(asksToNotifyAgain())
+                    "openSettings" -> result.success(openSettings())
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /**
+     * Whether Android asks you for the permission to notify a second time:
+     * once you refused it, or turned it off since, and never after two
+     * refusals. Before 13 there's none to ask for.
+     */
+    private fun asksToNotifyAgain() =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+
+    /** Opens Ruddr's page in the phone's settings, which holds its permissions: whether it could. */
+    private fun openSettings() = try {
+        startActivity(
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            ),
+        )
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

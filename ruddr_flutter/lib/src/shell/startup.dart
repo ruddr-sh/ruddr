@@ -17,6 +17,7 @@ import 'disk_trouble.dart';
 import 'first_minutes.dart' show FirstStop, PairRuddr, firstMinutesProvider;
 import 'mac_install.dart' show installOfferProvider;
 import 'machine_state.dart';
+import 'notifications_off.dart';
 import 'on_its_way.dart';
 import 'out_of_reach.dart';
 import 'pairing_state.dart';
@@ -1067,6 +1068,25 @@ final class FootDisk extends FootLine {
   bool get detailed => true;
 }
 
+/// Something called you with this computer's notifications off (A599), with
+/// Open Settings and ×, which takes it away: nothing is wrong with the
+/// figures, nor with the server.
+final class FootCalledWhileOff extends FootLine {
+  const FootCalledWhileOff();
+
+  @override
+  bool get painted => false;
+
+  @override
+  bool get dimmed => false;
+
+  @override
+  String get words => calledWhileOffWords;
+
+  @override
+  bool get detailed => false;
+}
+
 /// The theme Ctrl+Shift+L turned to, said for a moment ([ThemeSaid])
 /// while the start has nothing else to say (navigation.md, *Ctrl+Shift+L
 /// turns the theme*): nothing is wrong.
@@ -1101,7 +1121,9 @@ final startLineProvider = NotifierProvider<StartLine, FootLine?>(StartLine.new);
 /// runs, show nothing for their first [onItsWayAfter], so one that's
 /// quicker never flickers (loading.md); from then on each next step shows
 /// at once, as a wait that replaces one already showing keeps it, with no
-/// new 500 ms (loading/p4 A). The theme Ctrl+Shift+L turned to shows while
+/// new 500 ms (loading/p4 A). That something called you with this computer's
+/// notifications off shows where nothing's wrong with what your agents stand
+/// on (A599). The theme Ctrl+Shift+L turned to shows while
 /// it's said ([FootTheme]), only where none of these does: what's out of
 /// reach, and its button, stand whole (loading.md, *Out of reach*). What a
 /// first start's Ruddr stop says in the chat's place, the line doesn't
@@ -1133,6 +1155,7 @@ class StartLine extends Notifier<FootLine?> {
       ..listen(appPairingProvider, again)
       ..listen<PairingHere?>(pairHereProvider, again)
       ..listen<ThemeChoice?>(themeSaidProvider, again)
+      ..listen<bool>(notificationsOffProvider.select((now) => now.said), again)
       ..listen<(bool, bool)>(
         firstMinutesProvider.select(
           (first) => (first?.at == FirstStop.ruddr, first?.step is PairRuddr),
@@ -1209,7 +1232,11 @@ class StartLine extends Notifier<FootLine?> {
           _ => false,
         };
     final said = saidThere ? null : line;
-    return said ?? (theme == null ? null : FootTheme(theme));
+    if (said != null) return said;
+    if (ref.read(notificationsOffProvider).said) {
+      return const FootCalledWhileOff();
+    }
+    return theme == null ? null : FootTheme(theme);
   }
 
   /// [trouble]'s line where it [keepsNothing], or where it's nearly full:
@@ -1273,8 +1300,10 @@ class FootLineView extends ConsumerWidget {
 
   static const _startWsl = 'Start the WSL';
 
-  /// The room between its words and the button beside them.
+  /// The room between its words and the button beside them, and between the
+  /// button and ×.
   static const _apart = 12.0;
+  static const _beforeClose = 4.0;
 
   /// The least room [line] takes on the bar's one line while the figures
   /// after it can give it: its words whole ([FootWords.leastOf]), and its
@@ -1287,32 +1316,53 @@ class FootLineView extends ConsumerWidget {
   static String? _buttonOf(FootLine line) => switch (line) {
     FootWslOff() => _startWsl,
     FootUnpaired(here: true) => PairHere.label,
+    FootCalledWhileOff() => openSettingsWords,
     _ => null,
   };
+
+  /// Whether [line] has × after its button, which takes it away.
+  static bool _closes(FootLine line) => line is FootCalledWhileOff;
 
   /// How wide [line]'s button stands, the room before it included; none
   /// where it has none.
   static double _buttonWidth(BuildContext context, FootLine line) =>
       switch (_buttonOf(line)) {
         final label? =>
-          _apart + Button.widthOf(context, label, small: true).ceilToDouble(),
+          _apart +
+              Button.widthOf(context, label, small: true).ceilToDouble() +
+              (_closes(line)
+                  ? _beforeClose + IconButtonGhost.sideOf(small: true)
+                  : 0),
         null => 0,
       };
 
   /// [words] with [line]'s button, which does [onPressed], beside them while
   /// it fits there, else, where the line [wraps], under them. On the bar's
   /// one line, with no room for any of its words, they're the button's tip.
+  /// One that closes has × after it, which does [onClose], and is no gold
+  /// one: nothing waits on it.
   Widget _withButton(
     BuildContext context,
     Widget words,
-    VoidCallback onPressed,
-  ) {
-    final button = Button(
+    VoidCallback onPressed, {
+    VoidCallback? onClose,
+  }) {
+    Widget button = Button(
       label: _buttonOf(line)!,
-      look: ButtonLook.primary,
+      look: onClose == null ? ButtonLook.primary : ButtonLook.plain,
       small: true,
       onPressed: onPressed,
     );
+    if (onClose != null) {
+      button = Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: _beforeClose,
+        children: [
+          button,
+          IconButtonGhost(glyph: Glyphs.x, label: 'Close', onPressed: onClose),
+        ],
+      );
+    }
     if (wraps) {
       return Wrap(
         spacing: _apart,
@@ -1425,6 +1475,19 @@ class FootLineView extends ConsumerWidget {
                   ),
           );
         },
+      ),
+      FootCalledWhileOff() => _withButton(
+        context,
+        says(
+          FootWords(
+            words: line.words,
+            glyph: Glyphs.alert,
+            glyphInk: Palette.of(context).levelWarn,
+            wraps: wraps,
+          ),
+        ),
+        () => unawaited(ref.read(notificationsOffProvider.notifier).open()),
+        onClose: ref.read(notificationsOffProvider.notifier).close,
       ),
       FootTheme(:final choice) => says(
         FootWords(

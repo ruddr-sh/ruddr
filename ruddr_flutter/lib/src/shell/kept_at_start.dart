@@ -8,6 +8,7 @@ import 'dialog_folders.dart';
 import 'handed_view.dart';
 import 'kept_sends.dart';
 import 'live_pages.dart';
+import 'notifications_off.dart';
 import 'plan.dart'
     show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
 import 'rail_choices.dart';
@@ -21,7 +22,8 @@ import 'window_place.dart' show KeptWhole;
 /// (payments.md, *Your plan, in the app*), the windows taken off the status
 /// bar (other-agents.md, *Usage, read alike*), and what the build brought
 /// that the device hadn't shown ([changes]; design page 13); what you sent
-/// that waited for the server ([sends]; A515); and, on a
+/// that waited for the server ([sends]; A515); what it says of its
+/// notifications being off ([notificationsOff]; A599); and, on a
 /// computer, where the window keeps its view ([handedView]; A490), which
 /// `main` reads itself, with what a Reopen passed. Each file is
 /// null where the device has no folder for it. The desktop reads them once,
@@ -48,6 +50,7 @@ final class KeptAtStart {
     this.handedView,
     this.sends,
     this.dialogFolders,
+    this.notificationsOff,
     this.changes,
   });
 
@@ -65,13 +68,16 @@ final class KeptAtStart {
   /// computer (L643), read as one opens.
   final DialogFoldersFile? dialogFolders;
 
+  /// What this device says of its notifications being off (A599).
+  final OffKeptFile? notificationsOff;
+
   /// What a root that keeps nothing takes, the demo's (A382's map, §4;
   /// A391): no file to write to, each said so, so that one the device's
   /// overrides held as well would be refused as the root starts. Its
   /// values start at their defaults.
   static final keepsNothing = _files();
 
-  /// The providers of [livePages] to [dialogFolders], each the file given, or
+  /// The providers of [livePages] to [notificationsOff], each the file given, or
   /// none.
   static List<Override> _files({
     LivePagesFile? livePages,
@@ -84,6 +90,7 @@ final class KeptAtStart {
     HandedView? handedView,
     KeptSendsFile? sends,
     DialogFoldersFile? dialogFolders,
+    OffKeptFile? notificationsOff,
   }) => [
     livePagesFileProvider.overrideWithValue(livePages),
     searchEngineFileProvider.overrideWithValue(searchEngine),
@@ -95,6 +102,7 @@ final class KeptAtStart {
     handedViewProvider.overrideWithValue(handedView),
     keptSendsFileProvider.overrideWithValue(sends),
     dialogFoldersFileProvider.overrideWithValue(dialogFolders),
+    offKeptFileProvider.overrideWithValue(notificationsOff),
   ];
 
   /// What the build brought that the device hadn't shown, as What's new
@@ -121,6 +129,7 @@ final class KeptAtStart {
     final told = await now(planTold);
     final hidden = await now(barWindows);
     final unsent = await now(sends);
+    final off = await now(notificationsOff);
     final known = await (_known ??=
         changes?.call() ?? Future.value(KnownChanges.none));
     final held = _held ??= ValueNotifier(known.started());
@@ -136,6 +145,7 @@ final class KeptAtStart {
         handedView: handedView,
         sends: sends,
         dialogFolders: dialogFolders,
+        notificationsOff: notificationsOff,
       ),
       changesAtStartProvider.overrideWithValue(known),
       changesHeldProvider.overrideWithValue(held),
@@ -150,6 +160,7 @@ final class KeptAtStart {
       ),
       barWindowsHiddenAtStartProvider.overrideWithValue(hidden ?? const {}),
       keptSendsAtStartProvider.overrideWithValue(unsent ?? KeptSends.none),
+      offKeptAtStartProvider.overrideWithValue(off ?? const OffKept()),
     ];
   }
 }

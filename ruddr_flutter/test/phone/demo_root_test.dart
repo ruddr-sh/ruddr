@@ -23,6 +23,8 @@ import 'package:ruddr_flutter/src/shell/kept_at_start.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart' show livePagesProvider;
 import 'package:ruddr_flutter/src/shell/message_text.dart'
     show launchLinkProvider;
+import 'package:ruddr_flutter/src/shell/notifications_off.dart'
+    show OffKept, OffLine;
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart' show PhoneFootAction;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart'
@@ -41,7 +43,9 @@ import '../support/firebase.dart';
 import '../support/keychains.dart' show SlowKeychain;
 import '../support/focus.dart' show chatRowOf;
 import '../support/local_servers.dart';
+import '../support/machine.dart' show onFoot;
 import '../support/motion.dart';
+import '../support/notifications_off.dart';
 import '../support/pair_with_pc.dart';
 import '../support/paired_runtime.dart';
 import '../support/pc_tls.dart';
@@ -656,6 +660,40 @@ void main() {
       await leaveTheDemo(tester);
 
       expect(rail.wroteAny, isFalse);
+    },
+  );
+
+  testWidgets(
+    "Given the demo on an Android phone where you refused Ruddr's notifications twice, Ruddr keeping that Home's foot says so, "
+    'when its Search calls you at 14:36 with Ruddr away and you open it at 14:41, '
+    "then the demo's foot says nothing of them (A599).",
+    (tester) async {
+      final kept = KeptOff(const OffKept(line: OffLine.said));
+      final runtimes = await openOnPairing(
+        tester,
+        kept: KeptAtStart(notificationsOff: kept).read,
+      );
+      FakeAndroidNotifications(
+        tester.binding.defaultBinaryMessenger,
+        permission: AndroidPermission(refusals: 2),
+      );
+      await tryTheDemo(tester);
+
+      await putAway(tester);
+      await callsYou(
+        tester,
+        runtimes.root.demo!,
+        DemoWorld.searchId,
+        at: DateTime(2026, 11, 6, 14, 36),
+      );
+      await tester.pump(const Duration(minutes: 10));
+      await comeBack(tester);
+      await letTheDemoMove(tester);
+
+      expect(
+        onFoot(find.textContaining('Notifications', findRichText: true)),
+        findsNothing,
+      );
     },
   );
 

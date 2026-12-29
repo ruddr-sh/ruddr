@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -18,9 +20,11 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_line.dart';
@@ -29,6 +33,7 @@ import 'bar_panel.dart';
 import 'chat_avatar.dart';
 import 'disk_trouble.dart';
 import 'machine_state.dart';
+import 'notifications_off.dart';
 import 'project_view.dart' show homeShortened;
 import 'stacked_bar.dart';
 import 'time.dart';
@@ -41,7 +46,9 @@ import 'pc_press.dart';
 /// name and system, then three tiles, CPU, Memory and Disk, each with its
 /// share, coloured at its levels, one fact and its bar, and under them where
 /// the picked one goes. Once Windows' figures stopped, a line over the
-/// tiles says why, and starts them again (S270).
+/// tiles says why, and starts them again (S270). While this device's
+/// notifications are off, a line over them says so, with Open Settings
+/// (A599).
 ///
 /// It floats over the status bar's right end, as the machine's figures open
 /// it ([BarPanel]). In the phone's sheet it is a sheet at the phone's size,
@@ -135,6 +142,22 @@ class MachinePanel extends HookConsumerWidget {
                   ),
                 ),
         ),
+        // Off on this device: said while they are, and folding away as you
+        // come back with them on (A599).
+        Fold(
+          child: !ref.watch(notificationsOffProvider.select((now) => now.off))
+              ? null
+              : says(
+                  _Says(
+                    what: notificationsOffWords,
+                    trailing: _OpenSettings(
+                      onPressed: () => unawaited(
+                        ref.read(notificationsOffProvider.notifier).open(),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
         Fold(
           child: stopped == null
               ? null
@@ -142,6 +165,7 @@ class MachinePanel extends HookConsumerWidget {
                   _Says(
                     what: windowsStopped,
                     why: stopped,
+                    drop: 4,
                     trailing: IconButtonGhost(
                       glyph: Glyphs.reload,
                       label: 'Start again',
@@ -188,28 +212,61 @@ class MachinePanel extends HookConsumerWidget {
   }
 }
 
+/// Open Settings at the end of Machine's line that this device's
+/// notifications are off (A599), as Unpair… stands in its head.
+class _OpenSettings extends StatelessWidget {
+  const _OpenSettings({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TouchTarget(
+    child: HeadLink(
+      label: openSettingsWords,
+      onPressed: onPressed,
+      child: Text(
+        openSettingsWords,
+        style: TextStyle(
+          fontSize: _Says.size(context),
+          fontWeight: FontWeight.w500,
+          color: Palette.of(context).ink,
+        ),
+      ),
+    ),
+  );
+}
+
 /// A line of Machine's over its tiles: [what] is wrong, then [why], muted,
-/// wrapping as it needs, and [trailing] at its end, as ↻, Start again, once
-/// Windows' figures stopped (S270; platform.md, *Windows with WSL*).
+/// where there's more to say, wrapping as it needs, and [trailing] at its
+/// end, as ↻, Start again, once Windows' figures stopped (S270; platform.md,
+/// *Windows with WSL*).
 class _Says extends StatelessWidget {
-  const _Says({required this.what, required this.why, this.trailing});
+  const _Says({required this.what, this.why, this.trailing, this.drop = 0});
 
   final String what;
-  final String why;
+  final String? why;
   final Widget? trailing;
+
+  /// How far down its words start, so that their first line stands level
+  /// with a [trailing] taller than it, as ↻; none for words, as Open
+  /// Settings.
+  final double drop;
+
+  /// The size of its words.
+  static double size(BuildContext context) =>
+      Popover.inSheet(context) ? 12.5 : FontSizes.xs;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final sheet = Popover.inSheet(context);
+    final why = this.why;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
       children: [
         Expanded(
           child: Padding(
-            // Its first line level with ↻.
-            padding: EdgeInsets.only(top: trailing == null ? 0 : 4),
+            padding: EdgeInsets.only(top: drop),
             child: Text.rich(
               TextSpan(
                 children: [
@@ -220,13 +277,14 @@ class _Says extends StatelessWidget {
                       color: palette.ink2,
                     ),
                   ),
-                  TextSpan(
-                    text: ' · $why',
-                    style: TextStyle(color: palette.ink3),
-                  ),
+                  if (why != null)
+                    TextSpan(
+                      text: ' · $why',
+                      style: TextStyle(color: palette.ink3),
+                    ),
                 ],
               ),
-              style: TextStyle(fontSize: sheet ? 12.5 : FontSizes.xs),
+              style: TextStyle(fontSize: size(context)),
             ),
           ),
         ),

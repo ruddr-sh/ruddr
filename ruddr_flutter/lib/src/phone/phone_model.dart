@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 
-/// The channel MainActivity answers this phone's model on.
+/// The channel MainActivity answers this phone's model on, whether Android
+/// asks you again for the permission to notify, and which opens Ruddr's page
+/// in the phone's settings (A599).
 const phoneModelChannel = MethodChannel('ruddr/phone');
 
 /// What a phone on [platform] calls itself to its PC, as it pairs and each

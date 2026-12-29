@@ -1,8 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart'
+    show MissingPluginException, PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../model/call.dart';
+import '../model/notifying_device.dart';
+import 'mac_send_key.dart' show MacSendKey;
 import 'mentions.dart' show ChatNames;
 import 'system_notifications.dart';
 
@@ -10,7 +14,7 @@ import 'system_notifications.dart';
 /// flutter_local_notifications: Windows' own words, with no sound and no
 /// badge. macOS asks whether Ruddr may notify as the first call behind
 /// another app comes, never as the app starts.
-final class MacNotifications implements SystemNotifications {
+final class MacNotifications implements SystemNotifications, NotifyingDevice {
   MacNotifications._(this._front);
 
   /// Whether Ruddr is in front now with you at the Mac, where a banner never
@@ -114,6 +118,24 @@ final class MacNotifications implements SystemNotifications {
           >()
           ?.requestPermissions(alert: true) ??
       false;
+
+  /// Whether macOS shows what calls you, as System Settings has it now; null
+  /// until it asked you, as the first call does.
+  @override
+  Future<bool?> notifies() async {
+    try {
+      return await MacSendKey.channel.invokeMethod<bool>('notifies');
+    } on MissingPluginException {
+      // A build without it, as a test's.
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// macOS asks once.
+  @override
+  Future<bool> askAgain() async => false;
 
   @override
   Future<void> remove(Call call) async {

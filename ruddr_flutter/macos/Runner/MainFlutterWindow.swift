@@ -1,6 +1,7 @@
 import Cocoa
 import FlutterMacOS
 import ServerLoginItem
+import UserNotifications
 import window_manager
 
 class MainFlutterWindow: NSWindow {
@@ -75,7 +76,8 @@ class MainFlutterWindow: NSWindow {
   /// (A374); `registerServer`, the login item of the server the app carries,
   /// which the app asks for once it's in its place, and again as that server
   /// doesn't answer, told how the item stands (ServerLoginItem; S308, A539);
-  /// `openLoginItems`, where you switch it off and on;
+  /// `openLoginItems`, where you switch it off and on; `notifies`, whether
+  /// macOS shows Ruddr's notifications (A599);
   /// and `open` and `quit`, the Ruddr in Applications (InstalledCopy; A408).
   private func hearApp(on messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "ruddr/send_key", binaryMessenger: messenger)
@@ -91,6 +93,8 @@ class MainFlutterWindow: NSWindow {
       case ("openLoginItems", _):
         ServerLoginItem.openLoginItems()
         result(nil)
+      case ("notifies", _):
+        Self.notifies { notifies in result(notifies) }
       case ("open", _):
         InstalledCopy.open(call.arguments, result: result)
       case ("quit", _):
@@ -98,6 +102,24 @@ class MainFlutterWindow: NSWindow {
       default:
         result(FlutterMethodNotImplemented)
       }
+    }
+  }
+
+  /// Whether macOS shows Ruddr's notifications, as System Settings has it:
+  /// with its switch on, as a banner or an alert, on the lock screen or in
+  /// Notification Center; none until macOS asked you.
+  private static func notifies(_ told: @escaping (Bool?) -> Void) {
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      let shown = [
+        settings.alertSetting, settings.lockScreenSetting, settings.notificationCenterSetting,
+      ].contains(.enabled)
+      let notifies: Bool?
+      switch settings.authorizationStatus {
+      case .notDetermined: notifies = nil
+      case .denied: notifies = false
+      default: notifies = shown
+      }
+      DispatchQueue.main.async { told(notifies) }
     }
   }
 
