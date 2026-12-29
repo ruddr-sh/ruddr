@@ -341,6 +341,90 @@ void main() {
         );
 
         test(
+          'when a note of the server\'s, "Keep the plan.", goes to it, which hc types and can\'t tell of, and Claude works on it and rests, its transcript written only then, '
+          'then the server\'s next note, "Build passed.", goes in after it, with no look for the first.',
+          () async {
+            nextUnsure(world.core, typing, does: true);
+            await look.run(() => world.agents.typeFor(agent.chatId, note));
+            await worksUnwritten(world, agent);
+            await writesTurn(world, agent, note);
+            await until(
+              () => world.agents.takesTyping(agent.chatId),
+              what: 'Claude taking the next',
+            );
+            await world.agents.typeFor(agent.chatId, 'Build passed.');
+
+            expect(typed, [note, 'Build passed.']);
+          },
+        );
+
+        test(
+          'when two agents send it "Merge it." and "Fix the typo.", the first of which hc types and can\'t tell of, and Claude works on that one and rests, its transcript written only then, '
+          'then the second goes in after it, with no look for the first.',
+          () async {
+            nextUnsure(world.core, typing, does: true);
+            await look.run(() async {
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Merge it.',
+                caller: 't7',
+              );
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Fix the typo.',
+                caller: 't8',
+              );
+            });
+            await worksUnwritten(world, agent);
+            await writesTurn(world, agent, mail);
+            await until(() => typed.length > 1, what: 'the second typed');
+
+            expect(typed, [mail, '<hc from="t8">Fix the typo.</hc>']);
+          },
+        );
+
+        test(
+          'when three agents send it "Merge it.", "Fix the typo." and "Run the tests.", hc can\'t tell of the first two, and Claude\'s transcript shows the second before hc says so, '
+          'then the third goes in after them.',
+          () async {
+            nextUnsure(world.core, typing, does: true);
+            await look.run(() async {
+              for (final (caller, words) in [
+                ('t7', 'Merge it.'),
+                ('t8', 'Fix the typo.'),
+                ('t9', 'Run the tests.'),
+              ]) {
+                await world.agents.sendToChat(
+                  agent.chatId,
+                  words,
+                  caller: caller,
+                );
+              }
+            });
+            const second = '<hc from="t8">Fix the typo.</hc>';
+            const third = '<hc from="t9">Run the tests.</hc>';
+            nextUnsure(
+              world.core,
+              typing,
+              does: true,
+              once: () async {
+                await writesTurn(world, agent, second);
+                await until(
+                  () async =>
+                      (await heldOnDisk(builder, agent.chatId)).length == 1,
+                  what: 'the third alone held',
+                );
+              },
+            );
+            await worksUnwritten(world, agent);
+            await writesTurn(world, agent, mail);
+            await until(() => typed.length > 2, what: 'the third typed');
+
+            expect(typed, [mail, second, third]);
+          },
+        );
+
+        test(
           'when a note of the server\'s, "Keep the plan.", goes to it, which hc can\'t tell of and never typed, and the server looks for it, '
           'then it goes in, once.',
           () async {
@@ -791,6 +875,111 @@ void main() {
               await untilHeld(builder, agent.chatId, []);
 
               expect(typed, [mail]);
+            },
+          );
+
+          /// Has [agent] ask for a permission as each of [asking] comes into
+          /// its box (mechanics only).
+          void asksOn(List<String> asking) {
+            world.terminals.onPaste = (terminal, words) {
+              if (!asking.contains(words)) return;
+              world.terminals.status(terminal, 'blocked', kind: 'permission');
+            };
+          }
+
+          /// Ends the build's turn in its transcript, then adds that of each
+          /// of [taken], whole (mechanics only).
+          Future<void> writesAfterBuild(List<String> taken) async {
+            final end = DateTime.now().toUtc();
+            await appendLines(transcriptOf(world, agent), [
+              claudeReply('built', 'It builds.', end, tokens: 41000),
+              claudeTurnEnd('built-end', end),
+            ]);
+            for (final words in taken) {
+              await writesTurn(world, agent, words);
+            }
+          }
+
+          test(
+            'when three agents send it "Run the tests.", "Merge it." and "Fix the typo.", it asks for a permission as each of the first two comes into its box, hc\'s connection ends as the second\'s Enter goes in, and Claude works on both and rests, its transcript written only then, '
+            'then the third goes in after them, with no look for either.',
+            () async {
+              const tests = '<hc from="t9">Run the tests.</hc>';
+              asksOn([tests, mail]);
+              await look.run(() async {
+                for (final (caller, words) in [
+                  ('t9', 'Run the tests.'),
+                  ('t7', 'Merge it.'),
+                  ('t8', 'Fix the typo.'),
+                ]) {
+                  await world.agents.sendToChat(
+                    agent.chatId,
+                    words,
+                    caller: caller,
+                  );
+                }
+              });
+              await untilHeld(builder, agent.chatId, [
+                ('Run the tests.', HeldState.inBox),
+                ('Merge it.', HeldState.waiting),
+                ('Fix the typo.', HeldState.waiting),
+              ]);
+              await world.status(agent.id, 'working');
+              await untilHeld(builder, agent.chatId, [
+                ('Run the tests.', HeldState.typed),
+                ('Merge it.', HeldState.inBox),
+                ('Fix the typo.', HeldState.waiting),
+              ]);
+              nextCutOff(world.core, world.terminals, does: true);
+              await world.status(agent.id, 'working');
+              await until(() => typed.length > 1, what: 'the second\'s Enter');
+              await worksUnwritten(world, agent);
+              await writesAfterBuild([tests, mail]);
+              await until(() => typed.length > 2, what: 'the third typed');
+
+              expect(typed, [tests, mail, '<hc from="t8">Fix the typo.</hc>']);
+            },
+          );
+
+          test(
+            'when two agents send it "Merge it." and "Fix the typo.", it asks for a permission as the first comes into its box, and Claude works on that one and rests, its transcript written, before hc\'s connection ends with no answer to its Enter, '
+            'then the second goes in after it, with no look for the first.',
+            () async {
+              asksOn([mail]);
+              await look.run(() async {
+                await world.agents.sendToChat(
+                  agent.chatId,
+                  'Merge it.',
+                  caller: 't7',
+                );
+                await world.agents.sendToChat(
+                  agent.chatId,
+                  'Fix the typo.',
+                  caller: 't8',
+                );
+              });
+              await untilHeld(builder, agent.chatId, [
+                ('Merge it.', HeldState.inBox),
+                ('Fix the typo.', HeldState.waiting),
+              ]);
+              nextCutOff(
+                world.core,
+                world.terminals,
+                does: true,
+                once: () async {
+                  await worksUnwritten(world, agent);
+                  await writesAfterBuild([mail]);
+                  await until(
+                    () async =>
+                        (await heldOnDisk(builder, agent.chatId)).length == 1,
+                    what: 'the second alone held',
+                  );
+                },
+              );
+              await world.status(agent.id, 'working');
+              await until(() => typed.length > 1, what: 'the second typed');
+
+              expect(typed, [mail, '<hc from="t8">Fix the typo.</hc>']);
             },
           );
         },
