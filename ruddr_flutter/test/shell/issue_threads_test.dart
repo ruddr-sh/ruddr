@@ -40,6 +40,7 @@ import '../support/app.dart' show deliver;
 import '../support/builds.dart' show buildsUnder;
 import '../support/fixtures.dart';
 import '../support/issues.dart';
+import '../support/moment.dart';
 import '../support/motion.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/pages.dart' show siteWeb;
@@ -1279,6 +1280,81 @@ void main() {
         final second = wordsRectIn(tester, fails, 'cache', after: 1);
         expect(second.contains(marksInIssue(tester).single.center), isTrue);
       });
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 with Release notes on it, quayside's comment ending in one word of 65,000 letters, "
+    'when a note on the words before it is sent, '
+    'then those words are marked, in a moment.',
+    (tester) async {
+      final body = 'The cache fails on start.\n\n${'a' * 65000}';
+      final backend = backendSaying(body, chat: HarborAsk.releaseNotes.id);
+      await openLocalDatabase(tester, backend);
+      final fails = inIssue(
+        find.textContaining('The cache fails', findRichText: true),
+      );
+      await noteOnWords(tester, 'cache', text: fails);
+      final clock = Stopwatch()..start();
+
+      await sendInMargin(tester, 'Why here?');
+
+      final took = clock.elapsed;
+      final words = wordsRectIn(tester, fails, 'cache');
+      expect(
+        (words.contains(marksInIssue(tester).single.center), took < aMoment),
+        (true, true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 with Release notes on it, quayside's comment ending in 65,000 opening brackets, "
+    'when a note on the words before them is sent, '
+    'then those words are marked, in a moment.',
+    (tester) async {
+      final body = 'The cache fails on start.\n\n${'[' * 65000}';
+      final backend = backendSaying(body, chat: HarborAsk.releaseNotes.id);
+      await openLocalDatabase(tester, backend);
+      final fails = inIssue(
+        find.textContaining('The cache fails', findRichText: true),
+      );
+      await noteOnWords(tester, 'cache', text: fails);
+      final clock = Stopwatch()..start();
+
+      await sendInMargin(tester, 'Why here?');
+
+      final took = clock.elapsed;
+      final words = wordsRectIn(tester, fails, 'cache');
+      expect(
+        (words.contains(marksInIssue(tester).single.center), took < aMoment),
+        (true, true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 with Release notes on it, quayside's comment saying cache in an image, in a link's address and in code, then in its last words, "
+    'when a note on its last cache is sent, '
+    "then the server takes it there, where the comment's Markdown has it.",
+    (tester) async {
+      const body =
+          'See ![the cache](https://harbor.example/cache.png), '
+          '[its log](https://harbor.example/cache) and `cache.clear()`: '
+          'the cache fails.';
+      final backend = backendSaying(body, chat: HarborAsk.releaseNotes.id);
+      await openLocalDatabase(tester, backend);
+      await noteOnWords(
+        tester,
+        'cache',
+        text: inIssue(find.textContaining('its log', findRichText: true)),
+        after: 2,
+      );
+
+      await sendInMargin(tester, 'Why here?');
+
+      final quoted = threadOf(backend).single.quoted!;
+      expect(body.substring(quoted.start), 'cache fails.');
     },
   );
 

@@ -15,7 +15,7 @@ dependencies:
   iroh_quic: 1.6.0
   # A message's words, read as the app's bubble reads them (A386): the
   # app's own version, so the server reads them alike.
-  markdown: 7.3.1
+  markdown: 7.4.0
   # The sealed note a push carries through the relay (L402): libsodium's
   # sealed box, in pure Dart, under the MIT license.
   pinenacl: 0.6.0

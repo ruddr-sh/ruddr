@@ -1002,16 +1002,23 @@ QuotedWords? _wordsOfNote(PageEntry? note) => switch (note?.quoted) {
 /// marks, around what it `held`; the stroke of a mark `escaped`; an image;
 /// a link's brackets and its address, and the line that gives one; and the
 /// marks of emphasis.
+///
+/// An image's and a link's opening, `image` and `open`, are matched as they
+/// start, whatever follows them: [_startsIn] sees whether what closes them
+/// does, once for all those before it. Each other part starts at a character
+/// of its own, and takes a run of its marks whole, so that a long run of
+/// letters or of one mark is read once, never once from each of its
+/// characters.
 final _undrawn = RegExp(
-  r'^ {0,3}(?<fence>`{3,}|~{3,})[^\n]*\n(?<code>[\s\S]*?)'
+  r'^ {0,3}(?<fence>`{3,}(?!`)|~{3,}(?!~))[^\n]*\n(?<code>[\s\S]*?)'
   r'(?:^ {0,3}\k<fence>[`~]*[ \t]*$|(?![\s\S]))'
-  r'|(?<marks>`+)(?<held>[\s\S]*?[^`])\k<marks>(?!`)'
+  r'|(?<!`)(?<marks>`+)(?!`)(?<held>[\s\S]*?[^`])\k<marks>(?!`)'
   r'|\\(?<escaped>[!-/:-@[-`{-~])'
-  r'|!\[[^\]]*\]\([^)]*\)'
+  r'|(?<image>!\[)'
   r'|^ {0,3}\[[^\]\n]+\]:[^\n]*$'
   r'|\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?\)'
-  r'|(?<=\[[^\]\n]*)\]\[[^\]\n]*\]'
-  r'|\[(?=[^\]]*\][(\[])'
+  r'|\](?<=\[[^\]\n]*\])\[[^\]\n]*\]'
+  r'|(?<open>\[)'
   r'|\*+(?=\S)|(?<=\S)\*+|~~'
   r'|(?<![A-Za-z0-9])_+(?=\S)|(?<=\S)_+(?![A-Za-z0-9])',
   multiLine: true,
@@ -1032,8 +1039,50 @@ List<int> _startsIn(String markdown, String words) {
     }
   }
 
+  // The next [mark] from [at] on, looked for once for all that come before
+  // it: what asks for one goes on through the words, never back.
+  int Function(int at) nextOf(String mark) {
+    var next = -1;
+    return (at) {
+      if (next < at) {
+        next = markdown.indexOf(mark, at);
+        if (next < 0) next = markdown.length;
+      }
+      return next;
+    };
+  }
+
+  final closing = nextOf(']');
+  final ending = nextOf(')');
+  // Where the image or the link's words opened at [mark] end as what draws
+  // nothing: an image past its address, a link past its bracket alone; null
+  // where nothing closes it as one, its marks then drawn.
+  int? openedTo(RegExpMatch mark) {
+    final after = closing(mark.end) + 1;
+    final isImage = mark.namedGroup('image') != null;
+    if (after >= markdown.length ||
+        !(isImage ? '(' : '([').contains(markdown[after])) {
+      return null;
+    }
+    if (!isImage) return mark.end;
+    final end = ending(after + 1);
+    return end < markdown.length ? end + 1 : null;
+  }
+
+  RegExpMatch? markFrom(int at) =>
+      _undrawn.allMatches(markdown, at).firstOrNull;
   var from = 0;
-  for (final mark in _undrawn.allMatches(markdown)) {
+  var look = 0;
+  for (var mark = markFrom(0); mark != null; mark = markFrom(look)) {
+    if (mark.namedGroup('image') != null || mark.namedGroup('open') != null) {
+      if (openedTo(mark) case final end?) {
+        draw(from, mark.start);
+        from = look = end;
+      } else {
+        look = mark.start + 1;
+      }
+      continue;
+    }
     draw(from, mark.start);
     // What it marks is drawn as it's written, up to its closing marks.
     final (skipped, held) = switch ((
@@ -1047,7 +1096,7 @@ List<int> _startsIn(String markdown, String words) {
       _ => (0, ''),
     };
     draw(mark.start + skipped, mark.start + skipped + held.length);
-    from = mark.end;
+    from = look = mark.end;
   }
   draw(from, markdown.length);
   final pattern = RegExp(

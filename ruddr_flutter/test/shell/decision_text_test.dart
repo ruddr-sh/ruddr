@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/decision_text.dart';
 
 import '../support/marks.dart';
+import '../support/moment.dart';
 
 void main() {
   test(
@@ -172,4 +173,45 @@ void main() {
       'then it reads as written.', () {
     expect(referenceLabel('lib/main.dart:12'), 'lib/main.dart:12');
   });
+
+  test('Given a context of 65,000 opening brackets, '
+      'when its parts are read, '
+      'then they are the brackets as written, read in a moment.', () {
+    final text = '[' * 65000;
+    final clock = Stopwatch()..start();
+
+    final parts = decisionPartsOf(text);
+
+    final took = clock.elapsed;
+    expect((parts.single, took < aMoment), (MarkdownPart(text), true));
+  });
+
+  test(
+    'Given a context of a line with a pipe over one of 65,000 spaces and a word, '
+    'when its parts are read, '
+    'then they are the two lines as written, no table, read in a moment.',
+    () {
+      final text = 'Tide | berth\n${' ' * 65000}harbor';
+      final clock = Stopwatch()..start();
+
+      final parts = decisionPartsOf(text);
+
+      final took = clock.elapsed;
+      expect((parts.single, took < aMoment), (MarkdownPart(text), true));
+    },
+  );
+
+  test(
+    'Given a sentence with brackets opened and left open before a reference on the next line, '
+    'when its parts are read, '
+    'then the brackets stay as written and the reference is code with a dash.',
+    () {
+      expect(
+        decisionPartsOf('The berth [[harbor\nis in [[tide.dart:3-4]] alone.'),
+        const [
+          MarkdownPart('The berth [[harbor\nis in `tide.dart:3–4` alone.'),
+        ],
+      );
+    },
+  );
 }

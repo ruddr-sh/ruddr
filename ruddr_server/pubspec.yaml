@@ -39,7 +39,7 @@ dependencies:
   io: ^1.1.0
   # A Markdown page's drawing (S93): the parser the app's chat draws a
   # message's Markdown with (flutter_markdown_plus), GitHub's flavour.
-  markdown: ^7.3.1
+  markdown: ^7.4.0
   # @visibleForTesting, for what only a test reads.
   meta: ^1.19.0
   # The files the chats' models read at once, at most, one bound for the
