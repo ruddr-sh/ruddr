@@ -208,7 +208,10 @@ class DecisionsEndpoint extends Endpoint {
   /// it (S409), null for the whole element. An app built before S64 calls
   /// without them, and one before S409 without [words]. Your [text]'s
   /// [images] are kept with the decision's chat's, as a message's are
-  /// (S84); an app built before S84 calls without them. Returns its entry.
+  /// (S84); an app built before S84 calls without them. The skills and
+  /// files you picked in it, its [chips], reach its agent in that agent's
+  /// own form, as a page's note's do (S757); an app built before S757 calls
+  /// without them, and its words go as they are. Returns its entry.
   /// With [sendId], the app's id for it, it's taken once (S491): a call of
   /// an id taken before writes nothing, and is answered with that one's
   /// entry, as a chat's send is (S301); an app built before S491 calls
@@ -226,6 +229,7 @@ class DecisionsEndpoint extends Endpoint {
     String? address,
     int? pageVersion,
     List<ChatImage>? images,
+    List<MessageChip>? chips,
     QuotedWords? words,
     String? sendId,
     DraftPlace? box,
@@ -244,14 +248,16 @@ class DecisionsEndpoint extends Endpoint {
         pageVersion: pageVersion,
         words: words,
         images: images ?? const [],
+        chips: chips ?? const [],
         sendId: sendId,
       ),
     );
   });
 
   /// Your answer to decision [decisionId]: [options] of [version], the
-  /// version you saw, with [note] or none, and its [images], kept as a
-  /// note's are (S84). Returns its entry. One that is answered takes no
+  /// version you saw, with [note] or none, and its [images] and [chips],
+  /// kept as a note's are (S84, S757). Returns its entry. One that is
+  /// answered takes no
   /// other answer until its agent replies. With [withNotes], as the app
   /// answers on a page (S136), a page's question whose page's notes go
   /// together keeps it with them until Send notes, another answer replacing
@@ -267,6 +273,7 @@ class DecisionsEndpoint extends Endpoint {
     List<String> options,
     String? note, {
     List<ChatImage>? images,
+    List<MessageChip>? chips,
     bool? withNotes,
     String? sendId,
     DraftPlace? box,
@@ -280,6 +287,7 @@ class DecisionsEndpoint extends Endpoint {
         options: options,
         note: note,
         images: images ?? const [],
+        chips: chips ?? const [],
         withNotes: withNotes ?? false,
         sendId: sendId,
       ),
@@ -297,8 +305,9 @@ class DecisionsEndpoint extends Endpoint {
 
   /// Edits your [note], as `n3`, on decision [decisionId], a page's
   /// question, while it waits to be sent with its page's notes (S136): its
-  /// words [text] and its [images] in place of the note's. Returns the
-  /// edit's entry. With [sendId], the app's id for it, it's taken once
+  /// words [text], its [images] and its [chips] (S757) in place of the
+  /// note's. Returns the edit's entry. With [sendId], the app's id for it,
+  /// it's taken once
   /// (S497): a call of an id taken before changes nothing, and is answered
   /// with the edit that one made, as [this.note]'s is (S491); an app built
   /// before S497 calls without. An agent's process is refused (§20, Only
@@ -310,6 +319,7 @@ class DecisionsEndpoint extends Endpoint {
     String note,
     String text, {
     List<ChatImage>? images,
+    List<MessageChip>? chips,
     String? sendId,
     DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
@@ -321,6 +331,7 @@ class DecisionsEndpoint extends Endpoint {
         note,
         text: text,
         images: images ?? const [],
+        chips: chips ?? const [],
         sendId: sendId,
       ),
     );

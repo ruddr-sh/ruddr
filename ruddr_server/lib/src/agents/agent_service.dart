@@ -119,11 +119,12 @@ final class ChatChange {
 }
 
 /// A message typed into a chat's agent, as its server sent it (S699;
-/// AgentService's `_typedIn`): its words, whose it is, the app's id for one
-/// of yours, and whether it's one Ruddr keeps out of sight
-/// ([HeldMessage.pulledBack]).
+/// AgentService's `_typedIn`): its words, your picks where they stand in
+/// them (S757), whose it is, the app's id for one of yours, and whether it's
+/// one Ruddr keeps out of sight ([HeldMessage.pulledBack]).
 typedef _TypedIn = ({
   String text,
+  List<MessageChip> chips,
   String? caller,
   String? sendId,
   bool pulledBack,
@@ -6780,7 +6781,7 @@ final class AgentService {
     // its agent's terminal keeps refused, before any chat is made (S230).
     final firstTask = session == null
         ? _firstTask(request, yours: taskFrom == null)
-        : request.task;
+        : (text: request.task ?? '', chips: const <MessageChip>[]);
     final roleName = _given(request.role);
     final role = roleName == null
         ? null
@@ -6943,8 +6944,7 @@ final class AgentService {
                 wrote:
                     session == null &&
                     taskFrom == null &&
-                    ((firstTask?.isNotEmpty ?? false) ||
-                        firstImages.isNotEmpty),
+                    (firstTask.text.isNotEmpty || firstImages.isNotEmpty),
                 request: request,
                 fresh: fresh,
                 session: session,
@@ -7067,7 +7067,7 @@ final class AgentService {
   /// paused chat's.
   Future<void> _holdStart(
     Chat chat, {
-    required String? firstTask,
+    required _FirstTask firstTask,
     required List<ChatImage> firstImages,
     required String? taskFrom,
   }) async {
@@ -7138,21 +7138,22 @@ final class AgentService {
   /// [request]'s first message, its chips written in its agent's own form
   /// as a message's in its chat are ([_give]; S230, MessageChips): yours,
   /// with [yours], refused `invalid` when it starts with a command its
-  /// agent's terminal keeps. Null for none.
-  String? _firstTask(LaunchRequest request, {required bool yours}) {
-    final task = request.task;
+  /// agent's terminal keeps. Its chips come with it, where each stands in
+  /// it, for an agent that takes the chat over first ([_formOf]; S757).
+  _FirstTask _firstTask(LaunchRequest request, {required bool yours}) {
+    final task = request.task ?? '';
     final chips = request.chips ?? const <MessageChip>[];
     final program = programOf(request.kind);
-    if (program == null || (task == null && chips.isEmpty)) return task;
-    final text = MessageChips.write(task ?? '', chips, program);
+    if (program == null) return (text: task, chips: const []);
+    final written = MessageChips.written(task, chips, program);
     if (yours) {
       MessageChips.refuseKept(
-        text,
+        written.text,
         program,
         installedVersion?.call(program.kind),
       );
     }
-    return text;
+    return written;
   }
 
   /// The credential [chat]'s launch takes (S203, S319; subscriptions.md, A
@@ -7319,7 +7320,7 @@ final class AgentService {
     required String? skills,
     required _Leaving leaving,
     required List<ChatImage> firstImages,
-    required String? firstTask,
+    required _FirstTask firstTask,
     required String? taskFrom,
   }) async {
     final cwd = chat.cwd;
@@ -7463,7 +7464,7 @@ final class AgentService {
   Future<void> _holdFirst(
     Chat chat, {
     required String? session,
-    required String? firstTask,
+    required _FirstTask firstTask,
     required List<ChatImage> firstImages,
     required String? taskFrom,
   }) async {
@@ -7476,14 +7477,15 @@ final class AgentService {
         when !held.any(isNote)) {
       await _hold(chatId, note);
     }
-    if (((firstTask?.isNotEmpty ?? false) || firstImages.isNotEmpty) &&
+    if ((firstTask.text.isNotEmpty || firstImages.isNotEmpty) &&
         held.every(isNote)) {
       await _hold(
         chatId,
         ChatImages.messageWith(
-          firstTask ?? '',
+          firstTask.text,
           firstImages.isEmpty ? const [] : _saveImages(chatId, firstImages),
         ),
+        chips: firstTask.chips,
         caller: taskFrom,
       );
     }
@@ -8854,10 +8856,18 @@ final class AgentService {
   /// Throws [AgentException] `invalid` for a chip [MessageChips.write]
   /// refuses.
   String withChips(int chatId, String text, List<MessageChip> chips) =>
-      switch (_programOf(chatId)) {
-        final program? => MessageChips.write(text, chips, program),
-        null => text,
-      };
+      _writtenFor(chatId, text, chips).text;
+
+  /// [withChips], and [chips] where each stands in it
+  /// ([MessageChips.written]).
+  ({String text, List<MessageChip> chips}) _writtenFor(
+    int chatId,
+    String text,
+    List<MessageChip> chips,
+  ) => switch (_programOf(chatId)) {
+    final program? => MessageChips.written(text, chips, program),
+    null => (text: text, chips: chips),
+  };
 
   /// Chat [chatId]'s agent's program; none for a chat this server doesn't
   /// have, or an agent it doesn't know.
@@ -8909,7 +8919,9 @@ final class AgentService {
     final yours = caller == null;
     // When the server took it, whatever hc's answer waits for (S292).
     final took = _now();
-    final text = before + withChips(chatId, given, chips) + after;
+    final written = _writtenFor(chatId, given, chips);
+    final text = before + written.text + after;
+    final picks = MessageChips.movedBy(before.length, written.chips);
     if (yours) {
       if (_programOf(chatId) case final program?) {
         MessageChips.refuseKept(
@@ -8994,6 +9006,7 @@ final class AgentService {
         await _holdShown(
           chatId,
           message,
+          chips: picks,
           forChatId: named.first,
           sendId: tried.sendId,
           handsOver: moves,
@@ -9018,6 +9031,7 @@ final class AgentService {
           chatId,
           message,
           moved,
+          chips: picks,
           caller: caller,
           interrupt: interrupt,
           attempt: tried,
@@ -9038,12 +9052,13 @@ final class AgentService {
   }
 
   /// What [moved], chat [chatId]'s message's move, asks of [message]: typed
-  /// now with its ask, or held. The server [took] it then. Returns whether
-  /// it waits.
+  /// now with its ask, or held, your picks in it, [chips], with it. The
+  /// server [took] it then. Returns whether it waits.
   Future<bool> _takeGiven(
     int chatId,
     String message,
     m.Moved moved, {
+    required List<MessageChip> chips,
     required String? caller,
     required SendAttempt attempt,
     required DateTime took,
@@ -9057,6 +9072,7 @@ final class AgentService {
             chatId,
             terminal,
             message,
+            chips: chips,
             caller: caller,
             interrupt: interrupt,
             ask: ask,
@@ -9068,6 +9084,7 @@ final class AgentService {
           await _holdShown(
             chatId,
             message,
+            chips: chips,
             caller: caller,
             counted: true,
             // A message that woke none, as another agent's to a paused one
@@ -9095,10 +9112,12 @@ final class AgentService {
   /// record proves it did, its row tells you wrote in it as the server
   /// [took] it ([_proveYours]; S292). Another agent's is kept instead, going
   /// in ([_keepGoing]; S750): a sender told it failed would send it again.
+  /// Held after all, it keeps your picks in it, [chips].
   Future<bool> _typeYours(
     int chatId,
     String terminal,
     String text, {
+    required List<MessageChip> chips,
     required String? caller,
     required bool interrupt,
     required int? ask,
@@ -9111,6 +9130,7 @@ final class AgentService {
     if (ask != null) {
       _keepTyped(chatId, terminal, ask, (
         text: text,
+        chips: chips,
         caller: caller,
         sendId: attempt.sendId,
         pulledBack: false,
@@ -9120,7 +9140,13 @@ final class AgentService {
     // its place is taken as it is sent, so what comes meanwhile waits
     // behind it, and it keeps that place should hc refuse it, as before.
     final place = starting
-        ? _takePlace(chatId, text, caller: caller, sendId: attempt.sendId)
+        ? _takePlace(
+            chatId,
+            text,
+            chips: chips,
+            caller: caller,
+            sendId: attempt.sendId,
+          )
         : null;
     // Where its line can stand, past here (S674), should it wait in its box.
     final since = _sinceNow(chatId, at: took);
@@ -9165,6 +9191,7 @@ final class AgentService {
       final message = await _holdShown(
         chatId,
         text,
+        chips: chips,
         caller: caller,
         place: place,
         sendId: attempt.sendId,
@@ -9286,6 +9313,7 @@ final class AgentService {
       await _holdShown(
         chatId,
         text,
+        chips: chips,
         caller: caller,
         place: place,
         sendId: attempt.sendId,
@@ -13191,6 +13219,7 @@ final class AgentService {
       final known = at < 0 ? null : left.removeAt(at);
       line.add((
         text: known?.text ?? text,
+        chips: known?.chips ?? const [],
         caller: known?.caller,
         // Its enqueue proved the app's send typed: none waits for a fate.
         sendId: null,
@@ -13212,11 +13241,13 @@ final class AgentService {
     line.addAll(left);
     // Each takes its place at once, the last first: nothing goes past them.
     final places = [
-      for (final (:text, :caller, :sendId, :pulledBack) in line.reversed)
+      for (final (:text, :chips, :caller, :sendId, :pulledBack)
+          in line.reversed)
         (
           _takePlace(
             chatId,
             text,
+            chips: chips,
             caller: caller,
             sendId: sendId,
             wakes: false,
@@ -14904,6 +14935,7 @@ final class AgentService {
   Future<HeldMessage> _holdShown(
     int chatId,
     String text, {
+    List<MessageChip> chips = const [],
     String? caller,
     int? forChatId,
     bool counted = false,
@@ -14916,6 +14948,7 @@ final class AgentService {
     final message = await _hold(
       chatId,
       text,
+      chips: chips,
       caller: caller,
       wakes: wakes,
       forChatId: forChatId,
@@ -15909,12 +15942,14 @@ final class AgentService {
             next,
             HeldState.going,
             since: _sinceNow(chatId),
+            form: _formOf(next),
           );
           if (message == null) return;
           _noteImages(chatId, message.text);
           _heldAsks[message.id!] = (address, ask);
           _keepTyped(chatId, address, ask, (
             text: message.text,
+            chips: message.chips ?? const [],
             caller: message.caller,
             sendId: message.sendId,
             pulledBack: message.pulledBack,
@@ -16248,12 +16283,34 @@ final class AgentService {
   /// [_setWakes]'s writes, one after the other for each message.
   final _wakesWrites = KeyedSerial<int>('held wakes');
 
+  /// What [message], held in its chat's line, says to the agent the chat
+  /// has now, with your picks where they stand in it (S757): written again
+  /// in that agent's own form when its chat moved to another since it was
+  /// held; as it stands with none picked, or for an agent that can't take
+  /// one of them.
+  ({String text, List<MessageChip>? chips}) _formOf(HeldMessage message) {
+    final chips = message.chips;
+    if (chips != null) {
+      try {
+        return _writtenFor(message.chatId, message.text, chips);
+      } on AgentException catch (error) {
+        _log(
+          'chat ${message.chatId}\'s held message keeps its form: '
+          '${error.message}',
+        );
+      }
+    }
+    return (text: message.text, chips: chips);
+  }
+
   /// [message] moved to [state], on disk, then in memory; null when the
-  /// write failed, as for one Cancel deleted meanwhile.
+  /// write failed, as for one Cancel deleted meanwhile. As it goes in, it's
+  /// kept as it's typed, in [form] ([_formOf]).
   Future<HeldMessage?> _setHeld(
     HeldMessage message,
     HeldState state, {
     _Since? since,
+    ({String text, List<MessageChip>? chips})? form,
   }) async {
     // A null would clear it: a typed one keeps when and where it went.
     HeldMessage movedOf(HeldMessage message) => since == null
@@ -16264,6 +16321,8 @@ final class AgentService {
             sentAfter: since.after.toString(),
             sentReports: since.reports,
             sentMidTurn: since.midTurn?.toString(),
+            text: form?.text ?? message.text,
+            chips: form == null ? message.chips : form.chips,
           );
     try {
       await withSession(
@@ -16276,6 +16335,8 @@ final class AgentService {
             t.sentAfter,
             t.sentReports,
             t.sentMidTurn,
+            t.text,
+            t.chips,
           ],
         ),
       );
@@ -17311,6 +17372,7 @@ final class AgentService {
   Future<HeldMessage> _hold(
     int chatId,
     String text, {
+    List<MessageChip> chips = const [],
     String? caller,
     bool wakes = true,
     int? forChatId,
@@ -17326,6 +17388,7 @@ final class AgentService {
         _takePlace(
           chatId,
           text,
+          chips: chips,
           caller: caller,
           wakes: wakes,
           forChatId: forChatId,
@@ -17361,10 +17424,12 @@ final class AgentService {
   /// it until it is stored ([_store]) or leaves ([_leave]). [first] takes
   /// the place ahead of all the line holds, as a compaction's focus does
   /// (S165). A message the app sent with its id carries it ([sendId]),
-  /// which its line proves typed (S307).
+  /// which its line proves typed (S307). Your picks in it, [chips], stay
+  /// with it, for the agent that takes it in the end ([_formOf]).
   HeldMessage _takePlace(
     int chatId,
     String text, {
+    List<MessageChip> chips = const [],
     String? caller,
     bool wakes = true,
     int? forChatId,
@@ -17377,6 +17442,7 @@ final class AgentService {
     final place = HeldMessage(
       chatId: chatId,
       text: text,
+      chips: chips.isEmpty ? null : chips,
       caller: caller,
       fromChatId: sender?.chatId,
       fromName: sender?.name,
@@ -18130,6 +18196,10 @@ final class _GoingIn {
 /// A member's place in its team (§19, §20): its coordinator's chat, its
 /// name there, the coordinator's terminal it runs as a child of, and for a
 /// session brought in as one (S54), the role it's recorded in.
+/// A new chat's first message, empty for none, in its agent's own form, and
+/// your picks where each stands in it (AgentService._firstTask; S757).
+typedef _FirstTask = ({String text, List<MessageChip> chips});
+
 /// What a launch leaves out (S121, S386), and the settings it passes
 /// merged with it (AgentProgram.leftOutSettingsIn).
 typedef _Leaving = ({LeftOut leftOut, Map<String, Object?>? settings});

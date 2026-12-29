@@ -159,7 +159,9 @@ final class _ReviewGives {
   /// review back, as Undo does; one that may have gone in, its answer lost,
   /// or that the server's next start types, leaves it given ([_send]).
   /// With [keepAsk] false, as an ask about one of its checks, the review's
-  /// own ask stays as it was (S698). Returns its page.
+  /// own ask stays as it was (S698). The skills, commands and files you
+  /// picked in [ask], its [chips], are written in that chat's agent's own
+  /// form, as a message's are (S757). Returns its page.
   ///
   /// With the app's [sendId], it's given once (S714): the same give again,
   /// as after an answer lost on the way, or a restart, whose message went
@@ -174,11 +176,19 @@ final class _ReviewGives {
     int pageId,
     int chatId,
     String ask, {
+    List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
   }) => _starts.run(
     pageId,
-    () => _giveTo(pageId, chatId, ask, keepAsk: keepAsk, sendId: sendId),
+    () => _giveTo(
+      pageId,
+      chatId,
+      ask,
+      chips: chips,
+      keepAsk: keepAsk,
+      sendId: sendId,
+    ),
   );
 
   /// [giveTo], in review [pageId]'s turn of [_starts].
@@ -186,6 +196,7 @@ final class _ReviewGives {
     int pageId,
     int chatId,
     String ask, {
+    required List<MessageChip> chips,
     required bool keepAsk,
     required String? sendId,
   }) async {
@@ -195,7 +206,14 @@ final class _ReviewGives {
     return agents.sendOnce.send(
       sendId,
       chatId,
-      (attempt) => _giveOnce(pageId, chatId, ask, attempt, keepAsk: keepAsk),
+      (attempt) => _giveOnce(
+        pageId,
+        chatId,
+        ask,
+        attempt,
+        chips: chips,
+        keepAsk: keepAsk,
+      ),
       again: (_) => _pages._rows[pageId]!,
     );
   }
@@ -206,9 +224,11 @@ final class _ReviewGives {
     int chatId,
     String ask,
     SendAttempt attempt, {
+    required List<MessageChip> chips,
     required bool keepAsk,
   }) async {
     _checkTaker(pageId, chatId);
+    final asked = MessageChips.bare(ask, chips);
     final message = await _decisions._write(() async {
       final page = _pages._rows[pageId]!;
       if (page.holder case final holder? when holder != chatId) {
@@ -217,10 +237,10 @@ final class _ReviewGives {
           'to the chat that holds it',
         );
       }
-      return _given(pageId, chatId, ask, reviewer: false);
+      return _given(pageId, chatId, asked.text, reviewer: false);
     });
     if (keepAsk) await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
-    await _send(pageId, chatId, message, attempt);
+    await _send(pageId, chatId, message, asked.chips, attempt);
     return _pages._rows[pageId]!;
   }
 
@@ -228,7 +248,8 @@ final class _ReviewGives {
   /// takes it, the card's role, agent, model and effort, in PR review
   /// [pageId]'s project's folder, named after its PR, then gives the
   /// review to the new chat as [giveTo] does, with [request]'s task as its
-  /// ask, kept as the review's own unless [keepAsk] is false: that message
+  /// ask, its chips with it (S757), kept as the review's own unless
+  /// [keepAsk] is false: that message
   /// is the new chat's first. Its agent starts at once,
   /// and the message goes in once it's ready. Undo stops and deletes it
   /// ([takeBack]); so does a message that went nowhere. Returns the new
@@ -285,6 +306,7 @@ final class _ReviewGives {
       );
     }
     final ask = request.task ?? '';
+    final asked = MessageChips.bare(ask, request.chips ?? const []);
     // Its first message is the give's, once its notes' images are in its
     // folder, which only its launch makes.
     final started = await agents.launch(
@@ -313,7 +335,7 @@ final class _ReviewGives {
             'chat $holder took review ${now.topic} meanwhile',
           );
         }
-        return _given(pageId, chatId, ask, reviewer: true);
+        return _given(pageId, chatId, asked.text, reviewer: true);
       });
     } on Object {
       await _deleted(chatId);
@@ -321,7 +343,7 @@ final class _ReviewGives {
     }
     if (keepAsk) await _reviews._inReview(pageId, () => _keepAsk(pageId, ask));
     // One that went nowhere gives the review back, which deletes it.
-    await _send(pageId, chatId, message, SendAttempt());
+    await _send(pageId, chatId, message, asked.chips, SendAttempt());
     return started;
   }
 
@@ -370,7 +392,7 @@ final class _ReviewGives {
   /// your notes stood before it, and the reviewer it started. Its
   /// language servers stay its own: the chat's pause stops them while it
   /// holds the review ([ReviewService._chatMoved]). Returns the message the
-  /// chat gets.
+  /// chat gets, [ask] first, with no space at either end.
   Future<String> _given(
     int pageId,
     int chatId,
@@ -402,28 +424,31 @@ final class _ReviewGives {
     );
     _reviews._workMoved(pageId);
     return [
-      if (ask.trim().isNotEmpty) ask.trim(),
+      if (ask.isNotEmpty) ask,
       row.url!,
       if (notes.lines.isNotEmpty) ...[notes.lines.join('\n'), changesLine],
     ].join('\n\n');
   }
 
-  /// Sends [message] to chat [chatId] as yours, its draft kept, as the
-  /// app sends a note's (L156), as [attempt]. One that fails is rethrown,
-  /// and where it went nowhere, it gives review [pageId] back to you, as
-  /// Undo does. One whose answer was lost may have gone in, and one the
-  /// server's stop broke off goes in as it starts: the review stays that
-  /// chat's, as a thread stays yours in ([SendAttempt.wentNowhere]).
+  /// Sends [message], with [chips] in the ask it starts with, to chat
+  /// [chatId] as yours, its draft kept, as the app sends a note's (L156),
+  /// as [attempt]. One that fails is rethrown, and where it went nowhere, it
+  /// gives review [pageId] back to you, as Undo does. One whose answer was
+  /// lost may have gone in, and one the server's stop broke off goes in as
+  /// it starts: the review stays that chat's, as a thread stays yours in
+  /// ([SendAttempt.wentNowhere]).
   Future<void> _send(
     int pageId,
     int chatId,
     String message,
+    List<MessageChip> chips,
     SendAttempt attempt,
   ) async {
     try {
       await _decisions.agents!.sendToChat(
         chatId,
         message,
+        chips: chips,
         keepsDraft: true,
         attempt: attempt,
       );

@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../state/state_entry_kind.dart' as _iybxcmq9;
 
 /// An entry of a block's thread (quiet.md, Questions on a block),
@@ -24,6 +25,7 @@ abstract class StateEntry
     required this.kind,
     this.question,
     required this.text,
+    this.chips,
     this.images,
     required this.at,
     this.sendId,
@@ -34,6 +36,7 @@ abstract class StateEntry
     required _iybxcmq9.StateEntryKind kind,
     String? question,
     required String text,
+    List<_ilm8ku4h.MessageChip>? chips,
     List<String>? images,
     required DateTime at,
     String? sendId,
@@ -47,6 +50,11 @@ abstract class StateEntry
       ),
       question: jsonSerialization['question'] as String?,
       text: jsonSerialization['text'] as String,
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
+            ),
       images: jsonSerialization['images'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
@@ -70,6 +78,11 @@ abstract class StateEntry
   /// of its [images] stood.
   String text;
 
+  /// The skills and files you picked in your question (S757), as they
+  /// fall in its [text], as a page's note's: its agent gets each in its
+  /// own form as it's typed. Null for none, and for an answer.
+  List<_ilm8ku4h.MessageChip>? chips;
+
   /// The images your question carried (S192), kept with its chat's: their
   /// ids, in order, the names `chat.image` serves them by. Its agent got
   /// each one's path after the words. Null for none, and for an answer.
@@ -92,6 +105,8 @@ abstract class StateEntry
     _iybxcmq9.StateEntryKind? kind,
     String? question,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
     List<String>? images = const _isc.$UndefinedList<String>(),
     DateTime? at,
     String? sendId,
@@ -104,6 +119,7 @@ abstract class StateEntry
       'kind': kind.toJson(),
       if (question != null) 'question': question,
       'text': text,
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (images != null) 'images': images?.toJson(),
       'at': at.toJson(),
       if (sendId != null) 'sendId': sendId,
@@ -118,6 +134,8 @@ abstract class StateEntry
       'kind': kind.toJson(),
       if (question != null) 'question': question,
       'text': text,
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (images != null) 'images': images?.toJson(),
       'at': at.toJson(),
       if (sendId != null) 'sendId': sendId,
@@ -138,6 +156,7 @@ class _StateEntryImpl extends StateEntry {
     required _iybxcmq9.StateEntryKind kind,
     String? question,
     required String text,
+    List<_ilm8ku4h.MessageChip>? chips,
     List<String>? images,
     required DateTime at,
     String? sendId,
@@ -146,6 +165,7 @@ class _StateEntryImpl extends StateEntry {
          kind: kind,
          question: question,
          text: text,
+         chips: chips,
          images: images,
          at: at,
          sendId: sendId,
@@ -160,6 +180,8 @@ class _StateEntryImpl extends StateEntry {
     _iybxcmq9.StateEntryKind? kind,
     Object? question = _Undefined,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
     List<String>? images = const _isc.$UndefinedList<String>(),
     DateTime? at,
     Object? sendId = _Undefined,
@@ -169,6 +191,9 @@ class _StateEntryImpl extends StateEntry {
       kind: kind ?? this.kind,
       question: question is String? ? question : this.question,
       text: text ?? this.text,
+      chips: chips is _isc.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       images: images is _isc.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()
           : images,

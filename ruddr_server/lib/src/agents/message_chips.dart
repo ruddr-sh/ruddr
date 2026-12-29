@@ -17,10 +17,20 @@ abstract final class MessageChips {
     String text,
     List<MessageChip> chips,
     AgentProgram program,
+  ) => written(text, chips, program).text;
+
+  /// [write], and [chips] where each stands in what it writes, in order: so
+  /// words another agent takes later are written again in that one's form,
+  /// from these (S757).
+  static ({String text, List<MessageChip> chips}) written(
+    String text,
+    List<MessageChip> chips,
+    AgentProgram program,
   ) {
-    if (chips.isEmpty) return text;
+    if (chips.isEmpty) return (text: text, chips: const []);
     final ordered = [...chips]..sort((a, b) => a.start.compareTo(b.start));
     final written = StringBuffer();
+    final placed = <MessageChip>[];
     var at = 0;
     for (final chip in ordered) {
       if (chip.start < at || chip.end < chip.start || chip.end > text.length) {
@@ -36,22 +46,76 @@ abstract final class MessageChips {
         throw _invalid('the command $value goes at the message\'s start');
       }
       final lists = program.shortcuts != null;
-      written
-        ..write(text.substring(at, chip.start))
-        ..write(switch (chip.kind) {
-          MessageChipKind.skill when lists => program.skillIn(value),
-          MessageChipKind.command when lists => program.commandIn(value),
-          MessageChipKind.file => program.fileIn(value),
-          MessageChipKind.skill || MessageChipKind.command => throw _invalid(
-            '${program.name} lists no skills or commands',
-          ),
-          MessageChipKind.unknown => throw _invalid('a chip of no kind'),
-        });
+      written.write(text.substring(at, chip.start));
+      final start = written.length;
+      written.write(switch (chip.kind) {
+        MessageChipKind.skill when lists => program.skillIn(value),
+        MessageChipKind.command when lists => program.commandIn(value),
+        MessageChipKind.file => program.fileIn(value),
+        MessageChipKind.skill || MessageChipKind.command => throw _invalid(
+          '${program.name} lists no skills or commands',
+        ),
+        MessageChipKind.unknown => throw _invalid('a chip of no kind'),
+      });
+      placed.add(chip.copyWith(start: start, end: written.length));
       at = chip.end;
     }
     written.write(text.substring(at));
-    return written.toString();
+    return (text: written.toString(), chips: placed);
   }
+
+  /// [chips], each [by] characters further on, as the words they stand in
+  /// come after what's put ahead of them.
+  static List<MessageChip> movedBy(int by, List<MessageChip> chips) => by == 0
+      ? chips
+      : [
+          for (final chip in chips)
+            chip.copyWith(start: chip.start + by, end: chip.end + by),
+        ];
+
+  /// Refuses a command among [chips], a note's, an answer's, a question's
+  /// or an edit's: its words reach the agent inside it, so no command runs
+  /// there (S230; shortcuts.md, Whose lists).
+  ///
+  /// Throws [AgentException] `invalid` for one.
+  static void refuseCommands(List<MessageChip> chips) {
+    if (chips.any((chip) => chip.kind == MessageChipKind.command)) {
+      throw _invalid(
+        'a note takes no command: its words reach the agent inside it',
+      );
+    }
+  }
+
+  /// [chips] as a thread's file keeps them, on their entry's `chips`
+  /// ([of]); null for none.
+  static List<Map<String, Object?>>? kept(List<MessageChip> chips) =>
+      chips.isEmpty
+      ? null
+      : [
+          for (final chip in chips)
+            {
+              'kind': chip.kind.name,
+              'start': chip.start,
+              'end': chip.end,
+              'value': chip.value,
+            },
+        ];
+
+  /// The chips [entry], a line of a thread's file, keeps ([kept]); null for
+  /// none.
+  static List<MessageChip>? of(Map<Object?, Object?> entry) =>
+      switch (entry['chips']) {
+        final List chips when chips.isNotEmpty => [
+          for (final chip in chips.cast<Map<String, Object?>>())
+            MessageChip(
+              kind: MessageChipKind.fromJson('${chip['kind']}'),
+              start: chip['start'] as int,
+              end: chip['end'] as int,
+              value: chip['value'] as String,
+            ),
+        ],
+        _ => null,
+      };
 
   /// Your own words in [text], each of [chips] blanked where it stands,
   /// each of its characters a space: what an @ names a member in, never a
@@ -101,6 +165,16 @@ abstract final class MessageChips {
       ],
     );
   }
+
+  /// [text] with no space at either end, as an ask goes at its message's
+  /// start (S757), and [chips] as they fall in it then.
+  static ({String text, List<MessageChip> chips}) bare(
+    String text,
+    List<MessageChip> chips,
+  ) => (
+    text: text.trim(),
+    chips: movedBy(text.trimLeft().length - text.length, chips),
+  );
 
   /// A picture's token in your words, as the box writes one where the
   /// picture stood: `[image 1]` (A66).

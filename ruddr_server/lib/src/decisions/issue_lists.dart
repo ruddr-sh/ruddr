@@ -295,7 +295,9 @@ final class _IssueLists {
   /// ([SendAttempt.wentNowhere]). Nothing is written to GitHub.
   ///
   /// With the app's [sendId], its message goes once (S591): the same Start
-  /// again, as after an answer lost on the way, sends nothing.
+  /// again, as after an answer lost on the way, sends nothing. The skills,
+  /// commands and files you picked in [ask], its [chips], are written in
+  /// that chat's agent's own form, as a message's are (S757).
   ///
   /// Throws [AgentException]: `notFound` for no such chat, or an issue the
   /// copy doesn't hold open; `invalid` for a chat of another project,
@@ -306,10 +308,18 @@ final class _IssueLists {
     int number,
     int chatId,
     String ask, {
+    List<MessageChip> chips = const [],
     String? sendId,
   }) => _starts.run(
     projectId,
-    () => _give(projectId, number, chatId, ask, sendId: sendId),
+    () => _give(
+      projectId,
+      number,
+      chatId,
+      ask,
+      chips: chips,
+      sendId: sendId,
+    ),
   );
 
   /// [giveTo], in project [projectId]'s Start and Undo turn.
@@ -318,6 +328,7 @@ final class _IssueLists {
     int number,
     int chatId,
     String ask, {
+    List<MessageChip> chips = const [],
     String? sendId,
   }) async {
     final agents = _decisions.agents;
@@ -325,7 +336,14 @@ final class _IssueLists {
     await agents.sendOnce.send(
       sendId,
       chatId,
-      (attempt) => _giveOnce(projectId, number, chatId, ask, attempt),
+      (attempt) => _giveOnce(
+        projectId,
+        number,
+        chatId,
+        ask,
+        chips,
+        attempt,
+      ),
       // Its message went already: a note written since is still owed.
       again: (_) {},
     );
@@ -337,6 +355,7 @@ final class _IssueLists {
     int number,
     int chatId,
     String ask,
+    List<MessageChip> chips,
     SendAttempt attempt,
   ) async {
     final issue = await _issueOf(projectId, number);
@@ -352,7 +371,7 @@ final class _IssueLists {
         ? links[key]!
         : await _link(projectId, key, chatId, started: false);
     try {
-      await _hand(kept, issue, ask, attempt);
+      await _hand(kept, issue, ask, chips, attempt);
     } on Object {
       if (attempt.wentNowhere && links[key]?.id == kept.id) {
         await _undone(projectId, key);
@@ -363,14 +382,16 @@ final class _IssueLists {
 
   /// Hands [issue] to the chat [link] links it to: its page, if it has one,
   /// with your notes no agent was given, where they stood kept for Undo
-  /// ([IssueChat.givenBefore]); then its one message, [ask] first, sent as
-  /// [attempt].
+  /// ([IssueChat.givenBefore]); then its one message, [ask] first, with its
+  /// [chips], sent as [attempt].
   Future<void> _hand(
     IssueChat link,
     _CopiedIssue issue,
     String ask,
+    List<MessageChip> chips,
     SendAttempt attempt,
   ) async {
+    final asked = MessageChips.bare(ask, chips);
     final given = await _reviews._issuePages._given(link);
     if (given != null && link.givenBefore == null) {
       final links = await _linksOf(link.projectId);
@@ -386,10 +407,11 @@ final class _IssueLists {
       link.chatId,
       _messageOf(
         issue,
-        ask,
+        asked.text,
         closes: await _closesOf(link.projectId, issue.row),
         notes: [...?given?.lines],
       ),
+      chips: asked.chips,
       keepsDraft: true,
       attempt: attempt,
     );
@@ -399,8 +421,9 @@ final class _IssueLists {
   /// it, the card's role, agent, model and effort, in project
   /// [projectId]'s folder, named after its issue [number], then gives the
   /// issue to the new chat as [giveTo] does, with [request]'s task as the
-  /// ask: that message is its first. Its agent starts at once. Undo stops
-  /// and deletes it ([takeBack]); so does a message that went nowhere.
+  /// ask and its chips with it (S757): that message is its first. Its agent
+  /// starts at once. Undo stops and deletes it ([takeBack]); so does a
+  /// message that went nowhere.
   ///
   /// With a [note], your first on the issue (S591), it's kept on the
   /// issue's page and goes in that message, and Undo takes it back too, as
@@ -504,7 +527,13 @@ final class _IssueLists {
         started: true,
         firstNote: noted?.id,
       );
-      await _hand(link, issue, request.task ?? '', attempt);
+      await _hand(
+        link,
+        issue,
+        request.task ?? '',
+        request.chips ?? const [],
+        attempt,
+      );
       if (noted != null) await pages._boxSent(page!, noted);
     } on Object catch (error, stack) {
       // Its message may have gone in: the start stands, its first note with
@@ -1414,8 +1443,8 @@ final class _IssueLists {
         : '${issue.repository}#${issue.number}';
   }
 
-  /// The message Start sends with [issue]: [ask], then its number and
-  /// title, its address, that its pull request closes it, by [closes]
+  /// The message Start sends with [issue]: [ask], with no space at either
+  /// end, then its number and title, its address, that its pull request closes it, by [closes]
   /// ([_closesOf]), and its opening post as the copy holds it, then your
   /// [notes] on it that go with it (S591), as a review's give has them
   /// ([_ReviewGives.giveTo]).
@@ -1427,7 +1456,7 @@ final class _IssueLists {
   }) {
     final row = issue.row;
     return [
-      if (ask.trim().isNotEmpty) ask.trim(),
+      if (ask.isNotEmpty) ask,
       '#${row.number} · ${row.title}\n'
           'https://github.com/${row.repository}/issues/${row.number}\n'
           'Its pull request says Closes $closes.',

@@ -760,7 +760,7 @@ query($ids: [ID!]!) {
       throw DecisionService._invalid('a note needs its text');
     }
     _decisions._checkImages(images);
-    PageService._noCommand(chips);
+    MessageChips.refuseCommands(chips);
     await _decisions._read.future;
     _pullReviewOf(pageId);
     return _decisions._write(() async {
@@ -873,7 +873,8 @@ query($ids: [ID!]!) {
 
   /// Draft comment in note [note]'s thread of review [pageId] (S258): your
   /// [text], which may be none, asking the agent for your reply on GitHub,
-  /// a write marked `draft` that goes to it as your writes go. Its thread
+  /// a write marked `draft` that goes to it as your writes go, its [chips]
+  /// with it (S757). Its thread
   /// holds a draft for GitHub: a thread of GitHub's, one on lines, yours or
   /// its agent's own (S333), or your review's summary's. Returns its entry.
   /// Its [sendId] is taken once, as a page's write's is (S491;
@@ -886,8 +887,10 @@ query($ids: [ID!]!) {
     int pageId,
     String note,
     String text, {
+    List<MessageChip> chips = const [],
     String? sendId,
   }) async {
+    MessageChips.refuseCommands(chips);
     await _decisions._read.future;
     _pullReviewOf(pageId);
     return _decisions._write(() async {
@@ -903,7 +906,7 @@ query($ids: [ID!]!) {
         'id': 'n${PageService._nextNumber(thread)}',
         'note': starter,
         'draft': true,
-        ..._pages._yours(row, text, const []),
+        ..._pages._yours(row, text, chips),
         'sendId': ?sendId,
       });
     });
@@ -911,18 +914,21 @@ query($ids: [ID!]!) {
 
   /// Draft comment on your review (S258; review.md, Round 4: "Your review
   /// waits at its foot, its summary drafted by the coordinator"): your
-  /// [text], which may be none, asking the agent for its summary, in your
+  /// [text] and its [chips] (S757), which may be none, asking the agent for
+  /// its summary, in your
   /// review's summary's thread of review [pageId], begun with it when
   /// there's none ([reviewSummaryPath]). Returns its entry. Its [sendId] is
   /// taken once (S714), as [askDraft]'s is.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a review of no PR, or a page its agent dropped.
+  /// a review of no PR, a chip refused, or a page its agent dropped.
   Future<PageEntry> askSummary(
     int pageId,
     String text, {
+    List<MessageChip> chips = const [],
     String? sendId,
   }) async {
+    MessageChips.refuseCommands(chips);
     await _decisions._read.future;
     _pullReviewOf(pageId);
     return _decisions._write(() async {
@@ -933,7 +939,7 @@ query($ids: [ID!]!) {
       }
       final row = PageService._undropped(page);
       final standing = _summaryNoteIn(thread);
-      final yours = _pages._yours(row, text, const []);
+      final yours = _pages._yours(row, text, chips);
       final id = 'n${PageService._nextNumber(thread)}';
       return _pages._addToThread(row, {
         'kind': standing == null ? 'note' : 'write',

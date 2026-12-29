@@ -2854,6 +2854,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
             'words': _is.ParameterDescription(
               name: 'words',
               type: _is.getType<_i4vdkbz7.QuotedWords?>(),
@@ -2886,6 +2891,7 @@ class Endpoints extends _is.EndpointDispatch {
                     address: params['address'],
                     pageVersion: params['pageVersion'],
                     images: params['images'],
+                    chips: params['chips'],
                     words: params['words'],
                     sendId: params['sendId'],
                     box: params['box'],
@@ -2919,6 +2925,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
             'withNotes': _is.ParameterDescription(
               name: 'withNotes',
               type: _is.getType<bool?>(),
@@ -2947,6 +2958,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['options'],
                     params['note'],
                     images: params['images'],
+                    chips: params['chips'],
                     withNotes: params['withNotes'],
                     sendId: params['sendId'],
                     box: params['box'],
@@ -3000,6 +3012,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
             'sendId': _is.ParameterDescription(
               name: 'sendId',
               type: _is.getType<String?>(),
@@ -3022,6 +3039,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['note'],
                     params['text'],
                     images: params['images'],
+                    chips: params['chips'],
                     sendId: params['sendId'],
                     box: params['box'],
                   ),
@@ -4335,6 +4353,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
             'sendId': _is.ParameterDescription(
               name: 'sendId',
               type: _is.getType<String?>(),
@@ -4357,6 +4380,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['number'],
                     params['chatId'],
                     params['ask'],
+                    chips: params['chips'],
                     sendId: params['sendId'],
                     box: params['box'],
                   ),
@@ -4597,6 +4621,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
             'repository': _is.ParameterDescription(
               name: 'repository',
               type: _is.getType<String?>(),
@@ -4624,6 +4653,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['number'],
                     params['note'],
                     params['text'],
+                    chips: params['chips'],
                     repository: params['repository'],
                     sendId: params['sendId'],
                     box: params['box'],
@@ -7240,6 +7270,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
             'sendId': _is.ParameterDescription(
               name: 'sendId',
               type: _is.getType<String?>(),
@@ -7262,6 +7297,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['chatId'],
                     params['ask'],
                     keepAsk: params['keepAsk'],
+                    chips: params['chips'],
                     sendId: params['sendId'],
                     box: params['box'],
                   ),
@@ -8198,6 +8234,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
             'sendId': _is.ParameterDescription(
               name: 'sendId',
               type: _is.getType<String?>(),
@@ -8219,6 +8260,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                     params['note'],
                     params['text'],
+                    chips: params['chips'],
                     sendId: params['sendId'],
                     box: params['box'],
                   ),
@@ -8235,6 +8277,11 @@ class Endpoints extends _is.EndpointDispatch {
               name: 'text',
               type: _is.getType<String>(),
               nullable: false,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
             ),
             'sendId': _is.ParameterDescription(
               name: 'sendId',
@@ -8256,6 +8303,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['text'],
+                    chips: params['chips'],
                     sendId: params['sendId'],
                     box: params['box'],
                   ),
@@ -9700,6 +9748,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
             'sendId': _is.ParameterDescription(
               name: 'sendId',
               type: _is.getType<String?>(),
@@ -9721,6 +9774,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['block'],
                 params['text'],
                 images: params['images'],
+                chips: params['chips'],
                 sendId: params['sendId'],
                 box: params['box'],
               ),

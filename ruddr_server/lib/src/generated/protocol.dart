@@ -1943,10 +1943,10 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iy34ghes.FoundRepository>>,
           _is.getType<List<_iy34ghes.FoundRepository>?>,
           _is.getType<List<_iz8imw26.FoundAgent>>,
-          _is.getType<List<_i1ptz1t8.ChatImage>>,
-          _is.getType<List<_i1ptz1t8.ChatImage>?>,
           _is.getType<List<_iiw4xunc.MessageChip>>,
           _is.getType<List<_iiw4xunc.MessageChip>?>,
+          _is.getType<List<_i1ptz1t8.ChatImage>>,
+          _is.getType<List<_i1ptz1t8.ChatImage>?>,
           _is.getType<List<int>>,
           _is.getType<List<int>?>,
           _is.getType<Map<int, String?>>,
@@ -5136,6 +5136,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'String',
         ),
         _isp.ColumnDefinition(
+          name: 'chips',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:MessageChip>?',
+        ),
+        _isp.ColumnDefinition(
           name: 'caller',
           columnType: _isp.ColumnType.text,
           isNullable: true,
@@ -6497,6 +6503,12 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.json,
           isNullable: true,
           dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chips',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:MessageChip>?',
         ),
         _isp.ColumnDefinition(
           name: 'updatedAt',
@@ -13652,20 +13664,6 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
-    if (t == List<_i1ptz1t8.ChatImage>) {
-      return (data as List)
-              .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
-              .toList()
-          as T;
-    }
-    if (t == _is.getType<List<_i1ptz1t8.ChatImage>?>()) {
-      return (data != null
-              ? (data as List)
-                    .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
-                    .toList()
-              : null)
-          as T;
-    }
     if (t == List<_iiw4xunc.MessageChip>) {
       return (data as List)
               .map((e) => deserialize<_iiw4xunc.MessageChip>(e))
@@ -13676,6 +13674,20 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_iiw4xunc.MessageChip>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i1ptz1t8.ChatImage>) {
+      return (data as List)
+              .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i1ptz1t8.ChatImage>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
                     .toList()
               : null)
           as T;

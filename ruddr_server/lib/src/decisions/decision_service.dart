@@ -1244,6 +1244,7 @@ final class DecisionService {
         'pin': 'q',
         'version': 1,
         'text': copied['text'],
+        'chips': ?copied['chips'],
         if (_imagesIn(copied) case final images when images.isNotEmpty)
           'images': images,
       };
@@ -2852,7 +2853,8 @@ final class DecisionService {
   /// Its [images] are kept with the decision's chat's (S84), as a
   /// message's are: [text] holds `[image 1]` where each stood, and its
   /// agent gets each one's path after the words. A note of images alone
-  /// has no words.
+  /// has no words. Its [chips], the skills and files you picked in it, are
+  /// kept as you picked them, as a page's note's are (S757; [_yours]).
   ///
   /// With [sendId], the app's id for it, it's taken once (S491): a note of
   /// an id taken before writes nothing, and is answered with the entry
@@ -2866,8 +2868,8 @@ final class DecisionService {
   ///
   /// Throws [AgentException]: `notFound` as [get], or for a [pageVersion]
   /// its topic's page hasn't; `invalid` for blank [text] with no image, an
-  /// image refused, a [pin] that is none of those, or a blank [path] or
-  /// one with no [pageVersion].
+  /// image or a chip refused, a [pin] that is none of those, or a blank
+  /// [path] or one with no [pageVersion].
   Future<DecisionEntry> note(
     int decisionId, {
     required int version,
@@ -2879,14 +2881,14 @@ final class DecisionService {
     int? pageVersion,
     QuotedWords? words,
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
   }) async {
-    // Trimmed as every note is, a picture's space kept (A343).
-    final said = MessageChips.trimmed(text, const []).text;
-    if (said.isEmpty && images.isEmpty) {
+    if (text.trim().isEmpty && images.isEmpty) {
       throw _invalid('a note needs its text');
     }
     _checkImages(images);
+    MessageChips.refuseCommands(chips);
     if (path != null && path.trim().isEmpty) {
       throw _invalid('a note\'s element needs its path');
     }
@@ -2915,6 +2917,7 @@ final class DecisionService {
           throw _notFound('${row.topic} has no v$pageVersion');
         }
       }
+      final yours = _yours(_heardIn(row), text, chips);
       // Yours on a closed decision reopens it (A383), the note marked so:
       // a restart between it and its row's write reopens it all the same
       // ([_closedRecovered]), and no note from before it reopens one.
@@ -2931,7 +2934,7 @@ final class DecisionService {
           'pageVersion': pageVersion,
           'words': ?wordsKept(words),
         },
-        'text': said,
+        ...yours,
         'sendId': ?sendId,
         if (reopens) 'reopens': true,
       });
@@ -2956,8 +2959,8 @@ final class DecisionService {
   /// (S81). The decision is answered
   /// then, and waits on its agent: it takes no other answer until its
   /// agent replies, and one after the reply stands in its place. Its
-  /// note's [images] are kept as a note's are ([this.note], S84). Returns
-  /// the entry.
+  /// note's [images] and [chips] are kept as a note's are ([this.note],
+  /// S84, S757). Returns the entry.
   ///
   /// With [withNotes], as the app answers a page's question (S136), on a
   /// page whose notes go together it waits with them instead, as a note
@@ -2972,17 +2975,19 @@ final class DecisionService {
   ///
   /// Throws [AgentException]: `notFound` as [get]; `invalid` for a settled
   /// decision, an answered one, an option [version] hasn't, a count of
-  /// options its kind doesn't take, or an image refused.
+  /// options its kind doesn't take, or an image or a chip refused.
   Future<DecisionEntry> answer(
     int decisionId, {
     required int version,
     required List<String> options,
     String? note,
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
     bool withNotes = false,
     String? sendId,
   }) => _write(() async {
     _checkImages(images);
+    MessageChips.refuseCommands(chips);
     final found = await _decisionOf(decisionId);
     final thread = await _threadOf(found);
     // Taken already, though it settled the server's own since (S491).
@@ -3006,8 +3011,7 @@ final class DecisionService {
     if (row.kind == DecisionKind.one && chosen.length != 1) {
       throw _invalid('${_idOf(row)} is answered with one option');
     }
-    // Trimmed as every note is, a picture's space kept (A343).
-    final words = note == null ? '' : MessageChips.trimmed(note, const []).text;
+    final yours = _yours(_heardIn(row), note ?? '', chips);
     final number = _nextNumber(thread);
     final together = pages._isQuestionWithNotesTogether(row);
     // Its images first, then one entry: an answer that replaces yours that
@@ -3029,7 +3033,7 @@ final class DecisionService {
         'options': chosen,
         if (row.kind == DecisionKind.check)
           'checkAnswer': (row.checkAnswer ?? CheckAnswer.done).name,
-        if (words.isNotEmpty) 'text': words,
+        if (yours['text'] != '') ...yours,
         if (kept.isNotEmpty) 'images': kept,
         if (waiting != null) 'deletes': waiting['id'],
         'sendId': ?sendId,
@@ -3104,8 +3108,9 @@ final class DecisionService {
 
   /// Edits your [note], as `n3`, on decision [decisionId], a page's
   /// question, while it waits to be sent with its page's notes (S136):
-  /// [text] and [images] in place of its words and images, an entry of its
-  /// thread that every device's [get] streams take. Its agent and its chat
+  /// [text], [images] and [chips] in place of its words, images and picks,
+  /// an entry of its thread that every device's [get] streams take. Its
+  /// agent and its chat
   /// get the note as edited once it's sent, never its earlier words; its
   /// earlier images go (S84). Returns the entry.
   ///
@@ -3122,14 +3127,14 @@ final class DecisionService {
     String note, {
     required String text,
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
   }) async {
-    // Trimmed as every note is, a picture's space kept (A343).
-    final words = MessageChips.trimmed(text, const []).text;
-    if (words.isEmpty && images.isEmpty) {
+    if (text.trim().isEmpty && images.isEmpty) {
       throw _invalid('an edit needs its text');
     }
     _checkImages(images);
+    MessageChips.refuseCommands(chips);
     return _write(() async {
       final row = await _decisionOf(decisionId);
       final thread = await _threadOf(row);
@@ -3149,7 +3154,7 @@ final class DecisionService {
       final added = await _addWithImages(row, images, {
         'kind': 'edit',
         'edits': note,
-        'text': words,
+        ..._yours(_heardIn(row), text, chips),
         'sendId': ?sendId,
       });
       final kept = added.images ?? const <String>[];
@@ -3386,7 +3391,7 @@ final class DecisionService {
           owed.add((
             at: yours.at,
             taken: yours.taken,
-            line: _watchedLineOf(row, yours.entry),
+            line: _watchedLineOf(row, _asGiven(chatId, yours.entry)),
             paths: _pathsOf(row.chatId, yours.entry),
             then: _settleOf(row, yours.entry),
           ));
@@ -3810,6 +3815,41 @@ final class DecisionService {
         ...(entry['options'] as List).cast<String>(),
     ].join(' ');
   }
+
+  /// Your [text], your note's, answer's, write's or edit's on a decision or
+  /// a page of chat [chatId]'s, as its thread keeps it: trimmed as every
+  /// note is, a picture's space kept (A343), with its [chips] as they fall
+  /// in it then, none kept for none (S230, S757). They're checked as that
+  /// chat's agent would take them now ([AgentService.withChips]), but
+  /// written in an agent's form only as it's given them ([_asGiven]). With
+  /// no [chatId], as on a page no chat holds, they're only kept.
+  ///
+  /// Throws [AgentException] `invalid` for a chip [MessageChips.write]
+  /// refuses.
+  Map<String, Object?> _yours(
+    int? chatId,
+    String text,
+    List<MessageChip> chips,
+  ) {
+    if (chatId != null) agents?.withChips(chatId, text, chips);
+    final kept = MessageChips.trimmed(text, chips);
+    return {
+      'text': kept.text,
+      'chips': ?MessageChips.kept(kept.chips),
+    };
+  }
+
+  /// [entry], your note, answer or write, as chat [chatId]'s agent is given
+  /// it: its words with your picks in that agent's own form (S230, S757),
+  /// whichever agent would have taken them when you wrote it.
+  Map<String, Object?> _asGiven(int? chatId, Map<String, Object?> entry) =>
+      switch ((MessageChips.of(entry), entry['text'], agents, chatId)) {
+        (final chips?, final String text, final agents?, final chatId?) => {
+          ...entry,
+          'text': agents.withChips(chatId, text, chips),
+        },
+        _ => entry,
+      };
 
   /// Refuses [list], the images of your note, answer or write, as a
   /// message's are refused (S72, S84), before anything is kept.
@@ -4446,6 +4486,7 @@ final class DecisionService {
     words: wordsIn(line),
     version: line['version'] as int?,
     text: line['text'] as String?,
+    chips: MessageChips.of(line),
     images: (line['images'] as List?)?.cast<String>(),
     options: (line['options'] as List?)?.cast<String>(),
     checkAnswer: switch (line['checkAnswer']) {

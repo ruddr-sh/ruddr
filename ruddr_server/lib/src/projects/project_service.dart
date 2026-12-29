@@ -1233,7 +1233,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// the last save winning; its time is the server's. Returns it as saved.
   /// Its images (L114) are the ids it names, each empty one the next of
   /// [images], saved in the note's folder, and its id in that place; an
-  /// image the note kept that it no longer names leaves the disk.
+  /// image the note kept that it no longer names leaves the disk. What you
+  /// picked in its text, its chips, is kept as you picked it, for the
+  /// message it's sent to an agent in (S757): a save that names none, an
+  /// older app's, keeps the note's while its text is the same.
   ///
   /// Throws [AgentException]: `invalid` for an id that isn't a UUID v4, a
   /// note moved to another project, an image's id that isn't one, new
@@ -1284,6 +1287,9 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       final newIds = [for (final path in paths) store!.idIn(folder, path)!];
       var next = 0;
       final ids = [for (final id in named) id.isEmpty ? newIds[next++] : id];
+      final picked =
+          note.chips ?? (kept?.text == note.text ? kept?.chips : null);
+      final chips = picked == null || picked.isEmpty ? null : picked;
       final Note row;
       try {
         row = kept == null
@@ -1295,6 +1301,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
                   title: note.title,
                   text: note.text,
                   images: ids.isEmpty ? null : ids,
+                  chips: chips,
                   updatedAt: at,
                 ),
               )
@@ -1304,6 +1311,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
                   title: note.title,
                   text: note.text,
                   images: ids.isEmpty ? null : ids,
+                  chips: chips,
                   updatedAt: at,
                 ),
               );
@@ -1853,6 +1861,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     title: note.title,
     text: note.text,
     images: note.images,
+    chips: note.chips,
     updatedAt: note.updatedAt,
     by: switch (note.byChatId) {
       final chatId? => NoteAuthor(

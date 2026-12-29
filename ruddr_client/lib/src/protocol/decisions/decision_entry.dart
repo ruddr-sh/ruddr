@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../decisions/check_answer.dart' as _i0ul7enu;
 import '../decisions/decision_entry_kind.dart' as _ifkv3swy;
 import '../threads/quoted_words.dart' as _ie4r0r7s;
@@ -33,6 +34,7 @@ abstract class DecisionEntry
     this.words,
     this.version,
     this.text,
+    this.chips,
     this.images,
     this.options,
     this.checkAnswer,
@@ -57,6 +59,7 @@ abstract class DecisionEntry
     _ie4r0r7s.QuotedWords? words,
     int? version,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips,
     List<String>? images,
     List<String>? options,
     _i0ul7enu.CheckAnswer? checkAnswer,
@@ -88,6 +91,11 @@ abstract class DecisionEntry
             ),
       version: jsonSerialization['version'] as int?,
       text: jsonSerialization['text'] as String?,
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
+            ),
       images: jsonSerialization['images'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
@@ -162,6 +170,12 @@ abstract class DecisionEntry
   /// its page's drop.
   String? text;
 
+  /// The skills and files you picked in your note or your answer's note
+  /// (S757), as they fall in its [text], as a page's note's; an edit's
+  /// replacing its note's: the agent your words reach gets each in its own
+  /// form as it's given them, whichever that is by then. Null for none.
+  List<_ilm8ku4h.MessageChip>? chips;
+
   /// The images your note or your answer's note carried (S84), kept with
   /// the decision's chat's: their ids, in order, the names `chat.image`
   /// serves them by. Its text holds `[image 1]` where each stood, and its
@@ -189,7 +203,8 @@ abstract class DecisionEntry
   String? deletes;
 
   /// An edit's (S136): the id of the note it edits, whose words and
-  /// images it replaces with its [text] and [images] while it waits.
+  /// images it replaces with its [text], [chips] and [images] while it
+  /// waits.
   String? edits;
 
   /// Whether a reply calls you: its decision waited for your answer.
@@ -219,6 +234,8 @@ abstract class DecisionEntry
     _ie4r0r7s.QuotedWords? words = const _UndefinedDecisionEntry$words(),
     int? version,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
     List<String>? images = const _isc.$UndefinedList<String>(),
     List<String>? options = const _isc.$UndefinedList<String>(),
     _i0ul7enu.CheckAnswer? checkAnswer,
@@ -245,6 +262,7 @@ abstract class DecisionEntry
       if (words != null) 'words': words?.toJson(),
       if (version != null) 'version': version,
       if (text != null) 'text': text,
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (images != null) 'images': images?.toJson(),
       if (options != null) 'options': options?.toJson(),
       if (checkAnswer != null) 'checkAnswer': checkAnswer?.toJson(),
@@ -273,6 +291,8 @@ abstract class DecisionEntry
       if (words != null) 'words': words?.toJsonForProtocol(),
       if (version != null) 'version': version,
       if (text != null) 'text': text,
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (images != null) 'images': images?.toJson(),
       if (options != null) 'options': options?.toJson(),
       if (checkAnswer != null) 'checkAnswer': checkAnswer?.toJson(),
@@ -312,6 +332,7 @@ class _DecisionEntryImpl extends DecisionEntry {
     _ie4r0r7s.QuotedWords? words,
     int? version,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips,
     List<String>? images,
     List<String>? options,
     _i0ul7enu.CheckAnswer? checkAnswer,
@@ -334,6 +355,7 @@ class _DecisionEntryImpl extends DecisionEntry {
          words: words,
          version: version,
          text: text,
+         chips: chips,
          images: images,
          options: options,
          checkAnswer: checkAnswer,
@@ -362,6 +384,8 @@ class _DecisionEntryImpl extends DecisionEntry {
     _ie4r0r7s.QuotedWords? words = const _UndefinedDecisionEntry$words(),
     Object? version = _Undefined,
     Object? text = _Undefined,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
     List<String>? images = const _isc.$UndefinedList<String>(),
     List<String>? options = const _isc.$UndefinedList<String>(),
     Object? checkAnswer = _Undefined,
@@ -385,6 +409,9 @@ class _DecisionEntryImpl extends DecisionEntry {
       words: words is _isc.UndefinedSentinel ? this.words?.copyWith() : words,
       version: version is int? ? version : this.version,
       text: text is String? ? text : this.text,
+      chips: chips is _isc.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       images: images is _isc.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()
           : images,

@@ -4190,6 +4190,7 @@ class _DecisionsEndpoint {
     String? address,
     int? pageVersion,
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
     _i4vdkbz7.QuotedWords? words,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
@@ -4215,6 +4216,7 @@ class _DecisionsEndpoint {
             'address': address,
             'pageVersion': pageVersion,
             'images': images,
+            'chips': chips,
             'words': words,
             'sendId': sendId,
             'box': box,
@@ -4241,6 +4243,7 @@ class _DecisionsEndpoint {
     List<String> options,
     String? note, {
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
     bool? withNotes,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
@@ -4262,6 +4265,7 @@ class _DecisionsEndpoint {
             'options': options,
             'note': note,
             'images': images,
+            'chips': chips,
             'withNotes': withNotes,
             'sendId': sendId,
             'box': box,
@@ -4322,6 +4326,7 @@ class _DecisionsEndpoint {
     String note,
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
   }) async {
@@ -4341,6 +4346,7 @@ class _DecisionsEndpoint {
             'note': note,
             'text': text,
             'images': images,
+            'chips': chips,
             'sendId': sendId,
             'box': box,
           }),
@@ -5870,6 +5876,7 @@ class _IssuesEndpoint {
     int number,
     int chatId,
     String ask, {
+    List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
   }) async {
@@ -5889,6 +5896,7 @@ class _IssuesEndpoint {
             'number': number,
             'chatId': chatId,
             'ask': ask,
+            'chips': chips,
             'sendId': sendId,
             'box': box,
           }),
@@ -6091,6 +6099,7 @@ class _IssuesEndpoint {
     int number,
     String? note,
     String text, {
+    List<_ihhibz0x.MessageChip>? chips,
     String? repository,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
@@ -6111,6 +6120,7 @@ class _IssuesEndpoint {
             'number': number,
             'note': note,
             'text': text,
+            'chips': chips,
             'repository': repository,
             'sendId': sendId,
             'box': box,
@@ -9662,6 +9672,7 @@ class _ReviewsEndpoint {
     int chatId,
     String ask, {
     bool? keepAsk,
+    List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
   }) async {
@@ -9681,6 +9692,7 @@ class _ReviewsEndpoint {
             'chatId': chatId,
             'ask': ask,
             'keepAsk': keepAsk,
+            'chips': chips,
             'sendId': sendId,
             'box': box,
           }),
@@ -10769,6 +10781,7 @@ class _ReviewsEndpoint {
     int pageId,
     String note,
     String text, {
+    List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
   }) async {
@@ -10787,6 +10800,7 @@ class _ReviewsEndpoint {
             'pageId': pageId,
             'note': note,
             'text': text,
+            'chips': chips,
             'sendId': sendId,
             'box': box,
           }),
@@ -10809,6 +10823,7 @@ class _ReviewsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
     String text, {
+    List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
   }) async {
@@ -10826,6 +10841,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'text': text,
+            'chips': chips,
             'sendId': sendId,
             'box': box,
           }),
@@ -12507,6 +12523,7 @@ class _StateEndpoint {
     String block,
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
   }) async {
@@ -12526,6 +12543,7 @@ class _StateEndpoint {
             'block': block,
             'text': text,
             'images': images,
+            'chips': chips,
             'sendId': sendId,
             'box': box,
           }),

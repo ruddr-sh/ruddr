@@ -241,18 +241,21 @@ final class _IssuePages {
   /// thread, or, with none, in a new note on the whole issue, as the box's
   /// Note asks it. It goes to the agent as a note does. With a reply
   /// waiting already, the ask is to write that one again (n34): there's
-  /// never a second. Its [sendId] is taken once (S491). Returns its entry.
+  /// never a second. Its [chips] go as a note's do (S757), and its [sendId]
+  /// is taken once (S491). Returns its entry.
   ///
-  /// Throws [AgentException] as [open] does, and `notFound` for no such
-  /// note.
+  /// Throws [AgentException] as [open] does, `notFound` for no such note,
+  /// and `invalid` for a chip refused.
   Future<PageEntry> askDraft(
     int projectId,
     int number,
     String? note,
     String text, {
+    List<MessageChip> chips = const [],
     String? repository,
     String? sendId,
   }) async {
+    MessageChips.refuseCommands(chips);
     final page = await open(projectId, number, repository: repository);
     if (note == null) {
       return _pages.note(
@@ -261,6 +264,7 @@ final class _IssuePages {
         path: whole,
         element: whole,
         text: text,
+        chips: chips,
         sendId: sendId,
         draft: true,
       );
@@ -278,7 +282,7 @@ final class _IssuePages {
         'note': PageService._starterOf(row, thread, note),
         'draft': true,
         'again': ?waiting,
-        ..._pages._yours(row, text, const []),
+        ..._pages._yours(row, text, chips),
         'sendId': ?sendId,
       });
     });
