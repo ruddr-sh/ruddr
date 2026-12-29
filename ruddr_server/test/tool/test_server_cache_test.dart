@@ -287,4 +287,91 @@ void main() {
       );
     },
   );
+
+  group(
+    'Given a server and a fixture of it that servers.dart holds in one program,',
+    () {
+      setUp(() async {
+        await project.source('first');
+        await project.servers(fixture: 'with_a_sled', part: 'sled');
+      });
+
+      group('when two tests ask for one each,', () {
+        late String server;
+        late String fixture;
+
+        setUp(() async {
+          (server, fixture) = await (
+            project.build(target: 'bin/main.dart'),
+            project.build(target: 'test/fixtures/with_a_sled.dart'),
+          ).wait;
+        });
+
+        test('then each runs by its own name.', () async {
+          expect(
+            [await project.run(server), await project.run(fixture)],
+            ['first|sdk-one|main', 'first|sdk-one|with_a_sled'],
+          );
+        });
+
+        test('then they were compiled once (S821).', () async {
+          expect(await project.builds(), ['sdk-one']);
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a cached server and a fixture of it in one program, no test having started either for two hours but one that starts the fixture now,',
+    () {
+      setUp(() async {
+        await project.source('first');
+        await project.servers(fixture: 'with_a_sled', part: 'sled');
+        await project.file('bin/other.dart').writeAsString('void main() {}\n');
+        await project.build(target: 'bin/main.dart');
+        final fixture = await project.build(
+          target: 'test/fixtures/with_a_sled.dart',
+        );
+        final now = DateTime.now();
+        await project.noneStartedSince(now.subtract(const Duration(hours: 2)));
+        await project.startedAt(fixture, now);
+      });
+
+      test(
+        'when a test asks for another program, and then one for the server, '
+        'then the server isn\'t compiled again.',
+        () async {
+          await project.build(target: 'bin/other.dart');
+          final other = await project.builds();
+          await project.build(target: 'bin/main.dart');
+
+          expect(await project.builds(), other);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a cached fixture whose own import, a file beside it, then changes,',
+    () {
+      setUp(() async {
+        await project.source('first');
+        await project.servers(fixture: 'with_a_sled', part: 'sled');
+        await project.build(target: 'test/fixtures/with_a_sled.dart');
+        await project
+            .file('test/fixtures/sled.dart')
+            .writeAsString('const runners = 2;\n');
+      });
+
+      test(
+        'when another test asks for the fixture, '
+        'then it\'s compiled again.',
+        () async {
+          await project.build(target: 'test/fixtures/with_a_sled.dart');
+
+          expect(await project.builds(), ['sdk-one', 'sdk-one']);
+        },
+      );
+    },
+  );
 }

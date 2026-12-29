@@ -6,7 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:test/test.dart';
 
-import '../../support/executables.dart' show writeExecutable;
+import '../../support/put_executables.dart' show putExecutable;
 import '../../support/scratch_files.dart' show takeAway;
 import 'graphql_answers.dart';
 import 'graphql_pulls.dart';
@@ -1460,7 +1460,7 @@ final class FakeGh {
     final folder = await Directory.systemTemp.createTemp('fake-gh.');
     addTearDown(() => takeAway(folder));
     final gh = FakeGh._(folder.path);
-    writeExecutable(gh.path, _script);
+    await putExecutable(gh.path, _script);
     await gh.setToken(token);
     if (login != null) await gh.setLogin(login);
     return gh;

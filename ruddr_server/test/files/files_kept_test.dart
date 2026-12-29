@@ -39,14 +39,9 @@ void main() {
       ({String text, String gate})? tokensHeld,
       bool logAsks = false,
     }) async {
-      final world = await FilesWorld.start(
-        sessionBuilder,
-        languages: Languages([
-          sledLanguage(log, tokensHeld: tokensHeld, logAsks: logAsks),
-        ]),
-      );
-      RuddrServices.files = world.files;
-      addTearDown(() => RuddrServices.files = null);
+      // Before the world, so it goes after it: a `dart` whose folder goes as
+      // it starts, as the fake server in app, never answers nor ends, and
+      // Files' close waited a minute for it (S821).
       final app = await gitRepository();
       await commitChanges(
         app,
@@ -55,6 +50,14 @@ void main() {
         at: '2026-11-20T08:00:00Z',
         files: files,
       );
+      final world = await FilesWorld.start(
+        sessionBuilder,
+        languages: Languages([
+          sledLanguage(log, tokensHeld: tokensHeld, logAsks: logAsks),
+        ]),
+      );
+      RuddrServices.files = world.files;
+      addTearDown(() => RuddrServices.files = null);
       return (app, world.projectOf(await world.chatIn(app)));
     }
 

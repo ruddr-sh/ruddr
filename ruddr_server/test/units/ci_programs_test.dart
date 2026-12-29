@@ -95,6 +95,38 @@ void main() {
     },
   );
 
+  group(
+    'Given a machine whose run\'s programs job left the server, "first", in one program with the fixture with_a_project,',
+    () {
+      setUp(() async {
+        await machine.project.servers(
+          fixture: 'with_a_project',
+          part: 'whole_file',
+        );
+        await machine.leaves('first');
+        await machine.ends();
+      });
+
+      group('when a test asks for that fixture,', () {
+        late String ran;
+
+        setUp(() async {
+          ran = await machine.project.run(
+            await machine.asked(target: 'test/fixtures/with_a_project.dart'),
+          );
+        });
+
+        test('then the fixture runs, of the machine\'s own sources.', () {
+          expect(ran, 'first|sdk-one|with_a_project');
+        });
+
+        test('then the machine built none (S821).', () async {
+          expect(await machine.project.builds(), isEmpty);
+        });
+      });
+    },
+  );
+
   test(
     'Given a machine whose run\'s programs job is still building the server, '
     'when a test asks for it, and the job leaves it before the machine looks again, '
@@ -202,11 +234,8 @@ void main() {
         );
         final names = await machine.programs(['names']);
 
-        final [server, project] = '${names.stdout}'.trim().split(' ');
-        expect('${built.stdout}'.trim().split('\n')..sort(), [
-          'program_1=$server',
-          'program_2=$project',
-        ]);
+        final [server] = '${names.stdout}'.trim().split(' ');
+        expect('${built.stdout}'.trim().split('\n'), ['program_1=$server']);
       },
     );
 
@@ -227,20 +256,17 @@ void main() {
     );
 
     test(
-      'when its change touches the server\'s part, and one of the two doesn\'t build, '
-      'then it leaves the other.',
+      'when its change touches the server\'s part, and the server doesn\'t build, '
+      'then it leaves none, and fails nothing.',
       () async {
-        await machine.project.file('fail-with_a_project').create();
+        await machine.project.file('fail-main').create();
 
         final built = await machine.programs(
           ['build', folder.path],
           parts: 'server=true',
         );
 
-        expect(
-          [built.exitCode, '${built.stdout}'.trim()],
-          [0, matches(RegExp(r'^program_1=bin_main_dart-[0-9a-f]+$'))],
-        );
+        expect([built.exitCode, built.stdout], [0, isEmpty]);
       },
     );
   });

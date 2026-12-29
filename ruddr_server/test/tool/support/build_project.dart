@@ -49,6 +49,27 @@ final class BuildProject {
   Future<void> source(String value) =>
       file('lib/src/generated/marker.dart').writeAsString(value);
 
+  /// Has test/fixtures/servers.dart hold bin/main.dart and
+  /// test/fixtures/[fixture].dart, as the server's own holds its whole servers,
+  /// that fixture importing [part], a file beside it (S821).
+  Future<void> servers({required String fixture, required String part}) async {
+    await Directory(
+      '${directory.path}/test/fixtures',
+    ).create(recursive: true);
+    await file('test/fixtures/servers.dart').writeAsString(
+      "import '../../bin/main.dart' as main_server;\n"
+      "import '$fixture.dart' as $fixture;\n\n"
+      'const servers = {\n'
+      "  'bin/main.dart': main_server.main,\n"
+      "  'test/fixtures/$fixture.dart': $fixture.main,\n"
+      '};\n',
+    );
+    await file('test/fixtures/$fixture.dart').writeAsString(
+      "import '$part.dart';\n\nvoid main() {}\n",
+    );
+    await file('test/fixtures/$part.dart').writeAsString('');
+  }
+
   /// Takes the package "package" from the folder beside this one, as the
   /// server takes ruddr_client, its source [value].
   Future<void> pathPackage(String value) async {
@@ -120,6 +141,16 @@ final class BuildProject {
   Future<void> startedAt(String executable, DateTime time) => File(
     '${File(executable).parent.parent.parent.path}/used',
   ).setLastModified(time);
+
+  /// Dates the last start of every build here at [time], as [startedAt] does
+  /// one's.
+  Future<void> noneStartedSince(DateTime time) async {
+    final builds = Directory('${directory.path}/.dart_tool/test_server');
+    for (final build in builds.listSync().whereType<Directory>()) {
+      final mark = File('${build.path}/used');
+      if (mark.existsSync()) await mark.setLastModified(time);
+    }
+  }
 
   Future<void> gateLock() => file('hold-lock').writeAsString('hold');
 
@@ -213,7 +244,11 @@ source = (root / 'lib/src/generated/marker.dart').read_text()
 package = root.parent / 'package' / 'lib' / 'marker.dart'
 if package.exists():
     source += '+' + package.read_text()
-executable.write_text('#!/usr/bin/python3\nprint(' + repr(source + '|' + sdk) + ')\n')
+named = ''
+if executable.name == 'servers':
+    named = " + '|' + __file__.rsplit('/', 1)[-1]"
+executable.write_text(
+    '#!/usr/bin/python3\nprint(' + repr(source + '|' + sdk) + named + ')\n')
 executable.chmod(0o755)
 ''';
 

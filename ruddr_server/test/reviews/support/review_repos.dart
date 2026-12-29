@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:test/test.dart';
 
 import '../../chats/support/chat_world.dart' show scratchGit;
-import '../../support/executables.dart' show writeExecutable;
+import '../../support/put_executables.dart' show putExecutable;
 import '../../support/scratch_files.dart' show takeAway;
 
 /// Runs git with [args] in [repository], as the tests' committer, its
@@ -15,7 +16,7 @@ Future<String> gitIn(
   List<String> args, {
   String? at,
 }) async {
-  final result = await Process.run(
+  final result = await Starts.here.run(
     'git',
     [
       '-C',
@@ -92,7 +93,7 @@ Future<String> commitOn(
   try {
     final index = {'GIT_INDEX_FILE': '${folder.path}/index'};
     Future<String> git(List<String> args) async {
-      final result = await Process.run(
+      final result = await Starts.here.run(
         'git',
         [
           '-C',
@@ -164,7 +165,7 @@ final class HeldGit {
       await held.release();
       await takeAway(folder);
     });
-    writeExecutable(
+    await putExecutable(
       '${folder.path}/git',
       '#!/bin/sh\n'
           '# git, each call noted in "calls"; but the first call whose last\n'
@@ -385,7 +386,7 @@ final class HeldRefMove {
     final hooks = await Directory(
       '$repository/.git/hooks',
     ).create(recursive: true);
-    writeExecutable(
+    await putExecutable(
       '${hooks.path}/reference-transaction',
       '#!/bin/sh\n'
           'hold=${folder.path}\n'

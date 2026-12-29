@@ -11,8 +11,8 @@ import '../../support/built_programs.dart';
 /// migrations in `migrations/`, and its client `harbor_client`, as a
 /// repository's top holds them. Its migrations are made in a scratch
 /// folder of its own by its own `serverpod_cli`, the version this server
-/// pins, its packages fetched from this machine's cache, as a member
-/// makes a unit's.
+/// pins, its packages fetched from this server's own, as a member makes a
+/// unit's.
 final class Harbor {
   Harbor._(this._folder, this.committed);
 
@@ -95,6 +95,7 @@ final class Harbor {
       await file.writeAsString(text);
     }
     final harbor = Harbor._(folder.path, files);
+    await ownPubCache(harbor._packages['PUB_CACHE']!);
     await harbor._dart(['pub', 'get', '--offline']);
     // This server's own, the same version, when it's built already.
     if (lockedVersion('serverpod_cli') == serverpod) {
@@ -145,6 +146,9 @@ final class Harbor {
   }
 
   String get _server => '$_folder/harbor_server';
+
+  /// Where its packages are fetched from, here and in its [remakes].
+  Map<String, String> get _packages => {'PUB_CACHE': '$_folder/packages'};
 
   /// The files a unit of harbor writes over [committed], with [over]'s
   /// files on it when given, a sibling's change it's made over, that sets
@@ -241,7 +245,10 @@ final class Harbor {
   Future<MigrationRemakes> remakes() async {
     final folder = await Directory.systemTemp.createTemp('remakes.');
     addTearDown(() => folder.delete(recursive: true));
-    final remakes = MigrationRemakes(root: folder.path);
+    final remakes = MigrationRemakes(
+      root: folder.path,
+      environment: _packages,
+    );
     final made = [
       remakes.of(folder.path),
       remakes.of(folder.path, checks: true),
@@ -427,7 +434,12 @@ final class Harbor {
   }
 
   Future<void> _dart(List<String> args) async {
-    final ran = await Process.run('dart', args, workingDirectory: _server);
+    final ran = await Process.run(
+      'dart',
+      args,
+      workingDirectory: _server,
+      environment: _packages,
+    );
     if (ran.exitCode != 0) {
       throw StateError('dart ${args.join(' ')}: ${ran.stdout}${ran.stderr}');
     }

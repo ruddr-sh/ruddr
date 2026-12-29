@@ -18,8 +18,15 @@
 # .dart_tool/test_server/. A build stays while a test may still start it:
 # it goes once no test started it for an hour.
 #
-# With --name, it builds nothing and prints the build's name, its folder's
-# there: its target, then the key of the sources and the Dart as they are.
+# A target that the package's test/fixtures/servers.dart names, as the
+# server's own main and the tests' fixtures of a whole server, is compiled in
+# that one program with the others it names, once for all of them (S821): its
+# build is that program's, by links, under the target's own name, by which it
+# runs that target.
+#
+# With --name, it builds nothing and prints the name of the build a target
+# comes from, its folder's there: what is compiled, then the key of the
+# sources and the Dart as they are.
 #
 # RUDDR_HANDED_OVER names the builds another machine makes of these sources
 # (S735; tool/ci/programs.sh), apart by spaces: one of them with none here
@@ -45,7 +52,13 @@ mkdir -p "$cache"
 
 cd "$package"
 [ -f "$target" ] || { echo "test_build.sh: no $target" >&2; exit 64; }
-name=$(printf '%s' "$target" | tr '/.' '__')
+# What is compiled for it: itself, or the one program it's in with others.
+compiled=$target
+together=test/fixtures/servers.dart
+if [ -f "$together" ] && grep -qF "'$target':" "$together"; then
+  compiled=$together
+fi
+name=$(printf '%s' "$compiled" | tr '/.' '__')
 
 # The folders of the packages the lock takes from a path, as ruddr_client
 # (S93): their sources compile into the server too.
@@ -57,15 +70,33 @@ path_packages() {
   ' pubspec.lock
 }
 
+# What is compiled, and each file outside lib/ and bin/ that it's made of:
+# those it imports by their paths from it, and theirs, each once.
+files() {
+  local todo=$compiled seen= file import
+  while [ -n "$todo" ]; do
+    file=${todo%% *}
+    todo=${todo#"$file"}
+    todo=${todo# }
+    case "$seen " in *" $file "*) continue ;; esac
+    seen="$seen $file"
+    for import in $(sed -n "s/^import '\([^:']*\)'.*/\1/p" "$file"); do
+      todo="${todo:+$todo }$(realpath -m --relative-to=. "$(dirname "$file")/$import")"
+    done
+  done
+  printf '%s\n' $seen
+}
+
 # The key of the sources as they are now, the path packages' among them,
 # and of the Dart that compiles them: another Dart can be put in place at
 # the same path.
 key() {
   {
-    printf '%s\n' "$target"
+    printf '%s\n' "$compiled"
     "$dart" --version 2>&1
     find lib bin -type f | LC_ALL=C sort | xargs sha256sum
-    sha256sum "$target" pubspec.yaml pubspec.lock
+    files | xargs sha256sum
+    sha256sum pubspec.yaml pubspec.lock
     path_packages | while read -r dependency; do
       find "$dependency/lib" -type f | LC_ALL=C sort | xargs sha256sum
       sha256sum "$dependency/pubspec.yaml"
@@ -78,7 +109,7 @@ key() {
 look() {
   start=$(key)
   build="$cache/$name-$start"
-  executable="$build/bundle/bin/$(basename "$target" .dart)"
+  executable="$build/bundle/bin/$(basename "$compiled" .dart)"
 }
 
 # Notes in RUDDR_BUILDS_LOG, when there is one, that the build came by $1.
@@ -96,6 +127,22 @@ handed() {
   esac
 }
 
+# Makes the target's own build of the one it's in with others, unless a
+# request before did: that one's files, its mark too, by links, so both go at
+# once, and its program by the target's name.
+apart() {
+  own="$cache/$(printf '%s' "$target" | tr '/.' '__')-$start"
+  program="bundle/bin/$(basename "$target" .dart)"
+  if [ ! -x "$own/$program" ]; then
+    part=$(mktemp -d "$cache/part.XXXXXX")
+    cp -Rl "$build/bundle" "$build/used" "$part/"
+    mv "$part/${executable#"$build/"}" "$part/$program"
+    # Another request's, there meanwhile, is the same one.
+    mv -T "$part" "$own" 2> /dev/null || rm -rf "$part"
+  fi
+  executable="$own/$program"
+}
+
 # Gives the build out, its mark renewed: every start of the build renews
 # it too, as the tests' server_process.dart and cli_harness.dart and the
 # app's started_server.dart do, at <build>/used, beside the bundle that holds the
@@ -104,6 +151,7 @@ handed() {
 # is minutes.
 give() {
   touch "$build/used"
+  if [ "$compiled" != "$target" ]; then apart; fi
   flock 8
   find "$cache" -mindepth 2 -maxdepth 2 -name used -mmin +60 |
     while read -r used; do
@@ -165,7 +213,7 @@ while :; do
   if [ -x "$executable" ]; then give; fi
   flock -u 8
   rm -rf "$build.partial"
-  if ! "$dart" build cli --target "$target" --output "$build.partial" >&2; then
+  if ! "$dart" build cli --target "$compiled" --output "$build.partial" >&2; then
     rm -rf "$build.partial"
     echo "test_build.sh: building $target failed" >&2
     exit 1

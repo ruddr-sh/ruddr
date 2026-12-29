@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/units/tries.dart';
 import '../../hc/support/waits.dart' show until;
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/put_executables.dart' show putExecutable;
 import '../../team/support/team_support.dart';
 import 'land_pulls.dart';
 import 'stand_in_gh.dart';
@@ -63,7 +64,7 @@ projects:
     final team = TryTeam._(lands, sessionBuilder);
     await team._config(['remote.origin.url', address]);
     await team._config(['url.${lands.remote}.insteadOf', address]);
-    writeExecutable(
+    await putExecutable(
       '${lands.remote}/hooks/post-receive',
       '#!/bin/sh\ncat >> "\$GIT_DIR/received"\n',
     );

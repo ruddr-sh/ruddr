@@ -4,7 +4,10 @@
 # and handed to the machines of its tests, where each built its own (S735;
 # docs/features/lands.md, The checks on GitHub): of a land's run
 # (.github/workflows/ci.yml), the job `programs` builds them, and
-# tool/test_build.sh takes one when a test first asks for it.
+# tool/test_build.sh takes one when a test first asks for it. The server is
+# the one of them now, in one program with its tests' fixtures of a whole
+# server (S821; ruddr_server/test/fixtures/servers.dart); the others take
+# seconds.
 #
 #   tool/ci/programs.sh build <folder>
 #   tool/ci/programs.sh names
@@ -31,7 +34,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 package=ruddr_server
-targets=(bin/main.dart test/fixtures/with_a_project.dart)
+targets=(bin/main.dart)
 # The artifact the job leaves last, whatever it built.
 over=programs-over
 
@@ -62,9 +65,10 @@ build() {
 one() {
   local folder=$1 n=$2 target=$3 began=$SECONDS executable built name
   executable=$(RUDDR_BUILDS_APART=1 tool/test_build.sh "$package" "$target")
-  # <build>/bundle/bin/<executable>.
-  built=$(dirname "$(dirname "$(dirname "$executable")")")
-  name=$(basename "$built")
+  # Beside <build>/bundle/bin/<executable>, the build it comes from, which is
+  # another where it's in one program with others.
+  name=$(tool/test_build.sh --name "$package" "$target")
+  built=$(dirname "$(dirname "$(dirname "$(dirname "$executable")")")")/$name
   mkdir -p "$folder/$name"
   tar -C "$built" -czf "$folder/$name/build.tar.gz" .
   echo "programs.sh: $target built and packed in $((SECONDS - began)) s" >&2
