@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/interruption_words.dart'
+    show gaveUpWords, hoursTried, interruptionCauseWords, pickAnotherModel;
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
@@ -24,21 +26,7 @@ String interruptionCause(
   InterruptionCause cause,
   AgentDescriptor agent, {
   String? model,
-}) => switch (cause) {
-  InterruptionCause.connection => 'Lost connection',
-  InterruptionCause.capacity => '${agent.name} is at capacity',
-  InterruptionCause.usageLimit => "${agent.name}'s usage limit ran out",
-  InterruptionCause.login => "${agent.name}'s login was refused",
-  InterruptionCause.notInPlan =>
-    "${model ?? 'Its model'} isn't in ${agent.name}'s plan",
-  InterruptionCause.restart => 'Stopped by a restart',
-  InterruptionCause.other => 'Stopped short',
-};
-
-/// What an interruption whose model its plan leaves out asks of you, after
-/// why it stopped (A348): its stop card's Pick another model opens its
-/// agent's card, whose Model row picks it.
-const pickAnotherModel = 'pick another model';
+}) => interruptionCauseWords(cause, agent: agent.name, model: model);
 
 /// What a chat's working line and its row say while its agent switches to
 /// subscription [name] at a limit (S204; subscriptions.md, *The switch, at
@@ -201,7 +189,7 @@ String? nextTryWords(Interruption interruption, DateTime now) {
   if (interruption.waitsForYouSince case final gaveUp?) {
     return switch (interruption.cause) {
       InterruptionCause.notInPlan => pickAnotherModel,
-      _ => 'tried for ${_hoursOf(interruption, gaveUp)}',
+      _ => 'tried for ${hoursTried(interruption.since, gaveUp)}',
     };
   }
   final next = interruption.resumesAt;
@@ -252,28 +240,16 @@ String interruptionWords(
 };
 
 /// What a chat whose interruption waits for you says as its stop (its row,
-/// Needs you and its card): "Lost connection for 6 hours", "Claude was at
-/// capacity for 6 hours"; for a model its plan leaves out, which waits for
-/// you at once, its words then what it asks of you, "GPT-6 Luna isn't in
-/// Grok's plan · pick another model" (A348); or for another cause, its
-/// words then how long Ruddr tried.
-String waitsForYouWords(Interruption interruption, AgentDescriptor agent) {
-  final hours = _hoursOf(
-    interruption,
-    interruption.waitsForYouSince ?? interruption.since,
-  );
-  return switch (interruption.cause) {
-    InterruptionCause.connection => 'Lost connection for $hours',
-    InterruptionCause.capacity => '${agent.name} was at capacity for $hours',
-    final cause => [
-      interruptionCause(cause, agent, model: interruption.model),
-      switch (cause) {
-        InterruptionCause.notInPlan => pickAnotherModel,
-        _ => 'tried for $hours',
-      },
-    ].join(' · '),
-  };
-}
+/// Needs you and its card), [agent] by its descriptor's name: as its call says
+/// it ([gaveUpWords]; S834).
+String waitsForYouWords(Interruption interruption, AgentDescriptor agent) =>
+    gaveUpWords(
+      interruption.cause,
+      agent: agent.name,
+      model: interruption.model,
+      since: interruption.since,
+      until: interruption.waitsForYouSince,
+    );
 
 /// [interruptionWords] of [chat]'s [interruption] on one line in [style], as
 /// its row says them, its agent, of [kind], as its descriptor names it,
@@ -312,17 +288,6 @@ DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
     interruption == null || interruption.waitsForYou
     ? null
     : _resumeChange(interruption.resumesAt, now);
-
-/// How long Ruddr tried [interruption] until [until], in whole hours, at
-/// least one: "6 hours".
-String _hoursOf(Interruption interruption, DateTime? until) {
-  final since = interruption.since;
-  final hours = since == null || until == null
-      ? 6
-      : until.difference(since).inMinutes / 60;
-  final whole = hours.round() < 1 ? 1 : hours.round();
-  return '$whole ${whole == 1 ? 'hour' : 'hours'}';
-}
 
 /// What a lost connection's or capacity's line says (S244; agents.md,
 /// *Auto resume*, *In the chat, once*), its agent by [agent]'s name: while

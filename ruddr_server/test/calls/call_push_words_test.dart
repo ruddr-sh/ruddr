@@ -221,13 +221,13 @@ void main() {
 
       test(
         'when its agent reports the error "API Error: 500", '
-        'then its push\'s words are "Search · Stopped" over the error (S557).',
+        'then its push\'s words are "Search · Stopped" over why, "An error: API Error: 500" (S557, S834).',
         () async {
           await world.statusOf(agent, 'error', msg: 'API Error: 500');
           await world.made();
 
           expect(world.pushedWords, [
-            (heading: 'Search · Stopped', title: 'API Error: 500'),
+            (heading: 'Search · Stopped', title: 'An error: API Error: 500'),
           ]);
         },
       );

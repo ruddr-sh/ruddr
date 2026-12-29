@@ -28,6 +28,8 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.approvalId,
     required this.at,
     this.pushedTo,
+    this.owed,
+    this.threadId,
   });
 
   factory Call({
@@ -39,6 +41,8 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? approvalId,
     required DateTime at,
     List<int>? pushedTo,
+    bool? owed,
+    int? threadId,
   }) = _CallImpl;
 
   factory Call.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -55,6 +59,10 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _i9eg9cwp.Protocol().deserialize<List<int>>(
               jsonSerialization['pushedTo'],
             ),
+      owed: jsonSerialization['owed'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['owed']),
+      threadId: jsonSerialization['threadId'] as int?,
     );
   }
 
@@ -86,6 +94,16 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// none, and once its gone went.
   List<int>? pushedTo;
 
+  /// True while no device has shown it, so that it's still to go out
+  /// (S834): from when it's made until an app says it showed it, or its
+  /// push left, or what it's about waits for you no more; null after, and
+  /// for a call from before. A start takes up those a stop left so.
+  bool? owed;
+
+  /// The side thread whose answer it is, by its row's id (S834); null for
+  /// any other. Last, as a migration adds its column.
+  int? threadId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -101,6 +119,8 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? approvalId,
     DateTime? at,
     List<int>? pushedTo = const _is.$UndefinedList<int>(),
+    bool? owed,
+    int? threadId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -114,6 +134,8 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (approvalId != null) 'approvalId': approvalId,
       'at': at.toJson(),
       if (pushedTo != null) 'pushedTo': pushedTo?.toJson(),
+      if (owed != null) 'owed': owed,
+      if (threadId != null) 'threadId': threadId,
     };
   }
 
@@ -128,6 +150,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (decisionId != null) 'decisionId': decisionId,
       if (approvalId != null) 'approvalId': approvalId,
       'at': at.toJson(),
+      if (threadId != null) 'threadId': threadId,
     };
   }
 
@@ -171,6 +194,8 @@ class _CallImpl extends Call {
     String? approvalId,
     required DateTime at,
     List<int>? pushedTo,
+    bool? owed,
+    int? threadId,
   }) : super._(
          id: id,
          type: type,
@@ -180,6 +205,8 @@ class _CallImpl extends Call {
          approvalId: approvalId,
          at: at,
          pushedTo: pushedTo,
+         owed: owed,
+         threadId: threadId,
        );
 
   /// Returns a shallow copy of this [Call]
@@ -195,6 +222,8 @@ class _CallImpl extends Call {
     Object? approvalId = _Undefined,
     DateTime? at,
     List<int>? pushedTo = const _is.$UndefinedList<int>(),
+    Object? owed = _Undefined,
+    Object? threadId = _Undefined,
   }) {
     return Call(
       id: id is int? ? id : this.id,
@@ -207,6 +236,8 @@ class _CallImpl extends Call {
       pushedTo: pushedTo is _is.UndefinedSentinel
           ? this.pushedTo?.map((e0) => e0).toList()
           : pushedTo,
+      owed: owed is bool? ? owed : this.owed,
+      threadId: threadId is int? ? threadId : this.threadId,
     );
   }
 }
@@ -251,6 +282,16 @@ class CallUpdateTable extends _is.UpdateTable<CallTable> {
         table.pushedTo,
         value,
       );
+
+  _is.ColumnValue<bool, bool> owed(bool? value) => _is.ColumnValue(
+    table.owed,
+    value,
+  );
+
+  _is.ColumnValue<int, int> threadId(int? value) => _is.ColumnValue(
+    table.threadId,
+    value,
+  );
 }
 
 class CallTable extends _is.Table<int?> {
@@ -285,6 +326,14 @@ class CallTable extends _is.Table<int?> {
       'pushedTo',
       this,
     );
+    owed = _is.ColumnBool(
+      'owed',
+      this,
+    );
+    threadId = _is.ColumnInt(
+      'threadId',
+      this,
+    );
   }
 
   late final CallUpdateTable updateTable;
@@ -310,6 +359,16 @@ class CallTable extends _is.Table<int?> {
   /// none, and once its gone went.
   late final _is.ColumnSerializable<List<int>> pushedTo;
 
+  /// True while no device has shown it, so that it's still to go out
+  /// (S834): from when it's made until an app says it showed it, or its
+  /// push left, or what it's about waits for you no more; null after, and
+  /// for a call from before. A start takes up those a stop left so.
+  late final _is.ColumnBool owed;
+
+  /// The side thread whose answer it is, by its row's id (S834); null for
+  /// any other. Last, as a migration adds its column.
+  late final _is.ColumnInt threadId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -320,6 +379,8 @@ class CallTable extends _is.Table<int?> {
     approvalId,
     at,
     pushedTo,
+    owed,
+    threadId,
   ];
 }
 

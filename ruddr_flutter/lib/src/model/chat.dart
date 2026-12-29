@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/agent_name.dart';
 import 'package:ruddr_client/efforts.dart';
+import 'package:ruddr_client/interruption_words.dart' show InterruptionCause;
 import 'package:ruddr_client/message_words.dart' show ChatId;
 import 'package:ruddr_client/resume_minute.dart';
 
@@ -15,6 +16,9 @@ import 'thread.dart' show LiveStep, Pause, ThreadItem, entriesOf;
 // A chat's id, and its name as the list shows it, which a message's words
 // read too (A386).
 export 'package:ruddr_client/message_words.dart' show ChatId, chatNameOf;
+
+// Why a turn ended short, which a stop's call says too (S834).
+export 'package:ruddr_client/interruption_words.dart' show InterruptionCause;
 
 /// What a chat's agent is doing, as the window tells it apart.
 enum AgentState {
@@ -562,38 +566,6 @@ enum AgentStop {
   /// through ([Interruption.waitsForYouSince]; agents.md, *Auto resume*):
   /// it waits for your Resume.
   interrupted,
-}
-
-/// Why an agent's turn ended short, as the server read it from its
-/// transcript (S146; agents.md, *Auto resume*): each one Ruddr resumes on
-/// its own.
-enum InterruptionCause {
-  /// The agent couldn't reach its API, or lost it.
-  connection,
-
-  /// The provider at capacity.
-  capacity,
-
-  /// The account's own usage limit, until its reset.
-  usageLimit,
-
-  /// The login the API refused.
-  login,
-
-  /// The model it ran on isn't in its agent's plan (S506, A348): Grok's
-  /// screen that asks you to buy credits or switch, which Ruddr answers
-  /// none of. It waits for you at once, by the model's name as its agent
-  /// names it ([Interruption.model]), until you pick another model in it,
-  /// which Ruddr resumes it on.
-  notInPlan,
-
-  /// A restart stopped it in its turn (S233; startup.md, *The agents after
-  /// a restart*): its terminal went with WSL or hc, and the restart paused
-  /// it. It goes on from that pause by itself, as an interrupted one does.
-  restart,
-
-  /// One a newer server tells that this app doesn't know.
-  other,
 }
 
 /// What a chat a usage limit holds waits for, as the server decided it

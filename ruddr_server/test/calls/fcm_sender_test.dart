@@ -84,19 +84,20 @@ void main() {
             late Map<String, int> ids;
 
             setUp(() async {
-              reached = await sender.push(
+              reached = (await sender.push(
                 41,
                 (
                   type: CallType.decision,
                   chatId: 12,
                   decisionId: 7,
                   approvalId: null,
+                  threadId: null,
                 ),
                 (
                   heading: 'Search · Decision',
                   title: 'Which empty state ships first?',
                 ),
-              );
+              )).reached;
               ids = {
                 for (final device in await devices.all())
                   device.fcmToken: device.id!,
@@ -195,6 +196,7 @@ void main() {
                 chatId: 3,
                 decisionId: null,
                 approvalId: 'a1',
+                threadId: null,
               );
               await sender.push(41, data, (
                 heading: 'Search · Allow?',
@@ -271,8 +273,9 @@ void main() {
               chatId: 3,
               decisionId: null,
               approvalId: 'a1',
+              threadId: null,
             );
-            final reached = await sender.push(41, data);
+            final reached = (await sender.push(41, data, null)).reached;
             await sender.gone(41, data, reached);
 
             final kinds = <String, List<cloud.PushKind?>>{};
@@ -325,6 +328,7 @@ void main() {
                   chatId: 12,
                   decisionId: 7,
                   approvalId: null,
+                  threadId: null,
                 ),
                 (heading: 'Search · Decision', title: title),
               );
@@ -391,6 +395,7 @@ void main() {
                   chatId: 12,
                   decisionId: 7,
                   approvalId: null,
+                  threadId: null,
                 ),
                 (heading: heading, title: 'Which empty state ships first?'),
               );
@@ -476,7 +481,7 @@ void main() {
         group(
           'when a call is pushed, every file it opens and every address it reaches watched,',
           () {
-            late ({List<int> result, List<String> files, List<Uri> addresses})
+            late ({Pushed result, List<String> files, List<Uri> addresses})
             push;
             late int phone;
 
@@ -487,7 +492,8 @@ void main() {
                   chatId: 12,
                   decisionId: 7,
                   approvalId: null,
-                )),
+                  threadId: null,
+                ), null),
               );
               phone = (await devices.all()).single.id!;
             });
@@ -515,7 +521,7 @@ void main() {
             test('then the phone is reached through the relay.', () {
               expect(
                 [
-                  push.result,
+                  push.result.reached,
                   [for (final relayed in world.cloud.pushes) relayed.token],
                 ],
                 [
@@ -555,18 +561,20 @@ void main() {
 
           setUp(() async {
             reached = [
-              await sender.push(41, (
+              (await sender.push(41, (
                 type: CallType.decision,
                 chatId: 12,
                 decisionId: 7,
                 approvalId: null,
-              )),
-              await sender.push(42, (
+                threadId: null,
+              ), null)).reached,
+              (await sender.push(42, (
                 type: CallType.stopped,
                 chatId: 4,
                 decisionId: null,
                 approvalId: null,
-              )),
+                threadId: null,
+              ), null)).reached,
             ];
           });
 
@@ -625,12 +633,13 @@ void main() {
           late List<Device> kept;
 
           setUp(() async {
-            reached = await sender.push(41, (
+            reached = (await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null)).reached;
             kept = await devices.all();
           });
 
@@ -704,7 +713,8 @@ void main() {
                 chatId: 12,
                 decisionId: 7,
                 approvalId: null,
-              )),
+                threadId: null,
+              ), null),
             );
             await until(
               () => clock.pending || world.cloud.pushes.length >= 2,
@@ -712,7 +722,7 @@ void main() {
             );
             usedBackoff = clock.pending;
             if (usedBackoff) clock.fire();
-            reached = await untilDone(sent, 'the relay to finish');
+            reached = (await untilDone(sent, 'the relay to finish')).reached;
             phone = (await devices.all()).single.id!;
           });
 
@@ -770,12 +780,13 @@ void main() {
           late List<int> reached;
 
           setUp(() async {
-            reached = await sender.push(41, (
+            reached = (await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null)).reached;
           });
 
           test(
@@ -840,7 +851,8 @@ void main() {
               chatId: 12,
               decisionId: 7,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null);
             kept = [for (final device in await devices.all()) device.fcmToken];
           });
 
@@ -901,7 +913,8 @@ void main() {
               chatId: 12,
               decisionId: 7,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null);
 
             expect(
               [world.cloud.pushes.length, log],
@@ -953,19 +966,21 @@ void main() {
           late int firstPushCount;
 
           setUp(() async {
-            final first = await sender.push(41, (
+            final first = (await sender.push(41, (
               type: CallType.decision,
               chatId: 12,
               decisionId: 7,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null)).reached;
             firstPushCount = world.cloud.pushes.length;
-            final second = await sender.push(42, (
+            final second = (await sender.push(42, (
               type: CallType.stopped,
               chatId: 4,
               decisionId: null,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null)).reached;
             reached = [first, second];
           });
 
@@ -1030,7 +1045,8 @@ void main() {
               chatId: 12,
               decisionId: 7,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null);
           });
 
           test('then the cloud is asked once, and nothing more.', () {
@@ -1083,7 +1099,8 @@ void main() {
               chatId: 12,
               decisionId: 7,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null);
             read = await world.appReadsNow();
           });
 
@@ -1136,7 +1153,8 @@ void main() {
               chatId: 12,
               decisionId: 7,
               approvalId: null,
-            ));
+              threadId: null,
+            ), null);
 
             expect(
               world.said.last,
@@ -1189,14 +1207,15 @@ void main() {
                   chatId: 12,
                   decisionId: 7,
                   approvalId: null,
-                )),
+                  threadId: null,
+                ), null),
               );
               await until(() => clock.pending, what: 'the push to wait');
               await Pairing(
                 withSession: <T>(action) => action(sessionBuilder.build()),
               ).reset();
               clock.fire();
-              reached = await untilDone(sent, 'the push to end');
+              reached = (await untilDone(sent, 'the push to end')).reached;
             });
 
             test('then the cloud is asked once, and not again.', () {
@@ -1258,12 +1277,13 @@ void main() {
             late List<int> reached;
 
             setUp(() async {
-              reached = await sender.push(41, (
+              reached = (await sender.push(41, (
                 type: CallType.decision,
                 chatId: 12,
                 decisionId: 7,
                 approvalId: null,
-              ));
+                threadId: null,
+              ), null)).reached;
             });
 
             test('then the cloud is asked for "phone-1" alone.', () {

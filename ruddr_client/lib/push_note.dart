@@ -7,8 +7,9 @@
 /// A note is libsodium's sealed box (`crypto_box_seal`: X25519, then
 /// XSalsa20 and Poly1305), through pinenacl, as unpadded base64url text.
 /// What it seals is the push's data as its message would carry it in the
-/// clear, `{type, callId, chatId?, decisionId?, approvalId?, gone?}`, as
-/// JSON: an opened note goes down the same paths as a clear message's data.
+/// clear, `{type, callId, chatId?, decisionId?, approvalId?, threadId?,
+/// gone?}`, as JSON: an opened note goes down the same paths as a clear
+/// message's data.
 /// A call's own, not its gone's, carries its words too, `heading` and
 /// `title`, which the phone shows with nothing asked of the PC (S557, A576).
 library;

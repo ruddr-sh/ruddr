@@ -4621,6 +4621,10 @@ Call? callOf(wire.CallView view) {
         null => null,
       },
       approval: view.approvalId,
+      thread: switch (view.threadId) {
+        final id? => ChatThreadId(id),
+        null => null,
+      },
     ),
     at: view.at,
     showAs: switch (view.showAs) {
@@ -4653,12 +4657,15 @@ CallType? callTypeOf(wire.CallType type) => switch (type) {
   _ => null,
 };
 
-/// [place] as the server takes it.
-wire.AppPlace appPlaceOf(AppPlace place) => wire.AppPlace(
-  platform: devicePlatformOf(place.platform),
-  front: place.front,
-  chatId: place.chat?.value,
-);
+/// [place] as the server takes it, with the calls it shows you where the
+/// server [hearsShown] (S834).
+wire.AppPlace appPlaceOf(AppPlace place, {bool hearsShown = false}) =>
+    wire.AppPlace(
+      platform: devicePlatformOf(place.platform),
+      front: place.front,
+      chatId: place.chat?.value,
+      shown: hearsShown ? place.shown : null,
+    );
 
 /// [platform], what the app runs on, as the server names it (S272).
 wire.DevicePlatform devicePlatformOf(TargetPlatform platform) =>

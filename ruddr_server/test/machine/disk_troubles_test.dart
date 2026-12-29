@@ -397,7 +397,7 @@ final class _Told {
             ),
       push: (call, data, words) async {
         told.calls.add((id: call, data: data, words: words));
-        return reaches;
+        return (reached: reaches, owed: false);
       },
       gone: (call, _, to) async => told.gones.add((id: call, to: to)),
       log: printOnFailure,

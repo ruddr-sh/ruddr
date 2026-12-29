@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
+import 'package:ruddr_flutter/src/model/chat_thread.dart' show ChatThreadId;
 import 'package:ruddr_flutter/src/model/decision.dart' show DecisionId;
 import 'package:ruddr_flutter/src/phone/push.dart';
 
@@ -64,6 +65,7 @@ void main() {
         'words': (notes['words']! as Map)['fields'],
         'finished': (notes['finished']! as Map)['fields'],
         'finishedAgain': (notes['finishedAgain']! as Map)['fields'],
+        'thread': (notes['thread']! as Map)['fields'],
         'kindAlone': (notes['kindAlone']! as Map)['fields'],
         'disk': (notes['disk']! as Map)['fields'],
         'gone': (notes['gone']! as Map)['fields'],
@@ -104,6 +106,27 @@ void main() {
         ),
         posted: DateTime.fromMillisecondsSinceEpoch(1766286000000),
       ));
+    },
+  );
+
+  test(
+    "Given the payload the extension keeps of an answer in Search's side thread 9, call 44, as its tests hold it to, "
+    'when the app reads it back, '
+    "then it is that thread's answer, which its tap opens (S834).",
+    () {
+      final payload = _keptOf('thread').payload;
+
+      final pushed = pushedOf(payload);
+
+      expect(
+        pushed?.item,
+        const CallItem(
+          CallType.finished,
+          ChatId(12),
+          thread: ChatThreadId(9),
+          call: 44,
+        ),
+      );
     },
   );
 

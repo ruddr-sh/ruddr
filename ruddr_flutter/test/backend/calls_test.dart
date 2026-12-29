@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 
 import '../support/fake_api.dart';
@@ -38,11 +39,28 @@ List<(wire.DevicePlatform, bool, int?)> placesOn(
   for (final place in watch.places) (place.platform, place.front, place.chatId),
 ];
 
+/// The calls each place the server heard on [watch] says the app showed;
+/// null where it says nothing of them.
+List<List<int>?> shownOn(
+  ({StreamController<wire.CallEvent> stream, List<wire.AppPlace> places}) watch,
+) => [for (final place in watch.places) place.shown];
+
+/// The server saying it hears which calls the app showed (S834).
+final hearsShown = wire.CallEvent(kind: wire.CallEventKind.hearsShown);
+
 /// The app reading Search's chat, in front on Windows.
 const readingSearch = AppPlace(
   platform: TargetPlatform.windows,
   front: true,
   chat: ChatId(2),
+);
+
+/// The app there still, having shown you the calls [shown].
+AppPlace readingSearchShown(List<int> shown) => AppPlace(
+  platform: TargetPlatform.windows,
+  front: true,
+  chat: const ChatId(2),
+  shown: shown,
 );
 
 void main() {
@@ -133,6 +151,70 @@ void main() {
           (wire.DevicePlatform.windows, true, 2),
           (wire.DevicePlatform.windows, true, 4),
         ]);
+      },
+    );
+
+    test(
+      "when it shows call 41, the server from before S834 having said nothing of it, "
+      'then the server hears no word of what it showed.',
+      () async {
+        places.add(readingSearchShown([41]));
+        await pumpEventQueue();
+
+        expect(shownOn(api.callWatches.single), [null, null]);
+      },
+    );
+
+    test(
+      'when the server says it hears what the app shows, and the app shows call 41, '
+      'then the server hears its place again at once, with none shown, then with call 41 (S834).',
+      () async {
+        await api.tellCall(hearsShown);
+        places.add(readingSearchShown([41]));
+        await pumpEventQueue();
+
+        expect(shownOn(api.callWatches.single), [
+          null,
+          <int>[],
+          [41],
+        ]);
+      },
+    );
+
+    test(
+      'when the app showed call 41, and its stream opens again, on a server that says it hears it, '
+      'then that server hears of call 41 once it said so, and not before (S834).',
+      () async {
+        await api.tellCall(hearsShown);
+        places.add(readingSearchShown([41]));
+        final opened = api.callsOpened;
+        await api.close();
+        await opened;
+        await api.tellCall(hearsShown);
+
+        expect(shownOn(api.callWatches.last), [
+          null,
+          [41],
+        ]);
+      },
+    );
+
+    test(
+      "when the server calls a turn that answered in Observações's side thread 9, "
+      'then the call names that thread (S834).',
+      () async {
+        await api.tellCall(
+          called(
+            screenCheck.copyWith(
+              type: wire.CallType.finished,
+              decisionId: null,
+              decisionKind: null,
+              threadId: 9,
+            ),
+          ),
+        );
+
+        expect(calls.said.single.item.thread, const ChatThreadId(9));
       },
     );
 

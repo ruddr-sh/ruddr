@@ -13,7 +13,13 @@ typedef PushData = ({
   int? chatId,
   int? decisionId,
   String? approvalId,
+  int? threadId,
 });
+
+/// What came of a push (S834): the ids of the devices the relay sent it to,
+/// and whether it's still [owed] to one it couldn't be sent to now, which
+/// its caller sends it to again.
+typedef Pushed = ({List<int> reached, bool owed});
 
 /// A call's words, as its notification says them (A386; calls.md, *A42's
 /// answers*): its [heading], its chat and its kind, over its [title], which
@@ -37,6 +43,8 @@ typedef PushWords = ({String heading, String? title});
 /// The relay's answers: sent, the device reached; gone, the device
 /// forgotten; later, tried again up to [retries] more times, after its
 /// wait, else [backoff]; failed, or one this server doesn't know, logged.
+/// A push that couldn't leave is owed still (S834; [Pushed]): the cloud out
+/// of reach, later past its tries, or this server stopping meanwhile.
 /// One that says nothing goes now (no plan, the cloud's pushes off, or the
 /// machine signed out) is logged once, until a push goes through, and
 /// nothing more is sent for that push. Pushes go one at a time, their
@@ -88,11 +96,17 @@ final class FcmSender {
   var _closed = false;
   final _closing = Completer<void>();
 
-  /// Pushes [data], the call's of the row [call], to every device, with the
-  /// call's [words], after the pushes before it. Returns the ids of the
-  /// devices the relay sent it to, the call's gone's ([gone]).
-  Future<List<int>> push(int call, PushData data, [PushWords? words]) =>
-      _inTurn(() => _sendAll(call, data, words: words, gone: false));
+  /// Pushes [data], the call's of the row [call], with the call's [words],
+  /// to every device but those of the ids in [but], which it reached before,
+  /// after the pushes before it. What came of it: the devices the relay sent
+  /// it to are its gone's ([gone]).
+  Future<Pushed> push(
+    int call,
+    PushData data,
+    PushWords? words, {
+    Set<int> but = const {},
+  }) =>
+      _inTurn(() => _sendAll(call, data, words: words, gone: false, but: but));
 
   /// Tells the devices of the ids in [reached], those still registered,
   /// that [data]'s call, of the row [call], is gone (S112), after the
@@ -109,25 +123,28 @@ final class FcmSender {
   }
 
   /// Sends [call]'s [data], with its [words], or its [gone], to every
-  /// device, or to those whose ids are [to], one after another; returns the
-  /// ids of those the relay sent it to.
-  Future<List<int>> _sendAll(
+  /// device, or to those whose ids are [to], none of those in [but], one
+  /// after another; what came of it.
+  Future<Pushed> _sendAll(
     int call,
     PushData data, {
     required bool gone,
     PushWords? words,
     Set<int>? to,
+    Set<int> but = const {},
   }) async {
-    if (_closed) return const [];
+    if (_closed) return (reached: const <int>[], owed: true);
     final List<Device> targets;
     try {
       targets = [
         for (final device in await devices.all())
-          if (to == null || to.contains(device.id)) device,
+          if ((to == null || to.contains(device.id)) &&
+              !but.contains(device.id))
+            device,
       ];
     } on Object catch (error) {
       _log('could not read the devices to push to: $error');
-      return const [];
+      return (reached: const <int>[], owed: true);
     }
     final fields = _withinLimit({
       'type': data.type.name,
@@ -135,6 +152,7 @@ final class FcmSender {
       'chatId': ?data.chatId?.toString(),
       'decisionId': ?data.decisionId?.toString(),
       'approvalId': ?data.approvalId,
+      'threadId': ?data.threadId?.toString(),
       if (gone) 'gone': '1',
       if (words != null && !gone) ...{
         'heading': words.heading,
@@ -145,6 +163,7 @@ final class FcmSender {
         ? 'a ${data.type.name} call\'s gone'
         : 'a ${data.type.name} call';
     final reached = <int>[];
+    var owed = false;
     for (final device in targets) {
       final took = await _relay(
         device.fcmToken,
@@ -152,10 +171,20 @@ final class FcmSender {
         gone ? cloud.PushKind.background : cloud.PushKind.alert,
         what,
       );
-      if (took == _Took.stop) return reached;
-      if (took == _Took.sent) reached.add(device.id!);
+      switch (took) {
+        case _Took.sent:
+          reached.add(device.id!);
+        case _Took.not:
+          break;
+        case _Took.later:
+          owed = true;
+        case _Took.away:
+          return (reached: reached, owed: true);
+        case _Took.stop:
+          return (reached: reached, owed: owed);
+      }
     }
-    return reached;
+    return (reached: reached, owed: owed);
   }
 
   /// Sends [fields], a data message's, to the phone of [token] through
@@ -169,13 +198,13 @@ final class FcmSender {
     String what,
   ) async {
     for (var retry = 0; ; retry++) {
-      if (_closed) return _Took.stop;
+      if (_closed) return _Took.away;
       final String? noteKey;
       try {
         noteKey = await devices.noteKeyOf(token);
       } on Object catch (error) {
         _log('could not read a device\'s note key: $error');
-        return _Took.not;
+        return _Took.later;
       }
       if (noteKey == null) return _Took.not;
       final String note;
@@ -190,7 +219,7 @@ final class FcmSender {
         answer = await relay(token, note, kind);
       } on AgentException catch (error) {
         // Unreachable, the account logged it.
-        if (error.kind != AgentErrorKind.invalid) return _Took.not;
+        if (error.kind != AgentErrorKind.invalid) return _Took.away;
         return _stop(
           'this machine isn\'t signed in to Ruddr\'s cloud: no push '
           'through its relay',
@@ -227,7 +256,9 @@ final class FcmSender {
             cloud.PushOutcome.failed ||
             cloud.PushOutcome.unknown:
           _log('Ruddr\'s relay couldn\'t push $what (${answer.outcome.name})');
-          return _Took.not;
+          return answer.outcome == cloud.PushOutcome.later
+              ? _Took.later
+              : _Took.not;
       }
     }
   }
@@ -294,6 +325,8 @@ final class FcmSender {
   }
 }
 
-/// What came of a push to one device: [sent] to it, [not] to it, or
-/// [stop]ped, with nothing more sent for that push.
-enum _Took { sent, not, stop }
+/// What came of a push to one device: [sent] to it; [not] to it, nor to be;
+/// to it [later] (S834); or nothing more sent for that push: its way out is
+/// [away], and it goes later to it and the rest, or [stop]ped, and it goes
+/// to none of them.
+enum _Took { sent, not, later, away, stop }

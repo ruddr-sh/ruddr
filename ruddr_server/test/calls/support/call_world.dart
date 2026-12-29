@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart'
 import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/calls/fcm_sender.dart'
     show PushData, PushWords;
+import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
@@ -21,10 +22,16 @@ import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 
 /// The calls as `run` wires them, on a decision world: what they push kept
-/// in [pushes] in place of FCM, their clock movable by [advance]. Stopped
-/// after the test or group that started it.
+/// in [pushes] in place of FCM, their clock movable by [advance], and what
+/// they wait for with it. Stopped after the test or group that started it.
 final class CallWorld {
-  CallWorld._(this.decisions, this._sessionBuilder, this._before);
+  CallWorld._(
+    this.decisions,
+    this._sessionBuilder,
+    this._before,
+    this._threads,
+    this._comesBack,
+  );
 
   /// Starts the services, the calls unless [calling] is false: then
   /// [restart] starts them. Their chats start in [roles], on hc's [core]
@@ -32,7 +39,8 @@ final class CallWorld {
   /// [waitsForHc] (ChatWorld.start); a start that tells nothing is called
   /// after [startLimit]. With [typesNotes], what an
   /// agent is owed is typed in. The sessions that ran outside the app are
-  /// [outside]'s.
+  /// [outside]'s. A chat holds side [threads] when told to, and a start
+  /// waits [comesBack] for the apps, as the server does.
   static Future<CallWorld> start(
     TestSessionBuilder sessionBuilder, {
     bool calling = true,
@@ -42,7 +50,10 @@ final class CallWorld {
     FakeHcCore? core,
     bool waitsForHc = true,
     OutsideSessions? outside,
+    bool threads = false,
+    Duration comesBack = Duration.zero,
   }) async {
+    ThreadService? held;
     final world = CallWorld._(
       await DecisionWorld.start(
         sessionBuilder,
@@ -52,26 +63,45 @@ final class CallWorld {
         core: core,
         waitsForHc: waitsForHc,
         outside: outside,
+        beforeRows: !threads
+            ? null
+            : (chats) async {
+                final folder = await Directory.systemTemp.createTemp('calls.');
+                addTearDown(() => folder.delete(recursive: true));
+                final service = held = ThreadService(
+                  directory: folder.path,
+                  withSession: chats.withSession,
+                  agents: chats.agents,
+                  transcripts: chats.transcripts,
+                  team: chats.team,
+                  list: chats.list,
+                );
+                addTearDown(service.close);
+                await service.start();
+              },
       ),
       sessionBuilder,
       // The calls of the worlds before this one, on the same database.
       await _earlierCalls(sessionBuilder),
+      held,
+      comesBack,
     );
     if (calling) await world.restart();
     return world;
   }
 
   /// How many calls the worlds before this one made on the same database,
-  /// their pushes' devices dropped: their gones are none of this world's.
+  /// their pushes' devices dropped, and none owed: their gones and their
+  /// pushes are none of this world's.
   static Future<int> _earlierCalls(TestSessionBuilder sessionBuilder) async {
     final session = sessionBuilder.build();
     final earlier = await Call.db.find(session);
     for (final call in earlier) {
-      if (call.pushedTo != null) {
+      if (call.pushedTo != null || call.owed != null) {
         await Call.db.updateRow(
           session,
-          call.copyWith(pushedTo: null),
-          columns: (t) => [t.pushedTo],
+          call.copyWith(pushedTo: null, owed: null),
+          columns: (t) => [t.pushedTo, t.owed],
         );
       }
     }
@@ -84,8 +114,21 @@ final class CallWorld {
   /// What the calls pushed, in order.
   final pushes = <PushData>[];
 
+  /// Whether no push leaves (S834): the cloud out of reach, or Google busy.
+  var away = false;
+
+  /// The pushes that couldn't leave, in order.
+  final heldUp = <PushData>[];
+
   /// The words each push in [pushes] carried, in its order (S557).
   final pushedWords = <PushWords?>[];
+
+  /// Forgets what was pushed so far, for a scenario to begin past it.
+  void forgetPushes() {
+    pushes.clear();
+    pushedWords.clear();
+    pushedCalls.clear();
+  }
 
   /// The row each of [pushes] named its call by (S564), in order.
   final pushedCalls = <int>[];
@@ -105,13 +148,32 @@ final class CallWorld {
   late CallService calls;
   var _calling = false;
 
+  /// The chats' side threads, when the world holds them.
+  ThreadService get threads => _threads!;
+
   final TestSessionBuilder _sessionBuilder;
   final int _before;
+  final ThreadService? _threads;
+  Duration _comesBack;
   var _ahead = Duration.zero;
+  final _waits = <_Wait>[];
   final _transcripts = <String, File>{};
 
-  /// Moves the calls' clock [by] ahead of the machine's.
-  void advance(Duration by) => _ahead += by;
+  /// Moves the calls' clock [by] ahead of the machine's, and ends what they
+  /// wait for that runs out by then.
+  void advance(Duration by) {
+    _ahead += by;
+    for (final wait in [..._waits]) {
+      if (wait.until <= _ahead) wait.end();
+    }
+    _waits.removeWhere((wait) => !wait.isActive);
+  }
+
+  Timer _wait(Duration after, void Function() then) {
+    final wait = _Wait(_ahead + after, then);
+    _waits.add(wait);
+    return wait;
+  }
 
   /// New calls, on the database through [withSession] when given, stopped
   /// after the test or group that made them.
@@ -125,15 +187,22 @@ final class CallWorld {
       transcripts: chats.transcripts,
       projects: decisions.projects,
       asks: chats.asks,
-      push: (call, data, words) async {
+      threads: _threads,
+      push: (call, data, words, {but = const {}}) async {
+        if (away) {
+          heldUp.add(data);
+          return (reached: const <int>[], owed: true);
+        }
         pushedCalls.add(call);
         pushes.add(data);
         pushedWords.add(words);
-        return reaches;
+        return (reached: reaches, owed: false);
       },
       gone: (call, data, to) async =>
           gones.add((call: call, data: data, to: to)),
       now: () => DateTime.now().add(_ahead),
+      comesBack: _comesBack,
+      timer: _wait,
       log: logLines.add,
     );
     addTearDown(calls.close);
@@ -143,8 +212,13 @@ final class CallWorld {
   /// Stops the calls and starts them again on the same rows, as a restart
   /// of the server does; the chats and the decisions go on. The new calls
   /// reach the database through [withSession] when given; a start that
-  /// fails throws, its calls still [calls].
-  Future<void> restart({WithSession? withSession}) async {
+  /// fails throws, its calls still [calls]. From then on a start waits
+  /// [comesBack] for the apps, when given.
+  Future<void> restart({
+    WithSession? withSession,
+    Duration? comesBack,
+  }) async {
+    _comesBack = comesBack ?? _comesBack;
     if (_calling) await calls.close();
     calls = _callsOn(withSession);
     _calling = true;
@@ -394,40 +468,84 @@ final class CallWorld {
   }
 }
 
+/// What the calls wait for, until it's as far ahead as [until] on their
+/// clock (CallWorld.advance).
+final class _Wait implements Timer {
+  _Wait(this.until, this._then);
+
+  final Duration until;
+  final void Function() _then;
+
+  void end() {
+    if (!isActive) return;
+    isActive = false;
+    _then();
+  }
+
+  @override
+  var isActive = true;
+
+  @override
+  void cancel() => isActive = false;
+
+  @override
+  int get tick => 0;
+}
+
 /// An app watching the calls: the calls it got, and where it says it is.
 final class Watching {
-  Watching._(this._places, this.calls);
+  Watching._(this._places, this.calls, this._at);
 
   final StreamController<AppPlace> _places;
 
   /// The calls it got, in order.
   final List<CallView> calls;
 
+  AppPlace _at;
+
   /// Says it's at [place] now.
-  void at(AppPlace place) => _places.add(place);
+  void at(AppPlace place) => _places.add(_at = place);
+
+  /// Says it has shown the calls it got, where it is (S834).
+  void saysItShowed() =>
+      at(_at.copyWith(shown: [for (final call in calls) call.id]));
 
   /// Ends its places' stream, its watch going on.
   Future<void> endPlaces() => _places.close();
 }
 
 /// Watches [world]'s calls as an app at [place], from now until the test or
-/// group ends.
+/// group ends: one that says nothing of those it got, its line gone, until
+/// told to ([Watching.saysItShowed]).
 Watching watchAs(CallWorld world, AppPlace place) {
   // Sync: the place stands as soon as it's sent.
   final places = StreamController<AppPlace>(sync: true);
   final calls = <CallView>[];
   final subscription = world.calls
       .watch(places.stream)
+      .where((event) => event.kind == CallEventKind.call)
       .listen((event) => calls.add(event.call!));
   addTearDown(subscription.cancel);
   places.add(place);
-  return Watching._(places, calls);
+  return Watching._(places, calls, place);
 }
 
-/// The desktop app at [chatId], or at none, [front] or behind.
-AppPlace desktopAt({required bool front, int? chatId}) =>
-    AppPlace(platform: DevicePlatform.windows, front: front, chatId: chatId);
+/// The desktop app at [chatId], or at none, [front] or behind: one from
+/// before S834, which doesn't say what it showed, unless told [shown].
+AppPlace desktopAt({required bool front, int? chatId, List<int>? shown}) =>
+    AppPlace(
+      platform: DevicePlatform.windows,
+      front: front,
+      chatId: chatId,
+      shown: shown,
+    );
 
-/// The phone at [chatId], or at none, [front] or behind.
-AppPlace phoneAt({required bool front, int? chatId}) =>
-    AppPlace(platform: DevicePlatform.android, front: front, chatId: chatId);
+/// The phone at [chatId], or at none, [front] or behind: one from before
+/// S834, unless told [shown], as [desktopAt].
+AppPlace phoneAt({required bool front, int? chatId, List<int>? shown}) =>
+    AppPlace(
+      platform: DevicePlatform.android,
+      front: front,
+      chatId: chatId,
+      shown: shown,
+    );

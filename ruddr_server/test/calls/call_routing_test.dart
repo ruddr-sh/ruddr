@@ -143,6 +143,7 @@ void main() {
               chatId: agent.chatId,
               decisionId: null,
               approvalId: null,
+              threadId: null,
             ),
           ]);
         });
@@ -346,6 +347,9 @@ void main() {
           events = [];
           final watching = endpoints.calls
               .watch(asOwner(sessionBuilder), places.stream)
+              // What comes first says only that the server hears what the app
+              // shows (S834).
+              .where((event) => event.kind != CallEventKind.hearsShown)
               .listen(events.add);
           addTearDown(watching.cancel);
           places.add(desktopAt(front: false));

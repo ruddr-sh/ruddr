@@ -756,11 +756,11 @@ void main() {
             });
 
             test(
-              'then its coordinator is typed one line, of its give-up, as today\'s give-up words it.',
+              'then its coordinator is typed one line, of its give-up, saying why it stopped (S834).',
               () {
                 expect(
                   watched,
-                  'implementer stopped: blocked (stop $stop) · '
+                  'implementer stopped: Lost connection for 1 hour (stop $stop) · '
                   'ruddr agent forward implementer $stop',
                 );
               },

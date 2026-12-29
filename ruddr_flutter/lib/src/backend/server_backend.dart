@@ -5144,29 +5144,39 @@ final class ServerBackend implements Backend {
 
   /// Each opening of `calls.watch` sends the newest of [places] at once,
   /// since the server routes each call by where the app is, then each place
-  /// after it. A call of a kind the app doesn't know, or an event of one,
-  /// shows nothing.
+  /// after it, with the calls it showed you from when the server says it
+  /// hears them (S834), as one from before never does. A call of a kind the
+  /// app doesn't know, or an event of one, shows nothing.
   @override
   Stream<Call> watchCalls(Stream<AppPlace> places) => Stream.multi((listener) {
     AppPlace? newest;
     StreamController<wire.AppPlace>? sending;
+    var hearsShown = false;
     final placed = places.listen((place) {
       newest = place;
-      sending?.add(appPlaceOf(place));
+      sending?.add(appPlaceOf(place, hearsShown: hearsShown));
     });
     final calls =
         _watched(() {
           unawaited(sending?.close());
           final opening = sending = StreamController<wire.AppPlace>();
+          hearsShown = false;
           if (newest case final place?) opening.add(appPlaceOf(place));
           return _api.watchCalls(opening.stream);
         }).listen(
           (event) {
-            if (event case wire.CallEvent(
-              kind: wire.CallEventKind.call,
-              call: final view?,
-            )) {
-              if (callOf(view) case final call?) listener.add(call);
+            switch (event) {
+              case wire.CallEvent(
+                kind: wire.CallEventKind.call,
+                call: final view?,
+              ):
+                if (callOf(view) case final call?) listener.add(call);
+              case wire.CallEvent(kind: wire.CallEventKind.hearsShown):
+                hearsShown = true;
+                if (newest case final place?) {
+                  sending?.add(appPlaceOf(place, hearsShown: true));
+                }
+              case _:
             }
           },
           onError: listener.addError,

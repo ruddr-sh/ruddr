@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:ruddr_client/call_words.dart' as words;
+import 'package:ruddr_client/interruption_words.dart' as said;
 import 'package:ruddr_client/message_words.dart' show ChatNames;
-import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
+import 'package:serverpod/serverpod.dart'
+    show ColumnOrderingOperations, ColumnSelections;
 
 import '../agents/agent_machine.dart' show ForYouKind;
+import '../agents/agent_programs.dart' show programOf;
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart' show noStatusWords;
 import '../chats/chat_list.dart';
@@ -13,6 +16,7 @@ import '../generated/protocol.dart';
 import '../projects/project_service.dart';
 import '../server_clock.dart';
 import '../team/member_asks.dart';
+import '../threads/thread_service.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/pager.dart';
@@ -34,6 +38,21 @@ typedef CallItem = ({
   DateTime moment,
   DateTime at,
 });
+
+/// How long an app has to say it showed a toast, before it goes on to where
+/// you are without it (S834): its line may have gone with nothing said, as a
+/// phone's in a tunnel.
+const confirmsWithin = Duration(seconds: 10);
+
+/// How long a start waits for the apps to come back before it calls (S834):
+/// each opens its streams again within 4 s of the server listening (SPEC
+/// §12.4), and says where it is.
+const comesBackWithin = Duration(seconds: 6);
+
+/// How long after [tries] in a row that couldn't leave a push goes again
+/// (S834): 15 s, doubling to a minute, where it stays.
+Duration pushesAgainAfter(int tries) =>
+    Duration(seconds: tries >= 2 ? 60 : 15 << tries);
 
 /// The calls (S51; SPEC §24): what needs you, told once per item, to the
 /// apps where you are.
@@ -70,7 +89,8 @@ typedef CallItem = ({
 ///   tail reads them; a member's first task is its coordinator's. Its
 ///   answer is the agent's words after yours in that turn, as the row's
 ///   answeredAt reads it (S82), which an interrupt ends unanswered: a turn
-///   with none, or a progress note alone, calls nothing.
+///   with none, or a progress note alone, calls nothing. One that answered
+///   in a side thread names it, and says its words there (S834).
 ///
 /// Each call writes its event for you as its row is kept, whether or not
 /// it rings, and wherever it shows (S211; shell.md, One event for you):
@@ -82,6 +102,28 @@ typedef CallItem = ({
 /// any in front, a toast on each of those alone; else a push to each phone
 /// and a notification on each desktop. A place counts as in front only
 /// while it's [fresh] and its stream is open.
+///
+/// A call is owed until a device has shown it (S834; [_Owed]), which its row
+/// keeps ([Call.owed]), so that a start takes up what a stop left:
+///
+/// ```text
+/// made ─▶ owed ─▶ in front: a toast ─▶ an app says it showed it ─▶ shown
+///          ▲          │ none does within [confirmsWithin]
+///          │          ▼
+///          │      goes where you are, without those
+///          │          │
+///          │      behind: a push ─▶ it left ───────────────────▶ shown
+///          │          │ it couldn't: no way to the cloud, Google busy
+///          └──────────┘ again, as [pushesAgain] says
+/// ```
+///
+/// One that no device got, the desktop away and no phone to push to, is owed
+/// still: it goes again as an app that can show it says where it is.
+///
+/// It's owed no more, and goes nowhere, once what it's about waits for you
+/// no more ([_stillWaits]). A start holds its calls for [comesBack], for the
+/// apps to say where they are again. An app from before S834 tells nothing
+/// of what it shows, and what it's sent counts as shown, as it did.
 ///
 /// A pushed call's gone (S112) goes to each device its push reached once
 /// what it's about no longer waits for you, wherever that happened, as
@@ -100,12 +142,17 @@ final class CallService {
     required this.transcripts,
     this.projects,
     this.asks,
+    this.threads,
     this.push,
     this.gone,
     this.fresh = const Duration(seconds: 90),
+    this.comesBack = comesBackWithin,
+    this.pushesAgain = pushesAgainAfter,
     DateTime Function()? now,
+    Timer Function(Duration after, void Function() then)? timer,
     void Function(String message)? log,
   }) : _now = now ?? serverNow,
+       _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 
   final WithSession withSession;
@@ -126,9 +173,19 @@ final class CallService {
   /// without it, a member's Allow? and stop call as anyone's do.
   final MemberAsks? asks;
 
+  /// The chats' side threads, which say whose answer a turn's was, and its
+  /// words there (S834); without them, each is its chat's.
+  final ThreadService? threads;
+
   /// Pushes a call, by its row's id, to the phones ([FcmSender.push]) with
-  /// its words, giving the ids of the devices it reached; none without it.
-  final Future<List<int>> Function(int call, PushData data, PushWords? words)?
+  /// its words, but to those of the ids in `but`, which it reached already;
+  /// what came of it. None without it.
+  final Future<Pushed> Function(
+    int call,
+    PushData data,
+    PushWords? words, {
+    Set<int> but,
+  })?
   push;
 
   /// Tells the devices of the ids given, those a call's push reached, that
@@ -138,7 +195,15 @@ final class CallService {
   /// How long an app's place stands after it sent it.
   final Duration fresh;
 
+  /// How long a start holds its calls for the apps to come back.
+  final Duration comesBack;
+
+  /// How long after so many tries in a row that couldn't leave a push goes
+  /// again.
+  final Duration Function(int tries) pushesAgain;
+
   final DateTime Function() _now;
+  final Timer Function(Duration after, void Function() then) _timer;
   final void Function(String message) _log;
 
   /// When the server first made calls.
@@ -184,6 +249,22 @@ final class CallService {
   /// The calls pushed whose gone hasn't gone, by id (S112): those whose
   /// rows keep the devices their pushes reached, and those being pushed.
   final _pushed = <int, Call>{};
+
+  /// The calls no device has shown yet, by id, in the order they were made
+  /// (S834).
+  final _owed = <int, _Owed>{};
+
+  /// Those whose push couldn't leave, the oldest first.
+  final _unsent = <_Owed>[];
+
+  /// Runs out as the next of [_unsent] goes again, after [_tries] in a row
+  /// that couldn't leave.
+  Timer? _again;
+  var _tries = 0;
+
+  /// Whether the apps had their time to come back since the start.
+  var _back = false;
+  Timer? _comingBack;
 
   /// The pushes and the gones, one at a time in the order the checks made
   /// them, so that a gone comes after its push, and before a push of the
@@ -245,8 +326,10 @@ final class CallService {
       ]);
       for (final call in made) {
         if (call.pushedTo?.isNotEmpty ?? false) _pushed[call.id!] = call;
+        if (call.owed ?? false) _owed[call.id!] = _Owed(call);
       }
       _read = true;
+      _awaitTheApps();
     } on Object {
       await _unfollow();
       rethrow;
@@ -255,18 +338,52 @@ final class CallService {
     }
   }
 
+  /// Has the calls that a start makes, and those a stop left owed, wait
+  /// [comesBack] for the apps to say where they are (S834), and for what
+  /// tells whether they still wait for you.
+  void _awaitTheApps() {
+    final backBy = Completer<void>();
+    if (comesBack == Duration.zero) {
+      _back = true;
+      backBy.complete();
+    } else {
+      _comingBack = _timer(comesBack, backBy.complete);
+    }
+    unawaited(
+      Future.wait([_listed.future, _decided.future, backBy.future]).then(
+        (_) => _queue(() async {
+          _back = true;
+          for (final owed in [..._owed.values]) {
+            if (!owed.went) await _goAgain(owed);
+          }
+        }),
+      ),
+    );
+  }
+
   /// Done once the first snapshots came, and the checks of what was read
-  /// so far, and the calls, pushes and gones they made, are.
+  /// so far, and the calls, pushes and gones they made, are: what waits for
+  /// its time, as a toast to be confirmed, aside.
   Future<void> get settled async {
     await Future.wait([_listed.future, _decided.future]);
-    await _checking;
-    await _pushes;
+    while (true) {
+      final checking = _checking;
+      final pushes = _pushes;
+      await checking;
+      await pushes;
+      if (identical(checking, _checking) && identical(pushes, _pushes)) return;
+    }
   }
 
   /// Stops following, and ends every app's stream, once the pushes and
   /// gones made go.
   Future<void> close() async {
     _closed = true;
+    _comingBack?.cancel();
+    _again?.cancel();
+    for (final owed in _owed.values) {
+      owed.confirming?.cancel();
+    }
     await _unfollow();
     await _checking;
     await _pushes;
@@ -284,7 +401,9 @@ final class CallService {
 
   /// The calls an app gets while it watches (calls.watch), from [places],
   /// where it is: none before it sends one, which counts as behind, as one
-  /// older than [fresh] or whose stream has closed does. No snapshot.
+  /// older than [fresh] or whose stream has closed does. No snapshot: first,
+  /// that this server hears which of them the app showed (S834), which its
+  /// places tell from then on ([AppPlace.shown]).
   Stream<CallEvent> watch(Stream<AppPlace> places) {
     final controller = StreamController<CallEvent>();
     final watcher = _Watcher(controller);
@@ -295,10 +414,17 @@ final class CallService {
           return;
         }
         _watchers.add(watcher);
+        watcher.add(CallEvent(kind: CallEventKind.hearsShown));
         watcher.following = places.listen(
-          (place) => watcher
-            ..place = place
-            ..placedAt = _now(),
+          (place) {
+            watcher
+              ..place = place
+              ..placedAt = _now();
+            for (final call in place.shown ?? const <int>[]) {
+              if (_owed[call] case final owed?) _shown(owed);
+            }
+            _giveUngot(watcher);
+          },
           onError: (Object _) => watcher.ended = true,
           onDone: () => watcher.ended = true,
         );
@@ -561,8 +687,33 @@ final class CallService {
     return null;
   }
 
-  /// Why [row]'s agent stopped, as a member's line says it.
+  /// Why [row]'s agent stopped, as a member's line says it, and, from a
+  /// capital, a stop's call to you (S834).
   Future<String> _stopWords(ChatListRow row) async {
+    // What Ruddr tried to resume for so long, then left to you (S146), as its
+    // card says it.
+    if (row.interruption case Interruption(
+      :final cause,
+      :final since,
+      :final model,
+      waitsForYouSince: final until?,
+    )) {
+      return said.gaveUpWords(
+        switch (cause) {
+          InterruptionCause.connection => said.InterruptionCause.connection,
+          InterruptionCause.capacity => said.InterruptionCause.capacity,
+          InterruptionCause.usageLimit => said.InterruptionCause.usageLimit,
+          InterruptionCause.login => said.InterruptionCause.login,
+          InterruptionCause.restart => said.InterruptionCause.restart,
+          InterruptionCause.notInPlan => said.InterruptionCause.notInPlan,
+          InterruptionCause.unknown || null => said.InterruptionCause.other,
+        },
+        agent: programOf(row.agentKind)?.name ?? row.agentKind.name,
+        model: model,
+        since: since,
+        until: until,
+      );
+    }
     if (await agents.whyNotBack(row.chatId) case final why?) return why;
     final words = switch (row.stopped) {
       AgentStop.error => 'an error',
@@ -721,7 +872,7 @@ final class CallService {
       approvalId: null,
       moment: heard ? _now().toUtc() : end,
       at: heard ? agents.eventAt(chatId, end) : end,
-    ));
+    ), thread: await threads?.answeredIn(chatId, place));
   }
 
   /// Whether the turn that ended at [end] in [row]'s chat was yours, read
@@ -749,9 +900,10 @@ final class CallService {
   }
 
   /// Makes [item]'s call unless it was made, or came before the first
-  /// start: its row first, then where it goes.
-  Future<void> _call(CallItem item) async {
-    if (await _keep(item) case final row?) await _send(row);
+  /// start: its row first, then where it goes. A turn's answer in a side
+  /// thread names that [thread] (S834).
+  Future<void> _call(CallItem item, {int? thread}) async {
+    if (await _keep(item, thread: thread) case final row?) await _send(row);
   }
 
   /// Makes the calls of [items], due in one check, as [_call] does, but
@@ -783,26 +935,30 @@ final class CallService {
       }
     }
     for (final group in byPage.values) {
-      final kept =
-          [
-            for (final item in group) ?await _keep(item),
-          ]..sort((a, b) {
-            final byDecision = a.decisionId!.compareTo(b.decisionId!);
-            if (byDecision != 0) return byDecision;
-            // A question before a reply on it.
-            return (a.type == CallType.decision ? 0 : 1).compareTo(
-              b.type == CallType.decision ? 0 : 1,
-            );
-          });
-      if (kept.isNotEmpty) await _send(kept.first);
+      group.sort((a, b) {
+        final byDecision = a.decisionId!.compareTo(b.decisionId!);
+        if (byDecision != 0) return byDecision;
+        // A question before a reply on it.
+        return (a.type == CallType.decision ? 0 : 1).compareTo(
+          b.type == CallType.decision ? 0 : 1,
+        );
+      });
+      Call? sent;
+      for (final item in group) {
+        // The one that goes out is owed, and stands for the rest (S834).
+        final kept = await _keep(item, owed: sent == null);
+        sent ??= kept;
+      }
+      if (sent != null) await _send(sent);
     }
   }
 
   /// Keeps [item]'s call row unless it was made, or came before the first
   /// start; returns the row, or null for none. Its event for you is
   /// written first, at [CallItem.at], however its call shows after
-  /// (S211).
-  Future<Call?> _keep(CallItem item) async {
+  /// (S211). It's [owed] from then until a device has shown it (S834),
+  /// unless another stands for it.
+  Future<Call?> _keep(CallItem item, {bool owed = true, int? thread}) async {
     final key = _key(item.type, item.item);
     if (_made.contains(key) || item.moment.isBefore(_since)) return null;
     _made.add(key);
@@ -822,6 +978,8 @@ final class CallService {
             decisionId: item.decisionId,
             approvalId: item.approvalId,
             at: _now().toUtc(),
+            owed: owed ? true : null,
+            threadId: thread,
           ),
         ),
       );
@@ -834,49 +992,183 @@ final class CallService {
     return row;
   }
 
-  /// Sends [row]'s call where it goes, decided once for all the apps.
+  /// Sends [row]'s call where you are; as the server starts, once the apps
+  /// had their time to come back (S834).
   Future<void> _send(Call row) async {
+    final owed = _owed[row.id!] = _Owed(row);
+    if (_back) await _go(owed);
+  }
+
+  /// Sends [owed] again, where you are now, unless a device has shown it, or
+  /// what it's about waits for you no more. Whether it's being pushed.
+  Future<bool> _goAgain(_Owed owed) async {
+    if (!identical(_owed[owed.row.id], owed)) return false;
+    if (_stillWaits(owed.row) != false) return _go(owed);
+    _shown(owed);
+    return false;
+  }
+
+  /// Sends [owed] where it goes, decided once for all the apps, but those
+  /// that said nothing of its toast. Whether it's being pushed.
+  Future<bool> _go(_Owed owed) async {
+    owed.went = true;
+    final row = owed.row;
     final now = _now();
     final front = [
       for (final watcher in _watchers)
-        if (watcher.inFront(now, fresh)) watcher,
+        if (!owed.silent.contains(watcher) && watcher.inFront(now, fresh))
+          watcher,
     ];
-    if (front.any((watcher) => watcher.place!.chatId == row.chatId)) return;
+    final reading = [
+      for (final watcher in front)
+        if (watcher.place!.chatId == row.chatId) watcher,
+    ];
     if (front.isNotEmpty) {
-      final event = CallEvent(
-        kind: CallEventKind.call,
-        call: await _viewOf(row, CallShow.toast),
+      final told = reading.isEmpty ? front : reading;
+      // One that doesn't tell what it shows, or whose notification of it
+      // stands, has it.
+      final has = told.any(
+        (watcher) => !watcher.tellsShown || owed.notified.contains(watcher),
       );
-      for (final watcher in front) {
-        watcher.add(event);
+      // One in front on its chat shows nothing: it says it has it.
+      if (reading.isEmpty || !has) {
+        final event = CallEvent(
+          kind: CallEventKind.call,
+          call: await _viewOf(row, CallShow.toast),
+        );
+        for (final watcher in told) {
+          if (!owed.notified.contains(watcher)) watcher.add(event);
+        }
       }
-      return;
+      if (has) {
+        _shown(owed);
+        return false;
+      }
+      owed.silent.addAll(told);
+      owed.confirming = _timer(
+        confirmsWithin,
+        () => _queue(() => _goAgain(owed)),
+      );
+      return false;
     }
     final view = await _viewOf(row, CallShow.notification);
     final event = CallEvent(kind: CallEventKind.call, call: view);
     for (final watcher in _watchers) {
       // A phone's push stands for it.
-      if (watcher.onDesktop) watcher.add(event);
+      if (watcher.onDesktop && owed.notified.add(watcher)) watcher.add(event);
     }
     final push = this.push;
-    if (push != null) {
-      _pushed[row.id!] = row;
-      _inTurn('push', () async {
-        final reached = await push(row.id!, _dataOf(row), _wordsOf(view));
-        if (reached.isEmpty) {
-          _pushed.remove(row.id);
-          return;
-        }
-        await withSession(
-          (session) => Call.db.updateRow(
-            session,
-            row.copyWith(pushedTo: reached),
-            columns: (t) => [t.pushedTo],
-          ),
-        );
-      });
+    if (push == null) {
+      _went(owed);
+      return false;
+    }
+    _pushed[row.id!] = row;
+    _inTurn('push', () => _push(owed, push, _wordsOf(view)));
+    return true;
+  }
+
+  /// Pushes [owed] with its [words], in its turn, and keeps the devices it
+  /// reached: owed still where it couldn't leave, and going again (S834).
+  Future<void> _push(
+    _Owed owed,
+    Future<Pushed> Function(int, PushData, PushWords?, {Set<int> but}) push,
+    PushWords? words,
+  ) async {
+    final id = owed.row.id!;
+    // An app said it showed it meanwhile.
+    if (!identical(_owed[id], owed)) return;
+    final (:reached, owed: unsent) = await push(
+      id,
+      _dataOf(owed.row),
+      words,
+      but: owed.reached,
+    );
+    owed.reached.addAll(reached);
+    if (owed.reached.isEmpty && !unsent) _pushed.remove(id);
+    if (reached.isNotEmpty) {
+      await _update(
+        owed.row.copyWith(pushedTo: [...owed.reached]),
+        columns: (t) => [t.pushedTo],
+      );
+    }
+    if (unsent) {
+      // One an app showed while it went isn't.
+      if (identical(_owed[id], owed)) {
+        _unsent
+          ..add(owed)
+          ..sort((a, b) => a.row.id!.compareTo(b.row.id!));
+      }
+      if (_unsent.isNotEmpty) {
+        _again ??= _timer(pushesAgain(_tries++), () {
+          _again = null;
+          _queue(_pushAgain);
+        });
+      }
+      return;
+    }
+    _went(owed);
+    // The way is back: those that couldn't leave go now.
+    _tries = 0;
+    if (_unsent.isNotEmpty) _queue(_pushAgain);
+  }
+
+  /// Sends the first of those whose push couldn't leave that still waits for
+  /// you: the rest follow as it leaves ([_push]).
+  Future<void> _pushAgain() async {
+    while (_unsent.isNotEmpty) {
+      if (await _goAgain(_unsent.removeAt(0))) return;
     }
   }
+
+  /// [owed] went to each phone and each desktop there: shown, unless none got
+  /// it, with no phone to push to and no desktop there.
+  void _went(_Owed owed) {
+    final now = _now();
+    final got =
+        owed.reached.isNotEmpty ||
+        owed.notified.any(
+          (watcher) =>
+              _watchers.contains(watcher) && watcher.stands(now, fresh),
+        );
+    if (got) return _shown(owed);
+    owed.ungot = true;
+  }
+
+  /// Sends those no device got where you are now, the oldest first, as
+  /// [watcher], which can show them, says where it is: a desktop, or an app in
+  /// front.
+  void _giveUngot(_Watcher watcher) {
+    if (!watcher.onDesktop && !watcher.inFront(_now(), fresh)) return;
+    for (final owed in _owed.values) {
+      if (!owed.ungot ||
+          (!watcher.onDesktop && owed.silent.contains(watcher))) {
+        continue;
+      }
+      owed.ungot = false;
+      _queue(() => _goAgain(owed));
+    }
+  }
+
+  /// [owed] is owed no more: a device has shown it, or it waits for you no
+  /// more.
+  void _shown(_Owed owed) {
+    final id = owed.row.id!;
+    if (!identical(_owed[id], owed)) return;
+    _owed.remove(id);
+    _unsent.remove(owed);
+    owed.confirming?.cancel();
+    _inTurn(
+      'keep that a call was shown',
+      () => _update(owed.row.copyWith(owed: null), columns: (t) => [t.owed]),
+    );
+  }
+
+  Future<void> _update(
+    Call row, {
+    required ColumnSelections<CallTable> columns,
+  }) => withSession(
+    (session) => Call.db.updateRow(session, row, columns: columns),
+  );
 
   /// Tells the devices each pushed call [of] picks reached that it's gone,
   /// once what it's about no longer waits for you ([_stillWaits]): each
@@ -939,13 +1231,7 @@ final class CallService {
     if (gone != null && reached.isNotEmpty) {
       await gone(kept.id!, _dataOf(kept), reached);
     }
-    await withSession(
-      (session) => Call.db.updateRow(
-        session,
-        kept.copyWith(pushedTo: null),
-        columns: (t) => [t.pushedTo],
-      ),
-    );
+    await _update(kept.copyWith(pushedTo: null), columns: (t) => [t.pushedTo]);
   }
 
   /// Runs [step] after the pushes and gones before it, logging what
@@ -966,6 +1252,7 @@ final class CallService {
     chatId: row.chatId,
     decisionId: row.decisionId,
     approvalId: row.approvalId,
+    threadId: row.threadId,
   );
 
   /// What [view]'s push says of it, as a desktop's notification of it does
@@ -1013,13 +1300,14 @@ final class CallService {
       final id? => _decisions[id],
       null => null,
     };
-    final title = _titleOf(row, listed, decision);
+    final title = await _titleOf(row, listed, decision);
     return CallView(
       id: row.id!,
       type: row.type,
       chatId: row.chatId,
       decisionId: row.decisionId,
       approvalId: row.approvalId,
+      threadId: row.threadId,
       at: row.at,
       showAs: showAs,
       chatName: listed?.name ?? chat?.name,
@@ -1033,11 +1321,11 @@ final class CallService {
 
   /// [row]'s title, as its view says it ([CallView.title]): its first
   /// line, from [listed], its chat's row, or [decision].
-  static String? _titleOf(
+  Future<String?> _titleOf(
     Call row,
     ChatListRow? listed,
     Decision? decision,
-  ) => _lineOf(switch (row.type) {
+  ) async => _lineOf(switch (row.type) {
     CallType.decision || CallType.reply => decision?.question,
     CallType.approval => switch (listed?.pendingApprovals
         .where((approval) => approval.id == row.approvalId)
@@ -1046,7 +1334,17 @@ final class CallService {
       final approval? => approval.tool,
       null => null,
     },
-    CallType.stopped => listed?.status?.message,
+    // Its message alone once it's over, as calls.read may read it then.
+    CallType.stopped => switch (listed) {
+      final listed? when _stopOf(listed) != null => _fromCapital(
+        await _stopWords(listed),
+      ),
+      _ => listed?.status?.message,
+    },
+    // The agent's words in the side thread it answered in (S834).
+    CallType.finished when row.threadId != null => await threads?.saidIn(
+      row.threadId!,
+    ),
     // The newer of its last message and its headline, as the rail
     // shows it.
     CallType.finished => switch (listed) {
@@ -1061,6 +1359,9 @@ final class CallService {
     },
     _ => null,
   });
+
+  static String _fromCapital(String words) =>
+      '${words.substring(0, 1).toUpperCase()}${words.substring(1)}';
 
   /// The names of the chats [title] numbers (S376; [CallView.titleChats]):
   /// each number in it that's a listed chat's, by that number, as the rail
@@ -1128,6 +1429,31 @@ final class CallService {
   };
 }
 
+/// A call no device has shown yet (S834), and where it went.
+final class _Owed {
+  _Owed(this.row) : reached = {...?row.pushedTo};
+
+  final Call row;
+
+  /// Whether it went anywhere since the server started.
+  var went = false;
+
+  /// Whether it went and no device got it.
+  var ungot = false;
+
+  /// The apps told to toast it that haven't said they did.
+  final silent = <_Watcher>{};
+
+  /// Runs out as those had their time to say so.
+  Timer? confirming;
+
+  /// The desktops its notification went to.
+  final notified = <_Watcher>{};
+
+  /// The devices its push reached, by id.
+  final Set<int> reached;
+}
+
 /// An app watching the calls, and where it said it is.
 final class _Watcher {
   _Watcher(this._controller);
@@ -1139,6 +1465,9 @@ final class _Watcher {
 
   /// Whether its places' stream has ended.
   var ended = false;
+
+  /// Whether it tells which calls it has shown (S834).
+  bool get tellsShown => place?.shown != null;
 
   /// Whether its place is a desktop's, which shows a call's notification
   /// itself (SPEC §24): Windows, macOS or Linux. A phone's push stands for
@@ -1154,14 +1483,15 @@ final class _Watcher {
     null => false,
   };
 
-  /// Whether it's in front at [now]: its place says so, sent within
-  /// [fresh], its stream still open.
-  bool inFront(DateTime now, Duration fresh) {
+  /// Whether it's in front at [now]: its place says so, and still stands.
+  bool inFront(DateTime now, Duration fresh) =>
+      (place?.front ?? false) && stands(now, fresh);
+
+  /// Whether its place still stands at [now]: sent within [fresh], its
+  /// stream still open.
+  bool stands(DateTime now, Duration fresh) {
     final at = placedAt;
-    return (place?.front ?? false) &&
-        !ended &&
-        at != null &&
-        now.difference(at) <= fresh;
+    return !ended && at != null && now.difference(at) <= fresh;
   }
 
   void add(CallEvent event) {

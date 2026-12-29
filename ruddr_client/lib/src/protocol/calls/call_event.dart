@@ -16,7 +16,8 @@ import '../calls/call_event_kind.dart' as _iaebgj8n;
 import '../calls/call_view.dart' as _iwu2v61o;
 
 /// The calls' stream's one envelope (SPEC §12.1; calls.watch): each call
-/// made while the app watches, with no snapshot.
+/// made while the app watches, with no snapshot, after one that says what
+/// this server hears of them (S834).
 abstract class CallEvent
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   CallEvent._({

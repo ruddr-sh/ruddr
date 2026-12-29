@@ -1675,9 +1675,22 @@ Future<Serverpod> _start(
     transcripts: transcripts,
     projects: projects,
     asks: asks,
+    threads: threads,
     push: sender.push,
     gone: sender.gone,
     log: (message) => stderr.writeln('calls: $message'),
+  );
+  // A push that couldn't leave by then is the next start's (S834), which a
+  // cloud that says nothing never holds the stop for.
+  pod.experimental.shutdownTasks.addTask(
+    'Calls',
+    () => sender
+        .close()
+        .then((_) => calls.close())
+        .timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        ),
   );
   // What's wrong with your PC's disk, told on the machine's stream, by one
   // call to your phone, and in each chat something was lost in (S749). What

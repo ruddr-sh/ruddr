@@ -1125,21 +1125,62 @@ final class ThreadService implements ThreadIndex {
     for (final (:threadId, :at, :place) in latest.values) {
       final row = _threads[threadId];
       if (row == null || row.chatId != chatId) continue;
-      final path = _pathNow(chatId, place.path);
-      final turn = (_spans[chatId] ?? const <ThreadSpan>[])
-          .where(
-            (span) =>
-                span.threadId == threadId &&
-                span.kind == ThreadSpanKind.turn &&
-                span.path == path &&
-                span.start <= place.offset,
-          )
-          .fold<ThreadSpan?>(
-            null,
-            (newest, span) =>
-                newest == null || span.start > newest.start ? span : newest,
-          );
+      final turn = _runAt(chatId, place, threadId: threadId);
       await _agentWords(row, at, place, turn);
+    }
+  }
+
+  /// The run under way at [place] of chat [chatId]'s transcripts, or the last
+  /// that ended before it: thread [threadId]'s alone where one is given, else
+  /// any of the chat's threads'. Null for none.
+  ThreadSpan? _runAt(int chatId, TranscriptPlace place, {int? threadId}) {
+    final path = _pathNow(chatId, place.path);
+    return (_spans[chatId] ?? const <ThreadSpan>[])
+        .where(
+          (span) =>
+              (threadId == null || span.threadId == threadId) &&
+              span.kind == ThreadSpanKind.turn &&
+              span.path == path &&
+              span.start <= place.offset,
+        )
+        .fold<ThreadSpan?>(
+          null,
+          (newest, span) =>
+              newest == null || span.start > newest.start ? span : newest,
+        );
+  }
+
+  /// The thread that chat [chatId]'s turn that ended at [end] answered in,
+  /// by its row's id (S834), its call's to name; null for a turn of the
+  /// chat's own, and where nothing tells.
+  Future<int?> answeredIn(int chatId, TranscriptPlace? end) async {
+    final run = end == null ? null : _runAt(chatId, end);
+    if (end == null || run == null) return null;
+    try {
+      final ended =
+          run.end ??
+          (await transcripts.runOf(
+            chatId,
+            run.path,
+            run.start,
+            threadId: run.threadId,
+          ))?.end;
+      return ended != null && ended >= end.offset ? run.threadId : null;
+    } on Object catch (error) {
+      _log('could not read which thread chat $chatId answered in: $error');
+      return null;
+    }
+  }
+
+  /// Thread [threadId]'s agent's latest words in it, as its call says them
+  /// (S834); null for none, and where they couldn't be read.
+  Future<String?> saidIn(int threadId) async {
+    try {
+      final words = (await page(threadId)).items.where(isAgentWords).lastOrNull;
+      return words == null ? null : rowTextOf(words);
+    } on Object catch (error) {
+      _log('could not read the words of thread $threadId: $error');
+      return null;
     }
   }
 

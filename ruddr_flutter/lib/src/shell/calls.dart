@@ -8,6 +8,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/clock.dart';
 import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart' show Decision;
@@ -61,8 +62,36 @@ class CallToast extends Notifier<Call?> {
 
   /// Takes [call] down, once its time is up or its Open opened it; a newer
   /// call that took its place stays.
-  void hide(Call call) {
-    if (state?.id == call.id) state = null;
+  void hide(Call call) => hideCall(call.id);
+
+  /// Takes the call [id] down, as [hide] does, once it's gone.
+  void hideCall(int id) {
+    if (state?.id == id) state = null;
+  }
+}
+
+/// The calls the app showed you while you were in front, by their ids, the
+/// newest last (S834): each as its toast, or in the chat you read there. Its
+/// place tells the server of them ([AppPlace.shown]), and one that comes
+/// again, by its stream or its push, shows once.
+final callsShownProvider = NotifierProvider<CallsShown, List<int>>(
+  CallsShown.new,
+);
+
+class CallsShown extends Notifier<List<int>> {
+  /// How many it keeps: a call may come again within seconds, its push held
+  /// while the phone had no line.
+  static const _keeps = 20;
+
+  @override
+  List<int> build() => const [];
+
+  /// Keeps that call [id] showed. Whether it hadn't.
+  bool add(int id) {
+    if (state.contains(id)) return false;
+    final from = state.length < _keeps ? 0 : state.length - _keeps + 1;
+    state = [...state.skip(from), id];
+    return true;
   }
 }
 
@@ -124,9 +153,10 @@ bool? stillWaits(
 }
 
 /// The calls (SPEC §24; calls.md), over [child]: the app's place, sent to
-/// the server at once, at each change and every [placeAgain]; each call it
-/// routes here, as the quiet toast in front or a system notification
-/// behind, but none for the chat you're reading; each notification taken
+/// the server at once, at each change and every [placeAgain], with those it
+/// showed you ([callsShownProvider]); each call it routes here, as the quiet
+/// toast in front or a system notification behind, once, but none for the
+/// chat you're reading; each notification taken
 /// down once its item no longer waits or you open it; and on the phone, its
 /// push.
 class Calls extends HookConsumerWidget {
@@ -143,7 +173,12 @@ class Calls extends HookConsumerWidget {
     final notifications = _useNotifications(ref, now, latestShows);
     _useCalls(ref, now, (call) {
       final place = now.value;
-      if (place.front && place.chat == call.chat) return;
+      final reading = place.front && place.chat == call.chat;
+      if (reading || (place.front && call.showAs == CallShow.toast)) {
+        // Before you now, in its chat or as its toast, which comes once.
+        final first = ref.read(callsShownProvider.notifier).add(call.id);
+        if (reading || !first) return;
+      }
       switch (call.showAs) {
         case CallShow.toast:
           ref.read(callToastProvider.notifier).show(call);
@@ -155,7 +190,7 @@ class Calls extends HookConsumerWidget {
     // Whether this device shows them at all, read from its start (A599).
     ref.listen(notificationsOffProvider, (_, _) {});
     final pairedTold = _usePairedToast(ref);
-    _usePush(ref, latestShows, pairedTold: pairedTold);
+    _usePush(ref, now, latestShows, pairedTold: pairedTold);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -321,11 +356,17 @@ bool _usePairedToast(WidgetRef ref) {
 /// has said so ([pairedTold]), never while you type its PC's address (A415),
 /// then read again (A599); each
 /// notification you tap opening its item, and, in front, each notification
-/// of a call FCM says stopped waiting on you taken down (S112; L139). Coming
-/// to the front takes none down: only a call's gone, your own swipe or your
-/// tap does (the owner, 2026-11-15). Decisions show as [shows] says now.
+/// of a call FCM says stopped waiting on you taken down (S112; L139), and its
+/// toast. Coming to the front takes none down: only a call's gone, your own
+/// swipe or your tap does (the owner, 2026-11-15). A call its push brings in
+/// front, as [now] says, is its toast unless the app showed it (S834), but
+/// for the chat you're reading and your PC's disk's, which Home says; under
+/// what the phone put over the app, its notification. One that comes after the
+/// app showed it, or heard it's gone, shows nothing. Decisions show as [shows]
+/// says now.
 void _usePush(
   WidgetRef ref,
+  ValueListenable<AppPlace> now,
   ObjectRef<DecisionShows> shows, {
   required bool pairedTold,
 }) {
@@ -393,42 +434,85 @@ void _usePush(
     final taps = push.tapped.listen(
       (item) => openCall(ref, item, shows: shows.value),
     );
-    final gone = push.gone.listen(
-      (item) => unawaited(() async {
+    final called = push.called.listen((pushed) {
+      final (:item, :words) = pushed;
+      final id = item.call;
+      final place = now.value;
+      // Late, after the app showed it or heard it's gone (S834).
+      if (ref.read(callsShownProvider).contains(id)) return;
+      if (!place.front) return unawaited(push.notify(pushed));
+      if (id == null || item.type == CallType.disk) return;
+      if (!ref.read(callsShownProvider.notifier).add(id)) return;
+      if (place.chat == item.chat) return;
+      final chat = ref
+          .read(chatsProvider)
+          .value
+          ?.where((each) => each.id == item.chat)
+          .firstOrNull;
+      ref
+          .read(callToastProvider.notifier)
+          .show(
+            Call.pushed(
+              id,
+              item,
+              at: ref.read(clockProvider).now(),
+              heading: words.title,
+              title: words.body,
+              avatarSeed: chat?.avatarSeed ?? 'chat',
+              project: chat?.project,
+            ),
+          );
+    });
+    final gone = push.gone.listen((item) {
+      if (item.call case final id?) {
+        // Its own push may come after it.
+        ref.read(callsShownProvider.notifier).add(id);
+        ref.read(callToastProvider.notifier).hideCall(id);
+      }
+      unawaited(() async {
         for (final shown in await push.showing()) {
           if (shown.item.isCallOf(item)) await push.remove(shown);
         }
-      }()),
-    );
+      }());
+    });
     return () {
       unawaited(codes.cancel());
       unawaited(taps.cancel());
+      unawaited(called.cancel());
       unawaited(gone.cancel());
     };
-  }, [push, backend]);
+  }, [push, backend, now]);
 }
 
 /// Where the app is, as it changes, for the server's routing (calls.md,
 /// *A42's answers*), on the platform it runs on, in front or not
 /// ([appInSightProvider]), with the chat its window shows, where decisions
-/// show as [shows] says.
+/// show as [shows] says, and the calls it showed you ([callsShownProvider]).
 ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
   final front = useInSight(ref);
   final chat = ref.watch(shownChatProvider(shows));
   final latestChat = useRef(chat);
+  final shown = useRef(ref.read(callsShownProvider));
   final place = useMemoized(() {
     AppPlace read() => AppPlace(
       platform: defaultTargetPlatform,
       front: front.value,
       chat: latestChat.value,
+      shown: shown.value,
     );
     return (now: ValueNotifier(read()), read: read);
   }, [front]);
   void tell() => place.now.value = place.read();
   useEffect(() {
     front.addListener(tell);
+    // As each shows, never at a frame: the server waits to hear of it.
+    final showing = ref.listenManual(callsShownProvider, (_, now) {
+      shown.value = now;
+      tell();
+    });
     return () {
       front.removeListener(tell);
+      showing.close();
       place.now.dispose();
     };
   }, [place]);

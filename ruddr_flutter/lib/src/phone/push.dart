@@ -50,6 +50,14 @@ abstract interface class Push implements NotifyingDevice {
   /// brought before anything listened.
   Stream<CallItem> get gone;
 
+  /// Each call FCM brings while the app runs in front of you, or under what
+  /// the phone put over it (S834), with the words its push carries: its
+  /// stream may not have told it.
+  Stream<CallPushed> get called;
+
+  /// Posts [call]'s notification, as its push does with the app behind.
+  Future<void> notify(CallPushed call);
+
   /// Each pairing code the server pushes the phone while the app is in
   /// front (S269), which pairs it.
   Stream<String> get codes;
@@ -74,6 +82,9 @@ typedef PushedCall = ({int id, String? tag, CallItem item, DateTime? posted});
 /// What a call's notification on the phone says: its [title], over its
 /// [body] when it has one.
 typedef NotifiedWords = ({String title, String? body});
+
+/// A call as its push brings it: its item, and its notification's words.
+typedef CallPushed = ({CallItem item, NotifiedWords words});
 
 /// What the phone's notification of [item] says, all of it from its push's
 /// [data] (A576): the words its server wrote there (S557), its heading over
@@ -348,8 +359,8 @@ final class CallNotifications {
 /// phone is paired (A576). A call's gone (S112) posts nothing and takes its
 /// notification down; a note that doesn't open does nothing. A pairing code
 /// alone looks for the phone's server (S269). A message in front is FCM's
-/// onMessage's: the app drops a call's, as its stream shows the call there,
-/// and takes a gone's down ([Push.gone]). While the demo shows
+/// onMessage's: a call's is the app's to show, unless its stream did
+/// ([Push.called]), and a gone's taken down ([Push.gone]). While the demo shows
 /// ([DemoShows]), it drops what came before anything else: it reaches no
 /// server, and reads or writes no token (A382's map, §4, row 4; A391). A
 /// claim it sent before the demo opened keeps no token once it shows.
@@ -783,8 +794,8 @@ final class PushIdentity {
 final class FirebasePush implements Push {
   /// The push posting through [_notifications], which hears [inFront],
   /// FCM's data messages while the app is in front, in order, each note
-  /// opened with the pair [keep] holds: only gones and pairing codes, as
-  /// the app's stream shows each call there. It hears [opened] too, FCM's
+  /// opened with the pair [keep] holds: calls, by their rows on the server,
+  /// their gones and pairing codes. It hears [opened] too, FCM's
   /// taps on a notification iOS showed from a push (S551), each opening
   /// the call its payload keeps, as a tap on one the app posted does.
   FirebasePush(
@@ -800,8 +811,13 @@ final class FirebasePush implements Push {
         .asyncMap((message) => pushedFieldsOf(message.data, keep: keep))
         .listen((data) {
           if (data == null) return;
-          if (goneOf(data) case final gone?) _gone.add(gone);
-          if (pairingCodeOf(data) case final code?) _codes.add(code);
+          if (pairingCodeOf(data) case final code?) return _codes.add(code);
+          if (goneOf(data) case final gone?) return _gone.add(gone);
+          // One of no row, as a server before S564 pushes it, tells nothing
+          // the app's stream tells it by.
+          if (CallItem.fromData(data) case final item? when item.call != null) {
+            _called.add((item: item, words: pushedWords(item, data)));
+          }
         });
     _tapsShown = opened.listen(_openPushed);
   }
@@ -837,6 +853,10 @@ final class FirebasePush implements Push {
   /// The calls FCM said stopped waiting, as a gone it brought as the app
   /// opened, before the shell listened too (S551).
   final _gone = HeldUntilHeard<CallItem>();
+
+  /// The calls FCM brought in front, as one it brought as the app opened,
+  /// before the shell listened too.
+  final _called = HeldUntilHeard<CallPushed>();
 
   /// The pairing codes FCM brought in front, as one the server pushed as
   /// the app opened, before the window listened too.
@@ -1017,6 +1037,13 @@ final class FirebasePush implements Push {
 
   @override
   Stream<CallItem> get gone => _gone.stream;
+
+  @override
+  Stream<CallPushed> get called => _called.stream;
+
+  @override
+  Future<void> notify(CallPushed call) =>
+      _notifications.post(call.item, call.words, posted: DateTime.now());
 
   @override
   Stream<String> get codes => _codes.stream;

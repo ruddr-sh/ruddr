@@ -18,6 +18,14 @@ fields:
   ### tells them; null for a call never pushed, one whose push reached
   ### none, and once its gone went.
   pushedTo: List<int>?, scope=serverOnly
+  ### True while no device has shown it, so that it's still to go out
+  ### (S834): from when it's made until an app says it showed it, or its
+  ### push left, or what it's about waits for you no more; null after, and
+  ### for a call from before. A start takes up those a stop left so.
+  owed: bool?, scope=serverOnly
+  ### The side thread whose answer it is, by its row's id (S834); null for
+  ### any other. Last, as a migration adds its column.
+  threadId: int?
 indexes:
   call_item_idx:
     fields: type, item

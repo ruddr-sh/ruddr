@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/call_words.dart';
 
 import 'chat.dart';
+import 'chat_thread.dart';
 import 'decision.dart';
 
 // What a call is about, and its words, which the server writes into its
@@ -14,8 +15,8 @@ export 'package:ruddr_client/call_words.dart' show CallType, kindOf;
 enum CallShow { toast, notification }
 
 /// What a call names, as its push carries it (SPEC §24): its kind, its chat,
-/// its decision or Allow? when it has one, and which [call] of them it is.
-/// Your PC's disk's is of no chat (S749).
+/// its decision, Allow? or side thread when it has one, and which [call] of
+/// them it is. Your PC's disk's is of no chat (S749).
 @immutable
 class CallItem {
   const CallItem(
@@ -23,6 +24,7 @@ class CallItem {
     this.chat, {
     this.decision,
     this.approval,
+    this.thread,
     this.call,
   });
 
@@ -30,6 +32,9 @@ class CallItem {
   final ChatId? chat;
   final DecisionId? decision;
   final String? approval;
+
+  /// The side thread whose answer it is (S834), which its tap opens.
+  final ChatThreadId? thread;
 
   /// Its call's row on the server, which no other call has, as a push names
   /// it (S564); none for one read from the app's lists, or pushed by a
@@ -55,6 +60,10 @@ class CallItem {
         final String approval when approval.isNotEmpty => approval,
         _ => null,
       },
+      thread: switch (int.tryParse('${data['threadId']}')) {
+        final id? => ChatThreadId(id),
+        null => null,
+      },
       call: int.tryParse('${data['callId']}'),
     );
   }
@@ -65,6 +74,7 @@ class CallItem {
     if (chat case final chat?) 'chatId': '${chat.value}',
     if (decision case final decision?) 'decisionId': '${decision.value}',
     'approvalId': ?approval,
+    if (thread case final thread?) 'threadId': '${thread.value}',
     if (call case final call?) 'callId': '$call',
   };
 
@@ -80,16 +90,20 @@ class CallItem {
     _ => _about == other._about,
   };
 
-  /// What it's about, whichever call of it this is.
+  /// What it's about, whichever call of it this is, as a server from before
+  /// S564 names it, which names no thread.
   (CallType, ChatId?, DecisionId?, String?) get _about =>
       (type, chat, decision, approval);
 
   @override
   bool operator ==(Object other) =>
-      other is CallItem && other._about == _about && other.call == call;
+      other is CallItem &&
+      other._about == _about &&
+      other.thread == thread &&
+      other.call == call;
 
   @override
-  int get hashCode => Object.hash(_about, call);
+  int get hashCode => Object.hash(_about, thread, call);
 
   @override
   String toString() => 'CallItem(${data.values.join(', ')})';
@@ -110,6 +124,32 @@ class Call {
     this.decisionKind,
     this.title,
   });
+
+  /// The call [id] of [item] as its push says it (S834), under its [heading]
+  /// ([headingOf]) and over its [title], where nothing else told the app of
+  /// it: [avatarSeed] and [project] as its chat's row has them.
+  factory Call.pushed(
+    int id,
+    CallItem item, {
+    required DateTime at,
+    required String heading,
+    required String? title,
+    required String avatarSeed,
+    required String? project,
+  }) {
+    final (:chatName, :decision) = headedBy(item.type, heading);
+    return Call(
+      id: id,
+      item: item,
+      at: at,
+      showAs: CallShow.toast,
+      chatName: chatName,
+      avatarSeed: avatarSeed,
+      project: project,
+      decisionKind: decision,
+      title: title,
+    );
+  }
 
   /// Its call's row: one per item.
   final int id;
@@ -132,8 +172,8 @@ class Call {
   /// Its decision's kind, a check's words differing from a decision's.
   final DecisionKind? decisionKind;
 
-  /// Its item's title: the decision's question, the Allow?'s summary, the
-  /// stop, or the reply's or the turn's first line.
+  /// Its item's title: the decision's question, the Allow?'s summary, why
+  /// its agent stopped, or the reply's or the turn's first line.
   final String? title;
 
   ChatId? get chat => item.chat;
@@ -155,11 +195,16 @@ class Call {
 }
 
 /// Where an app is (calls.md, *S51's answers*): what it runs on, whether
-/// it's in front, and the chat it shows, if any. The server routes each call
-/// by every app's.
+/// it's in front, the chat it shows, if any, and the calls it [shown] you.
+/// The server routes each call by every app's.
 @immutable
 class AppPlace {
-  const AppPlace({required this.platform, required this.front, this.chat});
+  const AppPlace({
+    required this.platform,
+    required this.front,
+    this.chat,
+    this.shown = const [],
+  });
 
   /// What it runs on: Windows, macOS or Linux on a desktop, Android or iOS
   /// on a phone (platform.md, *macOS*).
@@ -173,18 +218,23 @@ class AppPlace {
   /// The chat it shows, in front or behind.
   final ChatId? chat;
 
+  /// The calls it showed you while in front, by their ids, the newest last
+  /// (S834): one no app says it showed goes on to your phone.
+  final List<int> shown;
+
   @override
   bool operator ==(Object other) =>
       other is AppPlace &&
       other.platform == platform &&
       other.front == front &&
-      other.chat == chat;
+      other.chat == chat &&
+      listEquals(other.shown, shown);
 
   @override
-  int get hashCode => Object.hash(platform, front, chat);
+  int get hashCode => Object.hash(platform, front, chat, Object.hashAll(shown));
 
   @override
   String toString() =>
       'AppPlace(${platform.name}, ${front ? 'front' : 'behind'}, '
-      '${chat?.value})';
+      '${chat?.value}, shown $shown)';
 }

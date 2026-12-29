@@ -3076,6 +3076,18 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'List<int>?',
         ),
+        _isp.ColumnDefinition(
+          name: 'owed',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'threadId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
       ],
       foreignKeys: [],
       indexes: [

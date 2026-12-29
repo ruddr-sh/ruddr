@@ -19,6 +19,7 @@ import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart' show moveAppTo;
 
@@ -66,6 +67,12 @@ class _InFrontPush implements Push {
 
   @override
   Stream<CallItem> get gone => _push.gone;
+
+  @override
+  Stream<CallPushed> get called => _push.called;
+
+  @override
+  Future<void> notify(CallPushed call) => _push.notify(call);
 
   @override
   Stream<String> get codes => _push.codes;
@@ -256,6 +263,48 @@ void main() {
         [for (final (_, id) in android.shown.keys) id],
         [CallsPage.retryPush.id],
       );
+    },
+  );
+
+  testWidgets(
+    "Given the phone app in front on Home, its note key in its keychain, its line to the PC gone as Search's decision called, "
+    "when FCM brings the decision's push sealed to that key, "
+    'then its toast names Search and the decision (S834).',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      FakeAndroidNotifications(tester.binding.defaultBinaryMessenger);
+      final phone = await KeychainTokens().noteKey();
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+      final inFront = StreamController<RemoteMessage>();
+      addTearDown(inFront.close);
+      await startWithPush(
+        tester,
+        callsBackend(),
+        _InFrontPush(
+          FirebasePush(inFront.stream, notifications, keep: KeychainTokens()),
+        ),
+      );
+
+      inFront.add(
+        sealedPush({
+          ...pushedAs(42, CallsPage.searchDecision.item).data,
+          'heading': 'Search · Decision',
+          'title': 'Search: empty state',
+        }, phone),
+      );
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      expect([
+        onToast(find.text('Search · Larch', findRichText: true)),
+        onToast(
+          find.text('Decision · Search: empty state', findRichText: true),
+        ),
+      ], everyElement(findsOneWidget));
     },
   );
 

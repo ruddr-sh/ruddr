@@ -232,6 +232,7 @@ CallItem pushedAs(int call, CallItem item) => CallItem(
   item.chat,
   decision: item.decision,
   approval: item.approval,
+  thread: item.thread,
   call: call,
 );
 
@@ -254,7 +255,7 @@ Future<void> postPushed(
 
 /// The phone's push as a test stands it in: FCM's token, its refreshes,
 /// Android's permission, the notifications showing, each tap on one, and
-/// each call's gone FCM tells the app in front.
+/// each call and each gone FCM tells the app in front.
 class FakePush implements Push {
   FakePush({this.first, this.onAsked});
 
@@ -325,6 +326,24 @@ class FakePush implements Push {
 
   @override
   Stream<CallItem> get gone => _gone.stream;
+
+  final _called = StreamController<CallPushed>.broadcast();
+
+  @override
+  Stream<CallPushed> get called => _called.stream;
+
+  /// Brings the app in front [call]'s push, as FCM does, under its row on
+  /// the server, in its words.
+  void bring(Call call) => _called.add((
+    item: pushedAs(call.id, call.item),
+    words: (title: call.heading, body: notifiedTitle(call)),
+  ));
+
+  /// Each call whose notification the app posted itself, in order.
+  final posted = <CallPushed>[];
+
+  @override
+  Future<void> notify(CallPushed call) async => posted.add(call);
 
   final _codes = StreamController<String>.broadcast();
 
