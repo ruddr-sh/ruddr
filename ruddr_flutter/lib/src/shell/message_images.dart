@@ -356,11 +356,6 @@ Rect wholeImageRect(
   );
 }
 
-/// Whether an image shows whole over the window ([openImageWhole]): what it
-/// stands over, as the page's sheet whose box it opened from, hears none of
-/// the taps that close it (A343).
-bool get imageShowsWhole => _WholeImageRoute._showing.isNotEmpty;
-
 /// An image opened whole, over the scrim, which a click anywhere closes.
 class _WholeImageRoute extends PopupRoute<void> {
   _WholeImageRoute({
@@ -391,9 +386,6 @@ class _WholeImageRoute extends PopupRoute<void> {
   /// ([openImageWhole]).
   final bool fromBox;
 
-  /// Those pushed and not yet gone back ([imageShowsWhole]).
-  static final _showing = <_WholeImageRoute>{};
-
   /// Whether it takes the keys before the box it shows over, which keeps
   /// them ([_keys]).
   var _takesKeys = false;
@@ -404,7 +396,6 @@ class _WholeImageRoute extends PopupRoute<void> {
 
   @override
   TickerFuture didPush() {
-    _showing.add(this);
     if (fromBox) {
       FocusManager.instance.addEarlyKeyEventHandler(_keys);
       _takesKeys = true;
@@ -429,20 +420,19 @@ class _WholeImageRoute extends PopupRoute<void> {
 
   @override
   bool didPop(void result) {
-    _gone();
+    _letKeysGo();
     _lent.giveBack();
     return super.didPop(result);
   }
 
   @override
   void dispose() {
-    _gone();
+    _letKeysGo();
     _lent.leave();
     super.dispose();
   }
 
-  void _gone() {
-    _showing.remove(this);
+  void _letKeysGo() {
     if (_takesKeys) FocusManager.instance.removeEarlyKeyEventHandler(_keys);
     _takesKeys = false;
   }

@@ -221,7 +221,7 @@ class _PageSheetState extends State<PageSheet>
     Tween(begin: const Offset(0, 1), end: Offset.zero),
   );
 
-  /// Where and when a touch went down on the page above it.
+  /// Where and when a touch went down on the page above it ([_onPage]).
   PointerDownEvent? _downAbove;
 
   /// What it holds, kept as it goes back down.
@@ -314,24 +314,22 @@ class _PageSheetState extends State<PageSheet>
   @override
   double get pulled => _rests.pulled.value;
 
-  /// A touch went down outside the sheet: on the page above it, when it is
-  /// in the sheet's room, and not on the page's bar.
-  void _downOutside(PointerDownEvent event) {
-    final room = context.findRenderObject();
-    // One on a picture its box opened whole, over the page, is none
-    // (A343).
-    final above =
-        !imageShowsWhole &&
-        room is RenderBox &&
-        room.hasSize &&
-        (Offset.zero & room.size).contains(room.globalToLocal(event.position));
-    _downAbove = above ? event : null;
-  }
+  /// Hears each touch that reaches the page above the sheet, which gets it
+  /// too: over the page and under the sheet, across the sheet's room. A touch
+  /// on whatever stands over the page then, as what the sheet opened, the list
+  /// of a box in it, a menu, a dialog or a picture whole, never comes this
+  /// far, so that none of them closes the sheet (A577).
+  late final Widget _onPage = Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (event) => _downAbove = event,
+    onPointerUp: _upAbove,
+    onPointerCancel: (_) => _downAbove = null,
+  );
 
   /// A touch that went down on the page above lifted: a tap, lifting soon
   /// and near where it went down, closes the sheet, and a scroll or a long
   /// press leaves it.
-  void _upOutside(PointerUpEvent event) {
+  void _upAbove(PointerUpEvent event) {
     final down = _downAbove;
     _downAbove = null;
     if (down == null || widget.child == null) return;
@@ -422,6 +420,8 @@ class _PageSheetState extends State<PageSheet>
           fit: StackFit.expand,
           clipBehavior: Clip.none,
           children: [
+            // A tap on the page above it closes it.
+            Positioned.fill(child: _onPage),
             // Pulled up, the page under it dims as under a sheet over the
             // screen (page 21, Pulled up), and brightens as it goes.
             Positioned.fill(
@@ -437,132 +437,125 @@ class _PageSheetState extends State<PageSheet>
               right: 0,
               bottom: keyboard - bar,
               // Below the screen's foot, it doesn't show, the keyboard over
-              // its ground while up. A tap outside it, on the page above,
-              // closes it.
-              child: TapRegion(
-                onTapOutside: _downOutside,
-                onTapUpOutside: _upOutside,
-                child: ClipRect(
-                  clipper: _AboveFoot(keyboard),
-                  child: SlideTransition(
-                    position: _slide,
-                    child: LaidOut(
-                      onLaidOut: (_) => _laidOut.value++,
-                      child: ListenableBuilder(
-                        listenable: _rests.pulled,
-                        builder: (context, _) {
-                          // On its way up, and up, as tall as it's been pulled,
-                          // what it holds taking all of that.
-                          final pulled = _rests.pulled.value > 0;
-                          // Its ground runs on under the keyboard to the
-                          // screen's foot, as under the system's bar, so that
-                          // the keyboard, falling ahead of the frames that
-                          // follow it, uncovers the sheet's own ground (A178).
-                          return Stack(
-                            fit: StackFit.passthrough,
-                            clipBehavior: Clip.none,
-                            children: [
-                              ConstrainedBox(
-                                key: _panel,
-                                constraints: pulled
-                                    ? BoxConstraints.tightFor(
-                                        height: _rests.height,
-                                      )
-                                    : BoxConstraints(maxHeight: rest),
-                                child: BoxPlace(
-                                  // The sheet at its most, over the keyboard,
-                                  // is its threads' boxes' place, as the
-                                  // margin is on the desktop (polish.md, *4*).
-                                  child: Semantics(
-                                    container: true,
-                                    explicitChildNodes: true,
-                                    label: "The page's sheet",
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: palette.surface,
-                                        borderRadius:
-                                            const BorderRadius.vertical(
-                                              top: Radius.circular(Radii.sheet),
-                                            ),
-                                        boxShadow: palette.shadow2,
+              // its ground while up.
+              child: ClipRect(
+                clipper: _AboveFoot(keyboard),
+                child: SlideTransition(
+                  position: _slide,
+                  child: LaidOut(
+                    onLaidOut: (_) => _laidOut.value++,
+                    child: ListenableBuilder(
+                      listenable: _rests.pulled,
+                      builder: (context, _) {
+                        // On its way up, and up, as tall as it's been pulled,
+                        // what it holds taking all of that.
+                        final pulled = _rests.pulled.value > 0;
+                        // Its ground runs on under the keyboard to the
+                        // screen's foot, as under the system's bar, so that
+                        // the keyboard, falling ahead of the frames that
+                        // follow it, uncovers the sheet's own ground (A178).
+                        return Stack(
+                          fit: StackFit.passthrough,
+                          clipBehavior: Clip.none,
+                          children: [
+                            ConstrainedBox(
+                              key: _panel,
+                              constraints: pulled
+                                  ? BoxConstraints.tightFor(
+                                      height: _rests.height,
+                                    )
+                                  : BoxConstraints(maxHeight: rest),
+                              child: BoxPlace(
+                                // The sheet at its most, over the keyboard,
+                                // is its threads' boxes' place, as the
+                                // margin is on the desktop (polish.md, *4*).
+                                child: Semantics(
+                                  container: true,
+                                  explicitChildNodes: true,
+                                  label: "The page's sheet",
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: palette.surface,
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(Radii.sheet),
                                       ),
-                                      // Over the page, it takes every tap on it, and
-                                      // follows a swipe on its grab or its head, what
-                                      // scrolls in it taking its own.
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onVerticalDragUpdate: (details) =>
-                                            follow(details.primaryDelta!),
-                                        onVerticalDragEnd: (details) => let(
-                                          details.velocity.pixelsPerSecond.dy,
+                                      boxShadow: palette.shadow2,
+                                    ),
+                                    // Over the page, it takes every tap on it, and
+                                    // follows a swipe on its grab or its head, what
+                                    // scrolls in it taking its own.
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onVerticalDragUpdate: (details) =>
+                                          follow(details.primaryDelta!),
+                                      onVerticalDragEnd: (details) => let(
+                                        details.velocity.pixelsPerSecond.dy,
+                                      ),
+                                      child: Padding(
+                                        padding: _sheetInsets.copyWith(
+                                          bottom: _sheetInsets.bottom + bar,
                                         ),
-                                        child: Padding(
-                                          padding: _sheetInsets.copyWith(
-                                            bottom: _sheetInsets.bottom + bar,
-                                          ),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.stretch,
-                                            children: [
-                                              // Out of sight while it
-                                              // takes all the room.
-                                              Fold(
-                                                child: _takesAll
-                                                    ? null
-                                                    : const Column(
-                                                        crossAxisAlignment:
-                                                            CrossAxisAlignment
-                                                                .stretch,
-                                                        children: [
-                                                          _grab,
-                                                          SizedBox(
-                                                            height: sheetGap,
-                                                          ),
-                                                        ],
-                                                      ),
-                                              ),
-                                              Flexible(
-                                                // Pulled up, what it holds takes the
-                                                // sheet's height with the finger.
-                                                fit: pulled
-                                                    ? FlexFit.tight
-                                                    : FlexFit.loose,
-                                                // Reduced motion takes its height at once:
-                                                // an AnimatedSize given no time lays itself
-                                                // out again as it lays out.
-                                                child:
-                                                    motion.medium ==
-                                                        Duration.zero
-                                                    ? content
-                                                    : AnimatedSize(
-                                                        duration: motion.medium,
-                                                        curve: Motion.curve,
-                                                        alignment:
-                                                            Alignment.topCenter,
-                                                        child: content,
-                                                      ),
-                                              ),
-                                            ],
-                                          ),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            // Out of sight while it
+                                            // takes all the room.
+                                            Fold(
+                                              child: _takesAll
+                                                  ? null
+                                                  : const Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .stretch,
+                                                      children: [
+                                                        _grab,
+                                                        SizedBox(
+                                                          height: sheetGap,
+                                                        ),
+                                                      ],
+                                                    ),
+                                            ),
+                                            Flexible(
+                                              // Pulled up, what it holds takes the
+                                              // sheet's height with the finger.
+                                              fit: pulled
+                                                  ? FlexFit.tight
+                                                  : FlexFit.loose,
+                                              // Reduced motion takes its height at once:
+                                              // an AnimatedSize given no time lays itself
+                                              // out again as it lays out.
+                                              child:
+                                                  motion.medium == Duration.zero
+                                                  ? content
+                                                  : AnimatedSize(
+                                                      duration: motion.medium,
+                                                      curve: Motion.curve,
+                                                      alignment:
+                                                          Alignment.topCenter,
+                                                      child: content,
+                                                    ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                              if (keyboard > 0)
-                                Positioned(
-                                  left: 0,
-                                  right: 0,
-                                  bottom: -keyboard,
-                                  height: keyboard,
-                                  child: ColoredBox(color: palette.surface),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
+                            ),
+                            if (keyboard > 0)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: -keyboard,
+                                height: keyboard,
+                                child: ColoredBox(color: palette.surface),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
