@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/file_screen.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
+import 'package:ruddr_flutter/src/shell/page_web.dart' show PageWeb;
 import 'package:ruddr_flutter/src/shell/files_state.dart'
     show FilesOf, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
@@ -46,7 +47,7 @@ Finder inFileSheet(Finder finder) => find.descendant(
 Future<void> showFilesOnPhone(
   WidgetTester tester,
   FakeBackend backend, {
-  FakePageWeb? web,
+  PageWeb? web,
 }) async {
   await startOnKestrelPhone(tester, backend, web: web);
   await tester.tap(projectView('Code'));

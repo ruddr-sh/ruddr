@@ -37,6 +37,7 @@ import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/project.dart' show ProjectId;
 import '../model/quoted_words.dart';
+import '../theme/tokens.dart' show FontSizes;
 import 'linux_web_kit.dart';
 import 'mac_send_key.dart';
 import 'machine_state.dart' show machineProvider;
@@ -778,6 +779,10 @@ abstract class PageSurface implements WebSurface {
 
   /// Loads [url], and completes once the page's script is ready.
   Future<void> load(Uri url);
+
+  /// Whether this page's file is written in Markdown and takes the phone's
+  /// text size. Its row can arrive after the document has loaded.
+  set markdown(bool value);
 
   /// Turns note mode on or off: on, a click pins a note.
   Future<void> noting(bool on);
@@ -1876,6 +1881,34 @@ class _WebSurface implements PageSurface {
   /// The last load's wait for its page's script.
   _ReadyWait? _ready;
 
+  /// The phone document's own address, without its fragment. Links
+  /// followed in the view can lead to a different page.
+  Uri? _document;
+  bool _markdown = false;
+  double _textScale = 1;
+
+  @override
+  set markdown(bool value) {
+    if (value == _markdown) return;
+    _markdown = value;
+    _scaleMarkdown(clear: !value).ignore();
+  }
+
+  void _textScaleChanged(double scale) {
+    if (scale == _textScale) return;
+    _textScale = scale;
+    _scaleMarkdown().ignore();
+  }
+
+  Future<void> _scaleMarkdown({bool clear = false}) async {
+    if (_document case final page? when _markdown || clear) {
+      await _call('textScale(page, scale)', {
+        'page': page.toString(),
+        'scale': clear ? null : _textScale,
+      });
+    }
+  }
+
   /// The controller of its build in the window, now or once it's built next.
   Future<PlatformInAppWebViewController> get _controller async {
     do {
@@ -1966,6 +1999,7 @@ class _WebSurface implements PageSurface {
             onPan: _pans.add,
             onGone: _lost,
             onFailed: _failedNow,
+            onTextScale: _onPhone ? _textScaleChanged : null,
             proxyKey: _proxyKey,
           );
         },
@@ -2059,7 +2093,12 @@ class _WebSurface implements PageSurface {
           },
         );
     on('ruddrReady', (json) {
-      _ready?.ready();
+      final ready = _ready;
+      if (!_markdown || _document == null) {
+        ready?.ready();
+      } else {
+        _scaleMarkdown().whenComplete(() => ready?.ready()).ignore();
+      }
       return PageReady(
         address: json['address'] as String? ?? '',
         name: json['name'] as String?,
@@ -2188,6 +2227,7 @@ class _WebSurface implements PageSurface {
     // Its build may have gone meanwhile.
     final controller = await _controller;
     final ready = _ready = _ReadyWait();
+    _document = _onPhone ? url.removeFragment() : null;
     // A failure of the load before holds no title back.
     _loads++;
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
@@ -3300,6 +3340,7 @@ class _WebView extends StatefulWidget {
     this.window,
     this.onWindow,
     this.proxyKey,
+    this.onTextScale,
   });
 
   final PlatformWebViewEnvironment? environment;
@@ -3342,6 +3383,8 @@ class _WebView extends StatefulWidget {
   /// What it answers the server's proxy with as it asks for a key, on the
   /// phone, whose localhost the proxy reaches (S375); null for none.
   final ProxyKey? proxyKey;
+
+  final ValueChanged<double>? onTextScale;
 
   @override
   State<_WebView> createState() => _WebViewState();
@@ -3467,6 +3510,14 @@ class _WebViewState extends State<_WebView> {
   void initState() {
     super.initState();
     widget.onBuilt?.call(true);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.onTextScale?.call(
+      MediaQuery.textScalerOf(context).scale(FontSizes.m) / FontSizes.m,
+    );
   }
 
   @override

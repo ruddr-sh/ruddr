@@ -41,7 +41,7 @@ class FilesPage extends ChangeNotifier {
       (version, file, address) => _root.urlOf(version, file, address: address),
       // Files' notes are on lines (A301).
       onLines: true,
-    );
+    )..markdown = true;
   }
 
   /// The file it reads.

@@ -55,7 +55,7 @@ Future<void> startOnKestrel(
 Future<void> startOnKestrelPhone(
   WidgetTester tester,
   FakeBackend backend, {
-  FakePageWeb? web,
+  PageWeb? web,
 }) async {
   setPhoneDrawingSize(tester);
   await pumpApp(

@@ -306,6 +306,20 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Files' notes on a Markdown file are (A301), each view dressed so.
   final bool onLines;
 
+  var _markdown = false;
+
+  /// Tells each view whether the page is written, once its row is known.
+  set markdown(bool value) {
+    if (value == _markdown) return;
+    _markdown = value;
+    for (final (view, _) in _views) {
+      view.markdown = value;
+    }
+  }
+
+  @override
+  PageSurface _fresh() => super._fresh()..markdown = _markdown;
+
   /// What its view tells, whichever view it is: the one shown.
   Stream<PageEvent> get events => _events.stream;
   final _events = StreamController<PageEvent>.broadcast();

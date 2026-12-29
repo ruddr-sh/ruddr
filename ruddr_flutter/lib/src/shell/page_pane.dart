@@ -488,6 +488,13 @@ class _PagePaneState extends ConsumerState<PagePane>
     }
     _lastShown = _life.shown;
     _life.addListener(_lifeMoved);
+    ref.listenManual(
+      agentPageProvider(widget.page).select((page) => page?.markdown),
+      (_, markdown) {
+        if (markdown != null) _life.markdown = markdown;
+      },
+      fireImmediately: true,
+    );
     // Your edit of a Markdown page is the life's, what it does this pane's
     // while it shows the page (A268), read again should a version have
     // come while it was away.

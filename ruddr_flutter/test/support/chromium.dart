@@ -121,7 +121,8 @@ class Chromium {
   /// the window's keys' alone ([siteKeys]); on an iPhone, with its viewport
   /// ([phoneViewport]). The tab is [size] big in CSS
   /// pixels, under the system's reduced motion when [reducedMotion] and its
-  /// dark theme when [dark]. With [holdTimers], the page's timers run only
+  /// dark theme when [dark]. With [mobile], Chromium lays it out and
+  /// adjusts text as a phone does. With [holdTimers], the page's timers run only
   /// as [ChromiumPage.elapse] passes their time, as a test's clock does.
   /// With [bridged], the app's bridge is ready at the document's start,
   /// before the page's own head is in, as WebView2's can be: what the
@@ -135,6 +136,7 @@ class Chromium {
     bool holdTimers = false,
     bool site = false,
     bool bridged = false,
+    bool mobile = false,
     String at = '',
   }) async {
     final created = await _devTools.send(
@@ -161,7 +163,7 @@ class Chromium {
         'width': size.width.round(),
         'height': size.height.round(),
         'deviceScaleFactor': 0,
-        'mobile': false,
+        'mobile': mobile,
       },
     );
     await page._send(
