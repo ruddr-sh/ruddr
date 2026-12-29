@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/pairing.dart' show AppPairing;
+import '../model/project.dart' show ProjectId;
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart' show YourImage;
 import 'draft_sync.dart' show DraftAsSent, draftSyncProvider, newSendId;
@@ -196,6 +197,9 @@ class KeepsSends {
 
   final _sends = <String, KeptSend>{};
 
+  /// The ids of those on their way from here now ([until]).
+  final _going = <String>{};
+
   /// The ids of those you took back while they go ([drop]).
   final _dropped = <String>{};
   final _boxes = <DraftPlace, KeptBoxDraft>{};
@@ -295,6 +299,30 @@ class KeepsSends {
     beside: beside ?? _ref.read(boxBesideProvider.notifier).extraOf(from),
   );
 
+  /// The issues you posted of note [note] that nothing answered, each its own
+  /// words, in the order you posted them (A640).
+  List<KeptSend> issuesOf(String note) => [
+    for (final send in _sends.values)
+      if (send.to case ToNewIssue(note: final posted) when posted == note) send,
+  ]..sort((a, b) => a.at.compareTo(b.at));
+
+  /// What of [project]'s notes you posted as issues goes with each of them the
+  /// server no longer holds, as [holds] says, as an issue made after all does.
+  void issuesIn(ProjectId project, bool Function(String note) holds) {
+    final gone = [
+      for (final KeptSend(:to, :sendId) in _sends.values)
+        if (to case ToNewIssue(
+          project: final its,
+          :final note,
+        ) when its == project && !holds(note))
+          sendId,
+    ];
+    gone.forEach(letGo);
+  }
+
+  /// Whether the send [sendId] is on its way from here now.
+  bool isGoing(String sendId) => _going.contains(sendId);
+
   /// Gives [send], by [call], told whether it waited before, to the server
   /// until it answers, and answers what it made (A515, A517): an answer
   /// lost goes again by itself under its id once the server is back, after
@@ -391,6 +419,7 @@ class KeepsSends {
       if (goesUp) waitsNow();
     });
     _soon.add(soon);
+    _going.add(send.sendId);
     try {
       final sent = await sendInTurn<T>(
         _ref.read(backendProvider).reach,
@@ -419,6 +448,7 @@ class KeepsSends {
     } finally {
       soon.cancel();
       _soon.remove(soon);
+      _going.remove(send.sendId);
     }
   }
 

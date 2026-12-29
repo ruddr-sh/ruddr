@@ -124,6 +124,13 @@ final _everyKind = <SendTo>[
   ),
   const ToStartingChat('w1-6', shown: 'And the harbor.'),
   const ToIssueReply(ProjectId(5), 6150),
+  const ToNewIssue(
+    ProjectId(5),
+    'n7',
+    title: 'Keep the berths level',
+    noted: '9f86d081',
+    holdsPictures: true,
+  ),
 ];
 
 /// Everything [send] holds, in words.

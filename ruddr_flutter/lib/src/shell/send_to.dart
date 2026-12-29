@@ -8,7 +8,7 @@ import '../model/decision.dart';
 import '../model/files.dart' show FilesNoted;
 import '../model/goals.dart';
 import '../model/page.dart';
-import '../model/project.dart' show ProjectId;
+import '../model/project.dart' show PostedIssue, ProjectId;
 import '../model/pull_request.dart' show issueNotePath;
 import '../model/quoted_words.dart';
 import '../model/review_github.dart' show ReviewGitHubThread;
@@ -17,7 +17,7 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import 'draft_sync.dart' show BoxSends;
 import 'image_marks.dart' show KeptPicture, keptOf;
-import 'kept_box_draft.dart' show placeFromJson, placeToJson;
+import 'kept_box_draft.dart' show KeptWhy, placeFromJson, placeToJson;
 import 'kept_words.dart';
 
 // Every send of yours, as this device can keep it while it waits for the
@@ -52,6 +52,7 @@ sealed class SendTo {
       ToFileLines._of(json) ??
       ToIssue._of(json) ??
       ToIssueReply._of(json) ??
+      ToNewIssue._of(json) ??
       ToNote._of(json) ??
       ToNewChat._of(json) ??
       ToStartingChat._of(json);
@@ -670,6 +671,73 @@ final class ToIssueReply extends SendTo {
   };
 }
 
+/// The note [note] of [project] as a new issue in its repository on GitHub,
+/// called [title], what goes being its Text (A640). Its note read [noted] as
+/// you posted it ([notedOf]), so that one you changed since is known.
+final class ToNewIssue extends SendCall<PostedIssue> {
+  const ToNewIssue(
+    this.project,
+    this.note, {
+    required this.title,
+    required this.noted,
+    this.holdsPictures = false,
+  });
+
+  final ProjectId project;
+  final String note;
+  final String title;
+  final String noted;
+  final bool holdsPictures;
+
+  /// What a note called [title] and saying [text] reads, by its digest.
+  static String notedOf({required String title, required String text}) =>
+      KeptWhy.digestOf('$title\n$text');
+
+  @override
+  Object get place => ('note', note);
+
+  @override
+  bool get goesByItself => false;
+
+  @override
+  Future<PostedIssue> go(Backend backend, KeptSend send, DraftPlace? box) =>
+      backend.postIssue(
+        note,
+        title: title,
+        body: send.words,
+        sendId: send.sendId,
+        holdsPictures: holdsPictures,
+      );
+
+  static ToNewIssue? _of(Map<String, Object?> json) => switch (json) {
+    {
+      'kind': 'newIssue',
+      'project': final int project,
+      'note': final String note,
+      'title': final String title,
+      'noted': final String noted,
+    } =>
+      ToNewIssue(
+        ProjectId(project),
+        note,
+        title: title,
+        noted: noted,
+        holdsPictures: json['pictures'] == true,
+      ),
+    _ => null,
+  };
+
+  @override
+  Map<String, Object?> _toJson() => {
+    'kind': 'newIssue',
+    'project': project.value,
+    'note': note,
+    'title': title,
+    'noted': noted,
+    if (holdsPictures) 'pictures': true,
+  };
+}
+
 /// Your note on the whole of [project]'s issue [number], or, where it
 /// [asksDraft], what you ask its agent to draft your reply from. Its page
 /// is [on], or opens as the note goes from a glance.
@@ -1239,8 +1307,9 @@ final class KeptSend {
   /// an answer's picks, or what a new note is on.
   final String? beside;
 
-  /// Whether it stands Not sent, a message of yours the server never got: it
-  /// goes by your Send again alone (A592).
+  /// Whether it stands Not sent, a message of yours the server never got, or
+  /// an issue GitHub hadn't answered as the app closed (A640): it goes by your
+  /// Send again alone (A592).
   final bool notSent;
 
   /// How long one goes by itself: the server lets go of a send's id after a
@@ -1255,9 +1324,9 @@ final class KeptSend {
   KeptSend wroteAs(int? draft, {String? writing}) =>
       _as(images: images, draft: draft, writing: writing);
 
-  /// It, standing Not sent.
-  KeptSend standingNotSent() =>
-      _as(images: images, draft: draft, writing: writing, notSent: true);
+  /// It, standing Not sent, or, [notSent] no more, going again by your press.
+  KeptSend standingNotSent({bool notSent = true}) =>
+      _as(images: images, draft: draft, writing: writing, notSent: notSent);
 
   /// It, going to [to], as a new chat's second message once its chat is known.
   KeptSend goingTo(SendTo to) =>

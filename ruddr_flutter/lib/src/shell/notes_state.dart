@@ -26,10 +26,12 @@ import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'issue_glance.dart' show issueBoxSideProvider;
 import 'kept_boxes.dart';
+import 'kept_sends.dart' show KeepsSends, keptSendsProvider;
 import 'menu_toast.dart';
 import 'note_boxes.dart';
-import 'sent_once.dart' show unansweredProvider;
+import 'send_to.dart' show KeptSend, ToNewIssue;
 import 'thread_state.dart';
+import 'time.dart' show clockProvider;
 
 // A project's notes as its Notes view shows and writes them (the shell page,
 // notes; shell.md, *Notes stay plain* and *Notes show their last update*).
@@ -323,6 +325,9 @@ class NotesNotifier extends Notifier<Notes> {
       _telling = false;
     }
     _wasRead = true;
+    ref
+        .read(keptSendsProvider)
+        .issuesIn(project, (id) => read.any((note) => note.id == id));
     _show();
   }
 
@@ -534,8 +539,10 @@ class NotesNotifier extends Notifier<Notes> {
   /// server tells it, with the issue's page after its words (A618). One
   /// refused is [Refused], the note
   /// as it was. One whose answer is lost throws too, since what posts on
-  /// GitHub never goes again by itself (A509): your next Post of the note
-  /// goes under the same id, by which the server makes one issue.
+  /// GitHub never goes again by itself (A509): this device keeps it from your
+  /// Post until it's answered ([KeepsSends.issuesOf]), so that your next one of
+  /// the same words goes under the same id, over a restart too, by which the
+  /// server makes one issue (A640). Other words are another issue.
   Future<void> post(
     String id, {
     required String title,
@@ -543,16 +550,36 @@ class NotesNotifier extends Notifier<Notes> {
   }) async {
     final note = _noteOf(id);
     if (note == null) return;
-    final issue = await ref.read(unansweredProvider).send(
-      (#postedIssue, id),
-      (sendId) => _backend.postIssue(
-        id,
-        title: title,
-        body: body,
-        sendId: sendId,
-        holdsPictures: note.images.isNotEmpty,
-      ),
+    final keeps = ref.read(keptSendsProvider);
+    final to = ToNewIssue(
+      project,
+      id,
+      title: title,
+      noted: ToNewIssue.notedOf(title: note.title, text: note.text),
+      holdsPictures: note.images.isNotEmpty,
     );
+    // Under the id it went under, while the server holds that one.
+    final now = ref.read(clockProvider).now();
+    bool same(KeptSend send) => switch (send.to) {
+      ToNewIssue(project: final its, title: final called) =>
+        its == project &&
+            called == title &&
+            send.words == body &&
+            now.difference(send.at) < KeptSend.lasts,
+      _ => false,
+    };
+    final before = keeps.issuesOf(id).where(same).lastOrNull;
+    final send =
+        before?.standingNotSent(notSent: false) ?? keeps.made(to, words: body);
+    keeps.keep(send);
+    final issue = (await keeps.until(
+      send,
+      (_) => to.go(_backend, send, null),
+      stays: true,
+    ))!.made;
+    for (final KeptSend(:sendId) in keeps.issuesOf(id)) {
+      keeps.letGo(sendId);
+    }
     if (!ref.mounted) return;
     if (!issue.noteStays) {
       _close(id);
