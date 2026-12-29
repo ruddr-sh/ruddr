@@ -232,13 +232,17 @@ class DecisionCardView extends ConsumerWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              'topic: ${decision.topicLabel} · '
-              '${decision.codeLabel}'
-              '${decision.kind == DecisionKind.several ? ' · several' : ''}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: meta,
+            child: Semantics(
+              container: !check && decision.onYou,
+              liveRegion: !check && decision.onYou,
+              child: Text(
+                'topic: ${decision.topicLabel} · '
+                '${decision.codeLabel}'
+                '${decision.kind == DecisionKind.several ? ' · several' : ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: meta,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -303,6 +307,7 @@ class DecisionCardView extends ConsumerWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: settled ? open : null,
+        excludeFromSemantics: true,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: palette.surface,
@@ -320,22 +325,27 @@ class DecisionCardView extends ConsumerWidget {
               // a check's too.
               GlideSize(
                 alignment: Alignment.topLeft,
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: open,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                      child: FoundWords(
-                        item: card.id,
-                        child: MessageLine(
-                          view.question,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            height: 1.35,
-                            color: palette.ink,
+                child: Semantics(
+                  button: true,
+                  onTap: open,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      excludeFromSemantics: true,
+                      onTap: open,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                        child: FoundWords(
+                          item: card.id,
+                          child: MessageLine(
+                            view.question,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              height: 1.35,
+                              color: palette.ink,
+                            ),
                           ),
                         ),
                       ),
@@ -431,12 +441,16 @@ class CardRefusal extends StatelessWidget {
       child: switch (words) {
         final words? => Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-          child: Text(
-            words,
-            style: TextStyle(
-              fontSize: FontSizes.xs,
-              height: 1.35,
-              color: palette.ink3,
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(
+              words,
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                height: 1.35,
+                color: palette.ink3,
+              ),
             ),
           ),
         ),

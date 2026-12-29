@@ -10,6 +10,7 @@ import '../model/review.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glyph.dart';
 import '../widgets/key_cap.dart';
 import '../widgets/popover.dart' show SheetPanel;
@@ -491,9 +492,8 @@ class ReviewGoTo extends HookConsumerWidget {
       width: width,
       padding: EdgeInsets.zero,
       onPage: true,
-      child: Semantics(
-        container: true,
-        label: 'Go to',
+      child: RouteTitle(
+        says: 'Go to',
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

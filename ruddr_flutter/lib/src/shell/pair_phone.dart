@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/turning.dart';
@@ -268,12 +269,14 @@ class PairPanelTitle extends StatelessWidget {
   final String words;
 
   @override
-  Widget build(BuildContext context) => Text(
-    words,
-    style: TextStyle(
-      fontSize: FontSizes.l,
-      fontWeight: FontWeight.w600,
-      color: Palette.of(context).ink,
+  Widget build(BuildContext context) => RouteTitle(
+    child: Text(
+      words,
+      style: TextStyle(
+        fontSize: FontSizes.l,
+        fontWeight: FontWeight.w600,
+        color: Palette.of(context).ink,
+      ),
     ),
   );
 }

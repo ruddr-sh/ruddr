@@ -18,6 +18,7 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/turning.dart';
@@ -777,9 +778,11 @@ class PauseWaits extends HookConsumerWidget {
         const Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Pause all waits for you',
-              style: TextStyle(fontWeight: FontWeight.w600),
+            RouteTitle(
+              child: Text(
+                'Pause all waits for you',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
             SheetUnreached(),
           ],
@@ -1353,8 +1356,11 @@ extension on _Part {
     required bool phone,
   }) => [
     if (!first) const SizedBox(height: 22),
-    Text(title, style: titleStyle),
-    if (first) const SheetUnreached(),
+    if (first) ...[
+      RouteTitle(child: Text(title, style: titleStyle)),
+      const SheetUnreached(),
+    ] else
+      Text(title, style: titleStyle),
     const SizedBox(height: 2),
     Text(intro, style: introStyle),
     const SizedBox(height: 10 - Avatar.reach),

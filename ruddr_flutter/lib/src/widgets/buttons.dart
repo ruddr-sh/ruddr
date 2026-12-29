@@ -216,6 +216,7 @@ class IconButtonGhost extends StatelessWidget {
       // Turning on or off takes its ground and its ink over the change of
       // state's time, as a hover does (motion.md).
       on: on || (pressed ?? false),
+      toggled: pressed,
       face: glyph,
       builder: (context, look, _) => Opacity(
         // Whether it has anything to do is known with the first list, and

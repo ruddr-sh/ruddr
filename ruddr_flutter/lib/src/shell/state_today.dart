@@ -20,6 +20,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/apart.dart';
 import '../widgets/chips.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
@@ -2375,7 +2376,9 @@ class _CardTitle extends StatelessWidget {
       children: [
         if (onBack != null) level(_back, PanelBack(onPressed: onBack)),
         level(StateMarker.size, marker),
-        Expanded(child: level(line, Text(title, style: style))),
+        Expanded(
+          child: level(line, RouteTitle(child: Text(title, style: style))),
+        ),
       ],
     );
   }

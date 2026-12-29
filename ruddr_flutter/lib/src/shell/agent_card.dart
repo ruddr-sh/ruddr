@@ -18,6 +18,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/cross_fade.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
@@ -1055,15 +1056,17 @@ class RunsOnCard extends ConsumerWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: FontSizes.m, color: palette.ink3),
-              child: _WhoIn(
-                name: title.name,
-                nameStyle: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: palette.ink,
+              child: RouteTitle(
+                child: _WhoIn(
+                  name: title.name,
+                  nameStyle: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: palette.ink,
+                  ),
+                  where: title.where,
+                  gap: 7,
+                  onRename: title.onRename,
                 ),
-                where: title.where,
-                gap: 7,
-                onRename: title.onRename,
               ),
             ),
           ),

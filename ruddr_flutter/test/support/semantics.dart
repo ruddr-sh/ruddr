@@ -47,10 +47,45 @@ Future<void> doByName(
   await settle(tester);
 }
 
-/// The semantics contract for a control the reader reaches on the phone.
+/// What a screen reader hears as the menu, the panel or the dialog on top
+/// opens: the first name in it, its own before that of what it holds; null
+/// for one that nothing names.
+String? routeHeard() {
+  String? nameIn(SemanticsNode node) {
+    final flags = node.flagsCollection;
+    if (flags.namesRoute && node.label.isNotEmpty) return node.label;
+    String? name;
+    node.visitChildren((child) {
+      name = nameIn(child);
+      return name == null;
+    });
+    return name;
+  }
+
+  return nameIn(
+    screenReaderNodes().where((node) => node.flagsCollection.scopesRoute).last,
+  );
+}
+
+/// Each field a screen reader reaches: what it names it, and whether it
+/// takes its tap.
+List<({String name, bool tap})> readerFields() => [
+  for (final node in screenReaderNodes())
+    if (node.flagsCollection.isTextField)
+      (
+        name: node.label,
+        tap: node.getSemanticsData().hasAction(SemanticsAction.tap),
+      ),
+];
+
+/// The semantics contract for a control the reader reaches.
 bool isNamedControl(SemanticsData data) {
   final flags = data.flagsCollection;
-  final named = data.label.trim().isNotEmpty || data.hint.trim().isNotEmpty;
+  final named = [
+    data.label,
+    data.hint,
+    data.tooltip,
+  ].any((words) => words.trim().isNotEmpty);
   if (!named) return false;
   return flags.isButton ||
       flags.isLink ||
@@ -73,3 +108,12 @@ Matcher readsScreen(Object label, {List<Object> hiding = const []}) => allOf([
   containsOnce(label),
   for (final other in hiding) isNot(contains(other)),
 ]);
+
+/// Interactive content must expose a name and a role in the reachable tree.
+Iterable<SemanticsData> unnamedScreenControls(Iterable<SemanticsData> nodes) =>
+    nodes.where(
+      (node) =>
+          (node.hasAction(SemanticsAction.tap) ||
+              node.flagsCollection.isTextField) &&
+          !isNamedControl(node),
+    );

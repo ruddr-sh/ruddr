@@ -309,12 +309,8 @@ void main() {
       } else {
         covered.add('${screen.type}');
       }
-      for (final node in nodes) {
-        if ((node.hasAction(SemanticsAction.tap) ||
-                node.flagsCollection.isTextField) &&
-            !isNamedControl(node)) {
-          issues.add('$name: $node');
-        }
+      for (final node in unnamedScreenControls(nodes)) {
+        issues.add('$name: $node');
       }
     }
 

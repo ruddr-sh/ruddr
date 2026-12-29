@@ -352,32 +352,36 @@ class BoxSliver extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: height,
-          padding: const EdgeInsets.only(top: 4),
-          alignment: Alignment.topCenter,
-          decoration: BoxDecoration(
-            color: palette.well,
-            // The box's own top corners, a box in the page's.
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(Radii.card),
-            ),
-            // A line along its top, outside it.
-            boxShadow: [
-              BoxShadow(color: palette.line, offset: const Offset(0, -1)),
-            ],
-          ),
+    return Semantics(
+      button: true,
+      label: 'Open message box',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
           child: Container(
-            width: 36,
-            height: 3,
+            height: height,
+            padding: const EdgeInsets.only(top: 4),
+            alignment: Alignment.topCenter,
             decoration: BoxDecoration(
-              color: palette.ink4,
-              borderRadius: BorderRadius.circular(Radii.round),
+              color: palette.well,
+              // The box's own top corners, a box in the page's.
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(Radii.card),
+              ),
+              // A line along its top, outside it.
+              boxShadow: [
+                BoxShadow(color: palette.line, offset: const Offset(0, -1)),
+              ],
+            ),
+            child: Container(
+              width: 36,
+              height: 3,
+              decoration: BoxDecoration(
+                color: palette.ink4,
+                borderRadius: BorderRadius.circular(Radii.round),
+              ),
             ),
           ),
         ),

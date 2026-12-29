@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart' show PageKey, SiteKey;
-import 'package:ruddr_flutter/src/shell/quick_note.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart' show Rail;
 import 'package:ruddr_flutter/src/shell/screen_view.dart' show ScreenView;
 
@@ -522,13 +521,7 @@ void main() {
         web.shownSite.press(SiteKey.newNote);
         await letPageSettle(tester);
 
-        expect(
-          find.descendant(
-            of: find.byType(QuickNoteCorner),
-            matching: find.text('New note'),
-          ),
-          findsOneWidget,
-        );
+        expect(noteDialog, findsOneWidget);
       },
     );
   });
@@ -630,13 +623,7 @@ void main() {
         web.shown.tell(const PageKey(SiteKey.newNote));
         await letPageSettle(tester);
 
-        expect(
-          find.descendant(
-            of: find.byType(QuickNoteCorner),
-            matching: find.text('New note'),
-          ),
-          findsOneWidget,
-        );
+        expect(noteDialog, findsOneWidget);
       },
     );
   });

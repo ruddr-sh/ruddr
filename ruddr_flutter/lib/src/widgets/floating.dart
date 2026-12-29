@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'whole_pixels.dart';
@@ -78,35 +79,430 @@ class Floating extends StatelessWidget {
         info.childPaintTransform,
         (box is RenderBox ? part!(box) : null) ?? Offset.zero & info.childSize,
       );
-      if (!rises) {
-        return FloatingAt(
-          anchor: anchor,
-          place: place(floated),
-          margin: margin,
-          growth: growth,
-          holds: part != null && growth.status == AnimationStatus.reverse,
-          // What stands at a part of its anchor, as the list a box opens at
-          // its mark, stands on the screen's whole pixels: a mark's place
-          // falls between them, where what floats would draw softer and
-          // shift as its anchor lands on them (A326).
-          screenRatio: part == null ? null : screenRatioOf(floated),
-          child: floating(floated),
-        );
-      }
-      return ClipRect(
-        clipper: _Above(anchor.top),
-        child: _Float(
-          anchor: anchor,
-          place: place(floated),
-          margin: margin,
-          growth: growth,
-          rises: true,
-          child: floating(floated),
-        ),
-      );
+      final placement = place(floated);
+      final content = floating(floated);
+      return rises
+          ? _Float(
+              anchor: anchor,
+              place: placement,
+              margin: margin,
+              growth: growth,
+              rises: true,
+              child: content,
+            )
+          : FloatingAt(
+              anchor: anchor,
+              place: placement,
+              margin: margin,
+              growth: growth,
+              holds: part != null && growth.status == AnimationStatus.reverse,
+              // A mark's place falls between the window's points. Aligning
+              // the list there to whole pixels keeps its type sharp (A326).
+              screenRatio: part == null ? null : screenRatioOf(floated),
+              child: content,
+            );
     },
     child: child,
   );
+}
+
+/// An overlay entry owned by a control. Its content takes the control's
+/// themes, and shows what the control's build gives it in that same frame,
+/// wherever the control builds, as in a [LayoutBuilder]. While the control is
+/// out of the tree, from where nothing over it can be looked up, until it
+/// comes back in the same frame or goes for good, it keeps what it last
+/// built.
+class FloatingEntry {
+  OverlayEntry? _entry;
+  WidgetBuilder? _panel;
+  CapturedThemes? _themes;
+  Widget _built = const SizedBox.shrink();
+
+  /// What builds its content, in the overlay's layout.
+  final _content = GlobalKey();
+
+  bool get isShowing => _panel != null;
+
+  void show(
+    BuildContext origin,
+    WidgetBuilder panel, {
+    VoidCallback? onInsert,
+  }) {
+    final wasShowing = isShowing;
+    _panel = panel;
+    if (wasShowing) {
+      rebuild();
+      return;
+    }
+    _afterBuild(() {
+      if (!_stands(origin) || !isShowing || _entry != null) return;
+      final overlay = Overlay.of(origin);
+      final entry = _entry = OverlayEntry(
+        // A field in the panel may take focus as it builds. Build in the
+        // layout pass, once the overlay and its controls are laid out.
+        builder: (_) => _AfterOrigin(
+          origin: _boxOf(origin),
+          child: LayoutBuilder(
+            key: _content,
+            builder: (_, _) {
+              if (_stands(origin)) {
+                _themes = InheritedTheme.capture(
+                  from: origin,
+                  to: overlay.context,
+                );
+              }
+              final panel = Builder(
+                builder: (context) {
+                  if (_panel case final build? when _stands(origin)) {
+                    _built = Focus(
+                      parentNode: Focus.maybeOf(
+                        origin,
+                        scopeOk: true,
+                        createDependency: false,
+                      ),
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      includeSemantics: false,
+                      child: build(context),
+                    );
+                  }
+                  return _built;
+                },
+              );
+              return _themes?.wrap(panel) ?? panel;
+            },
+          ),
+        ),
+      );
+      overlay.insert(entry);
+      onInsert?.call();
+    });
+  }
+
+  /// Builds its content again: in this frame when the control calls it as it
+  /// builds, since the content builds after it.
+  void rebuild() {
+    final entry = _entry;
+    if (entry == null) return;
+    final content = _content.currentContext as Element?;
+    final after = content?.findAncestorRenderObjectOfType<_RenderAfterOrigin>();
+    if (_building && content != null && (after?._toLayOut ?? false)) {
+      content.markNeedsBuild();
+    } else {
+      _afterBuild(() => _entry?.markNeedsBuild());
+    }
+  }
+
+  void hide() {
+    final entry = _entry;
+    _entry = null;
+    _panel = null;
+    _themes = null;
+    _built = const SizedBox.shrink();
+    entry
+      ?..remove()
+      ..dispose();
+  }
+
+  /// Whether [origin] stands in the tree, where what's over it can be looked
+  /// up: an element taken out of it is mounted still until the frame ends,
+  /// what it draws already out.
+  static bool _stands(BuildContext origin) =>
+      origin.mounted && (_boxOf(origin)?.attached ?? true);
+
+  static RenderObject? _boxOf(BuildContext origin) =>
+      (origin as Element).renderObject;
+
+  /// Whether the frame builds and lays out now.
+  static bool get _building =>
+      SchedulerBinding.instance.schedulerPhase ==
+      SchedulerPhase.persistentCallbacks;
+
+  static void _afterBuild(VoidCallback action) {
+    if (_building) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => action());
+    } else {
+      action();
+    }
+  }
+}
+
+/// [child], a [FloatingEntry]'s content, laid out after its [origin], a
+/// control, and all over it, as an [OverlayPortal]'s is, though it paints in
+/// an entry of its own: so it stands where the control does now, and takes
+/// what the control gives it as it builds, in the same frame.
+class _AfterOrigin extends StatelessWidget {
+  const _AfterOrigin({required this.origin, required this.child});
+
+  final RenderObject? origin;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _OverlayRoom(
+    child: _LaidOutAfter(origin: origin, child: child),
+  );
+}
+
+/// Spans the window as the overlay lays it out, and leaves [_LaidOutAfter]
+/// for after its origin.
+class _OverlayRoom extends SingleChildRenderObjectWidget {
+  const _OverlayRoom({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderOverlayRoom();
+}
+
+class _RenderOverlayRoom extends RenderProxyBox {
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    final late = child! as _RenderAfterOrigin;
+    invokeLayoutCallback((_) => late.layoutFromOverlay(constraints));
+  }
+}
+
+class _LaidOutAfter extends SingleChildRenderObjectWidget {
+  const _LaidOutAfter({required this.origin, required super.child});
+
+  final RenderObject? origin;
+
+  @override
+  _RenderAfterOrigin createRenderObject(BuildContext context) =>
+      _RenderAfterOrigin(origin);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAfterOrigin renderObject,
+  ) => renderObject.origin = origin;
+}
+
+class _RenderAfterOrigin extends RenderProxyBox {
+  _RenderAfterOrigin(this._origin);
+
+  RenderObject? _origin;
+  set origin(RenderObject? value) {
+    if (identical(value, _origin)) return;
+    _origin = value;
+    markNeedsLayout();
+  }
+
+  /// Whether this frame has yet to lay it out: until then, what it holds
+  /// can be marked to build, by a control that builds in its own layout too.
+  bool _toLayOut = true;
+
+  bool _layingFromOverlay = false;
+
+  @override
+  void markNeedsLayout() {
+    _toLayOut = true;
+    super.markNeedsLayout();
+  }
+
+  /// Takes the overlay's [room], and is laid out itself after its origin.
+  void layoutFromOverlay(BoxConstraints room) {
+    final anew = _toLayOut || !hasSize || room != constraints;
+    _layingFromOverlay = true;
+    layout(room);
+    _layingFromOverlay = false;
+    // Flutter visits dirty layout boundaries by depth. Keep it after the
+    // control even though it paints in a separate overlay entry.
+    if (_origin case final origin? when origin.owner == owner) {
+      origin.redepthChild(this);
+    }
+    if (anew) markNeedsLayout();
+  }
+
+  // Laid out in every frame that comes, once the control is.
+  int? _next;
+
+  void _again(Duration _) {
+    _next = null;
+    markNeedsLayout();
+  }
+
+  @override
+  void detach() {
+    if (_next case final next?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(next);
+      _next = null;
+    }
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    if (_layingFromOverlay) return;
+    _toLayOut = false;
+    child?.layout(BoxConstraints.tight(size));
+    _next ??= SchedulerBinding.instance.scheduleFrameCallback(
+      _again,
+      scheduleNewFrame: false,
+    );
+  }
+}
+
+/// The semantics of an interactive overlay, at its overlay entry so that
+/// the block applies across the whole window, including for a nested menu. A
+/// screen reader hears the title of what it holds as it opens ([RouteTitle]),
+/// and "Menu" for a panel with none.
+class FloatingRouteSemantics extends StatelessWidget {
+  const FloatingRouteSemantics({
+    super.key,
+    this.active = true,
+    this.dialog = false,
+    required this.child,
+  });
+
+  final bool active;
+  final bool dialog;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => BlockSemantics(
+    blocking: active,
+    child: _RouteScope(active: active, dialog: dialog, child: child),
+  );
+}
+
+class _RouteScope extends SingleChildRenderObjectWidget {
+  const _RouteScope({
+    required this.active,
+    required this.dialog,
+    required super.child,
+  });
+
+  final bool active;
+  final bool dialog;
+
+  @override
+  RenderRouteScope createRenderObject(BuildContext context) => RenderRouteScope(
+    active: active,
+    dialog: dialog,
+    textDirection: Directionality.of(context),
+  );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderRouteScope renderObject,
+  ) => renderObject
+    ..active = active
+    ..dialog = dialog
+    ..textDirection = Directionality.of(context);
+}
+
+/// Says that what it holds is a route of its own, and names it where no
+/// [RouteTitle] in it does.
+class RenderRouteScope extends RenderProxyBox {
+  RenderRouteScope({
+    required this._active,
+    required this._dialog,
+    required this._textDirection,
+  });
+
+  bool _active;
+  set active(bool value) {
+    if (value == _active) return;
+    _active = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  bool _dialog;
+  set dialog(bool value) {
+    if (value == _dialog) return;
+    _dialog = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  /// The titles that stand in it.
+  final _titles = <Object>{};
+
+  void _titled(Object title, {required bool stands}) {
+    final had = _titles.isNotEmpty;
+    stands ? _titles.add(title) : _titles.remove(title);
+    if (had != _titles.isNotEmpty && attached) markNeedsSemanticsUpdate();
+  }
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    if (!_active) return;
+    config
+      ..isSemanticBoundary = true
+      ..explicitChildNodes = true
+      ..scopesRoute = true;
+    if (_dialog) config.role = SemanticsRole.dialog;
+    if (!_dialog && _titles.isEmpty) {
+      config
+        ..namesRoute = true
+        ..label = 'Menu'
+        ..textDirection = _textDirection;
+    }
+  }
+}
+
+/// The title of a sheet, a dialog or a panel, which a screen reader hears as
+/// it opens and finds as its heading; or, around the whole of a panel that
+/// draws none, the name it [says], as Go to's.
+class RouteTitle extends StatelessWidget {
+  const RouteTitle({super.key, this.says, required this.child});
+
+  final String? says;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    explicitChildNodes: says != null,
+    namesRoute: true,
+    label: says,
+    headingLevel: says == null ? 1 : null,
+    child: _TellsRoute(child: child),
+  );
+}
+
+/// Tells the [RenderRouteScope] around it, if any, that its title stands.
+class _TellsRoute extends SingleChildRenderObjectWidget {
+  const _TellsRoute({required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderTellsRoute();
+}
+
+class _RenderTellsRoute extends RenderProxyBox {
+  RenderRouteScope? _scope;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    RenderObject? above = parent;
+    while (above != null && above is! RenderRouteScope) {
+      above = above.parent;
+    }
+    _scope = above as RenderRouteScope?;
+    _scope?._titled(this, stands: true);
+  }
+
+  @override
+  void detach() {
+    _scope?._titled(this, stands: false);
+    _scope = null;
+    super.detach();
+  }
 }
 
 /// [child], floating at [anchor] as [Floating] stands what floats at its
@@ -124,9 +520,26 @@ class FloatingAt extends StatelessWidget {
     this.margin = 8,
     this.holds = false,
     this.screenRatio,
-  });
+  }) : target = null,
+       rises = false;
+
+  /// Places what a [FloatingEntry] shows at its control, [target]. The entry
+  /// is its own semantics scope, so a menu can silence the view containing
+  /// the control.
+  const FloatingAt.control({
+    super.key,
+    required this.target,
+    required this.place,
+    required this.growth,
+    required this.child,
+    this.margin = 8,
+    this.rises = false,
+  }) : anchor = Rect.zero,
+       holds = false,
+       screenRatio = null;
 
   final Rect anchor;
+  final RenderBox? target;
   final FloatPlace place;
   final Animation<double> growth;
   final Widget child;
@@ -140,38 +553,20 @@ class FloatingAt extends StatelessWidget {
   /// [anchor] read no more: as what floats from a part of its anchor
   /// ([Floating.part]) folds (A281).
   final bool holds;
+  final bool rises;
 
   @override
   Widget build(BuildContext context) => _Float(
     anchor: anchor,
+    target: target,
     place: place,
     margin: margin,
     growth: growth,
-    rises: false,
+    rises: rises,
     holds: holds,
     screenRatio: screenRatio,
-    child: FadeTransition(opacity: growth, child: child),
+    child: rises ? child : FadeTransition(opacity: growth, child: child),
   );
-}
-
-/// What lies above [edge], an anchor's top edge, where what rises from
-/// behind it shows ([Floating.rises]).
-class _Above extends CustomClipper<Rect> {
-  const _Above(this.edge);
-
-  final double edge;
-
-  @override
-  Rect getClip(Size size) =>
-      Rect.fromLTRB(0, 0, size.width, math.min(math.max(0, edge), size.height));
-
-  /// What it leaves, as what's around it asks, such as what tells what
-  /// shows: the whole box by default, rather than what it clips to.
-  @override
-  Rect getApproximateClipRect(Size size) => getClip(size);
-
-  @override
-  bool shouldReclip(_Above oldClipper) => oldClipper.edge != edge;
 }
 
 /// Where [Floating] stands what floats at its anchor, before it keeps it
@@ -479,6 +874,7 @@ class FloatAbove extends FloatPlace {
 class _Float extends SingleChildRenderObjectWidget {
   const _Float({
     required this.anchor,
+    this.target,
     required this.place,
     required this.margin,
     required this.growth,
@@ -489,6 +885,7 @@ class _Float extends SingleChildRenderObjectWidget {
   });
 
   final Rect anchor;
+  final RenderBox? target;
   final FloatPlace place;
   final double margin;
   final Animation<double> growth;
@@ -499,6 +896,7 @@ class _Float extends SingleChildRenderObjectWidget {
   @override
   _RenderFloat createRenderObject(BuildContext context) => _RenderFloat(
     anchor: anchor,
+    target: target,
     place: place,
     margin: margin,
     growth: growth,
@@ -511,6 +909,7 @@ class _Float extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, _RenderFloat renderObject) =>
       renderObject
         ..anchor = anchor
+        ..target = target
         ..place = place
         ..margin = margin
         ..growth = growth
@@ -523,9 +922,11 @@ class _Float extends SingleChildRenderObjectWidget {
 /// and paints it scaled by its growth around where it grows from, or lower
 /// by what is left of its rise ([Floating.rises]). While it [holds], it
 /// keeps where it last stood and where it last grew from.
-class _RenderFloat extends RenderShiftedBox {
+class _RenderFloat extends RenderShiftedBox
+    with RenderObjectWithLayoutCallbackMixin {
   _RenderFloat({
     required this._anchor,
+    required this._target,
     required this._place,
     required this._margin,
     required this._growth,
@@ -538,6 +939,13 @@ class _RenderFloat extends RenderShiftedBox {
   set anchor(Rect value) {
     if (value == _anchor) return;
     _anchor = value;
+    markNeedsLayout();
+  }
+
+  RenderBox? _target;
+  set target(RenderBox? value) {
+    if (identical(value, _target)) return;
+    _target = value;
     markNeedsLayout();
   }
 
@@ -571,6 +979,7 @@ class _RenderFloat extends RenderShiftedBox {
     if (value == _rises) return;
     _rises = value;
     markNeedsPaint();
+    markNeedsSemanticsUpdate();
   }
 
   bool _holds;
@@ -598,6 +1007,15 @@ class _RenderFloat extends RenderShiftedBox {
   /// What it was last laid out in, once it was.
   BoxConstraints? _laidIn;
 
+  // Follow the anchor in every frame that comes, as ShownTip does at paint
+  // time. Layout also lets the menu scroll when the space beside it changes.
+  int? _next;
+
+  void _again(Duration _) {
+    _next = null;
+    if (_target != null) markNeedsLayout();
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
@@ -607,7 +1025,19 @@ class _RenderFloat extends RenderShiftedBox {
   @override
   void detach() {
     _growth.removeListener(_grew);
+    if (_next case final next?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(next);
+      _next = null;
+    }
     super.detach();
+  }
+
+  final _movement = LayerHandle<TransformLayer>();
+
+  @override
+  void dispose() {
+    _movement.layer = null;
+    super.dispose();
   }
 
   @override
@@ -617,9 +1047,31 @@ class _RenderFloat extends RenderShiftedBox {
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
   @override
+  void layoutCallback() {
+    if (_target case final target? when target.attached && target.hasSize) {
+      // The control is laid out, and all over it ([_AfterOrigin]). Read its
+      // size and transform in a layout callback, as an OverlayPortal does.
+      final transform = target.getTransformTo(this);
+      if (transform.determinant() != 0) {
+        _anchor = MatrixUtils.transformRect(
+          transform,
+          Offset.zero & target.size,
+        );
+      }
+    }
+  }
+
+  @override
   void performLayout() {
     final child = this.child;
     if (child == null) return;
+    if (_target != null) {
+      runLayoutCallback();
+      _next ??= SchedulerBinding.instance.scheduleFrameCallback(
+        _again,
+        scheduleNewFrame: false,
+      );
+    }
     // Held, it stands where it last stood, as large as it was let be, and
     // folds back to where it last grew from (A281).
     if (_laidIn case final laidIn? when _holds) {
@@ -677,19 +1129,42 @@ class _RenderFloat extends RenderShiftedBox {
     );
   }
 
+  Rect get _above =>
+      Rect.fromLTRB(0, 0, size.width, _anchor.top.clamp(0, size.height));
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      _rises ? _above : null;
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final child = this.child;
     if (child == null || _growth.value <= 0) {
       layer = null;
+      _movement.layer = null;
       return;
     }
-    layer = context.pushTransform(
+    if (_rises) {
+      layer = context.pushClipRect(
+        needsCompositing,
+        offset,
+        _above,
+        _paintContents,
+        oldLayer: layer is ClipRectLayer ? layer! as ClipRectLayer : null,
+      );
+    } else {
+      layer = null;
+      _paintContents(context, offset);
+    }
+  }
+
+  void _paintContents(PaintingContext context, Offset offset) {
+    _movement.layer = context.pushTransform(
       needsCompositing,
       offset,
       _childTransform,
-      (context, offset) => context.paintChild(child, offset),
-      oldLayer: layer is TransformLayer ? layer! as TransformLayer : null,
+      (context, offset) => context.paintChild(child!, offset),
+      oldLayer: _movement.layer,
     );
   }
 
@@ -701,6 +1176,7 @@ class _RenderFloat extends RenderShiftedBox {
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     final child = this.child;
     if (child == null || _growth.value <= 0) return false;
+    if (_rises && !_above.contains(position)) return false;
     return result.addWithPaintTransform(
       transform: _childTransform,
       position: position,

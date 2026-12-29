@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -77,6 +78,7 @@ class Popover extends StatefulWidget {
     this.sheetWidth,
     this.openAtStart = false,
     this.hover = false,
+    this.dialog = false,
     this.floats = false,
     this.toTop = false,
     this.onOpen,
@@ -139,6 +141,9 @@ class Popover extends StatefulWidget {
   /// lists what it brings). A control that takes its toggle opens it on a
   /// click or a tap too; a click after a rest keeps what the rest opened.
   final bool hover;
+
+  /// Uses dialog semantics for a confirmation that floats by its control.
+  final bool dialog;
 
   /// Whether it floats under the control on the phone too, rather than
   /// rising as the phone's sheet, a menu's sizes and all, as an agent's
@@ -259,24 +264,11 @@ class PopoverAsks extends ChangeNotifier {
 
 class _PopoverState extends State<Popover> implements TickerProvider {
   final _portal = OverlayPortalController();
+  final _panelKey = GlobalKey();
 
-  /// The sheet over the window while it shows ([Popover.sheetWidth]), an
-  /// entry of the window's overlay rather than the control's portal: what a
-  /// portal shows takes on what covers the control's place, and a control
-  /// under a cover, as the rail under a page given the window,
-  /// would leave the sheet still, deaf to what changes, and unable to close
-  /// (L98).
-  OverlayEntry? _windowSheet;
-
-  /// The themes that sheet takes from its control, and the sheet, as last
-  /// built while the control was there.
-  CapturedThemes? _windowThemes;
-  Widget _windowBuilt = const SizedBox.shrink();
-
-  /// Whether the control has been taken out of the tree, from where nothing
-  /// over it can be looked up: until it comes back, in the same frame, or
-  /// goes for good, what floats from it apart shows what it last built.
-  var _away = false;
+  /// The window sheet or anchored menu while it shows. Its own overlay
+  /// entry can silence the view containing its control for screen readers.
+  final _entry = FloatingEntry();
 
   /// What ticks its growth, and what tells whether it may.
   Ticker? _ticker;
@@ -362,14 +354,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     _asSheet = FormFactor.of(context) == FormFactor.phone && !widget.floats;
     _time();
     _followTickerMode();
-    // The sheet over the window, built apart from here, takes again the
-    // themes it takes from here ([_float]) once they change.
+    // A panel built apart from its control takes its themes again as they
+    // change.
     DefaultTextStyle.of(context);
-    if (_windowSheet != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _windowSheet?.markNeedsBuild(),
-      );
-    }
+    _entry.rebuild();
     // Built by the ask it opens on, as a row's menu on its first
     // right-click ([AskedFor]): it opens in the frame it's built in, as it
     // grows from there; a sheet's route, which can't be pushed while the
@@ -424,6 +412,11 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// Whether it floats as the sheet over the window.
   bool get _overWindow => widget.sheetWidth != null && !_asSheet;
 
+  /// The phone's sheets have their own route. Hover cards and suggestions
+  /// stay in their control's portal and leave its view readable.
+  bool get _usesEntry =>
+      _overWindow || !_asSheet && !widget.hover && !widget.floats;
+
   /// Has its growth tick as what floats may move: a menu as its control
   /// may, which a cover stills, and the sheet over the window as the window
   /// may, whatever covers its control.
@@ -443,74 +436,52 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       ..forceFrames = mode.forceFrames;
   }
 
-  /// Whether the sheet over the window enters the overlay after this frame.
-  var _sheetDue = false;
-
   /// Whether what floats shows.
-  bool get _floats =>
-      _overWindow ? _windowSheet != null || _sheetDue : _portal.isShowing;
+  bool get _floats => _usesEntry ? _entry.isShowing : _portal.isShowing;
 
-  /// Shows what floats: the sheet over the window enters the window's
-  /// overlay, after the frame when the tree is being built, which it can't
-  /// change meanwhile.
+  /// Shows what floats. An entry enters the overlay after the frame if the
+  /// tree is being built.
   void _float() {
-    if (!_overWindow) return _portal.show();
-    // Opened again as it folds away, it builds its panel again, as one that
-    // floats from its control does: a panel keyed by its opening opens anew.
-    if (_windowSheet case final sheet?) return sheet.markNeedsBuild();
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      if (_sheetDue) return;
-      _sheetDue = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_sheetDue) return;
-        _sheetDue = false;
-        _float();
-      });
-      return;
+    if (!_usesEntry) return _portal.show();
+    // A control can use its portal on the frame it opens during build.
+    // The overlay takes the same panel after it is free to insert an entry.
+    if (!_overWindow &&
+        !_entry.isShowing &&
+        SchedulerBinding.instance.schedulerPhase ==
+            SchedulerPhase.persistentCallbacks) {
+      _portal.show();
     }
-    _sheetDue = false;
-    // It takes the themes the control has, its words' style among them, as
-    // a portal's would, but not what covers the control.
-    final overlay = Overlay.of(context);
-    final sheet = _windowSheet = OverlayEntry(
-      builder: (_) {
-        if (!_away) {
-          _windowThemes = InheritedTheme.capture(
-            from: context,
-            to: overlay.context,
-          );
-        }
-        // Built as the overlay lays it out, as it always was: built with
-        // the overlay instead, a field in it taking the keys, as Post
-        // review's summary, broke the overlay's build (A241, round 2). The
-        // control may have gone by then, earlier in the same frame, as a
-        // note's does once it's sent from its sheet.
-        final sheet = LayoutBuilder(
-          builder: (context, _) {
-            if (!_away) {
-              _windowBuilt = _sheetOver(context, width: widget.sheetWidth!);
-            }
-            return _windowBuilt;
-          },
+    _entry.show(
+      context,
+      (context) {
+        final target = this.context.findRenderObject();
+        return FloatingRouteSemantics(
+          dialog: _overWindow || widget.dialog,
+          child: _overWindow
+              ? _sheetOver(context, width: widget.sheetWidth!)
+              : FloatingAt.control(
+                  target: target is RenderBox ? target : null,
+                  place: _place(
+                    context,
+                    atPointer: _AtPointer.of(this.context),
+                  ),
+                  margin: widget.over ? 0 : 8,
+                  rises: widget.rises,
+                  growth: _growing,
+                  child: _anchoredPanel(context),
+                ),
         );
-        return _windowThemes?.wrap(sheet) ?? sheet;
+      },
+      onInsert: () {
+        if (_portal.isShowing) _portal.hide();
       },
     );
-    overlay.insert(sheet);
   }
 
   /// Puts what floats away.
   void _sink() {
-    _sheetDue = false;
     if (_portal.isShowing) _portal.hide();
-    final sheet = _windowSheet;
-    _windowSheet = null;
-    _windowThemes = null;
-    _windowBuilt = const SizedBox.shrink();
-    sheet
-      ?..remove()
-      ..dispose();
+    _entry.hide();
   }
 
   /// Tells [Popover.onOpen] it opened or closed, after this frame when the
@@ -557,6 +528,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     }
     _time();
     _followTickerMode();
+    _entry.rebuild();
     if (widget.openOn != oldWidget.openOn) {
       // It opens after the frame that asks, outside its build.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -577,7 +549,6 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     // The sheet stops reading it, whose context can't be looked up from here
     // on, and shows what it last built until it comes back, if it does.
     // Gone for good, it leaves the sheet standing (see dispose).
-    _away = true;
     _sheet?._popover = null;
     super.deactivate();
   }
@@ -585,7 +556,6 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   @override
   void activate() {
     super.activate();
-    _away = false;
     _sheet?._popover = this;
   }
 
@@ -760,7 +730,6 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       groupId: this,
       child: _resting(widget.anchor(context, _toggle)),
     );
-    // The sheet over the window floats in an entry of its own ([_float]).
     if (_overWindow) return anchor;
     // On the one placer (Floating): it follows the control in every frame,
     // keeps inside the window and above the keyboard, and grows from the
@@ -773,48 +742,53 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       // Over its control, it keeps inside the window to its very edges.
       margin: widget.over ? 0 : 8,
       rises: widget.rises,
-      place: (floated) {
-        final foot = floatingFootOf(floated);
-        if (widget.over) {
-          return FloatOver(
-            gap: widget.gap,
-            left: widget.overLeft,
-            outdent: widget.outdent,
-            top: MediaQuery.paddingOf(floated).top,
-          );
-        }
-        return atPointer
-            ? FloatBelow.atPointer(foot: foot)
-            : FloatBelow(
-                gap: widget.gap,
-                outdent: widget.outdent,
-                toEnd: widget.toEnd,
-                orAbove: widget.orAbove,
-                needs: widget.needs,
-                foot: foot,
-              );
-      },
+      place: (floated) => _place(floated, atPointer: atPointer),
       growth: _growing,
-      // What floats in it is at no pointer, as a menu its item opens.
-      floating: (context) => _AtPointer(
-        at: false,
-        child: TapRegion(
-          groupId: this,
-          onTapOutside: (_) => _close(),
-          // The menu takes clicks only while the view of its control does:
-          // a leaving chat's menu takes none. Its gate is the panel's, as
-          // large as it is drawn, since what lays it out spans the window.
-          child: PointerGate.around(
-            this.context,
-            _keptOpen(
-              _taking(_owned(_outOfSheet(widget.panel(context, _close)))),
-            ),
-          ),
-        ),
-      ),
+      floating: _anchoredPanel,
       child: anchor,
     );
   }
+
+  FloatPlace _place(BuildContext context, {required bool atPointer}) {
+    final foot = floatingFootOf(context);
+    if (widget.over) {
+      return FloatOver(
+        gap: widget.gap,
+        left: widget.overLeft,
+        outdent: widget.outdent,
+        top: MediaQuery.paddingOf(context).top,
+      );
+    }
+    return atPointer
+        ? FloatBelow.atPointer(foot: foot)
+        : FloatBelow(
+            gap: widget.gap,
+            outdent: widget.outdent,
+            toEnd: widget.toEnd,
+            orAbove: widget.orAbove,
+            needs: widget.needs,
+            foot: foot,
+          );
+  }
+
+  // Menus opened inside this panel stand at their controls. A menu takes
+  // clicks only while its control's view does.
+  Widget _anchoredPanel(BuildContext context) => KeyedSubtree(
+    key: _panelKey,
+    child: _AtPointer(
+      at: false,
+      child: TapRegion(
+        groupId: this,
+        onTapOutside: (_) => _close(),
+        child: PointerGate.around(
+          this.context,
+          _keptOpen(
+            _taking(_owned(_outOfSheet(widget.panel(context, _close)))),
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// [panel], floating from a control in the phone's sheet ([Popover.floats]),
   /// as a menu rather than as the sheet's, whose sizes it doesn't take.
@@ -2386,7 +2360,7 @@ class SheetTitle extends StatelessWidget {
                       height: 1.3,
                       color: palette.ink,
                     ),
-                    child: title,
+                    child: RouteTitle(child: title),
                   ),
                   if (under case final under?)
                     Text.rich(
@@ -2667,15 +2641,17 @@ class SheetHead extends StatelessWidget {
             color: sheet ? palette.ink2 : palette.ink,
           ),
         Expanded(
-          child: Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: sheet ? SheetSizes.title : FontSizes.l,
-              fontWeight: FontWeight.w600,
-              height: Fonts.height,
-              color: palette.ink,
+          child: RouteTitle(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: sheet ? SheetSizes.title : FontSizes.l,
+                fontWeight: FontWeight.w600,
+                height: Fonts.height,
+                color: palette.ink,
+              ),
             ),
           ),
         ),
@@ -3294,10 +3270,17 @@ class RightClickMenu extends HookConsumerWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        if (buildRow == null)
-          Semantics(onLongPress: openMenu, child: target)
-        else
-          target,
+        // The same row opens the item on tap and offers its context menu.
+        Semantics(
+          onLongPress: buildRow == null ? openMenu : null,
+          customSemanticsActions: enabled && !phone
+              ? {
+                  const CustomSemanticsAction(label: 'Open menu'): () =>
+                      ask(Offset.zero),
+                }
+              : null,
+          child: target,
+        ),
         if (enabled && screen == null)
           Positioned(
             left: at.value?.dx ?? 0,

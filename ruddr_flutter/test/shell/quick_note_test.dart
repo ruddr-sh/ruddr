@@ -54,7 +54,7 @@ Future<void> startWith(
 
 /// What the note dialog's corner holds.
 Finder inCorner(Finder finder) =>
-    find.descendant(of: find.byType(QuickNoteCorner), matching: finder);
+    find.descendant(of: find.byKey(QuickNoteCorner.panelKey), matching: finder);
 
 /// The note dialog, by its head.
 Finder get noteDialog => inCorner(find.text('New note'));

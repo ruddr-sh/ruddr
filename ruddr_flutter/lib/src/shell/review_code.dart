@@ -3977,11 +3977,17 @@ class _ReviewCodeState extends State<ReviewCode>
     // card stays on its own (review.md, *Round 6*'s *Under the pointer*).
     final widening =
         HardwareKeyboard.instance.isShiftPressed && widget.composing;
+    _lineAction(row, widening: widening)?.call();
+  }
+
+  VoidCallback? _lineAction(CodeLine row, {bool widening = false}) {
     if (_ringedOf(row) case (:final lines, kind: _)? when !widening) {
-      return widget.onRinged?.call(lines);
+      final open = widget.onRinged;
+      return open == null ? null : () => open(lines);
     }
-    if (row.change case final change?) return widget.onStand(change);
-    widget.onLine?.call(row);
+    if (row.change case final change?) return () => widget.onStand(change);
+    final open = widget.onLine;
+    return open == null ? null : () => open(row);
   }
 
   /// A click on [fold]'s button, which opens what [how] says of its lines:
@@ -4300,6 +4306,7 @@ class _ReviewCodeState extends State<ReviewCode>
           if (change != null) widget.onMark(change, marked);
         },
         onTap: () => _tap(row),
+        onActivate: _lineAction(row),
       ),
     );
     // A name shown as a link, or fading back, follows its motion alone.
@@ -4828,6 +4835,15 @@ class _ReviewCodeState extends State<ReviewCode>
       ),
       first: false,
     );
+    final onScope = widget.onScope;
+    final activate = onScope == null
+        ? null
+        : () => onScope((
+            file: file,
+            side: side,
+            line: scope.nameLine,
+            offset: scope.nameStart,
+          ));
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: CodeRealSize(
@@ -4847,12 +4863,8 @@ class _ReviewCodeState extends State<ReviewCode>
             brackets: text.brackets.on(scope.line),
           ),
           onMark: (_) {},
-          onTap: () => widget.onScope?.call((
-            file: file,
-            side: side,
-            line: scope.nameLine,
-            offset: scope.nameStart,
-          )),
+          onTap: activate,
+          onActivate: activate,
         ),
       ),
     );
@@ -5969,6 +5981,7 @@ class ReviewLineRow extends HookWidget {
     required this.span,
     required this.onMark,
     required this.onTap,
+    required this.onActivate,
     this.accepted = ReviewCode.asDiff,
     this.check,
     this.ends = const [],
@@ -5999,7 +6012,8 @@ class ReviewLineRow extends HookWidget {
   /// note takes.
   final Color? taken;
   final ValueChanged<bool> onMark;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final VoidCallback? onActivate;
 
   /// How far it shows as accepted, an added line's: on the band, with no
   /// sign (A150).
@@ -6077,6 +6091,7 @@ class ReviewLineRow extends HookWidget {
     final drawn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      excludeFromSemantics: true,
       child: LinePaint(
         // The cursor's line takes its two faint edges, its number in ink
         // (L723), and no ground of its own (round 5's `.cl2`); one with none
@@ -6191,7 +6206,14 @@ class ReviewLineRow extends HookWidget {
       child: Stack(
         fit: StackFit.passthrough,
         clipBehavior: Clip.none,
-        children: [drawn, if (notes && hovered) const NotePlus()],
+        children: [
+          Semantics(
+            button: onActivate == null ? null : true,
+            onTap: onActivate,
+            child: drawn,
+          ),
+          if (notes && hovered) const NotePlus(),
+        ],
       ),
     );
   }

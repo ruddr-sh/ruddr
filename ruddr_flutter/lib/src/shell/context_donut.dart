@@ -14,6 +14,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/as_it_stood.dart';
 import '../widgets/buttons.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -539,9 +540,11 @@ class ContextPanel extends HookConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            const Text(
-              'Context',
-              style: TextStyle(fontWeight: FontWeight.w600),
+            const RouteTitle(
+              child: Text(
+                'Context',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
             const Spacer(),
             Text(

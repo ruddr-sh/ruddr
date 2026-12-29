@@ -376,6 +376,9 @@ Project? _filesInto(
 class QuickNoteCorner extends ConsumerStatefulWidget {
   const QuickNoteCorner({super.key, this.rises = false});
 
+  /// The floating panel, shared by the dialog and its kept-note message.
+  static const panelKey = ValueKey('quick-note-panel');
+
   /// Its room from the window's end, and over the status bar.
   static const margin = 10.0;
   static const gap = 12.0;
@@ -393,12 +396,9 @@ class QuickNoteCorner extends ConsumerStatefulWidget {
   ConsumerState<QuickNoteCorner> createState() => _QuickNoteCornerState();
 }
 
-/// What the corner holds: the dialog, or the notification of the note kept.
-enum _Holds { dialog, kept }
-
 class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     with TickerProviderStateMixin {
-  final _portal = OverlayPortalController();
+  final _entry = FloatingEntry();
 
   /// How far it has grown from its place.
   late final _growth = AnimationController(vsync: this)
@@ -416,8 +416,6 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
 
   /// The open dialog's box, and the whole of it.
   final _focus = _DialogFocus();
-
-  var _holds = _Holds.dialog;
 
   /// The note its notification shows, as it fades out too.
   KeptNote? _kept;
@@ -440,9 +438,8 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     final note = ref.read(quickNoteProvider);
     if (note.open || note.kept != null) {
       _growth.value = 1;
-      _holds = note.open ? _Holds.dialog : _Holds.kept;
       _kept = note.open ? null : note.kept;
-      _portal.show();
+      _float();
       if (note.open) _joinEscapes();
     }
   }
@@ -460,6 +457,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
+    _entry.hide();
     _lent.leave();
     _leaveEscapes?.call();
     _growing.dispose();
@@ -497,12 +495,10 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     final wasOpen = was?.open ?? false;
     if (now.open && !wasOpen) {
       _lent.borrow();
-      setState(() {
-        _holds = _Holds.dialog;
-        _typeIn = Object();
-      });
+      _kept = null;
+      _typeIn = Object();
       _shown.value = 1;
-      _portal.show();
+      _float();
       _growth.forward();
       _joinEscapes();
     } else if (!now.open && wasOpen) {
@@ -514,10 +510,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
       ref.read(onPhoneProvider) && !up ? _lent.leave() : _lent.giveBack();
       if (now.kept case final kept?) {
         // It folds into its notification where it stood.
-        setState(() {
-          _holds = _Holds.kept;
-          _kept = kept;
-        });
+        _kept = kept;
       } else {
         _growth.reverse();
         // A reverse that takes no time doesn't report it ended.
@@ -542,41 +535,56 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   }
 
   void _hide() {
-    if (!mounted || !_portal.isShowing) return;
+    if (!mounted || !_entry.isShowing) return;
     final note = ref.read(quickNoteProvider);
     // Opened again as it went.
     if (note.open || note.kept != null) return;
-    setState(() {
-      _portal.hide();
-      _holds = _Holds.dialog;
-      _kept = null;
-    });
+    _entry.hide();
+    _kept = null;
     _growth.value = 0;
     _shown.value = 1;
   }
+
+  void _float() => _entry.show(context, (_) {
+    final target = context.findRenderObject();
+    return Consumer(
+      builder: (context, ref, _) {
+        final note = ref.watch(quickNoteProvider);
+        // The draft changes when Keep succeeds. Read it with the result of
+        // Keep so the switch runs once, straight from the dialog to its toast.
+        final kept = note.open ? null : note.kept ?? _kept;
+        return FloatingRouteSemantics(
+          active: kept == null,
+          dialog: true,
+          child: FloatingAt.control(
+            target: target is RenderBox ? target : null,
+            place: const FloatOverEnd(gap: QuickNoteCorner.gap),
+            margin: QuickNoteCorner.margin,
+            growth: _growing,
+            rises: widget.rises,
+            child: FadeTransition(
+              key: QuickNoteCorner.panelKey,
+              opacity: _showing,
+              child: _Corner(
+                draft: note.draft,
+                kept: kept,
+                focus: _focus,
+                typeIn: _typeIn,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  });
 
   @override
   Widget build(BuildContext context) {
     ref.listen(quickNoteProvider, _heard);
     ref.listen(quickNoteAskProvider, (_, _) => _asked());
-    return Floating(
-      controller: _portal,
-      place: (_) => const FloatOverEnd(gap: QuickNoteCorner.gap),
-      margin: QuickNoteCorner.margin,
-      growth: _growing,
-      rises: widget.rises,
-      floating: (context) => FadeTransition(
-        opacity: _showing,
-        child: _Corner(
-          holds: _holds,
-          kept: _kept,
-          focus: _focus,
-          typeIn: _typeIn,
-        ),
-      ),
-      // Its place shows nothing: what it stands on spans it.
-      child: const SizedBox.shrink(),
-    );
+    _entry.rebuild();
+    // Its place shows nothing: what it stands on spans it.
+    return const SizedBox.shrink();
   }
 }
 
@@ -592,23 +600,22 @@ final class _DialogFocus {
 /// it keeps its note, the dialog folds into the corner, fading, as the
 /// notification fades in where it stood (motion.md, *Toast*), on a
 /// popover's short motion; opened again over the notification, the reverse.
-class _Corner extends ConsumerWidget {
+class _Corner extends StatelessWidget {
   const _Corner({
-    required this.holds,
+    required this.draft,
     required this.kept,
     required this.focus,
     required this.typeIn,
   });
 
-  final _Holds holds;
+  final PlaceBox draft;
   final KeptNote? kept;
   final _DialogFocus focus;
   final Object typeIn;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final motion = Motion.of(context);
-    final draft = ref.watch(quickNoteProvider.select((note) => note.draft));
     final kept = this.kept;
     return AnimatedSwitcher(
       duration: motion.short,
@@ -620,7 +627,16 @@ class _Corner extends ConsumerWidget {
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.bottomRight,
         clipBehavior: Clip.none,
-        children: [...previous, ?current],
+        children: [
+          for (final child in previous)
+            ExcludeSemantics(key: child.key, child: child),
+          if (current != null)
+            ExcludeSemantics(
+              key: current.key,
+              excluding: false,
+              child: current,
+            ),
+        ],
       ),
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
@@ -633,7 +649,7 @@ class _Corner extends ConsumerWidget {
               )
             : child,
       ),
-      child: holds == _Holds.kept && kept != null
+      child: kept != null
           ? ToastFrame(
               key: ValueKey<String>(kept.id),
               child: _KeptToast(kept: kept),
@@ -701,13 +717,15 @@ class _NoteDialog extends HookConsumerWidget {
       spacing: 8,
       children: [
         Glyph(Glyphs.note, size: 15, color: palette.ink3),
-        Text(
-          'New note',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            height: 1,
-            color: palette.ink,
+        RouteTitle(
+          child: Text(
+            'New note',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              height: 1,
+              color: palette.ink,
+            ),
           ),
         ),
         Expanded(
@@ -758,6 +776,7 @@ class _NoteDialog extends HookConsumerWidget {
       return KeyEventResult.handled;
     }
 
+    const titleLabel = 'Title (optional)';
     final titleField = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Material(
@@ -787,11 +806,15 @@ class _NoteDialog extends HookConsumerWidget {
             contentPadding: EdgeInsets.zero,
             border: InputBorder.none,
             floatingLabelBehavior: FloatingLabelBehavior.never,
-            hintText: 'Title (optional)',
-            hintStyle: TextStyle(
-              fontStyle: FontStyle.italic,
-              fontWeight: FontWeight.w400,
-              color: palette.ink4,
+            hint: ExcludeSemantics(
+              child: Text(
+                titleLabel,
+                style: TextStyle(
+                  fontStyle: FontStyle.italic,
+                  fontWeight: FontWeight.w400,
+                  color: palette.ink4,
+                ),
+              ),
             ),
             hintFadeDuration: Duration.zero,
           ),
@@ -839,7 +862,9 @@ class _NoteDialog extends HookConsumerWidget {
                 canRequestFocus: false,
                 skipTraversal: true,
                 onKeyEvent: keepFromTitle,
-                child: titleField,
+                child: MergeSemantics(
+                  child: Semantics(label: titleLabel, child: titleField),
+                ),
               ),
               Flexible(child: messageBox),
               Row(

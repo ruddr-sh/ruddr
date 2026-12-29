@@ -24,6 +24,7 @@ import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
@@ -445,6 +446,7 @@ class _Vendor extends HookConsumerWidget {
             child: IconButtonGhost(
               glyph: Glyphs.chevronDown,
               label: opened ? 'Combine' : 'Each subscription',
+              pressed: opened,
               onPressed: onOpen,
             ),
           ),
@@ -463,6 +465,7 @@ class _Vendor extends HookConsumerWidget {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: onOpen,
+                    excludeFromSemantics: true,
                     child: head,
                   ),
                 )
@@ -1838,9 +1841,11 @@ class _AddToken extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 5,
       children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: small, color: palette.ink3),
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: TextStyle(fontSize: small, color: palette.ink3),
+          ),
         ),
         Container(
           height: _field,
@@ -1855,7 +1860,13 @@ class _AddToken extends HookConsumerWidget {
             children: [
               if (glyph != null) Glyph(glyph, size: 14, color: palette.ink3),
               Expanded(
-                child: Material(type: MaterialType.transparency, child: input),
+                child: LabeledField(
+                  label: label,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: input,
+                  ),
+                ),
               ),
             ],
           ),

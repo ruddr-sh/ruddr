@@ -1297,21 +1297,24 @@ class TeamRowView extends HookConsumerWidget {
           )
         : MouseRegion(
             cursor: SystemMouseCursors.text,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                field.value = TextEditingValue(
-                  text: name,
-                  selection: TextSelection.collapsed(offset: name.length),
-                );
-                editing.value = true;
-              },
-              child: Text(
-                name,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: nameStyle,
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  field.value = TextEditingValue(
+                    text: name,
+                    selection: TextSelection.collapsed(offset: name.length),
+                  );
+                  editing.value = true;
+                },
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: nameStyle,
+                ),
               ),
             ),
           );
