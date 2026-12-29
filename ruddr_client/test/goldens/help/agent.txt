@@ -86,7 +86,11 @@ Usage:
       Lists your team, one line each: name, role with the file it reads,
       `implementer (roles/implementer.md)`, agent, state, then, when
       known, its unit in hand, `unit:S79`, its queue after it,
-      `queue:S80,S93`, and its context, `context:182k`, then its message.
+      `queue:S80,S93`, its context, `context:182k`, and, where its agent
+      has more than one, the subscription it runs on,
+      `subscription:Second`, the one it moves to at its next rest,
+      `moves:Main`, and who pinned it there, `pinned:coordinator` or
+      `pinned:owner`, then its message.
   ruddr agent peek <name>
       A member's last lines, as its terminal shows them now, up to 40,
       under a line with its name, its state, its unit in hand and the
@@ -126,13 +130,22 @@ Usage:
       `<name> runs on <model> · <effort> from its next idle moment, chat
       <id>`, its model alone for one that takes none. Only a coordinator
       picks for its members.
-  ruddr agent pick <name> --subscription <subscription>
+  ruddr agent pick <name> --subscription <subscription> [--pin]
       Moves a member of yours to the subscription, by its name as Machine
       lists it, such as Main, at its next rest, its session, model and
       effort as they ran, as the owner's pick on its card does; one a
-      usage limit holds moves at once. A pin holds it on its new one. A
-      subscription with no week left is refused with when it resets:
-      `<name> moves to <subscription> at its next rest, chat <id>`.
+      usage limit holds moves at once. A pin of yours holds it on its new
+      one. A subscription with no week left is refused with when it
+      resets: `<name> moves to <subscription> at its next rest, chat <id>`.
+      With --pin, it's pinned there too, as the owner's pin on its card
+      does: each of that subscription's limits waits for its reset, and
+      Ruddr moves it nowhere; one there already is only pinned: `<name> is
+      pinned to <subscription>, chat <id>`. The owner's word wins: you
+      can't move or unpin a member they pinned, nor pin again one they
+      took your pin off.
+  ruddr agent pick <name> --no-pin
+      Takes your pin off a member of yours, and moves nothing: `<name> is
+      unpinned from <subscription>, chat <id>`.
   ruddr agent pick <name> --agent <agent> [--model <model>] [--effort <effort>]
       Moves a member of yours to another agent, such as codex, with its
       next message, in the role it has, as the owner's pick on its card

@@ -155,4 +155,63 @@ void main() {
       });
     },
   );
+
+  test(
+    "Given a member pinned to Second by its coordinator, one pinned to Main by the owner, and one on Main moving to Second, when agent ls is called, then each line names its subscription, its move and whose pin holds it, before its message.",
+    () async {
+      final result = await cli.run(
+        ["agent", "ls"],
+        replies: [
+          [
+            {
+              "__className__": "TeamMemberView",
+              "name": "server-implementer",
+              "chatId": 11,
+              "agentKind": "claude",
+              "state": "working",
+              "contextTokens": 182400,
+              "message": "Writing tests",
+              "subscription": "Second",
+              "pinnedAt": "2026-11-27T09:00:00.000Z",
+              "pinnedBy": "coordinator",
+            },
+            {
+              "__className__": "TeamMemberView",
+              "name": "reviewer",
+              "chatId": 12,
+              "agentKind": "claude",
+              "state": "idle",
+              "subscription": "Main",
+              "pinnedAt": "2026-11-27T09:00:00.000Z",
+            },
+            {
+              "__className__": "TeamMemberView",
+              "name": "scribe",
+              "chatId": 13,
+              "agentKind": "claude",
+              "state": "working",
+              "subscription": "Main",
+              "subscriptionPick": "Second",
+            },
+          ],
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "server-implementer - claude working context:182k "
+            "subscription:Second pinned:coordinator Writing tests\n"
+            "reviewer - claude idle subscription:Main pinned:owner\n"
+            "scribe - claude working subscription:Main moves:Second\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/list",
+            "body": {"token": "test-token"},
+          },
+        ],
+      });
+    },
+  );
 }

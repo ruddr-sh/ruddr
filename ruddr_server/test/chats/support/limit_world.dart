@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart' show ModelLists;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
@@ -10,6 +11,7 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../machine/support/given_accounts.dart';
 import '../../machine/support/machine_world.dart';
 import '../../machine/support/subscriptions.dart';
+import '../../team/support/team_support.dart' show runOf;
 import '../../transcripts/support/fixtures.dart' show scratchFolder;
 import 'fake_clock.dart';
 import 'resume_world.dart';
@@ -222,6 +224,61 @@ final class LimitWorld {
   }) {
     _startsOn = idOf(on);
     return chats.idleAgent(session, model: model, effort: effort);
+  }
+
+  /// An idle Claude member of [coordinator]'s team, named [name] there, of
+  /// [session], on subscription [on], by its name.
+  Future<({String agentId, int chatId, String path})> memberOn(
+    String on,
+    String session, {
+    required ({String agentId, int chatId, String path}) coordinator,
+    required String name,
+  }) async {
+    _startsOn = idOf(on);
+    final services = chats.chats;
+    final agent = await services.agents.launchMember(
+      LaunchRequest(
+        kind: AgentKind.claude,
+        cwd: services.agents.chat(coordinator.chatId)!.cwd,
+      ),
+      coordinatorChatId: coordinator.chatId,
+      name: name,
+      parent: coordinator.agentId,
+    );
+    await until(
+      () => services.agents.agents.containsKey(agent.id),
+      what: 'the member $name in the fleet',
+    );
+    final path = await services.recordFor(agent, const [], session: session);
+    await chats.status(agent.id, 'idle');
+    return (agentId: agent.id, chatId: agent.chatId, path: path);
+  }
+
+  /// The subscription chat [chatId]'s latest process was launched on, by
+  /// its name.
+  String launchedOn(int chatId) {
+    final labels = runOf(machine.core, chatId)['labels']! as Map;
+    final id = labels[LaunchRecipe.subscriptionLabel] as String?;
+    return id == null
+        ? Subscriptions.main
+        : subscriptions.byId(int.parse(id))!.name;
+  }
+
+  /// Waits for chat [chatId]'s process to be launched again, the
+  /// [launches]th in all, and has it report in, idle: the line of its
+  /// switch is there then.
+  Future<void> movedBy(int chatId, {required int launches}) async {
+    await until(
+      () => chats.runsFor(chatId).length == launches,
+      what: 'chat $chatId\'s launch $launches',
+    );
+    await chats.status(chats.latestTerminalOf(chatId), 'idle');
+    await until(
+      () => chats.chats.agents
+          .switchLinesOf(chatId)
+          .any((line) => line.kind == ChatItemKind.switchedSubscription),
+      what: 'chat $chatId\'s switch\'s line',
+    );
   }
 
   /// Ends [agent]'s turn on its usage limit at [at], resetting at [resetsAt],

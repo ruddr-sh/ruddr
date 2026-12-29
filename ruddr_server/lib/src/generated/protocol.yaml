@@ -376,6 +376,8 @@ team:
   - role:
   - pick:
   - pickSubscription:
+  - pinSubscription:
+  - unpinSubscription:
   - pickAgent:
   - addWorktree:
 terminals:

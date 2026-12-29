@@ -840,39 +840,95 @@ final class TeamService {
   /// Throws [AgentException]: `invalid` for a caller that's a member;
   /// `notFound` for no member [name], or no subscription so named, naming
   /// those there are; and what [AgentService.pickSubscription] throws,
-  /// `invalid` for one with no week left, with when it resets.
+  /// `invalid` for one with no week left, with when it resets, and for a
+  /// member the owner pinned elsewhere (S777).
   Future<String> pickSubscription(
     String token,
     String name,
     String subscription,
   ) async {
+    final member = await _memberPicked(token, name);
+    final id = _subscriptionNamed(subscription, member);
+    await agents.pickSubscription(member.id!, id, by: coordinatorBy);
+    return '$name moves to $subscription at its next rest, chat ${member.id}';
+  }
+
+  /// `ruddr agent pick --subscription --pin` (S777): moves the caller's
+  /// member [name] to [subscription] as [pickSubscription] does, and pins
+  /// it there, as the owner's pin on its card does: each of that one's
+  /// limits waits for its reset, and no rule moves it. One there already is
+  /// only pinned. Returns the CLI's line, as `reviewer moves to Second at
+  /// its next rest, pinned there, chat 18`, `reviewer is pinned to Second,
+  /// chat 18`, or, where the owner's own pin holds it there and stays
+  /// theirs, `reviewer is pinned to Second already, by the owner, chat 18`.
+  ///
+  /// Throws [AgentException]: what [pickSubscription] throws, and `invalid`
+  /// for a member whose coordinator's pin the owner took off, which only
+  /// they pin again.
+  Future<String> pinSubscription(
+    String token,
+    String name,
+    String subscription,
+  ) async {
+    final member = await _memberPicked(token, name);
+    final chatId = member.id!;
+    final id = _subscriptionNamed(subscription, member);
+    await agents.pickSubscription(chatId, id, by: coordinatorBy, pin: true);
+    if (agents.subscriptionPickOf(chatId) != null) {
+      return '$name moves to $subscription at its next rest, pinned there, '
+          'chat $chatId';
+    }
+    final theirs = agents.chat(chatId)?.pinnedBy == null;
+    return '$name is pinned to $subscription'
+        '${theirs ? ' already, by the owner' : ''}, chat $chatId';
+  }
+
+  /// `ruddr agent pick --no-pin` (S777): unpins the caller's member [name]
+  /// from the subscription it's pinned to, moving nothing: the rules decide
+  /// for it again. Returns the CLI's line, as `reviewer is unpinned from
+  /// Second, chat 18`, or `reviewer has no pin, chat 18`.
+  ///
+  /// Throws [AgentException]: `invalid` for a caller that's a member, and
+  /// for the owner's own pin, which only they take off; `notFound` for no
+  /// member [name].
+  Future<String> unpinSubscription(String token, String name) async {
+    final chatId = (await _memberPicked(token, name)).id!;
+    if (agents.chat(chatId)?.pinnedAt == null) {
+      return '$name has no pin, chat $chatId';
+    }
+    final from =
+        agents.subscriptionPickOf(chatId) ?? agents.subscriptionNameOf(chatId);
+    await agents.pinSubscription(chatId, pinned: false, by: coordinatorBy);
+    return '$name is unpinned from $from, chat $chatId';
+  }
+
+  /// The caller's member [name], for its coordinator to pick what it runs
+  /// on; refused to a member.
+  Future<Chat> _memberPicked(String token, String name) async {
     final caller = await _caller(token);
     if (caller.chat.coordinatorChatId != null) {
       throw _invalid('only your coordinator picks what members run on');
     }
-    final member = _memberNamed(caller.chat.id!, name);
-    if (member == null) throw _notFound(name);
-    final chatId = member.id!;
-    // Its own agent's subscriptions (S319).
+    return _memberNamed(caller.chat.id!, name) ?? (throw _notFound(name));
+  }
+
+  /// The id of [subscription], by its name as Machine lists it, among
+  /// [member]'s own agent's (S319), null for Main's; refused, naming those
+  /// there are, for no such one.
+  int? _subscriptionNamed(String subscription, Chat member) {
     final others =
         agents.subscriptions?.of(member.agentKind) ??
         const <AgentSubscription>[];
-    final int? id;
-    if (subscription == Subscriptions.main) {
-      id = null;
-    } else {
-      final named = others.where((other) => other.name == subscription);
-      if (named.isEmpty) {
-        final names = [Subscriptions.main, for (final o in others) o.name];
-        throw _notFound(
-          subscription,
-          why: 'no subscription $subscription: there are ${names.join(', ')}',
-        );
-      }
-      id = named.single.id;
+    if (subscription == Subscriptions.main) return null;
+    final named = others.where((other) => other.name == subscription);
+    if (named.isEmpty) {
+      final names = [Subscriptions.main, for (final o in others) o.name];
+      throw _notFound(
+        subscription,
+        why: 'no subscription $subscription: there are ${names.join(', ')}',
+      );
     }
-    await agents.pickSubscription(chatId, id, by: coordinatorBy);
-    return '$name moves to $subscription at its next rest, chat $chatId';
+    return named.single.id;
   }
 
   /// `ruddr agent pick --agent`: moves the caller's member [name] to
@@ -1432,6 +1488,14 @@ final class TeamService {
   Future<TeamMemberView> _viewOf(Chat chat, String name) async {
     final status = agents.agentOf(chat.id!)?.status;
     final state = standOf(chat);
+    // What it runs on, where there is more than one to run on, as its
+    // card's row shows it (S777).
+    final chooses =
+        state != 'ended' &&
+        (agents.subscriptions?.of(chat.agentKind).isNotEmpty ?? false);
+    final on = chooses ? agents.subscriptionNameOf(chat.id!) : null;
+    // One paused goes on with the one picked for it: [on] is that one.
+    final next = chooses ? agents.subscriptionPickOf(chat.id!) : null;
     return TeamMemberView(
       name: name,
       chatId: chat.id!,
@@ -1446,6 +1510,10 @@ final class TeamService {
         _ => status?.message,
       },
       roleFile: await _roleFileShown(chat),
+      subscription: on,
+      subscriptionPick: next == on ? null : next,
+      pinnedAt: chooses ? chat.pinnedAt : null,
+      pinnedBy: chooses ? chat.pinnedBy : null,
     );
   }
 
