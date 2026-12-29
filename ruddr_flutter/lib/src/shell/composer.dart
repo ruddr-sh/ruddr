@@ -36,6 +36,7 @@ import 'composer_text.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
 import 'kept_boxes.dart';
+import 'keys_place.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
 import 'queue_back.dart' show pullBackInto;
@@ -1493,6 +1494,7 @@ class MessageBox extends HookConsumerWidget {
     );
     final ownFocus = useFocusNode();
     final focus = this.focus ?? ownFocus;
+    useKeysBox(ref, draft: draft, focus: focus, words: controller);
     // Whether [text] in it leaves anything waiting to go: words, or an
     // image.
     bool holds(String text) =>

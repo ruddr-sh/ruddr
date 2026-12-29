@@ -1,0 +1,149 @@
+import 'dart:ui' show FlutterView;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../shell.dart' show Shell;
+import '../theme/form_factor.dart';
+import 'chat_area.dart' show ChatArea;
+import 'decisions_state.dart';
+import 'keys_place.dart';
+import 'pages_state.dart' show pageSpotsProvider;
+import 'side_panel.dart' show sideWidthsProvider;
+import 'side_widths.dart';
+import 'trail.dart';
+import 'window_frame.dart' show windowFrameProvider;
+
+/// The window as wide and as tall as it is: the frame it takes, and how wide
+/// it is between Android's bars, in its own pixels.
+typedef WindowRoom = ({FormFactor frame, double width});
+
+/// Keeps what you're in in front as the window changes size (A543), whichever
+/// way it goes, and the keys with it ([KeysPlace]). Where a chat and its side
+/// panel no longer stand side by side, the panel takes the chat's place, as
+/// its screen in the phone's frame; but with the keys in the chat, the chat
+/// stays, its panel waiting behind it to stand beside it again once there's
+/// room.
+///
+/// It hears each change before the window builds for it, so that the first
+/// frame shows what stays, with nothing sliding in.
+final frameChangeProvider = Provider<FrameChange>(FrameChange._);
+
+class FrameChange {
+  FrameChange._(this._ref);
+
+  final Ref _ref;
+
+  WindowRoom? _was;
+
+  /// The panel that waits behind its chat, whose keys you had, by what it
+  /// belongs to, and how its decision came to be open.
+  ({Object? owner, SidePanel panel, Opened? how})? _waits;
+
+  /// The window opens, or changed, to [now].
+  void to(WindowRoom now) {
+    final was = _was;
+    _was = now;
+    if (was == null || was == now) return;
+    _ref.read(keysPlaceProvider).windowChanges();
+    switch ((_holdsBoth(was), _holdsBoth(now))) {
+      case (true, false):
+        _keepsChat();
+      case (false, true):
+        _panelComesBack();
+      case _:
+    }
+  }
+
+  /// Whether a window of [room] holds the chat and what its panel shows, or
+  /// what waits behind the chat, side by side, as the window's body lays them
+  /// out.
+  bool _holdsBoth(WindowRoom room) {
+    if (room.frame == FormFactor.phone) return false;
+    final widths = _ref.read(sideWidthsProvider);
+    final zoom = _ref.read(windowFrameProvider) == null ? 1 : Shell.zoom;
+    final SidePanel panel = _waits?.panel ?? _ref.read(sidePanelProvider);
+    return switch (panel.shows) {
+      PanelKind.terminals => widths.copyWith(
+        panel: SideWidths.panelWithin(
+          widths.panel,
+          rail: widths.rail,
+          room: room.width / zoom,
+        ),
+      ),
+      _ => widths,
+    }.fitIn(room.width);
+  }
+
+  /// With the keys in the chat, its panel waits behind it: closed, it stands
+  /// again as it was once both fit ([_panelComesBack]), unless you opened
+  /// something in it since.
+  void _keepsChat() {
+    final panel = _ref.read(sidePanelProvider);
+    // One the server is still opening lands only in the panel that asked.
+    if (!panel.open || panel.whole || panel.reviewAsked != null) return;
+    final keys = FocusManager.instance.primaryFocus?.context;
+    if (keys?.findAncestorWidgetOfExactType<ChatArea>() == null) return;
+    final owner = _ref.read(panelOwnerProvider);
+    final page = panel.agentPage;
+    final spot = page == null ? null : _ref.read(pageSpotsProvider).here(page);
+    _waits = (
+      owner: owner,
+      panel: spot == null ? panel : panel.at(spot),
+      how: switch (panel.decision) {
+        final id? => _ref.read(trailProvider)[(holder: owner, id: id)],
+        null => null,
+      },
+    );
+    _ref.read(sidePanelProvider.notifier).giveBack(owner, const SidePanel());
+  }
+
+  void _panelComesBack() {
+    final waits = _waits;
+    _waits = null;
+    if (waits == null) return;
+    final (:owner, :panel, :how) = waits;
+    if (_ref.read(sidePanelsProvider)[owner]?.open ?? false) return;
+    _ref.read(sidePanelProvider.notifier).giveBack(owner, panel);
+    if ((panel.decision, how) case (final id?, final how?)) {
+      _ref.read(trailProvider.notifier).opened((holder: owner, id: id), how);
+    }
+  }
+}
+
+/// Hears the window [context] stands in change size, for [FrameChange],
+/// while the root's readers run ([reads]).
+void useFrameChange(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool reads,
+}) {
+  final view = View.of(context);
+  useEffect(() {
+    if (!reads) return null;
+    final change = ref.read(frameChangeProvider);
+    change.to(roomOf(view));
+    final hears = _HearsRoom(() => change.to(roomOf(view)));
+    WidgetsBinding.instance.addObserver(hears);
+    return () => WidgetsBinding.instance.removeObserver(hears);
+  }, [reads, view]);
+}
+
+WindowRoom roomOf(FlutterView view) {
+  final size = view.physicalSize / view.devicePixelRatio;
+  final bars = view.padding.left + view.padding.right;
+  return (
+    frame: FormFactor.ofSize(size),
+    width: size.width - bars / view.devicePixelRatio,
+  );
+}
+
+class _HearsRoom with WidgetsBindingObserver {
+  _HearsRoom(this._changed);
+
+  final VoidCallback _changed;
+
+  @override
+  void didChangeMetrics() => _changed();
+}

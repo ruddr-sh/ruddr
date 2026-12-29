@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../widgets/pointer_gate.dart';
 import 'decisions_state.dart';
+import 'keys_place.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'phone_line.dart' show phoneTopProvider;
@@ -76,6 +77,8 @@ class InputWhileShown extends HookConsumerWidget {
     useEffect(() => pointer.dispose, [pointer]);
     void moved() {
       final shown = shows(ref);
+      // What stood over it closed.
+      if (shown && !pointer.open) ref.read(keysPlaceProvider).closed();
       keyboard.descendantsAreFocusable = shown;
       pointer.open = shown;
     }

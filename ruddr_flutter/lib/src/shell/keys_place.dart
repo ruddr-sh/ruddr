@@ -1,0 +1,357 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../theme/form_factor.dart' show onPhoneProvider;
+import '../widgets/popover.dart' show Popover;
+import 'margin.dart' show CardGround;
+import 'on_show.dart';
+import 'window_keys.dart' show boxHasCursor;
+
+/// Who has the keys as things open, close and change size (A543), decided
+/// here for the whole window, on the desktop at any width:
+///
+/// - The box you write in keeps them, and your cursor, as the window takes
+///   the other frame, which draws it anew ([KeysPlace.windowChanges]). No
+///   other box takes them by that.
+/// - What had them gone, as a box you sent from or closed, they go to what
+///   shows now: its code, or its box ([KeysPlace._give]).
+/// - A code that opens, a review's or a file's, has them, unless you're
+///   writing.
+/// - What opens over the window, as a menu, a sheet or a dialog, borrows
+///   them, and gives them back itself to what had them ([KeysPlace._borrows]).
+///
+/// A click away from a box leaves them where you clicked. On the phone
+/// nothing takes them by itself, as that would raise the keyboard.
+final keysPlaceProvider = Provider<KeysPlace>((ref) {
+  final place = KeysPlace(gives: !ref.watch(onPhoneProvider));
+  ref.onDispose(place.dispose);
+  return place;
+});
+
+/// A place the keys can stand: a message box, by its [draft], or a view's
+/// code, which has none.
+class KeysStand {
+  KeysStand({required this.focus, this.draft, this.words});
+
+  final FocusNode focus;
+
+  /// What the box's words are kept by, the same in either frame.
+  final Object? draft;
+
+  /// The box's field, whose cursor goes with the keys.
+  final TextEditingController? words;
+
+  bool get _isBox => words != null;
+
+  /// Whether it can take the keys: it's on show, nothing covers it, and it's
+  /// no box of a card you're not in, as of another thread's.
+  bool get _takes {
+    final context = focus.context;
+    if (context == null || !context.mounted) return false;
+    if (!focus.canRequestFocus || !OnShow.now(context)) return false;
+    return context.findAncestorWidgetOfExactType<CardGround>()?.focused ?? true;
+  }
+}
+
+class KeysPlace {
+  KeysPlace({required this.gives}) {
+    if (!gives) return;
+    _manager.addListener(_moved);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_pressed);
+  }
+
+  /// Whether it gives the keys by itself: the desktop's, never the phone's.
+  final bool gives;
+
+  final _manager = FocusManager.instance;
+
+  /// Where they can stand, in the order they came.
+  final _stands = <KeysStand>[];
+
+  /// What had them last, while something in the window did.
+  FocusNode? _had;
+
+  /// The code they were given to by itself last ([_give]), which leaves the
+  /// box you were in waiting for them ([_carried]).
+  FocusNode? _given;
+
+  /// The box you were in as the window changed, and your cursor in it, until
+  /// it has them again, or you put them elsewhere.
+  ({Object? draft, TextSelection cursor})? _carried;
+
+  /// The frames left in which what the change drew anew takes nothing.
+  var _changing = 0;
+
+  /// Whether what had them went, with nothing on show to take them yet.
+  var _waits = false;
+
+  var _looking = false;
+
+  void dispose() {
+    if (!gives) return;
+    _manager.removeListener(_moved);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pressed);
+  }
+
+  /// Whether the window changed as you wrote in the box whose words are kept
+  /// by [draft], which waits for the keys until it's drawn there: what holds
+  /// it comes up open on it.
+  bool waitsFor(Object draft) => _carried != null && _carried!.draft == draft;
+
+  /// [stand] came: it takes the keys back if it's the box they were in, and
+  /// if nothing has them, as a code does. Returns what takes it away.
+  VoidCallback joins(KeysStand stand) {
+    _stands.add(stand);
+    if (gives && (_waits || !stand._isBox || _carried?.draft == stand.draft)) {
+      _look(opens: stand._isBox ? null : stand);
+    }
+    return () {
+      _stands.remove(stand);
+      if (gives && identical(_had, stand.focus)) _look();
+    };
+  }
+
+  /// The window is about to take the other frame, or another width: the box
+  /// you're in, with your cursor, is the one to have the keys after it.
+  void windowChanges() {
+    if (!gives) return;
+    if (_boxAt(_now) case final box?) {
+      _carried = (draft: box.draft, cursor: box.words!.selection);
+    }
+    if (_changing == 0) _countDown();
+    _changing = 2;
+  }
+
+  /// A view closed, as the side panel did: with nobody having the keys, what
+  /// shows now takes them.
+  void closed() {
+    if (gives) _look(closes: true);
+  }
+
+  void _countDown() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    _changing--;
+    if (_changing > 0) {
+      _countDown();
+      WidgetsBinding.instance.scheduleFrame();
+    } else if (_boxAt(_now)?.draft == _carried?.draft) {
+      // It never lost them, as in a window still wide enough for its frame.
+      _carried = null;
+    }
+  });
+
+  /// What has the keys now, a place of its own; while the app itself hasn't
+  /// them, what had them.
+  FocusNode? get _now {
+    final now = _manager.primaryFocus;
+    if (now != null && now is! FocusScopeNode) return now;
+    return _inFront ? null : _had;
+  }
+
+  bool get _inFront => switch (WidgetsBinding.instance.lifecycleState) {
+    null || AppLifecycleState.resumed => true,
+    _ => false,
+  };
+
+  KeysStand? _boxAt(FocusNode? node) => node == null
+      ? null
+      : _stands
+            .where((each) => each._isBox && identical(each.focus, node))
+            .lastOrNull;
+
+  bool _gone(FocusNode node) {
+    final context = node.context;
+    return context == null ||
+        !context.mounted ||
+        !node.canRequestFocus ||
+        !OnShow.now(context);
+  }
+
+  /// Whether [node] is of what opened over the window, a popover's panel or
+  /// a dialog: which lent it the keys has them back from it as it closes, by
+  /// its own rule (the owner on A394, round 4), so it never counts as what
+  /// had them.
+  static bool _borrows(FocusNode node) {
+    final context = node.context;
+    if (context == null || !context.mounted) return false;
+    return Popover.holds(context) || ModalRoute.of(context) is PopupRoute;
+  }
+
+  /// Whether [node] is text you read, a chat's or a page's, which you select
+  /// in and never type to: what Flutter gives the keys back to by itself, as
+  /// what had them goes, where you had clicked before it. A terminal and a
+  /// list have them only as something gives them.
+  bool _onlyReads(FocusNode node) =>
+      !_stands.any((each) => identical(each.focus, node)) &&
+      !boxHasCursor() &&
+      node.context?.findAncestorStateOfType<SelectableRegionState>() != null;
+
+  void _moved() {
+    final now = _manager.primaryFocus;
+    if (now == null || now is FocusScopeNode) {
+      if (_had case final had? when _inFront && _gone(had)) _look();
+      return;
+    }
+    final box = _boxAt(now);
+    if (_changing > 0 && box != null && box.draft != _carried?.draft) {
+      // Drawn anew by the change, it asked for them by itself.
+      now.unfocus();
+      return;
+    }
+    if (_borrows(now)) return;
+    if (_had case final had?
+        when !identical(had, now) && _gone(had) && _onlyReads(now)) {
+      return _look();
+    }
+    _had = now;
+    _waits = false;
+    if (_carried case final carried?) {
+      if (box != null && box.draft == carried.draft) {
+        // It may have asked for them by itself, its cursor then at its end.
+        _carried = null;
+        _putCursor(box, carried.cursor);
+      } else if (_changing == 0 && !identical(now, _given)) {
+        _carried = null;
+      }
+    }
+  }
+
+  void _pressed(PointerEvent event) {
+    if (event is! PointerDownEvent) return;
+    _waits = false;
+    if (_changing == 0) _carried = null;
+  }
+
+  KeysStand? _opened;
+  var _closes = false;
+
+  /// Whether it was asked to look as the window changed: what had the keys
+  /// went by that, though the change is over by the time it looks.
+  var _byChange = false;
+
+  /// Looks who has the keys once the frame that changes it is drawn, and what
+  /// asked for them as it was drawn has them, as a chat's box does that its
+  /// row opens.
+  void _look({KeysStand? opens, bool closes = false}) {
+    _opened = opens ?? _opened;
+    _closes |= closes;
+    _byChange |= _changing > 0;
+    if (_looking) return;
+    _looking = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => scheduleMicrotask(_see))
+      ..scheduleFrame();
+  }
+
+  void _see() {
+    _looking = false;
+    final opened = _opened;
+    final closes = _closes;
+    final byChange = _byChange;
+    _opened = null;
+    _closes = _byChange = false;
+    if (!_inFront) return;
+    _manager.applyFocusChangesIfNeeded();
+    final now = _now;
+    if (now != null && _borrows(now)) return;
+    if (_carried case final carried? when _boxAt(now)?.draft != carried.draft) {
+      final box = _stands
+          .where((each) => each._isBox && each.draft == carried.draft)
+          .where((each) => each._takes)
+          .lastOrNull;
+      if (box != null) return box.focus.requestFocus();
+    }
+    if (boxHasCursor() && (now == null || !_gone(now))) return;
+    if (opened != null && opened._takes && _reaches(opened)) {
+      return _giveCode(opened);
+    }
+    if (now != null && _stands.any((each) => identical(each.focus, now))) {
+      if (!_gone(now)) return;
+    }
+    final had = _had;
+    if (closes && now == null || had != null && _gone(had)) {
+      _give(byChange: byChange);
+    }
+  }
+
+  void _putCursor(KeysStand box, TextSelection cursor) {
+    final words = box.words!;
+    if (cursor.isValid && cursor.end <= words.text.length) {
+      words.selection = cursor;
+    }
+  }
+
+  void _giveCode(KeysStand code) {
+    _given = code.focus;
+    code.focus.requestFocus();
+  }
+
+  /// Gives the keys to what shows now: the last to come, its code before a
+  /// box in it. With none on show yet, the next that comes has them. What a
+  /// change of the window took them from, [byChange], leaves them to code
+  /// alone, whatever it was, a terminal too: a change puts you in no box.
+  void _give({required bool byChange}) {
+    final can = _stands.where((each) => each._takes && _reaches(each)).toList();
+    final code = can.where((each) => !each._isBox).lastOrNull;
+    if (byChange) {
+      _had = null;
+      if (code != null) _giveCode(code);
+      return;
+    }
+    if (code != null) return _giveCode(code);
+    final box = can.lastOrNull;
+    _waits = box == null;
+    box?.focus.requestFocus();
+  }
+
+  /// Whether nothing that opened over the window has the keys from [stand],
+  /// as a dialog or a menu does.
+  bool _reaches(KeysStand stand) {
+    final now = _manager.primaryFocus;
+    final scope = now is FocusScopeNode ? now : now?.enclosingScope;
+    return scope == null || stand.focus.ancestors.contains(scope);
+  }
+}
+
+/// Has the message box whose words are kept by [draft], in [focus] and
+/// [words], stand among the places the keys can go to ([KeysPlace]).
+void useKeysBox(
+  WidgetRef ref, {
+  required Object? draft,
+  required FocusNode focus,
+  required TextEditingController words,
+}) {
+  final place = ref.watch(keysPlaceProvider);
+  useEffect(
+    () => place.joins(KeysStand(focus: focus, draft: draft, words: words)),
+    [place, draft, focus, words],
+  );
+}
+
+/// The focus of a view's code, a review's or a file's, which has the keys as
+/// it opens, unless you're writing ([KeysPlace]).
+class KeysCode extends HookConsumerWidget {
+  const KeysCode({
+    super.key,
+    required this.focusNode,
+    required this.onKeyEvent,
+    required this.child,
+  });
+
+  final FocusNode focusNode;
+  final FocusOnKeyEventCallback onKeyEvent;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final place = ref.watch(keysPlaceProvider);
+    useEffect(() => place.joins(KeysStand(focus: focusNode)), [
+      place,
+      focusNode,
+    ]);
+    return Focus(focusNode: focusNode, onKeyEvent: onKeyEvent, child: child);
+  }
+}

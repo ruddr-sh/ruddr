@@ -38,6 +38,7 @@ import 'decision_history.dart';
 import 'decision_seen.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'keys_place.dart';
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
@@ -337,6 +338,9 @@ class WindowBody extends HookConsumerWidget {
       return null;
     }, [owner]);
     useEffect(() {
+      if (!showing && !opening.isDismissed) {
+        ref.read(keysPlaceProvider).closed();
+      }
       showing ? opening.forward() : opening.reverse();
       return null;
     }, [showing]);

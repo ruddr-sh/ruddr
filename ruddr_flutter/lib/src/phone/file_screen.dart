@@ -18,6 +18,7 @@ import '../shell/files_page.dart';
 import '../shell/files_state.dart';
 import '../shell/files_view.dart';
 import '../shell/kept_boxes.dart';
+import '../shell/keys_place.dart' show keysPlaceProvider;
 import '../shell/on_its_way.dart' show WaitsFor, waitOf;
 import '../shell/page_pane.dart'
     show
@@ -31,6 +32,7 @@ import '../shell/page_web.dart' show BlockLines, PageLayer, PageNoteClick;
 import '../shell/web_page_pane.dart' show quietly;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
+import '../shell/thread_state.dart' show threadDraft;
 
 /// A file of Code's Files on the phone (A118; round 3 of design page 4,
 /// `#p-file`): its own screen over the tree, its name over its worktree,
@@ -79,9 +81,18 @@ class FilesFileScreen extends HookConsumerWidget {
     useEffect(() => layout.dispose, [layout]);
     final noteFocus = useFocusNode();
     // The lines a new note takes while it's written, and whether the sheet
-    // holds the file's threads.
+    // holds the file's threads: from the start with your reply begun in one
+    // as the window narrowed (A543).
     final writing = useState<CodeLines?>(null);
-    final listOpen = useState(false);
+    final listOpen = useState(
+      useMemoized(
+        () => switch (place.focused) {
+          final thread? =>
+            ref.read(keysPlaceProvider).waitsFor(threadDraft(thread)),
+          null => false,
+        },
+      ),
+    );
     final path = place.file;
     // The note you'd begun on it opens again as the file next shows (A533).
     useBegun(
