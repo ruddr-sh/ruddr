@@ -327,11 +327,11 @@ class _RenderCutTo extends RenderProxyBox {
 
 /// A choice of one among a few, side by side (app.css's `.tabs`): the chosen
 /// one raised on the page's ground, which fades in under it. With [fill],
-/// they fill the row, each as wide, and the raised ground slides from one
-/// to the next as another is chosen (design page 12, a row's mark slides to
-/// the pick; motion.md). [compact], they are design page 8's `.seg`, as
-/// over a timeline's lanes. With [tileOf], they are design page 24's
-/// `.tiles`, as Machine's. A [chosen] that isn't among [values] raises
+/// they fill the row, each as wide where every label holds whole so, and the
+/// raised ground slides from one to the next as another is chosen (design
+/// page 12, a row's mark slides to the pick; motion.md). [compact], they are
+/// design page 8's `.seg`, as over a timeline's lanes. With [tileOf], they
+/// are design page 24's `.tiles`, as Machine's. A [chosen] that isn't among [values] raises
 /// none. [held], the raised ground follows a finger at once, and slides
 /// to [chosen] from where it was let go.
 class Tabs<T> extends StatelessWidget {
@@ -363,7 +363,10 @@ class Tabs<T> extends StatelessWidget {
   final String Function(T value) labelOf;
   final ValueChanged<T> onChosen;
 
-  /// Whether they fill the row, each as wide.
+  /// Whether they fill the row, each as wide. Where the widest label can't
+  /// stand whole so, each is as wide as its own label needs, the room left
+  /// over alike at every label's sides, so that a label is cut only where the
+  /// row can't hold them all, the widest giving way first (L657).
   final bool fill;
 
   /// Whether, not [fill]ing, they take the row's whole width all the same,
@@ -380,9 +383,9 @@ class Tabs<T> extends StatelessWidget {
   /// words are measured once either way ([_SidesRow]).
   final bool even;
 
-  /// Whether, [fill]ing, they wrap when one row can't hold each as wide
-  /// with its label whole, each as wide as its label, the chosen one
-  /// raised, as an agent's card's roles do (L215).
+  /// Whether, [fill]ing, they wrap when one row can't hold every label
+  /// whole, each as wide as its label, the chosen one raised, as an agent's
+  /// card's models do on the phone (L215, L657).
   final bool wraps;
 
   /// How tall each is drawn at 100 %: 24, or 36 for the thumb, as in the
@@ -546,12 +549,18 @@ class Tabs<T> extends StatelessWidget {
               builder: (context, room) {
                 final end = this.end;
                 final width =
-                    (room.maxWidth -
-                        _gap * (values.length - 1) -
-                        (end == null ? 0 : endWidth + _gap)) /
-                    values.length;
-                if (wraps &&
-                    values.any((value) => _widthOf(context, value) > width)) {
+                    room.maxWidth - (end == null ? 0 : endWidth + _gap);
+                final row = _shareRow(
+                  [for (final value in values) _wordsWidthOf(context, value)],
+                  width: width,
+                  gap: _gap,
+                  sides: _sides,
+                  narrowest: _narrowest,
+                  even: _narrowest,
+                  fills: true,
+                  wraps: wraps,
+                );
+                if (row.stacks) {
                   return Wrap(
                     spacing: _gap,
                     runSpacing: _gap,
@@ -565,37 +574,35 @@ class Tabs<T> extends StatelessWidget {
                     ],
                   );
                 }
-                // Short of room, their sides narrow alike, each tab still
-                // as wide, so that the widest stays whole (look.md, *Tabs*).
-                final sides = _sidesEach(context, width);
                 final at = held ?? values.indexOf(chosen).toDouble();
+                final mark = at < 0 ? null : _markAt(at, row.widths);
                 return SizedBox(
                   height: height,
                   child: Stack(
                     children: [
-                      if (at >= 0)
+                      if (mark != null)
                         AnimatedPositioned(
                           duration: held == null
                               ? motion.medium
                               : Duration.zero,
                           curve: Motion.curve,
-                          left: at * (width + _gap),
+                          left: mark.left,
                           top: 0,
                           bottom: 0,
-                          width: width,
+                          width: mark.width,
                           child: TabMark(corner: tabRadius(height)),
                         ),
                       Row(
                         spacing: _gap,
                         children: [
-                          for (final value in values)
+                          for (final (index, value) in values.indexed)
                             SizedBox(
-                              width: width,
+                              width: row.widths[index],
                               child: _tab(
                                 context,
                                 value,
                                 raised: false,
-                                sides: sides,
+                                sides: row.sides,
                               ),
                             ),
                           if (end != null)
@@ -632,21 +639,18 @@ class Tabs<T> extends StatelessWidget {
     );
   }
 
-  /// The room at its tabs' labels' sides as they fill their row, each tab
-  /// [width] wide: [_sides], or, where the widest label can't stand whole
-  /// with that, as little less as it takes, down to [_narrowest], alike
-  /// for each (look.md, *Tabs*: a picker short of room narrows its tabs'
-  /// sides), as Grok's Composer in an agent's card (L383).
-  double _sidesEach(BuildContext context, double width) {
-    if (!width.isFinite) return _sides;
-    var widest = 0.0;
-    for (final value in values) {
-      widest = math.max(widest, _wordsWidthOf(context, value));
-    }
-    final fits = (width - widest) / 2;
-    if (fits >= _sides) return _sides;
-    // A tenth under, so that the words' width, measured apart, still fits.
-    return math.max(_narrowest, (fits * 10).floorToDouble() / 10);
+  /// Where the raised ground stands under the tab [at] its place, or between
+  /// two as a finger [held] it there, in a row of [widths].
+  static ({double left, double width}) _markAt(double at, List<double> widths) {
+    double leftOf(int index) =>
+        widths.take(index).fold(0.0, (left, width) => left + width + _gap);
+    final before = at.floor().clamp(0, widths.length - 1);
+    final after = math.min(before + 1, widths.length - 1);
+    final between = at - before;
+    return (
+      left: lerpDouble(leftOf(before), leftOf(after), between)!,
+      width: lerpDouble(widths[before], widths[after], between)!,
+    );
   }
 
   /// [value]'s tile, [child], chosen by a click or a tap anywhere on it.
@@ -682,13 +686,14 @@ class Tabs<T> extends StatelessWidget {
   double _widthOf(BuildContext context, T value) =>
       _wordsWidthOf(context, value) + _sides * 2;
 
-  /// How wide they stand at their least on one row, in their well: each
-  /// label whole, with the least room at its sides that a row short of
-  /// room narrows them to ([_SidesRow]; look.md, *Tabs*). Narrower, a row
-  /// would cut one, so a column holding them takes it as its own least, as
-  /// a review's list does (review.md, *The code*: no key is ever cut).
+  /// How wide they stand at their least on one row, in their well, with
+  /// what stands after them ([end]): each label whole, with the least room at
+  /// its sides that a row short of room narrows them to ([_SidesRow];
+  /// look.md, *Tabs*). Narrower, a row would cut one, so a column holding
+  /// them takes it as its own least, as a review's list does (review.md,
+  /// *The code*: no key is ever cut).
   double leastWidthIn(BuildContext context) {
-    var width = _gap;
+    var width = _gap + (end == null ? 0 : endWidth + _gap);
     for (final value in values) {
       width +=
           (_wordsWidthOf(context, value) + 2 * _narrowest + _gap) *
@@ -872,13 +877,11 @@ class Tabs<T> extends StatelessWidget {
 
 /// Tabs side by side, [gap] apart, each its label's width with [sides] of
 /// room at the label's sides, or, where the row can't hold them whole with
-/// that, as little less as it takes, down to [narrowest] (look.md, *Tabs*:
-/// a picker short of room narrows its tabs' sides). [even], they share the
-/// row's whole width instead, each as wide, where every label holds whole
-/// at that width (review.md, *The code*; round 5's `.rl-tabs.even`).
-/// [fills], they take its whole width, the room left over alike at every
-/// label's sides, and in a row too short for them at [narrowest] the widest
-/// labels give way first ([Tabs.fillsByWords]). Each tab comes with no room
+/// that, as little less as it takes, down to [narrowest]. [even], they share
+/// the row's whole width instead, each as wide, where every label holds
+/// whole so (review.md, *The code*; round 5's `.rl-tabs.even`). [fills],
+/// they take its whole width by their labels ([Tabs.fillsByWords]). How they
+/// share it is every row of tabs' one rule ([_shareRow]). Each tab comes with no room
 /// at its sides, and its label's own layout says how wide it is: its words
 /// are measured once, never as another is chosen (A244).
 ///
@@ -931,6 +934,123 @@ class _SidesRow extends MultiChildRenderObjectWidget {
         ..fills = fills
         ..comes = comes
         ..wraps = wraps;
+}
+
+/// How tabs with labels [words] wide stand in a row [width] wide, [gap]
+/// apart: how wide each is, the room its label keeps at its sides, and
+/// whether they stack, some on a row under the first. Every row of tabs shares its room by this one rule (look.md,
+/// *Tabs*), measured as each measures its labels:
+///
+/// 1. Each as wide, where every label holds whole so with [even] at its
+///    sides; none stand so without it.
+/// 2. Else each as wide as its label, with [sides] at its sides, or, where
+///    the row can't hold them whole with that, as little less as it takes,
+///    down to [narrowest], alike for each; where they [fills] the row, the
+///    room left over alike at every label's sides.
+/// 3. Where [narrowest] still can't hold every label whole, they stack,
+///    where they [wraps]; else, where they [fills] the row, the widest labels
+///    give way first, to one width.
+///
+/// One that [comes] or goes takes that share of its width and of the room
+/// before it; in a row they [fills], the others glide from each as wide,
+/// sharing what it leaves them.
+({List<double> widths, double sides, bool stacks}) _shareRow(
+  List<double> words, {
+  required double width,
+  required double gap,
+  required double sides,
+  required double narrowest,
+  required double? even,
+  required bool fills,
+  required bool wraps,
+  List<double>? comes,
+}) {
+  double comesAt(int at) => comes?[at] ?? 1;
+  if (words.isEmpty || !width.isFinite) {
+    return (
+      widths: [for (final each in words) each + 2 * sides],
+      sides: sides,
+      stacks: false,
+    );
+  }
+  // [spare] at a label's sides, as far as [sides]; short of it, a tenth
+  // under, so that the words' widths, measured apart, still fit.
+  double kept(double spare, double least) => spare >= sides
+      ? sides
+      : math.max(least, (spare * 10).floorToDouble() / 10);
+  var count = 0.0;
+  var whole = 0.0;
+  for (final (at, each) in words.indexed) {
+    count += comesAt(at);
+    whole += each * comesAt(at);
+  }
+  final room = width - gap * math.max(0, count - 1);
+  if (even != null) {
+    final each = room / words.length;
+    final spare = (each - words.reduce(math.max)) / 2;
+    if (spare >= even) {
+      return (
+        widths: List.filled(words.length, each),
+        sides: kept(spare, even),
+        stacks: false,
+      );
+    }
+  }
+  final fits = (room - whole) / (2 * count);
+  final side = fits >= narrowest && fills ? fits : kept(fits, narrowest);
+  // Whether they stack is told by them all come, so that one that comes
+  // opens its share of the row it will stand on.
+  final least =
+      words.fold(0.0, (sum, each) => sum + each + 2 * narrowest) +
+      gap * (words.length - 1);
+  if (wraps && least > width + precisionErrorTolerance) {
+    final most = math.max(0.0, width - 2 * narrowest);
+    return (
+      widths: [for (final each in words) math.min(each, most) + 2 * side],
+      sides: kept(fits, narrowest),
+      stacks: true,
+    );
+  }
+  final widest = fills && fits < narrowest
+      ? _widestWithin([
+          for (final (at, each) in words.indexed) each * comesAt(at),
+        ], room - 2 * narrowest * count)
+      : double.infinity;
+  final widths = [for (final each in words) math.min(each, widest) + 2 * side];
+  final open = comes?.fold(1.0, math.min) ?? 1;
+  if (!fills || open == 1) {
+    return (widths: widths, sides: kept(fits, narrowest), stacks: false);
+  }
+  var left = room;
+  var standing = 0;
+  for (var at = 0; at < words.length; at++) {
+    if (comesAt(at) < 1) {
+      left -= widths[at] * comesAt(at);
+    } else {
+      standing++;
+    }
+  }
+  return (
+    widths: [
+      for (final (at, each) in widths.indexed)
+        comesAt(at) < 1 ? each : lerpDouble(left / standing, each, open)!,
+    ],
+    sides: kept(fits, narrowest),
+    stacks: false,
+  );
+}
+
+/// How wide the widest of labels [words] wide may be for them all to stand
+/// in [room], too short for them whole: the room shared by the widest, those
+/// narrower than their share whole.
+double _widestWithin(List<double> words, double room) {
+  var left = room;
+  for (final (at, each) in ([...words]..sort()).indexed) {
+    final share = left / (words.length - at);
+    if (each > share) return math.max(0, share);
+    left -= each;
+  }
+  return double.infinity;
 }
 
 class _SidesRowData extends ContainerBoxParentData<RenderBox> {}
@@ -1022,62 +1142,21 @@ class _RenderSidesRow extends RenderBox
   double _wordsOf(RenderBox child) =>
       child.getMaxIntrinsicWidth(double.infinity);
 
-  /// The room at the labels' sides in a row [width] wide.
-  double _sidesIn(double width) {
-    if (!width.isFinite || childCount == 0) return _sides;
-    var words = 0.0;
-    for (final (child, comes) in _tabs) {
-      words += _wordsOf(child) * comes;
-    }
-    final fits = (width - _gaps - words) / (2 * _count);
-    if (_fills && fits >= _narrowest) return fits;
-    if (fits >= _sides) return _sides;
-    // A tenth under, so that the words' widths, measured apart, still fit.
-    return math.max(_narrowest, (fits * 10).floorToDouble() / 10);
-  }
-
-  /// How wide each tab stands as they share a row [width] wide evenly;
-  /// none where they don't: not [_even], in a row of no bound, or where a
-  /// label wouldn't hold whole at it.
-  double? _evenIn(double width) {
-    if (!_even || !width.isFinite || childCount == 0) return null;
-    final each = (width - _gaps) / childCount;
-    for (var child = firstChild; child != null; child = childAfter(child)) {
-      if (_wordsOf(child) > each) return null;
-    }
-    return each;
-  }
-
-  /// Whether some of its tabs stand on a row of their own under the first,
-  /// in a row [width] wide too short for every one whole at [_narrowest],
-  /// as they [_wraps].
-  bool _stacksIn(double width) {
-    if (!_wraps || childCount == 0) return false;
-    var whole = _gap * (childCount - 1);
-    for (final (child, _) in _tabs) {
-      whole += _wordsOf(child) + 2 * _narrowest;
-    }
-    return whole > width + precisionErrorTolerance;
-  }
-
-  /// How wide the widest label stands in a row [width] wide too short for
-  /// every label whole at [_narrowest], as it [_fills] it: the room shared
-  /// by the widest, those narrower than their share whole; none where every
-  /// one holds. Where they stack, the row's own width.
-  double? _widestIn(double width) {
-    if (_stacksIn(width)) return math.max(0, width - 2 * _narrowest);
-    if (!_fills || !width.isFinite || childCount == 0) return null;
-    final words = [for (final (child, comes) in _tabs) _wordsOf(child) * comes]
-      ..sort();
-    var room = width - _gaps - 2 * _narrowest * _count;
-    if (words.fold(0.0, (sum, each) => sum + each) <= room) return null;
-    for (final (at, each) in words.indexed) {
-      final share = room / (words.length - at);
-      if (each > share) return math.max(0, share);
-      room -= each;
-    }
-    return null;
-  }
+  /// How its tabs share a row [width] wide ([_shareRow]).
+  ({List<double> widths, double sides, bool stacks}) _rowIn(double width) =>
+      _shareRow(
+        [for (final (child, _) in _tabs) _wordsOf(child)],
+        width: width,
+        gap: _gap,
+        sides: _sides,
+        narrowest: _narrowest,
+        // A review's keys stand each as wide down to their words alone
+        // (review.md, *The code*).
+        even: _even ? 0 : null,
+        fills: _fills,
+        wraps: _wraps,
+        comes: _comes,
+      );
 
   double _widthWith(double sides) {
     var width = _gaps;
@@ -1111,41 +1190,6 @@ class _RenderSidesRow extends RenderBox
     return height;
   }
 
-  /// How wide each tab stands in [constraints], in order, whole: as they
-  /// share the row evenly, else its label's width, as wide as the widest
-  /// may be at the most, with the room at its sides. While one comes in a
-  /// row they fill, the others glide from each as wide, sharing what it
-  /// leaves them.
-  List<double> _widthsIn(BoxConstraints constraints) {
-    final width = constraints.maxWidth;
-    if (_evenIn(width) case final each?) {
-      return List.filled(childCount, each);
-    }
-    final sides = _sidesIn(width);
-    final widest = _widestIn(width) ?? double.infinity;
-    final widths = [
-      for (final (child, _) in _tabs)
-        math.min(_wordsOf(child), widest) + 2 * sides,
-    ];
-    final least = _comes.fold(1.0, math.min);
-    if (!_fills || !width.isFinite || least == 1 || _stacksIn(width)) {
-      return widths;
-    }
-    var left = width - _gaps;
-    var whole = 0;
-    for (final (at, comes) in _comes.indexed) {
-      if (comes < 1) {
-        left -= widths[at] * comes;
-      } else {
-        whole++;
-      }
-    }
-    return [
-      for (final (at, comes) in _comes.indexed)
-        comes < 1 ? widths[at] : lerpDouble(left / whole, widths[at], least)!,
-    ];
-  }
-
   static BoxConstraints _tabIn(BoxConstraints constraints, double width) =>
       BoxConstraints(
         minWidth: width,
@@ -1170,8 +1214,7 @@ class _RenderSidesRow extends RenderBox
     ChildLayouter layOut, {
     bool places = false,
   }) {
-    final stacks = _stacksIn(constraints.maxWidth);
-    final widths = _widthsIn(constraints);
+    final (:widths, sides: _, :stacks) = _rowIn(constraints.maxWidth);
     final sizes = [
       for (final (at, (child, _)) in _tabs.indexed)
         layOut(child, _tabIn(constraints, widths[at])),
