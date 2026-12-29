@@ -29,6 +29,7 @@ abstract final class _Rules {
       _terminalClosed(s);
       _turnEnded(s);
       _limitPast(s);
+      _limitLetGo(s);
       if (!s.record.endsForGood) {
         _held(s);
         _pending(s);
@@ -1150,6 +1151,9 @@ abstract final class _Rules {
             // A turn a typing began, its note's or another's: the try
             // got through.
             s.moveRec(move.copyWith(phase: MovePhase.done));
+            if (s.record.openInterruption case final it?) {
+              s.interruption(it.copyWith(wentOn: true));
+            }
             s.cause = const Cause(Asker.agent, 'a turn began');
           } else if (ask == null || !ask.open) {
             s.moveRec(move.copyWith(phase: MovePhase.failed));
@@ -1787,7 +1791,7 @@ abstract final class _Rules {
       ? 0
       : pause.holdsTheirs
       ? record.heldYours
-      : record.held;
+      : record.heldNow;
 
   /// Its pause's stop: it goes to its goal. What its terminal ended of its
   /// agent's work is read from its transcript once more (S683;
@@ -2116,6 +2120,28 @@ abstract final class _Rules {
     }
   }
 
+  /// Its usage limit holds what others send it no more once a turn of it
+  /// begins with the limit let go, whoever began that turn: you, or Claude
+  /// itself, whose answered question goes on at the reset with no typing of
+  /// Ruddr's (S818; S182). Let go is its reset past or room read again
+  /// ([limitLetGo]), or its agent on the terminal it moved to. A turn begun
+  /// before that may meet the limit again, and holds on.
+  static void _limitLetGo(_Step s) {
+    final record = s.record;
+    if (!record.limitHolds) return;
+    final open = record.openInterruption!;
+    final began = record.turns.any(
+      (it) => it.open && it.id >= s.before.nextId,
+    );
+    if (!began) return;
+    final moved =
+        open.interruption.switchingTo != null &&
+        (record.liveTerminal?.id ?? 0) > open.id;
+    if (moved || limitLetGo(open.interruption, s.now)) {
+      s.interruption(open.copyWith(wentOn: true));
+    }
+  }
+
   /// Held batches go in, one held typing at a time, as it comes to a
   /// typing stand; one refused at its next ready (A5); none while it waits
   /// on you, on an Allow? or a question, but once you answered it (S755).
@@ -2149,7 +2175,8 @@ abstract final class _Rules {
       Running() || Interrupted() || Stopped() => true,
       Compacting(holds: false) => true,
       // A pause before its mark takes yours in, and waits for its turn:
-      // any other's waits until its agent is back (S685; §21).
+      // any other's waits until its agent is back (S685; §21), as it does
+      // while a usage limit holds it (S818; [AgentRecord.holdsTheirs]).
       Pausing() => record.openPause?.step == PauseStep.turnEnd,
       _ => false,
     };
@@ -2168,7 +2195,7 @@ abstract final class _Rules {
         )) {
       return;
     }
-    final yoursAlone = record.openPause?.holdsTheirs ?? false;
+    final yoursAlone = record.holdsTheirs;
     for (final batch in record.batches) {
       if (yoursAlone && !batch.yours) continue;
       if (!batch.goesInto(live)) continue;

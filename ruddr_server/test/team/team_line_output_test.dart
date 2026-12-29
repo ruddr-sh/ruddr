@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/team_calls.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
@@ -52,6 +53,23 @@ Future<ChatItem> _line(ChatWorld world, int chatId, String id) async =>
 /// A team line takes its chat from the one line its call printed (SPEC
 /// §20), and only a chat of the caller's team.
 void main() {
+  test(
+    'Given the line of a send to chat 5 that waits for a usage limit until 11:01, '
+    'when its call\'s output is read, '
+    'then it is a message sent to chat 5.',
+    () {
+      final line = sentLine(
+        'reviewer',
+        5,
+        waits: 'its usage limit, until 11:01',
+      );
+
+      final printed = printedChatOf(line);
+
+      expect(printed, (kind: ChatItemKind.toAgent, chatId: 5));
+    },
+  );
+
   withServerpod(
     'A team line\'s chat, from its call\'s output',
     (builder, _) {

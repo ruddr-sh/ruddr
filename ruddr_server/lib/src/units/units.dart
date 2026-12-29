@@ -13100,8 +13100,9 @@ final class Units implements OwedLines, TeamUnits {
         return;
       }
       // One you pause takes no unit more: it's handed once it's back and
-      // rests (S685).
-      if (!_rests(chatId) || _pausesHolding(chatId)) {
+      // rests (S685), and so is one its usage limit holds, once it goes on
+      // (S818).
+      if (!_rests(chatId) || (agents.recordOf(chatId)?.holdsTheirs ?? false)) {
         await _wake(chatId, next);
         return;
       }

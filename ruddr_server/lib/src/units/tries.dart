@@ -11,6 +11,7 @@ import '../machine/disk_writes.dart';
 import '../projects/repositories.dart' show Repositories;
 import '../projects/ruddr_folder.dart';
 import '../serial.dart';
+import '../said_time.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import 'ci_deal.dart' show FlakesException;
@@ -20,7 +21,7 @@ import 'team_settings.dart' show LandTries;
 import 'try_deal.dart';
 import 'try_report.dart';
 import 'units.dart';
-import 'wakes.dart';
+import 'wakes.dart' show Wakes;
 import 'word_list.dart';
 
 /// The members' tests on GitHub's machines before a unit is handed in
@@ -489,7 +490,7 @@ final class Tries {
             wordList(units),
           _machinesOf(row),
           _standing(row, const []),
-          'since ${Wakes.timeNamed(_sinceOf(row), now)}',
+          'since ${timeNamed(_sinceOf(row), now)}',
         ].join(' · '),
     ];
     return lines.isEmpty
@@ -543,7 +544,7 @@ final class Tries {
             (row.pushedAt != null || _moves.containsKey(id))) {
       throw _invalid(switch (row.pushedAt) {
         final at? =>
-          'try $id is on GitHub already, since ${Wakes.timeNamed(at, _now())}',
+          'try $id is on GitHub already, since ${timeNamed(at, _now())}',
         null => 'try $id is on its way to GitHub already',
       });
     }

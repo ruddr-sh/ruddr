@@ -6982,7 +6982,8 @@ class EndpointTeam extends _isc.EndpointRef {
 
   /// Types [text] into the agent of the team's [name], or of any chat by
   /// its number, as `chat:5` (S68), as from the caller. Returns the CLI's
-  /// line, that name and its chat ([sentLine]).
+  /// line, that name and its chat, and what the message waits for where
+  /// nobody reads it yet ([sentLine]).
   _ida.Future<String> send(
     String token,
     String name,

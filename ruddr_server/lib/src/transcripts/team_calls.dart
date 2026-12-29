@@ -128,8 +128,11 @@ TeamCall? teamCallOf(String command) {
 /// its chat, which the start's team line takes ([printedChatOf]).
 String startedLine(String name, int chatId) => 'started $name, chat $chatId';
 
-/// The one line `ruddr agent send` prints: the name sent to, then its chat.
-String sentLine(String name, int chatId) => 'sent to $name, chat $chatId';
+/// The one line `ruddr agent send` prints: the name sent to, then its chat,
+/// and what the message [waits] for, where nobody reads it yet (S818):
+/// `sent to reviewer, chat 5 · waits for its usage limit, until 11:01`.
+String sentLine(String name, int chatId, {String? waits}) =>
+    'sent to $name, chat $chatId${waits == null ? '' : ' · waits for $waits'}';
 
 /// The one line `ruddr agent fresh` prints (S178): the member's name, then
 /// its chat, which the call's team line takes ([printedChatOf]).
@@ -156,7 +159,9 @@ String startWaitsLine(
     '${fresh ? ' fresh' : ''} as soon as the owner resumes all, chat $chatId';
 
 final _started = RegExp('^started $_name, chat ([1-9][0-9]{0,17})\$');
-final _sent = RegExp('^sent to $_sendTo, chat ([1-9][0-9]{0,17})\$');
+final _sent = RegExp(
+  '^sent to $_sendTo, chat ([1-9][0-9]{0,17})(?: · waits for its [^\n]+)?\$',
+);
 final _freshened = RegExp('^started $_name fresh, chat ([1-9][0-9]{0,17})\$');
 
 /// What a team call's [output] says, when it is just [startedLine],

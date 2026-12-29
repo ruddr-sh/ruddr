@@ -11,6 +11,7 @@ import 'package:ruddr_client/agent_name.dart';
 import 'package:serverpod/serverpod.dart';
 
 import '../approvals/pending_approvals.dart';
+import '../chats/limit_rules.dart' show limitResumesAt;
 import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
@@ -23,6 +24,7 @@ import '../machine/system_reader.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../roles/roles.dart';
+import '../said_time.dart';
 import '../server_clock.dart';
 import '../team/tokens.dart';
 import '../tells_in_order.dart';
@@ -10343,6 +10345,24 @@ final class AgentService {
     }
   }
 
+  /// What another agent's message to chat [chatId] waits for, as its sender
+  /// is told (S818): `its resume`, for one pausing or paused that it doesn't
+  /// wake; `its usage limit`, with the time its agent goes on where it's
+  /// known, `its usage limit, until 11:01`; null for one that takes it now.
+  String? theirsWaitFor(int chatId) {
+    final record = _moves.recordOf(chatId);
+    if (record == null) return null;
+    final paused = record.stand is m.Paused;
+    if ((record.openPause?.holdsTheirs ?? false) ||
+        (paused && (record.heldByAll || !record.limitHolds))) {
+      return 'its resume';
+    }
+    if (!record.limitHolds) return null;
+    final until = limitResumesAt(record.interruption!);
+    return 'its usage limit'
+        '${until == null ? '' : ', until ${timeNamed(until, _now())}'}';
+  }
+
   /// Whether what the server types for [chatId]'s agent itself, as
   /// [typeFor] does, may go in now (§21), as its record has it (S168): its
   /// agent is live, at work, at rest or stopped, compacting but for its
@@ -10396,7 +10416,11 @@ final class AgentService {
       m.Pausing() => !record.openPause!.marked,
       _ => false,
     };
-    return typing && record.held == 0;
+    // One a usage limit holds takes yours alone, at work on your message too,
+    // whose turn may still meet it (S818).
+    return typing &&
+        (yours || resumes || !record.limitHolds) &&
+        record.heldNow == 0;
   }
 
   /// Types [text], the server's own, into [chatId]'s agent as [send]
@@ -17817,10 +17841,12 @@ final class AgentService {
   /// one, unless one going is ahead of it, its chat is marked pausing,
   /// after which nothing is typed, or it waits for the member its @ named
   /// to be ready. Pausing, it takes the oldest of yours alone, the rest
-  /// waiting until it's back ([_entersPausing]; S685). Null for none.
+  /// waiting until it's back ([_entersPausing]; S685), and so it does while a
+  /// usage limit holds it, the rest waiting until it goes on (S818). Null for
+  /// none.
   HeldMessage? _nextHeld(int chatId) {
     if (!_chats.containsKey(chatId)) return null;
-    final yoursAlone = _moves.recordOf(chatId)?.openPause?.holdsTheirs ?? false;
+    final yoursAlone = _moves.recordOf(chatId)?.holdsTheirs ?? false;
     for (final message in _held[chatId] ?? const <HeldMessage>[]) {
       // Its insert hasn't landed: nothing goes past it.
       if (message.id == null) return null;
@@ -19507,14 +19533,21 @@ final class AgentService {
 
   /// Whether a message resumes [chatId]'s paused agent (§21): one it holds
   /// that wakes it, or one in another chat waiting for it, its @ naming it.
-  bool wakingHeld(int chatId) =>
-      (_held[chatId]?.any((m) => m.wakes) ?? false) ||
-      _held.values.any(
-        (held) => held.any(
-          (m) =>
-              m.forChatId == chatId && m.state == HeldState.waiting && m.wakes,
-        ),
-      );
+  /// While its usage limit holds it, yours alone does: another's waits for
+  /// its try, which brings it back (S818).
+  bool wakingHeld(int chatId) {
+    final yoursAlone = _moves.recordOf(chatId)?.limitHolds ?? false;
+    bool wakes(HeldMessage m) => m.wakes && (!yoursAlone || _isYours(m));
+    return (_held[chatId]?.any(wakes) ?? false) ||
+        _held.values.any(
+          (held) => held.any(
+            (m) =>
+                m.forChatId == chatId &&
+                m.state == HeldState.waiting &&
+                wakes(m),
+          ),
+        );
+  }
 
   /// How many messages wait for [chatId]'s agent in the database, or are
   /// going in: what keeps it from `/compact` and a pause's mark (§21,

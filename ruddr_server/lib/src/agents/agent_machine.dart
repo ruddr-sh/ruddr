@@ -19,6 +19,7 @@ library;
 
 import 'dart:convert';
 
+import '../chats/limit_rules.dart' show limitLetGo;
 import '../generated/protocol.dart'
     show
         AgentKind,

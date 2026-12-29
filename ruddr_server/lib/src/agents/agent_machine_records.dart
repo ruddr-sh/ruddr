@@ -2565,6 +2565,7 @@ final class InterruptionRec extends AgentRec {
     required this.interruption,
     this.phase = InterruptionPhase.trying,
     this.ended = const {},
+    this.wentOn = false,
   });
 
   final Interruption interruption;
@@ -2573,6 +2574,11 @@ final class InterruptionRec extends AgentRec {
   /// A restart's (S452): what it ended of its agent's work, which its
   /// try's line names. None for any other interruption.
   final Set<RestartEnded> ended;
+
+  /// Whether its agent went on (S818): its try went in and it works on it, or
+  /// another turn of it began once its limit had let go; until that turn's
+  /// end closes this, or its failure opens another in its place.
+  final bool wentOn;
 
   /// A restart's that ended its agent's wakes alone (S532; the
   /// coordinator's finding on round 1), or its goal between two turns
@@ -2591,11 +2597,13 @@ final class InterruptionRec extends AgentRec {
     Interruption? interruption,
     InterruptionPhase? phase,
     Set<RestartEnded>? ended,
+    bool? wentOn,
   }) => InterruptionRec(
     id,
     interruption: interruption ?? this.interruption,
     phase: phase ?? this.phase,
     ended: ended ?? this.ended,
+    wentOn: wentOn ?? this.wentOn,
   );
 
   @override
@@ -2604,6 +2612,7 @@ final class InterruptionRec extends AgentRec {
     'interruption': interruption.toJson(),
     'phase': phase.name,
     if (ended.isNotEmpty) 'ended': [for (final it in ended) it.name],
+    if (wentOn) 'wentOn': true,
   };
 
   static InterruptionRec fromJson(Map<String, Object?> json) => InterruptionRec(
@@ -2616,6 +2625,7 @@ final class InterruptionRec extends AgentRec {
       for (final name in (json['ended'] as List? ?? const []).cast<String>())
         ?_told(RestartEnded.values, name),
     },
+    wentOn: json['wentOn'] == true,
   );
 }
 
