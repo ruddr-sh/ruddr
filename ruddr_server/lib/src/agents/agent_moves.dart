@@ -312,6 +312,10 @@ final class AgentMoves {
         before.liveTerminal?.inTurn != moved.record.liveTerminal?.inTurn ||
         before.liveTerminal?.waitedOnYou !=
             moved.record.liveTerminal?.waitedOnYou ||
+        // And what it waits on you for (S744).
+        before.liveTerminal?.waitsFor != moved.record.liveTerminal?.waitsFor ||
+        before.liveTerminal?.denied.length !=
+            moved.record.liveTerminal?.denied.length ||
         !_sameTasks(
           before.latestTerminal?.tasks,
           moved.record.latestTerminal?.tasks,

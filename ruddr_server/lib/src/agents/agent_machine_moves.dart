@@ -178,10 +178,14 @@ final class Reported extends TerminalMove {
     this.shells = false,
     this.ownBlock = false,
     this.since,
+    this.waitsFor,
   });
 
   final AgentState status;
   final bool asks;
+
+  /// What it waits on you to allow (S744; [TerminalRec.waitsFor]).
+  final WaitedFor? waitsFor;
   final bool shells;
 
   /// When its status began, as hc's word dates it (its `status_ms`): what
@@ -1411,6 +1415,7 @@ final class HcTerminal {
     this.killed = false,
     this.ownBlock = false,
     this.since,
+    this.waitsFor,
   });
 
   final String address;
@@ -1441,6 +1446,9 @@ final class HcTerminal {
   final DateTime createdAt;
   final AgentState status;
   final bool asks;
+
+  /// What it waits on you to allow ([Reported.waitsFor]).
+  final WaitedFor? waitsFor;
 
   /// Whether hc says its turn's background shells still run ([Reported]).
   final bool shells;
