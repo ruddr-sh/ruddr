@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:ruddr_client/pictures.dart';
 
+import '../file_bytes.dart';
 import '../generated/protocol.dart';
 import '../machine/libc.dart';
 import '../server_clock.dart';
@@ -20,13 +21,13 @@ import '../transcripts/transcript_place.dart';
 /// it back by. They stay while their chat does.
 ///
 /// **One file, however many hold it** (S795): the same bytes in another
-/// folder, or twice in one, are one more name of that same file
-/// ([hardLink]), found by its key ([_kept]). So each holder has its picture
-/// at its own path and takes away its own name alone, and the disk frees
-/// the file with the last of them: nothing counts who has it. That holds
-/// because a picture's bytes never change: its file is made read-only, so an
-/// agent that would write into the one it was given can't change it for the
-/// others. On a disk that takes no links each has its own copy.
+/// folder, or twice in one, are one more name of that same file ([HeldFile],
+/// [FileLinks]), found by its key ([_kept]). So each holder has its picture
+/// at its own path and takes away its own name alone, and the disk frees the
+/// file with the last of them. That holds because a picture's bytes never
+/// change: its file is made read-only, so an agent that would write into the
+/// one it was given can't change it for the others. On a disk that takes no
+/// links each has its own copy.
 ///
 /// Claude names no path for the images of a message it queues (probe 17),
 /// so the store notes each message with images the server types, in the
@@ -241,7 +242,7 @@ final class ChatImages {
     final path = _withKey(key);
     if (path == null || File(path).lengthSync() != size) return null;
     final own = _ownName(name, _formatOf(name, _headOf(path)), key);
-    for (final path in _kept[key]!) {
+    for (final path in _kept[key]!.names) {
       final id = idIn(ImageFolder.drafts, path);
       if (id == null || _ownOf(id) != own) continue;
       used([id]);
@@ -872,8 +873,8 @@ final class ChatImages {
   String _folderAt(ImageFolder folder) => '$directory/${folder.path}';
 
   /// Every picture with a key on the disk, by it ([_kept]).
-  Map<String, Set<String>> _keptOnDisk() {
-    final kept = <String, Set<String>>{};
+  Map<String, HeldFile> _keptOnDisk() {
+    final kept = <String, HeldFile>{};
     final folder = Directory(directory);
     if (!folder.existsSync()) return kept;
     for (final entity in folder.listSync(recursive: true, followLinks: false)) {
@@ -883,29 +884,25 @@ final class ChatImages {
   }
 
   /// Notes that a picture is at [path], by its key, when it has one.
-  void _know(String path, [Map<String, Set<String>>? kept]) {
+  void _know(String path, [Map<String, HeldFile>? kept]) {
     final name = path.substring(path.lastIndexOf('/') + 1);
     if (pictureKeyOf(name) case final key?) {
-      ((kept ?? _kept)[key] ??= {}).add(path);
+      ((kept ?? _kept)[key] ??= HeldFile(path)).know(path);
     }
   }
 
   /// Where the picture with [key] is, one of its names; null for none, or
   /// no key.
   String? _withKey(String? key) {
-    final paths = _kept[key];
-    if (paths == null) return null;
-    paths.removeWhere((path) => !File(path).existsSync());
-    if (paths.isEmpty) _kept.remove(key);
-    return paths.firstOrNull;
+    final path = _kept[key]?.there;
+    if (path == null) _kept.remove(key);
+    return path;
   }
 
   /// Gives the picture at [path] the name [to] too: the same file, or where
   /// the disk takes no links, or no more of them, a copy.
   void _nameToo(String path, String to) {
-    try {
-      link(path, to);
-    } on FileSystemException {
+    if (!FileLinks(link).give(HeldFile(path), to)) {
       File(path).copySync(to);
       _keepAsItIs(to);
     }

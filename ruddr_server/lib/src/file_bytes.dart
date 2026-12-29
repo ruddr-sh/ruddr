@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'machine/libc.dart' show LinkFile;
+
 /// How a file's bytes are told from another's wherever the server keeps the
 /// same bytes once: the pages' versions on their own disk (S788; KeptFiles),
 /// and the backups beside themselves (S841; KeptOnce). By a sum that tells
@@ -132,4 +134,88 @@ final class FilesOnce<T> {
   /// Knows the file at [path] as [known].
   void add(String path, Object told, T known) =>
       (_known[told] ??= []).add((path, known));
+}
+
+/// A file on disk that several hold, each by a name of its own, a path: the
+/// pages' versions (S788; KeptFiles), and your messages, drafts and notes
+/// their pictures (S795; ChatImages). It's there as long as one of them is,
+/// so nothing counts who has it.
+final class HeldFile {
+  HeldFile(String name) : names = [name];
+
+  /// Its names, as far as they're known: one that went is passed over.
+  final List<String> names;
+
+  /// The sum of its bytes, once it was read ([FileBytes.sumOf]).
+  int? sum;
+
+  /// Knows it by [name] too.
+  void know(String name) {
+    if (!names.contains(name)) names.add(name);
+  }
+
+  /// The first of its names, those that went forgotten; null for one that
+  /// went with the last of them.
+  String? get there {
+    names.removeWhere((name) => !File(name).existsSync());
+    return names.firstOrNull;
+  }
+
+  /// What [look] tells of it by the first of its names that's there; null
+  /// for one that went, or can't be read.
+  T? read<T>(T Function(String name) look) {
+    for (final name in names) {
+      try {
+        return look(name);
+      } on PathNotFoundException {
+        continue;
+      } on FileSystemException {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+/// Gives files more names, as long as the disk takes them.
+final class FileLinks {
+  FileLinks(this._link);
+
+  /// Gives the file at a path one more name; null once the disk takes none.
+  LinkFile? _link;
+
+  /// Whether the disk takes links, as far as it said.
+  bool get taken => _link != null;
+
+  /// Why the disk takes no links, once it said so.
+  String? refused;
+
+  /// The system's errors for a name that isn't there (ENOENT) and a file
+  /// that takes no more names (EMLINK), on Linux and macOS alike.
+  static const _notThere = 2;
+  static const _tooManyNames = 31;
+
+  /// Gives [file] the name [to] too; false where it can take no more, or
+  /// the disk takes no links.
+  bool give(HeldFile file, String to) {
+    for (final name in file.names) {
+      final link = _link;
+      if (link == null) return false;
+      try {
+        link(name, to);
+        return true;
+      } on FileSystemException catch (error) {
+        switch (error.osError?.errorCode) {
+          case _notThere:
+            continue;
+          case _tooManyNames:
+            return false;
+          default:
+            _link = null;
+            refused = '$error';
+        }
+      }
+    }
+    return false;
+  }
 }

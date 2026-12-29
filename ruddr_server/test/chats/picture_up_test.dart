@@ -363,6 +363,24 @@ void main() {
       });
 
       test(
+        'when it\'s put up and in no box for two days, and your phone begins to put it up again by the same name, '
+        'then your boxes hold it by the id your phone is told.',
+        () {
+          pictures.begin('gauge.png', pictureKey(gauge), gauge.length);
+          now = now.add(const Duration(days: 2));
+          images.dropUnheld(const {}, after: const Duration(days: 1));
+
+          final up = pictures.begin(
+            'gauge.png',
+            pictureKey(gauge),
+            gauge.length,
+          );
+
+          expect(kept(up.id!), gauge);
+        },
+      );
+
+      test(
         'when chat 7\'s pictures go, the only ones to hold it, and your phone begins to put it up, '
         'then the server has none of it.',
         () async {
