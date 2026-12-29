@@ -615,8 +615,9 @@ abstract final class _Commands {
     if (silent) {
       if (session) mark(s, s.record.openPause!);
     } else if (now) {
-      // A compaction under way ends with it, its context as it was (S708).
-      if (s.record.compactsAtRest) {
+      // A compaction under way ends with it, its context as it was (S708),
+      // and one that waits on you stops as it stands (S751).
+      if (s.record.compactsAtRest || standsOnYou(live)) {
         mark(s, s.record.openPause!);
       } else {
         s.effect(Interrupt(terminal));
@@ -626,12 +627,13 @@ abstract final class _Commands {
 
   /// Pause now on a pause under way. A compaction under way ends with its
   /// terminal, its context as it was (S708): an interrupt would leave it
-  /// reading as done.
+  /// reading as done. One that waits on you stops as it stands (S751).
   static void _hurry(_Step s, PauseRec pause) {
     final live = s.record.liveTerminal!;
     final hurried = pause.copyWith(hurriedAt: live.reports);
     switch (pause.step) {
-      case PauseStep.turnEnd when !s.record.compactsAtRest:
+      case PauseStep.turnEnd
+          when !s.record.compactsAtRest && !standsOnYou(live):
         s.pause(hurried);
         s.effect(Interrupt(live.address));
       case PauseStep.turnEnd || PauseStep.compaction:
@@ -640,6 +642,11 @@ abstract final class _Commands {
         if (pause.compactsFirst) s.pause(hurried);
     }
   }
+
+  /// Whether [live]'s agent waits on you, as on your Allow?, on a session it
+  /// comes back to: its turn has nothing to interrupt, so Pause now stops it
+  /// there, and it asks again as it's back (S751; S744).
+  static bool standsOnYou(TerminalRec live) => live.blockedOnYou && live.named;
 
   /// Its mark: nothing more is typed, its terminal ends, cutting the turn
   /// under way, if any: the one it was pulled in, at its step's end or its
@@ -659,9 +666,12 @@ abstract final class _Commands {
   }
 
   /// Whether the end of [record]'s terminal cuts a turn of its agent for
-  /// [pause] now ([mark]).
+  /// [pause] now ([mark]): Pause now's too, where that turn waits on you.
   static bool cutsTurn(AgentRecord record, PauseRec pause) =>
-      (pause.turnOver || (pause.by != null && !pause.onItsWay)) &&
+      (pause.turnOver ||
+          (pause.by != null && !pause.onItsWay) ||
+          (pause.hurriedAt != null &&
+              (record.liveTerminal?.blockedOnYou ?? false))) &&
       !record.turnOver;
 
   static Refused? _cancel(_Step s) {
@@ -1201,8 +1211,9 @@ abstract final class _Commands {
   /// the next agent once it's ready. One paused, ended, held by a limit or
   /// stopped moves now; one at work ends its turn first, and the work it
   /// left running, as Start fresh waits for it (L445), and moves at its
-  /// rest ([_Rules._pending]); one pausing moves as its pause ends; one on
-  /// its way, once it stands. Refused for an archived chat, and for one a
+  /// rest ([_Rules._pending]); one pausing moves as its pause ends; one being
+  /// ended for want of a session, at that end; one on its way, once it
+  /// stands. Refused for an archived chat, and for one a
   /// rename holds asleep, as a message to it is; another agent's message
   /// moves no ended chat, and none whose pause it wouldn't wake, which
   /// moves at its resume.
@@ -1216,7 +1227,13 @@ abstract final class _Commands {
     if (stand is Ended && theirs) {
       return const Refused('ended: another agent\'s message wakes nothing');
     }
-    final asleep = stand is Paused || stand is Ended;
+    // Its agent is being ended with no session: the next one takes over at
+    // that end, for whoever would wake it paused (S751).
+    final ending = record.endsForGood && record.openMove == null;
+    if (ending && theirs && !_theirsWake(s, Paused(record.pauses.last.cause))) {
+      return const Refused('it ends: another agent\'s message wakes nothing');
+    }
+    final asleep = stand is Paused || stand is Ended || ending;
     if (asleep && s.world.projectHeld) {
       return const Refused(AgentMachine.heldByRename);
     }
@@ -1231,6 +1248,10 @@ abstract final class _Commands {
     s.record = s.record.copyWith(
       choices: s.record.choices.copyWith(handover: true),
     );
+    if (ending) {
+      handOver(s);
+      return null;
+    }
     switch (stand) {
       case final Paused paused when theirs && !_theirsWake(s, paused):
         break;
@@ -1840,6 +1861,11 @@ abstract final class _Commands {
     if (s.record.pauses.lastOrNull case final pause?
         when pause.open || pause.phase == PausePhase.done) {
       s.pause(pause.copyWith(phase: PausePhase.cancelled, deadline: null));
+    }
+    // So does its start, which a session coming in, held paused where it
+    // waited, would read again (S751).
+    if (s.record.starting case final first?) {
+      s.launch(first.copyWith(over: true, deadline: null));
     }
     s.record = s.record.copyWith(deleted: true);
     return null;

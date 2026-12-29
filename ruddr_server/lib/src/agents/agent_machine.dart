@@ -334,7 +334,6 @@ abstract final class AgentMachine {
   /// Asks [move] of [record]: one step (A2).
   static Asked ask(AgentRecord record, AgentMove move, AgentWorld world) {
     if (record.deleted) return const Refused('deleted');
-    if (move case final ForYouCame came) return _forYou(record, came, world);
     final step = _Step(record, move, world);
     AgentRecord? reported;
     if (_Reports.reports(move)) {
@@ -361,6 +360,8 @@ abstract final class AgentMachine {
       _readAfterLoss(step, lost);
     } else if (move is LimitMet) {
       _limitMet(step);
+    } else if (move case final ForYouCame came) {
+      if (_forYou(step, came) case final refused?) return refused;
     } else if (_Commands.apply(step) case final refused?) {
       return refused;
     }
@@ -475,19 +476,18 @@ abstract final class AgentMachine {
 
   /// [came] on [record] (S211): kept when it's newer than the event the
   /// record holds, its time as it came; else stale, as an event's time is
-  /// written once and the newest stands. It moves nothing the rules read,
-  /// so they don't run.
-  static Asked _forYou(AgentRecord record, ForYouCame came, AgentWorld world) {
+  /// written once and the newest stands. The rules read none of it, but they
+  /// look again as after any step, for what came due by the clock (S751).
+  static Refused? _forYou(_Step step, ForYouCame came) {
     final at = came.at.toUtc();
-    if (record.forYou case final kept? when !at.isAfter(kept.at)) {
+    if (step.record.forYou case final kept? when !at.isAfter(kept.at)) {
       return const Refused(
         'an event for you as new came before',
         kind: Refusal.stale,
       );
     }
-    final step = _Step(record, came, world);
-    step.record = record.copyWith(forYou: ForYou(came.kind, at));
-    return step.finish(null);
+    step.record = step.record.copyWith(forYou: ForYou(came.kind, at));
+    return null;
   }
 
   /// The record a chat row's state columns made (S167; the migration, by
@@ -1010,18 +1010,30 @@ List<T> _put<T extends AgentRec>(List<T> list, T it) {
 
 /// What a step keeps of [record]: every open record, the newest of each
 /// kind (an ask's by what it types), and a refused held batch until it
-/// goes (A1's retention). An interruption is the newest alone: a newer
-/// failure takes the place of the one before it, open or closed. A move to
-/// another agent stays until that one has its first message, and with it
+/// goes (A1's retention); and the pause or the move that took its latest
+/// terminal's end, by which that end stays read (S751): without it, the end
+/// would read as its agent's own. An interruption is the newest alone: a
+/// newer failure takes the place of the one before it, open or closed. A move
+/// to another agent stays until that one has its first message, and with it
 /// the last terminal of the agent it left (S738; [MoveRec.leftOn]).
 AgentRecord _kept(AgentRecord record) {
+  final latest = record.latestTerminal?.id;
   final moving = record.stillMoving;
   List<T> keep<T extends AgentRec>(List<T> list, {int? too}) {
     if (list.isEmpty) return list;
     final newest = list.map((it) => it.id).reduce((a, b) => a > b ? a : b);
     final kept = [
       for (final it in list)
-        if (it.open || it.id == newest || it.id == too) it,
+        if (it.open ||
+            it.id == newest ||
+            it.id == too ||
+            (latest != null &&
+                switch (it) {
+                  PauseRec(:final took) ||
+                  MoveRec(:final took) => took == latest,
+                  _ => false,
+                }))
+          it,
     ];
     return kept.length == list.length ? list : kept;
   }

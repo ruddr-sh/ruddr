@@ -27,12 +27,16 @@ abstract final class _Rules {
       _inTurn(s);
       _terminalClosed(s);
       _turnEnded(s);
-      _held(s);
-      _pending(s);
+      if (!s.record.endsForGood) {
+        _held(s);
+        _pending(s);
+      }
       _told(s);
-      _loop(s);
-      _goal(s);
-      _window(s);
+      if (!s.record.endsForGood) {
+        _loop(s);
+        _goal(s);
+        _window(s);
+      }
       _versionMoves(s);
       if (identical(record, s.record) && effects == s.effects.length) return;
     }
@@ -1049,7 +1053,10 @@ abstract final class _Rules {
           }
           // The agent a message moves the chat from takes nothing more
           // (S650).
-          if (s.record.restsFor(it) && waited && !s.record.handsOver) {
+          if (s.record.restsFor(it) &&
+              waited &&
+              !s.record.handsOver &&
+              !s.record.endsForGood) {
             final ask = _Commands.typeIn(s, live.address, Typing.compact);
             s.compaction(
               it.copyWith(
@@ -1126,19 +1133,23 @@ abstract final class _Rules {
         _pauseEnds(s, pause);
         return;
       }
-      final closed = record.latestTerminal;
-      final ends = switch (closed?.phase) {
-        // Words typed in its terminal as it ended began a turn there, and
-        // no session of it was named: nothing is left to resume, and it
-        // ends (S708). Under Pause all it's held all the same (S696).
+      // Words typed in its terminal as it closed began a turn there, and no
+      // session of it was named: nothing is left to resume, and it ends
+      // (S708), hc losing that terminal too (S751). Under Pause all it's
+      // held all the same (S696).
+      final startsAnew =
+          record.yetToBegin ||
+          record.nextTakesOver ||
+          pause.cause == PauseCause.pauseAll;
+      final ends = switch (record.latestTerminal?.phase) {
         TerminalPhase.ended =>
-          pause.marked &&
-              (record.hasSession ||
-                  record.yetToBegin ||
-                  pause.cause == PauseCause.pauseAll),
+          pause.marked && (record.hasSession || startsAnew),
         // One met on its way had no turn yet: its first message waits for
         // its resume (S696).
-        TerminalPhase.lost => record.hasSession || pause.onItsWay,
+        TerminalPhase.lost =>
+          record.hasSession ||
+              record.nextTakesOver ||
+              (pause.onItsWay && startsAnew),
         _ => false,
       };
       if (ends) {
@@ -1151,7 +1162,8 @@ abstract final class _Rules {
     // A pause takes the interruption of a turn that failed under it, or
     // before it, but the one it was on its way back from ([_pauseEnds]):
     // that turn goes on as it's back (S699).
-    if (record.openInterruption != null && !pause.onItsWay) {
+    if (record.openInterruption case final it?
+        when !pause.onItsWay || it.id > pause.id) {
       s.closeInterruption();
       s.pause(pause.copyWith(tookTry: true));
       return;
@@ -1224,6 +1236,11 @@ abstract final class _Rules {
           );
         }
         s.pause(pause.copyWith(onItsWay: true, deadline: null));
+      // Pause now's, come to wait on you before its interruption got there:
+      // it stops as it stands (S751).
+      case PauseStep.turnEnd
+          when pause.hurriedAt != null && _Commands.standsOnYou(live):
+        _Commands.mark(s, pause);
       // Pause now's: a turn that started after its interruption is
       // interrupted too, once its agent named its session, as its mark
       // would go on but for that turn, as before (§21).
@@ -1569,15 +1586,30 @@ abstract final class _Rules {
   /// one, and it is Ended once its process ends, as before (S168, today's
   /// behaviour: the stop done before the chat reads ended). One that brings
   /// a session in, and hasn't loaded it by then, comes back on that one: it
-  /// is Paused, what it holds waiting (S693).
+  /// is Paused, what it holds waiting (S693). So is one whose chat a message
+  /// moves to another agent: that one comes in as it's resumed (S751). It
+  /// ends once nobody is to take it over: the pick taken back, its message
+  /// cancelled, or the chat archived.
   static void _ended(_Step s) {
-    final pause = s.record.pauses.lastOrNull;
-    final live = s.record.liveTerminal;
+    final record = s.record;
+    final pause = record.pauses.lastOrNull;
+    final live = record.liveTerminal;
+    if (pause != null &&
+        pause.phase == PausePhase.done &&
+        pause.cause != PauseCause.pauseAll &&
+        live == null &&
+        record.openMove == null &&
+        !record.hasSession &&
+        !record.yetToBegin &&
+        !record.nextTakesOver) {
+      s.pause(pause.copyWith(phase: PausePhase.ended));
+      return;
+    }
     if (pause != null &&
         pause.phase == PausePhase.ended &&
         pause.step != PauseStep.stop &&
         live != null) {
-      if (live.loading) {
+      if (live.loading || record.nextTakesOver) {
         _Commands.mark(s, pause.copyWith(phase: PausePhase.open));
         return;
       }

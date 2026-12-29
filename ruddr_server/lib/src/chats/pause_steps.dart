@@ -46,7 +46,13 @@ final class PauseSteps {
     int chatId, {
     required bool Function() waits,
   }) async {
-    if (await _inStep(chatId)) return true;
+    await list.readToEnd(chatId);
+    if (list.tookStep(chatId)) return true;
+    final screen = await _screenFor(chatId);
+    // One that began its first command while its screen was read has just
+    // begun it: that command has its minute (S751).
+    final step = screen == null ? _toldStep(chatId) : _onScreen(chatId, screen);
+    if (step == AgentStep.call) return true;
     bool over() =>
         list.tookStep(chatId) || (agents.recordOf(chatId)?.turnOver ?? true);
     await _until(chatId, waits: waits, over: over);
@@ -104,7 +110,10 @@ final class PauseSteps {
         // What its agent wrote by now is read first: its call's line, its
         // result, its words.
         await list.readToEnd(chatId);
-        final step = await _stepOf(chatId);
+        final screen = await _screenFor(chatId);
+        // Told in one go with [over]: a command that began while its screen
+        // was read is the step it's on (S751).
+        final step = _step(chatId, screen: screen);
         final stepOver = switch (step) {
           AgentStep.none => landed || !writes || !_works(chatId),
           AgentStep.message => landed,
@@ -123,7 +132,29 @@ final class PauseSteps {
   }
 
   /// What chat [chatId]'s agent is on now.
-  Future<AgentStep> _stepOf(int chatId) async {
+  Future<AgentStep> _stepOf(int chatId) async =>
+      _step(chatId, screen: await _screenFor(chatId));
+
+  /// The screen that tells what chat [chatId]'s agent is on, where nothing
+  /// else does.
+  Future<String?> _screenFor(int chatId) async => _toldStep(chatId) == null
+      ? (await agents.screen(agents.agentOf(chatId)!.id)).text
+      : null;
+
+  /// What chat [chatId]'s agent is on, by what's told of it as of now, else
+  /// by [screen], read a moment before. With neither, what's told of it moved
+  /// since that read: it's on something, until it's read again.
+  AgentStep _step(int chatId, {required String? screen}) =>
+      _toldStep(chatId) ??
+      (screen == null ? AgentStep.call : _onScreen(chatId, screen));
+
+  /// What [screen], chat [chatId]'s agent's, shows it's on.
+  AgentStep _onScreen(int chatId, String screen) =>
+      programOf(agents.agentOf(chatId)!.kind)!.stepOn(screen);
+
+  /// What hc's word of chat [chatId]'s agent and its transcript tell it's on:
+  /// null when its screen alone does.
+  AgentStep? _toldStep(int chatId) {
     final agent = agents.agentOf(chatId);
     final status = agent?.status;
     // hc hasn't told: nothing says its step is over.
@@ -134,8 +165,7 @@ final class PauseSteps {
     if (status.state != AgentState.working) return AgentStep.none;
     final program = programOf(agent.kind);
     if (program == null) return AgentStep.none;
-    return program.stepIn(status.message) ??
-        program.stepOn((await agents.screen(agent.id)).text);
+    return program.stepIn(status.message);
   }
 
   /// Whether hc says chat [chatId]'s agent works.

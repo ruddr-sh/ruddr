@@ -289,16 +289,6 @@ void main() {
           });
 
           test(
-            'when nothing of it is written yet, '
-            'then its stop key isn\'t pressed: it would put your message back in its box.',
-            () async {
-              await world.stopped(agent);
-
-              expect(world.stopKeys(agent), 0);
-            },
-          );
-
-          test(
             'when its first command is over, and its turn stops there, '
             'then it compacts.',
             () async {
@@ -345,6 +335,19 @@ void main() {
           );
 
           test(
+            'when its first command begins as its screen is read, '
+            'then its stop key isn\'t pressed: that command has its minute.',
+            () async {
+              await world.writesAsItsScreenIsRead(agent, [
+                claudeCommandCall('c1', 'sleep 600', pulledAt),
+              ]);
+              final pressed = await world.stopKeysInTime(agent);
+
+              expect(pressed, 0);
+            },
+          );
+
+          test(
             'when nothing of it is written by 18:43, '
             'then it\'s paused then, uncompacted, its stop key never pressed.',
             () async {
@@ -356,6 +359,41 @@ void main() {
                 [world.pausedAtOf(agent), told, world.stopKeys(agent)],
                 [minuteAt, isEmpty, 0],
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat at 160,000 tokens in the turn your "Check the tests." has just begun, nothing of it written,',
+        () {
+          late PulledAgent agent;
+
+          setUp(() async {
+            agent = await world.inTurn(
+              's751-begins',
+              lines: [
+                claudePrompt('u1', 'Check the parser.', startedAt),
+                claudeReply('r1', 'It reads.', startedAt, tokens: 160000),
+                claudeTurnEnd('e1', startedAt),
+                claudePrompt('u2', 'Check the tests.', pulledAt),
+              ],
+              screen: working,
+            );
+          });
+
+          test(
+            'when Pause all is pulled compacting large contexts first, and its first command begins as its screen is first read to stop its turn, '
+            'then its stop key isn\'t pressed: that command has its minute.',
+            () async {
+              await world.pullAtAsItsTurnIsToStop(
+                agent,
+                pulledAt,
+                writing: [claudeCommandCall('c1', 'sleep 600', pulledAt)],
+              );
+              final pressed = await world.stopKeysInTime(agent);
+
+              expect(pressed, 0);
             },
           );
         },
@@ -428,7 +466,10 @@ void main() {
             world.moveTo(minuteAt);
             await world.turnStops(
               agent,
-              lines: [claudeInterrupt('i1', minuteAt)],
+              lines: [
+                claudeCommandEnded('c1', 'Stopped.', minuteAt),
+                claudeInterrupt('i1', minuteAt),
+              ],
             );
             await world.compacts(agent);
           });
