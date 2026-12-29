@@ -812,6 +812,8 @@ void main() {
                   task: 'Work on #5.',
                 ),
               );
+              // Its first word, which the issue waits for (S899).
+              await harbor.world.chats.report(started.id, 'idle');
               await until(
                 () => harbor.world.typedInto(started.id).isNotEmpty,
                 what: 'the issue typed into the new coordinator',

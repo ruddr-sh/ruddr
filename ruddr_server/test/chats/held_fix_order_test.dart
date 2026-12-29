@@ -74,13 +74,10 @@ void main() {
       );
 
       group(
-        'Given an unreported agent whose first send awaits a still-starting refusal,',
+        'Given an agent that has yet to give its first word, hc taking all it\'s asked to type,',
         () {
           late PauseWorld world;
           late AgentView agent;
-          late Completer<void> release;
-          late Future<bool> first;
-          late List<String> successful;
 
           setUpAll(() async {
             world = await PauseWorld.start(
@@ -88,51 +85,30 @@ void main() {
               pasteHold: const Duration(seconds: 1),
             );
             agent = await world.launch();
-            release = Completer<void>();
-            addTearDown(() {
-              if (!release.isCompleted) release.complete();
-            });
-            final answer = world.core.onCall;
-            successful = [];
-            final refusing = <String>{'First', 'Second'};
-            world.core.onCall = (method, params) async {
-              if (method == 'terminal.send') {
-                if (refusing.remove(params['text'])) {
-                  if (params['text'] == 'First') await release.future;
-                  throw FakeHcError('unavailable', 'still starting');
-                }
-                successful.add(params['text']! as String);
-              }
-              return answer(method, params);
-            };
-            first = world.agents.sendToChat(agent.chatId, 'First');
-            await until(() => world.typedInto(agent.id).contains('First'));
           });
 
           group(
-            'when a second message arrives before that refusal and the agent then becomes ready,',
+            'when you send it "First" and "Second", and it comes to rest,',
             () {
-              late List<String> delivered;
-              late List<String> attempts;
+              late List<String> beforeItsWord;
 
               setUpAll(() async {
+                await world.agents.sendToChat(agent.chatId, 'First');
                 await world.agents.sendToChat(agent.chatId, 'Second');
-                release.complete();
-                await first;
-                final beforeReady = world.typedInto(agent.id).length;
+                beforeItsWord = world.typedInto(agent.id);
                 await world.status(agent.id, 'idle');
-                await until(() => successful.length == 2);
-                delivered = List.of(successful);
-                attempts = world
-                    .typedInto(agent.id)
-                    .skip(beforeReady)
-                    .take(2)
-                    .toList();
+                await until(
+                  () => world.typedInto(agent.id).length == 2,
+                  what: 'both typed',
+                );
               });
 
-              test('then both messages are delivered in receipt order.', () {
-                expect(attempts, ['First', 'Second']);
-                expect(delivered, ['First', 'Second']);
+              test('then nothing was typed before its first word (S899).', () {
+                expect(beforeItsWord, isEmpty);
+              });
+
+              test('then both are typed, in the order you sent them.', () {
+                expect(world.typedInto(agent.id), ['First', 'Second']);
               });
             },
           );
@@ -140,7 +116,7 @@ void main() {
       );
 
       group(
-        'Given a send refused as still starting whose answer has not reached the server,',
+        'Given a send to an agent at rest, which hc refuses as still starting, its answer not in the server yet,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -150,6 +126,7 @@ void main() {
           setUpAll(() async {
             world = await PauseWorld.start(builder);
             agent = await world.launch();
+            await world.status(agent.id, 'idle');
             release = Completer<void>();
             addTearDown(() {
               if (!release.isCompleted) release.complete();
@@ -170,11 +147,12 @@ void main() {
             await until(() => world.typedInto(agent.id).isNotEmpty);
           });
 
-          group('when readiness reaches the server before that refusal,', () {
+          group('when it works and rests again before that refusal,', () {
             late Object? result;
             late List<String> attempts;
 
             setUpAll(() async {
+              await world.status(agent.id, 'working');
               await world.status(agent.id, 'idle');
               release.complete();
               result = await sending;

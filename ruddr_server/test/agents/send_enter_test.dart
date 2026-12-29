@@ -868,7 +868,6 @@ void main() {
             agent = await chats.launch();
             await chats.recordFor(agent, const [], session: 's335-held-two');
             final terminals = chats.terminals;
-            terminals.refuseSend = 'unavailable';
             await chats.agents.sendToChat(
               agent.chatId,
               'Fix the parser.',
@@ -889,7 +888,6 @@ void main() {
               'Summarize the changes.',
               sendId: 'app-24',
             );
-            terminals.refuseSend = null;
             terminals.answeringSend = (terminal, text) {
               terminals.screens[terminal] = claudeScreen(text);
             };
@@ -1136,13 +1134,11 @@ void main() {
             agent = await chats.launch();
             await chats.recordFor(agent, const [], session: 's335-held');
             final terminals = chats.terminals;
-            terminals.refuseSend = 'unavailable';
             await chats.agents.sendToChat(
               agent.chatId,
               'Fix the parser.',
               sendId: 'app-7',
             );
-            terminals.refuseSend = null;
             terminals.answeringSend = (terminal, text) {
               terminals.screens[terminal] = claudeScreen(text);
             };

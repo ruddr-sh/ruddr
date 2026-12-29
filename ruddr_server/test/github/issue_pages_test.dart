@@ -942,6 +942,8 @@ void main() {
                 words: QuotedWords(text: 'booked for May', start: 15),
               ),
             );
+            // Its first word, which its message waits for (S899).
+            await harbor.world.chats.report(started.id, 'idle');
           });
 
           test(
@@ -1007,9 +1009,9 @@ void main() {
       );
 
       group(
-        'when you start a new coordinator on it with your first note, "Why May?", under one id, hc types its message and loses its connection before it answers, and the same Start goes again under that id once hc is back,',
+        'when you start a new coordinator on it with your first note, "Why May?", under one id, its agent rests, hc types its message and loses its connection before it answers, and the same Start goes again under that id once hc is back,',
         () {
-          late AgentErrorKind? lost;
+          late AgentView first;
           late Page page;
           late int? holder;
           late AgentView started;
@@ -1028,23 +1030,20 @@ void main() {
                   note: const FirstNote(element: 'issue', text: 'Why May?'),
                   sendId: 'lost-start-${harbor.projectId}',
                 );
-            lost = await answerLost(
+            first = await start();
+            await answerLost(
               harbor.world.chats,
               'Work on it.',
-              start,
+              () => harbor.world.chats.report(first.id, 'idle'),
             );
             holder = harbor.world.pages.rowOf(page.id!)!.holder;
             started = await start();
           });
 
-          test('then the first Start fails, hc out of reach.', () {
-            expect(lost, AgentErrorKind.unavailable);
-          });
-
           test(
             'then the second answers with the coordinator the first started, which held #5\'s page meanwhile.',
             () {
-              expect(holder, started.chatId);
+              expect((first.chatId, holder), (started.chatId, started.chatId));
             },
           );
 

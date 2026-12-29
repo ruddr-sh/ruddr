@@ -72,7 +72,7 @@ void main() {
           'then it gets its coordinator and its sibling, not itself.',
           () async {
             expect(rows(await world.team.list(implementer.token)), [
-              ('coordinator', null, AgentKind.claude, 'starting', null),
+              ('coordinator', null, AgentKind.claude, 'idle', null),
               ('reviewer', 'reviewer', AgentKind.codex, 'starting', null),
             ]);
           },

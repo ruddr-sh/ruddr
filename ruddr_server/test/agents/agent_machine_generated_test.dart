@@ -840,6 +840,7 @@ abstract final class _Rules {
           : _pulled(before, move, moved) ??
                 _launchesForWork(before, move, world, moved) ??
                 _compactsBefore(before, move, moved) ??
+                _beforeItsWord(moved) ??
                 _allPaused(before, move, world, moved) ??
                 _reportOwn(before, move, moved) ??
                 _logged(before, move, moved) ??
@@ -907,6 +908,18 @@ abstract final class _Rules {
             (effect.what == Typing.message || effect.what == Typing.held)) {
           return '$effect went in ahead of the launch it owes';
         }
+      }
+    }
+    return null;
+  }
+
+  /// Nothing goes into an agent that has yet to give its first word (S899),
+  /// however it starts, and whoever wrote it.
+  static String? _beforeItsWord(Moved moved) {
+    for (final effect in moved.effects) {
+      if (effect is TypeIn &&
+          !(moved.record.terminalAt(effect.terminal)?.firstStatus ?? true)) {
+        return '$effect went in before its agent\'s first word';
       }
     }
     return null;

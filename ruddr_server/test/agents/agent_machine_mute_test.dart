@@ -186,7 +186,7 @@ void main() {
   );
 
   group(
-    'Given a chat whose first agent is up on "t1", its session in, its first words typed into it all the same, their turn under way,',
+    'Given a chat whose first agent is up on "t1", its session in, a turn typed by hand there under way,',
     () {
       late AgentRun run;
 
@@ -195,20 +195,9 @@ void main() {
           ..askAll([
             const Launched(1, 't1'),
             const SessionKnown('t1'),
-            const TheirMessage(),
           ]);
         run
-          ..askAll([
-            Sending('t1', ask: run.lastAsk, form: 'its first words'),
-            Typed('t1', ask: run.lastAsk),
-            LaneAnswered('t1', ask: run.lastAsk),
-            Took(
-              't1',
-              form: 'its first words',
-              at: run.now,
-              line: 'line-1',
-            ),
-          ])
+          ..ask(TurnBegan('t1', at: run.now))
           ..effects.clear();
       });
 
@@ -239,7 +228,7 @@ void main() {
   );
 
   group(
-    'Given a chat you started on "t1", its session in, your message refused by hc as it still starts, and waiting,',
+    'Given a chat you started on "t1", its session in, your message waiting for its first word,',
     () {
       late AgentRun run;
 
@@ -249,43 +238,6 @@ void main() {
             const Launched(1, 't1'),
             const SessionKnown('t1'),
             const YourMessage(),
-          ]);
-        run
-          ..askAll([
-            NotTyped('t1', ask: run.lastAsk),
-            const Held(yours: true),
-          ])
-          ..effects.clear();
-      });
-
-      test('when "t1" is found to tell no status and ends, '
-          'then an agent starts in its place, on a session of its own.', () {
-        run.askAll([const FoundMute('t1'), const ProcessEnded('t1')]);
-
-        expect(run.effects, [
-          const EndTerminal('t1'),
-          Launch(run.attempt, LaunchKind.resume, begins: true),
-        ]);
-      });
-    },
-  );
-
-  group(
-    'Given a chat you started on "t1", its session in, your message left in its box, never taken,',
-    () {
-      late AgentRun run;
-
-      setUp(() {
-        run = AgentRun.launched()
-          ..askAll([
-            const Launched(1, 't1'),
-            const SessionKnown('t1'),
-            const YourMessage(),
-          ]);
-        run
-          ..askAll([
-            Typed('t1', ask: run.lastAsk),
-            LeftInBox('t1', ask: run.lastAsk),
           ])
           ..effects.clear();
       });

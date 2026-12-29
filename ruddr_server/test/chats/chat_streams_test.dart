@@ -187,7 +187,7 @@ void main() {
     });
 
     group(
-      'Given a chat whose agent\'s launch hc says is still starting, and a message sent to it,',
+      'Given a chat whose agent has yet to give its first word, and a message sent to it,',
       () {
         late ChatWorld world;
         late AgentView agent;
@@ -196,7 +196,6 @@ void main() {
         setUpAll(() async {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch();
-          world.terminals.refuseSend = 'unavailable';
           outcome = await world.agents
               .send(agent.id, 'Then check the docs')
               .then<Object?>((waits) => waits, onError: (Object e) => e);

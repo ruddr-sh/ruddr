@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show hcMessageIn;
 import 'package:test/test.dart';
 
+import '../../agents/support/fleet_shows.dart';
 import '../../chats/support/chat_world.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
@@ -92,8 +93,9 @@ Future<ChatWorld> worldWithRole(
 /// One of a team: its agent, its chat and the token it calls with.
 typedef Teammate = ({AgentView agent, int chatId, String token});
 
-/// A coordinator: a Claude chat launched with no role, in the fleet, and
-/// its token. With [cwd], it runs there.
+/// A coordinator: a Claude chat launched with no role, in the fleet and at
+/// rest, as what's sent to it before its first word waits (S899), and its
+/// token. With [cwd], it runs there.
 Future<Teammate> coordinatorIn(ChatWorld world, {String? cwd}) async {
   final AgentView agent;
   if (cwd == null) {
@@ -104,6 +106,7 @@ Future<Teammate> coordinatorIn(ChatWorld world, {String? cwd}) async {
     );
     await until(() => world.agents.agents.containsKey(agent.id));
   }
+  await statusShown(world.agents, world.terminals, agent.id, 'idle');
   return (
     agent: agent,
     chatId: agent.chatId,
@@ -113,12 +116,13 @@ Future<Teammate> coordinatorIn(ChatWorld world, {String? cwd}) async {
 
 /// A coordinator in no project (S353): a Claude chat launched in no
 /// project's own folder, so it runs in one of its own in [world]'s home,
-/// in the fleet, and its token.
+/// in the fleet and at rest, as [coordinatorIn]'s, and its token.
 Future<Teammate> coordinatorOfNoProject(ChatWorld world) async {
   final agent = await world.agents.launch(
     LaunchRequest(kind: AgentKind.claude, cwd: '~/.ruddr/agents/no_project'),
   );
   await until(() => world.agents.agents.containsKey(agent.id));
+  await statusShown(world.agents, world.terminals, agent.id, 'idle');
   return (
     agent: agent,
     chatId: agent.chatId,
