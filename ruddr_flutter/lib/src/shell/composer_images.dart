@@ -32,7 +32,7 @@ import 'draft_sync.dart' show draftSyncProvider;
 import 'image_marks.dart';
 import 'message_images.dart';
 import 'photo.dart';
-import 'system_drops.dart' show fetched, isAddress;
+import 'system_drops.dart' show fetched, forgetDropped, isAddress;
 import 'wsl.dart' show firstLineOf;
 
 /// The images waiting in each chat's composer to go with its next message
@@ -404,7 +404,9 @@ abstract interface class ImageSources {
   Future<CameImages> picked();
 
   /// What you dropped, [what], a file's path or an address ([isAddress]), as
-  /// a picture the server takes; null when it isn't one (A541).
+  /// a picture the server takes; null when it isn't one (A541). What the
+  /// drop itself wrote goes once read, or as reading it fails, and stays
+  /// where it isn't one, to be read by its path ([forgetDropped]).
   ///
   /// Throws why for a picture the server wouldn't take ([yourImageOf]).
   Future<YourImage?> dropped(String what);
@@ -484,7 +486,16 @@ class SystemImageSources implements ImageSources {
 
   @override
   Future<YourImage?> dropped(String what) async {
-    if (!isAddress(what)) return _pictureAt(File(what));
+    if (!isAddress(what)) {
+      var byPath = false;
+      try {
+        final picture = await _pictureAt(File(what));
+        byPath = picture == null;
+        return picture;
+      } finally {
+        if (!byPath) await forgetDropped(what);
+      }
+    }
     final address = Uri.tryParse(what);
     final inline = address?.data;
     final came =

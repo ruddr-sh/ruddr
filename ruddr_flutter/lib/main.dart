@@ -535,6 +535,7 @@ Future<void> main(List<String> given) async {
     // What's dragged from another app over a desktop's window (A541).
     systemDropsProvider.overrideWithValue(desktop ? ChannelDrops() : null),
   ];
+  if (desktop) unawaited(clearOldDrops(DateTime.now()));
   final desktopKept = runtimes == null ? await kept.read() : null;
   runApp(
     runtimes != null
