@@ -414,6 +414,13 @@ final class ThisMachine {
   /// a Linux PC answers your network on (S573).
   static const installedWifiPort = 8744;
 
+  /// The ports an installed server takes beside its API's
+  /// ([serverPorts]), each by the variable that names another.
+  static const installedPorts = {
+    proxyPortVariable: installedProxyPort,
+    wifiPortVariable: installedWifiPort,
+  };
+
   /// The line the login shell prints its PATH on, after anything its
   /// profile prints.
   static const _pathMark = 'ruddr-path:';
@@ -482,11 +489,11 @@ final class ThisMachine {
     final proxyPort =
         _portOf(environment[proxyPortVariable]) ??
         settings.proxyPort ??
-        (installed ? installedProxyPort : null);
+        (installed ? installedPorts[proxyPortVariable] : null);
     final wifiPort =
         _portOf(environment[wifiPortVariable]) ??
         settings.wifiPort ??
-        (installed ? installedWifiPort : null);
+        (installed ? installedPorts[wifiPortVariable] : null);
 
     final shell =
         _set(environment[shellVariable]) ??

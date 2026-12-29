@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/carried_server.dart';
 import 'package:ruddr_flutter/src/shell/server_setup.dart';
 import 'package:ruddr_flutter/src/shell/startup.dart';
 
+import '../../../ruddr_client/test/support/server_ports.dart';
 import '../support/carried_build.dart';
 import '../support/local_servers.dart';
 import '../support/wsl.dart' show ServerNotUpYet;
@@ -23,7 +24,7 @@ import '../support/wsl.dart' show ServerNotUpYet;
 // the server staged by tool/stage_server.sh, carried by the Release build
 // as tool/carry_server.cmake installs it, read by the app's start, and set
 // up by its startup through LinuxServerSetup, which runs the install.sh it
-// carries, in a scratch home whose settings.yaml names a free port:
+// carries, in a scratch home whose settings.yaml names free ports:
 // `flutter test --tags service --run-skipped`.
 //
 // The install, and the server it starts, run as you in a mount namespace of
@@ -32,7 +33,7 @@ import '../support/wsl.dart' show ServerNotUpYet;
 // starts no Windows program; with a scratch environment, never this one's.
 // systemd is a stand-in that runs the unit's command as systemd would and
 // stops it by its pid. hc is missing, so nothing starts a core. It never
-// reaches the owner's systemd, folders, backups, hc or ports 8740 to 8742
+// reaches the owner's systemd, folders, backups, hc or ports 8740 to 8744
 // (AGENTS.md).
 
 void main() {
@@ -54,7 +55,7 @@ void main() {
         await File('$root/data/ruddr/settings.yaml').create(recursive: true);
         File(
           '$root/data/ruddr/settings.yaml',
-        ).writeAsStringSync('port: $port\n');
+        ).writeAsStringSync(serverPortSettings(api: port));
         final staged = await Process.run(
           'tool/stage_server.sh',
           const [],
