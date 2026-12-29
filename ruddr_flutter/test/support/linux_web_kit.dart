@@ -7,8 +7,12 @@ import 'package:flutter_inappwebview_linux/flutter_inappwebview_linux.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show PageId;
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/shell/linux_web_kit.dart';
-import 'package:ruddr_flutter/src/shell/page_web.dart' show WebPageWeb;
+import 'package:ruddr_flutter/src/shell/page_web.dart'
+    show FilePageRoot, WebPageWeb;
+
+import 'pages.dart' show FakePageWeb;
 
 // The WebKit the app carries on Linux as the tests stand it in (A485): beside
 // an app in a scratch folder, on a Linux of the test's own, or as the window
@@ -132,6 +136,8 @@ final class LinuxPc {
 class ServedPageWeb extends WebPageWeb {
   ServedPageWeb(super.backend, {super.windows, super.linux});
 
+  final _files = FakePageWeb();
+
   @override
   Future<Uri> urlOf(
     PageId page,
@@ -140,6 +146,14 @@ class ServedPageWeb extends WebPageWeb {
     String address = '',
   }) async =>
       Uri.parse('http://page.test/p${page.value}/v$version/$file$address');
+
+  @override
+  FilePageRoot fileRoot(
+    ProjectId project,
+    String worktree,
+    String path, {
+    required String? Function(int version) drawn,
+  }) => _files.fileRoot(project, worktree, path, drawn: drawn);
 }
 
 /// The app's WebKit as the window hears of it: refused as it [refuses] now,

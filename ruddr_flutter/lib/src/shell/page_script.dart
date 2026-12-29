@@ -1667,7 +1667,50 @@ const _script = r'''
   let wheelTo = null;
   addEventListener('scrollend', () => { wheelTo = null; }, { passive: true });
 
+  let scalableText = false;
+  function textScale(page, scale) {
+    if (location.href.split('#')[0] !== page) return;
+    const text = document.querySelector('body > main.md');
+    const sheet = document.head.querySelector('style')?.sheet;
+    if (!text || !sheet) return;
+    // WebKit leaves scrollY at the same pixel when the words above it
+    // reflow. Keep the first block in sight at its old viewport position.
+    const inSight = (el) => el.getBoundingClientRect().bottom > 0;
+    const section = scrollY > 0 && Array.from(text.children).find(inSight);
+    const block = section &&
+      (Array.from(section.querySelectorAll('[data-lines]')).find(inSight) || section);
+    const top = block && block.getBoundingClientRect().top;
+    // Read the generated Markdown stylesheet's own sizes. Reflowing those
+    // sizes works even in WebViews that ignore text-size-adjust percentages.
+    if (!scalableText) {
+      const scaled = (size) => 'calc(' + size + ' * var(--ruddr-text-scale, 1))';
+      for (const { style } of sheet.cssRules) {
+        if (!style) continue;
+        if (style.fontSize.endsWith('px')) {
+          style.fontSize = scaled(style.fontSize);
+        } else if (style.font) {
+          // A font shorthand with a variable family has no CSSOM fontSize.
+          style.font = style.font.replace(/\b\d+(?:\.\d+)?px(?=\/)/, scaled);
+        }
+      }
+      scalableText = true;
+    }
+    if (scale == null) {
+      text.style.removeProperty('--ruddr-text-scale');
+      text.style.removeProperty('-webkit-text-size-adjust');
+    } else {
+      text.style.setProperty('--ruddr-text-scale', scale);
+      text.style.setProperty('-webkit-text-size-adjust', '100%');
+    }
+    if (block) {
+      const by = block.getBoundingClientRect().top - top;
+      if (by) scrollBy({ top: by, behavior: 'instant' });
+    }
+    soon();
+  }
+
   window.__ruddr = {
+    textScale,
     // Note mode, which the bar's toggle sets.
     noting(on) {
       state.noting = !!on;

@@ -254,6 +254,9 @@ class FakePageSurface implements PageSurface {
   }
 
   @override
+  set markdown(bool value) {}
+
+  @override
   Future<void> noting(bool on) async => notings.add(on);
 
   @override

@@ -34,6 +34,7 @@ String markdownPage(String body) =>
     '''
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Decisions</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 ${kitTokens}html, body { margin: 0; background: var(--page); }
 .md { box-sizing: border-box; max-width: 760px; margin: 0 auto; padding: 26px 28px 48px;

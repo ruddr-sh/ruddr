@@ -197,16 +197,23 @@ class WebViewChannels {
 
   /// The arguments of each call of `__ruddr.<name>` the view made in the
   /// page, in turn.
-  List<Map<String, dynamic>> pageCallsOf(String name) => [
-    for (final call in scripts)
-      if (call.method == 'callAsyncJavaScript' &&
-          '${(call.arguments as Map)['functionBody']}'.contains(
-            '__ruddr.$name(',
-          ))
-        jsonDecode((call.arguments as Map)['arguments'] as String)
-            as Map<String, dynamic>,
-  ];
+  List<Map<String, dynamic>> pageCallsOf(String name) =>
+      _pageCallsOf(scripts, name);
 }
+
+List<Map<String, dynamic>> _pageCallsOf(
+  List<MethodCall> scripts,
+  String name,
+) => [
+  for (final call in scripts)
+    if (call.method == 'callAsyncJavaScript' &&
+        '${(call.arguments as Map)['functionBody']}'.contains('__ruddr.$name('))
+      Map<String, dynamic>.from(switch ((call.arguments as Map)['arguments']) {
+        final String encoded => jsonDecode(encoded) as Map,
+        final Map arguments => arguments,
+        _ => throw StateError('No arguments for $name'),
+      }),
+];
 
 /// [WebViewChannels] as the plugin's Linux part speaks on them (A485;
 /// third_party/flutter_inappwebview_linux), with WebKit started.
@@ -303,6 +310,11 @@ abstract class PlatformViewCreation {
   /// Each address the views were asked to load, in turn.
   final loadsAsked = <String>[];
 
+  final _pageScripts = <MethodCall>[];
+
+  List<Map<String, dynamic>> pageCallsOf(String name) =>
+      _pageCallsOf(_pageScripts, name);
+
   /// The channels the plugin tells the views' events on, each named for its
   /// view's keeping when it's kept alive, else for the view, in the order
   /// they were made.
@@ -366,6 +378,7 @@ abstract class PlatformViewCreation {
               '${((call.arguments as Map)['urlRequest'] as Map)['url']}',
             );
           }
+          if (call.method == 'callAsyncJavaScript') _pageScripts.add(call);
           if (call.method == 'evaluateJavascript' && iconAnswers.isNotEmpty) {
             final (:wait, :icon) = iconAnswers.removeAt(0);
             await wait;
@@ -403,6 +416,15 @@ abstract class PlatformViewCreation {
   /// Android tells it, on its own.
   Future<void> loads(WidgetTester tester, Uri url) =>
       _tellsLast(tester, MethodCall('onLoadStop', {'url': '$url'}));
+
+  /// Has the document's script tell the app it is ready.
+  Future<void> ready(WidgetTester tester) => _tellsLast(
+    tester,
+    const MethodCall('onCallJsHandler', {
+      'handlerName': 'ruddrReady',
+      'args': '[{"address":""}]',
+    }),
+  );
 
   /// Has the view made last tell the app [call], as the platform tells it,
   /// on its own: a load's failure, as [answeredCall] or [unreachedCall].
