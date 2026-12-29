@@ -193,7 +193,7 @@ void main() {
 
       testWidgets(
         'when the server calls it after 5 minutes, '
-        'then its card says No status 5 min after launch in place of the live line, as its row does.',
+        'then its card says It wasn\'t ready within 5 min in place of the live line, as its row does.',
         (tester) async {
           await showOnDesktop(tester, backend);
           await comeTo(tester, DateTime(2026, 11, 6, 14, 36));
@@ -212,8 +212,8 @@ void main() {
             ),
             (
               line: '',
-              card: 'No status 5 min after launch',
-              row: 'Stopped · No status 5 min after launch',
+              card: "It wasn't ready within 5 min",
+              row: "Stopped · It wasn't ready within 5 min",
             ),
           );
         },
@@ -221,7 +221,7 @@ void main() {
 
       testWidgets(
         'when the server calls it after 5 minutes and it is in after 6, '
-        'then its card folds into a line that still says No status 5 min after launch.',
+        'then its card folds into a line that still says It wasn\'t ready within 5 min.',
         (tester) async {
           await showOnDesktop(tester, backend);
           await comeTo(tester, DateTime(2026, 11, 6, 14, 36));
@@ -236,7 +236,7 @@ void main() {
 
           expect(stopShown(tester), (
             card: null,
-            lines: 'No status 5 min after launch',
+            lines: "It wasn't ready within 5 min",
           ));
         },
       );
@@ -645,7 +645,7 @@ void main() {
 
       testWidgets(
         'when the server calls it after 5 minutes and it is in after 6, '
-        'then its card folds into a line that says No status 5 min after launch.',
+        'then its card folds into a line that says It wasn\'t ready within 5 min.',
         (tester) async {
           await showOnPhone(tester, backend);
           await comeTo(tester, DateTime(2026, 11, 6, 14, 36));
@@ -662,7 +662,7 @@ void main() {
             (line: liveLineReads(tester), stop: stopShown(tester)),
             (
               line: '',
-              stop: (card: null, lines: 'No status 5 min after launch'),
+              stop: (card: null, lines: "It wasn't ready within 5 min"),
             ),
           );
         },

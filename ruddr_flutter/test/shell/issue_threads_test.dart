@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/waits_for_post.dart' show wordsAloneOnGitHub;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show PageNotes;
 import 'package:ruddr_flutter/src/model/project.dart' show Project;
@@ -1242,7 +1243,7 @@ void main() {
   testWidgets(
     "Given harbor's #6150 opened in the Issues' place, Release notes on it, and See this with a picture in its box, on Note, "
     'when its box is turned to Comment, Enter pressed, and it is turned back to Note, '
-    'then none waits, its box having said that GitHub takes words alone, and both are still in it (S516; A620).',
+    'then none waits, its box having said that GitHub takes no pictures from here, and both are still in it (S516; A620).',
     (tester) async {
       await openLocalDatabase(
         tester,
@@ -1274,7 +1275,7 @@ void main() {
       await deliver(tester);
       await settle(tester);
       final said = inIssue(
-        find.textContaining('a comment on GitHub takes words alone'),
+        find.textContaining(wordsAloneOnGitHub),
       ).evaluate().length;
       // Comment draws no pictures: Note shows whether the box kept its own.
       await turnBoxTo(tester, BoxSwitch.noteLabel);

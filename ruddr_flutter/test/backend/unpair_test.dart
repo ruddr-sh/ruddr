@@ -273,24 +273,27 @@ void main() {
         },
       );
 
-      test("when it leaves a server from before it, "
-          "then it says it can't yet, still paired with its token.", () async {
-        api.lacks.add('pairing.leave');
+      test(
+        "when it leaves a server from before it, "
+        "then it says to update Ruddr there, still paired with its token.",
+        () async {
+          api.lacks.add('pairing.leave');
 
-        final failed = await leaves();
+          final failed = await leaves();
 
-        expect(
-          [failed, await stands()],
-          [
-            isA<Refused>().having(
-              (refused) => refused.reason,
-              'why',
-              "This server can't unpair one phone yet",
-            ),
-            (AppPairing.paired, 'phone-token', 'phone-token', studio),
-          ],
-        );
-      });
+          expect(
+            [failed, await stands()],
+            [
+              isA<Refused>().having(
+                (refused) => refused.reason,
+                'why',
+                "Update Ruddr on your PC to unpair one phone",
+              ),
+              (AppPairing.paired, 'phone-token', 'phone-token', studio),
+            ],
+          );
+        },
+      );
     },
   );
 

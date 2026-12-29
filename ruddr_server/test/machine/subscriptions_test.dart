@@ -261,7 +261,7 @@ void main() {
             () {
               expect(
                 [refused, subscriptions.all],
-                ['Claude refused the token (401)', isEmpty],
+                ["Claude didn't accept the token (401)", isEmpty],
               );
             },
           );

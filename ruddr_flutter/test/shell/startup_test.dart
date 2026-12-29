@@ -772,36 +772,51 @@ void main() {
   });
 
   group(
-    "Given Home on the phone, its server answering, and hc's core not,",
+    "Given Home on the phone, Studio-PC's server answering, and hc's core not,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
-          machine: MachinePage.drawn.copyWith(coreAnswers: false),
-        );
-      });
-
-      testWidgets('when it shows, '
-          "then its foot says hc's core isn't running.", (tester) async {
-        await showPhone(tester, backend);
-
-        expect(
-          find.descendant(
-            of: find.byType(MachineFoot),
-            matching: find.text("hc's core isn't running"),
+          machine: MachinePage.drawn.copyWith(
+            name: 'Studio-PC',
+            coreAnswers: false,
           ),
-          findsOneWidget,
         );
       });
 
-      testWidgets("when hc's core isn't running is tapped, "
+      testWidgets(
+        'when it shows, '
+        "then its foot says your agents can't run now, and to open Ruddr on Studio-PC.",
+        (tester) async {
+          await showPhone(tester, backend);
+
+          expect(
+            [
+              for (final says in [
+                "Your agents can't run now.",
+                'Open Ruddr on Studio-PC.',
+              ])
+                find
+                    .descendant(
+                      of: find.byType(MachineFoot),
+                      matching: find.text(says),
+                    )
+                    .evaluate()
+                    .length,
+            ],
+            [1, 1],
+          );
+        },
+      );
+
+      testWidgets("when Your agents can't run now is tapped, "
           'then the server is asked nothing, as the desktop starts it.', (
         tester,
       ) async {
         await showPhone(tester, backend);
 
-        await tester.tap(find.text("hc's core isn't running"));
+        await tester.tap(find.text("Your agents can't run now."));
         await deliver(tester);
 
         expect(backend.coreStarts, 0);

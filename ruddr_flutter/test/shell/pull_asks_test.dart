@@ -803,6 +803,31 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given harbor's PRs, PR #5602's review held by Docs pass, which you archived, on the desktop, "
+    "when Ask an agent on PR #5602's row is clicked, "
+    'then its sheet says its chat is archived, and to bring it back, with no chat to pick (L706).',
+    (tester) async {
+      final backend = HarborAsk.backend(
+        heldBy: MadeUp.docsPass.id,
+        archived: MadeUp.docsPass.id,
+      );
+      await startOnHarbor(tester, backend);
+
+      await askFromRow(tester, 5602);
+
+      expect(sheetRows(tester, _rows), isEmpty);
+      expect(
+        inAskSheet(
+          find.text(
+            'The chat it belongs to is archived. Bring it back, then send it.',
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   group(
     "Given harbor's PRs, PR #5602's review no chat holds, your note on the picker's lines 42 to 43 carrying a screenshot, on the desktop,",
     () {

@@ -221,7 +221,7 @@ void main() {
   test(
     'Given a server that runs no Wi-Fi listener, '
     'when Pair a phone opens and its code comes with no port and no key, '
-    "then it's refused, in words that say this server can't pair a phone on your Wi-Fi.",
+    "then it's refused, in words that say your PC can't pair one over your Wi-Fi now, and to restart it.",
     () async {
       final api = FakeApi();
 
@@ -241,7 +241,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          "This server can't pair a phone on your Wi-Fi yet",
+          "Your PC can't pair a phone over your Wi-Fi now. Restart it, then try again.",
         ),
       );
     },
@@ -250,7 +250,7 @@ void main() {
   test(
     'Given a server from before S448, which has no pairPhone, '
     'when Pair a phone opens, '
-    "then it's refused, in words that say this server can't pair a phone on your Wi-Fi.",
+    "then it's refused, in words that say to update Ruddr on your PC.",
     () async {
       final api = FakeApi();
 
@@ -263,7 +263,7 @@ void main() {
         isA<Refused>().having(
           (refused) => refused.reason,
           'reason',
-          "This server can't pair a phone on your Wi-Fi yet",
+          'Update Ruddr on your PC to pair on your Wi-Fi',
         ),
       );
     },

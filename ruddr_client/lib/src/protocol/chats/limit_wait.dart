@@ -16,7 +16,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// switch, at the limit): the reset of the window that ran out where it
 /// runs, "Waits for `Second`'s 5 hours · goes on at 11:00"; another
 /// subscription's five hours, to move there as they reset; or room, when
-/// no subscription has any, "No subscription has room · waits until Sun
+/// no subscription has any, "No subscription has usage left · waits until Sun
 /// 01:00".
 enum LimitWait implements _isc.SerializableModel {
   itsReset,

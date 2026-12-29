@@ -100,7 +100,7 @@ void main() {
 
               expect(
                 [refusal, await storeHolds()],
-                ['Claude refused the token (401)', isEmpty],
+                ["Claude didn't accept the token (401)", isEmpty],
               );
             },
           );

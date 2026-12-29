@@ -69,7 +69,7 @@ fields:
   ### A wait's (S221; the limits page's `#desk`): what a usage limit's
   ### hold waits for, as its rules decided it then, the subscription it
   ### names in [subscription], the one it runs on for room: "Waits for
-  ### `Second`'s 5 hours · resumes at 11:01", "No subscription has room ·
+  ### `Second`'s 5 hours · resumes at 11:01", "No subscription has usage left ·
   ### waits until Sun 01:01". Null for every other line.
   waitsFor: LimitWait?
   ### A wait's: the minute its agent resumes at, Ruddr's try past the reset

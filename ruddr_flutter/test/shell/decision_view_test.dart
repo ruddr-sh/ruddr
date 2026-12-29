@@ -714,7 +714,7 @@ void main() {
 
   testWidgets("Given P8 without B's phone capture at 1920 in the light theme, "
       'when Phone and 1920 are clicked on its bar, '
-      'then B shows a well that says its capture is missing.', (tester) async {
+      'then B shows a well that says No picture.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
     final backend = DecisionsPage.backend(
       views: {
@@ -735,8 +735,8 @@ void main() {
 
     expect(
       find.descendant(
-        of: captureOf('B, phone, 1920, light, missing'),
-        matching: find.text('Missing'),
+        of: captureOf('B, phone, 1920, light, no picture'),
+        matching: find.text('No picture'),
       ),
       findsOneWidget,
     );

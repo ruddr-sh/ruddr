@@ -198,7 +198,7 @@ abstract class ChatSwitch
   /// A wait's (S221; the limits page's `#desk`): what a usage limit's
   /// hold waits for, as its rules decided it then, the subscription it
   /// names in [subscription], the one it runs on for room: "Waits for
-  /// `Second`'s 5 hours · resumes at 11:01", "No subscription has room ·
+  /// `Second`'s 5 hours · resumes at 11:01", "No subscription has usage left ·
   /// waits until Sun 01:01". Null for every other line.
   _izyc8b3z.LimitWait? waitsFor;
 
@@ -664,7 +664,7 @@ class ChatSwitchTable extends _is.Table<int?> {
   /// A wait's (S221; the limits page's `#desk`): what a usage limit's
   /// hold waits for, as its rules decided it then, the subscription it
   /// names in [subscription], the one it runs on for room: "Waits for
-  /// `Second`'s 5 hours · resumes at 11:01", "No subscription has room ·
+  /// `Second`'s 5 hours · resumes at 11:01", "No subscription has usage left ·
   /// waits until Sun 01:01". Null for every other line.
   late final _is.ColumnEnum<_izyc8b3z.LimitWait> waitsFor;
 

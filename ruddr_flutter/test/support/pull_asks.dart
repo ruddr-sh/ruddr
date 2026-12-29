@@ -82,15 +82,22 @@ abstract final class HarborAsk {
   /// [HarborAsk.review], which its row opens held by [heldBy], no chat
   /// unless given, its thread [thread], none of your notes in it unless
   /// given. PR [alsoFrom]'s row opens it too, when given, as another row's
-  /// review. Its page is titled [title], when given, else as the PR is.
+  /// review. Its page is titled [title], when given, else as the PR is. The
+  /// chat [archived], when given, is in the archive.
   static FakeBackend backend({
     List<PageEntry> thread = const [],
     ChatId? heldBy,
     Review? review,
     int? alsoFrom,
     String? title,
+    ChatId? archived,
   }) => FakeBackend(
-    chats: [...MadeUp.chats, releaseNotes],
+    chats: [
+      for (final chat in [...MadeUp.chats, releaseNotes])
+        chat.id == archived
+            ? chat.copyWith(archivedAt: HarborPulls.drawnAt)
+            : chat,
+    ],
     projects: [MadeUp.atlas, MadeUp.harborOnGitHub, MadeUp.tide],
     pullRequests: {MadeUp.harbor.id: HarborPulls.all},
     pullOpens: {

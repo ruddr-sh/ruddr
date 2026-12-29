@@ -1849,7 +1849,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                       pageFailedWait(
                         _life.failure,
                         page: page,
-                        version: view?.version,
                         chatName: chatName,
                         again: _life.again,
                       ) ??
@@ -2350,7 +2349,7 @@ class _PageComes extends StatelessWidget {
   );
 }
 
-/// Why [page]'s [version] couldn't open, as its view's place says it
+/// Why [page] couldn't open, as its view's place says it
 /// (L256; loading.md, *Out of reach*); null for [failure] none. One the
 /// server doesn't have, which trying again can't change, says so, with no
 /// button; any other says it couldn't open the page, by its title, in its
@@ -2360,7 +2359,6 @@ class _PageComes extends StatelessWidget {
 ViewWait? pageFailedWait(
   Object? failure, {
   required AgentPage? page,
-  required int? version,
   required String? chatName,
   required VoidCallback again,
 }) {
@@ -2371,9 +2369,8 @@ ViewWait? pageFailedWait(
     _ => false,
   };
   if (gone) {
-    return ViewFailed(
-      "This page isn't on the server: "
-      '${[?page?.topic, if (version != null) 'v$version'].join(', ')}',
+    return const ViewFailed(
+      "This page can't be opened. Ask its agent to publish it again.",
     );
   }
   final name = page?.titleLabel ?? 'the page';

@@ -1816,7 +1816,8 @@ void main() {
     final api = FakeApi()
       ..subscriptionFailure = wire.AgentException(
         kind: wire.AgentErrorKind.invalid,
-        message: 'Claude refused the token: 401 OAuth access token is invalid',
+        message:
+            "Claude didn't accept the token: 401 OAuth access token is invalid",
       );
 
     final failure = await backendOver(api)
@@ -1830,7 +1831,7 @@ void main() {
     expect(switch (failure) {
       Refused(:final reason) => reason,
       _ => failure,
-    }, 'Claude refused the token: 401 OAuth access token is invalid.');
+    }, "Claude didn't accept the token: 401 OAuth access token is invalid.");
   });
 
   test('Given the machine, '

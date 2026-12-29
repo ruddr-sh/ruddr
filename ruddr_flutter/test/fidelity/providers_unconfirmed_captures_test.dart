@@ -145,7 +145,7 @@ void main() {
     await restOn(tester, inProvidersPanel(find.text('Second')));
     await captureWindow(tester, 's779-providers-refused.light');
 
-    expect(providersWords(tester), contains('Claude refused this token'));
+    expect(providersWords(tester), contains("Claude didn't accept this token"));
   });
 
   testWidgets('Given Second refused after it was added, in the dark theme, '
@@ -158,7 +158,7 @@ void main() {
     await restOn(tester, inProvidersPanel(find.text('Second')));
     await captureWindow(tester, 's779-providers-refused.dark');
 
-    expect(providersWords(tester), contains('Claude refused this token'));
+    expect(providersWords(tester), contains("Claude didn't accept this token"));
   });
 
   testWidgets(
@@ -212,7 +212,7 @@ void main() {
     await openProvidersSheet(tester);
     await captureWindow(tester, 's779-phone-refused.light');
 
-    expect(providersWords(tester), contains('Claude refused this token'));
+    expect(providersWords(tester), contains("Claude didn't accept this token"));
   });
 
   testWidgets(

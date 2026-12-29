@@ -3696,7 +3696,7 @@ class CaptureWell extends StatelessWidget {
     return Semantics(
       container: true,
       image: true,
-      label: name == null ? '$label, missing' : label,
+      label: name == null ? '$label, no picture' : label,
       excludeSemantics: true,
       // On the screen's pixels, and its ring around it a whole pixel of the
       // screen, as a browser draws the page's `box-shadow: 0 0 0 1px`.
@@ -3721,7 +3721,7 @@ class CaptureWell extends StatelessWidget {
               null => Center(
                 key: const ValueKey('missing'),
                 child: Text(
-                  'Missing',
+                  'No picture',
                   style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
                 ),
               ),

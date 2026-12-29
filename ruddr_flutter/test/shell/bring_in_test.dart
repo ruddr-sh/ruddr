@@ -709,7 +709,7 @@ void main() {
       (
         said: inFoundRow(
           'Design pages',
-          find.text('No status 20 s after launch'),
+          find.text("It wasn't ready within 20 s"),
         ).evaluate().length,
         isIn: inFoundRow(
           'Design pages',

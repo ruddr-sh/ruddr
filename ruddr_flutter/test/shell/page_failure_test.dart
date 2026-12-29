@@ -226,22 +226,23 @@ void main() {
           ),
       );
 
-      testWidgets('when the decisions page opens, '
-          "then its place says it isn't on the server, with no button.", (
-        tester,
-      ) async {
-        await openDecisionsOn(tester, web);
+      testWidgets(
+        'when the decisions page opens, '
+        "then its place says to ask its agent to publish it again, with no button.",
+        (tester) async {
+          await openDecisionsOn(tester, web);
 
-        expect(
-          (
-            says: faceSays(
-              "This page isn't on the server: decisions-page, v2",
-            ).evaluate().length,
-            button: triesAgain.evaluate().length,
-          ),
-          (says: 1, button: 0),
-        );
-      });
+          expect(
+            (
+              says: faceSays(
+                "This page can't be opened. Ask its agent to publish it again.",
+              ).evaluate().length,
+              button: triesAgain.evaluate().length,
+            ),
+            (says: 1, button: 0),
+          );
+        },
+      );
     },
   );
 

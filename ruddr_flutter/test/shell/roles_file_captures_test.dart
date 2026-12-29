@@ -190,7 +190,10 @@ void main() {
 
       await captureWindow(tester, 'new-team-role-gone.light');
 
-      expect(inTeamSheet(find.text('Role file missing')), findsOneWidget);
+      expect(
+        inTeamSheet(find.text('This role is gone. Choose another.')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -270,7 +273,10 @@ void main() {
 
       await captureWindow(tester, 'new-team-role-gone.dark');
 
-      expect(inTeamSheet(find.text('Role file missing')), findsOneWidget);
+      expect(
+        inTeamSheet(find.text('This role is gone. Choose another.')),
+        findsOneWidget,
+      );
     },
   );
 }

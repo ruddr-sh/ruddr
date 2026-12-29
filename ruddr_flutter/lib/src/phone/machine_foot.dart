@@ -162,7 +162,12 @@ class MachineFoot extends HookConsumerWidget {
                           words: unpairedWords,
                           detail: unpairedDetail,
                         )
-                      : const PhoneFootWords(words: "hc's core isn't running"),
+                      : PhoneFootWords(
+                          words: "Your agents can't run now.",
+                          detail:
+                              'Open Ruddr on '
+                              '${ref.watch(machineCalledProvider)}.',
+                        ),
                 )
               : pairingWith != null
               ? Padding(
@@ -676,6 +681,8 @@ class _AskUnpair extends ConsumerWidget {
         try {
           await ref.read(backendProvider).leave();
           return null;
+        } on ServerTooOld catch (old) {
+          return old.on(pc);
         } on Refused catch (refused) {
           return refused.reason;
         } on OutOfReach catch (lost) {

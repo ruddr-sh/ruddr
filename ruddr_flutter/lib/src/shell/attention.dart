@@ -48,7 +48,7 @@ String stopReason(
   AgentStop.error => 'Stopped on an error',
   AgentStop.exited => 'Its program exited',
   AgentStop.noStatus =>
-    'No status ${limitLabel(startLimit ?? _olderStartLimit)} after launch',
+    "It wasn't ready within ${limitLabel(startLimit ?? _olderStartLimit)}",
   AgentStop.interrupted => switch (interruption) {
     final interruption? => waitsForYouWords(interruption, agent),
     null => 'Interrupted for 6 hours',

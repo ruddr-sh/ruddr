@@ -251,7 +251,7 @@ void main() {
     await lookThrough(tester, 'Focus');
 
     expect(needsShown(tester), [
-      'Search | now | Stopped · No status 20 s after launch',
+      "Search | now | Stopped · It wasn't ready within 20 s",
     ]);
   });
 

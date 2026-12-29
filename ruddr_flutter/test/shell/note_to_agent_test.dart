@@ -596,7 +596,7 @@ void main() {
   testWidgets("Given kestrel's three notes, open on its Notes, "
       'and kestrel with no chat, '
       "when you click the first note's Send to an agent, "
-      'then its sheet says there is no chat in kestrel to send it to.', (
+      'then its sheet says no chat is open in kestrel, and to start one.', (
     tester,
   ) async {
     await openKestrelsNotes(tester, kestrelsNotesWith([ChatState.search]));
@@ -606,7 +606,9 @@ void main() {
     expect(
       find.descendant(
         of: sheet,
-        matching: find.text('No chat in kestrel to send it to.'),
+        matching: find.text(
+          'No open chat in kestrel. Start one, then send it.',
+        ),
       ),
       findsOneWidget,
     );

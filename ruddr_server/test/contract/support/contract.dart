@@ -923,7 +923,7 @@ void contract(Kit kit) {
 
           expect(
             [refused, subscriptions.all],
-            ['Claude refused the token ($status)', isEmpty],
+            ["Claude didn't accept the token ($status)", isEmpty],
           );
         },
         skip: kit.skipOf('subscriptions'),

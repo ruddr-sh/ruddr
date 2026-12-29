@@ -187,11 +187,13 @@ const keyChangedWords = 'Its key changed. Check the address on your PC.';
 /// What a pairing says when the server that answers its claim names
 /// another EndpointId than its QR's (anywhere.md, *How the two meet*;
 /// A331).
-const notFromThisPcWords = "This code didn't come from this PC.";
+const notFromThisPcWords =
+    "This code is another PC's. Use the one on the PC you want.";
 
 /// What a pairing says when its PC takes no such code (A571).
 const codeRefusedWords =
-    'That code is wrong, already used, or more than 5 minutes old.';
+    'That code is wrong, already used, or more than 5 minutes old. Get a new '
+    'one on your PC.';
 
 /// What a pairing says when its PC takes no code from this phone for a
 /// minute, the right one neither, as too many came wrong (A571).

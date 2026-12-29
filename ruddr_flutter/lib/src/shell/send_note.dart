@@ -137,7 +137,12 @@ class ChatsToSendTo extends HookConsumerWidget {
       return Padding(
         padding: inset.copyWith(bottom: 8),
         child: Text(
-          'No chat in ${name ?? 'this project'} to send it to.',
+          // One started takes nothing that's for [only].
+          only == null
+              ? 'No open chat in ${name ?? 'this project'}. Start one, then '
+                    'send it.'
+              : 'The chat it belongs to is archived. Bring it back, then '
+                    'send it.',
           style: TextStyle(
             fontSize: FontSizes.s,
             height: 1.5,
