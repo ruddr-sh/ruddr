@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/phone/local_network.dart';
 import 'package:ruddr_flutter/src/phone/qr_scanner.dart';
 import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
+import 'package:ruddr_flutter/src/shell/in_turn.dart' show turnsProvider;
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
@@ -223,6 +224,7 @@ Future<void> showRoots(
       runtimes: runtimes,
       overrides: [
         windowFrameProvider.overrideWithValue(null),
+        turnsProvider.overrideWithValue(null),
         clockProvider.overrideWithValue(drawingClock()),
         onPhoneProvider.overrideWithValue(true),
         qrScannerProvider.overrideWithValue(scanner),

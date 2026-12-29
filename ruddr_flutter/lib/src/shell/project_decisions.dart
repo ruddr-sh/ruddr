@@ -20,6 +20,7 @@ import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'chat_draws.dart';
 import 'found_words.dart';
+import 'in_turn.dart';
 import 'phone_line.dart' show PanelHereOf;
 import 'decisions_state.dart';
 import 'list_spots.dart';
@@ -479,6 +480,10 @@ class ChatDecisions extends HookConsumerWidget {
                         shown: shown,
                         views: views,
                         look: look,
+                        left: ref
+                            .read(listSpotsProvider)
+                            .scrollOf(chat, PanelKind.decisions)
+                            .opens,
                       ),
                   ],
                 ),
@@ -565,12 +570,16 @@ class _DecisionList extends ConsumerWidget {
     required this.shown,
     required this.views,
     required this.look,
+    this.left = false,
   });
 
   final List<Decision> decisions;
   final DecisionsShown shown;
   final DecisionsShownNotifier views;
   final _RowLook look;
+
+  /// Whether it was left scrolled down, and opens there.
+  final bool left;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -584,12 +593,19 @@ class _DecisionList extends ConsumerWidget {
       look: look,
       indent: indent,
     );
-    return GlideList(
-      children: _grouped(
-        ref,
-        listed,
-        row: row,
-        settled: (settled) => _byTopic(settled, row, shown, views, look.now),
+    // A screen of them at a time, in the panel of a chat that opens (A687),
+    // or all of them where it was left scrolled down: it finds its place there
+    // by how tall the rows over it stand, which it measures from its top.
+    return SliverInTurn(
+      part: Part.rows,
+      stretch: left ? null : 480,
+      sliver: GlideList(
+        children: _grouped(
+          ref,
+          listed,
+          row: row,
+          settled: (settled) => _byTopic(settled, row, shown, views, look.now),
+        ),
       ),
     );
   }

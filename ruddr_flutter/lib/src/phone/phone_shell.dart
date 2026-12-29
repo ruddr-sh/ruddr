@@ -24,6 +24,7 @@ import '../shell/chat_models.dart';
 import '../shell/files_state.dart';
 import '../shell/first_minutes.dart'
     show FirstMinutesView, firstMinutesProvider;
+import '../shell/in_turn.dart';
 import '../shell/input_while_shown.dart';
 import '../shell/kept_views.dart';
 import '../shell/menu_toast.dart' show menuToastProvider;
@@ -937,6 +938,8 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
     comes: _comes[place] ?? 0,
     kept: kept,
     onBack: _closed,
+    // A new chat has nothing to wait for.
+    opens: screen.draft == null ? ref.read(turnsProvider)?.open : null,
     child: BetweenBars(
       // Nothing typed or tapped reaches its chat once it leaves, however it
       // does, or while another screen stands over it.
