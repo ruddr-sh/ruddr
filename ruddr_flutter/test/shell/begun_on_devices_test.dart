@@ -25,8 +25,12 @@ import '../support/pages.dart';
 import '../support/phone_decision.dart';
 import '../support/semantics.dart';
 import '../support/shortcuts.dart' show picksIn;
+import '../support/thread_fixtures.dart';
+import '../support/threads.dart';
+import 'begun_with_no_connection_test.dart' show newThreadBoxOfDesign;
 import 'composer_test.dart' show written;
 import 'new_chat_draft_test.dart' show draftLines;
+import 'not_sent_in_every_box_test.dart' show composeOnTheRule, newThreadFields;
 import 'page_pane_test.dart' show pageWords;
 import 'staged_test.dart' show pressCtrlS, serverStages;
 
@@ -40,28 +44,50 @@ final p8Box = DraftPlace.decision(DecisionsPage.p8.id);
 /// A picture of 320 by 160, in the box before "then the belt".
 final gauge = searchScreen(width: 320, height: 160);
 
-/// Your phone has put [gauge] up, and writes in P8's box "Look at", the
-/// picture, "in #docs/belt.md", whose file it picked.
-Future<void> phoneWritesInP8(FakeBackend backend) async {
+/// What your phone wrote in a box, once it has put [gauge] up: "Look at", the
+/// picture, "in #docs/belt.md", whose file it picked, with the [title] and the
+/// [extra] of a box that has them, and what a [newChat] is set to.
+Future<BoxDraft> beltDraft(
+  FakeBackend backend, {
+  String title = '',
+  String? extra,
+  NewChatDraft? newChat,
+}) async {
   final id = await backend.boxDrafts.putUp(
     YourImage(name: 'gauge.png', bytes: gauge),
   );
-  backend.boxDrafts.write(
-    p8Box,
-    BoxDraft(
-      text: 'Look at  in #docs/belt.md',
-      images: [DraftImage(id: id, name: 'gauge.png', at: 8)],
-      chips: const [
-        MessageChip(
-          kind: ChipKind.file,
-          start: 12,
-          end: 25,
-          value: 'docs/belt.md',
-        ),
-      ],
-    ),
+  return BoxDraft(
+    text: 'Look at  in #docs/belt.md',
+    images: [DraftImage(id: id, name: 'gauge.png', at: 8)],
+    chips: const [
+      MessageChip(
+        kind: ChipKind.file,
+        start: 12,
+        end: 25,
+        value: 'docs/belt.md',
+      ),
+    ],
+    title: title,
+    extra: extra,
+    newChat: newChat,
   );
 }
+
+/// Your phone writes [beltDraft] in P8's box.
+Future<void> phoneWritesInP8(FakeBackend backend) async =>
+    backend.boxDrafts.write(p8Box, await beltDraft(backend));
+
+/// What [field] holds of [beltDraft]: its words up to the file, the picture
+/// where it stands among them, the files that stand as chips, and how many
+/// chips show [gauge] itself.
+(String, String, int) beltIn(WidgetTester tester, Finder field) => (
+  drawnInField(tester, field).split('in ').first,
+  picksIn(tester, field).join(', '),
+  imageOf(gauge, within: find.byType(ImageChip)).evaluate().length,
+);
+
+/// [beltDraft] as it stands in a box, as [beltIn] reads it.
+const beltStands = ('Look at <1> ', '#docs/belt.md', 1);
 
 /// Opens Search on the desktop on [backend], with [overrides].
 Future<void> openSearch(
@@ -337,6 +363,120 @@ void main() {
 
     expect(pageWords, findsNothing);
   });
+
+  testWidgets(
+    'Given Search open on the desktop, its box empty, '
+    'when your phone writes "Look at", pastes gauge.png and picks docs/belt.md there, '
+    'then the box has the picture where it stood, and the file as its chip.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await openSearch(tester, backend);
+
+      final draft = await beltDraft(backend);
+      backend.writeDraftElsewhere(ChatState.search.id, draft.text, box: draft);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(beltIn(tester, composerField), beltStands);
+    },
+  );
+
+  testWidgets(
+    "Given a note begun on your phone on the rule of Design pages' page, \"Look at\", gauge.png and docs/belt.md in it, "
+    'when you click the rule for a new note on the desktop, '
+    'then its box has the picture where it stood, and the file as its chip.',
+    (tester) async {
+      final backend = PagesPage.backend();
+      backend.boxDrafts.write(
+        DraftPlace.page(PagesPage.id),
+        await beltDraft(backend, extra: '{"on":{"path":"li","text":"Try it"}}'),
+      );
+
+      await composeOnTheRule(tester, backend);
+      await deliver(tester);
+      await letPageSettle(tester);
+
+      expect(beltIn(tester, pageWords), beltStands);
+    },
+  );
+
+  testWidgets(
+    "Given A context with no window's thread open on the desktop, its box empty, "
+    'when your phone writes "Look at", pastes gauge.png and picks docs/belt.md in its reply, '
+    'then the box has the picture where it stood, and the file as its chip.',
+    (tester) async {
+      final backend = Threaded.backend();
+      await startThreaded(tester, backend);
+      await openContextCard(tester);
+
+      backend.boxDrafts.write(
+        DraftPlace(DraftPlaceKind.thread, Threaded.context.id.value),
+        await beltDraft(backend),
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      expect(beltIn(tester, contextBoxField), beltStands);
+    },
+  );
+
+  group("Given Design pages' Threads open on the desktop, no thread begun,", () {
+    group(
+      'when your phone begins one titled Round 5, writes "Look at", pastes gauge.png and picks docs/belt.md in it,',
+      () {
+        Future<void> hearIt(WidgetTester tester) async {
+          final backend = Threaded.backend();
+          await showThreads(tester, backend);
+          backend.boxDrafts.write(
+            newThreadBoxOfDesign,
+            await beltDraft(backend, title: 'Round 5'),
+          );
+          await deliver(tester);
+          await settle(tester);
+        }
+
+        testWidgets('then the new thread has its title.', (tester) async {
+          await hearIt(tester);
+
+          expect(heldIn(tester, newThreadFields.first), 'Round 5');
+        });
+
+        testWidgets(
+          'then its box has the picture where it stood, and the file as its chip.',
+          (tester) async {
+            await hearIt(tester);
+
+            expect(beltIn(tester, newThreadFields.last), beltStands);
+          },
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    'Given a new chat on your phone, "Look at", gauge.png and docs/belt.md in its box, '
+    'when you open it from its row on the desktop, '
+    'then its box has the picture where it stood, and the file as its chip.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      backend.boxDrafts.write(
+        const DraftPlace.newChat('from-the-phone'),
+        await beltDraft(
+          backend,
+          newChat: const NewChatDraft(kind: AgentKind.claude, seed: 'as56'),
+        ),
+      );
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await settle(tester);
+
+      await tester.tap(find.textContaining('Draft:', findRichText: true));
+      await deliver(tester);
+      await settle(tester);
+
+      expect(beltIn(tester, composerField), beltStands);
+    },
+  );
 
   testWidgets(
     'Given "Both widths." typed in Search on the desktop and gone to the server, '
