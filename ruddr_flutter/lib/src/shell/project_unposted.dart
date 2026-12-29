@@ -127,7 +127,7 @@ class UnpostedList extends HookConsumerWidget {
 
   /// The room at the list's sides, its view's lists' own.
   final double sides;
-  final ValueChanged<Unposted> onPost;
+  final void Function(WidgetRef ref, Unposted row) onPost;
 
   /// What its view's Find holds.
   final String find;
@@ -182,10 +182,10 @@ class UnpostedList extends HookConsumerWidget {
                   now: now,
                   onOpen: (at, {required atGlance}) =>
                       _open(ref, row, at, atGlance: atGlance),
-                  onPost: row.posts ? () => onPost(row) : null,
+                  onPost: row.posts ? (ref) => onPost(ref, row) : null,
                   // A review begun on GitHub alone is dropped there.
                   onDelete: row.kept > 0
-                      ? () => unawaited(_delete(ref, row))
+                      ? (ref) => unawaited(_delete(ref, row))
                       : null,
                 ),
             ],
@@ -286,8 +286,10 @@ class _ColumnsHead extends StatelessWidget {
 ///
 /// On the phone it says the same in lines: its title and when it was
 /// written, its number and its author, what waits, and the line under it. A
-/// long press opens what its hover holds, in a sheet ([AskRowMenu]).
-class UnpostedTile extends HookWidget {
+/// long press opens what its hover holds, in a sheet ([AskRowMenu]), which can
+/// outlast it, and its list, which goes with the last: so what it does, it
+/// does by the [WidgetRef] it's given ([RightClickMenu]).
+class UnpostedTile extends HookConsumerWidget {
   const UnpostedTile({
     super.key,
     required this.row,
@@ -300,8 +302,8 @@ class UnpostedTile extends HookWidget {
   final Unposted row;
   final DateTime now;
   final void Function(Offset at, {required bool atGlance}) onOpen;
-  final VoidCallback? onPost;
-  final VoidCallback? onDelete;
+  final void Function(WidgetRef ref)? onPost;
+  final void Function(WidgetRef ref)? onDelete;
 
   /// What takes it away.
   static const deleteLabel = 'Delete';
@@ -317,7 +319,7 @@ class UnpostedTile extends HookWidget {
   static const _actionsRoom = 12.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final tapped = useRef(Offset.zero);
@@ -337,7 +339,7 @@ class UnpostedTile extends HookWidget {
       return Semantics(
         label: labelOf(row),
         child: RightClickMenu(
-          menu: (context, asked) => AskRowMenu(
+          menu: (context, ref, asked) => AskRowMenu(
             openOn: asked,
             title: ['#${row.number}', ?row.authorLabel].join(' · '),
             under: TextSpan(
@@ -356,10 +358,14 @@ class UnpostedTile extends HookWidget {
                     UnpostedKind.reply => Glyphs.issue,
                   },
                   label: row.kind.postLabel,
-                  onTap: onPost,
+                  onTap: () => onPost(ref),
                 ),
               if (onDelete case final onDelete?)
-                (glyph: Glyphs.trash, label: deleteLabel, onTap: onDelete),
+                (
+                  glyph: Glyphs.trash,
+                  label: deleteLabel,
+                  onTap: () => onDelete(ref),
+                ),
             ],
           ),
           child: ListRowGround(
@@ -468,18 +474,18 @@ class UnpostedTile extends HookWidget {
                         mainAxisSize: MainAxisSize.min,
                         spacing: 6,
                         children: [
-                          if (onPost != null)
+                          if (onPost case final onPost?)
                             Button(
                               label: row.kind.postLabel,
                               small: true,
-                              onPressed: onPost,
+                              onPressed: () => onPost(ref),
                             ),
                           if (onDelete case final onDelete?)
                             IconButtonGhost(
                               glyph: Glyphs.trash,
                               label: deleteLabel,
                               firstClickOnly: true,
-                              onPressed: onDelete,
+                              onPressed: () => onDelete(ref),
                             ),
                         ],
                       ),
@@ -599,7 +605,10 @@ class UnpostedPost extends HookConsumerWidget {
   const UnpostedPost({super.key, required this.project, required this.builder});
 
   final ProjectId project;
-  final Widget Function(BuildContext context, ValueChanged<Unposted> post)
+  final Widget Function(
+    BuildContext context,
+    void Function(WidgetRef ref, Unposted row) post,
+  )
   builder;
 
   @override
@@ -609,7 +618,8 @@ class UnpostedPost extends HookConsumerWidget {
     // What the sheet posts, by its review's page or its issue's number.
     final posts = useRef<({PageId? page, int number})?>(null);
     final going = useRef(false);
-    Future<void> post(Unposted row) async {
+    // By a ref of the row's menu's, on the phone, which can outlast this view.
+    Future<void> post(WidgetRef ref, Unposted row) async {
       if (going.value) return;
       going.value = true;
       final refused = ref.read(menuToastProvider.notifier);
@@ -634,7 +644,7 @@ class UnpostedPost extends HookConsumerWidget {
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        builder(context, (row) => unawaited(post(row))),
+        builder(context, (ref, row) => unawaited(post(ref, row))),
         Positioned(
           top: 0,
           left: 0,

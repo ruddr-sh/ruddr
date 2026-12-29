@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart';
@@ -17,6 +18,7 @@ import '../shell/team.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/fold.dart';
 import '../widgets/head_ground.dart';
 import '../widgets/own_layer.dart';
@@ -77,6 +79,17 @@ class ChatScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final draft = this.draft;
+    // What you pick for a new chat ends as you send it: the sheets open over
+    // the screen for it go then, as its chip and its card do. Any other
+    // stands until you close it ([Popover]; A570).
+    final unsent = draft != null && draft.starting == null;
+    useValueChanged<bool, void>(unsent, (was, _) {
+      if (!was) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        Navigator.of(context).popUntil((route) => route is! PopupRoute);
+      });
+    });
     // A new chat's app bar is its draft's, until the window lists its chat.
     final listed = useDrawn(ref, headOf(chat));
     final head = draft == null ? listed : null;
@@ -330,7 +343,8 @@ class ChatScreen extends HookConsumerWidget {
 /// The team's strip as the phone's sheet: a row per member, which says of it
 /// what the desktop's strip does, but its units' dots, opens its chat over its
 /// coordinator's and closes the sheet. It reads who the members are, and each
-/// row its own, so the rows follow the team while it's open.
+/// row its own, so the rows follow the team while it's open; once the last
+/// has gone, it shows them as it last did.
 class _TeamSheet extends HookConsumerWidget {
   const _TeamSheet({required this.coordinator, required this.onOpened});
 
@@ -340,7 +354,8 @@ class _TeamSheet extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final members = useDrawn(ref, teamProvider(coordinator)) ?? ChatIds.none;
+    final now = useDrawn(ref, teamProvider(coordinator)) ?? ChatIds.none;
+    final members = useAsItStood(now, leaving: now.isEmpty);
     return TeamWordsColumn(
       coordinator: coordinator,
       child: MenuPanel(

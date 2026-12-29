@@ -19,6 +19,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/view_swap.dart';
@@ -32,6 +33,8 @@ import 'project_view.dart' show homeShortened;
 import 'stacked_bar.dart';
 import 'time.dart';
 import 'on_its_way.dart';
+import 'out_of_reach.dart' show serverReachProvider;
+import 'pc_press.dart';
 
 /// The Machine panel (design page 24, `#d-cpu` to `#d-macdisk`, and the
 /// phone's `#p-pmem` and `#p-pdisk`; machine.md, *Machine*): the machine's
@@ -142,8 +145,10 @@ class MachinePanel extends HookConsumerWidget {
                     trailing: IconButtonGhost(
                       glyph: Glyphs.reload,
                       label: 'Start again',
-                      onPressed: () =>
-                          ref.read(backendProvider).startLoop().ignore(),
+                      onPressed: () {
+                        if (!ref.read(pcPressProvider).reaches()) return;
+                        ref.read(backendProvider).startLoop().ignore();
+                      },
                     ),
                   ),
                 ),
@@ -522,10 +527,16 @@ class _Detail extends HookConsumerWidget {
             // One the server refuses leaves the reading as it was; a click
             // while one runs asks nothing more.
             onMeasure: () {
-              if (!measuring) ref.read(backendProvider).measureDisk().ignore();
+              if (measuring || !ref.read(pcPressProvider).reaches()) return;
+              ref.read(backendProvider).measureDisk().ignore();
             },
           )
         : null;
+    // Live only while the PC is reached: with it out of reach, the figures
+    // are from before (loading.md, *Out of reach*; A570).
+    final reached = !ref.watch(
+      serverReachProvider.select((reach) => reach.lost),
+    );
     final when = switch (tile) {
       MachineTile.cpu || MachineTile.memory => 'live',
       MachineTile.disk => switch (disk) {
@@ -608,6 +619,7 @@ class _Detail extends HookConsumerWidget {
               MachineTile.disk => "Where it's kept",
             },
             when: when,
+            whenShows: tile == MachineTile.disk || reached,
             onMeasure: measure,
           ),
           MachineBigBar(
@@ -1252,6 +1264,7 @@ class _DetailHead extends StatelessWidget {
   const _DetailHead({
     required this.title,
     required this.when,
+    this.whenShows = true,
     required this.onMeasure,
     this.back,
     this.project,
@@ -1259,6 +1272,10 @@ class _DetailHead extends StatelessWidget {
 
   final String title;
   final String? when;
+
+  /// Whether [when] shows: it fades out and back in, its room kept, so that
+  /// nothing beside it moves.
+  final bool whenShows;
   final _Measure? onMeasure;
   final VoidCallback? back;
   final ({Color colour, String total})? project;
@@ -1270,11 +1287,14 @@ class _DetailHead extends StatelessWidget {
     final sheet = Popover.inSheet(context);
     final read = when == null
         ? null
-        : Text(
-            when!,
-            style: TextStyle(
-              fontSize: sheet ? 12.5 : FontSizes.xs,
-              color: palette.ink3,
+        : ShownFade(
+            shown: whenShows,
+            child: Text(
+              when!,
+              style: TextStyle(
+                fontSize: sheet ? 12.5 : FontSizes.xs,
+                color: palette.ink3,
+              ),
             ),
           );
     // When it was read stands under its title where the phone's text is

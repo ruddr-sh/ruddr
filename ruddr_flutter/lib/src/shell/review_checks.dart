@@ -421,13 +421,13 @@ class CheckLine extends HookConsumerWidget {
     );
     final number = pullNumberOf(review.url);
     final onGitHub = switch (Uri.tryParse(row.url ?? '')) {
-      final url? when url.hasScheme => () => unawaited(
+      final url? when url.hasScheme => (WidgetRef ref) => unawaited(
         ref.read(launchLinkProvider)(url, mode: LaunchMode.externalApplication),
       ),
       _ => null,
     };
     void opens(bool open) {
-      asking.value = open;
+      if (context.mounted) asking.value = open;
       onAsking?.call(open);
     }
 
@@ -463,12 +463,12 @@ class CheckLine extends HookConsumerWidget {
     );
     if (phone) {
       return RightClickMenu(
-        menu: (context, asked) => AskRowMenu(
+        menu: (context, ref, asked) => AskRowMenu(
           openOn: asked,
           onOpen: opens,
           title: row.name,
           under: TextSpan(text: [step ?? row.state.name, ?time].join(' · ')),
-          onGitHub: onGitHub,
+          onGitHub: onGitHub == null ? null : () => onGitHub(ref),
           ask: project == null
               ? null
               : (openOn) => ask(
@@ -550,7 +550,7 @@ class CheckLine extends HookConsumerWidget {
                     glyph: Glyphs.external,
                     label: 'Open on GitHub',
                     shown: shown,
-                    onPressed: onGitHub,
+                    onPressed: () => onGitHub(ref),
                   )
                 else
                   const _NoButton(),

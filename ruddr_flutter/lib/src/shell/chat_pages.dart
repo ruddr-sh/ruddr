@@ -1448,7 +1448,7 @@ class ChatPagesList extends HookConsumerWidget {
                           // rule 2).
                           RightClickMenu(
                             key: ValueKey(('live', page.id)),
-                            menu: (context, asked) => LiveMore.onRow(
+                            menu: (context, ref, asked) => LiveMore.onRow(
                               page: page,
                               openOn: asked,
                               onShow: () => showSite(ref, page),

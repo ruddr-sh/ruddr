@@ -28,9 +28,11 @@ import 'interrupted.dart';
 import 'live_line.dart';
 import 'needs_you.dart';
 import 'chat_draws.dart';
+import 'out_of_reach.dart' show SheetUnreached;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'pause.dart';
 import 'pause_steps.dart';
+import 'pc_press.dart';
 import 'project_view.dart';
 import 'team.dart';
 import 'time.dart';
@@ -181,6 +183,10 @@ enum PauseAllPulled {
   lost,
 }
 
+/// What became of a pull, and, for one that's lost, that the PC can't be
+/// reached, where that's why ([PcPress.whyFailed]).
+typedef PauseAllPull = ({PauseAllPulled pulled, String? why});
+
 /// What the server tells of Pause all beside its chats' rows (S699, S700);
 /// null from one that waits for each turn's end, whose sheet is as it was.
 final pauseAllToldProvider = StreamProvider<PauseAllTold?>(
@@ -209,8 +215,11 @@ class ResumesAfterRestartSwitch extends Notifier<bool?> {
   );
 
   /// Turns it [on] or off for every app, at once here; back once the server
-  /// didn't take it, which is reported.
+  /// didn't take it, which is reported. With the PC out of reach it stays as
+  /// it is, and the toast says so ([PcPress]).
   void turn(bool on) {
+    final press = ref.read(pcPressProvider);
+    if (!press.reaches()) return;
     state = on;
     unawaited(
       ref
@@ -220,7 +229,11 @@ class ResumesAfterRestartSwitch extends Notifier<bool?> {
             (_) {},
             onError: (Object error, StackTrace stack) {
               if (ref.mounted) ref.invalidateSelf();
-              _report(error, stack, 'while turning the resume after a restart');
+              press.failed(
+                error,
+                stack,
+                'while turning the resume after a restart',
+              );
             },
           ),
     );
@@ -273,16 +286,21 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
   /// Pulls Pause all, large contexts compacting before they stop with
   /// [compactFirst], and answers what became of it: taken, its pauses under
   /// way; refused, as an agent is blocked; or lost on its way, which is
-  /// reported, the rows then saying what the server did.
-  Future<PauseAllPulled> pull({bool compactFirst = false}) async {
+  /// reported, the rows then saying what the server did, and what asked it
+  /// saying why.
+  Future<PauseAllPull> pull({bool compactFirst = false}) async {
+    final press = ref.read(pcPressProvider);
     try {
       await ref.read(backendProvider).pauseAll(compactFirst: compactFirst);
-      return PauseAllPulled.taken;
+      return (pulled: PauseAllPulled.taken, why: null);
     } on Refused {
-      return PauseAllPulled.refused;
+      return (pulled: PauseAllPulled.refused, why: null);
     } catch (error, stack) {
-      _report(error, stack, 'while pulling Pause all');
-      return PauseAllPulled.lost;
+      press.report(error, stack, 'while pulling Pause all');
+      return (
+        pulled: PauseAllPulled.lost,
+        why: ref.mounted ? press.whyFailed(error) : null,
+      );
     }
   }
 
@@ -290,6 +308,8 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
   /// page, pausing, note 2). Refused, as an agent asks for you meanwhile,
   /// or failed, it's reported, and Pause now can be pressed again.
   void now() {
+    final press = ref.read(pcPressProvider);
+    if (!press.reaches()) return;
     state = (hurried: true, resuming: state.resuming);
     unawaited(
       ref
@@ -301,7 +321,7 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
               if (ref.mounted) {
                 state = (hurried: false, resuming: state.resuming);
               }
-              _report(error, stack, 'while pausing all now');
+              press.failed(error, stack, 'while pausing all now');
             },
           ),
     );
@@ -313,6 +333,7 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
   /// Completes once it answered, or failed, which is reported: whether any
   /// is still to come back is then [pauseAllProvider]'s to say.
   Future<void> resumeAll(List<ChatId> held) async {
+    final press = ref.read(pcPressProvider);
     state = (hurried: false, resuming: held);
     try {
       final back = await ref.read(backendProvider).resumeAll();
@@ -321,7 +342,7 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
       _settle();
     } catch (error, stack) {
       if (ref.mounted) state = (hurried: state.hurried, resuming: null);
-      _report(error, stack, 'while resuming all');
+      press.failed(error, stack, 'while resuming all');
     }
   }
 }
@@ -331,16 +352,6 @@ List<Chat> returningOf(List<ChatId> ids, List<Chat> chats) {
   final byId = {for (final chat in chats) chat.id: chat};
   return [for (final id in ids) ?byId[id]];
 }
-
-void _report(Object error, StackTrace stack, String doing) =>
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
 
 /// Pause all as it stands now ([PauseAll]).
 final pauseAllProvider = NotifierProvider<PauseAllStands, PauseAll>(
@@ -582,6 +593,7 @@ class PauseAllPopovers extends HookConsumerWidget {
     final sheetAt = useState(PauseAllPart.pausing);
     final waitOpens = useState(0);
     final asks = ref.watch(stopsAtStepProvider);
+    final press = ref.watch(pcPressProvider);
     void open(PauseAllPart part) {
       sheetAt.value = part;
       sheetOpens.value++;
@@ -596,45 +608,51 @@ class PauseAllPopovers extends HookConsumerWidget {
     }
 
     // Pulls it: what blocks it shows once the server refuses it so.
-    Future<PauseAllPulled> pull({bool compactFirst = false}) async {
-      final pulled = await ref
+    Future<PauseAllPull> pull({bool compactFirst = false}) async {
+      final pull = await ref
           .read(pauseAllAsksProvider.notifier)
           .pull(compactFirst: compactFirst);
-      if (context.mounted && pulled == PauseAllPulled.refused) {
+      if (context.mounted && pull.pulled == PauseAllPulled.refused) {
         waitOpens.value++;
       }
-      return pulled;
+      return pull;
     }
 
     void pause() {
+      if (!press.reaches()) return;
       final chats = takes();
       if (chats.isEmpty) return;
       final opens =
           ref.read(pauseAllToldProvider).value != null ||
           chats.any(waitsOnTurn);
       unawaited(
-        pull().then((pulled) {
+        pull().then((pull) {
+          press.says(pull.why);
           if (!context.mounted || !opens) return;
-          if (pulled == PauseAllPulled.taken) open(PauseAllPart.pausing);
+          if (pull.pulled == PauseAllPulled.taken) open(PauseAllPart.pausing);
         }),
       );
     }
 
     void ask() {
+      if (!press.reaches()) return;
       if (takes().isNotEmpty) open(PauseAllPart.asking);
     }
 
-    void resume() => unawaited(
-      ref
-          .read(pauseAllAsksProvider.notifier)
-          .resumeAll(_heldIds(ref.read(pauseAllProvider)))
-          .then((_) {
-            if (!context.mounted) return;
-            if (ref.read(pauseAllProvider).step == PauseAllStep.resuming) {
-              open(PauseAllPart.resuming);
-            }
-          }),
-    );
+    void resume() {
+      if (!press.reaches()) return;
+      unawaited(
+        ref
+            .read(pauseAllAsksProvider.notifier)
+            .resumeAll(_heldIds(ref.read(pauseAllProvider)))
+            .then((_) {
+              if (!context.mounted) return;
+              if (ref.read(pauseAllProvider).step == PauseAllStep.resuming) {
+                open(PauseAllPart.resuming);
+              }
+            }),
+      );
+    }
 
     return Popover(
       sheetWidth: PausingSheet.width,
@@ -667,7 +685,7 @@ class PauseAllPopovers extends HookConsumerWidget {
         at: sheetAt.value,
         // Asked with an agent blocked since, it pulls nothing, and shows it.
         onPull: ({required compactFirst}) async => takes().isEmpty
-            ? PauseAllPulled.refused
+            ? (pulled: PauseAllPulled.refused, why: null)
             : await pull(compactFirst: compactFirst),
       ),
     );
@@ -714,9 +732,15 @@ class PauseWaits extends HookConsumerWidget {
     return PopPanel(
       width: width,
       children: [
-        const Text(
-          'Pause all waits for you',
-          style: TextStyle(fontWeight: FontWeight.w600),
+        const Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Pause all waits for you',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            SheetUnreached(),
+          ],
         ),
         Text(
           blocked == 1
@@ -799,7 +823,7 @@ class PausingSheet extends HookConsumerWidget {
   final VoidCallback onClose;
 
   /// Pulls Pause all, as you answer what it asks.
-  final Future<PauseAllPulled> Function({required bool compactFirst}) onPull;
+  final Future<PauseAllPull> Function({required bool compactFirst}) onPull;
 
   /// The part it opened at, which stands first.
   final PauseAllPart at;
@@ -875,6 +899,7 @@ class PausingSheet extends HookConsumerWidget {
       color: palette.ink,
     );
     final intro = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
+    final press = ref.watch(pcPressProvider);
     PixelLine line() => PixelLine(
       margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
       color: palette.line,
@@ -945,6 +970,7 @@ class PausingSheet extends HookConsumerWidget {
         tall: phone,
         small: false,
         onPressed: () {
+          if (!press.reaches()) return;
           unawaited(
             ref
                 .read(pauseAllAsksProvider.notifier)
@@ -994,15 +1020,18 @@ class PausingSheet extends HookConsumerWidget {
         label: 'Resume all now',
         look: ButtonLook.ink,
         tall: phone,
-        onPressed: () => unawaited(
-          ref.read(backendProvider).resumeAllInterrupted().catchError((
-            Object error,
-            StackTrace stack,
-          ) {
-            _report(error, stack, 'while resuming the interrupted');
-            return const <ChatId>[];
-          }),
-        ),
+        onPressed: () {
+          if (!press.reaches()) return;
+          unawaited(
+            ref.read(backendProvider).resumeAllInterrupted().catchError((
+              Object error,
+              StackTrace stack,
+            ) {
+              press.failed(error, stack, 'while resuming the interrupted');
+              return const <ChatId>[];
+            }),
+          );
+        },
       );
       final count = agentsInChats(
         interrupted.length,
@@ -1044,15 +1073,18 @@ class PausingSheet extends HookConsumerWidget {
         label: 'Update all now',
         look: ButtonLook.ink,
         tall: phone,
-        onPressed: () => unawaited(
-          ref.read(backendProvider).updateAll().catchError((
-            Object error,
-            StackTrace stack,
-          ) {
-            _report(error, stack, 'while updating the agents');
-            return const <ChatId>[];
-          }),
-        ),
+        onPressed: () {
+          if (!press.reaches()) return;
+          unawaited(
+            ref.read(backendProvider).updateAll().catchError((
+              Object error,
+              StackTrace stack,
+            ) {
+              press.failed(error, stack, 'while updating the agents');
+              return const <ChatId>[];
+            }),
+          );
+        },
       );
       final count = agentsInChats(older.length, listedChats(older).length);
       return (
@@ -1134,19 +1166,23 @@ class PausingSheet extends HookConsumerWidget {
               going: !steps,
               onClose: onClose,
               onPull: ({required compactFirst}) async {
-                if (answered.value) return;
+                if (answered.value) return null;
+                // It stays, and says why, as every question does.
+                if (press.why case final why?) return why;
                 // It goes on to Pausing all in the frame you click.
                 answered.value = true;
-                final pulled = await onPull(compactFirst: compactFirst);
-                if (!context.mounted) return;
-                switch (pulled) {
+                final pull = await onPull(compactFirst: compactFirst);
+                if (!context.mounted) return null;
+                switch (pull.pulled) {
                   case PauseAllPulled.taken:
-                    break;
+                    return null;
                   case PauseAllPulled.refused:
                     onClose();
+                    return null;
                   case PauseAllPulled.lost:
                     // Asked again, unless the rows say it was pulled.
                     answered.value = false;
+                    return pull.why;
                 }
               },
               scroll: Popover.scrollOf(context),
@@ -1266,6 +1302,7 @@ extension on _Part {
   }) => [
     if (!first) const SizedBox(height: 22),
     Text(title, style: titleStyle),
+    if (first) const SheetUnreached(),
     const SizedBox(height: 2),
     Text(intro, style: introStyle),
     const SizedBox(height: 10 - Avatar.reach),
@@ -1370,6 +1407,7 @@ class PausingRow extends HookConsumerWidget {
     // ruling 5; A165): its Resume tries it alone, which Resume all now
     // leaves out.
     final resumes = says == PausingRowSays.nextTry && chat.heldByLimit;
+    final press = ref.watch(pcPressProvider);
     // Its next try's words change as its day does, a restart's "resumes at
     // Sat 00:01" reading "resumes at 00:01" from midnight (A180), and once
     // its minute is over, as its row and the bar's do
@@ -1532,15 +1570,16 @@ class PausingRow extends HookConsumerWidget {
           IconButtonGhost(
             glyph: Glyphs.resume,
             label: _resumeNow,
-            onPressed: () => unawaited(
-              ref
-                  .read(backendProvider)
-                  .resumeInterrupted(chat.id)
-                  .catchError(
-                    (Object error, StackTrace stack) =>
-                        _report(error, stack, 'while resuming a held agent'),
-                  ),
-            ),
+            onPressed: () {
+              if (!press.reaches()) return;
+              unawaited(
+                ref.read(backendProvider).resumeInterrupted(chat.id).catchError(
+                  (Object error, StackTrace stack) {
+                    press.failed(error, stack, 'while resuming a held agent');
+                  },
+                ),
+              );
+            },
           ),
         ],
         if (!own) ...[

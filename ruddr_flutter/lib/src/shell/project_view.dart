@@ -1009,7 +1009,7 @@ class _ArchivedRow extends HookConsumerWidget {
     // A right-click on it opens the menu its ⋯ does, under the pointer
     // (navigation.md, *Doors, menus and keys*, rule 2).
     return RightClickMenu(
-      menu: (context, asked) => ChatMenu(chat: chat.id, openOn: asked),
+      menu: (context, _, asked) => ChatMenu(chat: chat.id, openOn: asked),
       child: LayoutBuilder(
         builder: (context, room) => TreeRowFrame(
           chat: chat,
@@ -1273,7 +1273,7 @@ class TreeRow extends HookConsumerWidget {
     // (navigation.md, *Doors, menus and keys*, rule 2): a member's its
     // own, a coordinator's its team's.
     return RightClickMenu(
-      menu: (context, asked) => ChatMenu(chat: chat.id, openOn: asked),
+      menu: (context, _, asked) => ChatMenu(chat: chat.id, openOn: asked),
       child: phone
           ? _onPhone(
               context,

@@ -227,12 +227,12 @@ class _OpenSheet extends HookConsumerWidget {
                 if (key != page.id) key: value,
             },
             child: RightClickMenu(
-              menu: (context, asked) => LiveMore.onRow(
+              menu: (context, ref, asked) => LiveMore.onRow(
                 page: page,
                 openOn: asked,
                 onShow: () {
                   close();
-                  live.show(page.id);
+                  ref.read(livePagesProvider.notifier).show(page.id);
                 },
               ),
               child: LivePageRow(

@@ -256,7 +256,7 @@ class _ChatRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     return RightClickMenu(
-      menu: (context, asked) => ChatMenu(chat: chat.id, openOn: asked),
+      menu: (context, _, asked) => ChatMenu(chat: chat.id, openOn: asked),
       child: TreeRowFrame(
         chat: chat,
         member: false,

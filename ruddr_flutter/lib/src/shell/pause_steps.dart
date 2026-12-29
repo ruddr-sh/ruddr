@@ -13,6 +13,7 @@ import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/ask_once.dart' show AskedWhy;
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
@@ -31,7 +32,9 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'live_line.dart';
 import 'machine_state.dart' show machineCalledProvider;
+import 'out_of_reach.dart' show SheetUnreached;
 import 'pause_all.dart';
+import 'pc_press.dart';
 import 'team.dart';
 import 'time.dart';
 
@@ -89,8 +92,9 @@ class PauseSteps extends HookConsumerWidget {
 
   final VoidCallback onClose;
 
-  /// Pulls Pause all, as you answer what it asks.
-  final Future<void> Function({required bool compactFirst}) onPull;
+  /// Pulls Pause all, as you answer what it asks; and why it can't, where
+  /// the PC can't be reached, which it then says, still asking.
+  final Future<String?> Function({required bool compactFirst}) onPull;
 
   /// The scroll of the phone's sheet it is in, which its faces take.
   final ScrollController? scroll;
@@ -114,6 +118,8 @@ class PauseSteps extends HookConsumerWidget {
     // pulled it so, until the server tells it.
     final compacts = useState(false);
     final pulledSo = useRef(false);
+    // Why your answer didn't go, once it didn't.
+    final why = useState<String?>(null);
     if (!left.value) {
       last.value = switch ((stands.step, last.value)) {
         // The last ones are back, as it goes away.
@@ -224,11 +230,16 @@ class PauseSteps extends HookConsumerWidget {
       child: PixelLine(color: palette.line),
     );
     final resumes = said.resumesAfterRestart;
-    void resume() => unawaited(
-      ref.read(pauseAllAsksProvider.notifier).resumeAll([
-        for (final chat in all.held) chat.id,
-      ]),
-    );
+    final press = ref.watch(pcPressProvider);
+    void resume() {
+      if (!press.reaches()) return;
+      unawaited(
+        ref.read(pauseAllAsksProvider.notifier).resumeAll([
+          for (final chat in all.held) chat.id,
+        ]),
+      );
+    }
+
     final heading = CrossFade(
       alignment: Alignment.centerLeft,
       child: Text(
@@ -332,6 +343,7 @@ class PauseSteps extends HookConsumerWidget {
                     count,
                   ],
                 ),
+              const SheetUnreached(),
               Fold(
                 fades: true,
                 child: asks
@@ -363,6 +375,7 @@ class PauseSteps extends HookConsumerWidget {
                   child: Text(line, key: ValueKey(line), style: muted),
                 ),
               ),
+              AskedWhy(asks ? why.value : null, style: muted),
             ],
           ),
         ),
@@ -466,6 +479,9 @@ class PauseSteps extends HookConsumerWidget {
                             tall: phone,
                             small: false,
                             onPressed: () {
+                              // It stays, with the PC out of reach, unless it
+                              // only asks.
+                              if (!asks && !press.reaches()) return;
                               left.value = true;
                               onClose();
                               // Nothing stopped yet as it asks.
@@ -489,9 +505,12 @@ class PauseSteps extends HookConsumerWidget {
                             glyph: Glyphs.pause,
                             look: ButtonLook.ink,
                             tall: phone,
-                            onPressed: () {
+                            onPressed: () async {
                               pulledSo.value = compacts.value;
-                              unawaited(onPull(compactFirst: compacts.value));
+                              final said = await onPull(
+                                compactFirst: compacts.value,
+                              );
+                              if (context.mounted) why.value = said;
                             },
                           )
                         : compacting

@@ -16,6 +16,7 @@ import '../support/motion.dart';
 import '../support/pair_phone.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/templates.dart' show iconButtonSaying;
+import '../support/unreached_head.dart' show serverGoes;
 
 // The phones paired with this PC, under Pair a phone's code (S574; phone.md,
 // *On your own Wi-Fi*; design page 102, 1 to 4): by their models, here now or
@@ -205,6 +206,25 @@ void main() {
               'unpaired': <int>[],
               'panel': 1,
             },
+          );
+        },
+      );
+
+      testWidgets(
+        "when the Pixel 9's Unpair is clicked, the server goes out of reach, and then Unpair, "
+        "then the question stays and says This PC can't be reached, nothing asked of it (A570).",
+        (tester) async {
+          backend.machine = const Machine(vm: 'WSL');
+          await open(tester);
+          await restOnPhone(tester, 'Pixel 9');
+          await click(tester, iconButtonSaying('Unpair Pixel 9'));
+          await serverGoes(tester, backend, after: const Duration(hours: 1));
+
+          await click(tester, inQuestion(find.text('Unpair')));
+
+          expect(
+            {'says': questionWords(tester)[2], 'asked': backend.phonesUnpaired},
+            {'says': "This PC can't be reached", 'asked': <int>[]},
           );
         },
       );

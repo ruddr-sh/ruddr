@@ -11,6 +11,7 @@ import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_state.dart';
+import 'out_of_reach.dart' show SheetUnreached;
 import 'read_selection.dart';
 
 /// A panel over an end of the status bar (design page 24's `.mp`;
@@ -23,7 +24,8 @@ import 'read_selection.dart';
 /// wide, its line around it; of its children only one that flexes, as
 /// Machine's rows, scrolls once they're taller than the room left. In the
 /// phone's sheet it is a sheet at the phone's size: its title and system,
-/// then its children, the whole of it scrolling.
+/// and since when the PC can't be reached while it can't, then its children,
+/// the whole of it scrolling.
 class BarPanel extends StatelessWidget {
   const BarPanel({
     super.key,
@@ -102,6 +104,7 @@ class BarPanel extends StatelessWidget {
                   spacing: gap(context),
                   children: [
                     SheetTitle(
+                      line: const SheetUnreached(),
                       trailing: [?trailing],
                       title: Row(
                         spacing: 8,

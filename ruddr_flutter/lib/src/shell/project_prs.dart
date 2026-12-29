@@ -658,9 +658,6 @@ class _Lane extends HookConsumerWidget {
     final sides = _sidesOf(context);
     // Under the phone's switch, which keeps its own room.
     final padding = EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24);
-    void pin(PullRequest row) => ref
-        .read(backendProvider)
-        .pinPullRequest(project.id, row.number, pinned: row.pin == null);
     // Its pinned rows stand first ([laneRows]).
     final pinned = rows.where((row) => row.pin != null).length;
     Widget tile(PullRequest row, LaneColumns? columns) => PullRequestTile(
@@ -668,10 +665,12 @@ class _Lane extends HookConsumerWidget {
       row: row,
       columns: columns,
       now: now,
-      onPin: () => pin(row),
+      onPin: (ref) => ref
+          .read(backendProvider)
+          .pinPullRequest(project.id, row.number, pinned: row.pin == null),
       // Its page on GitHub, in the browser, as a posted note's opens.
       onGitHub: switch (project.gitHub) {
-        final repository? => () => unawaited(
+        final repository? => (ref) => unawaited(
           ref.read(launchLinkProvider)(
             pullOnGitHub(repository, row.number),
             mode: LaunchMode.externalApplication,
@@ -847,8 +846,9 @@ class ColumnName extends StatelessWidget {
 /// age; its byline and its checks on one line ([ChecksLine]); its tag, and
 /// its review load on one line; and your review, pending, on a line under
 /// them. A long press opens what its hover holds, in
-/// a sheet ([AskRowMenu]).
-class PullRequestTile extends HookWidget {
+/// a sheet ([AskRowMenu]), which can outlast it: so what it does, it does by
+/// the [WidgetRef] it's given ([RightClickMenu]).
+class PullRequestTile extends HookConsumerWidget {
   const PullRequestTile({
     super.key,
     required this.row,
@@ -865,11 +865,11 @@ class PullRequestTile extends HookWidget {
   /// Its lane's columns; null on the phone, where it stands in lines.
   final LaneColumns? columns;
   final DateTime now;
-  final VoidCallback onPin;
+  final void Function(WidgetRef ref) onPin;
   final VoidCallback? onOpen;
 
   /// Opens it on GitHub; null where its project names no repository.
-  final VoidCallback? onGitHub;
+  final void Function(WidgetRef ref)? onGitHub;
 
   /// Its Ask an agent, given what to tell as its sheet opens and closes;
   /// or, given what it opens on, its sheet alone, for the phone's menu.
@@ -924,7 +924,7 @@ class PullRequestTile extends HookWidget {
     final palette = Palette.of(context);
     return RightClickMenu(
       enabled: FormFactor.of(context) == FormFactor.phone,
-      menu: (context, asked) => AskRowMenu(
+      menu: (context, ref, asked) => AskRowMenu(
         openOn: asked,
         title: '#${row.number} · ${row.byYou ? 'you' : row.author}',
         under: TextSpan(
@@ -938,10 +938,13 @@ class PullRequestTile extends HookWidget {
           (
             glyph: Glyphs.pin,
             label: row.pin == null ? 'Pin' : 'Unpin',
-            onTap: onPin,
+            onTap: () => onPin(ref),
           ),
         ],
-        onGitHub: onGitHub,
+        onGitHub: switch (onGitHub) {
+          final open? => () => open(ref),
+          null => null,
+        },
         ask: switch (ask) {
           final ask? => (openOn) => ask(openOn: openOn),
           null => null,
@@ -1038,7 +1041,7 @@ class PullRequestTile extends HookWidget {
   static const _actionsRoom = 12.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final asking = useState(false);
@@ -1125,13 +1128,13 @@ class PullRequestTile extends HookWidget {
                       IconButtonGhost(
                         glyph: Glyphs.pin,
                         label: pinned ? 'Unpin' : 'Pin',
-                        onPressed: onPin,
+                        onPressed: () => onPin(ref),
                       ),
                       if (onGitHub case final open?)
                         IconButtonGhost(
                           glyph: Glyphs.external,
                           label: 'Open on GitHub',
-                          onPressed: open,
+                          onPressed: () => open(ref),
                         ),
                     ],
                   ),

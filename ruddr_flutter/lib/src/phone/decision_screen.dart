@@ -124,13 +124,13 @@ class DecisionScreen extends HookConsumerWidget {
 /// holds History, which shows its history on a screen of its own over it,
 /// and Copy its id, which copies its id as its project knows it, as
 /// `shell/p8`, as the desktop's header's two do.
-class _More extends ConsumerWidget {
+class _More extends StatelessWidget {
   const _More({required this.decision});
 
   final Decision decision;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Popover(
+  Widget build(BuildContext context) => Popover(
     toEnd: true,
     anchor: (context, toggle) => IconButtonGhost(
       glyph: Glyphs.more,
@@ -138,29 +138,32 @@ class _More extends ConsumerWidget {
       small: false,
       onPressed: toggle,
     ),
-    panel: (context, close) => MenuPanel(
-      // Its code and topic over its items, as a chat's name titles its own.
-      sheetTitle: SheetTitle(
-        title: Text('${decision.codeLabel} · ${decision.topicLabel}'),
+    // Its own reads, as it stands though the decision goes ([Popover]).
+    panel: (context, close) => Consumer(
+      builder: (context, ref, _) => MenuPanel(
+        // Its code and topic over its items, as a chat's name titles its own.
+        sheetTitle: SheetTitle(
+          title: Text('${decision.codeLabel} · ${decision.topicLabel}'),
+        ),
+        children: [
+          MenuItem(
+            glyph: Glyphs.history,
+            label: 'History',
+            onTap: () {
+              close();
+              ref.read(sidePanelProvider.notifier).history();
+            },
+          ),
+          MenuItem(
+            glyph: Glyphs.copy,
+            label: 'Copy its id',
+            onTap: () {
+              close();
+              unawaited(Clipboard.setData(ClipboardData(text: decision.path)));
+            },
+          ),
+        ],
       ),
-      children: [
-        MenuItem(
-          glyph: Glyphs.history,
-          label: 'History',
-          onTap: () {
-            close();
-            ref.read(sidePanelProvider.notifier).history();
-          },
-        ),
-        MenuItem(
-          glyph: Glyphs.copy,
-          label: 'Copy its id',
-          onTap: () {
-            close();
-            unawaited(Clipboard.setData(ClipboardData(text: decision.path)));
-          },
-        ),
-      ],
     ),
   );
 }

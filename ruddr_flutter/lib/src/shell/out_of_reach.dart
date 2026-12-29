@@ -10,8 +10,10 @@ import '../model/pairing.dart' show AppPairing;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
+import '../widgets/popover.dart' show Popover;
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import 'mac_install.dart' show installOfferProvider;
@@ -461,9 +463,12 @@ class UnreachedFoot extends HookConsumerWidget {
 /// A): the warning's icon, the same words, then when it tries again, or on
 /// a Tailscale address that Tailscale may be off, on one line, cut at its
 /// end. A tap opens every stream waiting to open again at once. Once the
-/// server answers, it says what it said last, as it fades out.
+/// server answers, it says what it said last, as it fades out. In a sheet it
+/// says [since] when instead ([SheetUnreached]).
 class UnreachedLine extends HookConsumerWidget {
-  const UnreachedLine({super.key});
+  const UnreachedLine({super.key, this.since = false});
+
+  final bool since;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -473,11 +478,16 @@ class UnreachedLine extends HookConsumerWidget {
     final reach = last.value;
     final time = useTime(
       ref.watch(clockProvider),
-      (now) => tryingAgainChanges(reach, now),
+      (now) => switch (reach.since) {
+        final at? when since => stampLabelChanges(at, now),
+        _ => tryingAgainChanges(reach, now),
+      },
     );
-    final detail = onTailscale(ref.watch(serverAddressProvider))
-        ? _tailscaleWords
-        : tryingAgain(reach, time);
+    final detail = switch (reach.since) {
+      final at? when since => 'since ${stampLabel(at, time)}',
+      _ when onTailscale(ref.watch(serverAddressProvider)) => _tailscaleWords,
+      _ => tryingAgain(reach, time),
+    };
     return TouchTarget(
       child: Semantics(
         button: true,
@@ -534,6 +544,27 @@ class PhoneHeadWords extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Under the title of a phone's sheet of what the PC tells, as Machine's,
+/// Providers' and Pause all's, which stand over Home's foot: while the server
+/// can't be reached, since when, as the head of a screen says it
+/// ([UnreachedLine]), what the sheet shows being from before (loading.md,
+/// *Out of reach*; A570). It folds open as the server goes, and away as it's
+/// back. Nothing on the desktop, whose foot stays in sight and says it.
+class SheetUnreached extends ConsumerWidget {
+  const SheetUnreached({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!Popover.inSheet(context)) return const SizedBox.shrink();
+    return Fold(
+      fades: true,
+      child: ref.watch(phoneUnreachedProvider)
+          ? const UnreachedLine(since: true)
+          : null,
     );
   }
 }

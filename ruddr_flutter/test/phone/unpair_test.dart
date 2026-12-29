@@ -385,7 +385,7 @@ void main() {
 
       testWidgets(
         'when Studio-PC goes out of reach, '
-        "then the question stays at the centre and says so, Machine's sheet gone from under it, the phone still paired.",
+        "then the question stays at the centre and says so, over Machine's sheet, the phone still paired.",
         (tester) async {
           final answers = await asks(tester);
 
@@ -408,7 +408,7 @@ void main() {
               'centred': true,
               'now': (
                 asks: true,
-                sheet: false,
+                sheet: true,
                 leaves: 1,
                 stand: AppPairing.paired,
               ),

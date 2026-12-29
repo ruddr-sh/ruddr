@@ -24,6 +24,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
@@ -1370,7 +1371,7 @@ class LiveMore extends ConsumerWidget {
 /// the phone, with no keys to name, it names none, and the page opens in
 /// Chrome's tab, which has your sign-ins, where the desktop's opens in
 /// your browser (live/p4 B).
-class _MoreMenu extends ConsumerWidget {
+class _MoreMenu extends HookConsumerWidget {
   const _MoreMenu({
     required this.id,
     required this.siteButtons,
@@ -1401,7 +1402,8 @@ class _MoreMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pages = ref.watch(livePagesProvider);
-    final page = pages.byId(id);
+    final open = pages.byId(id);
+    final page = useAsItStood(open, leaving: open == null);
     if (page == null) return const MenuPanel(children: []);
     final live = ref.read(livePagesProvider.notifier);
     final phone = ref.watch(onPhoneProvider);

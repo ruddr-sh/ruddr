@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -45,7 +46,12 @@ import 'whole_pixels.dart';
 ///
 /// Being a route of its own, the sheet's panel comes again a frame after the
 /// control that opened it does: a panel that changes while it's open reads
-/// what it shows itself, as the new chat's menus do.
+/// what it shows itself, as the new chat's menus do. It outlives that control
+/// too, as Home's foot as the server goes out of reach, or a row whose chat
+/// goes from the list: it stands as it last showed until you close it, or the
+/// screen it's over goes (loading.md, *Out of reach*; A570). So what its
+/// panel does, it does by what it's given and by its own reads, never by the
+/// control's.
 class Popover extends StatefulWidget {
   const Popover({
     super.key,
@@ -314,6 +320,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// The popovers whose panels it stands in, outermost first ([_Within]).
   var _within = const <Object>[];
 
+  /// Where its control stands, which the phone's sheet goes with once the
+  /// control has gone.
+  late OpenedFrom _from;
+
   /// Whether it has opened as it came ([Popover.openAtStart]).
   var _started = false;
 
@@ -342,6 +352,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     super.didChangeDependencies();
     _motion = Motion.of(context);
     _within = _Within.of(context);
+    _from = OpenedFrom.of(context);
     _asSheet = FormFactor.of(context) == FormFactor.phone && !widget.floats;
     _time();
     _followTickerMode();
@@ -559,7 +570,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   void deactivate() {
     // The sheet stops reading it, whose context can't be looked up from here
     // on, and shows what it last built until it comes back, if it does.
-    // Gone for good, it takes the sheet with it (see dispose).
+    // Gone for good, it leaves the sheet standing (see dispose).
     _away = true;
     _sheet?._popover = null;
     super.deactivate();
@@ -575,10 +586,14 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   @override
   void dispose() {
     widget.asks?.removeListener(_asked);
-    _lent.leave();
-    _leaveEscapeOrder();
+    if (_sheet case final sheet? when sheet.open) {
+      sheet.outlive(from: _from, lent: _lent, leaveEscapes: _leaveEscapes);
+    } else {
+      _lent.leave();
+      _leaveEscapeOrder();
+      _sheet?.leave();
+    }
     _rests.dispose();
-    _sheet?.leave();
     _sink();
     _tickerMode?.removeListener(_muteTicker);
     _growing.dispose();
@@ -706,12 +721,14 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   }
 
   /// Joins [EscapeOrder] as it opens, as the last to: Escape closes it
-  /// first, wherever the focus is.
+  /// first, wherever the focus is, and the phone's sheet once its control has
+  /// gone too.
   void _joinEscapes() {
     _leaveEscapeOrder();
+    final sheet = _asSheet ? _sheet : null;
     _leaveEscapes = EscapeOrder.join(() {
-      if (!_open) return false;
-      _close();
+      if (!(sheet?.open ?? _open)) return false;
+      (sheet?._close ?? _close)();
       return true;
     });
   }
@@ -1306,7 +1323,30 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
     double bar, {
     required double keyboard,
   }) {
-    final control = _popover?.context.findRenderObject();
+    final popover = _popover;
+    // With its control gone, it stands where it stood.
+    if (popover == null && keyboard == 0) return _lastGap;
+    final gap = _gapOf(
+      popover?.context.findRenderObject(),
+      screen,
+      height,
+      bar,
+      keyboard: keyboard,
+    );
+    if (keyboard == 0) _lastGap = gap;
+    return gap;
+  }
+
+  /// The gap it last left over no keyboard ([_gapUnder]).
+  var _lastGap = _gap;
+
+  static double _gapOf(
+    RenderObject? control,
+    RenderObject? screen,
+    double height,
+    double bar, {
+    required double keyboard,
+  }) {
     if (keyboard > 0 ||
         screen is! RenderBox ||
         !screen.attached ||
@@ -1376,6 +1416,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   @override
   bool didPop(void result) {
     _stopTaking();
+    _leavesOrder();
     final popped = super.didPop(result);
     // From where a swipe left it, on the one curve, as long as its rise.
     // Popped, it lets Back and a tap reach what is under it as it goes.
@@ -1388,6 +1429,8 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   @override
   void dispose() {
     _gone = true;
+    _leavesOrder();
+    _lent?.leave();
     _popover?._sheetGone(this);
     _gate?.removeListener(_gateMoved);
     _keyboard.dispose();
@@ -1423,8 +1466,32 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
     return at;
   }
 
-  /// What opened it is gone: it leaves at once if open, after this frame,
-  /// as a route can't leave the navigator while the tree is being built.
+  /// The keys it gives back as it closes, and what takes it out of
+  /// [EscapeOrder], both its own once its control has gone ([outlive]).
+  LentKeys? _lent;
+  VoidCallback? _leaveEscapes;
+
+  /// Its control has gone while it's open: it stands as it last showed, and
+  /// closes as it would have, by itself. It goes with where its control
+  /// stood, [from]; the navigator takes it with the screen.
+  void outlive({
+    required OpenedFrom from,
+    required LentKeys lent,
+    required VoidCallback? leaveEscapes,
+  }) {
+    _popover = null;
+    _lent = lent;
+    _leaveEscapes = leaveEscapes;
+    from.takesAlong(this);
+  }
+
+  void _leavesOrder() {
+    _leaveEscapes?.call();
+    _leaveEscapes = null;
+  }
+
+  /// It leaves at once if open, after this frame, as a route can't leave the
+  /// navigator while the tree is being built.
   void leave() {
     _popover = null;
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -1446,11 +1513,11 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   }
 
   void _close() {
-    if (_popover case final popover?) {
-      popover._close();
-    } else {
-      fall();
-    }
+    if (_popover case final popover?) return popover._close();
+    if (!open) return;
+    _lent?.giveBack();
+    _lent = null;
+    fall();
   }
 
   /// Android's Back: a step back inside it where something in it takes
@@ -1693,7 +1760,8 @@ class _SheetPageState extends State<_SheetPage>
                   ..full = math.max(room, under - _SheetRoute._gap);
                 final panel = KeyedSubtree(
                   key: route._sheet,
-                  child: route._buildPanel(context),
+                  // It holds its rows' menus, as a screen does.
+                  child: RowMenus(child: route._buildPanel(context)),
                 );
                 return Stack(
                   children: [
@@ -1771,6 +1839,58 @@ class SheetSized extends InheritedWidget {
 
   @override
   bool updateShouldNotify(SheetSized oldWidget) => false;
+}
+
+/// Where a phone's sheet or question was opened from, which it goes with once
+/// what opened it has gone ([Popover], [AskOnce]; A570): the sheet that stood
+/// in, if any, and the view, a chat's or another. So a control that goes by
+/// itself, as Home's foot does out of reach, leaves it standing, and one that
+/// goes with its chat, as another opens, takes it along.
+class OpenedFrom {
+  const OpenedFrom._(this._sheet, this._view, this._gate);
+
+  factory OpenedFrom.of(BuildContext context) {
+    final view = context
+        .getElementForInheritedWidgetOfExactType<PointerGateScope>();
+    return OpenedFrom._(
+      _Sheet.of(context)?.route,
+      view,
+      (view?.widget as PointerGateScope?)?.gate,
+    );
+  }
+
+  final ModalRoute<void>? _sheet;
+
+  /// The view, and its gate, open while it's the one that shows
+  /// ([PointerGate]); null in none.
+  final BuildContext? _view;
+  final PointerGate? _gate;
+
+  /// What opened [route] has gone: [route] goes too, now or once this does,
+  /// after the frame, as a route can't leave the navigator while the tree is
+  /// built.
+  void takesAlong(ModalRoute<void> route) {
+    void look([VoidCallback? stands]) => SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!route.isActive) return;
+        if (!_stands(route)) return route.navigator!.removeRoute(route);
+        stands?.call();
+      })
+      ..ensureVisualUpdate();
+    look(() {
+      _gate?.addListener(look);
+      unawaited(route.popped.then((_) => _gate?.removeListener(look)));
+      unawaited(_sheet?.popped.then((_) => look()));
+    });
+  }
+
+  /// Whether it still stands under [route]: the sheet open, the view there,
+  /// and the one that shows, unless another screen is over both, as over a
+  /// chat on the phone, which Back brings back with what's open in it.
+  bool _stands(ModalRoute<void> route) =>
+      (_sheet?.isActive ?? true) &&
+      (_view?.mounted ?? true) &&
+      ((_gate?.open ?? true) || !route.isCurrent);
 }
 
 /// Marks a popover's panel as the phone's sheet, with the scroll that hands
@@ -2146,13 +2266,15 @@ abstract final class SheetSizes {
 }
 
 /// A sheet's title on the phone (design page 21's `.sh-h`): [title] at
-/// [SheetSizes.title], [under] it muted when given, and [trailing] at the
-/// row's end, at least 40 px high, 4 px over what follows.
+/// [SheetSizes.title], [under] it muted when given, then [line], one that
+/// comes and goes, and [trailing] at the row's end, at least 40 px high, 4 px
+/// over what follows.
 class SheetTitle extends StatelessWidget {
   const SheetTitle({
     super.key,
     required this.title,
     this.under,
+    this.line,
     this.trailing = const [],
   });
 
@@ -2161,6 +2283,7 @@ class SheetTitle extends StatelessWidget {
 
   final Widget title;
   final TextSpan? under;
+  final Widget? line;
   final List<Widget> trailing;
 
   @override
@@ -2203,6 +2326,7 @@ class SheetTitle extends StatelessWidget {
                         color: palette.ink3,
                       ),
                     ),
+                  ?line,
                 ],
               ),
             ),
@@ -3010,8 +3134,14 @@ List<Widget> menuGroups(List<List<Widget>> groups) => [
 /// ([FloatBelow.atPointer]; L512): a [Popover] it builds floats so,
 /// whatever it was given to float under a control. It is built on its
 /// first ask, opening in that frame, and stays built for the next
-/// ([AskedFor]; A318). With [enabled] false, neither does anything.
-class RightClickMenu extends HookWidget {
+/// ([AskedFor]; A318). On a phone, the screen the row is in holds it, or the
+/// sheet, not the row ([RowMenus]). With [enabled] false, neither does
+/// anything.
+///
+/// What [menu]'s items do, they do by the [WidgetRef] it's given, which
+/// stands as long as the menu does: never by one of the row's, or of the list
+/// it is in, either of which can go from under an open menu.
+class RightClickMenu extends HookConsumerWidget {
   const RightClickMenu({
     super.key,
     required this.menu,
@@ -3019,20 +3149,25 @@ class RightClickMenu extends HookWidget {
     this.enabled = true,
   });
 
-  final Widget Function(BuildContext context, int asked) menu;
+  final Widget Function(BuildContext context, WidgetRef ref, int asked) menu;
   final Widget child;
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final at = useState<Offset?>(null);
     final asked = useState(0);
+    final row = useMemoized(Object.new);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final screen = phone ? RowMenus._of(context) : null;
+    // While its menu is the screen's last, it shows what the row says now.
+    if (enabled) screen?._again(row, () => _onScreen(context, screen));
     void ask(Offset where) {
+      if (screen != null) return screen._ask(row, _onScreen(context, screen));
       at.value = where;
       asked.value++;
     }
 
-    final phone = FormFactor.of(context) == FormFactor.phone;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -3048,18 +3183,122 @@ class RightClickMenu extends HookWidget {
           excludeFromSemantics: !phone,
           child: child,
         ),
-        if (enabled)
+        if (enabled && screen == null)
           Positioned(
             left: at.value?.dx ?? 0,
             top: at.value?.dy ?? 0,
             child: _AtPointer(
               at: true,
-              child: AskedFor(asked: asked.value, builder: menu),
+              child: AskedFor(
+                asked: asked.value,
+                builder: (context, asked) => menu(context, ref, asked),
+              ),
             ),
           ),
       ],
     );
   }
+
+  /// Its menu as [screen] builds it, by a [WidgetRef] of the screen's: in the
+  /// themes its row has, and under the gate of the view its row is in.
+  Widget Function(BuildContext context, int asked) _onScreen(
+    BuildContext context,
+    _RowMenusState screen,
+  ) {
+    final themes = InheritedTheme.capture(from: context, to: screen.context);
+    final gate = context
+        .getInheritedWidgetOfExactType<PointerGateScope>()
+        ?.gate;
+    return (_, asked) {
+      final menu = themes.wrap(
+        Consumer(builder: (context, ref, _) => this.menu(context, ref, asked)),
+      );
+      return gate == null ? menu : PointerGateScope(gate: gate, child: menu);
+    };
+  }
+}
+
+/// Holds, over [child], a phone's screen or its sheet, the menu a long press
+/// last asked for on one of its rows ([RightClickMenu]), and the questions and
+/// sheets its items open: the screen's, not the row's, so that they stand, and
+/// still do what they say, once the row goes, as its chat is archived
+/// elsewhere, or its whole list, as with the last of what you haven't posted
+/// (loading.md, *Out of reach*; A570). It takes no room.
+class RowMenus extends StatefulWidget {
+  const RowMenus({super.key, required this.child});
+
+  final Widget child;
+
+  /// The screen or the sheet [context] is in, if it holds its rows' menus.
+  static _RowMenusState? _of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_RowMenusIn>()?.screen;
+
+  @override
+  State<RowMenus> createState() => _RowMenusState();
+}
+
+class _RowMenusState extends State<RowMenus> {
+  /// The row whose menu it holds, and the menu, given how many times one was
+  /// asked for.
+  Object? _row;
+  Widget Function(BuildContext context, int asked)? _menu;
+  var _asked = 0;
+
+  /// A long press on [row] asks for its [menu].
+  void _ask(
+    Object row,
+    Widget Function(BuildContext context, int asked) menu,
+  ) => setState(() {
+    _asked++;
+    _row = row;
+    _menu = menu;
+  });
+
+  /// [row] comes again, and its [menu] with it, where it's the one held:
+  /// after this frame, as the screen can't be built from its row's build.
+  void _again(
+    Object row,
+    Widget Function(BuildContext context, int asked) Function() menu,
+  ) {
+    if (!identical(row, _row)) return;
+    final again = menu();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(row, _row)) setState(() => _menu = again);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => _RowMenusIn(
+    screen: this,
+    child: Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        if (_menu case final menu?)
+          Positioned(
+            left: 0,
+            top: 0,
+            // Another row's is another, which its ask builds at once.
+            child: AskedFor(
+              key: ObjectKey(_row),
+              before: 0,
+              asked: _asked,
+              builder: menu,
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Under a phone's screen that holds its rows' menus ([RowMenus]).
+class _RowMenusIn extends InheritedWidget {
+  const _RowMenusIn({required this.screen, required super.child});
+
+  final _RowMenusState screen;
+
+  @override
+  bool updateShouldNotify(_RowMenusIn oldWidget) => false;
 }
 
 /// Whether what [RightClickMenu] builds under it stands at the pointer, as
@@ -3079,15 +3318,26 @@ class _AtPointer extends InheritedWidget {
 }
 
 /// What [builder] builds, given [asked], once [asked] has changed from what
-/// it came with: nothing before, so that a menu or a sheet that waits for
-/// its ask costs nothing to build at rest (A318). Built by that ask, a
-/// [Popover] in it that opens on it ([Popover.openOn]) opens as it would
-/// have had it been built before, in that frame; built, it stays.
+/// it came with, or from [before], as it comes: nothing until then, so that a
+/// menu or a sheet that waits for its ask costs nothing to build at rest
+/// (A318). Built by that ask, a [Popover] in it that opens on it
+/// ([Popover.openOn]) opens as it would have had it been built before, in
+/// that frame; built, it stays.
 class AskedFor extends StatefulWidget {
-  const AskedFor({super.key, required this.asked, required this.builder});
+  const AskedFor({
+    super.key,
+    this.before,
+    required this.asked,
+    required this.builder,
+  });
 
   /// How many times it was asked for.
   final int asked;
+
+  /// How many times it had been asked for before it came; as many as [asked]
+  /// for null. Fewer, it comes by its ask, as a row's menu does in what holds
+  /// it ([RowMenus]).
+  final int? before;
 
   final Widget Function(BuildContext context, int asked) builder;
 
@@ -3110,9 +3360,20 @@ class _AskedForState extends State<AskedFor> {
   var _built = false;
 
   @override
+  void initState() {
+    super.initState();
+    _askedSince(widget.before ?? widget.asked);
+  }
+
+  @override
   void didUpdateWidget(AskedFor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_built || widget.asked == oldWidget.asked) return;
+    _askedSince(oldWidget.asked);
+  }
+
+  /// Asked for since [before], it's built, if it isn't yet.
+  void _askedSince(int before) {
+    if (_built || widget.asked == before) return;
     _built = true;
     _ask.asked = widget.asked;
     WidgetsBinding.instance.addPostFrameCallback((_) => _ask.asked = null);
