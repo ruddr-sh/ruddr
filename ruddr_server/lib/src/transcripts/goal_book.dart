@@ -25,6 +25,10 @@ typedef GoalStand = ({
 /// a turn went by [since].
 typedef UnsaidMet = ({GoalStands goal, DateTime closesAt, bool since});
 
+/// A goal that nothing works toward: when its session's latest turn began,
+/// null before its first (S787; [GoalBook.stopped]).
+typedef StoppedGoal = ({DateTime? turnBeganAt});
+
 /// Neither a goal nor a loop.
 const GoalStand noGoalStand = (goal: null, loop: null, heldAt: null, met: null);
 
@@ -359,6 +363,10 @@ final class GoalBook {
   /// (S541; [GoalPausedAtEnd]), and nothing changed it since.
   var _endedActive = false;
 
+  /// When the latest turn began ([TurnBegins]), a goal's set too, whose agent
+  /// starts on it; null before its first.
+  DateTime? _beganAt;
+
   /// The latest turn of an agent whose own store tells its goal, [ended] null
   /// while it goes on ([StoredTurn]); null before its first.
   ({DateTime began, DateTime? ended})? _turn;
@@ -478,6 +486,19 @@ final class GoalBook {
     _ => null,
   };
 
+  /// When the latest turn began of a goal that stands while nothing works
+  /// toward it, unless its agent's program paused it itself (S787): what a
+  /// resume puts back going where a pause of Ruddr's stopped it, as its record
+  /// tells (AgentService). Null for none, and for one its agent goes on with by
+  /// itself.
+  StoppedGoal? get stopped => switch (_goal) {
+    final goal?
+        when goal.state != ChatGoalState.working &&
+            goal.pausedBy != GoalActor.program =>
+      (turnBeganAt: _beganAt),
+    _ => null,
+  };
+
   /// Takes [fact], the next line's.
   void take(GoalFact fact) {
     switch (fact) {
@@ -499,6 +520,7 @@ final class GoalBook {
         _waiting = false;
         _endedActive = false;
         _clearedAt = null;
+        _beganAt = at;
       case GoalChecked(:final reason):
         if (_goal case final goal?) {
           _goal = goal.copyWith(
@@ -526,8 +548,9 @@ final class GoalBook {
           began: ended ? _turn?.began ?? at : at,
           ended: ended ? at : null,
         );
-      case TurnBegins():
+      case TurnBegins(:final at):
         _waiting = false;
+        _beganAt = at;
         _typed = null;
       case LoopTyped(:final prompt):
         _typed = prompt;
@@ -711,6 +734,7 @@ final class GoalBook {
     if (_waiting) 'waiting': true,
     'clearedAt': ?_clearedAt?.toIso8601String(),
     if (_endedActive) 'endedActive': true,
+    'beganAt': ?_beganAt?.toIso8601String(),
     if (_turn case final turn?)
       'turn': {
         'began': turn.began.toIso8601String(),
@@ -754,6 +778,10 @@ final class GoalBook {
           _ => null,
         }
         .._endedActive = json['endedActive'] == true
+        .._beganAt = switch (json['beganAt']) {
+          final String at => DateTime.parse(at),
+          _ => null,
+        }
         .._turn = switch (json['turn']) {
           {'began': final String began} && final Map<String, Object?> turn => (
             began: DateTime.parse(began),

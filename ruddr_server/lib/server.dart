@@ -1510,6 +1510,12 @@ Future<Serverpod> _start(
     met: metGoals,
     log: (message) => stderr.writeln('goals: $message'),
   )..follow(chatList.tailEvents);
+  // How a pause finds the goal of an agent with no store that tells it (S787).
+  agents.goalOf = (chatId) => chatGoals.standOf(chatId)?.goal;
+  agents.goalWasRead = (chatId) => chatGoals.standOf(chatId) != null;
+  agents.goalRead = chatGoals.readNow;
+  agents.goalReading = chatGoals.reading;
+  chatGoals.moved.listen(agents.goalMoved);
   // A loop's stop its agent makes in the turn a Stop of yours opened is
   // that Stop's, by you (S531).
   agents.sendOnce.follow(chatList.tailEvents);

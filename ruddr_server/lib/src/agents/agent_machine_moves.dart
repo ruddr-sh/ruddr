@@ -1417,6 +1417,21 @@ final class RoomChanged extends AgentMove {
   String get name => 'roomChanged';
 }
 
+/// Its session's goal moved, set, met, paused or going on, as it's read now
+/// (S787; [AgentWorld.goalGoing]): its record keeps whether it's under way.
+final class GoalMoved extends AgentMove {
+  const GoalMoved();
+
+  @override
+  bool get turn => true;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'its goal moved');
+
+  @override
+  String get name => 'goalMoved';
+}
+
 /// The auto-compact window its agent's settings save for the model it runs
 /// on may be another now (S596; AgentWorld.windows): its settings were
 /// written, or it runs on another model. It changes no record: the rules
@@ -1448,6 +1463,7 @@ final class TranscriptsRead extends AgentMove {
     this.turnIn,
     this.left,
     this.calls = const {},
+    this.goalGoing,
     this.forLoss = false,
   });
 
@@ -1477,6 +1493,11 @@ final class TranscriptsRead extends AgentMove {
   /// still ran as [lost] ended (S699), as [WorkLeft.running] names each:
   /// what a pause that cut that turn ended with it.
   final Set<String> calls;
+
+  /// Whether its goal was under way as [lost] ended (S787), between two of its
+  /// turns too, met or given up while the server was down included. Null when
+  /// none was read: its record's stands.
+  final bool? goalGoing;
 
   /// Whether it began once its record waited on it for [lost]'s loss
   /// ([TerminalRec.lossUnread]), as stored, so that it read [left] for it

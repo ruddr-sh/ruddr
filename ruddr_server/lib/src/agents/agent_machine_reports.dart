@@ -1208,6 +1208,7 @@ abstract final class _Reports {
             awayFrom: record.latestTerminal?.awayFromNext,
             owesLoop: _owesLoop(record, launch),
             owesGoal: _owesGoal(record, launch, o),
+            goalStopped: _goalStopped(record, launch),
             owesLine: _owesLine(record, launch),
             holdsFrom: _holdsFrom(record, launch, o.now),
             turnedBefore: _turnedBefore(record, launch),
@@ -1241,6 +1242,7 @@ abstract final class _Reports {
           awayFrom: record.latestTerminal?.awayFromNext,
           owesLoop: _owesLoop(record, launch),
           owesGoal: _owesGoal(record, launch, o),
+          goalStopped: _goalStopped(record, launch),
           owesLine: _owesLine(record, launch),
           holdsFrom: _holdsFrom(record, launch, o.now),
           turnedBefore: _turnedBefore(record, launch),
@@ -1384,14 +1386,26 @@ abstract final class _Reports {
       launch.session &&
       (opens.goalOutOfUsage ||
           (programOf(record.kind)?.endPausesGoal ?? false) ||
-          switch (record.latestTerminal) {
-            final before? =>
-              before.owesGoal ||
-                  record.pauses.any(
-                    (it) => it.goalGoing && it.took == before.id,
-                  ),
-            null => false,
-          });
+          (record.latestTerminal?.owesGoal ?? false) ||
+          _goalStopped(record, launch));
+
+  /// Whether a pause of Ruddr's, or a restart, stopped the goal of [launch]'s
+  /// session while it was under way, in its turn or between two
+  /// ([TerminalRec.goalGoing]), and it waits still
+  /// ([TerminalRec.goalStopped]; S787).
+  static bool _goalStopped(AgentRecord record, LaunchRec launch) =>
+      launch.kind == LaunchKind.resume &&
+      launch.session &&
+      switch (record.latestTerminal) {
+        final before? =>
+          (before.owesGoal && before.goalStopped) ||
+              (before.goalGoing && before.phase == TerminalPhase.lost) ||
+              record.pauses.any(
+                (it) =>
+                    (it.goalGoing || before.goalGoing) && it.took == before.id,
+              ),
+        null => false,
+      };
 
   /// Whether [launch] is the first, whose answer was lost and whose wait
   /// for its terminal ran out, the latest attempt still: its chat ended
@@ -1459,6 +1473,7 @@ abstract final class _Reports {
         own: !killed,
         owesLoop: _owesLoop(record, it),
         owesGoal: _owesGoal(record, it, o),
+        goalStopped: _goalStopped(record, it),
         owesLine: _owesLine(record, it),
         loads: record.bringsIn(it),
         cameInAt: record.latestTerminal?.cameInAt,
@@ -2022,6 +2037,7 @@ abstract final class _Handle {
     DateTime? awayFrom,
     bool owesLoop = false,
     bool owesGoal = false,
+    bool goalStopped = false,
     EndedWork? owesLine,
     HoldsFrom? holdsFrom,
     bool turnedBefore = false,
@@ -2039,6 +2055,7 @@ abstract final class _Handle {
         awayFrom: awayFrom,
         owesLoop: owesLoop,
         owesGoal: owesGoal,
+        goalStopped: goalStopped,
         // Its session takes them from its settings as it starts (S596).
         windows: opens.windows,
         owesLine: owesLine,
@@ -2098,6 +2115,7 @@ abstract final class _Handle {
     bool own = false,
     bool owesLoop = false,
     bool owesGoal = false,
+    bool goalStopped = false,
     EndedWork? owesLine,
     bool loads = false,
     ({String path, int offset})? cameInAt,
@@ -2118,6 +2136,7 @@ abstract final class _Handle {
           ownEnd: own,
           owesLoop: owesLoop,
           owesGoal: owesGoal,
+          goalStopped: goalStopped,
           owesLine: owesLine,
           loads: loads,
           cameInAt: cameInAt,

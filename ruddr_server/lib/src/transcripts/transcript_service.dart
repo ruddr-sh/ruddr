@@ -22,7 +22,7 @@ import 'chat_links.dart';
 import 'chat_map.dart';
 import 'chat_tokens.dart';
 import 'chat_work.dart';
-import 'goal_book.dart' show GoalStand, noGoalStand;
+import 'goal_book.dart' show GoalStand, StoppedGoal, noGoalStand;
 import 'goal_reader.dart';
 import 'chat_tail.dart';
 import 'file_tail.dart';
@@ -754,6 +754,21 @@ final class TranscriptService {
     if (chat == null) return null;
     final transcripts = await transcriptsOf(chatId);
     return _goals.activeAtEnd(
+      chatId,
+      chat.agentKind,
+      [for (final transcript in transcripts) transcript.path],
+      agents: _agentsOf(chat, transcripts),
+    );
+  }
+
+  /// Chat [chatId]'s goal that nothing works toward, read as [goals] reads its
+  /// goal (S787; ChatGoalReader.stopped). Null for none, or a chat this server
+  /// doesn't have.
+  Future<StoppedGoal?> goalStopped(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return null;
+    final transcripts = await transcriptsOf(chatId);
+    return _goals.stopped(
       chatId,
       chat.agentKind,
       [for (final transcript in transcripts) transcript.path],

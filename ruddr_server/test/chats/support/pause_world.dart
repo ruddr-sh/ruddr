@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/agents/version_moves.dart';
+import 'package:ruddr_server/src/chats/chat_goals.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
@@ -356,6 +357,24 @@ final class PauseWorld {
       settings: settings,
       tailPace: tailPace,
     )..routines = itsRoutines;
+    // Each chat's goal and loop, read as its tail reads on, as `run` has them.
+    final goalsWait = <Future<void>>[];
+    final goalsTell = <Future<void>>[];
+    final goals = ChatGoals(
+      read: (chatId) async {
+        await Future.wait(goalsWait);
+        final stand = await transcripts.goals(chatId);
+        if (goalsTell.isNotEmpty) await goalsTell.removeAt(0);
+        return stand;
+      },
+      log: logLines.add,
+    )..follow(list.tailEvents);
+    addTearDown(goals.close);
+    agents.goalOf = (chatId) => goals.standOf(chatId)?.goal;
+    agents.goalWasRead = (chatId) => goals.standOf(chatId) != null;
+    agents.goalRead = goals.readNow;
+    agents.goalReading = goals.reading;
+    goals.moved.listen(agents.goalMoved);
     final compactor = Compactor(
       agents: agents,
       transcripts: transcripts,
@@ -447,6 +466,8 @@ final class PauseWorld {
       trusts,
     );
     world.saidFiles = saidFiles;
+    world.goalsWait = goalsWait;
+    world.goalsTell = goalsTell;
     // A coordinator's picks for its members go through the same (L213).
     team.picks = world.picks;
     transcripts.start();
@@ -514,6 +535,13 @@ final class PauseWorld {
   final ChatStreams streams;
   final Compactor compactor;
   final Pauses pauses;
+
+  /// What each read of a chat's goal waits for, as one that takes long.
+  late final List<Future<void>> goalsWait;
+
+  /// What the next reads of a chat's goal wait for, one each, in their order,
+  /// once they have read it and before they tell it: taken as each waits.
+  late final List<Future<void>> goalsTell;
 
   /// The relaunches, when the world was started with them.
   final Relaunches? relaunches;
@@ -709,8 +737,14 @@ final class PauseWorld {
   /// fleet to show it, even for a moment, as [statusShown] does. A test
   /// whose rest relaunches the agent waits on the relaunch, what the rest
   /// causes, rather than on its old terminal (L229, L230).
-  Future<void> status(String agentId, String state) async {
-    final shown = await statusShown(agents, terminals, agentId, state);
+  Future<void> status(String agentId, String state, {String? words}) async {
+    final shown = await statusShown(
+      agents,
+      terminals,
+      agentId,
+      state,
+      msg: words,
+    );
     // Its record takes hc's word after the fleet shows it (S168), when the
     // terminal is its record's.
     await agents.until(

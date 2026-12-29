@@ -280,6 +280,11 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get endPausesGoal => true;
 
+  /// Its stop pauses its active goal as your `/goal pause` does, with nothing
+  /// in its store to tell the two apart (S530's probe; [grokPausedBy]).
+  @override
+  bool get stopPausesGoal => true;
+
   @override
   ChoicesReader choicesReader() => GrokChoices();
 

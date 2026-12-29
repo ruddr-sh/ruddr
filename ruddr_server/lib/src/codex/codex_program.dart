@@ -235,6 +235,9 @@ final class CodexProgram extends AgentProgram {
   bool get stopPausesGoal => true;
 
   @override
+  bool get storeTellsGoal => true;
+
+  @override
   GoalStands? goalHeldIn(String home, String session, {String? logins}) =>
       codexGoalHeld(home, session, logins: logins);
 
