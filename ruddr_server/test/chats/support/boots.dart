@@ -17,6 +17,10 @@ final class Boots {
   var _boot = 1;
   DateTime _at;
 
+  /// The late start of the server that started last.
+  LateStart get running => _running;
+  late LateStart _running;
+
   static Future<Boots> on(FakeClock clock) async =>
       Boots._('${(await scratchFolder()).path}/boot', clock);
 
@@ -28,7 +32,7 @@ final class Boots {
 
   /// The late start of a server that starts now, which waits for nothing,
   /// as one in WSL.
-  LateStart start() => LateStart(
+  LateStart start() => _running = LateStart(
     waits: false,
     boot: () async => (id: 'boot-$_boot', uptime: _clock.now().difference(_at)),
     record: _record,

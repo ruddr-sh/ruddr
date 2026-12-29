@@ -58,8 +58,13 @@
 # entry is written again only where it still is; and nothing's said or
 # opened.
 #
-# --remove takes the app, its entry and its icon out, and leaves the server,
-# saying how to take that out too, and what allow-pages.sh wrote, where it did.
+# --remove takes the app, its entry and its icon out, and what allow-pages.sh
+# wrote, where it may. It tells the server that app put in, by a word in the
+# server's folder, app.removed, which leaves by itself a minute later, its
+# agents with it (A554; ruddr_server/lib/src/machine/app_gone.dart), as it
+# does where you deleted the app's folder first, which tells no server
+# anything. Putting the app in again takes the word back. Any other server
+# stays, and it says how to take that out too. Your data stays either way.
 #
 # For tests: RUDDR_RELEASES names another place the files are downloaded
 # from, RUDDR_RELEASE_KEY a file with another public key, and INSTALL_ROOT
@@ -68,6 +73,7 @@
 releases=${RUDDR_RELEASES:-https://github.com/ruddr-sh/ruddr/releases/latest/download}
 archive=Ruddr-linux-x64.tar.gz
 id=sh.ruddr.app
+server=ruddr-server.service
 system_root=${INSTALL_ROOT:-}
 stage=""
 
@@ -405,6 +411,7 @@ install_app() {
     put_back || stop "Putting the new Ruddr in place failed, and so did putting back the one there, which is in $app/.going. Run this again."
     stop "Putting the new Ruddr in place failed. Nothing changed."
   fi
+  rm -f "$removed" || :
   # One left in .going/ is named so by the next run.
   if set_aside; then drop_unused; fi
   trap 'exit 1' HUP INT TERM
@@ -420,7 +427,19 @@ install_app() {
 # $1 as the one word a shell reads it as, in quotes.
 shell_word() { printf "'%s'\n" "$(printf '%s\n' "$1" | sed "s/'/'\\\\''/g")"; }
 
+# Whether the server here is one the app in the folder $1 put in, as its unit
+# names it, quoted for systemd as the server's own install.sh quotes it.
+serves() {
+  named=$(printf '%s\n' "$1" |
+    sed -e 's/%/%%/g' -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+  grep -qxF -- "Environment=\"RUDDR_APP=linux:$named\"" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$server" 2> /dev/null
+}
+
 remove_app() {
+  leaves=""
+  # Its folder as its server's unit names it, which you may have deleted.
+  took=$(readlink -f "$app" 2> /dev/null) || took=""
   if [ ! -d "$app" ] && [ ! -e "$entry" ]; then
     printf "Ruddr isn't in your apps.\n"
   else
@@ -428,11 +447,19 @@ remove_app() {
     rm -rf "$app"
     printf 'Ruddr is out of your apps.\n'
   fi
+  # One that doesn't run reads it as it next starts.
+  if [ -n "$took" ] && serves "$took" &&
+    printf 'linux:%s\n' "$took" 2> /dev/null > "$removed" &&
+    systemctl --user --quiet is-active "$server" 2> /dev/null; then
+    leaves=1
+  fi
   profile=/etc/apparmor.d/ruddr-pages
   if [ -e "$system_root$profile" ] && ! rm -f "$system_root$profile" 2> /dev/null; then
     printf '%s\n' "What allow-pages.sh wrote stays, and allows nothing now: sudo rm $profile"
   fi
-  if [ -f "$data_home/ruddr/uninstall.sh" ]; then
+  if [ -n "$leaves" ]; then
+    printf 'Its server stops in a minute, and its agents with it. Your data stays.\n'
+  elif [ -f "$data_home/ruddr/uninstall.sh" ]; then
     printf '%s\n' "Its server stays. To take it out too, and keep your data: sh $(shell_word "$data_home/ruddr/uninstall.sh")"
   fi
 }
@@ -465,6 +492,7 @@ main() {
     app=$data_home/ruddr-app
   fi
   entry=$data_home/applications/$id.desktop
+  removed=$data_home/ruddr/app.removed
   if [ "$mode" = remove ]; then
     remove_app
     return 0

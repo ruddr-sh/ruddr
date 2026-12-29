@@ -1831,24 +1831,44 @@ Future<Serverpod> _start(
   // So does a server that opened its database while your PC's disk could
   // only be read, once it's back (S749).
   diskWrites.restart = appRestart.now;
-  // The Mac app it came in, gone to the Trash, takes it along (A539): once
-  // it's been gone a minute, its agents end, and it stops for good.
-  if (carried && Platform.isMacOS) {
-    final gone = AppGone.of(Platform.resolvedExecutable);
-    gone.watch(() async {
+  // The app it goes with takes it along: the Mac app it came in, gone to the
+  // Trash (A539), or the one on Windows or Linux that put it in, by the name
+  // its unit keeps (A554). Once it's been gone a minute, its agents end, and
+  // it stops for good, unless the app is back by then.
+  final gone = carried && Platform.isMacOS
+      ? AppGone.of(Platform.resolvedExecutable)
+      : installed
+      ? AppGone.named(
+          environment[AppGone.variable],
+          onWsl: wslDistro != null,
+          dataFolder: thisMachine.dataFolder,
+        )
+      : null;
+  if (gone != null) {
+    Future<void> leave() async {
       void say(String message) => stderr.writeln('app: $message');
-      say('Ruddr is gone from ${gone.app}, so its server stops');
-      await leaveWithApp(
+      say('Ruddr is gone from this computer, ${gone.app}: its server stops');
+      final left = await leaveWithApp(
         stopAgents: pauses.stopAll,
+        isBack: gone.isBack,
         cli: CarriedServer.cliIn(environment['HOME'] ?? ''),
         stop: () => pod.shutdown(exitProcess: false),
-        letGo: () => bootOut(CarriedServer.job, userId: system.userId!),
+        forgetBoot: lateStart.forget,
+        letGo: () => carried
+            ? bootOut(CarriedServer.job, userId: system.userId!)
+            : uninstallService(
+                thisMachine.dataFolder,
+                environment: environment,
+              ),
         log: say,
       );
+      if (!left) return gone.watch(leave);
       await stdout.flush();
       await stderr.flush();
       exit(0);
-    });
+    }
+
+    gone.watch(leave);
     pod.experimental.shutdownTasks.addTask('App', () async => gone.close());
   }
   await onLoopbackOnly(pod.start);

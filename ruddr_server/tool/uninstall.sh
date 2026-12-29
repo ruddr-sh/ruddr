@@ -13,6 +13,10 @@
 #
 #   uninstall.sh
 #
+# The server runs it by itself once the app it goes with is gone from this
+# computer (A554; lib/src/machine/app_gone.dart). The word that Linux's app
+# left of that, app.removed, goes too.
+#
 # The data folder is the server's own, as install.sh finds it: ruddr in
 # $XDG_DATA_HOME when that's an absolute path, else in ~/.local/share.
 # SYSTEMCTL names another command to run, for tests.
@@ -52,7 +56,7 @@ if [ -d "$service_dir" ] && [ ! -L "$service_dir" ]; then
   rm -rf "$service_dir"/*.new "$service_dir"/*.old
   rm -f "$service_dir/uninstall.sh" "$service_dir/.uninstall.sh.part" \
     "$service_dir/restore.sh" "$service_dir/.restore.sh.part" \
-    "$service_dir/install.sh"
+    "$service_dir/install.sh" "$service_dir/app.removed"
 fi
 rm -f "$HOME/.local/bin/ruddr" "$HOME/.local/bin/.ruddr.new"
 if [ -e "$service_dir/ruddr.db" ]; then
