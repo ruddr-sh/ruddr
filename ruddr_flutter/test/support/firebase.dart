@@ -90,6 +90,11 @@ final class FakeFirebase {
   /// Each auto-init's ask held, in order.
   final heldAutoInits = <Completer<void>>[];
 
+  /// What an iPhone's settings have of the app's notifications, as
+  /// FlutterFire's iOS side reads them, each by its number there; none for a
+  /// phone whose settings no test reads.
+  Map<String, int>? settings;
+
   /// Each call the app made of FCM's native side, by its method, in
   /// order: auto-init's with what it set it to.
   final calls = <String>[];
@@ -126,6 +131,8 @@ final class FakeFirebase {
           _made = true;
         }
         return {'token': token};
+      case 'Messaging#getNotificationSettings' when settings != null:
+        return settings;
       // An iPhone's target comes once APNs gave the phone its own.
       case 'Messaging#getAPNSToken':
         calls.add(call.method);

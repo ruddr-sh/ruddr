@@ -23,6 +23,7 @@ import '../shell/pairing_state.dart';
 import '../shell/out_of_reach.dart' show phoneUnreachedProvider;
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart' show draftRowsProvider;
+import '../shell/notifications_off.dart' show phoneCalledWhileOffProvider;
 import '../shell/project_numbers.dart' show openNumbersProvider;
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
@@ -75,6 +76,7 @@ class Home extends HookConsumerWidget {
     final diskTroubled = ref.watch(
       phoneDiskTroubleProvider.select((trouble) => trouble != null),
     );
+    final calledWhileOff = ref.watch(phoneCalledWhileOffProvider);
     final projects =
         ref.watch(railProvider.select((rail) => rail.view)) ==
         RailView.projects;
@@ -154,8 +156,9 @@ class Home extends HookConsumerWidget {
     // At its foot, the machine in Chats, and in Projects every project,
     // where the machine was, fading in and out as the views change; under
     // them, while the server can't be reached or its disk keeps nothing or
-    // soon won't (A536), the foot that says so, as the machine's does in
-    // Chats, and in the demo its band, with Leave, in either view
+    // soon won't (A536), or once something called you with the phone's
+    // notifications off (A599), the foot that says so, as the machine's does
+    // in Chats, and in the demo its band, with Leave, in either view
     // (stores-demo/p1 A).
     // The same foot each time, so that what changes Home, as a chat's
     // latest line, builds no part of it.
@@ -166,7 +169,7 @@ class Home extends HookConsumerWidget {
     final demo = ref.watch(leaveDemoProvider) != null;
     final lostFoot = Fold(
       fades: true,
-      child: projects && (unreached || diskTroubled || demo)
+      child: projects && (unreached || diskTroubled || calledWhileOff || demo)
           ? const MachineFoot(figures: false)
           : null,
     );

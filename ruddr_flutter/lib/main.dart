@@ -45,6 +45,7 @@ import 'src/shell/mac_notifications.dart';
 import 'src/shell/mac_presence.dart';
 import 'src/shell/out_of_reach.dart';
 import 'src/shell/network_marks.dart';
+import 'src/shell/notifications_off.dart' show OffKeptFile;
 import 'src/shell/pc_network.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/plan.dart' show PlanToldFile;
@@ -146,7 +147,7 @@ Future<void> main(List<String> given) async {
     TargetPlatform.linux => LinuxPresence(),
     _ => null,
   };
-  final notifications = switch (defaultTargetPlatform) {
+  final SystemNotifications? notifications = switch (defaultTargetPlatform) {
     TargetPlatform.windows => await WindowsNotifications.start(
       icon: [
         File(Platform.resolvedExecutable).parent.path,
@@ -335,6 +336,8 @@ Future<void> main(List<String> given) async {
     handedView: handedView,
     sends: sends,
     dialogFolders: desktop ? DialogFoldersFile.here() : null,
+    // What this device says of its notifications being off (A599).
+    notificationsOff: OffKeptFile.here(),
     changes: () => KnownChanges.load(
       build: installedBuild,
       asset: changesAsset(rootBundle),

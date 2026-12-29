@@ -8,6 +8,9 @@ import 'package:ruddr_flutter/src/model/call.dart';
 /// flutter_local_notifications' channel to its macOS side.
 const _channel = MethodChannel('dexterous.com/flutter/local_notifications');
 
+/// The Mac runner's first channel (macos/Runner/MainFlutterWindow.swift).
+const _runner = MethodChannel('ruddr/send_key');
+
 /// What a notification says and how it comes: its [title] over its [body],
 /// and whether it comes as a [banner], with a [sound], while the app is in
 /// front.
@@ -28,6 +31,11 @@ class FakeMacNotifications {
     MacOSFlutterLocalNotificationsPlugin.registerWith();
     _messenger.setMockMethodCallHandler(_channel, _handle);
     addTearDown(() => _messenger.setMockMethodCallHandler(_channel, null));
+    _messenger.setMockMethodCallHandler(
+      _runner,
+      (call) async => call.method == 'notifies' ? _allowed : null,
+    );
+    addTearDown(() => _messenger.setMockMethodCallHandler(_runner, null));
   }
 
   final TestDefaultBinaryMessenger _messenger;
@@ -47,6 +55,12 @@ class FakeMacNotifications {
   String? _launch;
 
   final _answers = <Completer<bool>>[];
+
+  /// How many times Ruddr's own page of them opened in System Settings.
+  var settingsOpened = 0;
+
+  /// Turns them on or off in System Settings.
+  void turn({required bool on}) => _allowed = on;
 
   /// Answers macOS's question.
   void answer({required bool allow}) {
@@ -118,6 +132,9 @@ class FakeMacNotifications {
           sound: details?['presentSound'] ?? true,
         );
         _payloads[id] = posted['payload'] as String;
+      case 'openAppNotificationSettings':
+        settingsOpened++;
+        return true;
       case 'cancel':
         shown.remove(call.arguments as int);
     }

@@ -21,6 +21,7 @@ import 'note_toast.dart';
 import 'on_show.dart' show OnShow;
 import 'mentions.dart' show chatNamesProvider;
 import 'machine_state.dart';
+import 'notifications_off.dart' show notificationsOffProvider;
 import 'menu_toast.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
@@ -143,6 +144,8 @@ class Calls extends HookConsumerWidget {
         case null:
       }
     });
+    // Whether this device shows them at all, read from its start (A599).
+    ref.listen(notificationsOffProvider, (_, _) {});
     final pairedTold = _usePairedToast(ref);
     _usePush(ref, latestShows, pairedTold: pairedTold);
     return Stack(
@@ -292,9 +295,10 @@ bool _usePairedToast(WidgetRef ref) {
 
 /// The phone's push (calls.md, *A42's answers* and its precision 2): once
 /// the phone is paired, its token registered at each start and refresh, and
-/// the permission to notify asked for, once: as the app starts, or, as the
-/// phone pairs in it, once Home stands there alone and has said so
-/// ([pairedTold]), never while you type its PC's address (A415); each
+/// the permission to notify asked for, once, until you answered it: as the
+/// app starts, or, as the phone pairs in it, once Home stands there alone and
+/// has said so ([pairedTold]), never while you type its PC's address (A415),
+/// then read again (A599); each
 /// notification you tap opening its item, and, in front, each notification
 /// of a call FCM says stopped waiting on you taken down (S112; L139). Coming
 /// to the front takes none down: only a call's gone, your own swipe or your
@@ -351,7 +355,8 @@ void _usePush(
     if (push == null || !asks || push == asked.value) return null;
     void ask() {
       asked.value = push;
-      unawaited(push.askPermission());
+      final off = ref.read(notificationsOffProvider.notifier);
+      unawaited(push.askPermission().whenComplete(off.readAgain));
     }
 
     if (pairsHere) return onceMoved(ref.context, ask);

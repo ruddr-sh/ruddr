@@ -10,6 +10,7 @@
 namespace {
 
 using winrt::Windows::Data::Xml::Dom::XmlDocument;
+using winrt::Windows::UI::Notifications::NotificationSetting;
 using winrt::Windows::UI::Notifications::ToastNotification;
 using winrt::Windows::UI::Notifications::ToastNotificationManager;
 
@@ -47,6 +48,13 @@ CallNotificationsChannel(flutter::BinaryMessenger* messenger,
           ToastNotificationManager::CreateToastNotifier(app).Show(toast);
         } else if (call.method_name() == "remove") {
           ToastNotificationManager::History().Remove(tag, kGroup, app);
+        } else if (call.method_name() == "notifies") {
+          const bool notifies =
+              ToastNotificationManager::CreateToastNotifier(app).Setting() ==
+              NotificationSetting::Enabled;
+          return [notifies](auto& result) {
+            result.Success(flutter::EncodableValue(notifies));
+          };
         } else {
           return [](auto& result) { result.NotImplemented(); };
         }

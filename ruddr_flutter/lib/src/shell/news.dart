@@ -206,19 +206,41 @@ bool newsIn(
   return _newsOf(chat, chats, decisions, shown: shown).isNotEmpty;
 }
 
+/// Whether something called you after [from] and by [to], and still waited
+/// for you at [to] (A599): news of a chat, or of a member's, that [newsIn]
+/// marks, each chat last seen by then, on any device, when [seenOf] says.
+bool calledBetween(
+  DateTime from,
+  DateTime to,
+  List<Chat> chats,
+  List<Decision>? decisions, {
+  required DateTime? Function(Chat chat) seenOf,
+}) => chats.any(
+  (chat) => _newsOf(
+    chat,
+    chats,
+    decisions,
+    seenOf: seenOf,
+  ).any((at) => at != null && at.isAfter(from) && !at.isAfter(to)),
+);
+
+/// When you last saw [chat], on any device, as its row has it.
+DateTime? _seenAt(Chat chat) => chat.seenAt;
+
 /// When each news of [chat]'s team came that [newsIn] marks it for, null for
-/// one that doesn't say.
+/// one that doesn't say, each chat last seen when [seenOf] says.
 Iterable<DateTime?> _newsOf(
   Chat chat,
   List<Chat> chats,
   List<Decision>? decisions, {
   ChatId? shown,
+  DateTime? Function(Chat chat) seenOf = _seenAt,
 }) sync* {
   final team = [chat, ...membersOf(chat, chats)];
   for (final each in team) {
     if (each.id == shown) continue;
     final member = each.id != chat.id;
-    final seen = member ? _later(each.seenAt, chat.seenAt) : each.seenAt;
+    final seen = member ? _later(seenOf(each), seenOf(chat)) : seenOf(each);
     bool after(DateTime? at) => seen == null || at == null || at.isAfter(seen);
 
     // Once its row carries its machine's reading, that alone: none before

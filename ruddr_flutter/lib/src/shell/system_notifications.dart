@@ -9,6 +9,7 @@ import 'package:ruddr_client/call_words.dart' show notifiedTitleOf;
 
 import '../app.dart' show appName;
 import '../model/call.dart';
+import '../model/notifying_device.dart';
 import 'clock_icon.dart';
 import 'goes_on_closed.dart' show ClosedNote;
 import 'mentions.dart' show ChatNames;
@@ -171,7 +172,8 @@ void reportNotifying(Object error, StackTrace stack, String doing) =>
 /// An app that runs from a package has the ID its package gives it, and its
 /// manifest names [activator] (`windows/package/AppxManifest.xml`), so a
 /// click once the app has gone, as in the notification centre, starts it.
-final class WindowsNotifications implements SystemNotifications, ClosedNote {
+final class WindowsNotifications
+    implements SystemNotifications, ClosedNote, NotifyingDevice {
   WindowsNotifications._(this._app);
 
   /// The app's own ID with Windows with no package, the same in every
@@ -248,6 +250,25 @@ final class WindowsNotifications implements SystemNotifications, ClosedNote {
 
   @override
   Future<void> remove(Call call) => _call('remove', {'tag': '${call.id}'});
+
+  /// Whether Windows shows what calls you: with notifications on, and
+  /// Ruddr's own switch among them. Do not disturb leaves both on.
+  @override
+  Future<bool?> notifies() async {
+    try {
+      return await _channel.invokeMethod<bool>('notifies', {'app': _app});
+    } on MissingPluginException {
+      // A build without it, as a test's.
+      return null;
+    } on PlatformException {
+      // Windows doesn't know Ruddr's ID yet, as before its first one.
+      return null;
+    }
+  }
+
+  /// Windows asks nobody: they're on until you turn them off.
+  @override
+  Future<bool> askAgain() async => false;
 
   final _closedPicked = StreamController<ClockPick>.broadcast();
 

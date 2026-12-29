@@ -7,7 +7,8 @@ import 'package:firebase_app_installations/firebase_app_installations.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_client/local_server.dart' show findWithin;
@@ -20,19 +21,24 @@ import '../backend/server_api.dart';
 import '../backend/token_keep.dart';
 import '../backend/wire.dart' show devicePlatformOf;
 import '../model/call.dart';
+import '../model/notifying_device.dart';
 import '../model/phone_platform.dart';
+import 'phone_model.dart' show phoneModelChannel;
 
 /// The phone's push (calls.md, *A42's answers*), behind one interface so
-/// that a test stands in: FCM's token, the phone's permission to notify, and
-/// the calls' notifications the app posted while it was behind.
-abstract interface class Push {
+/// that a test stands in: FCM's token, the phone's permission to notify and
+/// whether it does ([NotifyingDevice]), and the calls' notifications the app
+/// posted while it was behind.
+abstract interface class Push implements NotifyingDevice {
   /// The phone's FCM token, or null while FCM has none.
   Future<String?> token();
 
   /// Each token FCM gives the phone after the first.
   Stream<String> get tokens;
 
-  /// Asks the phone for its permission to notify, while it isn't given.
+  /// Asks the phone for its permission to notify, while you never answered
+  /// whether to give it: once you refused, only Open Settings asks again,
+  /// where the phone still does ([askAgain]; A599).
   Future<void> askPermission();
 
   /// The item of each notification you tap, the one that started the app
@@ -261,11 +267,50 @@ final class CallNotifications {
     }
   }
 
-  /// Asks the phone for its permission to notify, while it isn't given:
-  /// Android's, or an iPhone's to show and sound its notifications.
+  /// Asks the phone for its permission to notify, while it was never
+  /// answered: Android's, or an iPhone's to show and sound its
+  /// notifications. An iPhone asks once, whatever you answer; Android would
+  /// ask a second time, which waits for Open Settings ([askAgain]).
   Future<void> askPermission() async {
+    if (await _asksAgain()) return;
     await _android?.requestNotificationsPermission();
     await _iOS?.requestPermissions(alert: true, sound: true);
+  }
+
+  /// Whether Android shows what calls you: with the app's own switch on,
+  /// and its Calls channel's. Null where it doesn't say.
+  Future<bool?> notifiesOnAndroid() async {
+    final android = _android;
+    if (android == null) return null;
+    if (await android.areNotificationsEnabled() == false) return false;
+    final calls = (await android.getNotificationChannels())
+        ?.where((channel) => channel.id == _channel.id)
+        .firstOrNull;
+    return calls?.importance != Importance.none;
+  }
+
+  /// Asks you again where Android still does, once after a refusal; false,
+  /// with nothing asked, where it doesn't, and on an iPhone, which never
+  /// asks twice.
+  Future<bool> askAgain() async {
+    if (!await _asksAgain()) return false;
+    await _android?.requestNotificationsPermission();
+    return true;
+  }
+
+  /// Whether Android asks a second time, as its runner reads it
+  /// (MainActivity).
+  Future<bool> _asksAgain() async {
+    if (_android == null) return false;
+    try {
+      return await phoneModelChannel.invokeMethod<bool>('asksToNotifyAgain') ??
+          false;
+    } on MissingPluginException {
+      // A build without the channel, as a test's.
+      return false;
+    } on PlatformException {
+      return false;
+    }
   }
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
@@ -906,8 +951,50 @@ final class FirebasePush implements Push {
   // ignore: deprecated_member_use
   Stream<String> get tokens => FirebaseMessaging.instance.onTokenRefresh;
 
+  /// Whether the phone was asked for its permission in this run, or had its
+  /// answer: before then, one never asked reads as one that refused, on
+  /// Android.
+  var _asked = false;
+
   @override
-  Future<void> askPermission() => _notifications.askPermission();
+  Future<void> askPermission() async {
+    try {
+      await _notifications.askPermission();
+    } finally {
+      _asked = true;
+    }
+  }
+
+  /// Whether the phone shows what calls you. On an iPhone, with its switch
+  /// on, at least one of its banners, its lock screen and its notification
+  /// centre has them; none in all three shows nothing.
+  @override
+  Future<bool?> notifies() async {
+    if (!_asked) return null;
+    try {
+      if (defaultTargetPlatform != TargetPlatform.iOS) {
+        return await _notifications.notifiesOnAndroid();
+      }
+      final settings = await FirebaseMessaging.instance
+          .getNotificationSettings();
+      return switch (settings.authorizationStatus) {
+        AuthorizationStatus.notDetermined => null,
+        AuthorizationStatus.denied ||
+        AuthorizationStatus.deniedPermanently => false,
+        AuthorizationStatus.authorized || AuthorizationStatus.provisional => [
+          settings.alert,
+          settings.lockScreen,
+          settings.notificationCenter,
+        ].contains(AppleNotificationSetting.enabled),
+      };
+    } catch (_) {
+      // Not told: it says nothing.
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> askAgain() => _notifications.askAgain();
 
   @override
   Stream<CallItem> get tapped => _tapped.stream;

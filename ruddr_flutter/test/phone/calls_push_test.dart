@@ -56,6 +56,12 @@ class _InFrontPush implements Push {
   Future<void> askPermission() => _push.askPermission();
 
   @override
+  Future<bool?> notifies() => _push.notifies();
+
+  @override
+  Future<bool> askAgain() => _push.askAgain();
+
+  @override
   Stream<CallItem> get tapped => _push.tapped;
 
   @override

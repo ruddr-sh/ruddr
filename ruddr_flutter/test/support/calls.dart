@@ -257,6 +257,26 @@ class FakePush implements Push {
   /// How many times the app asked Android for its permission to notify.
   var asked = 0;
 
+  /// Whether the phone shows what calls you, as its settings have it now;
+  /// null while it was never asked.
+  bool? shows = true;
+
+  /// What you answer as Open Settings has the phone ask you again; null
+  /// where the phone asks no more.
+  bool? answersAgain;
+
+  @override
+  Future<bool?> notifies() async => shows;
+
+  @override
+  Future<bool> askAgain() async {
+    final answer = answersAgain;
+    if (answer == null) return false;
+    answersAgain = null;
+    shows = answer;
+    return true;
+  }
+
   /// The calls' notifications showing now, as Android has them.
   final notifications = <PushedCall>[];
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -17,6 +18,7 @@ import '../shell/feedback.dart'
 import '../shell/interrupted.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
+import '../shell/notifications_off.dart';
 import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/pairing_state.dart';
@@ -121,6 +123,9 @@ class MachineFoot extends HookConsumerWidget {
       final pc? when !ref.watch(pcAnswersProvider) => pc,
       _ => null,
     };
+    // Once something called you here with this phone's notifications off, it
+    // says so, till they're on or you close it (A599).
+    final calledWhileOff = ref.watch(phoneCalledWhileOffProvider);
     final feedback = ref.watch(feedbackAsksProvider);
     final instead = lost || unpaired || coreMissing;
     final paint = instead || keepsNothing
@@ -180,6 +185,19 @@ class MachineFoot extends HookConsumerWidget {
                               child: _DiskSays(trouble),
                             ),
                     ),
+                    Fold(
+                      child: !calledWhileOff
+                          ? null
+                          : Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                4,
+                                0,
+                                0,
+                                figures ? 8 : 0,
+                              ),
+                              child: const _CalledWhileOff(),
+                            ),
+                    ),
                     if (figures)
                       _PauseAllFoot(
                         pulls: pulls,
@@ -216,6 +234,39 @@ class _DiskSays extends HookConsumerWidget {
       words: diskTroubleWords(trouble),
       detail: diskTroubleDetail(trouble, now),
       glyph: trouble.keepsNothing ? Glyphs.offline : Glyphs.disk,
+    );
+  }
+}
+
+/// That something called you with this phone's notifications off, as Home's
+/// foot says it over the machine's figures (A599), with Open Settings and ×,
+/// which takes it away.
+class _CalledWhileOff extends ConsumerWidget {
+  const _CalledWhileOff();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final off = ref.read(notificationsOffProvider.notifier);
+    return PhoneFootWords(
+      words: calledWhileOffWords,
+      glyph: Glyphs.alert,
+      action: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PhoneFootAction(
+            label: openSettingsWords,
+            onTap: () => unawaited(off.open()),
+          ),
+          TouchTarget(
+            child: IconButtonGhost(
+              glyph: Glyphs.x,
+              label: 'Close',
+              small: false,
+              onPressed: off.close,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -27,6 +27,10 @@ class FakeWindowsToasts extends FlutterLocalNotificationsPlatform
   /// The toasts that show, in order, each by its app's ID and its tag.
   final showing = <(String app, String tag)>[];
 
+  /// Whether Windows shows the app's toasts, as its settings have it; it
+  /// refuses to say of an ID it doesn't know, as null here.
+  bool? notifies = true;
+
   /// The XML of each toast that shows, by its tag.
   final xml = <String, String>{};
 
@@ -53,6 +57,10 @@ class FakeWindowsToasts extends FlutterLocalNotificationsPlatform
 
   Future<Object?> _handle(MethodCall call) async {
     final given = call.arguments as Map<Object?, Object?>;
+    if (call.method == 'notifies') {
+      if (notifies == null) throw PlatformException(code: 'windows');
+      return notifies;
+    }
     final toast = (given['app']! as String, given['tag']! as String);
     switch (call.method) {
       case 'show':
