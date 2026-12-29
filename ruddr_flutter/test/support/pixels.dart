@@ -31,6 +31,26 @@ class Pixels {
     }
   }
 
+  /// Paints [rect] as a lens sees something: its light and its colours move
+  /// from place to place, and no two pixels side by side are quite alike.
+  void photograph(Rect rect) {
+    var noise = 1;
+    for (var y = rect.top.floor(); y < rect.bottom; y++) {
+      for (var x = rect.left.floor(); x < rect.right; x++) {
+        noise = (noise * 1103515245 + 12345) & 0x7FFFFFFF;
+        final light = 40 + (y * 120) ~/ height + (noise >> 16) % 12;
+        final at = (y * width + x) * 4;
+        _rgba[at] = light + (x * 80) ~/ width;
+        _rgba[at + 1] = light + 20;
+        _rgba[at + 2] = light + 80 - (x * 80) ~/ width;
+        _rgba[at + 3] = 255;
+      }
+    }
+  }
+
+  /// The pixels as they are, four bytes each: red, green, blue and alpha.
+  Uint8List get rgba => _rgba.asUnmodifiableView();
+
   static int _mix(int under, double over, double alpha) =>
       (under * (1 - alpha) + over * 255 * alpha).round().clamp(0, 255);
 

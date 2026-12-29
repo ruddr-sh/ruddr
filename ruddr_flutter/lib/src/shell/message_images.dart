@@ -23,6 +23,7 @@ import '../widgets/whole_pixels.dart';
 import 'composer_images.dart' show pictureBytesOf;
 import 'image_marks.dart';
 import 'message_text.dart';
+import 'photo.dart' show jpegSegments;
 
 /// The bytes of a chat's image, one a message of yours carried: of chat
 /// [key].$1, by its id, [key].$2 (S72).
@@ -634,14 +635,7 @@ Size? imageSizeOf(Uint8List bytes) {
   }
   if (at(0) == 0xFF && at(1) == 0xD8) {
     // A JPEG's frame header names its size, after the segments before it.
-    var index = 2;
-    while (index + 9 < bytes.length) {
-      if (at(index) != 0xFF) return null;
-      final marker = at(index + 1);
-      if (marker == 0xFF) {
-        index++;
-        continue;
-      }
+    for (final (:marker, :from, to: _) in jpegSegments(bytes)) {
       final frame =
           marker >= 0xC0 &&
           marker <= 0xCF &&
@@ -650,11 +644,10 @@ Size? imageSizeOf(Uint8List bytes) {
           marker != 0xCC;
       if (frame) {
         return sized(
-          at(index + 7) << 8 | at(index + 8),
-          at(index + 5) << 8 | at(index + 6),
+          at(from + 7) << 8 | at(from + 8),
+          at(from + 5) << 8 | at(from + 6),
         );
       }
-      index += 2 + (at(index + 2) << 8 | at(index + 3));
     }
   }
   return null;

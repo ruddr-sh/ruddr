@@ -21,12 +21,14 @@ import 'app.dart';
 import 'pngs.dart';
 
 /// The images the composer finds, in place of the system's clipboard and
-/// file picker: [clipboard]'s for Ctrl+V, and [files] for the clip's, or
-/// [refusal], what its dialog throws as it's asked for.
+/// file picker: [clipboard]'s for Ctrl+V, and [files] for the clip's, each
+/// with why others beside them can't go, [refused], or [refusal], what the
+/// clip's dialog throws as it's asked for.
 final class GivenImages {
   GivenImages({
     this.clipboard,
     this.files = const [],
+    this.refused = const [],
     this.refusal,
     this.dropped = const {},
   });
@@ -36,6 +38,9 @@ final class GivenImages {
 
   /// The files the clip's picker picks.
   List<YourImage> files;
+
+  /// Why each of the others pasted or picked can't go to the server.
+  List<FormatException> refused;
 
   /// The pictures among what's dropped, by the path or the web address each
   /// is dropped as, one still being read as its future, or why one can't be
@@ -55,10 +60,13 @@ class _GivenSources implements ImageSources {
   final GivenImages given;
 
   @override
-  Future<List<YourImage>> pasted(DateTime at) async => [
-    if (given.clipboard case final bytes?)
-      YourImage(name: pastedImageName(at, bytes), bytes: bytes),
-  ];
+  Future<CameImages> pasted(DateTime at) async => (
+    images: [
+      if (given.clipboard case final bytes?)
+        YourImage(name: pastedImageName(at, bytes), bytes: bytes),
+    ],
+    refused: given.refused,
+  );
 
   @override
   Future<YourImage?> dropped(String what) async =>
@@ -70,9 +78,9 @@ class _GivenSources implements ImageSources {
       };
 
   @override
-  Future<List<YourImage>> picked() async => switch (given.refusal) {
+  Future<CameImages> picked() async => switch (given.refusal) {
     final refusal? => throw refusal,
-    null => given.files,
+    null => (images: given.files, refused: given.refused),
   };
 }
 

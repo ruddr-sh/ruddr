@@ -58,12 +58,15 @@ class FakeFileDialog extends FilePickerPlatform {
 
 /// The file at [path], as a dialog gives it, holding [bytes].
 final class PickedFile extends PlatformFile {
-  PickedFile(this.path, this.bytes);
+  PickedFile(this.path, Uint8List this.bytes);
+
+  /// The one at [path], picked and then deleted.
+  PickedFile.gone(this.path) : bytes = null;
 
   @override
   final String path;
 
-  final Uint8List bytes;
+  final Uint8List? bytes;
 
   @override
   Uri get uri => Uri.file(path);
@@ -72,7 +75,8 @@ final class PickedFile extends PlatformFile {
   String get name => File(path).uri.pathSegments.last;
 
   @override
-  Future<Uint8List> readAsBytes() async => bytes;
+  Future<Uint8List> readAsBytes() async =>
+      bytes ?? (throw PathNotFoundException(path, const OSError()));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
