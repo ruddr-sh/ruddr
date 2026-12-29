@@ -312,6 +312,12 @@ class ProjectViewRow extends StatelessWidget {
   }
 }
 
+/// Those of [projects] a Find looking for [find] finds, by their names.
+List<Project> projectsFound(List<Project> projects, String find) => [
+  for (final project in projects)
+    if (findsIn(find, [project.name])) project,
+];
+
 /// Every project at the rail's foot (app.css's `.plist`), in the order they
 /// were made, which never changes, each with its colour, and a dot when one
 /// of its agents needs you (the shell page, project, note 4). It ends at
@@ -329,11 +335,14 @@ class ProjectViewRow extends StatelessWidget {
 /// Projects, every project whose name holds it, folded or not, and those
 /// alone (L391).
 class ProjectList extends ConsumerWidget {
-  const ProjectList({super.key, this.find = ''});
+  const ProjectList({super.key, this.find = '', this.picked});
 
-  /// What Home's Find looks for in Projects on the phone; nothing on the
-  /// desktop's rail, which has no Find.
+  /// What the rail's Find looks for in Projects, or Home's on the phone.
   final String find;
+
+  /// While a Find looks, the project Enter opens, which is the one selected
+  /// then; none on the phone.
+  final ProjectId? picked;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -349,19 +358,19 @@ class ProjectList extends ConsumerWidget {
     };
     final count = needing.where((id) => id != open?.id).length;
     final looks = find.trim().isNotEmpty;
-    final shown = [
-      for (final project in projects)
-        if (looks
-            ? findsIn(find, [project.name])
-            : !folded || project.id == open?.id)
-          project,
-    ];
+    final shown = looks
+        ? projectsFound(projects, find)
+        : [
+            for (final project in projects)
+              if (!folded || project.id == open?.id) project,
+          ];
+    final selected = looks ? picked ?? open?.id : open?.id;
     return Semantics(
       container: true,
       label: 'Projects',
       child: GlideColumn(
         gap: 1,
-        selected: open == null ? null : ValueKey(open.id),
+        selected: selected == null ? null : ValueKey(selected),
         selection: const _RailSelection(),
         children: [
           for (final project in shown)

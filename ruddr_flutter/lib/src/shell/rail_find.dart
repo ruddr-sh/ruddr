@@ -1,0 +1,470 @@
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart' show projectsProvider;
+import '../model/chat.dart';
+import '../model/project.dart';
+import '../theme/motion.dart';
+import '../widgets/buttons.dart';
+import '../widgets/glyph.dart';
+import '../widgets/shown_fade.dart';
+import '../widgets/wheel_glide.dart';
+import 'bring_in.dart' show bringInProvider;
+import 'chat_find.dart';
+import 'chat_list.dart';
+import 'chat_menu.dart' show ArchivedChats;
+import 'decisions_state.dart' show sidePanelProvider;
+import 'find_field.dart' show FindKeys;
+import 'new_chat.dart' show newChatDraftsProvider, newChatProvider;
+import 'open_chat.dart';
+import 'projects_rail.dart' show projectsFound;
+import 'rail.dart' show LensTabs;
+import 'rail_choices.dart';
+import 'rail_state.dart';
+import 'window_keys.dart' show Keys, boxHasCursor;
+
+// The rail's Find (design page 129, state go, rules 5 and 6; L646): the
+// magnifier over the lists, and Ctrl+F with the keys in them, turn the
+// rail's head into its field, the one Home has on the phone ([ListFind]).
+// What it finds shows over the rail's views, which stand under it as you
+// left them, for as it closes. The first one found is ready: Enter opens
+// it, ↑ and ↓ go to another, and Escape or × closes it, the keys and the
+// cursor back where they were.
+
+/// The rail's Find while it's open.
+@immutable
+class RailFind {
+  const RailFind({required this.view, this.back, this.chat, this.project});
+
+  /// What it finds in: Chats or Projects, the one the rail shows.
+  final RailView view;
+
+  /// What had the keys as it opened, which has them again as it closes.
+  final FocusNode? back;
+
+  /// The one ↑ and ↓ went to; none while the first one found is ready.
+  final ChatId? chat;
+  final ProjectId? project;
+
+  RailFind _on({ChatId? chat, ProjectId? project}) =>
+      RailFind(view: view, back: back, chat: chat, project: project);
+}
+
+/// The rail's Find, null while it's closed.
+final railFindProvider = NotifierProvider<RailFindNotifier, RailFind?>(
+  RailFindNotifier.new,
+);
+
+class RailFindNotifier extends Notifier<RailFind?> {
+  /// The node its words take the keys on.
+  final keys = FocusNode(debugLabel: "The rail's Find");
+
+  /// Whether the last click in the window was in the rail, which has the
+  /// keys then, unless a box took them ([RailKeys]), until the window shows
+  /// something else: what a click in the rail opens has them from then on,
+  /// as a project's Decisions.
+  var clicked = false;
+
+  @override
+  RailFind? build() {
+    ref
+      ..onDispose(keys.dispose)
+      // A chat you open, from its row or anywhere else, closes it.
+      ..listen(openChatIdProvider, (_, chat) => _opened(chat != null))
+      ..listen(typeInProvider, (_, ask) => _opened(ask != null))
+      ..listen(
+        newChatProvider.select((draft) => draft?.key),
+        (_, key) => _opened(key != null),
+      )
+      ..listen(
+        railProvider.select((rail) => (rail.view, rail.project)),
+        (_, _) => _close(),
+      )
+      ..listen(railProvider, (_, _) => clicked = false)
+      ..listen(bringInProvider, (_, _) => clicked = false)
+      ..listen(
+        sidePanelProvider.select((panel) => (panel.open, panel.kind)),
+        (_, _) => clicked = false,
+      );
+    return null;
+  }
+
+  /// Opens it in [view], the cursor in it; open there already, the cursor
+  /// goes back in it, its words as they are.
+  void open(RailView view) {
+    final was = state;
+    if (was?.view != view) _clear();
+    final has = FocusManager.instance.primaryFocus;
+    state = RailFind(view: view, back: has == keys ? was?.back : has);
+    keys.requestFocus();
+  }
+
+  /// Puts ↑ and ↓ on [chat], or on [project], or on none, for the first one
+  /// found.
+  void pick({ChatId? chat, ProjectId? project}) =>
+      state = state?._on(chat: chat, project: project);
+
+  /// Closes it, as Escape and × do: the rail as it was, the keys and the
+  /// cursor where they were.
+  void leave() {
+    final was = state;
+    if (was == null) return;
+    _close();
+    switch (was.back) {
+      case final FocusScopeNode _ || null:
+        keys.unfocus();
+      case final back when back.context != null:
+        back.requestFocus();
+      case _:
+        keys.unfocus();
+    }
+  }
+
+  /// Opens [chat], as a click on its row does.
+  void openChat(Chat chat) {
+    final left = ref
+        .read(newChatDraftsProvider)
+        .where((draft) => draft.row == chat.id)
+        .firstOrNull;
+    if (left != null) {
+      ref.read(newChatProvider.notifier).reopen(left.key);
+    } else {
+      ref.read(openChatIdProvider.notifier).open(chat.id, fromRail: true);
+    }
+    _opened(true);
+  }
+
+  /// Opens [project] in Projects, as a click on its row does.
+  void openProject(ProjectId project) {
+    if (ref.read(openProjectProvider)?.id != project) {
+      ref.read(railProvider.notifier).openProject(project);
+    }
+    _close();
+  }
+
+  void _opened(bool any) {
+    clicked = false;
+    if (any) _close();
+  }
+
+  void _close() {
+    if (state == null) return;
+    state = null;
+    _clear();
+  }
+
+  void _clear() {
+    ref.read(chatsFindProvider.notifier).look('');
+    ref.read(projectsFindProvider.notifier).look('');
+  }
+}
+
+/// Does what Ctrl+F does in the window ([Keys.find]): opens the rail's Find
+/// in the view it shows, once a click in the rail left the keys to it, else
+/// puts the cursor in the Find of the list showing ([FindKeys]).
+void findHere(WidgetRef ref) {
+  final find = ref.read(railFindProvider.notifier);
+  if (find.clicked && !boxHasCursor()) {
+    find.open(ref.read(railProvider).view);
+  } else {
+    FindKeys.find();
+  }
+}
+
+/// The rail's keys: with the focus on something in it, Ctrl+F opens its Find
+/// in the view it shows, and Escape closes it. A click in it tells
+/// [findHere], and takes no focus, which is the box's of what it opens, as a
+/// new chat's; nor does one take the cursor from its Find while that's open.
+class RailKeys extends ConsumerWidget {
+  const RailKeys({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.read(railFindProvider.notifier);
+    final open = ref.watch(railFindProvider.select((find) => find != null));
+    return CallbackShortcuts(
+      bindings: {
+        Keys.find: () => find.open(ref.read(railProvider).view),
+        if (open) const SingleActivator(LogicalKeyboardKey.escape): find.leave,
+      },
+      child: TapRegion(
+        onTapInside: (_) => find.clicked = true,
+        onTapOutside: (_) => find.clicked = false,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            child,
+            // The whole rail is part of its Find's field while it's open. In
+            // a region of its own that comes with it: one over the rail
+            // that's turned on isn't registered until its parent lays it out
+            // anew (RenderTapRegion.enabled).
+            if (open)
+              const Positioned.fill(
+                child: TapRegion(
+                  groupId: EditableText,
+                  behavior: HitTestBehavior.translucent,
+                  child: SizedBox.expand(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The magnifier before Filter and group, in Chats and in Projects, which
+/// opens Find in the view shown. A click on it leaves the cursor in the box
+/// that has it, for Find to give it back as it closes.
+class RailFindGlass extends ConsumerWidget {
+  const RailFindGlass({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(railProvider.select((rail) => rail.view));
+    final chats = view == RailView.chats;
+    return TextFieldTapRegion(
+      child: IconButtonGhost(
+        glyph: Glyphs.search,
+        label: chats ? 'Find a chat' : 'Find a project',
+        onPressed: () => ref.read(railFindProvider.notifier).open(view),
+      ),
+    );
+  }
+}
+
+/// The rail's [head], Chats, Projects and the icons, and Find in its place
+/// while it's open: it widens from the head's end over all of it as that
+/// fades, and back as it closes (motion.md).
+class RailFindHead extends HookConsumerWidget {
+  const RailFindHead({super.key, required this.head});
+
+  final Widget head;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(railFindProvider);
+    // What it found in stays as it goes.
+    final last = useRef(find);
+    if (find != null) last.value = find;
+    final field = last.value == null
+        ? null
+        : _RailFindField(find: last.value!, open: find != null);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: find == null ? 0 : 1),
+      duration: Motion.of(context).medium,
+      curve: Motion.curve,
+      builder: (context, t, head) => LayoutBuilder(
+        builder: (context, room) => Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: t == 1,
+              child: IgnorePointer(
+                ignoring: find != null,
+                child: ExcludeSemantics(
+                  excluding: find != null,
+                  child: Opacity(opacity: 1 - t, child: head),
+                ),
+              ),
+            ),
+            if (t > 0 || find != null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: SizedBox(
+                  width: lerpDouble(
+                    IconButtonGhost.sideOf(small: true),
+                    room.maxWidth,
+                    t,
+                  ),
+                  child: IgnorePointer(
+                    ignoring: find == null,
+                    child: Opacity(opacity: t, child: field),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      child: head,
+    );
+  }
+}
+
+/// The field in the head's place, whose Enter opens the one that's ready,
+/// and whose ↑ and ↓ go to the one before and after.
+class _RailFindField extends HookConsumerWidget {
+  const _RailFindField({required this.find, required this.open});
+
+  final RailFind find;
+
+  /// Whether it's open, or on its way out.
+  final bool open;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final finds = ref.read(railFindProvider.notifier);
+    final projects = find.view == RailView.projects;
+    final words = ref.watch(
+      projects ? projectsFindProvider : chatsFindProvider,
+    );
+    final looks = open && words.trim().isNotEmpty;
+    final chats = looks && !projects ? rowsFound(ref, words) : const <Chat>[];
+    final named = looks && projects
+        ? projectsFound(
+            ref.watch(projectsProvider).value ?? const <Project>[],
+            words,
+          )
+        : const <Project>[];
+    // The cursor is in it as it shows.
+    useEffect(() {
+      if (open) finds.keys.requestFocus();
+      return null;
+    }, [open]);
+
+    void step(int by) {
+      int next(int at, int of) => (at + by).clamp(0, of - 1);
+      if (chats.isNotEmpty) {
+        final ready = readyIn([for (final chat in chats) chat.id], find.chat);
+        final at = chats.indexWhere((chat) => chat.id == ready);
+        finds.pick(chat: chats[next(at, chats.length)].id);
+      } else if (named.isNotEmpty) {
+        final ready = readyIn([
+          for (final project in named) project.id,
+        ], find.project);
+        final at = named.indexWhere((project) => project.id == ready);
+        finds.pick(project: named[next(at, named.length)].id);
+      }
+    }
+
+    finds.keys.onKeyEvent = (_, event) {
+      if (event is KeyUpEvent) return KeyEventResult.ignored;
+      switch (event.logicalKey) {
+        case LogicalKeyboardKey.arrowDown:
+          step(1);
+        case LogicalKeyboardKey.arrowUp:
+          step(-1);
+        case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+          if (event is! KeyDownEvent) break;
+          if (chats.isNotEmpty) {
+            final ready = readyIn([
+              for (final chat in chats) chat.id,
+            ], find.chat);
+            finds.openChat(chats.firstWhere((chat) => chat.id == ready));
+          } else if (named.isNotEmpty) {
+            finds.openProject(
+              readyIn([for (final project in named) project.id], find.project)!,
+            );
+          }
+        default:
+          return KeyEventResult.ignored;
+      }
+      return KeyEventResult.handled;
+    };
+    return ListFind(
+      projects: projects,
+      focusNode: finds.keys,
+      onClose: finds.leave,
+      // The first one found is ready again for the words you type.
+      onLook: finds.pick,
+    );
+  }
+}
+
+/// The one of [found] that's ready: the one ↑ and ↓ went to, [picked], while
+/// it's found, else the first; null with none.
+T? readyIn<T>(List<T> found, T? picked) =>
+    picked != null && found.contains(picked) ? picked : found.firstOrNull;
+
+/// The rail's views, [under], and over them what its Find found in your
+/// chats, as All shows them, while it looks (L646): the one fades into the
+/// other, and the views stand under it as you left them, each list at its
+/// place.
+class RailFound extends HookConsumerWidget {
+  const RailFound({super.key, required this.under});
+
+  final Widget under;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inChats = ref.watch(
+      railFindProvider.select((find) => find?.view == RailView.chats),
+    );
+    final words = ref.watch(chatsFindProvider);
+    final shows = inChats && words.trim().isNotEmpty;
+    // It goes as it stood.
+    final last = useRef('');
+    if (shows) last.value = words;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ShownFade(shown: !shows, child: under),
+        ShownFade(
+          shown: shows,
+          rest: const SizedBox.shrink(),
+          child: FoundChats(find: last.value),
+        ),
+      ],
+    );
+  }
+}
+
+/// Chats as Find leaves it in the rail: the lenses, All raised, over what
+/// [find] found, or over every chat Chats shows while it looks for nothing.
+class FoundChats extends HookConsumerWidget {
+  const FoundChats({super.key, required this.find});
+
+  final String find;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scroll = useWheelGlideController();
+    // Other words start at the top.
+    useValueChanged<String, void>(find, (_, _) {
+      if (scroll.hasClients) scroll.jumpTo(0);
+    });
+    final looks = find.trim().isNotEmpty;
+    final (:chats, :focus) = chatsListed(ref, find);
+    final picked = ref.watch(railFindProvider.select((find) => find?.chat));
+    final ready = looks
+        ? readyIn([for (final chat in rowsFound(ref, find)) chat.id], picked)
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LensTabs(finding: looks),
+        Expanded(
+          child: GlideScrollView.slivers(
+            bars: BarsAt.head,
+            controller: scroll,
+            slivers: [
+              ChatList(
+                chats: chats,
+                grouped: ref.watch(
+                  railChoicesProvider.select((rail) => rail.grouped),
+                ),
+                focus: focus,
+                finding: true,
+                picked: ready,
+              ),
+              if (!focus)
+                SliverToBoxAdapter(
+                  child: ArchivedChats(
+                    chats: chats,
+                    finding: looks,
+                    picked: ready,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

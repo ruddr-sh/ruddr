@@ -2,14 +2,17 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/chat_menu.dart' show ArchivedChats;
+import 'package:ruddr_flutter/src/shell/rail_choices.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
 import '../support/agents_page_fixtures.dart';
+import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/list_find.dart' show foundSaid;
 import '../support/motion.dart';
 import 'home_find_test.dart' show clearOf, findOf, homeGlass, typeIn;
-import 'home_swipe_test.dart' show tapView;
+import 'home_swipe_test.dart' show swipeAcross, tapView;
 import 'projects_test.dart' show homeChats, tapAndSettle;
 
 // What Find in Home's chats finds, and that it shows it (shell.md, *One
@@ -78,6 +81,23 @@ void main() {
 
           expect(archivedRows(tester), isEmpty);
           expect(homeChats(tester), before);
+        },
+      );
+
+      testWidgets(
+        "when you type 'backoff' in Home's Find and swipe left across what it found, "
+        'then Projects shows, with no stop at Focus.',
+        (tester) async {
+          await showAgentsPageOnPhone(tester, AgentsPage.backend());
+
+          await tapAndSettle(tester, homeGlass);
+          await typeIn(tester, Home, 'backoff');
+          await swipeAcross(tester, -.8);
+
+          expect(
+            containerOf(tester).read(railProvider).view,
+            RailView.projects,
+          );
         },
       );
 
@@ -228,33 +248,64 @@ void main() {
     expect(homeChats(tester), ['Triage']);
   });
 
-  testWidgets(
-    'Given the chats of field_notebook on the phone, Cadernos alone written in within the hour, Home in Focus, '
-    "when you type 'field_notebook' in Home's Find, "
-    'then Cadernos alone shows, and Find says 1 found.',
-    (tester) async {
-      await showAgentsPageOnPhone(
-        tester,
-        AgentsPage.backend(
-          chats: [
-            for (final chat in AgentsPage.chats)
-              chat.id == ChatState.cadernos.id
-                  ? chat.copyWith(
-                      wroteAt: AgentsPage.drawnAt.subtract(
-                        const Duration(minutes: 20),
-                      ),
-                    )
-                  : chat,
-          ],
-        ),
+  group(
+    "Given design page 17's chats on the phone, Home in Focus, field_notebook hidden in the filter and its three chats resting,",
+    () {
+      testWidgets(
+        "when you type 'field_notebook' in Home's Find, "
+        'then its three chats show, as All shows them, and Find says 3 found.',
+        (tester) async {
+          await showAgentsPageOnPhone(tester, AgentsPage.backend());
+          await _focusHidingFieldNotebook(tester);
+
+          await tapAndSettle(tester, homeGlass);
+          await typeIn(tester, Home, 'field_notebook');
+
+          expect(homeChats(tester), ['Observações', 'Contagens', 'Cadernos']);
+          expect(said(tester), '3 found');
+        },
       );
-      await tapView(tester, 'Focus');
 
-      await tapAndSettle(tester, homeGlass);
-      await typeIn(tester, Home, 'field_notebook');
+      testWidgets(
+        "when you type 'field_notebook' in Home's Find and then tap its ×, "
+        'then Home is in Focus again, listing what it listed.',
+        (tester) async {
+          await showAgentsPageOnPhone(tester, AgentsPage.backend());
+          await _focusHidingFieldNotebook(tester);
+          final before = homeChats(tester);
 
-      expect(homeChats(tester), ['Cadernos']);
-      expect(said(tester), '1 found');
+          await tapAndSettle(tester, homeGlass);
+          await typeIn(tester, Home, 'field_notebook');
+          await tapAndSettle(tester, clearOf(Home));
+
+          expect(homeChats(tester), before);
+        },
+      );
+
+      testWidgets(
+        "when you type 'field_notebook' in Home's Find and tap Focus, "
+        'then Find is cleared, and Home lists what Focus listed.',
+        (tester) async {
+          await showAgentsPageOnPhone(tester, AgentsPage.backend());
+          await _focusHidingFieldNotebook(tester);
+          final before = homeChats(tester);
+
+          await tapAndSettle(tester, homeGlass);
+          await typeIn(tester, Home, 'field_notebook');
+          await tapView(tester, 'Focus');
+
+          expect(said(tester), isNull);
+          expect(homeChats(tester), before);
+        },
+      );
     },
   );
+}
+
+/// Shows Home's Focus, field_notebook hidden in the filter.
+Future<void> _focusHidingFieldNotebook(WidgetTester tester) async {
+  containerOf(tester).read(railChoicesProvider.notifier)
+    ..look(ChatsLens.focus)
+    ..tick(Projects.fieldNotebook.id);
+  await settle(tester);
 }

@@ -22,6 +22,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'bring_in.dart';
 import 'chat_filter.dart';
+import 'chat_find.dart' show chatsFindProvider, projectsFindProvider;
 import 'chat_draws.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart';
@@ -35,6 +36,7 @@ import 'project_view.dart' show ViewPlus;
 import 'project_numbers.dart' show openNumbersProvider;
 import 'projects_rail.dart';
 import 'rail_choices.dart';
+import 'rail_find.dart';
 import 'rail_state.dart';
 import 'star_ask.dart' show StarFoot;
 import 'startup.dart' show beforeFirstServerProvider;
@@ -60,54 +62,62 @@ class Rail extends ConsumerWidget {
     const plus = RailPlus();
     // As wide as the window's body gives it ([WindowBody]): as drawn, or
     // as a drag on its line left it.
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        border: PixelBorder.of(context, right: BorderSide(color: palette.line)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // The app's name is the door to Changes, and What's new opens from
-          // it after a Reopen (design page 13): its ground reaches 6 px
-          // before the mark. On a Mac it begins after macOS's own lights.
-          if (bar)
-            WindowDrag(
-              child: SizedBox(
-                height: 40,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 2),
+    return RailKeys(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          border: PixelBorder.of(
+            context,
+            right: BorderSide(color: palette.line),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The app's name is the door to Changes, and What's new opens from
+            // it after a Reopen (design page 13): its ground reaches 6 px
+            // before the mark. On a Mac it begins after macOS's own lights.
+            if (bar)
+              WindowDrag(
+                child: SizedBox(
+                  height: 40,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 2),
+                    child: Row(
+                      children: [
+                        const LightsRoom(),
+                        const ChangesDoor(child: _Lockup()),
+                        const Spacer(),
+                        plus,
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              const ChangesDoor(),
+            SizedBox(
+              height: 40,
+              child: RailFindHead(
+                head: Padding(
+                  padding: const EdgeInsets.only(left: 8),
                   child: Row(
                     children: [
-                      const LightsRoom(),
-                      const ChangesDoor(child: _Lockup()),
+                      const ViewLinks(),
                       const Spacer(),
-                      plus,
+                      const RailFindGlass(),
+                      const ChatFilter(),
+                      if (!bar) plus,
                     ],
                   ),
                 ),
               ),
-            )
-          else
-            const ChangesDoor(),
-          SizedBox(
-            height: 40,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Row(
-                children: [
-                  const ViewLinks(),
-                  const Spacer(),
-                  const ChatFilter(),
-                  if (!bar) plus,
-                ],
-              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          const Expanded(child: _Views()),
-        ],
+            const SizedBox(height: 2),
+            const Expanded(child: _Views()),
+          ],
+        ),
       ),
     );
   }
@@ -289,16 +299,30 @@ class ViewLinks extends ConsumerWidget {
 /// for the counter on the Focus tab label"). On the phone, at the thumb's
 /// height, the raised one following a swipe across Home ([toFocus]).
 class LensTabs extends ConsumerWidget {
-  const LensTabs({super.key, this.toFocus});
+  const LensTabs({super.key, this.toFocus, this.finding = false});
 
   /// How far a finger has moved the raised ground from All to Focus, from 0
   /// to 1; null while none does.
   final double? toFocus;
 
+  /// Whether a Find looks in Chats, whose list is All's until it closes, the
+  /// lens you had standing under it (L646): a lens you choose meanwhile
+  /// closes it.
+  final bool finding;
+
+  /// Shows Chats through [lens], its Find closed.
+  static void look(WidgetRef ref, ChatsLens lens) {
+    ref.read(railFindProvider.notifier).leave();
+    ref.read(chatsFindProvider.notifier).look('');
+    ref.read(railChoicesProvider.notifier).look(lens);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sizes = Sizes.of(context);
-    final lens = ref.watch(railChoicesProvider.select((rail) => rail.lens));
+    final lens = finding
+        ? ChatsLens.all
+        : ref.watch(railChoicesProvider.select((rail) => rail.lens));
     return Padding(
       padding: EdgeInsets.fromLTRB(
         sizes.divider.left,
@@ -313,7 +337,7 @@ class LensTabs extends ConsumerWidget {
           ChatsLens.all => 'All',
           ChatsLens.focus => 'Focus',
         },
-        onChosen: ref.read(railChoicesProvider.notifier).look,
+        onChosen: (lens) => look(ref, lens),
         fill: true,
         held: toFocus,
         height: Tabs.heightOn(context),
@@ -325,13 +349,17 @@ class LensTabs extends ConsumerWidget {
 /// A scroll controller for the chats' list around the rail's views, which
 /// opens where the list last stood ([chatsSpotProvider]), and, going to a
 /// view, [view], or to a lens of it, [lens], starts the list at its top,
-/// scrolling there as its rows move (motion.md, *Rail views*).
+/// scrolling there as its rows move (motion.md, *Rail views*). While a Find
+/// is [finding] in it, no place of it is kept, and it's back where it stood
+/// as that closes.
 ScrollController useViewsScroll(
   WidgetRef ref, {
   required RailView view,
   required ChatsLens lens,
+  bool finding = false,
 }) {
-  final scroll = useWheelGlideController(spot: ref.watch(chatsSpotProvider));
+  final spot = ref.watch(chatsSpotProvider);
+  final scroll = useWheelGlideController(spot: finding ? null : spot);
   final motion = Motion.of(useContext());
   useValueChanged<(RailView, ChatsLens), void>((view, lens), (_, _) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -451,7 +479,8 @@ class _Views extends ConsumerWidget {
     final blank = wait is ViewReading && ref.watch(readsNothingProvider);
     return WaitsFor(
       wait: blank || none && wait is ViewReading ? null : wait,
-      builder: (context) => blank ? const SizedBox.shrink() : const _ViewsOf(),
+      builder: (context) =>
+          blank ? const SizedBox.shrink() : const RailFound(under: _ViewsOf()),
     );
   }
 }
@@ -479,6 +508,13 @@ class _ViewsOf extends HookConsumerWidget {
     ref.listen(openNumbersProvider, (_, _) {});
     final choices = ref.watch(railChoicesProvider);
     final scroll = useViewsScroll(ref, view: rail.view, lens: choices.lens);
+    // Projects' Find, over the projects at the foot; Chats' lists over it all
+    // ([RailFound]).
+    final finds = ref.watch(
+      railFindProvider.select(
+        (find) => find?.view == RailView.projects ? find : null,
+      ),
+    );
     final listed = listedIn(
       chats,
       projects: projects,
@@ -594,8 +630,13 @@ class _ViewsOf extends HookConsumerWidget {
                               constraints: BoxConstraints(
                                 maxHeight: below.maxHeight / 2,
                               ),
-                              child: const GlideScrollView(
-                                child: ProjectList(),
+                              child: GlideScrollView(
+                                child: ProjectList(
+                                  find: finds?.view == RailView.projects
+                                      ? ref.watch(projectsFindProvider)
+                                      : '',
+                                  picked: finds?.project,
+                                ),
                               ),
                             ),
                           ],

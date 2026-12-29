@@ -1,14 +1,139 @@
+import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/backend.dart' show agentProvider;
+import '../backend/backend.dart'
+    show agentProvider, drawnChats, projectsProvider;
 import '../model/chat.dart';
-import 'find_field.dart' show findsIn;
+import '../model/project.dart';
+import 'chat_draws.dart' show placedChats;
+import 'chat_list.dart';
+import 'chat_menu.dart' show archivedIn;
+import 'find_field.dart';
 import 'needs_you.dart' show askWords, chatWaitsProvider;
+import 'new_chat.dart' show draftRowsProvider;
+import 'projects_rail.dart' show projectsFound;
+import 'rail_choices.dart';
 import 'team.dart' show teamNameOf, teamsFound;
 
-// A Find in a list of chats (shell.md, *One Find*; L642): as you type, the
-// chats whose rows say your words show, each with its team, those archived
-// under Archived; and a chat's number finds it.
+// The Find over the lists of chats and of projects (shell.md, *One Find*;
+// L642, L646), one on both devices: Home's on the phone, in its app bar, and
+// the rail's on the desktop, in its head's place. As you type, the chats
+// whose rows say your words show, each with its team, those archived under
+// Archived, whatever the lens and the filter show; and a chat's number
+// finds it. In Projects, the projects whose names hold them.
+
+/// What the Find looks for in Chats, and in Projects, each keeping its own
+/// words as you go from one to the other on the phone (L391).
+final chatsFindProvider = NotifierProvider<FindText, String>(FindText.new);
+final projectsFindProvider = NotifierProvider<FindText, String>(FindText.new);
+
+/// The chats Chats lists, and through its Focus lens or not: as its filter
+/// and its lens show them; and while [find] looks, those it found among
+/// every chat, as All shows them, the lens and the filter standing as you
+/// had them until it closes (L646). With the rows of the new chats you left
+/// with words in their boxes.
+///
+/// They're read as they're placed, each row reading its own (A507); while
+/// Find looks, as they draw, since it looks in what their rows say.
+({List<Chat> chats, bool focus}) chatsListed(WidgetRef ref, String find) {
+  final looks = find.trim().isNotEmpty;
+  final chats = [
+    ...looks ? ref.watch(drawnChats).chats : ref.watch(placedChats).chats,
+    ...ref.watch(draftRowsProvider),
+  ];
+  if (looks) return (chats: chatsFound(ref, chats, find), focus: false);
+  final choices = ref.watch(railChoicesProvider);
+  return (
+    chats: listedIn(
+      chats,
+      projects: false,
+      project: null,
+      choices: choices,
+      needing: ref.watch(neededThoughHiddenProvider),
+    ),
+    focus: choices.lens == ChatsLens.focus,
+  );
+}
+
+/// The rows Chats shows for [find] while it looks, down the list: each chat
+/// found where its list lists it, grouped by project where All is, then
+/// those under Archived.
+List<Chat> rowsFound(WidgetRef ref, String find) {
+  final drafts = ref.watch(draftRowsProvider);
+  final (:chats, focus: _) = chatsListed(ref, find);
+  final (:listed, parts: _) = rowsListed(
+    ref,
+    chats,
+    waits: ref.watch(
+      chatWaitsProvider.select((all) => ListedWaits.of(all, focus: false)),
+    ),
+    focus: false,
+    isDraft: (chat) => drafts.any((draft) => draft.id == chat.id),
+  );
+  final grouped = ref.watch(railChoicesProvider.select((rail) => rail.grouped));
+  return [
+    ...grouped ? byProject(listed).expand((run) => run) : listed,
+    ...archivedIn(chats),
+  ];
+}
+
+/// The Find's field over Chats, or over [projects], with how many show for
+/// it while it looks: in Chats, the rows its list shows, those under Archived
+/// too (L642).
+class ListFind extends ConsumerWidget {
+  const ListFind({
+    super.key,
+    required this.projects,
+    this.focusNode,
+    this.onClose,
+    this.onLook,
+  });
+
+  /// Whether it finds in Projects.
+  final bool projects;
+
+  /// The node its words take the keys on; its own unless given.
+  final FocusNode? focusNode;
+
+  /// Closes it, for the rail's ([FindField.onClose]).
+  final VoidCallback? onClose;
+
+  /// Told as you type in it.
+  final VoidCallback? onLook;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = projects ? projectsFindProvider : chatsFindProvider;
+    final find = ref.watch(provider);
+    final int? found;
+    if (find.trim().isEmpty) {
+      found = null;
+    } else if (projects) {
+      found = ref.watch(
+        projectsProvider.select(
+          (projects) =>
+              projectsFound(projects.value ?? const <Project>[], find).length,
+        ),
+      );
+    } else {
+      found = rowsFound(ref, find).length;
+    }
+    return FindField(
+      // Each view's own field, with its own words.
+      key: ValueKey(projects),
+      hint: 'Find',
+      text: find,
+      onChanged: (words) {
+        ref.read(provider.notifier).look(words);
+        onLook?.call();
+      },
+      found: found,
+      maxWidth: double.infinity,
+      focusNode: focusNode,
+      onClose: onClose,
+    );
+  }
+}
 
 /// [chats] as a Find narrows them to those looking for [find], each with its
 /// team around it ([teamsFound]): a chat whose row says it, its name, its

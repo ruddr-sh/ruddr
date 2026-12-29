@@ -114,7 +114,8 @@ class ChatsSpot extends ScrollSpot with ChangeNotifier {
   @override
   double? get opensAt {
     final stands = _stands;
-    if (stands == null || _moved) return null;
+    if (stands == null) return 0;
+    if (_moved) return null;
     for (final MapEntry(:key, value: chat) in _chats.entries) {
       if (chat != stands.chat) continue;
       final top = _rows?.offsetOf(key);

@@ -7,7 +7,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../model/chat.dart';
 import '../model/project.dart';
 import '../shell/chat_draws.dart' show placedChats;
 import '../shell/chat_filter.dart';
@@ -15,21 +14,17 @@ import '../shell/chat_find.dart';
 import '../shell/chat_list.dart';
 import '../shell/empty_states.dart';
 import '../shell/feedback.dart' show FeedbackDoor;
-import '../shell/find_field.dart';
 import '../shell/list_spots.dart' show chatsSpotProvider;
 import '../shell/on_its_way.dart';
 import '../shell/pairing_state.dart' show readsNothingProvider;
 import '../shell/out_of_reach.dart';
 import '../shell/chat_menu.dart';
-import '../shell/needs_you.dart' show chatWaitsProvider;
 import '../shell/new_chat.dart' show draftRowsProvider;
 import '../shell/project_numbers.dart' show openNumbersProvider;
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
 import '../shell/rail_choices.dart';
 import '../shell/rail_state.dart';
-import '../shell/team.dart' show listedChats;
-import '../shell/time.dart';
 import '../shell/whats_new.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -55,7 +50,7 @@ import 'pair_with_pc.dart' show leaveDemoProvider;
 /// moves as the rail's views do (motion.md, *Rail views*), and a swipe
 /// across the list moves to the next view, All ⇆ Focus ⇆ Projects
 /// ([_Swipes]). Its app bar holds Chats and Projects, then the view's Find,
-/// as every list on the phone has it ([HomeFind]; L391), the list's filter
+/// as every list on the phone has it ([ListFind]; L391), the list's filter
 /// ([ChatFilter]), and Bring in and + ([RailPlus]): a new chat in Chats,
 /// New project's sheet in Projects, as the desktop's rail has them
 /// (small/p2 A: its ⋮ went; navigation.md, *One + per page*). After an
@@ -94,7 +89,7 @@ class Home extends HookConsumerWidget {
           valueListenable: toProjects,
           builder: (context, at, _) => ViewLinks(toProjects: at),
         ),
-        find: HomeFind(projects: projects),
+        find: ListFind(projects: projects),
         // Chats and Projects stand whole, Find beside them as its glass
         // until it's tapped (L397).
         keepsWidth: true,
@@ -133,13 +128,10 @@ class Home extends HookConsumerWidget {
           builder: (context) => blank
               ? const SizedBox.shrink()
               : _HomeList(
-                  // The new chats you left with words in their boxes keep their
-                  // rows among the chats, as on the desktop (A206).
-                  drafts: ref.watch(draftRowsProvider),
                   projects: projects,
                   project: project,
                   choices: ref.watch(railChoicesProvider),
-                  find: projects ? '' : ref.watch(homeChatsFindProvider),
+                  find: projects ? '' : ref.watch(chatsFindProvider),
                   toFocus: toFocus,
                 ),
         ),
@@ -180,7 +172,7 @@ class Home extends HookConsumerWidget {
             child: projects
                 ? _ProjectsFoot(
                     most: room.maxHeight / 2,
-                    find: ref.watch(homeProjectsFindProvider),
+                    find: ref.watch(projectsFindProvider),
                   )
                 : null,
           ),
@@ -216,102 +208,6 @@ class _ProjectsFoot extends StatelessWidget {
     constraints: BoxConstraints(maxHeight: most),
     child: GlideScrollView(child: ProjectList(find: find)),
   );
-}
-
-/// What Home's Find looks for in Chats, and in Projects, each keeping its
-/// own words as you go from one to the other (L391), as Pages and Threads
-/// keep theirs, for as long as Home is, the phone's only root.
-final homeChatsFindProvider = NotifierProvider<FindText, String>(FindText.new);
-final homeProjectsFindProvider = NotifierProvider<FindText, String>(
-  FindText.new,
-);
-
-/// Home's Find, in its app bar after Chats and Projects (navigation.md,
-/// *Doors, menus and keys*, the phone: every list Find; L391): "Find",
-/// whole at rest beside them, which already say what it finds: in Chats,
-/// among the chats the list shows; in Projects, among the projects at its
-/// foot; and how many show for it while it looks: in Chats, the rows its
-/// list shows, those under Archived too (L642).
-class HomeFind extends HookConsumerWidget {
-  const HomeFind({super.key, required this.projects});
-
-  /// Whether it finds in Projects.
-  final bool projects;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = projects
-        ? homeProjectsFindProvider
-        : homeChatsFindProvider;
-    final find = ref.watch(provider);
-    final looks = find.trim().isNotEmpty;
-    final chats = looks && !projects ? _chatsShown(ref, find) : null;
-    // In Focus, a chat you wrote in leaves its part in a while.
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => chats?.parts?.ends(now),
-    );
-    final int? found;
-    if (!looks) {
-      found = null;
-    } else if (projects) {
-      found = ref.watch(
-        projectsProvider.select(
-          (projects) => (projects.value ?? const <Project>[])
-              .where((project) => findsIn(find, [project.name]))
-              .length,
-        ),
-      );
-    } else {
-      found = switch (chats!) {
-        (rows: _, parts: final parts?) =>
-          parts.at(now).fold<int>(0, (rows, part) => rows + part.length),
-        (:final rows, parts: null) => rows,
-      };
-    }
-    // Each view's own field, with its own words.
-    return FindField(
-      key: ValueKey(projects),
-      hint: 'Find',
-      text: find,
-      onChanged: ref.read(provider.notifier).look,
-      found: found,
-      maxWidth: double.infinity,
-    );
-  }
-
-  /// How many rows Chats' list shows for [find], those under its Archived
-  /// too; and in Focus, which shows no Archived, the parts it shows.
-  static ({int rows, FocusParts? parts}) _chatsShown(
-    WidgetRef ref,
-    String find,
-  ) {
-    final choices = ref.watch(railChoicesProvider);
-    final focus = choices.lens == ChatsLens.focus;
-    final drafts = ref.watch(draftRowsProvider);
-    final chats = chatsFound(
-      ref,
-      listedIn(
-        [...ref.watch(drawnChats).chats, ...drafts],
-        projects: false,
-        project: null,
-        choices: choices,
-        needing: ref.watch(neededThoughHiddenProvider),
-      ),
-      find,
-    );
-    final (:listed, :parts) = rowsListed(
-      ref,
-      chats,
-      waits: ref.watch(
-        chatWaitsProvider.select((all) => ListedWaits.of(all, focus: focus)),
-      ),
-      focus: focus,
-      isDraft: (chat) => drafts.any((draft) => draft.id == chat.id),
-    );
-    final archived = listedChats(chats).where((chat) => chat.archived);
-    return (rows: listed.length + archived.length, parts: parts);
-  }
 }
 
 /// What's new after an update, once, with what the server's first answer
@@ -353,16 +249,12 @@ class _WhatsNewOnce extends HookConsumerWidget {
 /// The archived wait at All's foot alone.
 class _HomeList extends HookConsumerWidget {
   const _HomeList({
-    required this.drafts,
     required this.projects,
     required this.project,
     required this.choices,
     required this.find,
     required this.toFocus,
   });
-
-  /// The rows of the new chats you left with words in their boxes.
-  final List<Chat> drafts;
 
   /// Whether it shows Projects.
   final bool projects;
@@ -373,8 +265,8 @@ class _HomeList extends HookConsumerWidget {
   /// How the list shows in Chats.
   final RailChoices choices;
 
-  /// What Find looks for in Chats, the chats it narrows the list to alone
-  /// showing ([chatsFound]).
+  /// What Find looks for in Chats, the chats it finds alone showing, as All
+  /// shows them ([chatsListed]).
   final String find;
 
   /// Where a swipe across it holds the lens's raised ground, from All to
@@ -390,31 +282,30 @@ class _HomeList extends HookConsumerWidget {
     final motion = Motion.of(context);
     final palette = Palette.of(context);
     final project = this.project;
-    // As they're placed, each row reading its own (A507); while Find looks,
-    // as they draw, since it looks in what their rows say.
-    final chats = [
-      ...find.trim().isEmpty
-          ? ref.watch(placedChats).chats
-          : ref.watch(drawnChats).chats,
-      ...drafts,
-    ];
-    final listed = chatsFound(
-      ref,
-      listedIn(
-        chats,
-        projects: projects,
-        project: project,
-        choices: choices,
-        needing: ref.watch(neededThoughHiddenProvider),
-      ),
-      find,
-    );
+    final (:chats, :focus) = projects
+        ? (
+            chats: listedIn(
+              [
+                ...ref.watch(placedChats).chats,
+                // The new chats you left with words in their boxes keep their
+                // rows among the chats, as on the desktop (A206).
+                ...ref.watch(draftRowsProvider),
+              ],
+              projects: true,
+              project: project,
+              choices: choices,
+              needing: const {},
+            ),
+            focus: false,
+          )
+        : chatsListed(ref, find);
+    final looks = find.trim().isNotEmpty;
     final scroll = useViewsScroll(
       ref,
       view: projects ? RailView.projects : RailView.chats,
       lens: choices.lens,
+      finding: looks,
     );
-    final focus = !projects && choices.lens == ChatsLens.focus;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -439,7 +330,8 @@ class _HomeList extends HookConsumerWidget {
                       ? null
                       : ValueListenableBuilder(
                           valueListenable: toFocus,
-                          builder: (context, at, _) => LensTabs(toFocus: at),
+                          builder: (context, at, _) =>
+                              LensTabs(toFocus: at, finding: looks),
                         ),
                 ),
               ),
@@ -463,11 +355,12 @@ class _HomeList extends HookConsumerWidget {
                 ),
               ),
               ChatList(
-                chats: listed,
+                chats: chats,
                 project: project?.id,
                 grouped: !projects && choices.grouped,
                 focus: focus,
-                spot: ref.watch(chatsSpotProvider),
+                finding: looks,
+                spot: looks ? null : ref.watch(chatsSpotProvider),
               ),
               // The list ends in the archived, as the rail's does (A89a's
               // answers); in Projects, the open project's (the owner,
@@ -479,9 +372,9 @@ class _HomeList extends HookConsumerWidget {
                   child: focus
                       ? null
                       : ArchivedChats(
-                          chats: listed,
+                          chats: chats,
                           project: projects ? project?.id : null,
-                          finding: find.trim().isNotEmpty,
+                          finding: looks,
                           under: _fade,
                         ),
                 ),
@@ -511,7 +404,9 @@ class _HomeList extends HookConsumerWidget {
 /// as [toFocus] and [toProjects] tell them, and let go past half the list's width, or flung
 /// its way, the next view shows as a tap on its lens or its title shows it,
 /// the one list moving as it does then (motion.md, *Rail views*); short of
-/// that, they settle back. A swipe from the screen's edge is the system's,
+/// that, they settle back. While Chats' Find looks, its list is All's
+/// whatever the lens ([chatsListed]), so Focus is no view between: the next
+/// is Projects, and back from it, what was found. A swipe from the screen's edge is the system's,
 /// as Android's back is; a scroll and a long press on a row are the list's.
 class _Swipes extends HookConsumerWidget {
   const _Swipes({
@@ -537,11 +432,18 @@ class _Swipes extends HookConsumerWidget {
     // view.
     final across = useRef(0.0);
     // Where it holds the views, from 0 at All, 1 at Focus, to 2 at
-    // Projects, one view at most from where it started.
+    // Projects, one view at most from where it started; without Focus, 1 at
+    // Projects.
     final at = useRef(0.0);
+    final looks = ref.watch(
+      chatsFindProvider.select((find) => find.trim().isNotEmpty),
+    );
+    final last = looks ? 1 : 2;
     void hold(double? place) {
-      toFocus.value = place?.clamp(0, 1);
-      toProjects.value = place == null ? null : (place - 1).clamp(0, 1);
+      toFocus.value = looks ? null : place?.clamp(0, 1);
+      toProjects.value = place == null
+          ? null
+          : (place - (last - 1)).clamp(0, 1);
     }
 
     void follow(DragUpdateDetails details) {
@@ -551,7 +453,7 @@ class _Swipes extends HookConsumerWidget {
       across.value -= (details.primaryDelta ?? 0) / width;
       at.value = (start + across.value).clamp(
         math.max(0, start - 1),
-        math.min(2, start + 1),
+        math.min(last.toDouble(), start + 1),
       );
       hold(at.value);
     }
@@ -566,8 +468,8 @@ class _Swipes extends HookConsumerWidget {
         at: at.value - start,
         velocity: -(details.primaryVelocity ?? 0),
       );
-      final to = (start + step.round()).clamp(0, 2);
-      if (to != start) _show(ref, to);
+      final to = (start + step.round()).clamp(0, last);
+      if (to != start) _show(ref, to, last: last);
       hold(null);
     }
 
@@ -578,7 +480,7 @@ class _Swipes extends HookConsumerWidget {
       onHorizontalDragStart: (details) {
         final start = _fromEdge(context, details.globalPosition)
             ? null
-            : _viewOf(ref);
+            : _viewOf(ref, last: last);
         from.value = start;
         across.value = 0;
         at.value = start?.toDouble() ?? 0;
@@ -602,25 +504,23 @@ class _Swipes extends HookConsumerWidget {
     return at.dx < edges.left || at.dx > width - edges.right;
   }
 
-  /// The view Home shows: 0 for All, 1 for Focus, 2 for Projects.
-  static int _viewOf(WidgetRef ref) {
-    if (ref.read(railProvider).view == RailView.projects) return 2;
-    return ref.read(railChoicesProvider).lens == ChatsLens.focus ? 1 : 0;
+  /// The view Home shows: 0 for All, or what Find found, [last] for
+  /// Projects, and between them, 1 for Focus.
+  static int _viewOf(WidgetRef ref, {required int last}) {
+    if (ref.read(railProvider).view == RailView.projects) return last;
+    return last == 2 && ref.read(railChoicesProvider).lens == ChatsLens.focus
+        ? 1
+        : 0;
   }
 
-  /// Shows [view], 0 for All, 1 for Focus, 2 for Projects, as a tap on its
-  /// lens or its title does.
-  static void _show(WidgetRef ref, int view) {
+  /// Shows [view], as [_viewOf] counts them, as a tap on its lens or its
+  /// title does.
+  static void _show(WidgetRef ref, int view, {required int last}) {
     final rail = ref.read(railProvider.notifier);
-    final lens = ref.read(railChoicesProvider.notifier);
-    switch (view) {
-      case 0:
-        lens.look(ChatsLens.all);
-      case 1:
-        rail.showChats();
-        lens.look(ChatsLens.focus);
-      case _:
-        rail.showProjects(overview: false);
+    if (view == last) return rail.showProjects(overview: false);
+    rail.showChats();
+    if (last == 2) {
+      LensTabs.look(ref, view == 0 ? ChatsLens.all : ChatsLens.focus);
     }
   }
 }

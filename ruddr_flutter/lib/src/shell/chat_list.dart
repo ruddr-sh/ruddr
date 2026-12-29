@@ -116,6 +116,8 @@ class ChatList extends HookConsumerWidget {
     this.keeping,
     this.focus = false,
     this.spot,
+    this.finding = false,
+    this.picked,
   });
 
   /// The chats it lists, as they're placed ([PlacedChats]): each row reads
@@ -141,8 +143,18 @@ class ChatList extends HookConsumerWidget {
   /// Whether it shows through Chats' Focus lens.
   final bool focus;
 
-  /// Where the scroll it's in is kept, by its rows; none for null.
+  /// Where the scroll it's in is kept, by its rows; none for null, as while
+  /// a Find looks.
   final ChatsSpot? spot;
+
+  /// Whether [chats] are those a Find found: each row stands in the list's
+  /// order, the open one's among them, and the place it keeps in the list
+  /// stays as it was, for as the Find closes (L646).
+  final bool finding;
+
+  /// While a Find looks, the row Enter opens, which is the one selected;
+  /// null for none.
+  final ChatId? picked;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -188,7 +200,8 @@ class ChatList extends HookConsumerWidget {
     };
     final drafted = switch (draft) {
       final made?
-          when !stands &&
+          when !finding &&
+              !stands &&
               started == null &&
               (project == null || made.project?.id == project) =>
         made.chat,
@@ -197,7 +210,9 @@ class ChatList extends HookConsumerWidget {
     final shows = draft != null
         ? (stands ? draft.row! : started ?? NewChat.id)
         : open;
-    final selected = !selecting
+    final selected = finding
+        ? chats.where((chat) => chat.id == picked).firstOrNull
+        : !selecting
         ? null
         : drafted ??
               switch (chats.where((chat) => chat.id == shows).firstOrNull) {
@@ -221,6 +236,7 @@ class ChatList extends HookConsumerWidget {
         newsAt: news[chat.id],
         reads: reads,
         selected: identical(chat, selected),
+        picked: finding && identical(chat, selected),
       );
       return made[key] = switch (built.value[key]) {
         final last? when last.handedAs(row) => last,
@@ -264,7 +280,7 @@ class ChatList extends HookConsumerWidget {
       );
       placedWith.value = shows;
     }
-    final keeping = drafted == null && rowed.contains(selected?.id)
+    final keeping = !finding && drafted == null && rowed.contains(selected?.id)
         ? selected
         : null;
     // The row of the chat the window opened with has no place you saw until
@@ -317,15 +333,17 @@ class ChatList extends HookConsumerWidget {
         _ => runs,
       };
     }
-    placed.value[project] = (
-      grouped: grouped,
-      focus: focus,
-      heard: heard,
-      onTop: drafted != null,
-      runs: rows,
-    );
-    drawn.value = project;
-    stood.value = selected == null ? null : (keyOf(selected), selected.id);
+    if (!finding) {
+      placed.value[project] = (
+        grouped: grouped,
+        focus: focus,
+        heard: heard,
+        onTop: drafted != null,
+        runs: rows,
+      );
+      drawn.value = project;
+      stood.value = selected == null ? null : (keyOf(selected), selected.id);
+    }
     final kept = switch (this.keeping) {
       final chats? => {
         for (final chat in chats)
@@ -334,9 +352,11 @@ class ChatList extends HookConsumerWidget {
       null => null,
     };
     final sizes = Sizes.of(context);
-    // Where it stands goes by the rows of its chats, a new chat's on none.
-    final laidOut = useMemoized(GlideRows.new);
+    // Where it stands goes by the rows of its chats, a new chat's on none:
+    // anew as a Find closes, which kept no place, for it to come back to
+    // where it stood.
     final spot = this.spot;
+    final laidOut = useMemoized(GlideRows.new, [spot]);
     spot?.lists(laidOut, {
       for (final run in rows)
         for (final chat in run)
@@ -1225,6 +1245,7 @@ class ListedRow extends StatelessWidget {
     this.left,
     this.newsAt,
     this.selected = false,
+    this.picked = false,
     this.reads = RowReads.news,
   });
 
@@ -1237,6 +1258,9 @@ class ListedRow extends StatelessWidget {
   final NewChat? left;
   final DateTime? newsAt;
   final bool selected;
+
+  /// Whether a Find's arrows are on it, which bring it in sight.
+  final bool picked;
   final RowReads reads;
 
   /// Whether its list hands it what it handed [other].
@@ -1250,12 +1274,24 @@ class ListedRow extends StatelessWidget {
       left?.key == other.left?.key &&
       newsAt == other.newsAt &&
       reads == other.reads &&
+      picked == other.picked &&
       selected == other.selected;
 
   @override
   Widget build(BuildContext context) {
     // Made here, over the row, so that the row builds none of them.
     final faces = _RowFaces(chat: chat);
+    if (picked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        for (final policy in [
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ]) {
+          Scrollable.ensureVisible(context, alignmentPolicy: policy);
+        }
+      });
+    }
     return OfChat(
       chat: chat,
       draft: draft,

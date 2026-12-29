@@ -77,6 +77,7 @@ class FindField extends HookWidget {
     this.focusNode,
     this.sheet = false,
     this.label,
+    this.onClose,
   }) : onLeave = null,
        leaveLabel = '',
        height = 30;
@@ -99,6 +100,7 @@ class FindField extends HookWidget {
     this.label,
   }) : found = null,
        maxWidth = double.infinity,
+       onClose = null,
        sheet = false;
 
   /// What it says while empty, as "Find a decision".
@@ -131,6 +133,12 @@ class FindField extends HookWidget {
   /// What screen readers name your words; none but its hint unless given.
   final String? label;
 
+  /// Closes it, for one that opens and closes, as the rail's in its head's
+  /// place (page 129's `.fld.on`), which stands ringed: × and Escape do,
+  /// your words or none. Null for one that stands, whose × and Escape clear
+  /// your words.
+  final VoidCallback? onClose;
+
   /// Leaves it, in place of what it searches ([FindField.inPlace]); none
   /// for a Find.
   final VoidCallback? onLeave;
@@ -159,6 +167,9 @@ class FindField extends HookWidget {
 
   /// The tip, and what screen readers say, of its ×.
   static const clearLabel = 'Clear';
+
+  /// Those of the × of one that closes ([onClose]).
+  static const closeLabel = 'Close Find';
 
   @override
   Widget build(BuildContext context) {
@@ -208,10 +219,11 @@ class FindField extends HookWidget {
     }
 
     if (onLeave != null) return _inPlace(palette, controller, focus, onLeave);
+    final onClose = this.onClose;
     final x = IconButtonGhost(
       glyph: Glyphs.x,
-      label: clearLabel,
-      onPressed: clear,
+      label: onClose == null ? clearLabel : closeLabel,
+      onPressed: onClose ?? clear,
     );
     return Focus(
       canRequestFocus: false,
@@ -219,10 +231,10 @@ class FindField extends HookWidget {
       onKeyEvent: (node, event) {
         if (event is KeyUpEvent ||
             event.logicalKey != LogicalKeyboardKey.escape ||
-            controller.text.isEmpty) {
+            onClose == null && controller.text.isEmpty) {
           return KeyEventResult.ignored;
         }
-        clear();
+        (onClose ?? clear)();
         return KeyEventResult.handled;
       },
       // Its tip names Ctrl+F, which puts the cursor in it (navigation.md,
@@ -257,6 +269,9 @@ class FindField extends HookWidget {
                   borderRadius: BorderRadius.circular(
                     Radii.control(TextSize.box(context, 30)),
                   ),
+                  border: onClose == null
+                      ? null
+                      : Border.all(color: palette.line2),
                 ),
                 child: LayoutBuilder(
                   builder: (context, room) => _parts(
@@ -327,7 +342,7 @@ class FindField extends HookWidget {
   }) {
     final counts =
         found != null && width >= _countFrom * TextSize.times(context, 11);
-    final clears = written && width >= _clearFrom;
+    final clears = (written || onClose != null) && width >= _clearFrom;
     return Padding(
       // × stands as far from the end as from the top and the foot.
       padding: EdgeInsetsDirectional.only(start: 10, end: clears ? 3 : 10),
