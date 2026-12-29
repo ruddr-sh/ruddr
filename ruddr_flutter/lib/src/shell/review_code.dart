@@ -3767,9 +3767,10 @@ class _ReviewCodeState extends State<ReviewCode>
     return widget.layout.rowAt(down);
   }
 
-  /// The lines of a file from row [a] to row [b], as a drag over them takes
-  /// them ([linesOfRows]).
-  CodeLines? _linesOf(int a, int b) => linesOfRows(widget.layout.rows, a, b);
+  /// The lines of a file from row [began] to row [to], as a drag over them
+  /// takes them ([linesOfRows]).
+  CodeLines? _linesOf(int began, int to) =>
+      linesOfRows(widget.layout.rows, began, to);
 
   /// Whether the last press went down the gutter, whose click is the drag's
   /// and no line's.
@@ -9588,20 +9589,22 @@ class ReviewPhoneLine extends StatelessWidget {
   }
 }
 
-/// The lines of [rows] [a] to [b] stand on, in either order: those of the
-/// first line's file among them, at its end, from the lowest number to the
-/// highest, as a drag down the gutter and c from the code note them
-/// (A155); none for rows of no line.
-CodeLines? linesOfRows(List<CodeRow> rows, int a, int b) {
-  final from = a < b ? a : b, to = a < b ? b : a;
-  final first = [
-    for (var at = from; at <= to && at < rows.length; at++) rows[at],
-  ].whereType<CodeLine>().firstOrNull;
+/// The lines of [rows] from row [began], the one you began on, to row [to],
+/// over or under it: those of its line's file, at its line's end ([sideOf]),
+/// from the lowest number to the highest, as a drag over the gutter and c
+/// from the code note them (A155; L683), its own always among them; none for
+/// rows of no line.
+CodeLines? linesOfRows(List<CodeRow> rows, int began, int to) {
+  final top = math.min(began, to);
+  final foot = math.min(math.max(began, to), rows.length - 1);
+  final over = [for (var at = top; at <= foot; at++) rows[at]];
+  final first = (began > to ? over.reversed : over)
+      .whereType<CodeLine>()
+      .firstOrNull;
   if (first == null) return null;
   final side = sideOf(first.line);
   int? low, high;
-  for (var at = from; at <= to && at < rows.length; at++) {
-    final row = rows[at];
+  for (final row in over) {
     if (row is! CodeLine || row.file.path != first.file.path) continue;
     final number = numberAt(row.line, side);
     if (number == null) continue;
