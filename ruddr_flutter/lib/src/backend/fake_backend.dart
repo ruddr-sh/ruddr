@@ -6864,6 +6864,9 @@ class FakeBackend implements Backend {
   /// Why GitHub refuses the next issue, in its words; none while it posts.
   String? issueRefusal;
 
+  /// What GitHub's answer to each issue you post waits for; none unless set.
+  Future<void>? issuePostHeld;
+
   /// Posts an issue as the server does: numbered after the repository's
   /// last, #41 first, the note gone, a flag from its chat's state too. A
   /// project with no repository on GitHub, or [issueRefusal], refuses it.
@@ -6875,6 +6878,7 @@ class FakeBackend implements Backend {
     String? sendId,
   }) => _once(sendId, () async {
     postedIssues.add((note, title: title, body: body));
+    await issuePostHeld;
     final posted = _notes.values
         .expand((notes) => notes)
         .where((each) => each.id == note)

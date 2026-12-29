@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -8,10 +10,13 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
+import '../phone/note_images_test.dart' show openNotesOnPhone;
+import '../phone/projects_test.dart' show tapAndSettle;
 import '../support/app.dart';
 import '../support/buttons.dart';
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/fixtures.dart';
+import '../support/folder_named.dart' show noteOnGitHub;
 import '../support/motion.dart';
 import '../support/semantics.dart';
 import 'copy_test.dart' show aMouse, click;
@@ -106,6 +111,32 @@ Future<void> openPost(WidgetTester tester, Finder card) async {
   await settle(tester);
   await click(tester, mouse, actionIn(card, 'Post as an issue'));
   await settle(tester);
+}
+
+/// What the sheet's Title and its Text hold.
+({String title, String text}) _fieldsRead(WidgetTester tester) => (
+  title: tester.widget<EditableText>(fieldOf('Title')).controller.text,
+  text: tester.widget<EditableText>(fieldOf('Text')).controller.text,
+);
+
+/// How many times the sheet says that the repository takes no issues.
+int _refusals(WidgetTester tester) => find
+    .descendant(
+      of: postSheet,
+      matching: find.text('Issues are disabled for this repository.'),
+    )
+    .evaluate()
+    .length;
+
+/// Opens Larch's note titled [title] on the phone, and its Post as an issue.
+Future<void> _openPostOnPhone(
+  WidgetTester tester,
+  FakeBackend backend,
+  String title,
+) async {
+  await openNotesOnPhone(tester, backend);
+  await tapAndSettle(tester, textField(noteCard(title)));
+  await tapAndSettle(tester, actionIn(noteCard(title), 'Post as an issue'));
 }
 
 void main() {
@@ -237,6 +268,61 @@ void main() {
       ]);
     });
 
+    testWidgets(
+      'when you click Post, and type in its Title and its Text while GitHub is slow to answer, '
+      'then both hold still, reading what went.',
+      (tester) async {
+        final answer = Completer<void>();
+        final backend = kestrelsNotes(kestrelOnGitHub)
+          ..issuePostHeld = answer.future;
+        await openNotes(tester, backend);
+
+        await openPost(tester, fidelityCard);
+        await tester.tap(post);
+        await tester.pump();
+        await tester.enterText(fieldOf('Title'), 'Native fidelity');
+        await tester.enterText(fieldOf('Text'), 'And its shadows.');
+        await tester.pump();
+        final held = _fieldsRead(tester);
+        answer.complete();
+        await settle(tester);
+
+        expect(held, (title: fidelity.title, text: fidelity.text));
+      },
+    );
+
+    testWidgets(
+      'when GitHub is slow to refuse the issue you post, and you type in its Title and its Text once its sheet says why, '
+      'then both take your words again.',
+      (tester) async {
+        final answer = Completer<void>();
+        final backend = kestrelsNotes(kestrelOnGitHub)
+          ..issuePostHeld = answer.future
+          ..issueRefusal = 'Issues are disabled for this repository.';
+        await openNotes(tester, backend);
+
+        await openPost(tester, fidelityCard);
+        await tester.tap(post);
+        await tester.pump();
+        final before = _refusals(tester);
+        answer.complete();
+        await settle(tester);
+        final said = _refusals(tester);
+        await tester.enterText(fieldOf('Title'), 'Native fidelity');
+        await tester.enterText(fieldOf('Text'), 'And its shadows.');
+        await tester.pump();
+
+        expect(
+          (before: before, said: said, fields: _fieldsRead(tester)),
+          (
+            before: 0,
+            said: 1,
+            fields: (title: 'Native fidelity', text: 'And its shadows.'),
+          ),
+        );
+      },
+    );
+
     testWidgets('when GitHub refuses the issue, '
         'then the sheet stays open, saying why, and the note stays.', (
       tester,
@@ -282,6 +368,73 @@ void main() {
         'Move to another project',
         'Delete',
       ]);
+    },
+  );
+
+  group(
+    "Given Larch's note \"Fix it\" on the phone, saying \"It stops at the third berth.\", its Post as an issue open,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = noteOnGitHub(
+          Projects.larch,
+          title: 'Fix it',
+          text: 'It stops at the third berth.',
+        ),
+      );
+
+      testWidgets(
+        'when you tap Post, and type in its Title and its Text while GitHub is slow to answer, '
+        'then both hold still, reading what went.',
+        (tester) async {
+          final answer = Completer<void>();
+          backend.issuePostHeld = answer.future;
+          await _openPostOnPhone(tester, backend, 'Fix it');
+
+          await tester.tap(post);
+          await tester.pump();
+          await tester.enterText(fieldOf('Title'), 'Fix the berth');
+          await tester.enterText(fieldOf('Text'), 'And the fourth.');
+          await tester.pump();
+          final held = _fieldsRead(tester);
+          answer.complete();
+          await settle(tester);
+
+          expect(held, (title: 'Fix it', text: 'It stops at the third berth.'));
+        },
+      );
+
+      testWidgets(
+        'when GitHub is slow to refuse the issue you post, and you type in its Title and its Text once its sheet says why, '
+        'then both take your words again.',
+        (tester) async {
+          final answer = Completer<void>();
+          backend
+            ..issuePostHeld = answer.future
+            ..issueRefusal = 'Issues are disabled for this repository.';
+          await _openPostOnPhone(tester, backend, 'Fix it');
+
+          await tester.tap(post);
+          await tester.pump();
+          final before = _refusals(tester);
+          answer.complete();
+          await settle(tester);
+          final said = _refusals(tester);
+          await tester.enterText(fieldOf('Title'), 'Fix the berth');
+          await tester.enterText(fieldOf('Text'), 'And the fourth.');
+          await tester.pump();
+
+          expect(
+            (before: before, said: said, fields: _fieldsRead(tester)),
+            (
+              before: 0,
+              said: 1,
+              fields: (title: 'Fix the berth', text: 'And the fourth.'),
+            ),
+          );
+        },
+      );
     },
   );
 }

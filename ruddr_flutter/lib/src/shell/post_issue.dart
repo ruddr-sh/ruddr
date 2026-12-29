@@ -43,8 +43,10 @@ const noAnswerToPost =
 /// ([Backend.gitHubWords]; L645); then, once either names a folder on your
 /// computer, that it does ([NamesYourFolder]); then Cancel and Post. Post
 /// sends it
-/// ([NotesNotifier.post]) and closes it once GitHub has it, the note gone
-/// and its toast naming the issue; one refused stays open, the line under
+/// ([NotesNotifier.post]), its Title and its Text holding still meanwhile, as
+/// nothing keeps what you'd add there (A613), and closes it once GitHub has
+/// it, the note gone and its toast naming the issue; one refused stays open,
+/// its fields yours again, the line under
 /// the Text saying why, until you post again, and so does one whose answer
 /// is lost ([noAnswerToPost]): nothing that posts on GitHub goes again by
 /// itself (A509). An empty title posts nothing. It reads the project and
@@ -191,6 +193,7 @@ class PostIssueSheet extends HookConsumerWidget {
                 controller: titleField,
                 focus: titleFocus,
                 label: 'Title',
+                still: posting.value,
                 style: TextStyle(fontSize: FontSizes.m, color: palette.ink),
               ),
             ],
@@ -203,6 +206,7 @@ class PostIssueSheet extends HookConsumerWidget {
               _IssueField(
                 controller: body,
                 label: 'Text',
+                still: posting.value,
                 lines: phone ? 6 : 10,
                 style: TextStyle(
                   fontSize: FontSizes.s,
@@ -276,6 +280,7 @@ class _IssueField extends StatelessWidget {
     required this.controller,
     required this.label,
     required this.style,
+    required this.still,
     this.focus,
     this.lines = 1,
   });
@@ -284,6 +289,9 @@ class _IssueField extends StatelessWidget {
   final FocusNode? focus;
   final String label;
   final TextStyle style;
+
+  /// Whether it takes no words, as what it holds is on its way.
+  final bool still;
   final int lines;
 
   @override
@@ -300,6 +308,7 @@ class _IssueField extends StatelessWidget {
           child: TextField(
             textCapitalization: sentenceCapitalization,
             controller: controller,
+            readOnly: still,
             focusNode: focus,
             selectionWidthStyle: BoxWidthStyle.tight,
             contextMenuBuilder: fieldMenu,
