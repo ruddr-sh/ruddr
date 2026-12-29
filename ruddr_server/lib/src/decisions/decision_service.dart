@@ -64,6 +64,7 @@ import '../reviews/review_tokens.dart';
 import '../reviews/test_outline.dart';
 import '../languages/language_servers.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import '../units/review_worktrees.dart';
 import '../units/team_settings.dart' show LandGenerator;
 import '../units/team_units.dart';
@@ -375,18 +376,13 @@ final class DecisionService {
   /// The pointer rows, by id, in the order they were opened.
   final _rows = <int, Decision>{};
 
-  final _changes = StreamController<DecisionEvent>.broadcast(sync: true);
+  final _changes = TellsInOrder<DecisionEvent>();
 
   /// Each decision's changes, as [get] streams them.
-  final _views =
-      StreamController<({int decisionId, DecisionViewEvent event})>.broadcast(
-        sync: true,
-      );
+  final _views = TellsInOrder<({int decisionId, DecisionViewEvent event})>();
 
   /// Each chat's cards and lines, as each comes ([chatLines]).
-  final _chatLines = StreamController<({int chatId, ChatItem line})>.broadcast(
-    sync: true,
-  );
+  final _chatLines = TellsInOrder<({int chatId, ChatItem line})>();
 
   /// The order the decisions' and the pages' watchers are told in, and
   /// join in (S155): after your reply, as the writes stored it.
@@ -399,7 +395,7 @@ final class DecisionService {
   final _goingIn = KeyedSerial<int>('notes going in');
 
   /// Each chat as its notes' typing ends, hc's answer kept.
-  final _typingEnded = StreamController<int>.broadcast(sync: true);
+  final _typingEnded = TellsInOrder<int>();
 
   /// The checks and decisions the server opened itself (S146, AutoResume;
   /// S222, PlanQuestions), by their rows' ids, as their rows say
@@ -2863,10 +2859,9 @@ final class DecisionService {
   /// (S154): its row told again, a new entry of its thread, its captures
   /// and its commits.
   Stream<int> get moved {
-    late final StreamController<int> controller;
+    late final TellsInOrder<int> controller;
     final subscriptions = <StreamSubscription<Object?>>[];
-    controller = StreamController<int>.broadcast(
-      sync: true,
+    controller = TellsInOrder<int>(
       onListen: () => subscriptions.addAll([
         _changes.stream.listen((event) {
           if (event.decision?.id case final id?) controller.add(id);

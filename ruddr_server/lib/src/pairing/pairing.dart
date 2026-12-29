@@ -17,6 +17,7 @@ import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../team/tokens.dart' show newTokenSecret, tokenHashOf;
+import '../tells_in_order.dart';
 
 /// Answering as you takes the app's own token, given at pairing (S269;
 /// platform.md, *Answering as you*; pairing/p1 A): the one key a call in
@@ -147,20 +148,18 @@ final class Pairing {
   final DateTime Function() _now;
   final void Function(String message) _log;
   final _serial = Serial('pairing');
-  final _changes = StreamController<void>.broadcast(sync: true);
+  final _changes = TellsInOrder<void>();
 
   /// Each code a paired app made that ended: claimed, by the platform that
   /// claimed it, or past its wrong tries, by none.
-  final _ended = StreamController<({int code, DevicePlatform? by})>.broadcast(
-    sync: true,
-  );
+  final _ended = TellsInOrder<({int code, DevicePlatform? by})>();
 
   /// Each [reset], as it unpaired every app and ended every code.
-  final _resets = StreamController<void>.broadcast(sync: true);
+  final _resets = TellsInOrder<void>();
 
   /// Each change of what a paired app tells of itself, or of whether it's
   /// here, once it's kept (S574).
-  final _apps = StreamController<void>.broadcast(sync: true);
+  final _apps = TellsInOrder<void>();
 
   /// The watches ([watch]) each paired app holds open, by its id, each to
   /// have it told where it stands now, done once it is: the app is here now
@@ -1222,7 +1221,7 @@ final class Pairing {
   );
 
   /// Tells [event] to what listens on [to], unless it [close]d.
-  static void _tell<T>(StreamController<T> to, T event) {
+  static void _tell<T>(TellsInOrder<T> to, T event) {
     if (!to.isClosed) to.add(event);
   }
 

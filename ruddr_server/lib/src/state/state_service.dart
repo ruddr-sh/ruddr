@@ -24,6 +24,7 @@ import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../sent_in.dart';
 import '../serial.dart';
+import '../tells_in_order.dart';
 import '../units/unit_rows.dart';
 
 /// The chats' state (quiet.md, The state; design page 8, What the agent
@@ -218,12 +219,10 @@ final class StateService implements OwedQuestions {
   final _toldLands = <int, List<StateLand>>{};
 
   /// Each chat's changes, as [watch] streams them.
-  final _changes = StreamController<({int chatId, StateEvent event})>.broadcast(
-    sync: true,
-  );
+  final _changes = TellsInOrder<({int chatId, StateEvent event})>();
 
   /// The chat whose headline changed, as each does.
-  final _headlineChanges = StreamController<int>.broadcast(sync: true);
+  final _headlineChanges = TellsInOrder<int>();
 
   /// Your questions that never reached their agent, by their block's
   /// row and their number, as this server knows it (S192): asked since
@@ -1629,10 +1628,7 @@ final class StateService implements OwedQuestions {
   /// number among them, from 1, as [stateOf] counts them.
   Stream<({int chatId, StateEvent event, int told})> get changes =>
       _numbered.stream;
-  final _numbered =
-      StreamController<({int chatId, StateEvent event, int told})>.broadcast(
-        sync: true,
-      );
+  final _numbered = TellsInOrder<({int chatId, StateEvent event, int told})>();
 
   /// How far back a release's fact keeps its lines in a chat's model
   /// (S154): Today marks each release on its day, its wheel a week back.

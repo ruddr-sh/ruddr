@@ -47,10 +47,7 @@ final class _Unposted {
   /// Each row's reads, one after another.
   final _turns = KeyedSerial<String>('unposted rows');
 
-  final _told =
-      StreamController<({int projectId, UnpostedEvent event})>.broadcast(
-        sync: true,
-      );
+  final _told = TellsInOrder<({int projectId, UnpostedEvent event})>();
 
   /// Your login as gh names it, with no call to GitHub, as the rows were
   /// first read.

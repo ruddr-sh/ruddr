@@ -12,6 +12,7 @@ import '../generated/protocol.dart';
 import '../held_read.dart';
 import '../refusals.dart';
 import '../serial.dart';
+import '../tells_in_order.dart';
 import '../whole_file.dart';
 
 /// A role as its file holds it: what the app sees, and the body its agent
@@ -188,7 +189,7 @@ final class Roles {
 
   /// The path of each of those whose files changed, once they're read
   /// again: what [watch] tells from.
-  final _moved = StreamController<String>.broadcast(sync: true);
+  final _moved = TellsInOrder<String>();
 
   Future<List<RoleFile>> _heldRoles(String folder, TemplatePlace place) async =>
       (await _rolesHeld(folder, place).now).files;

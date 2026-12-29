@@ -6,6 +6,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import 'adapter.dart' show isQuietEnd;
 import 'chat_tail.dart';
 
@@ -84,7 +85,7 @@ final class LastWords {
 
   /// Each change of what's held in memory alone.
   Stream<void> get moves => _moves.stream;
-  final _moves = StreamController<void>.broadcast(sync: true);
+  final _moves = TellsInOrder<void>();
 
   /// The words held in memory alone, oldest first.
   List<HeldWords> get inMemory => [

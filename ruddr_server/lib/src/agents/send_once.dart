@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
+import '../tells_in_order.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailLoopStop;
 import '../transcripts/goal_book.dart' show goalClearCommand, goalNotice;
 import '../chats/box_drafts.dart' show BoxSend;
@@ -118,11 +119,8 @@ final class SendOnce {
     const SendGiven(text: goalClearCommand).toJson(),
   );
 
-  final _retypes = StreamController<int>.broadcast(sync: true);
-  final _typings =
-      StreamController<({int chatId, String item, String sendId})>.broadcast(
-        sync: true,
-      );
+  final _retypes = TellsInOrder<int>();
+  final _typings = TellsInOrder<({int chatId, String item, String sendId})>();
 
   /// The line that came late for each send that stood with none (S752), by
   /// the send's id ([drawnNow]).

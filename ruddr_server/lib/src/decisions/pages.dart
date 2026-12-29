@@ -76,13 +76,10 @@ final class PageService {
   /// so no note on a page reads its files again ([_titleHeld]).
   final _titles = <String, ({int number, String? title})>{};
 
-  final _changes = StreamController<PageEvent>.broadcast(sync: true);
+  final _changes = TellsInOrder<PageEvent>();
 
   /// Each page's changes, as [get] streams them.
-  final _views =
-      StreamController<({int pageId, PageViewEvent event})>.broadcast(
-        sync: true,
-      );
+  final _views = TellsInOrder<({int pageId, PageViewEvent event})>();
 
   /// The latest of your notes and writes in each page's thread, by its
   /// row's id: as 3 for n3.
@@ -1922,10 +1919,9 @@ final class PageService {
   /// and a review's card, only once what it draws changed (chat-open/p1 A):
   /// nothing else of a review's read is on its page.
   Stream<int> get moved {
-    late final StreamController<int> controller;
+    late final TellsInOrder<int> controller;
     final subscriptions = <StreamSubscription<Object?>>[];
-    controller = StreamController<int>.broadcast(
-      sync: true,
+    controller = TellsInOrder<int>(
       onListen: () => subscriptions.addAll([
         _changes.stream.listen((event) {
           if (event.page?.id case final id?) controller.add(id);

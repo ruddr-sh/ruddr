@@ -9,7 +9,8 @@ import 'dart:collection';
 /// before the first [add] returns.
 ///
 /// Such a controller alone throws there, in the listener that added, which
-/// nothing catches: it took the server down.
+/// nothing catches: it took the server down. So it's this one's alone, and a
+/// service that tells others at once tells them by this.
 final class TellsInOrder<T> {
   TellsInOrder({
     void Function()? onListen,

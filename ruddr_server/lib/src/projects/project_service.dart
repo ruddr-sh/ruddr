@@ -21,6 +21,7 @@ import '../held_read.dart';
 import '../machine/wsl_distro.dart';
 import '../refusals.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import 'note_parts.dart';
 import 'repositories.dart';
 import 'ruddr_folder.dart';
@@ -149,14 +150,14 @@ final class ProjectService {
 
   /// Each project made, each colour picked and each rename's step, told to
   /// [watch]'s listeners as it's kept.
-  final _changes = StreamController<ProjectEvent>.broadcast(sync: true);
+  final _changes = TellsInOrder<ProjectEvent>();
 
   /// Each project made, by New project or a chat's start, told at once as
   /// it's kept, before the call that made it answers (S126): New project's
   /// folders leave it out from then on (`FoundAgents.folders`), its
   /// clones' too.
   Stream<MadeProject> get made => _made.stream;
-  final _made = StreamController<MadeProject>.broadcast(sync: true);
+  final _made = TellsInOrder<MadeProject>();
 
   /// Each project whose repository on GitHub moved (S673), by your pick,
   /// by GitHub's answer or by its folder's remotes, as a read of it found
@@ -164,15 +165,12 @@ final class ProjectService {
   /// follow it (`_PullLanes`).
   Stream<({int projectId, String? gitHub})> get gitHubMoves =>
       _gitHubMoves.stream;
-  final _gitHubMoves =
-      StreamController<({int projectId, String? gitHub})>.broadcast(
-        sync: true,
-      );
+  final _gitHubMoves = TellsInOrder<({int projectId, String? gitHub})>();
 
   /// The folder each project leaves, once it's moved to its new one
   /// ([moved]): what's held of its files there is let go of (S808).
   Stream<String> get leftFolders => _left.stream;
-  final _left = StreamController<String>.broadcast(sync: true);
+  final _left = TellsInOrder<String>();
 
   /// How many folders [complete] answers at most.
   static const completions = 30;

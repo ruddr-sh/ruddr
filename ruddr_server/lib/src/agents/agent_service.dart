@@ -546,7 +546,7 @@ final class AgentService {
     }
   }
 
-  final _fleet = StreamController<FleetEvent>.broadcast(sync: true);
+  final _fleet = TellsInOrder<FleetEvent>();
   final _dialogs = <String, ({DateTime at, Timer timer})>{};
 
   /// The dialogs whose screen is being read for what they ask
@@ -583,7 +583,7 @@ final class AgentService {
   /// Each chat row as it changes outside the fleet: kept by a launch hc
   /// lost the answer to, given its terminal, or ended; and each chat
   /// deleted, as gone (S161).
-  final _chatChanges = StreamController<ChatChange>.broadcast(sync: true);
+  final _chatChanges = TellsInOrder<ChatChange>();
 
   /// Each chat's messages waiting for its agent (§6, §21), oldest first, as
   /// their rows keep them: a new chat's first message, typed once its
@@ -634,9 +634,7 @@ final class AgentService {
   final _stoppedFor = <String, String>{};
 
   /// Each held message's id once it went in or was dropped, by chat.
-  final _heldGone = StreamController<({int chatId, String id})>.broadcast(
-    sync: true,
-  );
+  final _heldGone = TellsInOrder<({int chatId, String id})>();
 
   /// Each chat's pauses (§21), oldest first: its lines, and its members'
   /// in a coordinator's chat.
@@ -654,13 +652,11 @@ final class AgentService {
 
   /// The coordinators owed a watch line of a member's Start fresh (S101),
   /// as it comes.
-  final _freshOwed = StreamController<int>.broadcast(sync: true);
+  final _freshOwed = TellsInOrder<int>();
 
   /// Each line of the server's records that left its chat, as Undo takes a
   /// Start fresh's away (S101): the chat that showed it, and its id.
-  final _linesGone = StreamController<({int chatId, String id})>.broadcast(
-    sync: true,
-  );
+  final _linesGone = TellsInOrder<({int chatId, String id})>();
 
   /// Each chat's picks that applied or were refused (S85), oldest first:
   /// its lines.
@@ -919,18 +915,18 @@ final class AgentService {
   /// for, the ask's own typing first.
   final _storing = <String, Future<void>>{};
   final _liveLines = TellsInOrder<LiveLine>();
-  final _lanesAnswered = StreamController<String>.broadcast(sync: true);
-  final _readyChats = StreamController<int>.broadcast(sync: true);
-  final _handedBack = StreamController<int>.broadcast(sync: true);
+  final _lanesAnswered = TellsInOrder<String>();
+  final _readyChats = TellsInOrder<int>();
+  final _handedBack = TellsInOrder<int>();
 
   /// Each chat as a message of yours goes in ([yoursIn]).
-  final _yoursIn = StreamController<int>.broadcast(sync: true);
+  final _yoursIn = TellsInOrder<int>();
 
   /// Each chat as it's made with your first message ([yourTasks]).
-  final _yourTasks = StreamController<int>.broadcast(sync: true);
+  final _yourTasks = TellsInOrder<int>();
 
   /// Each hc snapshot once every record squared with it ([resynced]).
-  final _resynced = StreamController<void>.broadcast(sync: true);
+  final _resynced = TellsInOrder<void>();
 
   /// How many of hc's snapshots the records are still squaring with
   /// ([resyncing]).
@@ -945,7 +941,7 @@ final class AgentService {
   final _bringing = <String>{};
 
   /// Each session as it starts coming in, for [comingIn].
-  final _comingIn = StreamController<String>.broadcast(sync: true);
+  final _comingIn = TellsInOrder<String>();
 
   /// Each session as it starts coming in (§8.5), held from then on, by its
   /// bring-in, then by its chat: Bring in's list leaves it (S174).
@@ -1008,8 +1004,7 @@ final class AgentService {
       _chats.values.where((chat) => chat.sendId == sendId).firstOrNull;
 
   /// Each draft a change of a chat's box stored, with its chat (§6).
-  final _draftChanges =
-      StreamController<({int chatId, ChatDraft draft})>.broadcast(sync: true);
+  final _draftChanges = TellsInOrder<({int chatId, ChatDraft draft})>();
 
   /// How many of what the server typed into each agent hc hasn't answered
   /// yet, by hc address (SPEC §22, One way in).
@@ -1803,7 +1798,7 @@ final class AgentService {
   /// The chats whose screen shows their agent's usage limit's question
   /// as hc says it's blocked on its own (S219), as each is seen.
   Stream<int> get limitMenus => _limitMenus.stream;
-  final _limitMenus = StreamController<int>.broadcast(sync: true);
+  final _limitMenus = TellsInOrder<int>();
 
   /// The terminals whose block is being looked at now.
   final _lookingAt = <String>{};
@@ -2226,7 +2221,7 @@ final class AgentService {
     );
     listener.onCancel = moves.cancel;
   });
-  final _pauseAllMoves = StreamController<bool>.broadcast(sync: true);
+  final _pauseAllMoves = TellsInOrder<bool>();
   var _heldAny = false;
 
   void _readPauseAll() {
@@ -7204,7 +7199,7 @@ final class AgentService {
   /// Each chat whose Pages you took a link off ([removeLink]), once it's
   /// kept.
   Stream<int> get linksRemoved => _linksRemoved.stream;
-  final _linksRemoved = StreamController<int>.broadcast(sync: true);
+  final _linksRemoved = TellsInOrder<int>();
 
   /// Creates the chat row and starts its agent (§8). Returns once hc runs it;
   /// readiness follows on the fleet.
@@ -12972,7 +12967,7 @@ final class AgentService {
   /// The coordinators owed a watch line of a member's move to another
   /// agent (S650), as it comes.
   Stream<int> get handoverOwed => _handoverOwed.stream;
-  final _handoverOwed = StreamController<int>.broadcast(sync: true);
+  final _handoverOwed = TellsInOrder<int>();
 
   /// The watch's lines coordinator [chatId] is owed of its members' moves
   /// to another agent (S650; S650's item 7, and the coordinator's answer
@@ -14150,17 +14145,17 @@ final class AgentService {
   /// waiting for its rest or its resume (S85, S506): one that waits on a
   /// model its plan doesn't include goes on, on it (AutoResume).
   Stream<int> get picksMade => _picksMade.stream;
-  final _picksMade = StreamController<int>.broadcast(sync: true);
+  final _picksMade = TellsInOrder<int>();
 
   /// The chats whose subscription was picked, as each is (S221): a usage
   /// limit that holds one moves it there at once (AutoResume).
   Stream<int> get subscriptionPicks => _subscriptionPicks.stream;
-  final _subscriptionPicks = StreamController<int>.broadcast(sync: true);
+  final _subscriptionPicks = TellsInOrder<int>();
 
   /// The chats whose pin changed, as each does (S221): a usage limit that
   /// holds one is decided again (AutoResume).
   Stream<int> get pins => _pins.stream;
-  final _pins = StreamController<int>.broadcast(sync: true);
+  final _pins = TellsInOrder<int>();
 
   /// The subscription picked for chat [chatId] that waits for the launch
   /// that takes it (S221; Chat.subscriptionPickedAt): its row's, from the
@@ -20322,7 +20317,7 @@ final class AgentService {
   /// The agents owed a watch line of a message of theirs that never went in
   /// (S766), as it comes.
   Stream<int> get notSentOwed => _notSentOwed.stream;
-  final _notSentOwed = StreamController<int>.broadcast(sync: true);
+  final _notSentOwed = TellsInOrder<int>();
 
   /// The watch's lines chat [chatId]'s agent is owed of its messages that
   /// never went in (S766), oldest first: `your message to reviewer didn't

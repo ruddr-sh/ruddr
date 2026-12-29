@@ -10,6 +10,7 @@ import '../agents/enter_pressed.dart';
 import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import '../timing/call_timing.dart';
 import 'approval_lines.dart';
 import 'pending_approvals.dart';
@@ -74,7 +75,7 @@ final class ApprovalService {
   /// Each Allow? as an answer of yours to it is taken (S642): one that went
   /// in, or that waits for its hook. A coordinator's isn't yours.
   Stream<String> get yourAnswers => _yourAnswers.stream;
-  final _yourAnswers = StreamController<String>.broadcast(sync: true);
+  final _yourAnswers = TellsInOrder<String>();
 
   /// The answers in flight, by approval id: the first one's.
   final _answering = <String, bool>{};

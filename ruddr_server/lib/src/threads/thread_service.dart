@@ -15,6 +15,7 @@ import '../files_at_once.dart' show ReadsUnderWay;
 import '../generated/protocol.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
+import '../tells_in_order.dart';
 import '../transcripts/adapter.dart' show oneLine;
 import '../transcripts/answered.dart' show isAgentWords, rowTextOf;
 import '../transcripts/chat_tail.dart';
@@ -116,17 +117,12 @@ final class ThreadService implements ThreadIndex {
 
   /// Each thread as it changes or comes; or, gone, one taken back as its
   /// agent never took its first message (S600).
-  final _changes =
-      StreamController<({int chatId, ChatThread thread, bool gone})>.broadcast(
-        sync: true,
-      );
-  final _chatLines = StreamController<({int chatId, ChatItem line})>.broadcast(
-    sync: true,
-  );
+  final _changes = TellsInOrder<({int chatId, ChatThread thread, bool gone})>();
+  final _chatLines = TellsInOrder<({int chatId, ChatItem line})>();
 
   /// The worktrees whose anchored threads went with their chats
   /// ([forgetChats]), for Files' margins ([watchAt]).
-  final _gone = StreamController<Set<String>>.broadcast(sync: true);
+  final _gone = TellsInOrder<Set<String>>();
   final _read = Completer<void>();
   StreamSubscription<({int chatId, TailEvent event})>? _tail;
   StreamSubscription<({int chatId, String item, String sendId})>? _typings;

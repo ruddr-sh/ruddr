@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
+import '../tells_in_order.dart';
 import '../transcripts/turn_fill.dart';
 
 /// The devices' largest views of a chat (A170): each kind of device's, as
@@ -44,7 +45,7 @@ final class ChatViews {
   /// devices connected as one connected need less. Told as [heard] takes
   /// the view, so that the model its device opens for is filled for it.
   Stream<void> get moved => _moved.stream;
-  final _moved = StreamController<void>.broadcast(sync: true);
+  final _moved = TellsInOrder<void>();
 
   /// The view a fill fills: the largest of the views it was made of
   /// ([FillView.largest]); null before any device told its own.

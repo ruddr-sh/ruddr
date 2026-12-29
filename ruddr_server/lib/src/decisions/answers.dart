@@ -31,7 +31,7 @@ final class _Answers {
   /// none.
   final _told = <int, List<AnsweredThread>>{};
 
-  final _moves = StreamController<int>.broadcast(sync: true);
+  final _moves = TellsInOrder<int>();
 
   /// Each chat whose threads moved, by id, as they move.
   Stream<int> get moves => _moves.stream;

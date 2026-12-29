@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../kept_then_told.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 
 /// A value as last read, for a read too slow to wait on (S123, S126), as
 /// Orca's worktrees and New project's folders are: [now] answers at once
@@ -32,7 +33,7 @@ final class LastRead<T extends Object> {
   final bool Function(T a, T b)? same;
 
   /// Each value taken, a read's or an edit's, for [watch].
-  final _taken = StreamController<T>.broadcast(sync: true);
+  final _taken = TellsInOrder<T>();
 
   /// When the last read ended; null before the first did.
   DateTime? _readAt;

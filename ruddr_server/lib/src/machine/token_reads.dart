@@ -11,6 +11,7 @@ import '../agents/server_hc.dart';
 import '../generated/protocol.dart';
 import '../server_clock.dart';
 import '../team/tokens.dart';
+import '../tells_in_order.dart';
 import 'machine_service.dart' show MachineService;
 import 'subscriptions.dart';
 
@@ -140,7 +141,7 @@ final class TokenReads {
   final _looking = <int, DateTime>{};
 
   /// Each read's start and end, as [changes] tells them.
-  final _changes = StreamController<void>.broadcast(sync: true);
+  final _changes = TellsInOrder<void>();
 
   /// The secret of each read under way's token, as a chat's row keeps its
   /// own ([newTokenSecret]), by the read's key, its terminal's

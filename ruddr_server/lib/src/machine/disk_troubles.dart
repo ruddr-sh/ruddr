@@ -6,6 +6,7 @@ import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../calls/fcm_sender.dart' show PushData, PushWords;
 import '../generated/protocol.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import '../transcripts/last_words.dart';
 import 'disk_note.dart';
 import 'disk_writes.dart';
@@ -93,7 +94,7 @@ final class DiskTroubles {
 
   /// Each change of [now].
   Stream<void> get moves => _moves.stream;
-  final _moves = StreamController<void>.broadcast(sync: true);
+  final _moves = TellsInOrder<void>();
 
   /// What's wrong with it now; null while nothing is.
   DiskTrouble? get now {

@@ -5,6 +5,7 @@ import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 
 /// One of a member's items as the calls see it (S51's key): an Allow?, by
 /// its id, or a stop, by its episode, with what its line says it asks.
@@ -51,8 +52,8 @@ final class MemberAsks implements OwedLines {
   /// Each member's stop now, by [_keyOf].
   final _stops = <int, String>{};
 
-  final _owed = StreamController<int>.broadcast(sync: true);
-  final _changes = StreamController<int>.broadcast(sync: true);
+  final _owed = TellsInOrder<int>();
+  final _changes = TellsInOrder<int>();
   final _writes = Serial('member asks');
 
   /// The coordinators' chats owed a new line, as it comes: their watch
