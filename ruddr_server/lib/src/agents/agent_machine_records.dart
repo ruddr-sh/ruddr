@@ -1998,6 +1998,7 @@ final class MoveRec extends AgentRec {
     this.heldBy,
     this.awaitsFirst = false,
     this.anew = false,
+    this.asItRan = false,
     this.mutes = 0,
   });
 
@@ -2029,6 +2030,11 @@ final class MoveRec extends AgentRec {
   /// [AgentRecord.beganNothing]); or an Undo's, whose Start fresh left none
   /// with anything in it (S770; [UndoFresh.anew]).
   final bool anew;
+
+  /// Whether its launch brings the agent back as it ran, on the model its
+  /// session has though its tab's latest moved, for a `/compact`, which
+  /// begins no work (S785).
+  final bool asItRan;
 
   /// How many of its agent's starts were mute ([TerminalRec.mute]), each run
   /// again (S763).
@@ -2105,6 +2111,7 @@ final class MoveRec extends AgentRec {
     heldBy: heldBy,
     awaitsFirst: awaitsFirst ?? this.awaitsFirst,
     anew: anew ?? this.anew,
+    asItRan: asItRan,
     mutes: mutes ?? this.mutes,
   );
 
@@ -2121,6 +2128,7 @@ final class MoveRec extends AgentRec {
     'heldBy': ?heldBy?.toJson(),
     if (kind == MoveKind.handover) 'awaitsFirst': awaitsFirst,
     if (anew) 'anew': true,
+    if (asItRan) 'asItRan': true,
     if (mutes > 0) 'mutes': mutes,
     if (lost) 'lost': true,
     'pick': ?pick?.toJson(),
@@ -2164,6 +2172,7 @@ final class MoveRec extends AgentRec {
             json['phase'] == MovePhase.open.name,
     },
     anew: json['anew'] == true,
+    asItRan: json['asItRan'] == true,
     mutes: json['mutes'] as int? ?? 0,
   );
 }

@@ -203,8 +203,20 @@ abstract final class _Commands {
       return const Refused('its idle stretch ended: a turn started');
     }
     final open = _openCompaction(record);
+    // One at rest with no process starts for yours or its coordinator's, which
+    // goes in first (S785): its own session, as `/compact` begins no work. A
+    // message that moves its chat to another agent leaves it none to compact.
+    final starts =
+        record.asleep &&
+        !record.handsOver &&
+        (ask.cause == CompactionFor.you || ask.cause == CompactionFor.member);
+    if (starts && s.world.allPaused) return const Refused(_nothingToCompact);
+    if (starts && s.world.projectHeld) {
+      return const Refused(AgentMachine.heldByRename);
+    }
     if (open != null) {
       s.compaction(open.copyWith(asks: [...open.asks, ask]));
+      if (starts) resumeFrom(s, s.stand, asItRan: true);
       return null;
     }
     // What its row last read of its context may still be from before its
@@ -241,12 +253,24 @@ abstract final class _Commands {
       case Moving(kind: MoveKind.relaunch):
         owe(back: true);
         return null;
+      // On its way up from its rest with no process already (S785), until it
+      // first reports on its new terminal, which takes its pause away.
+      case Moving(kind: MoveKind.resume) when record.donePause?.rests ?? false:
+        owe(back: true);
+        return null;
       case Pausing() || Moving():
         return const Refused('it moves: nothing runs to compact');
+      case final Paused paused when starts:
+        owe(back: true);
+        resumeFrom(s, paused, asItRan: true);
+        return null;
       default:
-        return const Refused('no agent running at rest or at work to compact');
+        return const Refused(_nothingToCompact);
     }
   }
+
+  static const _nothingToCompact =
+      'no agent running at rest or at work to compact';
 
   /// The compaction [record] has open that an ask joins: on its live
   /// terminal, or kept through a pause or a relaunch with none yet.
@@ -1005,8 +1029,15 @@ abstract final class _Commands {
   }
 
   /// A resume: it launches on its session, its pending pick and role with
-  /// it.
-  static void resumeFrom(_Step s, AgentStand from, {Cause? cause}) {
+  /// it. A fresh start it owes goes with it too, and its tab's latest model,
+  /// but not where it comes back for a `/compact` ([asItRan]; S785), which
+  /// begins no work: they wait for some.
+  static void resumeFrom(
+    _Step s,
+    AgentStand from, {
+    Cause? cause,
+    bool asItRan = false,
+  }) {
     // A session coming in, held where it waited, waits there again, its
     // first launch to come (S696).
     if (s.record.starting case final first?) {
@@ -1042,9 +1073,10 @@ abstract final class _Commands {
     // fresh (S125).
     _open(
       s,
-      fresh ? MoveKind.fresh : MoveKind.resume,
+      fresh && !asItRan ? MoveKind.fresh : MoveKind.resume,
       from: from,
       step: MoveStep.launching,
+      asItRan: asItRan,
     );
     if (cause != null) s.cause = cause;
     launch(s);
@@ -1064,6 +1096,7 @@ abstract final class _Commands {
     bool anew = false,
     int mutes = 0,
     MoveRec? after,
+    bool asItRan = false,
   }) => s.moveRec(
     MoveRec(
       s.id(),
@@ -1089,6 +1122,7 @@ abstract final class _Commands {
       awaitsFirst: next != null,
       anew: anew,
       mutes: mutes,
+      asItRan: asItRan,
     ),
   );
 
@@ -1117,6 +1151,7 @@ abstract final class _Commands {
         pick: pick,
         role: role,
         begins: move.anew,
+        asItRan: move.asItRan,
       ),
     );
     s.moveRec(move.copyWith(pick: pick, role: role, step: MoveStep.launching));
@@ -1147,8 +1182,11 @@ abstract final class _Commands {
         relaunch: null,
         relaunchWhy: null,
         // Its role's fresh start is owed until its new agent is in, as
-        // yours is (S125): any other launch leaves it its session.
-        owes: choices.owes == OwedLaunch.fresh ? choices.owes : null,
+        // yours is (S125): any other launch leaves it its session. One that
+        // brings it back as it ran takes nothing it's owed (S785).
+        owes: choices.owes == OwedLaunch.fresh || move.asItRan
+            ? choices.owes
+            : null,
       ),
     );
     if (role != null &&
@@ -1287,7 +1325,8 @@ abstract final class _Commands {
         // Nor into an agent that hasn't loaded the session it brings in
         // (S693): it goes in once the session is in.
         hold(s, yours: true);
-      case Running() when !move.asItStands && _Rules.launchesFirst(s):
+      case Running() || Compacting()
+          when !move.asItStands && _Rules.messageWaits(s):
         // What Ruddr has for it goes first, and yours goes in once it's
         // back, as after a resume (S782).
         hold(s, yours: true);
@@ -1607,7 +1646,7 @@ abstract final class _Commands {
       case Starting() || Stopped() when live?.loading ?? false:
         hold(s, yours: false);
       // What Ruddr has for it goes first, as ahead of yours (S782).
-      case Running() when _Rules.launchesFirst(s):
+      case Running() || Compacting() when _Rules.messageWaits(s):
         hold(s, yours: false);
       // One hc says is blocked takes none, whatever of yours waits there
       // (S755): hc refuses it, and its sender is told.

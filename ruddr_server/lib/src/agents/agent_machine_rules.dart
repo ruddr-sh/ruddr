@@ -2107,7 +2107,7 @@ abstract final class _Rules {
     final stand = s.stand;
     // What's held is the next agent's once a message moves it (S650), and
     // work waits for the launch Ruddr has for its agent ([_pending]; S782).
-    if (record.handsOver || (launchesFirst(s) && record.workHeld)) return;
+    if (record.handsOver || (messageWaits(s) && record.workHeld)) return;
     // A pick due goes in first ([_pending]).
     if (record.choices.pick != null && !record.pickWaits) return;
     // A compaction waits for what's held to go in first, as your message
@@ -2206,6 +2206,12 @@ abstract final class _Rules {
   /// holds its project, as nothing launches there.
   static bool launchesFirst(_Step s) =>
       s.record.launchesFirst && !s.world.projectHeld;
+
+  /// Whether a message to its agent waits for that launch: at rest, or as it
+  /// compacts ([AgentRecord.launchesOnceCompacted]; S785).
+  static bool messageWaits(_Step s) =>
+      launchesFirst(s) ||
+      (s.record.launchesOnceCompacted && !s.world.projectHeld);
 
   /// Work waits for its agent at rest, held for it or elsewhere
   /// ([WorkCame]): the launch Ruddr has for it goes now, once, its version's

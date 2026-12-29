@@ -1250,12 +1250,41 @@ final class AgentRecord {
   /// running, or a wake it set, takes its work as it stands, and owes its
   /// launch on. Nor does it go ahead of what goes at its rest anyway: your
   /// role, your pick of a subscription or a Start fresh.
-  bool get launchesFirst =>
+  bool get launchesFirst => _owesAhead && _restsForLaunch(held: 0);
+
+  /// Whether work that comes now waits for that launch as its agent compacts
+  /// (S785): it rests once its `/compact` is done, which begins no work, and
+  /// the launch goes then ([launchesFirst]), the work after it. Its
+  /// transcript tells that end before hc's word does ([_restsFromCompact]).
+  bool get launchesOnceCompacted {
+    final live = liveTerminal;
+    return _owesAhead &&
+        (stand is Compacting || _restsFromCompact) &&
+        openMove == null &&
+        openPause == null &&
+        hasSession &&
+        live != null &&
+        live.tasksRead &&
+        !live.holdsLaunch;
+  }
+
+  /// Whether its `/compact` is done with no turn since, hc's word still at
+  /// work on it.
+  bool get _restsFromCompact {
+    final live = liveTerminal;
+    final last = compactions.lastOrNull;
+    return stand is Running &&
+        live?.status == AgentState.working &&
+        last?.phase == CompactionPhase.compacted &&
+        last?.terminal == live?.address &&
+        !turnedSinceCompaction;
+  }
+
+  bool get _owesAhead =>
       owesLaunch &&
       choices.role == null &&
       choices.relaunch == null &&
-      !choices.fresh &&
-      _restsForLaunch(held: 0);
+      !choices.fresh;
 
   /// Whether work waits for it here, held for its agent: a message of yours
   /// or of another agent's, but for a command its agent runs as it stands

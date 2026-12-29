@@ -15134,8 +15134,8 @@ final class AgentService {
     // Else, for a chat that follows a tab, the tab's latest (S568;
     // other-agents.md, *Models from the agent*): one that moved since it
     // last ran comes back on it, at the effort nearest its own, and its
-    // line says so once it's in.
-    final followed = picked ? null : _followedOf(chat);
+    // line says so once it's in. A `/compact`'s comes back as it ran (S785).
+    final followed = picked || launch.asItRan ? null : _followedOf(chat);
     final moved = switch ((followed, chat.model)) {
       (final latest?, final was?) => _modelId(chat.agentKind, was) != latest,
       _ => false,
@@ -15495,6 +15495,7 @@ final class AgentService {
         role: next == null ? move.role : m.RoleChoice(next.role),
         next: next,
         begins: move.anew,
+        asItRan: move.asItRan,
       ),
     );
   }
