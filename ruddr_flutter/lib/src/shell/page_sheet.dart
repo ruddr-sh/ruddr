@@ -1386,46 +1386,52 @@ class _NoteField extends ConsumerWidget {
       }
     }
 
-    return MessageBox(
-      draft: key,
-      look: BoxLook.card,
-      send: composes ? BoxSend.none : BoxSend.whileWritten,
-      growsUp: false,
-      typeIn: ask?.typeIn,
-      hint: switch ((github, comments)) {
-        (_?, true) => 'Write a reply for GitHub',
-        (_?, false) => 'Write a note for ${agent ?? 'its agent'}',
-        _ when open => 'Reply…',
-        _ => 'Write here and the note opens again',
-      },
-      onSend: send,
-      preview: composes && previewing ? BoxPreview(box: key) : null,
-      foot: !composes
-          ? null
-          : (tools) => CardFoot(
-              tools: tools,
-              // GitHub takes a comment's words alone (S516).
-              pictures: !comments,
-              suggestion: switch (suggested) {
-                final lines? => suggestionOf(lines),
-                null => null,
-              },
-              buttons: [
-                if (drafts && !comments)
-                  DraftCommentChip(
-                    drafted: draft != null,
-                    onAsk: () => unawaited(askDraft()),
+    final project = ref.watch(
+      agentPageProvider(page).select((row) => row?.project),
+    );
+    return WordsForGitHub(
+      project: comments || editsDraft ? project : null,
+      child: MessageBox(
+        draft: key,
+        look: BoxLook.card,
+        send: composes ? BoxSend.none : BoxSend.whileWritten,
+        growsUp: false,
+        typeIn: ask?.typeIn,
+        hint: switch ((github, comments)) {
+          (_?, true) => 'Write a reply for GitHub',
+          (_?, false) => 'Write a note for ${agent ?? 'its agent'}',
+          _ when open => 'Reply…',
+          _ => 'Write here and the note opens again',
+        },
+        onSend: send,
+        preview: composes && previewing ? BoxPreview(box: key) : null,
+        foot: !composes
+            ? null
+            : (tools) => CardFoot(
+                tools: tools,
+                // GitHub takes a comment's words alone (S516).
+                pictures: !comments,
+                suggestion: switch (suggested) {
+                  final lines? => suggestionOf(lines),
+                  null => null,
+                },
+                buttons: [
+                  if (drafts && !comments)
+                    DraftCommentChip(
+                      drafted: draft != null,
+                      onAsk: () => unawaited(askDraft()),
+                    ),
+                  Button(
+                    label: comments
+                        ? (waits ? CardFoot.addLabel : CardFoot.startLabel)
+                        : CardFoot.replyLabel,
+                    look: ButtonLook.ink,
+                    small: true,
+                    onPressed: tools.written ? () => tools.send(send) : null,
                   ),
-                Button(
-                  label: comments
-                      ? (waits ? CardFoot.addLabel : CardFoot.startLabel)
-                      : CardFoot.replyLabel,
-                  look: ButtonLook.ink,
-                  small: true,
-                  onPressed: tools.written ? () => tools.send(send) : null,
-                ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 }

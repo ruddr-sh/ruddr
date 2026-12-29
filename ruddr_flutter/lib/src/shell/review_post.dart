@@ -16,9 +16,9 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
-import 'box_lists.dart' show BoxLists;
 import 'composer.dart';
 import 'decision_text.dart';
+import 'github_words.dart' show WordsForGitHub;
 import 'info_run.dart' show FileName;
 import 'on_its_way.dart';
 import 'pages_state.dart'
@@ -302,6 +302,9 @@ class PostReviewSheet extends HookConsumerWidget {
     // Your summary, written in the one message box (A70), kept by its key
     // while the sheet is open.
     final summaryKey = postSummaryKey(page);
+    final project = ref.watch(
+      agentPageProvider(page).select((row) => row?.project),
+    );
     final summary = ref.watch(
       composerDraftsProvider.select((all) => all[summaryKey] ?? ''),
     );
@@ -419,19 +422,19 @@ class PostReviewSheet extends HookConsumerWidget {
           // sends it.
           Semantics(
             label: 'Your summary',
-            child: MessageBox(
-              draft: summaryKey,
-              hint: 'A word for the whole review…',
-              look: BoxLook.quickNote.upTo(phone ? 4 : 6),
-              takesImages: false,
-              clip: false,
-              chips: false,
-              // Its words go to GitHub, where no agent reads a skill, and a
-              // file would go as its whole path on your machine.
-              lists: BoxLists.none,
-              send: BoxSend.none,
-              enterSends: false,
-              ground: palette.page,
+            child: WordsForGitHub(
+              project: project,
+              child: MessageBox(
+                draft: summaryKey,
+                hint: 'A word for the whole review…',
+                look: BoxLook.quickNote.upTo(phone ? 4 : 6),
+                takesImages: false,
+                clip: false,
+                chips: false,
+                send: BoxSend.none,
+                enterSends: false,
+                ground: palette.page,
+              ),
             ),
           ),
         ];

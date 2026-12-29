@@ -248,6 +248,7 @@ projects:
   - list:
   - artifacts:
   - watchArtifacts:
+  - gitHubWords:
   - watchNumbers:
   - watch:
   - make:

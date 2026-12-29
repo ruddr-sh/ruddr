@@ -1929,6 +1929,9 @@ List<Widget> _goingIn(
 }) {
   final taken = {for (final entry in entries) ?entry.sendId};
   final agent = ref.watch(agentProvider(face?.kind ?? AgentKind.unknown));
+  final context = ref.context;
+  // Words for GitHub as it gets them, whichever agent the thread's is.
+  final posts = WordsForGitHub.of(context) != null;
   return [
     for (final going in goingFrom(ref, box))
       if (!taken.contains(going.sendId))
@@ -1939,7 +1942,11 @@ List<Widget> _goingIn(
             child: ThreadNote(
               chat: chat,
               bubble: Bubble([
-                going.message(writtenFor(going.words, going.chips, agent)),
+                going.message(
+                  posts
+                      ? WordsForGitHub.drawn(context, ref, going.words) ?? ''
+                      : writtenFor(going.words, going.chips, agent),
+                ),
               ]),
               face: face,
               now: now,
