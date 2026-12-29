@@ -60,6 +60,7 @@ import 'pages_state.dart' show agentPageProvider, pageSpotsProvider;
 import 'search_engine.dart';
 import 'side_panel.dart';
 import 'time.dart';
+import 'window_bar.dart' show WindowFrameRegion;
 import 'window_keys.dart';
 
 /// A chat's live page under the side panel's Pages (decisions.md, *Any page
@@ -2596,7 +2597,7 @@ class NewPageField extends HookConsumerWidget {
     final ring = BorderRadius.circular(Radii.control(tall));
     return TapRegion(
       groupId: newPageGroup,
-      onTapOutside: (_) => asked.close(),
+      onTapOutside: WindowFrameRegion.elsewhere(asked.close),
       child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): asked.close,

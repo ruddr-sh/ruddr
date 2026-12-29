@@ -23,6 +23,7 @@ import 'on_show.dart' show OnShow;
 import 'open_chat.dart' show openChatIdProvider, typeInProvider;
 import 'screen_view.dart' show KeyedTerminal, useTerminalKeys;
 import 'terminal_links.dart' show copyTerminalSelection;
+import 'window_bar.dart' show WindowFrameRegion;
 import 'window_keys.dart' show Keys;
 
 // A chat's own terminals (A257; terminal.md, *A chat's own terminals*;
@@ -486,9 +487,10 @@ class TerminalsShows extends HookConsumerWidget {
 /// A terminal you type in, on the desktop: a terminal of yours in the side
 /// panel, or a subscription's sign-in in Add (S411). A click in it takes
 /// the keys, and each press then goes to it as a terminal sends it, a
-/// click outside giving them back, and Ctrl+` giving them back, to its
-/// chat's box where it has a chat. One of yours started with the keys
-/// asked for takes them as it shows ([terminalKeysAskProvider]).
+/// click outside giving them back, but one on the window's own frame, and
+/// Ctrl+` giving them back, to its chat's box where it has a chat. One of
+/// yours started with the keys asked for takes them as it shows
+/// ([terminalKeysAskProvider]).
 class YourTerminalView extends HookConsumerWidget {
   const YourTerminalView({super.key, required this.terminal});
 
@@ -517,7 +519,7 @@ class YourTerminalView extends HookConsumerWidget {
       return null;
     }, [asked]);
     return TapRegion(
-      onTapOutside: (_) => keys.giveBack(),
+      onTapOutside: WindowFrameRegion.elsewhere(keys.giveBack),
       child: KeyedTerminal(
         terminal: terminal,
         focus: keys.focus,
