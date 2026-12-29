@@ -34,9 +34,11 @@ import '../transcripts/adapter.dart'
         hcMessageIn,
         isRoleNote,
         isSkillsNote,
+        isTypedWhole,
         leadingImagePlaceholders,
         lineForm,
         messageItem,
+        oneLine,
         resumeLine,
         resumeNoteOf,
         roleNote,
@@ -555,6 +557,22 @@ final class AgentService {
   /// latest snapshot.
   var _cameBackAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// What each chat held that never went in, as its agent ended first (S766;
+  /// [HeldMessage.notSent]), in the order they came: yours, which its chat
+  /// shows as Not sent until you send it again or take it out, and another
+  /// agent's, until its sender is told.
+  final _notSent = <int, List<HeldMessage>>{};
+
+  /// Those of [_notSent] going again by your hand ([sendAgain]).
+  final _goingAgain = <int>{};
+
+  /// The sends you sent again by hand ([sendAgain]), which stand Not sent
+  /// again once hc refuses the start they wait for ([_launchNotRun]).
+  final _byHand = <String>{};
+
+  /// Why each agent Ruddr stopped ends, by its terminal ([stop]).
+  final _stoppedFor = <String, String>{};
+
   /// Each held message's id once it went in or was dropped, by chat.
   final _heldGone = StreamController<({int chatId, String id})>.broadcast(
     sync: true,
@@ -1054,7 +1072,8 @@ final class AgentService {
       }
       for (final message in held) {
         if (stale.contains(message)) continue;
-        (_held[message.chatId] ??= []).add(message);
+        final kept = message.notSent == null ? _held : _notSent;
+        (kept[message.chatId] ??= []).add(message);
         if (message.seq >= _nextSeq) _nextSeq = message.seq + 1;
       }
       // The sends a stop left saved that were never handed on (S307):
@@ -1269,9 +1288,16 @@ final class AgentService {
   /// server's state is whole ([ready]), however late hc's first snapshot
   /// comes: each chat's in the order they came, as you sent them, before
   /// it's caught up ([SendOnce.retyping]). Your draft stays as it is: what
-  /// you wrote since is yours.
+  /// you wrote since is yours. One you sent again, which stood Not sent as
+  /// the server stopped, goes again as it did ([_goAgain]; S766), and
+  /// neither Edit nor another Send again takes it from here.
   Future<void> _retypeUnsent(Map<int, List<SentMessage>> unsent) async {
     if (unsent.isEmpty) return;
+    final again = {
+      for (final rows in unsent.values)
+        for (final row in rows) row.sendId: ?_notSentBy(row.chatId, row.sendId),
+    };
+    _goingAgain.addAll([for (final message in again.values) message.id!]);
     try {
       await ready;
     } on Object catch (error) {
@@ -1282,24 +1308,32 @@ final class AgentService {
     }
     await Future.wait([
       for (final MapEntry(key: chatId, value: rows) in unsent.entries)
-        sendOnce.retype(chatId, rows, (given, attempt) async {
-          if (_chats[chatId] == null) {
-            throw AgentException(
-              kind: AgentErrorKind.notFound,
-              message: 'no chat $chatId',
+        sendOnce.retype(chatId, rows, byHand: again.containsKey, (
+          given,
+          attempt,
+        ) {
+          Future<bool> give() async {
+            if (_chats[chatId] == null) {
+              throw AgentException(
+                kind: AgentErrorKind.notFound,
+                message: 'no chat $chatId',
+              );
+            }
+            _log('chat $chatId: typing again ${attempt.sendId}, a stop left');
+            return _give(
+              chatId,
+              given.text,
+              before: given.before,
+              after: given.after,
+              chips: given.chips,
+              saved: given.images,
+              keepsDraft: true,
+              attempt: attempt,
             );
           }
-          _log('chat $chatId: typing again ${attempt.sendId}, a stop left');
-          return _give(
-            chatId,
-            given.text,
-            before: given.before,
-            after: given.after,
-            chips: given.chips,
-            saved: given.images,
-            keepsDraft: true,
-            attempt: attempt,
-          );
+
+          final message = again[attempt.sendId];
+          return message == null ? give() : _goAgain(message, give);
         }),
     ]);
   }
@@ -2577,7 +2611,20 @@ final class AgentService {
       // Its move to another agent failed: what it held goes back to its box
       // first ([_handoverFailedNow]).
       final goesBack = before?.stillMoving != null && after.stillMoving == null;
-      unawaited(_endedNow(chatId, dropsHeld: !goesBack));
+      unawaited(_endedNow(chatId, leavesHeld: !goesBack));
+    }
+    // Lost as it rested or waited on you, it isn't brought back by itself:
+    // what waits for it does, as at the server's start (Pauses.start; S766).
+    if (now is m.Paused &&
+        was is! m.Paused &&
+        _ready.isCompleted &&
+        _lostAtRest(after) &&
+        !heldByAll(chatId) &&
+        wakingHeld(chatId)) {
+      _resumeLogged(chatId, why: m.ResumeCause.restart);
+    }
+    if (_archivedAway(after) && !_archivedAway(before)) {
+      unawaited(_leaveNotSent(chatId, 'its chat was archived'));
     }
     if (now is m.Pausing && was is! m.Pausing && after.openPause!.holdsTheirs) {
       _heldWaits(chatId);
@@ -2741,21 +2788,63 @@ final class AgentService {
     await _removeEnded(record.latestTerminal?.address);
   }
 
-  /// Chat [chatId]'s agent ended (§12.3): what it held never goes in, its
-  /// queue went with it, and what waited for it to be ready waits no more.
-  Future<void> _endedNow(int chatId, {bool dropsHeld = true}) async {
-    // One a lost launch kept may still get its terminal, and keeps them. One
-    // whose agent ended before the session it brings in was in keeps them
-    // too, for the resume that brings it (S693).
+  /// Chat [chatId]'s agent ended (§12.3): what it held never goes in, and
+  /// is left Not sent (S766), its queue went with it, and what waited for it
+  /// to be ready waits no more. Not [leavesHeld], what it held goes back to
+  /// its box (S738).
+  Future<void> _endedNow(int chatId, {bool leavesHeld = true}) async {
     final record = _moves.recordOf(chatId);
-    if (dropsHeld &&
-        (record?.hadTerminal ?? false) &&
-        !(record!.latestTerminal?.endedLoading ?? false)) {
-      _dropHeld(chatId);
+    final stopped = _stoppedFor.remove(record?.latestTerminal?.address);
+    if (leavesHeld && _endedForGood(record)) {
+      // Started again for a message, it may not have started.
+      final failed = switch (record!.launchOf(record.attempt)?.phase) {
+        m.LaunchPhase.refused || m.LaunchPhase.notRun => _launchErrors[chatId],
+        _ => null,
+      };
+      unawaited(
+        _leaveNotSent(
+          chatId,
+          failed == null
+              ? stopped ?? 'its agent ended'
+              : SendOnce.whyOf(failed),
+        ),
+      );
     }
+    // What it was still to be told of goes with it.
+    unawaited(_untellSender(chatId));
     queueLeft(chatId);
     _typeWaitingOn(chatId);
   }
+
+  /// Whether [record]'s agent ended and nothing but you or a message brings
+  /// it back, so what it held never goes in by itself. One a lost launch
+  /// kept may still get its terminal, and keeps them. One whose agent ended
+  /// before the session it brings in was in keeps them too, for the resume
+  /// that brings it (S693).
+  static bool _endedForGood(m.AgentRecord? record) =>
+      record != null &&
+      record.stand is m.Ended &&
+      record.hadTerminal &&
+      !(record.latestTerminal?.endedLoading ?? false);
+
+  /// Whether [record]'s terminal was lost, as its holder in hc died or hc
+  /// started again, with nothing a restart brings an agent back for: no turn
+  /// under way, nor work of its own ([m.TerminalRec.leftRunning]).
+  static bool _lostAtRest(m.AgentRecord record) =>
+      !record.archived &&
+      switch (record.latestTerminal) {
+        final t? =>
+          t.phase == m.TerminalPhase.lost &&
+              t.firstStatus &&
+              !t.inTurn &&
+              !t.leftRunning,
+        null => false,
+      };
+
+  /// Whether [record]'s chat is archived with nothing of it running: only
+  /// Reopen brings its agent back.
+  static bool _archivedAway(m.AgentRecord? record) =>
+      record != null && record.archived && record.stand is m.Paused;
 
   /// Chat [chatId]'s [move] is done, its agent back on its new terminal
   /// [at]: its resume recorded and told (§21), a fresh start's too (S101).
@@ -2899,6 +2988,7 @@ final class AgentService {
       case m.SendTyped(:final send, :final line):
         // Its store wrote it with the record (S307; [_storeMove]).
         sendOnce.typed(chatId, send, line);
+        _wentAfterAll(chatId, send);
       case m.Wake(:final why):
         // Its pause at its end is stored: its resume comes after it.
         _report(chatId, m.Resume(why: why));
@@ -3691,6 +3781,7 @@ final class AgentService {
     _listens.clear();
     _endsAgain.clear();
     _held.clear();
+    _notSent.clear();
     for (final timer in _timers.values) {
       timer.cancel();
     }
@@ -3714,6 +3805,7 @@ final class AgentService {
     await _heldGone.close();
     await _freshOwed.close();
     await _handoverOwed.close();
+    await _notSentOwed.close();
     await _linesGone.close();
     await _lanesAnswered.close();
     await _readyChats.close();
@@ -7428,10 +7520,14 @@ final class AgentService {
     } on Object catch (error) {
       if (_refused(error)) {
         await _dropCredential(chatId);
-        _dropHeld(chatId);
         if (shown) {
           // Shown since the request, and its session stopped outside: it
-          // stays, ended, and hc's refusal ends its hold.
+          // stays, ended, what you wrote to it Not sent (S766), and hc's
+          // refusal ends its hold.
+          await _leaveNotSent(
+            chatId,
+            SendOnce.whyOf(_agentError(error) ?? error),
+          );
           await _didNotComeIn(chatId, error);
         } else {
           await _forgetNew(chat);
@@ -7596,9 +7692,13 @@ final class AgentService {
   };
 
   /// Forgets [chat], a new one whose first launch never ran: its row, its
-  /// record and what it held go.
+  /// record and what it held go. Nothing of it stays in memory, as the next
+  /// new chat may get its id; and nobody is owed a line of what it held, as
+  /// whoever started it is told so (S766).
   Future<void> _forgetNew(Chat chat) async {
     _moves.forget(chat.id!);
+    [...?_held[chat.id]].forEach(_gone);
+    _countedHeld.remove(chat.id);
     _readPauseAll();
     _comesInAt.removeWhere((at, _) => at.$1 == chat.id);
     _startsAt.removeWhere((at, _) => at.$1 == chat.id);
@@ -9041,10 +9141,13 @@ final class AgentService {
       if (yours) _tookYours(chatId, took, keepsDraft: keepsDraft);
       return waits;
     } on Object {
-      // Refused, it never went in: nothing it saved stays. A lost answer
+      // Refused, it never went in: nothing it saved stays, but what one
+      // sent again shows, as it stands Not sent still (S766). A lost answer
       // may have typed it, and keeps them (S301; [SendAttempt]), and so
       // does one a stop broke off, which the next start types (S307).
-      if (paths.isNotEmpty && tried.wentNowhere) {
+      if (paths.isNotEmpty &&
+          tried.wentNowhere &&
+          _notSentBy(chatId, tried.sendId) == null) {
         this.images?.drop(chatId, paths);
       }
       rethrow;
@@ -10215,15 +10318,25 @@ final class AgentService {
   }
 
   /// Ends the agent's program and removes its terminal; its chat row stays.
-  Future<void> stop(String agentId) async {
+  /// What waited for it is left Not sent, saying whether you stopped it,
+  /// [byYou], or an agent or Ruddr did (S766).
+  Future<void> stop(String agentId, {bool byYou = false}) async {
     _agent(agentId);
-    await _hc(
-      () => gateway.endTerminal(
-        agentId,
-        within: stopWait,
-        leftovers: leftovers,
-      ),
-    );
+    _stoppedFor[agentId] = byYou
+        ? 'you stopped its agent'
+        : 'its agent was stopped';
+    try {
+      await _hc(
+        () => gateway.endTerminal(
+          agentId,
+          within: stopWait,
+          leftovers: leftovers,
+        ),
+      );
+    } on Object {
+      _stoppedFor.remove(agentId);
+      rethrow;
+    }
   }
 
   /// The session [chatId]'s agent runs on now: the one it reports
@@ -11857,6 +11970,7 @@ final class AgentService {
       _freshes.remove(chatId);
       _handovers.remove(chatId);
       _held.remove(chatId);
+      _notSent.remove(chatId);
       _unproven.remove(chatId);
       _settles.remove(chatId)?.cancel();
       _listens.remove(chatId)?.timer.cancel();
@@ -14570,6 +14684,17 @@ final class AgentService {
           ? m.LaunchRefused(launch.attempt, '$error')
           : m.LaunchNotRun(launch.attempt, '$error'),
     );
+    // What you sent again by hand goes only so (S766).
+    for (final message in [...?_held[chatId]]) {
+      if (message.state == HeldState.waiting &&
+          _byHand.contains(message.sendId)) {
+        await _leftNotSent(
+          message,
+          SendOnce.whyOf(_agentError(error) ?? error),
+        );
+      }
+    }
+    _heldWent(chatId);
     // Its role's fresh start for its skills didn't start: they're typed in
     // once it's back instead (S125).
     if (fresh && chat.freshFrom == null) {
@@ -15515,6 +15640,7 @@ final class AgentService {
     // while it runs, keeps what the records held meanwhile.
     final restart = !_recoveredOnce;
     _recoveredOnce = true;
+    if (restart) unawaited(_leaveEndedBefore());
     final now = <int, m.AgentMove>{};
     final looksUp = <({int chatId, m.AgentRecord record, bool restarts})>[];
     for (final chatId in _moves.records.keys.toList()) {
@@ -16963,6 +17089,15 @@ final class AgentService {
     }
     if (message.sendId case final sendId?) {
       sendOnce.typed(chatId, sendId, line.id);
+      _wentAfterAll(chatId, sendId);
+    }
+  }
+
+  /// The send [sendId] of chat [chatId]'s went after all, as its own line
+  /// proves: one Not sent of its id goes (S766).
+  void _wentAfterAll(int chatId, String sendId) {
+    for (final message in [...?_notSent[chatId]]) {
+      if (message.sendId == sendId) unawaited(_unhold(message));
     }
   }
 
@@ -17322,9 +17457,20 @@ final class AgentService {
   /// yet marked going.
   ///
   /// Throws [AgentException]: `notFound` for no such message waiting in
-  /// that chat; `invalid` for one going in or typed already.
+  /// that chat; `invalid` for one going in or typed already, one Not sent
+  /// that goes again now among them.
   Future<void> cancelHeld(int chatId, String id) async {
     if (!_isLoaded) await loaded;
+    AgentException goingIn() => AgentException(
+      kind: AgentErrorKind.invalid,
+      message: 'message $id is going in already',
+    );
+    // One Not sent is taken out so by Edit, and comes back to its box
+    // (S766): by one device alone, as the next finds it gone.
+    if (_notSentOf(chatId, id) case final message?) {
+      if (_goingAgain.contains(message.id)) throw goingIn();
+      return _unhold(message, canceled: true);
+    }
     final message = _held[chatId]
         ?.where((each) => each.id != null && heldId(each) == id)
         .firstOrNull;
@@ -17335,12 +17481,7 @@ final class AgentService {
       );
     }
     // Only the one marked going is past Cancel.
-    if (message.state != HeldState.waiting) {
-      throw AgentException(
-        kind: AgentErrorKind.invalid,
-        message: 'message $id is going in already',
-      );
-    }
+    if (message.state != HeldState.waiting) throw goingIn();
     await _unhold(message, canceled: true);
     // With none left for the agent picked to take it over, the move it
     // asked waits again for a message (S650).
@@ -17618,43 +17759,294 @@ final class AgentService {
   /// Takes [message] out of memory, and tells its watchers it went.
   void _gone(HeldMessage message) {
     _countedHeld[message.chatId]?.remove(message.id);
-    _held[message.chatId]?.removeWhere((held) => held.id == message.id);
-    if (_held[message.chatId]?.isEmpty ?? false) _held.remove(message.chatId);
+    for (final kept in [_held, _notSent]) {
+      kept[message.chatId]?.removeWhere((held) => held.id == message.id);
+      if (kept[message.chatId]?.isEmpty ?? false) kept.remove(message.chatId);
+    }
     if (!message.pulledBack && !_heldGone.isClosed) {
       _heldGone.add((chatId: message.chatId, id: heldId(message)));
     }
   }
 
-  /// Drops what [chatId] holds for its agent: its chat ended, or never ran.
-  void _dropHeld(int chatId) {
-    final held = _held.remove(chatId);
-    if (held == null) return;
-    // Its record's held batches go with them.
-    _heldWent(chatId);
+  /// Leaves what chat [chatId] held for its agent Not sent, for [why]: it
+  /// ended, or never ran, and doesn't come back by itself (S766). What its
+  /// transcript has by now went in, and is no longer held: a message is in
+  /// it or Not sent, never both.
+  Future<void> _leaveNotSent(int chatId, String why) async {
+    final held = [...?_held[chatId]];
+    if (held.isEmpty) return;
     _log(
       'chat $chatId\'s agent ended before ${held.length} held message(s) '
       'went in',
     );
-    for (final message in held) {
-      // One whose insert hasn't landed never showed, nor one Up pulled
-      // back.
-      if (message.id != null && !message.pulledBack && !_heldGone.isClosed) {
-        _heldGone.add((chatId: chatId, id: heldId(message)));
+    final left = [
+      for (final message in held)
+        if (message.state == HeldState.waiting) _leftNotSent(message, why),
+    ];
+    // Its record's held batches go with them.
+    _heldWent(chatId);
+    if (_oldestGoing(chatId) case final oldest?) {
+      try {
+        await readHeldBack(
+          chatId,
+          after: TranscriptPlace.parse(oldest.sentAfter),
+        );
+      } on Object catch (error) {
+        _log('could not read chat $chatId\'s transcript as it ended: $error');
+      }
+      for (final message in held) {
+        final still = _held[chatId]
+            ?.where((it) => it.id == message.id && it.sentAt == message.sentAt)
+            .firstOrNull;
+        if (still != null) left.add(_leftNotSent(still, why));
+      }
+      _heldWent(chatId);
+    }
+    await Future.wait(left);
+  }
+
+  /// Leaves the messages a start found held for an agent that ended before
+  /// it, as its server stopped between the two (S766).
+  Future<void> _leaveEndedBefore() async {
+    final found = {
+      for (final MapEntry(key: chatId, value: held) in _held.entries)
+        chatId: {for (final message in held) message.id},
+    };
+    for (final MapEntry(key: chatId, value: ids) in found.entries) {
+      await _moves.idleOf(chatId);
+      final record = _moves.recordOf(chatId);
+      if (_closed || !(_endedForGood(record) || _archivedAway(record))) {
+        continue;
+      }
+      // Whatever came since the start wakes it, and waits for it.
+      if (_held[chatId]?.every((it) => ids.contains(it.id)) ?? false) {
+        await _leaveNotSent(
+          chatId,
+          record!.archived ? 'its chat was archived' : 'its agent ended',
+        );
       }
     }
-    unawaited(
-      _write(
-        withSession(
-          (db) => HeldMessage.db.deleteWhere(
-            db,
-            where: (t) => t.chatId.equals(chatId),
-          ),
+  }
+
+  /// Leaves held [message] Not sent, for [why] (S766): yours stands in its
+  /// chat so, by the same item, on every device, and goes by your hand
+  /// alone ([sendAgain]); another agent's shows no more, and its sender is
+  /// told ([notSentOwedTo]), unless that one ended too. What the server
+  /// typed itself, and what Up pulled back, goes, as nobody waits for it;
+  /// so does one whose insert hasn't landed, whose send fails ([_store]).
+  Future<void> _leftNotSent(HeldMessage message, String why) async {
+    final chatId = message.chatId;
+    final yours = message.caller == null && !isTypedWhole(message.text);
+    final sender = message.caller == null ? null : message.fromChatId;
+    if (message.id == null ||
+        message.pulledBack ||
+        !(yours || _hears(sender))) {
+      if (message.id == null) {
+        _held[chatId]?.removeWhere((each) => identical(each, message));
+        return;
+      }
+      return _unhold(message);
+    }
+    if (!yours) {
+      _gone(message);
+    } else {
+      _countedHeld[chatId]?.remove(message.id);
+      _held[chatId]?.removeWhere((held) => held.id == message.id);
+    }
+    if (_held[chatId]?.isEmpty ?? false) _held.remove(chatId);
+    await _keepNotSent(message, why);
+    if (!yours && !_notSentOwed.isClosed) _notSentOwed.add(sender!);
+  }
+
+  /// Keeps [message] Not sent for [why], in memory, then on disk, and tells
+  /// its chat's watchers of yours. Yours has an id from here, its own or a
+  /// new one, which Send again goes by ([sendAgain]), so that every device
+  /// knows its line by it, never by its words (S307).
+  Future<void> _keepNotSent(HeldMessage message, String why) async {
+    final chatId = message.chatId;
+    final kept = message.copyWith(
+      state: HeldState.waiting,
+      sentAt: null,
+      sentAfter: null,
+      sentReports: null,
+      sentMidTurn: null,
+      forChatId: null,
+      sendId:
+          message.sendId ??
+          (message.caller == null ? 'again-${const Uuid().v4()}' : null),
+      notSent: why,
+    );
+    final all = _notSent[chatId] ??= [];
+    all
+      ..removeWhere((each) => each.id == kept.id)
+      ..add(kept)
+      ..sort((a, b) => a.seq.compareTo(b.seq));
+    if (kept.caller == null && !_liveLines.isClosed) {
+      _liveLines.add((chatId: chatId, line: _heldItem(chatId, kept)));
+    }
+    await _write(
+      withSession(
+        (db) => HeldMessage.db.updateRow(
+          db,
+          kept,
+          columns: (t) => [
+            t.state,
+            t.sentAt,
+            t.sentAfter,
+            t.sentReports,
+            t.sentMidTurn,
+            t.forChatId,
+            t.sendId,
+            t.notSent,
+          ],
         ),
-        onError: (error) =>
-            _log('could not delete chat $chatId\'s held messages: $error'),
       ),
+      onError: (error) =>
+          _log('could not keep chat $chatId\'s message Not sent: $error'),
     );
   }
+
+  /// Chat [chatId]'s message Not sent whose item is [id]; null for none.
+  HeldMessage? _notSentOf(int chatId, String id) => _notSent[chatId]
+      ?.where((each) => each.caller == null && heldId(each) == id)
+      .firstOrNull;
+
+  /// Chat [chatId]'s message Not sent that the send [sendId] sent; null for
+  /// none.
+  HeldMessage? _notSentBy(int chatId, String? sendId) => sendId == null
+      ? null
+      : _notSent[chatId]?.where((each) => each.sendId == sendId).firstOrNull;
+
+  /// Whether chat [chatId]'s agent is there to be told something: it hasn't
+  /// ended, and isn't archived or deleted.
+  bool _hears(int? chatId) {
+    final record = chatId == null ? null : _moves.recordOf(chatId);
+    return record != null &&
+        !record.deleted &&
+        !record.archived &&
+        record.stand is! m.Ended;
+  }
+
+  /// Sends chat [chatId]'s message Not sent whose item is [id] again, by
+  /// your hand (S766), from any device: what the server kept of it, its
+  /// images and your picks with it, as your message goes ([sendToChat]), so
+  /// it starts an agent that ended. Its item goes once it's taken. One
+  /// refused stays Not sent, with the new reason, and so does one whose
+  /// answer hc lost, until its own line proves it went in; one that waits
+  /// for a start hc then refuses stands so again. Returns whether it waits.
+  ///
+  /// It goes by its own send's id, which stays taken however this one ends,
+  /// so a send of that id from the app types nothing more: an app that lost
+  /// its answer sends it again by itself (startup.md).
+  ///
+  /// Throws [AgentException]: `notFound` for no such message Not sent
+  /// there, one going again already among them; `stopped` for an archived
+  /// chat; and as [sendToChat].
+  Future<bool> sendAgain(int chatId, String id) async {
+    await _readBoth();
+    final message = _notSentOf(chatId, id);
+    if (message == null || !_goingAgain.add(message.id!)) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no message $id not sent in chat $chatId',
+      );
+    }
+    return _goAgain(message, () {
+      if (_moves.recordOf(chatId)?.archived ?? false) {
+        throw AgentException(
+          kind: AgentErrorKind.stopped,
+          message: 'its chat is archived',
+        );
+      }
+      return sendOnce.send(
+        message.sendId,
+        chatId,
+        (attempt) {
+          final given =
+              attempt.given ??
+              SendGiven(text: message.text, chips: message.chips ?? const []);
+          return _give(
+            chatId,
+            given.text,
+            before: given.before,
+            after: given.after,
+            chips: given.chips,
+            saved: given.images,
+            keepsDraft: true,
+            attempt: attempt,
+          );
+        },
+        again: (sent) => sent.waits ?? false,
+        waitsOf: (waits) => waits,
+        byHand: true,
+      );
+    });
+  }
+
+  /// Has [message], Not sent and marked in [_goingAgain], go again by
+  /// [send], as you sent it again: its item goes once it's taken; refused,
+  /// it stands Not sent still, with the new reason. Returns whether it
+  /// waits.
+  Future<bool> _goAgain(
+    HeldMessage message,
+    FutureOr<bool> Function() send,
+  ) async {
+    final chatId = message.chatId;
+    final id = heldId(message);
+    _byHand.add(message.sendId!);
+    try {
+      final waits = await send();
+      if (_notSentOf(chatId, id) != null) await _unhold(message);
+      return waits;
+    } on Object catch (error) {
+      // Its own line proved it in meanwhile ([_wentAfterAll]).
+      if (_notSentOf(chatId, id) == null) return false;
+      await _keepNotSent(message, SendOnce.whyOf(error));
+      rethrow;
+    } finally {
+      _goingAgain.remove(message.id);
+    }
+  }
+
+  /// The agents owed a watch line of a message of theirs that never went in
+  /// (S766), as it comes.
+  Stream<int> get notSentOwed => _notSentOwed.stream;
+  final _notSentOwed = StreamController<int>.broadcast(sync: true);
+
+  /// The watch's lines chat [chatId]'s agent is owed of its messages that
+  /// never went in (S766), oldest first: `your message to reviewer didn't
+  /// go in, its agent ended: "Look at the parser."`.
+  List<({int id, DateTime at, String line})> notSentOwedTo(int chatId) => [
+    for (final MapEntry(key: to, value: messages) in _notSent.entries)
+      for (final message in messages)
+        if (message.caller != null && message.fromChatId == chatId)
+          (
+            id: message.id!,
+            at: message.at,
+            line:
+                'your message to ${_teamName(to) ?? 'chat $to'} didn\'t go '
+                'in, ${message.notSent}: '
+                '"${oneLine(message.text, max: 80)}"',
+          ),
+  ]..sort((a, b) => a.at.compareTo(b.at));
+
+  /// Lets go the messages [ids], whose senders' lines went into their
+  /// agents ([notSentOwedTo]).
+  Future<void> notSentGiven(Iterable<int> ids) async {
+    final given = ids.toSet();
+    await Future.wait([
+      for (final messages in _notSent.values.toList())
+        for (final message in messages.toList())
+          if (message.caller != null && given.contains(message.id))
+            _unhold(message),
+    ]);
+  }
+
+  /// Chat [chatId]'s agent ended: nobody is there to be told that its
+  /// messages never went in ([notSentOwedTo]).
+  Future<void> _untellSender(int chatId) => notSentGiven([
+    for (final owed in notSentOwedTo(chatId)) owed.id,
+  ]);
 
   /// The id of [message]'s item while it waits: no other's, before or after
   /// it. Its row goes as it goes in, and the database gives that row's
@@ -17666,8 +18058,11 @@ final class AgentService {
 
   /// What [chatId] holds for its agent now, as its chat shows it: queued
   /// items marked held, oldest first (§21), a new chat's first message
-  /// among them; one an @ made wait names the member it waits for.
+  /// among them; one an @ made wait names the member it waits for. Yours
+  /// that never went in stand ahead of them, Not sent (S766).
   List<ChatItem> heldOf(int chatId) => [
+    for (final message in _notSent[chatId] ?? const <HeldMessage>[])
+      if (message.caller == null) _heldItem(chatId, message),
     for (final message in _held[chatId] ?? <HeldMessage>[])
       // Shown once its insert lands; one Up pulled back never shows, as in
       // Claude's queue (S57).
@@ -17717,6 +18112,9 @@ final class AgentService {
       running: false,
       queued: true,
       held: true,
+      notSent: message.notSent,
+      chips: message.caller == null ? message.chips : null,
+      sendId: message.caller == null ? message.sendId : null,
       at: message.at,
     );
     return threads == null

@@ -211,7 +211,7 @@ class AgentsEndpoint extends Endpoint {
 
   /// Ends the agent's program and removes its terminal.
   Future<void> stop(Session session, String agentId) =>
-      RuddrServices.agents.stop(agentId);
+      RuddrServices.agents.stop(agentId, byYou: true);
 
   /// Pauses chat [chatId]'s agent (§21): once its step ends, a minute from
   /// now at the latest, its terminal ends and its session stays. A
@@ -466,7 +466,22 @@ class AgentsEndpoint extends Endpoint {
       RuddrServices.agents.sendOnce.fateOf(sendId);
 
   /// Cancels chat [chatId]'s waiting message [messageId], the id its item
-  /// has, before it is marked going in (§21).
+  /// has, before it is marked going in (§21); or takes out one Not sent
+  /// ([ChatItem.notSent]; S766), as Edit does to put it back in its box:
+  /// once, `notFound` for one taken out already.
   Future<void> cancel(Session session, int chatId, String messageId) =>
       RuddrServices.agents.cancelHeld(chatId, messageId);
+
+  /// Sends chat [chatId]'s message [messageId], the id its item has, again:
+  /// one that never went in, as its agent ended first ([ChatItem.notSent];
+  /// S766), as the server kept it, its images and your picks with it, so any
+  /// device can. It goes as your message does, starting an agent that ended,
+  /// and answers whether it waits; refused, it throws as [sendToChat], and
+  /// its item stays, with the new reason. Yours alone: an agent's process is
+  /// refused.
+  Future<bool> sendAgain(Session session, int chatId, String messageId) =>
+      RuddrServices.ownerVoice.speak(
+        session,
+        () => RuddrServices.agents.sendAgain(chatId, messageId),
+      );
 }

@@ -1096,6 +1096,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['messageId'],
                   ),
         ),
+        'sendAgain': _is.MethodConnector(
+          name: 'sendAgain',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'messageId': _is.ParameterDescription(
+              name: 'messageId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).sendAgain(
+                    session,
+                    params['chatId'],
+                    params['messageId'],
+                  ),
+        ),
         'watchFleet': _is.MethodStreamConnector(
           name: 'watchFleet',
           params: {},

@@ -13,6 +13,7 @@
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/approval_request.dart' as _icl7p5qt;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../agents/runs_on.dart' as _iqoq7scq;
 import '../approvals/approval_end.dart' as _igfy4vhk;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
@@ -55,6 +56,8 @@ abstract class ChatItem
     this.waitsOnCode,
     required this.queued,
     bool? held,
+    this.notSent,
+    this.chips,
     this.ruddrResume,
     this.goalLine,
     this.routine,
@@ -119,6 +122,8 @@ abstract class ChatItem
     bool? waitsOnCode,
     required bool queued,
     bool? held,
+    String? notSent,
+    List<_ilm8ku4h.MessageChip>? chips,
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine,
     _ic15lqp3.RoutineLine? routine,
@@ -206,6 +211,12 @@ abstract class ChatItem
       held: jsonSerialization['held'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['held']),
+      notSent: jsonSerialization['notSent'] as String?,
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
+            ),
       ruddrResume: jsonSerialization['ruddrResume'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['ruddrResume']),
@@ -434,6 +445,18 @@ abstract class ChatItem
   /// yet Claude's own.
   bool held;
 
+  /// Why a message of yours the server held never went in (S766), in
+  /// Ruddr's words, one short line, such as "its agent ended": it's Not
+  /// sent, still [held] and [queued] by the same id, for an app from
+  /// before, and goes only by agents.sendAgain; agents.cancel takes it out.
+  /// Null for any other item.
+  String? notSent;
+
+  /// The skills, commands and files you picked in a [held] message of
+  /// yours, each where it stands in [text] (S766), so Edit puts them back
+  /// from any device. Null for none, and for any other item.
+  List<_ilm8ku4h.MessageChip>? chips;
+
   /// Whether it is Ruddr's resume ([ChatItemKind.notice]; S146, A165):
   /// "Continue where you stopped.", which the server typed into the agent
   /// as its `<ruddr-resume>` note, so that the app knows it by its label,
@@ -616,7 +639,8 @@ abstract class ChatItem
   /// The id the app sent your message with (S307; startup.md, A message
   /// is on its way until a caught-up server confirms or refuses it): on
   /// the line of yours the server typed, once that line proved it, so
-  /// the app pairs its message by its id, never by its words. Null for
+  /// the app pairs its message by its id, never by its words. On a [held]
+  /// one of yours too (S766), as it waits and once it's [notSent]. Null for
   /// any other item.
   String? sendId;
 
@@ -648,6 +672,9 @@ abstract class ChatItem
     bool? waitsOnCode,
     bool? queued,
     bool? held,
+    String? notSent,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine = const _UndefinedChatItem$goalLine(),
     _ic15lqp3.RoutineLine? routine = const _UndefinedChatItem$routine(),
@@ -716,6 +743,8 @@ abstract class ChatItem
       if (waitsOnCode != null) 'waitsOnCode': waitsOnCode,
       'queued': queued,
       'held': held,
+      if (notSent != null) 'notSent': notSent,
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
       if (goalLine != null) 'goalLine': goalLine?.toJson(),
       if (routine != null) 'routine': routine?.toJson(),
@@ -785,6 +814,9 @@ abstract class ChatItem
       if (waitsOnCode != null) 'waitsOnCode': waitsOnCode,
       'queued': queued,
       'held': held,
+      if (notSent != null) 'notSent': notSent,
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
       if (goalLine != null) 'goalLine': goalLine?.toJsonForProtocol(),
       if (routine != null) 'routine': routine?.toJsonForProtocol(),
@@ -921,6 +953,8 @@ class _ChatItemImpl extends ChatItem {
     bool? waitsOnCode,
     required bool queued,
     bool? held,
+    String? notSent,
+    List<_ilm8ku4h.MessageChip>? chips,
     bool? ruddrResume,
     _iswh75i2.GoalLine? goalLine,
     _ic15lqp3.RoutineLine? routine,
@@ -983,6 +1017,8 @@ class _ChatItemImpl extends ChatItem {
          waitsOnCode: waitsOnCode,
          queued: queued,
          held: held,
+         notSent: notSent,
+         chips: chips,
          ruddrResume: ruddrResume,
          goalLine: goalLine,
          routine: routine,
@@ -1051,6 +1087,9 @@ class _ChatItemImpl extends ChatItem {
     Object? waitsOnCode = _Undefined,
     bool? queued,
     bool? held,
+    Object? notSent = _Undefined,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
     Object? ruddrResume = _Undefined,
     _iswh75i2.GoalLine? goalLine = const _UndefinedChatItem$goalLine(),
     _ic15lqp3.RoutineLine? routine = const _UndefinedChatItem$routine(),
@@ -1122,6 +1161,10 @@ class _ChatItemImpl extends ChatItem {
       waitsOnCode: waitsOnCode is bool? ? waitsOnCode : this.waitsOnCode,
       queued: queued ?? this.queued,
       held: held ?? this.held,
+      notSent: notSent is String? ? notSent : this.notSent,
+      chips: chips is _isc.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       ruddrResume: ruddrResume is bool? ? ruddrResume : this.ruddrResume,
       goalLine: goalLine is _isc.UndefinedSentinel
           ? this.goalLine?.copyWith()

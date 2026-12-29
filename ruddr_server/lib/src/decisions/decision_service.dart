@@ -144,6 +144,7 @@ final class DecisionService {
     this.teamUnits,
     this.freshes,
     this.handovers,
+    this.notSent,
     this.wakes,
     this.skills,
     this.saves,
@@ -239,6 +240,10 @@ final class DecisionService {
   /// as your notes are; none without it.
   final OwedLines? handovers;
 
+  /// The agents' messages that never went in (S766; NotSentLines): each
+  /// sender is owed its line; none without it.
+  final OwedLines? notSent;
+
   /// The agents' asks to be woken (S157; Wakes): each fired one's line is
   /// owed as your notes are, and so is that a review's code can't be read
   /// (S712); none without it.
@@ -263,12 +268,14 @@ final class DecisionService {
   final OwedRuns? runs;
 
   /// The sources of lines owed beside your notes: [asks], [units],
-  /// [freshes], [handovers], [wakes], [skills], [saves] and [notSeen].
+  /// [freshes], [handovers], [notSent], [wakes], [skills], [saves] and
+  /// [notSeen].
   late final List<OwedLines> _lineSources = [
     ?asks,
     ?units,
     ?freshes,
     ?handovers,
+    ?notSent,
     ?wakes,
     ?skills,
     ?saves,

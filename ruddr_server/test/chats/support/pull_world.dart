@@ -2,7 +2,13 @@ import 'dart:async';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart'
-    show AgentKind, ChatListRow, Compaction, CompactionCause, PauseAllTold;
+    show
+        AgentKind,
+        ChatItem,
+        ChatListRow,
+        Compaction,
+        CompactionCause,
+        PauseAllTold;
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeLineIn;
 import 'package:test/test.dart' show addTearDown;
 
@@ -541,6 +547,21 @@ final class PullWorld {
   List<String?> waitingIn(PulledAgent agent) => [
     for (final item in _world.chats.agents.heldOf(agent.chatId)) item.text,
   ];
+
+  /// [agent]'s program ends by itself, failing.
+  void crashes(PulledAgent agent) =>
+      _world.chats.terminals.exit(agent.agentId, exitCode: 1);
+
+  /// What stands Not sent in [agent]'s chat, once something does: its words,
+  /// and why.
+  Future<(String?, String?)> notSentIn(PulledAgent agent) async {
+    ChatItem? notSent() => _world.chats.agents
+        .heldOf(agent.chatId)
+        .where((item) => item.notSent != null)
+        .firstOrNull;
+    await until(() => notSent() != null, what: 'a message Not sent');
+    return (notSent()!.text, notSent()!.notSent);
+  }
 
   /// Waits until [count] messages were typed into [agent]'s terminal.
   Future<void> typedInto(PulledAgent agent, {required int count}) => until(

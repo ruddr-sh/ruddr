@@ -22,7 +22,7 @@ import '../agents/message_chip.dart' as _ilm8ku4h;
 /// or a question, which goes in once you answered (S755); each alike.
 /// Typed in once, in order, when the agent is ready, and deleted once the
 /// transcript holds it: the one row with a message's text the database
-/// keeps.
+/// keeps. One whose agent ended first stays, [notSent] (S766).
 abstract class HeldMessage
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   HeldMessage._({
@@ -44,6 +44,7 @@ abstract class HeldMessage
     bool? wakes,
     bool? pulledBack,
     this.sendId,
+    this.notSent,
   }) : state = state ?? _il0p7wqe.HeldState.waiting,
        wakes = wakes ?? true,
        pulledBack = pulledBack ?? false;
@@ -67,6 +68,7 @@ abstract class HeldMessage
     bool? wakes,
     bool? pulledBack,
     String? sendId,
+    String? notSent,
   }) = _HeldMessageImpl;
 
   factory HeldMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -103,6 +105,7 @@ abstract class HeldMessage
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['pulledBack']),
       sendId: jsonSerialization['sendId'] as String?,
+      notSent: jsonSerialization['notSent'] as String?,
     );
   }
 
@@ -190,6 +193,11 @@ abstract class HeldMessage
   /// holds it, proves that send typed.
   String? sendId;
 
+  /// Why it never went in (S766): its agent ended first. Yours stands in
+  /// its chat as Not sent, and goes only by your hand; another agent's
+  /// waits for its sender to be told. Null while it waits or goes in.
+  String? notSent;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -216,6 +224,7 @@ abstract class HeldMessage
     bool? wakes,
     bool? pulledBack,
     String? sendId,
+    String? notSent,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -239,6 +248,7 @@ abstract class HeldMessage
       'wakes': wakes,
       'pulledBack': pulledBack,
       if (sendId != null) 'sendId': sendId,
+      if (notSent != null) 'notSent': notSent,
     };
   }
 
@@ -310,6 +320,7 @@ class _HeldMessageImpl extends HeldMessage {
     bool? wakes,
     bool? pulledBack,
     String? sendId,
+    String? notSent,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -329,6 +340,7 @@ class _HeldMessageImpl extends HeldMessage {
          wakes: wakes,
          pulledBack: pulledBack,
          sendId: sendId,
+         notSent: notSent,
        );
 
   /// Returns a shallow copy of this [HeldMessage]
@@ -355,6 +367,7 @@ class _HeldMessageImpl extends HeldMessage {
     bool? wakes,
     bool? pulledBack,
     Object? sendId = _Undefined,
+    Object? notSent = _Undefined,
   }) {
     return HeldMessage(
       id: id is int? ? id : this.id,
@@ -377,6 +390,7 @@ class _HeldMessageImpl extends HeldMessage {
       wakes: wakes ?? this.wakes,
       pulledBack: pulledBack ?? this.pulledBack,
       sendId: sendId is String? ? sendId : this.sendId,
+      notSent: notSent is String? ? notSent : this.notSent,
     );
   }
 }
@@ -472,6 +486,11 @@ class HeldMessageUpdateTable extends _is.UpdateTable<HeldMessageTable> {
     table.sendId,
     value,
   );
+
+  _is.ColumnValue<String, String> notSent(String? value) => _is.ColumnValue(
+    table.notSent,
+    value,
+  );
 }
 
 class HeldMessageTable extends _is.Table<int?> {
@@ -547,6 +566,10 @@ class HeldMessageTable extends _is.Table<int?> {
     );
     sendId = _is.ColumnString(
       'sendId',
+      this,
+    );
+    notSent = _is.ColumnString(
+      'notSent',
       this,
     );
   }
@@ -630,6 +653,11 @@ class HeldMessageTable extends _is.Table<int?> {
   /// holds it, proves that send typed.
   late final _is.ColumnString sendId;
 
+  /// Why it never went in (S766): its agent ended first. Yours stands in
+  /// its chat as Not sent, and goes only by your hand; another agent's
+  /// waits for its sender to be told. Null while it waits or goes in.
+  late final _is.ColumnString notSent;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -650,6 +678,7 @@ class HeldMessageTable extends _is.Table<int?> {
     wakes,
     pulledBack,
     sendId,
+    notSent,
   ];
 }
 

@@ -45,6 +45,7 @@ agents:
   - sendToChat:
   - sendFate:
   - cancel:
+  - sendAgain:
 hooks:
   - statusLine:
   - stop:

@@ -234,12 +234,14 @@ final class SendOnce {
   /// whether each waits, one at a time, in order, as a send of each one's
   /// id would ([send]), with what it saved ([SendGiven.of]). A send of one
   /// of their ids meanwhile waits for it, and so does each send of the
-  /// chat. Then the chat is no longer [retyping].
+  /// chat. One that [byHand] says you sent again by hand is, refused, kept
+  /// taken, as then ([send]). Then the chat is no longer [retyping].
   Future<void> retype(
     int chatId,
     List<SentMessage> rows,
-    Future<bool> Function(SendGiven given, SendAttempt attempt) give,
-  ) async {
+    Future<bool> Function(SendGiven given, SendAttempt attempt) give, {
+    required bool Function(String sendId) byHand,
+  }) async {
     _retyping[chatId] ??= Completer<void>();
     _retypes.add(chatId);
     try {
@@ -254,6 +256,7 @@ final class SendOnce {
               row,
               (attempt) => give(given, attempt),
               waitsOf: (waits) => waits,
+              byHand: byHand(row.sendId),
             ),
           );
         } on Object {
@@ -422,7 +425,10 @@ final class SendOnce {
   /// ([retype]). [first] saves what it gives its agent once it took it
   /// ([SendAttempt.save]), and tells whether the message may have been
   /// typed. [waitsOf] says whether an answer waits, kept for the next of
-  /// its id.
+  /// its id. One you send again [byHand], as it stands Not sent though it
+  /// was taken (S766), goes as a first, with what it saved then
+  /// ([SendAttempt.given]); refused, it stands there still, and its id
+  /// stays taken: neither the app's own try again nor a start types it.
   Future<T> send<T>(
     String? sendId,
     int chatId,
@@ -430,6 +436,7 @@ final class SendOnce {
     required FutureOr<T> Function(SentMessage sent) again,
     bool? Function(T answer)? waitsOf,
     bool stopsLoop = false,
+    bool byHand = false,
   }) async {
     if (sendId == null) return first(SendAttempt());
     if (stopsLoop) _loopStops.add(sendId);
@@ -448,7 +455,7 @@ final class SendOnce {
           where: (t) => t.sendId.equals(sendId),
         ),
       );
-      if (kept != null && _wasTaken(kept)) return await again(kept);
+      if (!byHand && kept != null && _wasTaken(kept)) return await again(kept);
       return _sendSaved(
         kept ??
             SentMessage(
@@ -460,6 +467,7 @@ final class SendOnce {
         first,
         stored: kept != null,
         waitsOf: waitsOf,
+        byHand: byHand,
       );
     });
   }
@@ -592,17 +600,20 @@ final class SendOnce {
   /// refused, with why; one whose answer was lost stays as it was saved.
   /// A [stored] row is the database's already; one that isn't is kept
   /// once its answer came, saved or not, as a send from before S307 kept
-  /// one. [waitsOf] says whether an answer waits, kept with it.
+  /// one. [waitsOf] says whether an answer waits, kept with it. One sent
+  /// again [byHand] is kept as taken, never refused ([send]).
   Future<T> _sendSaved<T>(
     SentMessage row,
     Future<T> Function(SendAttempt attempt) first, {
     bool stored = true,
     bool? Function(T answer)? waitsOf,
+    bool byHand = false,
   }) async {
     var saved = row;
     var kept = stored;
     final attempt = SendAttempt(
       sendId: row.sendId,
+      given: SendGiven.of(row),
       leftInBox: row.leftInBox,
       stopping: () => _stopping,
       save: (given, {db, tx}) async {
@@ -643,10 +654,11 @@ final class SendOnce {
         try {
           await _keep(
             saved.copyWith(
-              refused: whyOf(error),
-              leftInBox: attempt.leftInBox,
+              handed: byHand || saved.handed,
+              refused: byHand ? null : whyOf(error),
+              leftInBox: !byHand && attempt.leftInBox,
             ),
-            (t) => [t.refused, t.leftInBox],
+            (t) => [t.handed, t.refused, t.leftInBox],
           );
         } on Object {
           // Unkept, it's as never received: the next of its id goes too.
@@ -891,6 +903,7 @@ typedef WriteWithin = Future<void> Function(Session db, Transaction tx);
 final class SendAttempt {
   SendAttempt({
     this.sendId,
+    this.given,
     this.leftInBox = false,
     this._save,
     this._stopping,
@@ -898,6 +911,10 @@ final class SendAttempt {
 
   /// The id the app sent it with; null for none.
   final String? sendId;
+
+  /// What the send of its id before gave its agent, as it was saved; null
+  /// for none.
+  final SendGiven? given;
 
   /// Whether the send of its id before was left in its agent's box (S335;
   /// [SendOnce.leftInBox]): this one, its Send again, presses Enter alone

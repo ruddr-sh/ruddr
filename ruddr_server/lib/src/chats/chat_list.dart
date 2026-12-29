@@ -1347,6 +1347,7 @@ final class ChatList {
     for (final item in agents.heldOf(chatId)) {
       if (item.kind != ChatItemKind.userText ||
           item.threadId != null ||
+          item.notSent != null ||
           isTypedWhole(item.text ?? '')) {
         continue;
       }
