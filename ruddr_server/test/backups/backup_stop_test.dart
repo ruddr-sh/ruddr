@@ -365,7 +365,7 @@ void main() {
           data,
           folder,
           at: '2026-11-23T11:00:00Z',
-          holds: 'cp',
+          holds: 'dd',
         );
         await until(() => taking.held, what: 'half of it copied');
         halfway = namesIn(folder);
@@ -392,7 +392,7 @@ void main() {
             [stop < atOnce, taking.ran],
             [
               true,
-              ['tar -czf', 'tar -tzf', 'cp'],
+              ['tar -czf', 'tar -tzf', 'dd'],
             ],
           );
         });
@@ -476,9 +476,9 @@ void _checkAtOnce(String path) {
 }
 
 /// The server taking a backup, in a process of its own (take_backup.dart),
-/// ended after the test or group that started it. The tar and the cp it runs
+/// ended after the test or group that started it. The tar and the dd it runs
 /// are stand-ins that note each run, then run the machine's own, but for the
-/// one it's told to hold: that one waits for good, a cp once it copied half.
+/// one it's told to hold: that one waits for good, a dd once it copied half.
 final class _Taking {
   _Taking._(this._process, this._scripts);
 
@@ -486,7 +486,7 @@ final class _Taking {
   final String _scripts;
 
   /// Starts it on [data], into [folder], as the backup of [at], holding what
-  /// runs as [holds], `tar -czf` or `cp`.
+  /// runs as [holds], `tar -czf` or `dd`.
   static Future<_Taking> start(
     String data,
     String folder, {
@@ -498,7 +498,7 @@ final class _Taking {
     );
     final scripts = await scratchFolder('stand-ins');
     final path = Platform.environment['PATH']!;
-    for (final name in ['tar', 'cp']) {
+    for (final name in ['tar', 'dd']) {
       writeExecutable(
         '$scripts/$name',
         '#!/bin/sh\n'
@@ -507,7 +507,7 @@ final class _Taking {
             'case "\$1" in -*) run="$name \$1" ;; esac\n'
             'echo "\$run" >> "$scripts/ran"\n'
             'if [ "\$run" = "${holds ?? ''}" ]; then\n'
-            '  if [ "$name" = cp ]; then head -c 200 "\$1" > "\$2"; fi\n'
+            '  if [ "$name" = dd ]; then head -c 200 "\${1#if=}" > "\${2#of=}"; fi\n'
             '  : > "$scripts/held"\n'
             '  exec sleep 600\n'
             'fi\n'
@@ -531,7 +531,7 @@ final class _Taking {
   /// Whether the run it holds waits.
   bool get held => File('$_scripts/held').existsSync();
 
-  /// Each tar and cp it ran, in order, as `tar -czf` or `cp`.
+  /// Each tar and dd it ran, in order, as `tar -czf` or `dd`.
   List<String> get ran {
     final noted = File('$_scripts/ran');
     return noted.existsSync() ? noted.readAsLinesSync() : const [];

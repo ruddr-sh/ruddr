@@ -346,7 +346,8 @@ start takes it, and clears what it left in `backup.new/`. A development run
 backs up nothing.
 
 To put one back, run the `restore.sh` in the data folder with it: it
-restores into the folder it's in. It unpacks and checks it first, stops the
+restores into the folder it's in. It copies it there, checks and unpacks it
+first, stops the
 service, sets aside what it replaces in `before-restore-<UTC time>/`, puts
 the backup in place, and starts the service again; a swap that fails is
 undone, move by move. What it set aside stays for you to remove. Around it,
