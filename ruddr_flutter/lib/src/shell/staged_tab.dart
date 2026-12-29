@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/message_words.dart' show picturesLine;
 
 import '../backend/acts.dart' show actLateProvider;
 import '../model/chat.dart';
@@ -420,6 +421,7 @@ class _StagedPictures extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text.rich(
+    semanticsLabel: picturesLine(pictures.length),
     TextSpan(
       children: [
         for (final (index, picture) in pictures.indexed)

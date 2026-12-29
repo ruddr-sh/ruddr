@@ -1,3 +1,6 @@
+import 'package:ruddr_client/message_words.dart' show picturesLine;
+
+import '../chats/chat_images.dart' show ChatImages;
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
@@ -27,6 +30,17 @@ bool isRowWords(ChatItem item) =>
     (item.kind == ChatItemKind.userText || isAgentWords(item)) &&
     !item.queued &&
     item.threadId == null;
+
+/// What a chat's row says of [item], a message (L682): its words, yours
+/// without what stands in them for its images, or, with no words,
+/// [picturesLine].
+String? rowTextOf(ChatItem item) {
+  if (item.kind != ChatItemKind.userText) return item.text;
+  final (:words, :images) = ChatImages.apart(item.text ?? '');
+  final pictures = images + (item.images?.length ?? 0);
+  if (pictures == 0) return item.text;
+  return words.trim().isEmpty ? picturesLine(pictures) : words;
+}
 
 /// Whether a turn answered you (S82; ChatListRow.answeredAt), read forward
 /// from its start, the transcript's turn end before it: it holds a message

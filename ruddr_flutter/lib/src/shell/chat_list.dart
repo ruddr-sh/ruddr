@@ -53,7 +53,6 @@ import 'list_spots.dart' show ChatsSpot;
 import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
 import 'needs_you.dart';
-import 'composer.dart' show composerDraftsProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
@@ -1405,10 +1404,10 @@ class _FacesRing extends InheritedWidget {
 /// with Ctrl*; small-r2/p3, 3 and 4). A new chat's row, open or a draft,
 /// names none: it has no agent yet, whatever its card picked (A395).
 ///
-/// A new chat you left with words in its box, [left], reads Draft: before
-/// them, and a tap opens it again; its menu holds Discard the draft alone
-/// ([DraftMenu]), and it warms nothing, having no agent yet (shell.md, *A
-/// new chat's draft keeps its row*; A206), nor names one.
+/// A new chat you left with words or a picture in its box, [left], reads
+/// Draft: before them, and a tap opens it again; its menu holds Discard the
+/// draft alone ([DraftMenu]), and it warms nothing, having no agent yet
+/// (shell.md, *A new chat's draft keeps its row*; A206), nor names one.
 class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,
@@ -1520,16 +1519,9 @@ class ChatRow extends HookConsumerWidget {
     // Coming in, where it was found, and the chat it waits for (S100).
     final from = ref.watch(broughtFromProvider.select((from) => from[chat.id]));
     final left = this.left;
-    // A new chat's draft reads its box's words as they are, from the
-    // moment they change (A206); none for a chat's row.
-    final draftWords = switch (left) {
-      final left? => ref.watch(
-        composerDraftsProvider.select(
-          (drafts) => draftWordsOf(drafts[left.key]),
-        ),
-      ),
-      null => '',
-    };
+    // A new chat's draft reads what its box holds as it is, from the
+    // moment it changes (A206); none for a chat's row.
+    final draftWords = left == null ? '' : ref.watch(draftLineOf(left.key));
     // The chats its line names by their numbers, while it names any: its
     // latest's, or its draft's.
     final named =
@@ -1893,8 +1885,8 @@ class ChatRow extends HookConsumerWidget {
                                   key: const ValueKey(#line),
                                   child: switch (waits.turn) {
                                     // A new chat's draft: Draft:, then
-                                    // its words, while its box holds any
-                                    // (A206).
+                                    // its words or its pictures, while its
+                                    // box holds any (A206).
                                     _ when draftWords.isNotEmpty => MessageLine(
                                       draftWords,
                                       lead: 'Draft: ',

@@ -161,7 +161,8 @@ Chat chatOf(
     // S380 tells it, the newer of the last bubble and the chat's headline
     // (quiet.md, The row shows the headline).
     latest: switch ((line, row.headline, row.headlineAt, row.latestMessageAt)) {
-      (YourMessage(:final text) || AgentMessage(:final text), _, _, _) => text,
+      (final YourMessage yours, _, _, _) => yours.lineText,
+      (AgentMessage(:final text), _, _, _) => text,
       (StateChange(block: 'now', line: final text?), _, _, _) => text,
       (_, final headline?, final at?, final message?)
           when at.isAfter(message) =>
