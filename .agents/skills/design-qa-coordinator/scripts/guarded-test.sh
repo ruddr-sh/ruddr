@@ -41,6 +41,8 @@
 #        A run waiting for room also holds its place by it: no run of a lower weight starts while it waits (S400).
 #      GUARD_STATE (default /tmp/guarded-test-<uid>) - the ledger of the guarded runs going on the machine and the
 #        history of their memory and disk peaks, shared by every guarded run of this user.
+#      GUARD_BOOT (default /proc/sys/kernel/random/boot_id) - the file that names this boot of a Linux machine, so no
+#        run from before a restart counts as going (S765).
 #      GUARD_DRIVE (default ~/.config/guarded-test/drive) - a file with a line a disk, `<min free bytes> <path>`: a path
 #        on the drive that holds the disk, such as /mnt/c for WSL's ext4.vhdx on C:, and the free space that drive must
 #        keep (the owner, disk/p4, 2026-12-04: "Change the cap to space available on C instead of WSL size"). A line of
@@ -73,6 +75,10 @@
 #      GUARD_DUE_SECONDS (default 1200) - how long the run waits for room before it is due: from then on, no run of its
 #        weight that came after it starts until it has, one with GUARD_CPU_WAIT=0 too (L518: on 22 December twenty
 #        members' runs waited up to 163 minutes while newer ones took the room that came). 0 makes it due at once.
+# A run counts among those going while its process group is there (S765), whatever its guard manages to write: on 25
+#   December 2026 a busy disk held three runs' guards past their leases of 60 s, so the ledger said none was going, and
+#   new ones started beside them. From when it has its room until its command starts, its guard's own process counts for
+#   it.
 # Its temporary files (S592) - on Linux they go in memory, in $GUARD_MEMORY/guarded-test-<uid>, unless the folder
 #   in memory is missing, isn't a tmpfs, or its free space is short of the memory the run expects, which its files
 #   count in, as its cgroup charges them to it; then they go in <repo>/.ruddr/scratch, as on a Mac. GUARD_TMP_ROOT
@@ -210,6 +216,8 @@ scratch_root=${top:-$PWD}/.ruddr/scratch
 memory_root=""
 [[ $os == Darwin ]] || memory_root=${GUARD_MEMORY:-/dev/shm}/guarded-test-$(id -u)
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
+# The runs going, a file each (S765; runs_going).
+going=$state/going
 drive_config=${GUARD_DRIVE:-$HOME/.config/guarded-test/drive}
 # What Linux's own disk, /, has free for a run to start, in bytes (S764): the guard's own floor, nothing where it keeps
 # none, and the one in force, which a line of GUARD_DRIVE sets while it's there.
@@ -289,7 +297,7 @@ if [[ -r $drive_config ]] && ! read_drives; then
   exit 2
 fi
 
-mkdir -p "$state/disk"
+mkdir -p "$state/disk" "$going"
 if [[ -n $given_root ]]; then
   mkdir -p "$given_root"
 elif [[ -n $memory_root ]] && ! { [[ -d ${memory_root%/*} ]] && mkdir -p "$memory_root" 2>/dev/null; }; then
@@ -302,6 +310,8 @@ id="$(date +%s%N).$$"
 label=${log##*/}
 scope="guarded-test-${id}.scope"
 disk_file=$state/disk/$id
+# This run's process group (S765; runs_going): its guard's own process until its command starts.
+group=$$
 # The command's history key: its repository, its folder there and its words without the worktree's path, so the suite
 # learns from the suite's runs in every worktree; or with GUARD_KEY, that name in place of its words (S537), marked as a
 # name, so no command's words read as it. A peak is kept by where the run's files were, in memory or on disk, so each
@@ -350,6 +360,16 @@ if [[ $os == Darwin ]]; then
 
   # A file's modification time, in seconds.
   mtime_of() { stat -f %m -- "$1"; }
+
+  # This boot of the machine; - when the Mac doesn't say.
+  boot_now() { sysctl -n kern.bootsessionuuid 2>/dev/null || echo -; }
+
+  # When process $1 started, by its date in UTC, as the land's steps note it (S510); fails once it ended.
+  started_at() {
+    local state since
+    read -r state since < <(LC_ALL=C TZ=UTC ps -o stat=,lstart= -p "$1" 2>/dev/null)
+    [[ -n $since && $state != Z* ]] && echo "${since//[[:space:]]/_}"
+  }
 
   # A time, in seconds, as the hour and minute it falls on.
   clock_at() { date -r "$1" +%H:%M; }
@@ -465,6 +485,18 @@ else
 
   # A file's modification time, in seconds.
   mtime_of() { stat -c %Y -- "$1"; }
+
+  # This boot of the machine; - when the kernel doesn't say.
+  boot_now() { cat -- "${GUARD_BOOT:-/proc/sys/kernel/random/boot_id}" 2>/dev/null || echo -; }
+
+  # When process $1 started, by its clock ticks since boot, as the land's steps note it (S510); fails once it ended.
+  started_at() {
+    local stat
+    { read -r stat < "/proc/$1/stat"; } 2>/dev/null || return 1
+    # What follows its name, which can hold anything: its state first, its start the 20th.
+    read -ra stat <<< "${stat##*) }"
+    [[ ${stat[0]} != Z ]] && echo "${stat[19]}"
+  }
 
   # A time, in seconds, as the hour and minute it falls on.
   clock_at() { date -d "@$1" +%H:%M; }
@@ -849,11 +881,44 @@ digest() {
   ' "$1"
 }
 
-# Rewrites the ledger under its lock, dropping expired leases. Each line is
-# `id expected_mb expiry cpu_cap 0 label started`; guards that predate the machine-resource rule read the fifth field
-# as a full suite that runs alone, and wrote no `started`. Each run also keeps `expected_disk_mb disk_mb` in
-# $state/disk/<id>. `reserve <idle hundredths>` adds this run when the machine has room for it and prints its starting
-# CPU cap, the idle CPUs unread with GUARD_CPU_WAIT=0; `renew` refreshes its lease and `release` removes it.
+# Whether process group $1, whose leader started at $2 by started_at, is there. A leader that started at another time is
+# another program its pid went to since, which the system gives no pid of a group still there.
+group_there() {
+  local since
+  if since=$(started_at "$1"); then
+    [[ $since == "$2" ]]
+    return
+  fi
+  ps -A -o pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ {found = 1} END {exit !found}'
+}
+
+# The other runs going at time $1, a line each as the ledger's (S765). A run counts while its process group is there, by
+# its own file, $going/<id>, deleted here once it isn't or the machine started again; its lease is only for the guards
+# from before S765, renewed here for it, as they count by leases and drop from the ledger a line whose lease ran out.
+# So the file, which they don't know, is a run's record, and one of theirs, a line whose fifth field isn't `group`,
+# counts until its lease runs out.
+runs_going() {
+  local file oid oboot opid osince oexpect ocpus ostarted olabel
+  for file in "$going"/*; do
+    oid=${file##*/}
+    [[ -e $file && $oid != "$id" ]] || continue
+    read -r oboot opid osince oexpect ocpus ostarted olabel < "$file"
+    if [[ $oboot == "$boot" ]] && group_there "$opid" "$osince"; then
+      echo "$oid $oexpect $(( $1 + lease_seconds )) $ocpus group $olabel $ostarted"
+    else
+      rm -f -- "$file"
+    fi
+  done
+  awk -v now="$1" -v id="$id" '$5 != "group" && $3 >= now && $1 != id' "$ledger_file"
+}
+
+# Rewrites the ledger under its lock, dropping the runs no longer going. Each line is
+# `id expected_mb expiry cpu_cap group label started`; guards from before S765 write 0 for `group`, and those that
+# predate the machine-resource rule no `started`. Each run also keeps `expected_disk_mb disk_mb` in
+# $state/disk/<id>, and `boot pid since expected_mb cpu_cap started label` in $going/<id>, whose process group is pid's:
+# its guard's own process until its command starts. `reserve <idle hundredths>` adds this run when the machine has room
+# for it and prints its starting CPU cap, the idle CPUs unread with GUARD_CPU_WAIT=0; `renew` refreshes its lease and
+# `release` removes it, unless its command is still there.
 # The runs waiting for room keep `id weight expiry arrived due label` in $waiting_file, guards that predate the due rule
 # `id weight expiry label`: `reserve` refuses a run while one of a higher weight waits, or one of its own weight that
 # is due and came before it, and keeps a refused run's own line there for wait_seconds; a run that reserves or
@@ -875,10 +940,19 @@ ledger() {
     lock_8
     touch "$ledger_file" "$waiting_file"
     now=$(date +%s)
-    others=$(awk -v now="$now" -v id="$id" '$3 >= now && $1 != id' "$ledger_file")
+    others=$(runs_going "$now")
     waiters=$(awk -v now="$now" -v id="$id" '$3 >= now && $1 != id' "$waiting_file")
-    # Keeps the waiting runs' places, with this run's own when it waits, and leaves with the status given.
+    # Writes the ledger: the other runs going, and this one's line when it's given.
+    write_ledger() {
+      {
+        [[ -n $others ]] && printf '%s\n' "$others"
+        [[ -n ${1:-} ]] && printf '%s\n' "$1"
+      } > "$ledger_file.tmp"
+      mv "$ledger_file.tmp" "$ledger_file"
+    }
+    # Keeps the waiting runs' places, with this run's own when it waits, which has no line in the ledger.
     wait_here() {
+      (( $1 )) && write_ledger
       {
         [[ -n $waiters ]] && printf '%s\n' "$waiters"
         (( $1 )) && echo "$id $weight $((now + wait_seconds)) $arrived $due_at $label"
@@ -951,15 +1025,16 @@ ledger() {
       cpu_cap=$start_cpus
       echo "$expect_disk_mb 0" > "$disk_file"
     fi
-    {
-      [[ -n $others ]] && printf '%s\n' "$others"
-      [[ $1 != release ]] && echo "$id $expect_mb $((now + lease_seconds)) $cpu_cap 0 $label ${started:-$now}"
-    } > "$ledger_file.tmp"
-    mv "$ledger_file.tmp" "$ledger_file"
-    wait_here 0
-    if [[ $1 == release ]]; then
-      rm -f -- "$disk_file"
+    # A command its guard couldn't stop still counts, by its group, till a later look finds that gone.
+    if [[ $1 == release ]] && { [[ $group == "$$" ]] || ! group_there "$group" "$group_since"; }; then
+      write_ledger
+      rm -f -- "$disk_file" "$going/$id"
+    else
+      write_ledger "$id $expect_mb $((now + lease_seconds)) $cpu_cap group $label ${started:-$now}"
+      echo "$boot $group $group_since $expect_mb $cpu_cap ${started:-$now} $label" > "$going.tmp"
+      mv "$going.tmp" "$going/$id"
     fi
+    wait_here 0
   ) 8>"$state/ledger.lock"
 }
 
@@ -994,6 +1069,8 @@ remember() {
 : > "$log"
 prune_memory
 next_note=0
+boot=$(boot_now)
+group_since=$(started_at "$group")
 # A guard that ends while it waits gives up its place at once.
 trap 'ledger release' EXIT
 # The run comes into the line now, and is due once it has waited due_seconds.
@@ -1108,6 +1185,9 @@ fi
 # under /tmp: the temp root may sit inside this one.
 launch "$@"
 pid=$!
+# The run counts by its own process group from here on, whatever becomes of its guard.
+group=$pid
+group_since=$(started_at "$group") || group_since=-
 # Passes the INT on to the run, cut short, once (S537): a run its land stopped is no whole run to size the next on.
 cut_short() {
   (( cut )) && exit 130
@@ -1118,6 +1198,7 @@ cut_short() {
 trap cut_short INT
 trap 'exit 143' TERM
 (( interrupted != 0 )) && exit "$interrupted"
+ledger renew
 
 # Kills the run for the reason given; `room` after it says the reason is this machine's room (GUARD_ROOM).
 kill_run() {

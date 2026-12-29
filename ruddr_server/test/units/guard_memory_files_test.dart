@@ -535,7 +535,7 @@ void main() {
           '$folder/left',
         );
         await left.killOutright();
-        addTearDown(() => _stopScope(leftScope));
+        addTearDown(() => stopScope(leftScope));
         goingOn = leftFolder;
 
         await GuardRun.start(folder, settings, _goingOnTill('$folder/going'));
@@ -561,7 +561,7 @@ void main() {
           '$folder/killed',
         );
         await killed.killOutright();
-        await _stopScope(killedScope);
+        await stopScope(killedScope);
         stopped = killedFolder;
       });
 
@@ -757,10 +757,4 @@ Future<({String folder, String scope})> _readyAt(String ready) async {
   await until(() => File(ready).existsSync(), what: 'the run at $ready');
   final [folder, cgroup] = File(ready).readAsStringSync().trim().split(' ');
   return (folder: folder, scope: cgroup.split('/').last);
-}
-
-/// Stops the systemd user scope [scope], as its guard would, and waits
-/// till it's down.
-Future<void> _stopScope(String scope) async {
-  await Process.run('systemctl', ['--user', 'stop', scope]);
 }
