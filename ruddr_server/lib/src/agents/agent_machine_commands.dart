@@ -922,8 +922,12 @@ abstract final class _Commands {
         if (!why.isYours && pause.cause == PauseCause.pauseAll) {
           return const Refused(heldByAll);
         }
-        // Past its mark with nothing under way, it stays down (S783).
-        if (why == ResumeCause.all && pause.marked && s.nothingToResume) {
+        // Past its mark with nothing under way, it stays down (S783); and so
+        // may one whose turn its mark cut, which its transcript tells once its
+        // terminal has gone (S852; [_Rules._pauseEnds]).
+        if (why == ResumeCause.all &&
+            pause.marked &&
+            (s.nothingToResume || pause.cutByItsEnd)) {
           s.pause(pause.copyWith(goal: PauseGoal.resume, letGo: true));
           return null;
         }

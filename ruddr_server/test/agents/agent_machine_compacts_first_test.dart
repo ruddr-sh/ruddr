@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/agents/agent_machine.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/transcript_place.dart';
 import 'package:test/test.dart';
 
 import 'support/agent_run.dart';
@@ -620,6 +621,27 @@ void main() {
               {'2026-11-21T09:00:00.000Z sleep 600'},
             ],
           );
+        },
+      );
+
+      test(
+        'when it\'s done and paused, its transcript telling the turn its key stopped as one that ended by itself, as Grok\'s does, and Resume all lets go of it, '
+        'then it\'s to come back.',
+        () {
+          compactedOn(run, 't1');
+          run
+            ..ask(const ProcessEnded('t1', killed: true))
+            ..ask(
+              const TranscriptsRead(
+                lost: 't1',
+                atRest: true,
+                endedIn: TranscriptPlace(AgentRun.transcript, 8000),
+                forLoss: true,
+              ),
+            )
+            ..ask(const LetGo());
+
+          expect(run.record.comingBack, isTrue);
         },
       );
 

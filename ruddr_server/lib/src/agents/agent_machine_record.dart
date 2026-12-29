@@ -1080,10 +1080,14 @@ final class AgentRecord {
   bool get tellsPause =>
       !pausedAtRest && !(donePause?.rests ?? false) && !lossToRead;
 
-  /// Whether hc lost its latest terminal, and what that ended is still to be
-  /// read ([TerminalRec.lossUnread]).
+  /// Whether what its latest terminal ended is still to be read
+  /// ([TerminalRec.lossUnread]), which alone tells whether its agent had
+  /// anything under way: one hc lost, or one whose end cut a turn, as far as
+  /// its pause knew ([PauseRec.cutByItsEnd]; S852).
   bool get lossToRead => switch (latestTerminal) {
-    final t? => t.phase == TerminalPhase.lost && t.lossUnread,
+    final t? =>
+      t.lossUnread &&
+          (t.phase == TerminalPhase.lost || (donePause?.cutByItsEnd ?? false)),
     null => false,
   };
 

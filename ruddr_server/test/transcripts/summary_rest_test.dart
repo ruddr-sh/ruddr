@@ -36,7 +36,7 @@ void main() {
   /// [lines], for that session, with an older session's transcript holding
   /// [older] before it, and reading at most [maxScan] bytes (mechanics
   /// only).
-  Future<bool?> restOf(
+  Future<TranscriptSummary> readOf(
     List<String> lines, {
     List<String> older = const [],
     int maxScan = summaryScan,
@@ -50,14 +50,55 @@ void main() {
     ];
     if (older.isNotEmpty) await writeLines(files.first.path, older);
     await writeLines(files.last.path, lines);
-    final summary = await summarize(
-      files,
-      adapter,
-      session: 'lost',
-      maxScan: maxScan,
-    );
-    return summary.sessionAtRest;
+    return summarize(files, adapter, session: 'lost', maxScan: maxScan);
   }
+
+  /// Whether the session `lost` was at rest, as [readOf] reads it.
+  Future<bool?> restOf(
+    List<String> lines, {
+    List<String> older = const [],
+    int maxScan = summaryScan,
+    TranscriptAdapter adapter = const ClaudeAdapter(),
+  }) async {
+    final read = await readOf(
+      lines,
+      older: older,
+      maxScan: maxScan,
+      adapter: adapter,
+    );
+    return read.sessionAtRest;
+  }
+
+  test(
+    'Given the lost session\'s transcript ends its turn at 14:33:03 by its own end, '
+    'when it is summarized for that session, '
+    'then its agent ended that turn by itself.',
+    () async {
+      final read = await readOf([
+        claudePrompt('u1', 'Check the parser.', startedAt),
+        claudeReply('r1', 'The parser is fine.', endedAt, tokens: 3000),
+        claudeTurnEnd('e1', endedAt),
+      ]);
+
+      expect(read.sessionEndedIn, isNotNull);
+    },
+  );
+
+  test(
+    'Given the lost session\'s transcript ends its turn at 14:33:03 by your interrupt, after one that ended by itself, '
+    'when it is summarized for that session, '
+    'then its agent didn\'t end that turn by itself.',
+    () async {
+      final read = await readOf([
+        claudePrompt('u1', 'Check the parser.', startedAt),
+        claudeTurnEnd('e1', startedAt),
+        claudePrompt('u2', 'Check the tests next.', startedAt),
+        claudeInterrupt('i1', endedAt),
+      ]);
+
+      expect(read.sessionEndedIn, isNull);
+    },
+  );
 
   test(
     'Given the lost session\'s transcript ends a turn at 14:33:03, then takes your message "Check the tests next." at 14:33:04, '

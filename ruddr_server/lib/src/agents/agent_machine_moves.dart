@@ -522,7 +522,13 @@ final class BlockLooked extends TerminalMove {
 
 /// The transcript marked a turn's end, one that didn't fail.
 final class TurnEnded extends TerminalMove {
-  const TurnEnded(super.terminal, {this.at, this.read = false, this.place});
+  const TurnEnded(
+    super.terminal, {
+    this.at,
+    this.read = false,
+    this.byItself = false,
+    this.place,
+  });
 
   /// When its transcript marked it, when it did: null for one hc's word or
   /// the lane tells, which ends whatever runs.
@@ -536,6 +542,10 @@ final class TurnEnded extends TerminalMove {
   /// known to have begun before it; one begun at a time unknown waits for
   /// an end that comes.
   final bool read;
+
+  /// Whether its agent ended it by itself, got through (S852): never for an
+  /// interrupt's line, which ends one cut short.
+  final bool byItself;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'turn ended');
@@ -1460,6 +1470,7 @@ final class TranscriptsRead extends AgentMove {
   const TranscriptsRead({
     this.lost,
     this.atRest,
+    this.endedIn,
     this.turnIn,
     this.left,
     this.calls = const {},
@@ -1476,6 +1487,11 @@ final class TranscriptsRead extends AgentMove {
   /// one that starts one, or a failure's line (summarize's
   /// `sessionAtRest`); null when it tells neither.
   final bool? atRest;
+
+  /// Where that line stands, for its agent's own end of its turn
+  /// ([TurnEnded.byItself]; S852): one past the newest its record heard is of
+  /// a turn that ended as [lost] did. Null for any other.
+  final TranscriptPlace? endedIn;
 
   /// Where the line that starts the turn open there stands, not [atRest]
   /// (S732): one past the turn hc's rest ended began while the server was

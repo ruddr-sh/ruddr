@@ -189,6 +189,17 @@ void goalsContract(
         what: 'its agent paused',
       );
 
+      /// The server reads how its agent's turn stood as its terminal ended, or
+      /// was lost, which a resume waits for (S783, S852): automatic resume does,
+      /// which PauseWorld leaves off (mechanics only).
+      Future<void> readsWhatEnded() async {
+        await world.list.readLoss(agent.chatId);
+        final ended = world.agents.recordOf(agent.chatId)?.latestTerminal;
+        if (ended != null && ended.lossUnread) {
+          await world.agents.tellLossUnread(agent.chatId, ended.address);
+        }
+      }
+
       /// Waits until its record has it at rest and owes its goal no resume: the
       /// one that went in is known by its line, or none was to go in, as Ruddr
       /// looks at once an agent that came back first rests (mechanics only).
@@ -459,6 +470,7 @@ void goalsContract(
           clock.moveTo(clock.now().add(const Duration(seconds: 61)));
           await untilPaused();
           await appendLines(path, goal.killed(session, now()));
+          await readsWhatEnded();
 
           await world.pauses.resumeAll();
           final back = await backFrom(agent);
@@ -488,13 +500,7 @@ void goalsContract(
                 m.TerminalPhase.lost,
             what: 'hc reporting the terminal lost in the restart',
           );
-          // PauseWorld leaves automatic resume off. Perform its transcript
-          // read for the lost terminal before asking for a manual resume.
-          await world.list.readLoss(agent.chatId);
-          final lost = world.agents.recordOf(agent.chatId)?.latestTerminal;
-          if (lost != null && lost.lossUnread) {
-            await world.agents.tellLossUnread(agent.chatId, lost.address);
-          }
+          await readsWhatEnded();
           await world.agents.resume(agent.chatId);
           final back = await backFrom(agent);
           await takesItAndYouStop(back);

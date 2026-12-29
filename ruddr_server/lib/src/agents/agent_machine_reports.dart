@@ -347,12 +347,13 @@ abstract final class _Reports {
         [t],
         (_) => [_Handle.turnBegan(t, at, place, yours: yours)],
       ),
-      TurnEnded(:final at, :final read) => _turnsEnded(
+      TurnEnded(:final at, :final read, :final byItself) => _turnsEnded(
         record,
         t,
         at,
         place,
         read: read,
+        byItself: byItself,
       ),
       RestedUnread(:final at) => _restedUnread(record, t, at, place),
       TranscriptMoved(:final from, :final to) => _Own(
@@ -520,24 +521,33 @@ abstract final class _Reports {
   /// opens none as it does. Each ask taken before the end closes, its turn
   /// over, and so does each still waiting in Claude's queue that a turn begun
   /// since went without ([_leftUnread]); [t] keeps the end as its newest
-  /// ([_took]).
+  /// ([_took]). One that ended [byItself] wasn't cut by the mark of the pause
+  /// under way (S852; [PauseRec.cutByItsEnd]): should another have begun
+  /// since, that one is ([_Rules]).
   static _Found _turnsEnded(
     AgentRecord record,
     TerminalRec t,
     DateTime? at,
     Place end, {
     bool read = false,
+    bool byItself = false,
   }) {
     if (at == null) {
       final turns = record.liveTurns.toList();
       return _Own(turns, (_) => _Handle.turnsEnded(turns));
     }
     final ended = _endedBy(record, t, (place: end, at: at), read: read);
+    final over = _Handle.turnOver(t, at, end);
+    final uncut = switch (record.openPause) {
+      final it? when byItself && it.cutByItsEnd && !identical(over, t) => it,
+      _ => null,
+    };
     return _Own(
-      [for (final it in ended) it.was, t],
+      [for (final it in ended) it.was, t, ?uncut],
       (_) => [
         for (final it in ended) it.now,
-        _Handle.turnOver(t, at, end),
+        over,
+        ?uncut?.copyWith(cuts: false),
       ],
     );
   }

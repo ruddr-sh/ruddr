@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
+import 'package:ruddr_server/src/agents/agent_machine.dart'
+    show AgentColumns, Paused;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -8,6 +9,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles;
+import 'support/fake_clock.dart';
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
 
@@ -271,6 +273,65 @@ void main() {
               expect((chat.pausedAt, chat.inPauseAll), (null, false));
             });
           });
+        },
+      );
+
+      group(
+        'Given a chat in the turn of "Go on" that Pause all cut at its minute, and no read of how that turn ended,',
+        () {
+          late FakeClock clock;
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            clock = FakeClock(DateTime.now().toUtc());
+            world = await PauseWorld.start(builder, pullClock: clock);
+            final String path;
+            (agent, path) = await idleChat(world, 'ra-cut');
+            await typedTurn(world, agent, path, 'Go on');
+            await world.pauses.pauseAll();
+            final minuteAt = clock.now().add(world.pauses.stopWithin);
+            await until(
+              () => clock.waiting.contains(minuteAt),
+              what: 'its minute to be waited for',
+            );
+            clock.moveTo(minuteAt);
+            await until(
+              () => switch (world.agents.recordOf(agent.chatId)) {
+                final record? => record.stand is Paused && record.lossToRead,
+                null => false,
+              },
+              what: 'its turn to be cut',
+            );
+          });
+
+          test(
+            'when you pull Resume all, and the ten seconds it waits for that read pass, '
+            'then it resumes with its session.',
+            () async {
+              final answering = world.pauses.resumeAll();
+              final boundAt = clock.now().add(world.pauses.cutReadWithin);
+              await until(
+                () => clock.waiting.contains(boundAt),
+                what: 'that read to be waited for',
+              );
+              clock.moveTo(boundAt);
+              final answered = await untilDone(
+                answering,
+                'Resume all to answer',
+              );
+              await until(
+                () => world.runsOf(agent.chatId).length == 2,
+                what: 'its resume',
+              );
+
+              expect(answered, [agent.chatId]);
+              expect(
+                world.runsOf(agent.chatId).last,
+                containsAllInOrder(['--resume', 'ra-cut']),
+              );
+            },
+          );
         },
       );
     },

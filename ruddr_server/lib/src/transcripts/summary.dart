@@ -78,6 +78,10 @@ final class TranscriptSummary {
   /// such line in what was read of it, or no transcript of it.
   bool? sessionAtRest;
 
+  /// Where the line stands by which its agent ended that turn by itself
+  /// (S852), nothing begun since; null for any other, as an interrupt's.
+  TranscriptPlace? sessionEndedIn;
+
   /// Where the line that starts a turn stands, for a session that doesn't
   /// end at rest by it ([sessionAtRest]); null for any other (S732).
   TranscriptPlace? sessionTurnIn;
@@ -280,10 +284,14 @@ Future<TranscriptSummary> summarize(
         if (tellsRest) {
           // The newest line that tells, where it starts the turn it's in, or
           // goes on with it (S732).
-          if (rest.atRest == null && !endsTurn(entry)) {
-            summary.sessionTurnIn = place;
-          }
+          final first = rest.atRest == null;
+          if (first && !endsTurn(entry)) summary.sessionTurnIn = place;
           tellRest(TurnLines.of(entry));
+          if (first &&
+              (rest.atRest ?? false) &&
+              endingOf(entry)?.kind == TurnEndKind.through) {
+            summary.sessionEndedIn = place;
+          }
         }
         // Its end first, as it reads from the newest: a line that ends its
         // turn as it draws its item ends it after that item.
