@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:pool/pool.dart';
+import 'package:ruddr_client/asks.dart' show checkAsks, issueAsk, reviewAsk;
 import 'package:ruddr_client/message_words.dart'
     show startedNameOf, titleTextsOf;
 import 'package:ruddr_client/page_files.dart';
@@ -66,6 +67,7 @@ import '../units/review_worktrees.dart';
 import '../units/team_settings.dart' show LandGenerator;
 import '../units/team_units.dart';
 import '../team/member_asks.dart';
+import 'ask_sent.dart';
 import 'owed_lines.dart';
 import '../team/team_service.dart';
 import '../transcripts/adapter.dart' show typedNote;
@@ -207,7 +209,8 @@ final class DecisionService {
 
   /// Tells the chats' list that chat [chatId]'s issues moved, as Start
   /// links one to it or Undo takes the link back (S579;
-  /// [ChatListRow.issues]): its row is sent again.
+  /// [ChatListRow.issues]), or that a review was given to it or taken back
+  /// (S900; [ReviewService.givenTo]): its row is sent again.
   void Function(int chatId)? chatIssuesMoved;
 
   /// A chat's name, as its row in the list shows it: whose draft an

@@ -3,12 +3,14 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/decisions/ask_sent.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:test/test.dart';
 
+import '../decisions/support/asks.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/given_accounts.dart';
@@ -1051,6 +1053,64 @@ void main() {
                   expect(record?.phase, m.AgentPhase.resting);
                 },
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with your "Look at the moorings" asked of PR #11 in Claude\'s own queue,',
+        () {
+          const url = 'https://github.com/acme/harbor/pull/11';
+          const words = 'Look at the moorings';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            (:world, second: _, :agent) = await onMain(
+              's900-ask',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+            );
+            await world.status(agent.agentId, 'working');
+            final (:yours, :after) = askSent(
+              words,
+              boxes: const {},
+              rest: [url],
+            );
+            await world.chats.agents.sendToChat(
+              agent.chatId,
+              yours,
+              after: after,
+            );
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                '$yours$after',
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveTerminal?.queued ?? false,
+              timeout: hangAfter,
+            );
+            clock.moveTo(limitAt);
+          });
+
+          test(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, and its new process goes on with its session, '
+            'then the ask goes into its new process once, whole, after "Continue where you stopped." (S900).',
+            () async {
+              final back = await goneOn(world, agent, session: 's900-ask');
+              await typedAgain(world, agent.chatId, 1);
+
+              expect(world.typedInto(back), [
+                resumeNote,
+                askTyped(words, [url]),
+              ]);
             },
           );
         },

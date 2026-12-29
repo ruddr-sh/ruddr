@@ -1,7 +1,8 @@
 import 'package:ruddr_server/src/calls/your_turn.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show askNote, resumeNote;
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
@@ -10,7 +11,9 @@ import '../chats/support/compaction_world.dart'
         claudeDequeue,
         claudeEnqueue,
         claudePrompt,
+        claudeRemove,
         claudeReply,
+        claudeTakenMidTurn,
         claudeTaskNotice,
         claudeTurnEnd,
         codexPrompt,
@@ -76,6 +79,69 @@ void main() {
       test('when the turn\'s end is read back, '
           'then it is yours.', () async {
         expect(await yourTurnEndingAt(files, claude, later(5)), isTrue);
+      });
+    },
+  );
+
+  group(
+    "Given a Claude transcript where the reviewer's mail went in at 14:00, its turn ending at 14:00:05, an issue's ask as its box came at 14:01, Claude's plan at 14:01:05 and the turn ending at 14:01:10,",
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        files = await transcriptOf([
+          claudePrompt(
+            'mail-1',
+            '<hc from="t12 reviewer">approved: the retry.</hc>',
+            at,
+          ),
+          claudeTurnEnd('end-1', later(5)),
+          claudePrompt(
+            'ask-1',
+            askNote('Work on #5: read it, then show me your plan.'),
+            later(60),
+          ),
+          claudeReply('reply-1', "Here's my plan.", later(65), tokens: 3000),
+          claudeTurnEnd('end-2', later(70)),
+        ]);
+      });
+
+      test('when the mail\'s turn\'s end is read back, '
+          'then it isn\'t yours.', () async {
+        expect(await yourTurnEndingAt(files, claude, later(5)), isFalse);
+      });
+
+      test('when the ask\'s turn\'s end is read back, '
+          'then it is yours (S900).', () async {
+        expect(await yourTurnEndingAt(files, claude, later(70)), isTrue);
+      });
+    },
+  );
+
+  group(
+    "Given a Claude transcript where the reviewer's mail went in at 14:00, an issue's ask as its box came queued at 14:00:01 and taken into that turn at 14:00:02, Claude's plan at 14:00:05 and the turn ending at 14:00:10,",
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        final ask = askNote('Work on #5: read it, then show me your plan.');
+        files = await transcriptOf([
+          claudePrompt(
+            'mail-1',
+            '<hc from="t12 reviewer">approved: the retry.</hc>',
+            at,
+          ),
+          claudeEnqueue(ask, later(1)),
+          claudeRemove(ask, later(2)),
+          claudeTakenMidTurn('ask-1', ask, later(2)),
+          claudeReply('reply-1', "Here's my plan.", later(5), tokens: 3000),
+          claudeTurnEnd('end-1', later(10)),
+        ]);
+      });
+
+      test('when the turn\'s end is read back, '
+          'then it is yours (S900).', () async {
+        expect(await yourTurnEndingAt(files, claude, later(10)), isTrue);
       });
     },
   );

@@ -1459,6 +1459,14 @@ final class RoutineRun extends ThreadItem {
   final DateTime? dueAt;
 }
 
+/// An ask of yours that went in with the words its box came with (S900;
+/// github.md, *Ask an agent*): a review, one of its checks or an issue you
+/// gave the chat's agent. You wrote none of it, so it draws nothing; it opens
+/// a turn of yours, as a message of yours does.
+final class YourAsk extends ThreadItem {
+  const YourAsk({required super.id, required super.at});
+}
+
 /// What an agent changed on your ask (SPEC §20): the app's own Rename,
 /// Archive and Delete of a chat, and New project, a project's Rename…,
 /// Colour… and a note on it.
@@ -2291,8 +2299,11 @@ List<ThreadEntry> entriesOf(
   // words, before the items too as their page says, or nothing came before
   // it in the chat, or it is the turn's start the thread begins with.
   var turnEnded = fromStart || (before?.turnEnded ?? false);
+  // How many entries came before the latest ask that draws nothing: what
+  // comes right after it is none of the run, or the words, before it.
+  int? askedAt;
   void addLine(ThreadItem item) {
-    if (entries.lastOrNull case final Run last) {
+    if (entries.lastOrNull case final Run last when entries.length != askedAt) {
       entries.last = Run([...last.lines, item]);
     } else {
       entries.add(Run([item]));
@@ -2326,6 +2337,7 @@ List<ThreadEntry> entriesOf(
         turnEnded = true;
       case AgentMessage(:final messageId?)
           when last is Bubble &&
+              entries.length != askedAt &&
               switch (last.blocks.last) {
                 AgentMessage(messageId: final previous) =>
                   previous == messageId,
@@ -2370,6 +2382,12 @@ List<ThreadEntry> entriesOf(
         entries.add(ThreadLinePiece(item));
       case Thinking():
         break;
+      // An ask you sent as its box came opens a turn of yours, as a message
+      // of yours does, and draws nothing (S900).
+      case YourAsk():
+        yours = true;
+        turnEnded = false;
+        askedAt = entries.length;
       // A user line that isn't yours: one only the live tail brings, such as
       // the server's, is the window's own, and none. Your note or your
       // answer on a decision, or your note on a page, which the server types

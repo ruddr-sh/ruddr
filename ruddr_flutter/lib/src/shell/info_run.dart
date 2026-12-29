@@ -1584,7 +1584,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     AgentSwitch() ||
     RoutineLine() ||
     RoutineRun() ||
-    DiskOutage() => '',
+    DiskOutage() ||
+    // It draws nothing (S900).
+    YourAsk() => '',
     // Each draws its own line.
     RunRest() ||
     // Each draws its own line.

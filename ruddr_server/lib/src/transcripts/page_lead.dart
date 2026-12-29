@@ -126,9 +126,10 @@ final class LeadReader {
 /// newest first, as the app reads turns (S74; thread.dart, entriesOf).
 ///
 /// Your message starts a turn of yours (quiet.md: a turn is whoever wrote
-/// its first user line), and so does a run of a routine you asked for
-/// (S682; routines.md, *A run*). Ruddr's resume starts none: it goes on with the
-/// turn it cut short, whoever started it (team/p29 A). Another agent's
+/// its first user line), and so does an ask you sent as its box came (S900), or
+/// a run of a routine you asked for (S682; routines.md, *A run*). Ruddr's
+/// resume starts none: it goes on with the turn it cut short, whoever started
+/// it (team/p29 A). Another agent's
 /// mail, a notice of the transcript's, or your note or answer on a decision
 /// or your note or write on a page starts one when the agent's words come
 /// right before it, past what changes nothing: one you didn't start, unless
@@ -236,6 +237,8 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   // A run of a routine, which you asked for: what its agent says then is
   // its reply (S682; routines.md, *A run*).
   ChatItemKind.routineRun => item.routine == null ? _Step.none : _Step.yours,
+  // So is what it says to an ask you sent as its box came (S900).
+  ChatItemKind.yourAsk => _Step.yours,
   ChatItemKind.assistantText => _Step.words,
   ChatItemKind.fromAgent => _Step.mayStart,
   // Only the live tail brings an item whose id starts with `live:`.
@@ -462,6 +465,16 @@ final class ThreadFold {
     if (item.threadId != null && item.kind != ChatItemKind.threadLine) {
       return FoldStep.none;
     }
+    // An ask you sent as its box came draws nothing, and parts the turns as a
+    // message of yours does (S900): what comes next is none of the run before.
+    if (item.kind == ChatItemKind.yourAsk) {
+      _inRun = false;
+      _joins = null;
+      _yours = true;
+      _turnEnded = false;
+      _turnStart = item.id;
+      return FoldStep.none;
+    }
     final drawn = _drawnOf(item);
     if (drawn == _Drawn.none) return FoldStep.none;
     var step = FoldStep.none;
@@ -595,7 +608,7 @@ enum _Drawn {
   alone,
 
   /// Nothing: a call's result, a thinking, a key you pressed, your queued
-  /// message, or what the app doesn't know.
+  /// message, an ask you sent as its box came, or what the app doesn't know.
   none,
 }
 
@@ -677,6 +690,7 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.threadLine => item.threadId == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.diskOutage => item.disk == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.runRest => _Drawn.line,
+  ChatItemKind.yourAsk ||
   ChatItemKind.thinking ||
   ChatItemKind.toolResult ||
   ChatItemKind.unknown => _Drawn.none,
@@ -693,11 +707,11 @@ enum FoldStep { none, bubble, joinsBubble, run, joinsRun, alone }
 // vendors' adapters make of it, through a chat's tail and its pager. What
 // Ruddr adds to a chat, its records' lines and their live copies, is no
 // place and bounds no run, whenever it comes, moves or goes. No turn
-// counts: your message, Ruddr's resume prompt and the transcript's
-// compaction bound a run, and every other line the thread draws is a
-// place, the agent's words as a run's line or as a bubble. The thread's
-// drawing ([ThreadFold]) stays its own: a card splits what it draws, and
-// two runs it draws apart that way are one run's places.
+// counts: your message, an ask you sent as its box came, Ruddr's resume prompt
+// and the transcript's compaction bound a run, and every other line the thread
+// draws is a place, the agent's words as a run's line or as a bubble. The
+// thread's drawing ([ThreadFold]) stays its own: a card splits what it draws,
+// and two runs it draws apart that way are one run's places.
 
 /// The run open at a place in a chat's history (S238; [RunStamper]): its
 /// first line's id, and how many places it reached there, the place its
@@ -739,7 +753,8 @@ enum _RunPart {
   /// A place in the run open, or the first of a new one.
   place,
 
-  /// The run's end: your message, and the transcript's compaction.
+  /// The run's end: your message or your ask, and the transcript's
+  /// compaction.
   bound,
 
   /// The run's end and the first place of a new one: Ruddr's resume.
@@ -758,6 +773,7 @@ _RunPart _partOf(ChatItem item) {
   if (item.threadId != null && item.kind != ChatItemKind.threadLine) {
     return _RunPart.none;
   }
+  if (item.kind == ChatItemKind.yourAsk) return _RunPart.bound;
   return switch (_drawnOf(item)) {
     _Drawn.yours || _Drawn.alone => _RunPart.bound,
     _Drawn.words => _RunPart.place,

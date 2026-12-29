@@ -254,6 +254,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final sent = handoverNoteIn(
       sentText(text.replaceFirst(leadingImagePlaceholders, '')),
     ).words;
+    // An ask of yours, whose images are its notes', never yours (S900).
+    if (askIn(sent) != null || isAskNote(sent)) {
+      return messageEntry(id: id, at: at, text: sent, joins: true);
+    }
     // Joined in Claude's box to other messages (L103, S697): your words,
     // their placeholders before them when a note came first, or your images
     // alone, with no words, beside another agent's message.
@@ -573,7 +577,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
         };
         return Enqueued(
           text: text,
-          yourWords: yours ? '$marks${joined.words}' : null,
+          // An ask's images are its notes', never yours (S900).
+          yourWords: yours
+              ? '${askIn(sent) == null ? marks : ''}${joined.words}'
+              : null,
           joined: joined?.notes ?? const [],
           notes: typed,
           mails: [

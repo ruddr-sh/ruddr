@@ -244,6 +244,48 @@ void main() {
     },
   );
 
+  test(
+    "Given a chat that begins with a member's mail, a call and the agent's words, then an ask you sent as its box came, a call and the agent's plan, "
+    'when the thread is drawn, '
+    'then the ask draws nothing, the call after it is a run of its own, and the plan a bubble (S900).',
+    () {
+      final at = DateTime(2026, 12, 28, 14, 10);
+
+      final entries = entriesOf([
+        FromAgent(id: 'mail', at: at, text: 'S1 is ready.', terminal: 't12'),
+        ToolCall(id: 'look', at: at, name: 'Bash', summary: 'git log -1'),
+        AgentMessage(id: 'words', at: at, text: 'S1 lands.'),
+        YourAsk(id: 'ask', at: at),
+        ToolCall(id: 'read', at: at, name: 'Bash', summary: 'cat README.md'),
+        AgentMessage(id: 'plan', at: at, text: "Here's my plan."),
+      ], fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'run: mail look words',
+        'run: read',
+        'agent: plan',
+      ]);
+    },
+  );
+
+  test(
+    "Given a chat that begins with a member's mail and a call, then an ask you sent as its box came that went in as its agent worked, and the agent's plan, "
+    'when the thread is drawn, '
+    'then the plan is a bubble (S900).',
+    () {
+      final at = DateTime(2026, 12, 28, 14, 10);
+
+      final entries = entriesOf([
+        FromAgent(id: 'mail', at: at, text: 'S1 is ready.', terminal: 't12'),
+        ToolCall(id: 'look', at: at, name: 'Bash', summary: 'git log -1'),
+        YourAsk(id: 'ask', at: at),
+        AgentMessage(id: 'plan', at: at, text: "Here's my plan."),
+      ], fromStart: true);
+
+      expect(entries.map(shapeOf), ['run: mail look', 'agent: plan']);
+    },
+  );
+
   test('Given a compaction between calls, '
       'when the thread is drawn, '
       'then it is a line of its own between two runs.', () {

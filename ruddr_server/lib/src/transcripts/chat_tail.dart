@@ -140,6 +140,11 @@ final class QueuedMessage {
   List<String> get others =>
       item == null && joined.isEmpty ? typedNotesIn(text) : joined;
 
+  /// Whether it's an ask of yours, with what went with it ([askIn]; S900):
+  /// a restart types it into its agent again whole, as it was sent, never its
+  /// parts by themselves.
+  bool get asked => item != null && askIn(text) != null;
+
   /// Its queued item, for one of yours; null for another agent's, or a
   /// notice, a background task's or hc's, or the server's typed note, or
   /// one Ruddr didn't type.

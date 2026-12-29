@@ -1402,6 +1402,7 @@ Future<Serverpod> _start(
   chatList.followUnits(units);
   // Each chat's row names the issues started in it (S579).
   chatList.issuesOf = decisions.reviews.issuesOfChat;
+  chatList.givenOf = decisions.reviews.givenTo;
   decisions.chatIssuesMoved = chatList.issuesMoved;
   // An issue's reply an agent drafted names its chat (S591).
   decisions.chatName = ((chatId) => chatList.rowOf(chatId)?.name);

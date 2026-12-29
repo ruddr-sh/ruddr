@@ -571,16 +571,21 @@ final class SaidFiles {
     return _Said(at: pick.at, who: null, text: '$label from here');
   }
 
-  /// The said of a watch, [text] as its agent recorded it, which went in
-  /// at [at]: each of its lines of your words whole under You ([_yourLine]),
+  /// The tags a watch's lines stand between, and those of what went with an
+  /// ask of yours (S900; askNote).
+  static const _opens = {'<ruddr-watch>', '<ruddr-ask>'};
+  static const _closes = {'</ruddr-watch>', '</ruddr-ask>'};
+
+  /// The said of a watch, or of an ask's note, [text] as its agent recorded
+  /// it, which went in at [at]: each of its lines of your words whole under You ([_yourLine]),
   /// and the rest by its first line with words, Ruddr's, where it stands
   /// among them.
   static List<_Said> _watchOf(String text, DateTime at) {
     final lines = sentText(text).trim().split('\n');
-    if (lines.isNotEmpty && lines.first.trim() == '<ruddr-watch>') {
+    if (lines.isNotEmpty && _opens.contains(lines.first.trim())) {
       lines.removeAt(0);
     }
-    if (lines.isNotEmpty && lines.last.trim() == '</ruddr-watch>') {
+    if (lines.isNotEmpty && _closes.contains(lines.last.trim())) {
       lines.removeLast();
     }
     final said = <_Said>[];

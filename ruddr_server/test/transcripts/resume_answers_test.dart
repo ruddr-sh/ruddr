@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart'
-    show TranscriptAdapter, resumeNote;
+    show TranscriptAdapter, askNote, resumeNote, typedNote;
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:ruddr_server/src/transcripts/summary.dart';
@@ -25,7 +25,9 @@ import 'support/fixtures.dart';
 // and an error's line, as a limit's, is never the agent's answer. Both
 // readers of whether a turn answered you take it so: the live tail's turn
 // end (TailTurnFinished.answered) and the transcript's summary
-// (answeredAt), which a chat's row and its news read.
+// (answeredAt), which a chat's row and its news read. An ask you sent as its
+// box came is yours to them too, though it draws nothing, and what Ruddr types
+// with nothing pressed is nobody's (S900).
 void main() {
   const claude = ClaudeAdapter();
   const codex = CodexAdapter();
@@ -88,6 +90,53 @@ void main() {
     );
     return summary.answeredAt;
   }
+
+  group(
+    "Given a Claude transcript where the reviewer's mail at 10:00 had its turn end at 10:00:06, "
+    'and an issue\'s ask as its box came at 10:10 had its turn end at 10:10:06, the agent saying "Here\'s my plan." in it, '
+    'and a unit\'s step, which Ruddr typed at 10:20 with nothing pressed, had its turn end at 10:20:06,',
+    () {
+      final lines = [
+        claudePrompt(
+          'm1',
+          '<hc from="t12 reviewer">approved: the lexer.</hc>',
+          at(10, 0),
+        ),
+        claudeReply('r1', 'The lexer lands.', at(10, 0, 5), tokens: 40000),
+        claudeTurnEnd('e1', at(10, 0, 6)),
+        claudePrompt(
+          'a1',
+          askNote('Work on #5: read it, then show me your plan.'),
+          at(10, 10),
+        ),
+        claudeReply('r2', "Here's my plan.", at(10, 10, 5), tokens: 41000),
+        claudeTurnEnd('e2', at(10, 10, 6)),
+        claudePrompt('w1', typedNote(['unit S1 passed']), at(10, 20)),
+        claudeReply('r3', 'It lands next.', at(10, 20, 5), tokens: 42000),
+        claudeTurnEnd('e3', at(10, 20, 6)),
+      ];
+
+      test(
+        'when the live tail reads it as it is written, '
+        'then the turn ending at 10:10:06 alone answered you (S900).',
+        () async {
+          expect(await tailedEnds(lines), [
+            [at(10, 0, 6), false],
+            [at(10, 10, 6), true],
+            [at(10, 20, 6), false],
+          ]);
+        },
+      );
+
+      test(
+        'when its summary is read, '
+        'then you were last answered at 10:10:06 (S900).',
+        () async {
+          expect(await summarizedAnswer(lines), at(10, 10, 6));
+        },
+      );
+    },
+  );
 
   group(
     'Given a Claude transcript where your message at 10:00 was answered by its turn end at 10:00:06, '

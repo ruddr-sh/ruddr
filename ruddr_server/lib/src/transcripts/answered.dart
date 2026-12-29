@@ -45,9 +45,10 @@ String? rowTextOf(ChatItem item) {
 /// Whether a turn answered you (S82; ChatListRow.answeredAt), read forward
 /// from its start, the transcript's turn end before it: it holds a message
 /// of yours with the agent's words after it ([isAgentWords]). A message of
-/// yours is one you typed, as the agent took it at rest or while it worked;
-/// another agent's mail, a notice (a job's end, hc's own) and the server's
-/// typed note, which draws no item, never are. An interrupt ends the turn
+/// yours is one you typed, as the agent took it at rest or while it worked, or
+/// an ask you sent as its box came ([isYours]; S900); another agent's mail, a
+/// notice (a job's end, hc's own) and the server's other typed notes, which
+/// draw no item, never are. An interrupt ends the turn
 /// it stops unanswered, with no turn end of its own, Claude's line
 /// ([isInterrupt]) or Codex's [TurnAborted]: what comes after it is the
 /// next turn's.
@@ -76,7 +77,7 @@ final class TurnAnswers {
       return;
     }
     switch (item.kind) {
-      case ChatItemKind.userText:
+      case ChatItemKind.userText || ChatItemKind.yourAsk:
         _yours = true;
       case ChatItemKind.assistantText when _yours && isAgentWords(item):
         _answered = true;
@@ -229,7 +230,8 @@ final class AnsweredReader {
         switch (item.kind) {
           case ChatItemKind.assistantText when isAgentWords(item):
             _replied = true;
-          case ChatItemKind.userText when _replied || _carried != null:
+          case ChatItemKind.userText || ChatItemKind.yourAsk
+              when _replied || _carried != null:
             _answered = _carried ?? _end;
           default:
         }

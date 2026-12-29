@@ -1,4 +1,3 @@
-import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/file_tail.dart';
@@ -8,9 +7,10 @@ import '../transcripts/pager.dart';
 /// Whether the turn that ended at [end] in [files], newest last, was yours
 /// (S51's calls; quiet.md, Whose turn it is): one you started, or wrote
 /// into while it worked. Its lines are those after the turn end before it;
-/// a message of yours among them, as the agent took it or as its queue took
-/// it while it worked, makes it yours. Another agent's message, hc's notes,
-/// a job's notification and your notes the server typed in aren't yours;
+/// a message of yours among them, or an ask you sent as its box came
+/// ([isYours]; S900), as the agent took it or as its queue took it while it
+/// worked, makes it yours. Another agent's message, hc's notes, a job's
+/// notification and your notes the server typed in aren't yours;
 /// Ruddr's resume goes on with the turn it cut short, whoever's it was
 /// (team/p29 A), so the lines before it are that turn's too, back past the
 /// end a failure gave it, as Codex's failed task does.
@@ -63,8 +63,7 @@ Future<bool> yourTurnEndingAt(
         switch (entry) {
           case ItemEntry(:final item) when item.ruddrResume == true:
             resumed = inTurn;
-          case ItemEntry(:final item)
-              when item.kind == ChatItemKind.userText && !item.queued:
+          case ItemEntry(:final item) when isYours(item) && !item.queued:
             if (inTurn) return true;
             // Taken after its end, a message queued in it goes in after.
             if (sentAsOf(entry) case final sent?) typed.add(sent);

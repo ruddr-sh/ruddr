@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/decisions/ask_sent.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -114,6 +115,33 @@ void main() {
 
               expect(before, isEmpty);
               expect(after.typedInto(agent.id), ['Fix the parser.']);
+            },
+          );
+
+          test(
+            'when you ask it "Look at the moorings" of PR #11, the server restarts, and its chat is read again, '
+            'then those words alone wait there (S900).',
+            () async {
+              final (:yours, :after) = askSent(
+                'Look at the moorings',
+                boxes: const {},
+                rest: ['https://github.com/acme/harbor/pull/11'],
+              );
+              await world.agents.sendToChat(agent.chatId, yours, after: after);
+              await world.close();
+              final restarted = await PauseWorld.start(
+                builder,
+                core: world.core,
+                terminals: world.terminals,
+              );
+
+              expect(
+                [
+                  for (final item in restarted.agents.heldOf(agent.chatId))
+                    item.text,
+                ],
+                ['Look at the moorings'],
+              );
             },
           );
         },

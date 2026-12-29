@@ -385,7 +385,7 @@ final class CallService {
   void _onTail(({int chatId, TailEvent event}) told) {
     if (told.event case TailItems(:final items)
         when agents.chat(told.chatId)?.coordinatorChatId == null &&
-            items.any((item) => item.kind == ChatItemKind.userText)) {
+            items.any(isYours)) {
       _yours.add(told.chatId);
     }
     if (told.event case TailTurnFinished(:final at, :final failed)) {

@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/projects/project_pages.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/sends.dart' show answerLost, stoppedBeforeTyped;
+import '../decisions/support/asks.dart';
 import '../decisions/support/decision_world.dart' show pngImage;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -29,10 +30,6 @@ void main() {
     const changesLine =
         'Where a note explicitly asks for a change, make it. Otherwise, '
         'discuss it with me before changing anything.';
-
-    /// A blank line between a message's paragraphs as Claude's terminal
-    /// takes it typed, a zero-width space on it (claude_program.dart).
-    const typedBlank = '\n\u200B\n';
 
     /// Noon of [day], December 2026.
     DateTime december(int day) => DateTime.utc(2026, 12, day, 12);
@@ -561,8 +558,7 @@ void main() {
 
           test('then its one message holds the ask, #5 and both notes.', () {
             expect(typed, [
-              [
-                'Work on it.',
+              askTyped('Work on it.', [
                 '#5 · Dredge the channel\n$url\n'
                     'Its pull request says Closes #5.',
                 post,
@@ -571,7 +567,7 @@ void main() {
                     'issue-harbor-5 page note n2 on the issue · '
                     '“Who books it?”',
                 changesLine,
-              ].join(typedBlank),
+              ]),
             ]);
           });
 
@@ -905,14 +901,14 @@ void main() {
                   count: 1,
                 ),
                 [
-                  [
+                  askTyped('', [
                     '#5 · Dredge the channel\n$url\n'
                         'Its pull request says Closes #5.',
                     'Silt fills the north basin.',
                     'issue-harbor-5 page note n1 on the issue · '
                         '“Who books it?”',
                     changesLine,
-                  ].join(typedBlank),
+                  ]),
                 ],
               );
             },
@@ -950,15 +946,14 @@ void main() {
             'then the new agent\'s first message holds the ask, #5 and the note.',
             () async {
               expect(await typedAboutFive(harbor, started.id, count: 1), [
-                [
-                  'Work on it.',
+                askTyped('Work on it.', [
                   '#5 · Dredge the channel\n$url\n'
                       'Its pull request says Closes #5.',
                   'Silt fills the north basin.',
                   'issue-harbor-5 page note n1 on the words “booked for May” '
                       'in tove\'s comment · “Why May?”',
                   changesLine,
-                ].join(typedBlank),
+                ]),
               ]);
             },
           );
@@ -1164,6 +1159,8 @@ void main() {
             coordinator.chatId,
             const FirstNote(element: 'issue', text: 'When?'),
           );
+          // The issue, with that note on it.
+          await harbor.world.nextWatch(coordinator);
           page = await harbor.world.reviews.openIssue(harbor.projectId, 5);
           glances = await harbor.watchIssue(5);
         });

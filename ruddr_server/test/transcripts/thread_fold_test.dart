@@ -68,6 +68,23 @@ void main() {
   );
 
   test(
+    'Given another agent\'s mail and the agent\'s words, then an ask you sent as its box came, a call and the agent\'s reply, '
+    'when they are folded, '
+    'then the ask draws nothing and opens a turn of yours: the mail\'s run, the call\'s, and the reply a bubble (S900).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.fromAgent, 'm1', 0),
+        item(ChatItemKind.assistantText, 'r1', 1, messageId: 'msg_1'),
+        item(ChatItemKind.yourAsk, 'a1', 2),
+        item(ChatItemKind.toolCall, 'c1', 3, toolCallId: 'read'),
+        item(ChatItemKind.assistantText, 'r2', 4, messageId: 'msg_2'),
+      ]);
+
+      expect(counts, (1, 2, 0));
+    },
+  );
+
+  test(
     'Given another agent\'s mail that came before the chat was made, then the agent\'s reply, '
     'when they are folded for a chat made at 10:05, '
     'then the turn is yours, the reply a bubble after the mail\'s run.',

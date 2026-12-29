@@ -8,9 +8,10 @@ part of 'decision_service.dart';
 /// marks, your notes and your drafts stay with it, your notes given to no
 /// agent. Its box holds the ask, kept with it ([setAsk]).
 ///
-/// Ask an agent gives it to a chat ([giveTo]): that chat gets one message
-/// of yours, the ask, the PR and your notes no agent was given, and the
-/// review becomes its page, its card there from then on, its later notes
+/// Ask an agent gives it to a chat ([giveTo]): that chat's agent gets one
+/// message, the ask, the PR and your notes no agent was given, of which only
+/// what you wrote of the ask is yours ([askSent]; S900), and the review
+/// becomes its page, its card there from then on, its later notes
 /// going to that chat as any page's do. New reviewer ([startReviewer])
 /// starts the chat it's given to, in its project, named after its PR, on
 /// the card's picks. Undo ([takeBack]) gives it back to you, as it was
@@ -152,16 +153,17 @@ final class _ReviewGives {
   /// them. In one of the decisions' writes, the review becomes that
   /// chat's page ([PageService._moveTo]), your notes' images going into
   /// its folder, and your notes no agent was given count as given; then
-  /// the chat gets one message of yours, as `agents.sendToChat` sends one
+  /// its agent gets one message, as `agents.sendToChat` sends one
   /// for a note (L156), its draft kept: [ask], the PR's URL, those notes
   /// as a watch prints them, with their images' paths, then
-  /// [changesLine] when notes go. A message that went nowhere gives the
-  /// review back, as Undo does; one that may have gone in, its answer lost,
-  /// or that the server's next start types, leaves it given ([_send]).
-  /// With [keepAsk] false, as an ask about one of its checks, the review's
-  /// own ask stays as it was (S698). The skills, commands and files you
-  /// picked in [ask], its [chips], are written in that chat's agent's own
-  /// form, as a message's are (S757). Returns its page.
+  /// [changesLine] when notes go. What you wrote of [ask] is your message in
+  /// the chat, and the rest draws nothing there ([askSent]). A message that
+  /// went nowhere gives the review back, as Undo does; one that may have gone
+  /// in, its answer lost, or that the server's next start types, leaves it
+  /// given ([_send]). With [keepAsk] false, as an ask about one of its checks,
+  /// the review's own ask stays as it was (S698). The skills, commands and
+  /// files you picked in [ask], its [chips], are written in that chat's agent's
+  /// own form, as a message's are (S757). Returns its page.
   ///
   /// With the app's [sendId], it's given once (S714): the same give again,
   /// as after an answer lost on the way, or a restart, whose message went
@@ -326,7 +328,7 @@ final class _ReviewGives {
       sendId: sendId,
     );
     final chatId = started.chatId;
-    final String message;
+    final AskSent message;
     try {
       message = await _decisions._write(() async {
         final now = _pages._rows[pageId]!;
@@ -359,6 +361,7 @@ final class _ReviewGives {
   /// for one of no PR.
   Future<Page> takeBack(int pageId) async {
     await _pullReviewOf(pageId);
+    final from = _pages._rows[pageId]!.holder;
     final reviewer = await _decisions._write(() async {
       final page = _pages._rows[pageId]!;
       final row = _reviews._rows[pageId]!;
@@ -379,6 +382,7 @@ final class _ReviewGives {
       return reviewer;
     });
     _reviews._workMoved(pageId);
+    if (from != null) _decisions.chatIssuesMoved?.call(from);
     if (reviewer != null) await _deleted(reviewer);
     return _pages._rows[pageId]!;
   }
@@ -393,7 +397,7 @@ final class _ReviewGives {
   /// language servers stay its own: the chat's pause stops them while it
   /// holds the review ([ReviewService._chatMoved]). Returns the message the
   /// chat gets, [ask] first, with no space at either end.
-  Future<String> _given(
+  Future<AskSent> _given(
     int pageId,
     int chatId,
     String ask, {
@@ -423,15 +427,27 @@ final class _ReviewGives {
       (t) => [t.reviewerChatId, t.givenBefore],
     );
     _reviews._workMoved(pageId);
-    return [
-      if (ask.isNotEmpty) ask,
-      row.url!,
-      if (notes.lines.isNotEmpty) ...[notes.lines.join('\n'), changesLine],
-    ].join('\n\n');
+    _decisions.chatIssuesMoved?.call(chatId);
+    final number = _numberOf(row);
+    return askSent(
+      ask,
+      boxes: {
+        reviewAsk(number),
+        // One of its checks, by the names they were last read with.
+        for (final check
+            in _reviews._checks.readOf(pageId)?.rows ??
+                const <ReviewChecksRow>[])
+          ...checkAsks(check.name, number),
+      },
+      rest: [
+        row.url!,
+        if (notes.lines.isNotEmpty) ...[notes.lines.join('\n'), changesLine],
+      ],
+    );
   }
 
-  /// Sends [message], with [chips] in the ask it starts with, to chat
-  /// [chatId] as yours, its draft kept, as the app sends a note's (L156),
+  /// Sends [message], with [chips] in your words of it, to chat
+  /// [chatId], its draft kept, as the app sends a note's (L156),
   /// as [attempt]. One that fails is rethrown, and where it went nowhere, it
   /// gives review [pageId] back to you, as Undo does. One whose answer was
   /// lost may have gone in, and one the server's stop broke off goes in as
@@ -440,15 +456,16 @@ final class _ReviewGives {
   Future<void> _send(
     int pageId,
     int chatId,
-    String message,
+    AskSent message,
     List<MessageChip> chips,
     SendAttempt attempt,
   ) async {
     try {
       await _decisions.agents!.sendToChat(
         chatId,
-        message,
-        chips: chips,
+        message.yours,
+        after: message.after,
+        chips: message.yours.isEmpty ? const [] : chips,
         keepsDraft: true,
         attempt: attempt,
       );

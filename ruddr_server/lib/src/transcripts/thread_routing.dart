@@ -78,6 +78,9 @@ ChatItem markedWithThread(
 /// and the rest the run's.
 int? inRunOf(ChatItem item, int threadId) => item.queued
     ? item.threadId
+    // An ask goes to the chat alone (S900).
+    : item.kind == ChatItemKind.yourAsk
+    ? null
     : item.kind == ChatItemKind.userText
     ? item.threadId ?? threadId
     : item.kind == ChatItemKind.fromAgent
@@ -190,7 +193,7 @@ final class ThreadRouting {
       _run = (threadId: cut.threadId, start: offset, at: item.at);
       return ThreadStep(threadId: cut.threadId, opens: ThreadSpanKind.turn);
     }
-    if (item.kind == ChatItemKind.userText) {
+    if (isYours(item)) {
       _yours = item.id;
       final ended = _run;
       final threadId = item.threadId;

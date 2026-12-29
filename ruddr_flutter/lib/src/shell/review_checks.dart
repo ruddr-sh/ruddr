@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/asks.dart' as asks;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../model/review.dart';
@@ -34,18 +35,13 @@ import 'time.dart';
 
 /// What Ask an agent's box starts from on [check], of PR [number]: why it
 /// failed, how it ends while it runs, else what its log says.
-String checkAskOf(ReviewChecksRow check, int? number) {
-  final name = check.name;
-  final on = number == null ? '' : ' on #$number';
-  return switch (check.state) {
-    ReviewChecksState.failed => '$name failed$on: find why.',
-    ReviewChecksState.running => '$name still runs$on: tell me how it ends.',
-    ReviewChecksState.passed ||
-    ReviewChecksState.skipped ||
-    ReviewChecksState.neutral =>
-      '$name$on: read its log, then tell me what it says.',
-  };
-}
+String checkAskOf(ReviewChecksRow check, int? number) => switch (check.state) {
+  ReviewChecksState.failed => asks.failedCheckAsk(check.name, number),
+  ReviewChecksState.running => asks.runningCheckAsk(check.name, number),
+  ReviewChecksState.passed ||
+  ReviewChecksState.skipped ||
+  ReviewChecksState.neutral => asks.endedCheckAsk(check.name, number),
+};
 
 /// How many of [checks] failed and run, as the lane counts them, `1 failed, 1
 /// running`; once each ended and none failed, how they ended, `14 passed, 1

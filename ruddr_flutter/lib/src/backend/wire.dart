@@ -3792,6 +3792,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
     wire.ChatItemKind.routine => routineLineOf(item),
     wire.ChatItemKind.routineRun => routineRunOf(item),
+    wire.ChatItemKind.yourAsk => YourAsk(id: id, at: at),
     // What your PC's disk cost the chat while it took no writes (S749).
     wire.ChatItemKind.diskOutage => DiskOutage(
       id: id,
