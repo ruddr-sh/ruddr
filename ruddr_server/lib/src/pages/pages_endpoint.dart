@@ -323,6 +323,9 @@ class PagesEndpoint extends Endpoint {
   /// a chat's send is (S301); an app built before S491 calls without. An
   /// agent's process is refused (§20, Only the app speaks for you).
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// One on a whole issue empties that issue's own box, but where it
+  /// [keepsDraft], as one that waited for the server does (A622): you may have
+  /// written there since. An app built before A622 never says so.
   Future<PageEntry> note(
     Session session,
     int pageId,
@@ -336,6 +339,7 @@ class PagesEndpoint extends Endpoint {
     QuotedWords? words,
     String? sendId,
     DraftPlace? box,
+    bool? keepsDraft,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -351,6 +355,7 @@ class PagesEndpoint extends Endpoint {
         images: images ?? const [],
         chips: chips ?? const [],
         sendId: sendId,
+        keepsDraft: keepsDraft ?? false,
       ),
     );
   });

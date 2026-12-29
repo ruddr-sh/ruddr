@@ -325,7 +325,8 @@ class FakeBackend implements Backend {
     Future<T> Function() take,
   ) async {
     final made = await take();
-    if (box != null) boxDrafts.emptied(box, sendId);
+    // An issue's own call empties it ([_takeOnPage]).
+    if (box != null && !box.isIssue) boxDrafts.emptied(box, sendId);
     return made;
   }
 
@@ -8430,6 +8431,7 @@ class FakeBackend implements Backend {
         quoted: itself ? null : quoted,
         sendId: _carried(sendId),
       ),
+      keepsBox: box == null,
     );
   });
 
@@ -8642,11 +8644,13 @@ class FakeBackend implements Backend {
   /// lets it, numbered after page [id]'s notes, writes and replies, those
   /// deleted included: its view's thread gains it, and its chat a line for
   /// it, but while it waits to be sent (S81). One [pageRefusals] names is
-  /// refused.
+  /// refused. One on a whole issue [keepsBox] where it leaves that issue's box
+  /// as it is.
   Future<PageEntry> _takeOnPage(
     PageId id,
-    PageEntry Function(int number) made,
-  ) async {
+    PageEntry Function(int number) made, {
+    bool keepsBox = false,
+  }) async {
     await notedAfter;
     if (pageRefusals[id] case final reason?) throw Refused(reason);
     final page = _pageNamed(id);
@@ -8659,7 +8663,8 @@ class FakeBackend implements Backend {
     // The box's note on a whole issue takes its box's draft with it, for
     // every device (S591).
     if (page.issue case final issue?
-        when entry.path == issueNotePath &&
+        when !keepsBox &&
+            entry.path == issueNotePath &&
             (_issues[(page.project, issue)]?.draft?.text ?? '').isNotEmpty) {
       _draftIssue(page.project, issue, '');
     }
@@ -11287,6 +11292,7 @@ class FakeBackend implements Backend {
         asksDraft: true,
         sendId: _carried(sendId),
       ),
+      keepsBox: box == null,
     );
   });
 
@@ -11294,24 +11300,40 @@ class FakeBackend implements Backend {
   /// project, its number, its words and whether it's on the box's Note.
   final issueDraftsWritten = <(ProjectId, int, String, bool)>[];
 
+  /// Those of an issue of a repository its project no longer reads, in order:
+  /// that repository, its number, its words and whether it's on the box's Note.
+  final issueDraftsElsewhere = <(String, int, String, bool)>[];
+
   /// What the next of them wait for before the server answers, one each in
   /// order; none once spent.
   final issueDraftsWait = <Future<void>>[];
 
   /// Keeps [text] as the issue's box's draft as the server's
   /// `issues.setDraft` does (S591): numbered one more than the last, on
-  /// its [note] side, and told on the issue's watch.
+  /// its [note] side, and told on the issue's watch. One of another
+  /// [repository] than the project's is that one's issue's, which it holds
+  /// none of ([issueDraftsElsewhere]).
   @override
   Future<ChatDraft> setIssueDraft(
     ProjectId project,
     int number,
     String text, {
     bool note = false,
+    String? repository,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
     DraftTyped? typed,
   }) async {
+    if (repository != null && repository != _gitHubOf(project)) {
+      issueDraftsElsewhere.add((repository, number, text, note));
+      return ChatDraft(
+        text: text,
+        version: issueDraftsElsewhere.length,
+        images: images,
+        chips: chips,
+      );
+    }
     issueDraftsWritten.add((project, number, text, note));
     final draft = _draftIssue(
       project,

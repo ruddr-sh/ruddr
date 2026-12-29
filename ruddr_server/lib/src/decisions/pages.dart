@@ -2163,7 +2163,10 @@ final class PageService {
   /// An issue's note (S591) is on [element], its post, a comment or the
   /// whole issue ([_IssuePages._placeFor]), on the [words] you selected in
   /// it; [version] and [path] count for nothing. One on the whole issue is
-  /// its box's, whose words go with it ([_IssueBoxes.cleared]).
+  /// its box's, whose draft goes with it, as it stood when the note came
+  /// ([_IssueBoxes.standing]). One that [keepsDraft] leaves the box as it is,
+  /// as a chat's message does ([AgentService.sendToChat]): it waited for the
+  /// server, and you may have written there since, on any device.
   ///
   /// Throws [AgentException]: `notFound` for no such page or version;
   /// `invalid` for blank [text] with no image and no [draft], an image
@@ -2182,7 +2185,20 @@ final class PageService {
     List<MessageChip> chips = const [],
     String? sendId,
     bool draft = false,
+    bool keepsDraft = false,
   }) async {
+    await _decisions._read.future;
+    final box = switch (_rows[pageId]) {
+      Page(:final projectId, :final repository, :final issue?)
+          when !keepsDraft =>
+        await _decisions.reviews._issuePages._boxOf(
+          projectId,
+          issue,
+          element,
+          repository: repository,
+        ),
+      _ => null,
+    };
     final noted = await _noted(
       pageId,
       version: version,
@@ -2195,17 +2211,18 @@ final class PageService {
       chips: chips,
       sendId: sendId,
       draft: draft,
+      box: box,
     );
-    if (_rows[pageId] case final page?
-        when noted.taken && page.kind == PageKind.issue) {
-      await _decisions.reviews._issuePages._boxSent(page, noted.entry);
+    if ((_rows[pageId], noted.box) case (final page?, final box?)) {
+      await _decisions.reviews._issuePages._boxSent(page, box);
     }
     return noted.entry;
   }
 
-  /// [note], and whether it was taken now: false for one whose [sendId]
-  /// was taken before.
-  Future<({PageEntry entry, bool taken})> _noted(
+  /// [note], which keeps the number of the draft of its issue's [box] it took
+  /// ([_IssueBoxes._went]); and that number, the first's for one whose
+  /// [sendId] was taken before.
+  Future<({PageEntry entry, int? box})> _noted(
     int pageId, {
     required int version,
     required String path,
@@ -2217,6 +2234,7 @@ final class PageService {
     required List<MessageChip> chips,
     String? sendId,
     required bool draft,
+    required int? box,
   }) async {
     if (text.trim().isEmpty && images.isEmpty && !draft) {
       throw DecisionService._invalid('a note needs its text');
@@ -2227,11 +2245,13 @@ final class PageService {
     _decisions._checkImages(images);
     MessageChips.refuseCommands(chips);
     await _decisions._read.future;
+    ({PageEntry entry, int? box}) before(Map<String, Object?> sent) =>
+        (entry: _entryOf(sent), box: sent['box'] as int?);
     Map<String, Object?>? lines;
     if (_rows[pageId] case final page? when !page.hasFile) {
       final thread = await _threadOf(page);
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
-        return (entry: _entryOf(sent), taken: false);
+        return before(sent);
       }
       // A review's lines, which git reads, or an issue's words, which
       // GitHub gives, before the write (S600).
@@ -2254,7 +2274,7 @@ final class PageService {
       final page = await _pageById(pageId);
       final thread = await _threadOf(page);
       if (DecisionService._sentIn(thread, sendId) case final sent?) {
-        return (entry: _entryOf(sent), taken: false);
+        return before(sent);
       }
       final row = _undropped(page);
       final yours = _yours(row, text, chips);
@@ -2276,8 +2296,9 @@ final class PageService {
         },
         ...yours,
         'sendId': ?sendId,
+        'box': ?box,
       });
-      return (entry: entry, taken: true);
+      return (entry: entry, box: box);
     });
   }
 

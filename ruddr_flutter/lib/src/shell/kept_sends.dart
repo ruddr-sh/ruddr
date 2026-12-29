@@ -480,7 +480,6 @@ class KeepsSends {
             from,
             waited: waited ? DraftAsSent.kept(send) : null,
             wentBefore: wentBefore,
-            at: send.at,
           );
     if (sends != null && waited) sync.goesOn(from, sends.draft);
     // Pressed for that moment alone, it doesn't go once the server was away,

@@ -4848,6 +4848,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'keepsDraft': _is.ParameterDescription(
+              name: 'keepsDraft',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4864,6 +4869,7 @@ class Endpoints extends _is.EndpointDispatch {
                     repository: params['repository'],
                     sendId: params['sendId'],
                     box: params['box'],
+                    keepsDraft: params['keepsDraft'],
                   ),
         ),
         'seen': _is.MethodConnector(
@@ -6309,6 +6315,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'keepsDraft': _is.ParameterDescription(
+              name: 'keepsDraft',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6327,6 +6338,7 @@ class Endpoints extends _is.EndpointDispatch {
                 words: params['words'],
                 sendId: params['sendId'],
                 box: params['box'],
+                keepsDraft: params['keepsDraft'],
               ),
         ),
         'write': _is.MethodConnector(

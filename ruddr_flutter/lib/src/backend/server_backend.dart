@@ -1917,11 +1917,18 @@ final class ServerBackend implements Backend {
   });
 
   /// [box], the place a message of yours was written in, as the server takes
-  /// it, which it empties as it takes the message (S748).
+  /// it, which it empties as it takes the message (S748); null for an issue's,
+  /// whose own call empties it ([_keepsDraft]).
   static wire.DraftPlace? _boxOf(DraftPlace? box) => switch (box) {
-    final box? => wireDraftPlaceOf(box),
-    null => null,
+    DraftPlace(isIssue: true) || null => null,
+    final box => wireDraftPlaceOf(box),
   };
+
+  /// Whether a note on [path], given with [box], leaves its issue's box as it
+  /// is, as a chat's message does its draft: one on the whole issue that names
+  /// none waited for the server, and you may have written there since (A622).
+  static bool? _keepsDraft(String path, DraftPlace? box) =>
+      path == issueNotePath && box == null ? true : null;
 
   /// One search, never opened again after a drop, which would find it all
   /// twice: it ends without its last word then, and whoever asked asks again.
@@ -2801,6 +2808,7 @@ final class ServerBackend implements Backend {
         words: wireQuotedOf(quoted),
         sendId: sendId,
         box: _boxOf(box),
+        keepsDraft: _keepsDraft(path, box),
       ),
     ),
   );
@@ -3827,6 +3835,7 @@ final class ServerBackend implements Backend {
     int number,
     String text, {
     bool note = false,
+    String? repository,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
@@ -3838,6 +3847,7 @@ final class ServerBackend implements Backend {
         number,
         text,
         note: note,
+        repository: repository,
         images: wireDraftImagesOf(images),
         chips: wireChipsOf(chips) ?? const [],
         extra: extra,
@@ -3865,6 +3875,7 @@ final class ServerBackend implements Backend {
       chips: wireChipsOf(chips),
       sendId: sendId,
       box: _boxOf(box),
+      keepsDraft: note == null ? _keepsDraft(issueNotePath, box) : null,
     ),
   );
 

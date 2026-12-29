@@ -1805,7 +1805,9 @@ class EndpointDrafts extends _isc.EndpointRef {
   /// number, [typedOver], null for none it knew: one written meanwhile and
   /// typed or cleared after it, on another device, stays, and is what this
   /// returns. A write the device didn't hold, or one from an older app,
-  /// gives neither.
+  /// gives neither. One that gives [typedOver] alone, with nothing in it, takes
+  /// out the draft of that number, as a message that waited for the server took
+  /// it, and leaves any written since, whenever it was typed.
   ///
   /// A new chat's box whose chat started is that chat's own: a write that
   /// comes late, as from your other device, is its chat's draft
@@ -3335,6 +3337,8 @@ class EndpointIssues extends _isc.EndpointRef {
   /// a page's note's do (S757). With the app's [sendId] for it, it's taken
   /// once. Returns its entry. An agent's process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// One in a new note empties the issue's own box, but where it [keepsDraft],
+  /// as `pages.note` says.
   _ida.Future<_ie1o6zhp.PageEntry> askDraft(
     int projectId,
     int number,
@@ -3344,6 +3348,7 @@ class EndpointIssues extends _isc.EndpointRef {
     String? repository,
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    bool? keepsDraft,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'issues',
     'askDraft',
@@ -3356,6 +3361,7 @@ class EndpointIssues extends _isc.EndpointRef {
       'repository': repository,
       'sendId': sendId,
       'box': box,
+      'keepsDraft': keepsDraft,
     },
   );
 
@@ -4364,6 +4370,9 @@ class EndpointPages extends _isc.EndpointRef {
   /// a chat's send is (S301); an app built before S491 calls without. An
   /// agent's process is refused (§20, Only the app speaks for you).
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// One on a whole issue empties that issue's own box, but where it
+  /// [keepsDraft], as one that waited for the server does (A622): you may have
+  /// written there since. An app built before A622 never says so.
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
     int version,
@@ -4376,6 +4385,7 @@ class EndpointPages extends _isc.EndpointRef {
     _ix4mayzx.QuotedWords? words,
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    bool? keepsDraft,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'note',
@@ -4391,6 +4401,7 @@ class EndpointPages extends _isc.EndpointRef {
       'words': words,
       'sendId': sendId,
       'box': box,
+      'keepsDraft': keepsDraft,
     },
   );
 

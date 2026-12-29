@@ -2197,6 +2197,10 @@ class FakeApi implements ServerApi {
   /// as the server refusing them; else the entry each makes.
   Object? pageRefusal;
 
+  /// The words of each note on a whole issue that left the issue's box as it
+  /// was, in order.
+  final keptDrafts = <String>[];
+
   @override
   Future<wire.PageEntry> notePage(
     int pageId,
@@ -2210,7 +2214,9 @@ class FakeApi implements ServerApi {
     wire.QuotedWords? words,
     String? sendId,
     wire.DraftPlace? box,
+    bool? keepsDraft,
   }) async {
+    if (keepsDraft ?? false) keptDrafts.add(text);
     calls.add([
       'notePage',
       pageId,
@@ -2801,7 +2807,9 @@ class FakeApi implements ServerApi {
     List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
+    bool? keepsDraft,
   }) async {
+    if (keepsDraft ?? false) keptDrafts.add(text);
     calls.add([
       'askIssueDraft',
       projectId,
@@ -2829,6 +2837,7 @@ class FakeApi implements ServerApi {
     int number,
     String text, {
     required bool note,
+    String? repository,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
     String? extra,
@@ -2841,6 +2850,7 @@ class FakeApi implements ServerApi {
       number,
       text,
       note,
+      ?repository,
       if (extra?.isNotEmpty ?? false) extra,
     ]);
     draftsTyped.add((typedAgo, typedOver));

@@ -203,6 +203,7 @@ final class _IssueGlances {
       at: typed.at,
       joins: (held) =>
           !(typed.edits?.isAtSameMomentAs(held.writtenAt) ?? false),
+      box: typed.draft,
     );
     await _reviews._issueBoxes.posted(key, typed.words);
   }
@@ -279,7 +280,9 @@ final class _IssueGlances {
   /// L645), as the one reply to issue [key], drafted by chat [by]'s
   /// agent, or yours with none, as [reply] says, written now, or [at]: in
   /// place of the one [held], which [over] is asked first, or under it where it
-  /// [joins] that. Returns when it was written.
+  /// [joins] that. One from the issue's box keeps the number of the draft it
+  /// took there, [box], joined or not ([_IssueBoxes._went]). Returns when it
+  /// was written.
   Future<DateTime> _keepReply(
     _IssueKey key,
     String said, {
@@ -287,6 +290,7 @@ final class _IssueGlances {
     DateTime? at,
     void Function(IssueReplyDraft held)? over,
     bool Function(IssueReplyDraft held)? joins,
+    int? box,
   }) => _turns.run(key, () async {
     final held = await _replyOf(key);
     if (held != null) over?.call(held);
@@ -294,12 +298,15 @@ final class _IssueGlances {
     final kept = held != null && (joins?.call(held) ?? false)
         ? joinedWords(held.words, alone)
         : alone;
-    if (held != null &&
+    final same =
+        held != null &&
         held.words == kept &&
-        (by == null || held.byChatId == by)) {
+        (by == null || held.byChatId == by);
+    if (same && (box == null || held.draftVersion == box)) {
       return held.writtenAt;
     }
-    final written = at ?? _decisions._now().toUtc();
+    // The same words from the box: their draft's number alone is new.
+    final written = same ? held.writtenAt : at ?? _decisions._now().toUtc();
     _replies[key] = await _decisions.withSession(
       (session) => held == null
           ? IssueReplyDraft.db.insertRow(
@@ -311,11 +318,17 @@ final class _IssueGlances {
                 words: kept,
                 writtenAt: written,
                 byChatId: by,
+                draftVersion: box,
               ),
             )
           : IssueReplyDraft.db.updateRow(
               session,
-              held.copyWith(words: kept, writtenAt: written, byChatId: by),
+              held.copyWith(
+                words: kept,
+                writtenAt: written,
+                byChatId: same ? held.byChatId : by,
+                draftVersion: box,
+              ),
             ),
     );
     _tell(key);
@@ -734,7 +747,7 @@ final class _IssueGlances {
       final typed = await boxes.replyTyped(key);
       if (reply == null && typed == null) throw _Unposted._gone();
       if (reply != null) await _dropReply(key);
-      if (typed != null) await boxes.cleared(key);
+      if (typed != null) await boxes.cleared(key, typed.draft);
       _tell(key);
       return () => _turns.run(key, () async {
         if (reply != null && await _replyOf(key) == null) {

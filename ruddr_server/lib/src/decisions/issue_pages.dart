@@ -177,8 +177,24 @@ final class _IssuePages {
     int chatId,
     FirstNote note, {
     String? sendId,
-    required DateTime sentAt,
-  }) => _lists._starts.run(projectId, () async {
+  }) async {
+    final box = await _boxOf(projectId, number, note.element);
+    return _lists._starts.run(
+      projectId,
+      () => _notedTo(projectId, number, chatId, note, sendId, box),
+    );
+  }
+
+  /// [noteTo], in project [projectId]'s Start and Undo turn, [box] the draft
+  /// it took.
+  Future<PageEntry> _notedTo(
+    int projectId,
+    int number,
+    int chatId,
+    FirstNote note,
+    String? sendId,
+    int? box,
+  ) async {
     final page = await _opened(projectId, number);
     if (page.holder case final holder?) {
       final sent = DecisionService._sentIn(
@@ -194,20 +210,37 @@ final class _IssuePages {
     _reviews._gives._checkChat(projectId, chatId, 'an issue');
     // One closed since goes to no chat, so nothing is kept for one.
     await _lists._issueOf(projectId, number);
-    final noted = await _firstNote(page, note, sendId: sendId);
+    final noted = await _firstNote(page, note, sendId: sendId, box: box);
     await _lists._give(projectId, number, chatId, '');
-    await _boxSent(page, noted, by: sentAt);
-    return noted;
-  });
+    await _boxSent(page, noted.box);
+    return noted.entry;
+  }
+
+  /// Which draft your note on [element] of project [projectId]'s issue
+  /// [number] takes from the issue's box, by its number, as the note comes,
+  /// before anything it waits for ([_IssueBoxes.standing]): one on the whole
+  /// issue is the box's. Null for a note on its post or a comment, and for a
+  /// box that holds nothing.
+  Future<int?> _boxOf(
+    int projectId,
+    int number,
+    String element, {
+    String? repository,
+  }) async => element != whole
+      ? null
+      : _reviews._issueBoxes.standing(
+          await _glances.keyOf(projectId, number, repository: repository),
+        );
 
   /// Your [note] on [page], an issue's no chat holds, which goes with the
-  /// issue to the chat that takes it: the box keeps its words until then
-  /// ([_boxSent]).
-  Future<PageEntry> _firstNote(
+  /// issue to the chat that takes it: the [box]'s draft it took keeps its
+  /// words until then ([_boxSent]).
+  Future<({PageEntry entry, int? box})> _firstNote(
     Page page,
     FirstNote note, {
     String? sendId,
-  }) async => (await _pages._noted(
+    required int? box,
+  }) => _pages._noted(
     page.id!,
     version: 1,
     path: note.element,
@@ -218,7 +251,8 @@ final class _IssuePages {
     chips: note.chips,
     sendId: sendId,
     draft: note.draft,
-  )).entry;
+    box: box,
+  );
 
   /// Takes [note] back from [page], as the start it was the first note of
   /// failed.
@@ -230,12 +264,12 @@ final class _IssuePages {
     ),
   );
 
-  /// [note] of yours on [page], an issue's, went: one on the whole issue is
-  /// its box's, whose words go with it, on every device, but any written
-  /// since [by], when you sent it, else since it was kept.
-  Future<void> _boxSent(Page page, PageEntry note, {DateTime? by}) async {
-    if (note.element != whole) return;
-    await _reviews._issueBoxes.cleared(_keyOf(page), by: by ?? note.at);
+  /// A note of yours on [page], an issue's, went with the box's draft numbered
+  /// [box]: its words go, on every device, but any written since. None goes
+  /// with null.
+  Future<void> _boxSent(Page page, int? box) async {
+    if (box == null) return;
+    await _reviews._issueBoxes.cleared(_keyOf(page), box);
   }
 
   /// Draft reply on project [projectId]'s issue [number]: your [text], which
@@ -243,8 +277,9 @@ final class _IssuePages {
   /// thread, or, with none, in a new note on the whole issue, as the box's
   /// Note asks it. It goes to the agent as a note does. With a reply
   /// waiting already, the ask is to write that one again (n34): there's
-  /// never a second. Its [chips] go as a note's do (S757), and its [sendId]
-  /// is taken once (S491). Returns its entry.
+  /// never a second. Its [chips] go as a note's do (S757), its [sendId] is
+  /// taken once (S491), and with [keepsDraft] it leaves the box as it is, as
+  /// [PageService.note] does. Returns its entry.
   ///
   /// Throws [AgentException] as [open] does, `notFound` for no such note,
   /// and `invalid` for a chip refused.
@@ -256,20 +291,22 @@ final class _IssuePages {
     List<MessageChip> chips = const [],
     String? repository,
     String? sendId,
+    bool keepsDraft = false,
   }) async {
     MessageChips.refuseCommands(chips);
+    final box = note != null || keepsDraft
+        ? null
+        : await _boxOf(projectId, number, whole, repository: repository);
     final page = await open(projectId, number, repository: repository);
     if (note == null) {
-      return _pages.note(
-        page.id!,
-        version: 1,
-        path: whole,
-        element: whole,
-        text: text,
-        chips: chips,
+      final asked = await _firstNote(
+        page,
+        FirstNote(element: whole, text: text, chips: chips, draft: true),
         sendId: sendId,
-        draft: true,
+        box: box,
       );
+      await _boxSent(page, asked.box);
+      return asked.entry;
     }
     final waiting = await _glances.replyWaiting(_keyOf(page));
     return _decisions._write(() async {
@@ -618,6 +655,7 @@ final class _IssuePages {
 typedef _ReplyTyped = ({
   String words,
   DateTime at,
+  int draft,
   String? extra,
   DateTime? edits,
   bool pictures,
@@ -678,40 +716,47 @@ final class _IssueBoxes {
     return _rows.containsKey(key) ? _rows[key] : _rows[key] = now;
   }
 
-  /// Whether the words in [row], issue [key]'s, went since they were written,
-  /// though the box's own write was cut, or refused by a full disk (S802): in a
-  /// note of yours on the whole issue, whose chat has it, or in the reply that
-  /// waits for Post, which keeps when they were written.
+  /// Whether the draft in [row], issue [key]'s, went, though the box's own
+  /// write was cut, or refused by a full disk (S802): what took it keeps its
+  /// number, as a chat's message does ([SentMessage.draftVersion]), a note of
+  /// yours on the whole issue, whose chat has it, or the reply that waits for
+  /// Post. Never by when they were written: a draft is dated by when it was
+  /// typed (A589), and one typed before a note went out can come after it.
   Future<bool> _went(_IssueKey key, IssueYours row) async {
-    final at = row.draftAt;
-    if (at == null || row.draft == null && row.draftImages == null) {
-      return false;
-    }
-    if (!row.draftNote) {
-      return await _decisions.withSession(
-            (session) => IssueReplyDraft.db.count(
-              session,
-              where: (t) =>
-                  t.projectId.equals(key.projectId) &
-                  t.repository.equals(key.repository) &
-                  t.number.equals(key.number) &
-                  t.byChatId.equals(null) &
-                  t.writtenAt.equals(at),
-            ),
-          ) >
-          0;
-    }
+    if (row.draft == null && row.draftImages == null) return false;
+    final draft = row.draftVersion;
+    final replied = await _decisions.withSession(
+      (session) => IssueReplyDraft.db.count(
+        session,
+        where: (t) =>
+            t.projectId.equals(key.projectId) &
+            t.repository.equals(key.repository) &
+            t.number.equals(key.number) &
+            t.draftVersion.equals(draft),
+      ),
+    );
+    if (replied > 0) return true;
     final page = _reviews._issuePages._pageOf(key);
     if (page?.holder == null) return false;
     final thread = await _decisions.pages._threadOf(page!);
     final gone = PageService._deletedIn(thread);
     return thread.any(
-      (entry) =>
-          entry['kind'] == 'note' &&
-          entry['element'] == _IssuePages.whole &&
-          !gone.contains(entry['id']) &&
-          DateTime.parse(entry['at']! as String).isAfter(at),
+      (entry) => entry['box'] == draft && !gone.contains(entry['id']),
     );
+  }
+
+  /// Which draft stands in issue [key]'s box, by its number, once the writes
+  /// before are stored: the one that what goes from the box now takes, and
+  /// keeps the number of ([_went]). Null for a box that holds nothing.
+  Future<int?> standing(_IssueKey key) async {
+    await of(key);
+    int? draft;
+    await _drafts.after(key, () async {
+      final row = _rows[key];
+      if (row?.draft == null && row?.draftImages == null) return;
+      draft = row!.draftVersion;
+    });
+    return draft;
   }
 
   /// Issue [key]'s row as held, once [of] read it.
@@ -782,7 +827,8 @@ final class _IssueBoxes {
     );
   }
 
-  /// [setDraft] of issue [key]'s box, its words written now, or [at].
+  /// [setDraft] of issue [key]'s box, its words written now, or [at]; or, with
+  /// [went], what empties it of the draft of that number, a newer one staying.
   Future<ChatDraft> _setDraft(
     _IssueKey key,
     String text, {
@@ -792,7 +838,7 @@ final class _IssueBoxes {
     List<MessageChip>? chips,
     String? extra,
     DraftTyped? typed,
-    bool sent = false,
+    int? went,
   }) async {
     await of(key);
     IssueYours boxed(IssueYours row, ChatDraft draft) => row.copyWith(
@@ -808,14 +854,16 @@ final class _IssueBoxes {
       key,
       typed: typed,
       held: () => draftOf(key),
-      change: (held, _, _) => BoxHeld.over(
-        held,
-        text,
-        images: images,
-        chips: chips,
-        extra: extra,
-      ),
-      unkept: sent
+      change: (held, _, _) => went != null && held.version != went
+          ? null
+          : BoxHeld.over(
+              held,
+              text,
+              images: images,
+              chips: chips,
+              extra: extra,
+            ),
+      unkept: went != null
           ? (draft) {
               _rows[key] = boxed(_rows[key]!, draft);
               _glances._tell(key);
@@ -841,15 +889,10 @@ final class _IssueBoxes {
     );
   }
 
-  /// What you wrote in issue [key]'s box went: its words go, on every
-  /// device, whatever the disk takes ([_went]). Any written after [by], when
-  /// they went, stay.
-  Future<void> cleared(_IssueKey key, {DateTime? by}) async {
-    final row = await of(key);
-    if (by != null && (row?.draftAt?.isAfter(by) ?? false)) return;
-    if (row == null || row.draft == null && row.draftImages == null) return;
-    await _setDraft(key, '', note: false, sent: true);
-  }
+  /// The draft of issue [key]'s box numbered [draft] went: its words go, on
+  /// every device, whatever the disk takes ([_went]). Any written since stay.
+  Future<void> cleared(_IssueKey key, int draft) =>
+      _setDraft(key, '', note: false, went: draft);
 
   /// [words], your reply to issue [key], went to GitHub, or out of its box
   /// ([_IssueGlances.replyFromBox]): the same words left in the box go with
@@ -861,7 +904,7 @@ final class _IssueBoxes {
     // As GitHub gets both: the box keeps a file picked in it by where it is.
     final said = _decisions._gitHubWordsOf(key.projectId);
     if (await said(row.draft?.trim() ?? '') != await said(words)) return;
-    await cleared(key);
+    await cleared(key, row.draftVersion);
   }
 
   // ---- What you haven't posted (S709; [_Unposted]).
@@ -882,9 +925,10 @@ final class _IssueBoxes {
   ];
 
   /// The words on issue [key]'s box's Reply side, as a reply takes them, when
-  /// they were written, what the app keeps beside them, [extra], when the reply
-  /// they're your edit of was, as that says it ([editsBeside]), and whether
-  /// [pictures] stand among them; null for none, or words for your agent.
+  /// they were written, the number of their [draft], what the app keeps beside
+  /// them, [extra], when the reply they're your edit of was, as that says it
+  /// ([editsBeside]), and whether [pictures] stand among them; null for none,
+  /// or words for your agent.
   Future<_ReplyTyped?> replyTyped(_IssueKey key) async {
     final row = await of(key);
     final words = row?.draft?.trim() ?? '';
@@ -893,6 +937,7 @@ final class _IssueBoxes {
         : (
             words: words,
             at: row.draftAt!,
+            draft: row.draftVersion,
             extra: row.draftExtra,
             edits: switch (row.draftExtra) {
               final extra? => switch (jsonDecode(extra)) {

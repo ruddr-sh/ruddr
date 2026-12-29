@@ -31,6 +31,7 @@ abstract class IssueReplyDraft
     required this.words,
     required this.writtenAt,
     this.byChatId,
+    this.draftVersion,
   });
 
   factory IssueReplyDraft({
@@ -41,6 +42,7 @@ abstract class IssueReplyDraft
     required String words,
     required DateTime writtenAt,
     int? byChatId,
+    int? draftVersion,
   }) = _IssueReplyDraftImpl;
 
   factory IssueReplyDraft.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +56,7 @@ abstract class IssueReplyDraft
         jsonSerialization['writtenAt'],
       ),
       byChatId: jsonSerialization['byChatId'] as int?,
+      draftVersion: jsonSerialization['draftVersion'] as int?,
     );
   }
 
@@ -84,6 +87,12 @@ abstract class IssueReplyDraft
   /// or changed by you. Last, as a migration adds its column.
   int? byChatId;
 
+  /// The number of its issue's box's draft it took ([IssueYours.draftVersion]):
+  /// kept with its words, so that a start that finds that draft still there,
+  /// its own write cut, empties it, as a chat's does (S802;
+  /// [SentMessage.draftVersion]). Null for one that took none.
+  int? draftVersion;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -98,6 +107,7 @@ abstract class IssueReplyDraft
     String? words,
     DateTime? writtenAt,
     int? byChatId,
+    int? draftVersion,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -110,6 +120,7 @@ abstract class IssueReplyDraft
       'words': words,
       'writtenAt': writtenAt.toJson(),
       if (byChatId != null) 'byChatId': byChatId,
+      if (draftVersion != null) 'draftVersion': draftVersion,
     };
   }
 
@@ -157,6 +168,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
     required String words,
     required DateTime writtenAt,
     int? byChatId,
+    int? draftVersion,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -165,6 +177,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
          words: words,
          writtenAt: writtenAt,
          byChatId: byChatId,
+         draftVersion: draftVersion,
        );
 
   /// Returns a shallow copy of this [IssueReplyDraft]
@@ -179,6 +192,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
     String? words,
     DateTime? writtenAt,
     Object? byChatId = _Undefined,
+    Object? draftVersion = _Undefined,
   }) {
     return IssueReplyDraft(
       id: id is int? ? id : this.id,
@@ -188,6 +202,7 @@ class _IssueReplyDraftImpl extends IssueReplyDraft {
       words: words ?? this.words,
       writtenAt: writtenAt ?? this.writtenAt,
       byChatId: byChatId is int? ? byChatId : this.byChatId,
+      draftVersion: draftVersion is int? ? draftVersion : this.draftVersion,
     );
   }
 }
@@ -225,6 +240,11 @@ class IssueReplyDraftUpdateTable extends _is.UpdateTable<IssueReplyDraftTable> {
     table.byChatId,
     value,
   );
+
+  _is.ColumnValue<int, int> draftVersion(int? value) => _is.ColumnValue(
+    table.draftVersion,
+    value,
+  );
 }
 
 class IssueReplyDraftTable extends _is.Table<int?> {
@@ -255,6 +275,10 @@ class IssueReplyDraftTable extends _is.Table<int?> {
       'byChatId',
       this,
     );
+    draftVersion = _is.ColumnInt(
+      'draftVersion',
+      this,
+    );
   }
 
   late final IssueReplyDraftUpdateTable updateTable;
@@ -279,6 +303,12 @@ class IssueReplyDraftTable extends _is.Table<int?> {
   /// or changed by you. Last, as a migration adds its column.
   late final _is.ColumnInt byChatId;
 
+  /// The number of its issue's box's draft it took ([IssueYours.draftVersion]):
+  /// kept with its words, so that a start that finds that draft still there,
+  /// its own write cut, empties it, as a chat's does (S802;
+  /// [SentMessage.draftVersion]). Null for one that took none.
+  late final _is.ColumnInt draftVersion;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -288,6 +318,7 @@ class IssueReplyDraftTable extends _is.Table<int?> {
     words,
     writtenAt,
     byChatId,
+    draftVersion,
   ];
 }
 

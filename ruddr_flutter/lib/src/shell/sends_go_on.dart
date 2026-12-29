@@ -10,7 +10,7 @@ import '../model/chat.dart' show ChatId;
 import '../model/decision.dart' show DecisionEntry;
 import '../model/page.dart' show PageEntry, PageId;
 import '../model/pull_request.dart' show issueNotePath;
-import '../model/review.dart' show reviewDraftsOf;
+import '../model/review.dart' show ReviewBox, reviewDraftsOf;
 import '../model/state.dart' show StateEntry;
 import 'box_lists.dart' show givenPicksProvider;
 import 'changes_state.dart' show changesProvider;
@@ -18,7 +18,7 @@ import 'chat_threads.dart' show threadGoesOn;
 import 'composer.dart' show composerDraftsProvider;
 import 'decisions_state.dart';
 import 'draft_sync.dart' show draftSyncProvider;
-import 'issue_glance.dart' show IssueReplyBox;
+import 'issue_glance.dart' show issueBoxSideProvider;
 import 'kept_boxes.dart';
 import 'kept_sends.dart';
 import 'mentions.dart' show mentionMarksProvider;
@@ -397,7 +397,7 @@ Future<_Single> _singleAt(Ref ref, PageId page, String sendId) async {
 /// The box [kept] was written in, by what it's known by; null for one
 /// written in none.
 Object? _boxOf(Ref ref, KeptSend kept) => switch (kept.box) {
-  final box? => IssueReplyBox.at(box) ?? ref.read(draftSyncProvider).keyAt(box),
+  final box? => ref.read(draftSyncProvider).keyAt(box),
   null => null,
 };
 
@@ -424,11 +424,11 @@ void _back(Ref ref, KeptSend kept, Object? box, String why) {
     });
   }
   ref.read(mentionMarksProvider).picked(kept.chips);
-  // An issue's box, which stood with them as they went, holds them already.
-  final held = ref.read(composerDraftsProvider)[box] ?? '';
-  if (kept.to is! ToIssue || !held.contains(kept.words)) {
-    drafts.restore(box, kept.words, images: kept.images);
+  // Words for your agent, never up for Post.
+  if (kept.to is ToIssue) {
+    ref.read(issueBoxSideProvider(box).notifier).choose(ReviewBox.note);
   }
+  drafts.restore(box, kept.words, images: kept.images);
   drafts.notSent(box, why);
   ref.read(boxesToldProvider.notifier).back();
 }

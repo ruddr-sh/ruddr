@@ -35,7 +35,9 @@ class DraftsEndpoint extends Endpoint {
   /// number, [typedOver], null for none it knew: one written meanwhile and
   /// typed or cleared after it, on another device, stays, and is what this
   /// returns. A write the device didn't hold, or one from an older app,
-  /// gives neither.
+  /// gives neither. One that gives [typedOver] alone, with nothing in it, takes
+  /// out the draft of that number, as a message that waited for the server took
+  /// it, and leaves any written since, whenever it was typed.
   ///
   /// A new chat's box whose chat started is that chat's own: a write that
   /// comes late, as from your other device, is its chat's draft

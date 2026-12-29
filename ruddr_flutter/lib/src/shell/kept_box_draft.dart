@@ -67,28 +67,35 @@ final class KeptWhy {
 /// What you typed in a box that the server doesn't have, as this device
 /// keeps it (A533): where the box stands, when you last typed in it, over
 /// which draft of the server's, by its number, [over], what its draft holds,
-/// and its [pictures] in their places, with the bytes of each the server
-/// doesn't keep yet.
+/// its [pictures] in their places, with the bytes of each the server doesn't
+/// keep yet, and the [side] its words are on, a note or a comment on an issue;
+/// null for any other's. One a message that [went] late left empty says which
+/// draft that took, by its number, and nothing of yours was typed.
 @immutable
 final class KeptBoxDraft {
   const KeptBoxDraft({
     required this.place,
     required this.at,
     this.over,
+    this.went,
     required this.draft,
     this.pictures = const [],
+    this.side,
   });
 
   final DraftPlace place;
   final DateTime at;
   final int? over;
+  final int? went;
   final BoxDraft draft;
   final List<KeptPicture> pictures;
+  final String? side;
 
   Map<String, Object?> toJson() => {
     'place': placeToJson(place),
     'at': at.toUtc().toIso8601String(),
     'over': ?over,
+    'went': ?went,
     'text': draft.text,
     if (pictures.isNotEmpty)
       'images': [
@@ -100,6 +107,7 @@ final class KeptBoxDraft {
     if (draft.title.isNotEmpty) 'title': draft.title,
     if (draft.newChat case final newChat?) 'newChat': _newChatToJson(newChat),
     'extra': ?draft.extra,
+    'side': ?side,
   };
 
   /// What [json] holds; null for none, or one on a kind of place this build
@@ -122,7 +130,9 @@ final class KeptBoxDraft {
         place: place,
         at: typed.toLocal(),
         over: json['over'] as int?,
+        went: json['went'] as int?,
         pictures: pictures,
+        side: json['side'] as String?,
         draft: BoxDraft(
           text: text,
           images: keptOf(pictures),

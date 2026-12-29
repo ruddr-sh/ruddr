@@ -354,6 +354,8 @@ class IssuesEndpoint extends Endpoint {
   /// a page's note's do (S757). With the app's [sendId] for it, it's taken
   /// once. Returns its entry. An agent's process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  /// One in a new note empties the issue's own box, but where it [keepsDraft],
+  /// as `pages.note` says.
   Future<PageEntry> askDraft(
     Session session,
     int projectId,
@@ -364,6 +366,7 @@ class IssuesEndpoint extends Endpoint {
     String? repository,
     String? sendId,
     DraftPlace? box,
+    bool? keepsDraft,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -376,6 +379,7 @@ class IssuesEndpoint extends Endpoint {
         chips: chips ?? const [],
         repository: repository,
         sendId: sendId,
+        keepsDraft: keepsDraft ?? false,
       ),
     );
   });

@@ -16,9 +16,13 @@ DateTime? typedWhen(
   DateTime now,
 ) {
   if (typed == null) return now;
-  final then = now.subtract(typed.ago);
+  final (:ago, :over) = typed;
+  final isPast = (stands?.version ?? 0) > (over ?? 0);
+  // What a message that went late took: that draft alone.
+  if (ago == null) return isPast ? null : stands?.at ?? now;
+  final then = now.subtract(ago);
   if (stands == null || !stands.at.isAfter(then)) return then;
-  return stands.version > (typed.over ?? 0) ? null : stands.at;
+  return isPast ? null : stands.at;
 }
 
 /// When what [held] holds was typed or cleared, and its version; null for none,
