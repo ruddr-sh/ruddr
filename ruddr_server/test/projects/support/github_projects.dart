@@ -13,19 +13,21 @@ import '../../reviews/support/review_repos.dart' show gitIn;
 /// The projects on [builder]'s database, started, git run with a scratch
 /// config, reading and writing [gitHub] when given, the ids of its Posts
 /// kept in the database, on the clock [now]
-/// when given; each write of a project waits for [projectWrite] first,
-/// when given, [home] is your home folder, when given, and the notes'
+/// when given; each read and write waits for [session] first, and each
+/// write of a project for [projectWrite], when given, [home] is your home folder, when given, and the notes'
 /// pictures are kept in [images], when given (mechanics only).
 Future<ProjectService> projectsOn(
   TestSessionBuilder builder, {
   GitHubClient? gitHub,
   DateTime Function()? now,
+  Future<void> Function()? session,
   Future<void> Function()? projectWrite,
   String? home,
   ChatImages? images,
 }) async {
   final projects = ProjectService(
     withSession: <T>(action) async {
+      await session?.call();
       if (T == Project) await projectWrite?.call();
       return action(builder.build());
     },

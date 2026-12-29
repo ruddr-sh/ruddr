@@ -2157,10 +2157,9 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         );
     _log('note ${note.uuid} is $repository#${issue.number}');
     try {
-      if (await _linked(note.uuid, issue, holdsPictures: holdsPictures)) {
+      if (await _posted(note.uuid, issue, holdsPictures: holdsPictures)) {
         return issue.copyWith(noteStays: true);
       }
-      await delete(note.uuid);
     } on Object catch (error) {
       // The issue is GitHub's now: its note stays, said here.
       _log('could not let go of note ${note.uuid}, posted: $error');
@@ -2170,23 +2169,30 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
 
   /// Has note [noteId], posted as [issue], say where, after its text, once,
   /// when it holds a picture by then, or its app says it [holdsPictures]
-  /// (A618), and says whether it does: with none, all of it is GitHub's.
-  Future<bool> _linked(
+  /// (A618); with none, all of it is GitHub's, and it goes. Says whether it
+  /// stays. Both in one turn of the notes' writes, so that a picture its phone
+  /// adds meanwhile is in the note before it, or finds it gone (S844).
+  Future<bool> _posted(
     String noteId,
     PostedIssue issue, {
     required bool holdsPictures,
   }) async {
-    var holds = holdsPictures;
-    await _changeNote(noteId, (note, now) {
-      holds = holds || (note.images?.isNotEmpty ?? false);
-      if (!holds || note.text.contains(issue.url)) return null;
-      return _written(
-        note,
-        note.copyWith(text: '${note.text.trimRight()}\n\n${issue.url}'),
-        words: now,
-      );
+    var stays = holdsPictures;
+    final (note, :changed) = await _write(() async {
+      final linked = await _changed(noteId, (note, now) {
+        stays = stays || (note.images?.isNotEmpty ?? false);
+        if (!stays || note.text.contains(issue.url)) return null;
+        return _written(
+          note,
+          note.copyWith(text: '${note.text.trimRight()}\n\n${issue.url}'),
+          words: now,
+        );
+      });
+      if (!stays) await _deleted(noteId);
+      return linked;
     });
-    return holds;
+    if (changed || !stays) await _tellNotes([note.projectId]);
+    return stays;
   }
 
   /// Posts note [noteId]'s issue in [repository], in place of any whose
