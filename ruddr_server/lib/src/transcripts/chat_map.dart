@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../generated/protocol.dart' show ChatItem, MapStretch;
+import '../generated/protocol.dart' show ChatItem, MapDay, MapStretch;
 import '../machine/disk_writes.dart';
 import '../reads_aside.dart';
+import '../serial.dart';
 import 'page_lead.dart';
 
 /// Where the turns stand at a stretch's top, and the run open there
@@ -464,6 +465,10 @@ final class KeptMap {
   /// change. All but its newest, whose cursor the next cut moves.
   final told = <MapStretch>[];
 
+  /// Where its [days] start as its chat's map tells them, each made once
+  /// (S820).
+  final toldDays = <MapDay>[];
+
   /// The transcripts' rows the cursors of [told] name.
   String toldOf = '';
 
@@ -670,6 +675,17 @@ final class MapKeeper {
   final String? directory;
   final void Function(String message) _log;
 
+  /// Each chat's writes of its map's file, and its removal, one at a time: a
+  /// map forgotten as it's written never comes back.
+  final _files = KeyedSerial<int>('map files');
+
+  /// Done once what's being written of chat [chatId]'s map is: until then
+  /// nothing changes that map ([keep]).
+  Future<void> written(int chatId) => _files.idleOf(chatId);
+
+  /// Done once every map being written is.
+  Future<void> close() => _files.idle;
+
   File? _fileOf(int chatId) =>
       directory == null ? null : File('$directory/$chatId.json');
 
@@ -678,6 +694,7 @@ final class MapKeeper {
   Future<KeptMap?> load(int chatId, {DateTime? createdAt}) async {
     final path = _fileOf(chatId)?.path;
     if (path == null) return null;
+    await written(chatId);
     try {
       final (:there, :map) = await readAside(() => _mapAt(path, createdAt));
       if (there && map == null) {
@@ -708,10 +725,14 @@ final class MapKeeper {
 
   /// Keeps chat [chatId]'s [map], written whole and then put in its place,
   /// so a stop midway leaves the last whole one, encoded a slice at a time
-  /// ([KeptMap.writeTo]): a chat's map reads, which alone change it, wait
-  /// for each other, so none changes it as it's written. One that fails
-  /// is logged: memory keeps it.
-  Future<void> keep(int chatId, KeptMap map) async {
+  /// ([KeptMap.writeTo]). Nobody waits for it but the chat's map's next cut,
+  /// which alone changes what it writes ([written]; S820). A stop before it
+  /// leaves the map as it was kept before, and what came since is cut
+  /// again. One that fails is logged: memory keeps it.
+  Future<void> keep(int chatId, KeptMap map) =>
+      _files.run(chatId, () => _keep(chatId, map));
+
+  Future<void> _keep(int chatId, KeptMap map) async {
     final file = _fileOf(chatId);
     if (file == null) return;
     final written = File('${file.path}.new');
@@ -732,7 +753,9 @@ final class MapKeeper {
   }
 
   /// Forgets chat [chatId]'s kept map.
-  Future<void> forget(int chatId) async {
+  Future<void> forget(int chatId) => _files.run(chatId, () => _forget(chatId));
+
+  Future<void> _forget(int chatId) async {
     final file = _fileOf(chatId);
     if (file == null) return;
     try {

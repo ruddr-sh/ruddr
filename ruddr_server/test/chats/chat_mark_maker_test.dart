@@ -97,6 +97,145 @@ void main() {
     );
   });
 
+  group('Given an app that holds a turn of two calls by its mark,', () {
+    late MarkMaker maker;
+    late ChatItem listed;
+    late ChatItem built;
+    late ChatTurn turn;
+    late String held;
+
+    /// A call [id] of the turn, as its agent ran it.
+    ChatItem call(String id, String words, {required bool running}) => ChatItem(
+      id: id,
+      kind: ChatItemKind.toolCall,
+      at: DateTime.utc(2026, 12, 27, 9),
+      text: words,
+      truncated: false,
+      running: running,
+      queued: false,
+    );
+
+    setUp(() {
+      maker = MarkMaker(key: MarkMaker.newKey(), cards: true);
+      listed = call('c1', 'ls', running: false);
+      built = call('c2', 'make', running: true);
+      turn = ChatTurn(items: [listed, built], before: 'above');
+      held = maker.turn(7, turn).turn;
+    });
+
+    test(
+      'when the same two calls are read again, '
+      'then its mark is the same.',
+      () {
+        final now = turn.copyWith(items: [listed, built]);
+
+        expect(maker.turn(7, now).turn, held);
+      },
+    );
+
+    test(
+      'when a call stops running, '
+      'then its mark is another.',
+      () {
+        final now = turn.copyWith(
+          items: [listed, built.copyWith(running: false)],
+        );
+
+        expect(maker.turn(7, now).turn, isNot(held));
+      },
+    );
+
+    test(
+      'when its calls come in the other order, '
+      'then its mark is another.',
+      () {
+        final now = turn.copyWith(items: [built, listed]);
+
+        expect(maker.turn(7, now).turn, isNot(held));
+      },
+    );
+
+    test(
+      'when the page above it begins elsewhere, '
+      'then its mark is another.',
+      () {
+        final now = turn.copyWith(items: [listed, built], before: 'higher');
+
+        expect(maker.turn(7, now).turn, isNot(held));
+      },
+    );
+  });
+
+  group('Given a chat whose turn and map were marked for one device,', () {
+    final encoded = <String>[];
+    late MarkMaker another;
+    late ChatTurn turn;
+    late ChatMap map;
+    late ({String turn, String foot}) turnMark;
+    late ChatMark mapMark;
+
+    setUp(() {
+      final digests = KeptDigests(
+        sent: (item) {
+          encoded.add(item.id);
+          return item;
+        },
+      );
+      MarkMaker device() =>
+          MarkMaker(key: 'atlas', cards: true, digests: digests);
+      another = device();
+      turn = ChatTurn(
+        items: [
+          for (final id in ['p1', 'r1'])
+            ChatItem(
+              id: id,
+              kind: ChatItemKind.toolResult,
+              at: DateTime.utc(2026, 12, 27, 9),
+              result: 'The build completed.',
+              truncated: false,
+              running: false,
+              queued: false,
+            ),
+        ],
+      );
+      final whole = mapOf();
+      map = ChatMap(
+        first: 0,
+        stretches: [
+          for (final stretch in whole.stretches)
+            _HeardStretch(stretch, encoded),
+        ],
+        days: [for (final day in whole.days) _HeardDay(day, encoded)],
+      );
+      final first = device();
+      turnMark = first.turn(7, turn);
+      mapMark = first.map(7, map);
+      encoded.clear();
+    });
+
+    test(
+      'when its turn is marked for another device, '
+      'then the mark is the same, and none of its items is made to be sent again.',
+      () {
+        final mark = another.turn(7, turn);
+
+        expect(mark, turnMark);
+        expect(encoded, isEmpty);
+      },
+    );
+
+    test(
+      'when its map is marked for another device, '
+      'then the mark is the same, and none of its stretches and days is encoded again.',
+      () {
+        final mark = another.map(7, map);
+
+        expect(mark.map, mapMark.map);
+        expect(encoded, isEmpty);
+      },
+    );
+  });
+
   test(
     'Given a data folder whose marks\' key was left empty, as by a PC that went off as it was written, '
     'when the server takes its key there at two starts, '
@@ -189,4 +328,47 @@ void main() {
       );
     },
   );
+}
+
+/// A stretch that adds its cursor to what was encoded, each time it is.
+final class _HeardStretch implements MapStretch {
+  _HeardStretch(this._stretch, this._encoded);
+
+  final MapStretch _stretch;
+  final List<String> _encoded;
+
+  @override
+  Map<String, dynamic> toJson() => toJsonForProtocol();
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    _encoded.add('${_stretch.cursor}');
+    return _stretch.toJsonForProtocol();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A day that adds its name to what was encoded, each time it is.
+final class _HeardDay implements MapDay {
+  _HeardDay(this._day, this._encoded);
+
+  final MapDay _day;
+  final List<String> _encoded;
+
+  @override
+  int get stretch => _day.stretch;
+
+  @override
+  Map<String, dynamic> toJson() => toJsonForProtocol();
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    _encoded.add(_day.day);
+    return _day.toJsonForProtocol();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

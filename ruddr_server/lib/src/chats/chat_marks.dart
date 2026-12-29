@@ -164,16 +164,61 @@ final class ChatMark {
 /// map.
 enum MarkedPart { turn, state, threads, map }
 
+/// The digests of what the server keeps and compares again as each device
+/// connects, a chat's items and its map's stretches and days: each made
+/// once, of the thing as it's sent, and held with it (S820). A chat that stands is so
+/// compared with nothing of it encoded, nor made to be sent. One that
+/// changes is another thing, with a digest of its own, whether or not
+/// anyone told it did. They name no device and no key, so every device's
+/// [MarkMaker] shares them, putting its own over them.
+final class KeptDigests {
+  /// The digests of items as [sent] makes them to be sent, a pure function
+  /// of the item; as they are without it.
+  KeptDigests({ChatItem Function(ChatItem item)? sent})
+    : _sent = sent ?? ((item) => item);
+
+  final ChatItem Function(ChatItem item) _sent;
+  final _items = Expando<String>('items\' digests');
+  final _feet = Expando<String>('feet\'s digests');
+  final _stretches = Expando<String>('stretches\' digests');
+  final _days = Expando<String>('days\' digests');
+
+  /// The digest of [item], as it's kept, as it's sent.
+  String item(ChatItem item) =>
+      _items[item] ??= MarkMaker.digest('item', _sent(item));
+
+  /// The digest of [item], as it's kept, as it's sent, but for its place in
+  /// its run: of a turn's newest, its foot ([MarkMaker.turn]).
+  String foot(ChatItem item) => _feet[item] ??= MarkMaker.digest(
+    'foot',
+    _sent(item).copyWith(runId: null, runAt: null),
+  );
+
+  /// The digest of [stretch], one of a chat's map's.
+  String stretch(MapStretch stretch) =>
+      _stretches[stretch] ??= MarkMaker.digest('stretch', stretch);
+
+  /// The digest of [day], one of a chat's map's.
+  String day(MapDay day) => _days[day] ??= MarkMaker.digest('day', day);
+}
+
 /// Makes the digests of [ChatMark]s for one device's stream (S643), of what
 /// the server sends of each chat, as it sends it: with [key], the server's
 /// own ([keyAt]), so that none another server gave matches; and with the
 /// stream's [view] and whether it takes [cards], so that none a stream of
-/// another device gave does.
+/// another device gave does. Those of a chat's items and its map's
+/// stretches are [digests]', which the server's streams share.
 final class MarkMaker {
-  MarkMaker({required String key, ChatView? view, required bool cards})
-    : _of = '$key ${jsonEncode(view)} $cards';
+  MarkMaker({
+    required String key,
+    ChatView? view,
+    required bool cards,
+    KeptDigests? digests,
+  }) : _of = '$key ${jsonEncode(view)} $cards',
+       _digests = digests ?? KeptDigests();
 
   final String _of;
+  final KeptDigests _digests;
 
   /// A key for a server's marks, no other's.
   static String newKey() {
@@ -223,16 +268,19 @@ final class MarkMaker {
     }
   }
 
-  /// [turn], chat [chatId]'s, and its foot: its newest item, but for its
-  /// place in its run, which a turn read with its newest page alone may not
-  /// know yet. The foot says that a turn went on, however far up it's read.
+  /// [turn], chat [chatId]'s as it's kept, as it's sent, by its items' own
+  /// digests; and its foot: its newest item, but for its place in its run,
+  /// which a turn read with its newest page alone may not know yet. The foot
+  /// says that a turn went on, however far up it's read.
   ({String turn, String foot}) turn(int chatId, ChatTurn turn) => (
-    turn: _digest(chatId, 'turn', turn),
-    foot: _digest(
-      chatId,
-      'foot',
-      turn.items.lastOrNull?.copyWith(runId: null, runAt: null) ?? '',
-    ),
+    turn: _digest(chatId, 'turn', [
+      turn.copyWith(items: const []),
+      [for (final item in turn.items) _digests.item(item)].join(),
+    ]),
+    foot: _digest(chatId, 'foot', switch (turn.items.lastOrNull) {
+      final newest? => _digests.foot(newest),
+      null => '',
+    }),
   );
 
   /// [card], a decision or a page of chat [chatId]'s model as it's sent.
@@ -247,7 +295,7 @@ final class MarkMaker {
       ChatMark(threads: _digest(chatId, 'threads', threads));
 
   /// [map], chat [chatId]'s: the whole is the digest of what comes before
-  /// its newest stretch with that stretch, each read once.
+  /// its newest stretch with that stretch.
   ChatMark map(int chatId, ChatMap map) {
     final newest = max(0, map.stretches.length - 1);
     final before = _mapBefore(chatId, map, newest);
@@ -255,7 +303,10 @@ final class MarkMaker {
       map: (
         stretches: map.stretches.length,
         before: before,
-        whole: _digest(chatId, 'map', [before, mapFrom(map, newest)]),
+        whole: _digest(chatId, 'map', [
+          before,
+          _mapPart(map, newest, map.stretches.length),
+        ]),
       ),
     );
   }
@@ -273,20 +324,19 @@ final class MarkMaker {
         : null;
   }
 
-  /// [map]'s stretches before the [count]th, with the days that start in
-  /// them.
-  String _mapBefore(int chatId, ChatMap map, int count) => _digest(
-    chatId,
-    'map before',
-    ChatMap(
-      first: 0,
-      stretches: map.stretches.sublist(0, count),
-      days: [
-        for (final day in map.days)
-          if (day.stretch < count) day,
-      ],
-    ),
-  );
+  /// The digest of [map]'s stretches before the [count]th, with the days
+  /// that start in them.
+  String _mapBefore(int chatId, ChatMap map, int count) =>
+      _digest(chatId, 'map before', _mapPart(map, 0, count));
+
+  /// [map]'s stretches from the [first] to before the [end]th, with the
+  /// days that start in them, by their own digests.
+  String _mapPart(ChatMap map, int first, int end) => [
+    for (final stretch in map.stretches.sublist(first, end))
+      _digests.stretch(stretch),
+    for (final day in map.days)
+      if (day.stretch >= first && day.stretch < end) _digests.day(day),
+  ].join();
 
   /// The digest of chat [chatId]'s [part], [content] as the server sends
   /// it.

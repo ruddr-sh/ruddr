@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -15,7 +17,7 @@ void main() {
     'Reading an item beside the state\'s writes',
     (sessionBuilder, _) {
       group(
-        'Given a coordinator\'s feature picker at v2, its versions slow to read, and the app watching its chat,',
+        'Given a coordinator\'s feature picker at v2 as the server starts again, its versions slow to read, and an app told what changes in its chat,',
         () {
           late StateWorld world;
           late Teammate coordinator;
@@ -41,7 +43,12 @@ void main() {
             await writes('picker', 'Drawn');
             world.clock = DateTime(2026, 12, 21, 10);
             await writes('picker', 'Built');
-            told = await world.watching(coordinator.chatId);
+            await world.restart();
+            told = [];
+            final changes = world.state.changes.listen((change) {
+              if (change.chatId == coordinator.chatId) told.add(change.event);
+            });
+            addTearDown(changes.cancel);
             held = HeldFolders((path) => path.endsWith('/picker'));
             addTearDown(held.open);
           });
@@ -61,11 +68,11 @@ void main() {
               );
               held.open();
               await reading;
-              await until(() => told.length > 2, what: 'both told');
+              await until(() => told.length > 1, what: 'both told');
 
               expect(
                 [
-                  for (final event in told.skip(1))
+                  for (final event in told)
                     (event.block?.block, event.block?.news == null),
                 ],
                 [('menu', false), ('picker', true)],
@@ -89,7 +96,7 @@ void main() {
               );
               held.open();
               await reading;
-              await until(() => told.length > 2, what: 'both told');
+              await until(() => told.length > 1, what: 'both told');
 
               final last = told.last.block;
               expect(

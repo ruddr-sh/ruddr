@@ -64,5 +64,8 @@ final class _SlowFile implements File {
       _once(() => _file.open(mode: mode));
 
   @override
+  Future<File> rename(String newPath) => _once(() => _file.rename(newPath));
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
