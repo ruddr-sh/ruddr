@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart' show onPhoneProvider;
+import 'touch_target.dart' show TouchTarget;
 import 'zoom.dart' show Zoom;
 
 /// The items of a selection's menu on the phone ([onPhoneProvider]), the
@@ -105,6 +106,9 @@ Widget phoneReadingToolbar(
 /// Flutter sizes the toolbar in the root overlay, but paints it through a
 /// follower that inherits the selection's zoom. Lay out and paint it in the
 /// same screen coordinates, so the platform toolbar can keep its row in view.
+///
+/// A touch on it is its own, whatever control stands near under it
+/// ([TouchTarget.over]).
 Widget _phoneSelectionToolbar(
   BuildContext context, {
   required BuildContext source,
@@ -117,9 +121,11 @@ Widget _phoneSelectionToolbar(
 }) {
   final scale = Zoom.factorOf(source) / Zoom.factorOf(context);
   if (scale == 1) {
-    return AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: anchors,
-      buttonItems: items,
+    return TouchTarget.over(
+      child: AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: anchors,
+        buttonItems: items,
+      ),
     );
   }
 
@@ -144,9 +150,11 @@ Widget _phoneSelectionToolbar(
     scale: 1 / scale,
     alignment: Alignment.topLeft,
     origin: toolbarOrigin,
-    child: AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: screenAnchors,
-      buttonItems: items,
+    child: TouchTarget.over(
+      child: AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: screenAnchors,
+        buttonItems: items,
+      ),
     ),
   );
 }

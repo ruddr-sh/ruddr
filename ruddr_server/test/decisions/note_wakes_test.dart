@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -622,7 +623,7 @@ void main() {
 
     group(
       'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
-      'and its agent exited before it ran a session,',
+      'and its agent exited at rest, before its first message,',
       () {
         late DecisionWorld world;
         late Teammate agent;
@@ -639,6 +640,81 @@ void main() {
           await world.chats.agents.until(
             agent.chatId,
             (record) => record.stand is m.Ended,
+            timeout: hangAfter,
+          );
+        });
+
+        group(
+          'when you note "Too small" on A, and the agent that comes back for it is ready,',
+          () {
+            late List<List<String>> runs;
+            late List<String> beforeReady;
+            late String given;
+            late int typed;
+
+            setUpAll(() async {
+              await world.decisions.note(
+                decisionId,
+                version: 1,
+                pin: 'A',
+                text: 'Too small',
+              );
+              final Teammate back;
+              (back, beforeReady) = await readyBack(world, agent);
+              runs = world.chats.runsOf(agent.chatId);
+              given = await world.nextWatch(back);
+              typed = world.typedInto(back.agent.id).length;
+            });
+
+            test('then it begins a new session (S770).', () {
+              expect(
+                [
+                  runs.length,
+                  LaunchRecipe.resumedIn(AgentKind.claude, runs.last),
+                ],
+                [2, null],
+              );
+            });
+
+            test(
+              'then that agent is given the note once, nothing before it is ready.',
+              () {
+                expect(
+                  [beforeReady, given, typed],
+                  [isEmpty, 'shell/p1 note n1 on A · “Too small”', 1],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
+      'and its agent exited before its first word,',
+      () {
+        late DecisionWorld world;
+        late Teammate agent;
+        late int decisionId;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            typesNotes: true,
+          );
+          final launched = await world.chats.launch();
+          agent = (
+            agent: launched,
+            chatId: launched.chatId,
+            token: tokenOf(world.chats.core, launched.chatId),
+          );
+          decisionId = await openWindow(world, agent);
+          world.chats.terminals.exit(agent.agent.id, exitCode: 0);
+          await world.chats.agents.until(
+            agent.chatId,
+            (record) => record.stand is m.Ended,
+            timeout: hangAfter,
           );
         });
 

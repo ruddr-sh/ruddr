@@ -59,8 +59,10 @@ Future<void> main() async {
         final read = out.forEach(text.write);
         unawaited(process.stderr.drain<void>());
         try {
+          // Most of it is Dart compiling the script, a minute and a half on a
+          // PC at work (28 December 2026).
           ended = await process.exitCode.timeout(
-            const Duration(minutes: 2),
+            const Duration(minutes: 4),
           );
         } on TimeoutException {
           // A listener left open keeps it running: stop the one started here.

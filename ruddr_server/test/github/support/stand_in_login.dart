@@ -5,6 +5,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/github/github_client.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 
 Future<void> main(List<String> arguments) async {
   final github = GitHubClient.started(
@@ -22,5 +23,8 @@ Future<void> main(List<String> arguments) async {
     stdout.write('failed: $error');
   } finally {
     github.close();
+    // It asks gh through the server's spawner, which stays up for the next
+    // run, and would keep this process open once it's done (S867).
+    await Starts.here.close();
   }
 }
