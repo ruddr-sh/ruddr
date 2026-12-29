@@ -53,6 +53,7 @@ import 'files_state.dart';
 import 'linux_web_kit.dart' show pagesRefusedProvider;
 import 'list_spots.dart';
 import 'find_field.dart';
+import 'keys_place.dart' show KeysCode;
 import 'list_beside.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart';
@@ -2819,7 +2820,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         ),
       );
     } else {
-      final code = Focus(
+      final code = KeysCode(
         focusNode: _codeFocus,
         // F12 opens a name's definition, and Alt+Z wraps the long lines, or
         // no longer does.

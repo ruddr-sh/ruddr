@@ -8,6 +8,7 @@ import 'shell.dart';
 import 'shell/draft_sync.dart' show boxDraftsProvider;
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
+import 'shell/frame_change.dart';
 import 'shell/key_layout_reader.dart' show KeyLayoutWatch;
 import 'shell/on_show.dart';
 import 'shell/page_web.dart';
@@ -89,6 +90,9 @@ class _Frame extends HookConsumerWidget {
     if (reads) ref.listen(sendsGoOnProvider, (_, _) {});
     // What you've begun writing, on any device, stands in its boxes (A533).
     if (reads) ref.listen(boxDraftsProvider, (_, _) {});
+    // What you're in stays in front as the window changes size, and the keys
+    // with it (A543).
+    useFrameChange(context, ref, reads: reads);
     final formFactor = FormFactor.of(context);
     final frame = switch (formFactor) {
       FormFactor.phone => const PhoneShell(),

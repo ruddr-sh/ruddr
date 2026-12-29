@@ -39,6 +39,7 @@ import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'files_state.dart' show FilesTree;
 import 'github_words.dart' show WordsForGitHub;
+import 'keys_place.dart' show KeysCode;
 import 'list_beside.dart';
 import 'list_groups.dart' show ChangedLines;
 import 'margin.dart' show CardShift, ThreadCardLook;
@@ -5113,7 +5114,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         whole: review == null ? null : () => _wholeIn(counted),
         steps: review == null ? null : () => _stepsIn(counted, marked),
       );
-      final code = Focus(
+      final code = KeysCode(
         focusNode: _codeFocus,
         onKeyEvent: (_, event) {
           // The code's keys are the code's own: a key typed in what stands

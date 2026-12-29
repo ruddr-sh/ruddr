@@ -228,6 +228,11 @@ class Popover extends StatefulWidget {
   static Widget holding(BuildContext context, Widget child) =>
       _Within.hold(_Within.of(context), child);
 
+  /// Whether [context] stands in what a popover floats, or in what holds
+  /// popovers as one does ([PopoversWithin]).
+  static bool holds(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_Within>() != null;
+
   /// What the open popovers give the focus back to as they close, each
   /// once for each that will.
   static final _givingBack = <FocusNode>[];
