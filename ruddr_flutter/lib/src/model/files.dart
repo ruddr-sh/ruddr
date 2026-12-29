@@ -17,8 +17,8 @@ enum FilesWorktreeKind { worktree, ruddr, check }
 /// path, which Files' calls name it by, and its own name; its branch, none
 /// for a detached HEAD; whether it's the main one, listed first; what it
 /// is, and, folded, the worktree it folds under, by its path; the chats
-/// working there, the latest first; and the chat a note on its lines goes
-/// to unless you name another, none for none.
+/// working there, the latest first; and the one that last wrote there, none
+/// for none.
 @immutable
 class FilesWorktree {
   const FilesWorktree({

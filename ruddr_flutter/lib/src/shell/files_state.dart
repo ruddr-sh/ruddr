@@ -16,12 +16,13 @@ import '../model/review.dart'
     show CodePart, CodeSymbol, CodeTokens, FilesCodeRead;
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart' show YourImage;
+import 'chat_draws.dart' show drawnOf;
 import 'code_left.dart';
 import 'find_field.dart';
 import 'kept_boxes.dart';
 import 'phone_line.dart' show PhoneLineOf;
 import 'send_to.dart';
-import 'sent_once.dart' show goingProvider;
+import 'sent_once.dart' show goingProvider, sendOnce;
 
 // Code's Files in the window (A118; A129; review.md, *Round 3*, Files;
 // round 3 of design page 4, `#d-files`): which worktree of the project's
@@ -951,6 +952,40 @@ class FilesShowing extends AsyncNotifier<FilesShown> {
   }
 }
 
+/// The chat a note on the file at [FilesAt] goes to unless you name another
+/// (S792; review.md, *Files reads the repository*): the one that last wrote
+/// it, none for none. It's asked of its own, once the file is read and again
+/// for each new text of it, and as that chat is archived or goes, as it takes
+/// every chat's records, which a file's text never waits for (S148). An
+/// answer lost on its way is asked for again once the server is back
+/// ([sendOnce]), nobody known until then. A server that can't tell names the
+/// one that last wrote in its worktree ([FilesWorktree.answers]), as it did.
+final filesWriterProvider = FutureProvider.autoDispose.family<ChatId?, FilesAt>(
+  (ref, at) async {
+    final backend = ref.watch(backendProvider);
+    await ref.watch(
+      filesShownProvider(at).selectAsync((shown) => shown.file.hash),
+    );
+    final told = await sendOnce(
+      backend.reach,
+      () => backend.filesWriter(at.project, at.worktree, at.path),
+    );
+    if (!ref.mounted) return told?.chat;
+    if (told != null) {
+      ref.watch(drawnOf(told.chat, (chat) => chat.archived));
+      return told.chat;
+    }
+    final worktrees = await ref.watch(
+      filesWorktreesProvider(at.project).future,
+    );
+    return worktrees
+        .where((each) => each.path == at.worktree)
+        .firstOrNull
+        ?.answers;
+  },
+  retry: (_, _) => null,
+);
+
 /// What Find looks for in a project's worktree.
 typedef FilesWords = ({ProjectId project, String worktree, String words});
 
@@ -1010,8 +1045,11 @@ final filesNotesProvider = StreamProvider.autoDispose
 /// [going], its card's own, until the file's notes hold its thread or the
 /// server refuses it, an answer lost on the way sent again under its id,
 /// which the server takes once (S629), over a restart too, with what its
-/// [box] kept [beside] it as you sent it (A517). Read as you send it, as its
-/// card can go before it answers.
+/// [box] kept [beside] it as you sent it (A517). It goes to [chat], the one
+/// you picked; with none, the server names who last wrote the file as it takes
+/// it (S792), and [named], the one its card names by then, is for its drawing
+/// alone, should it wait over a restart. Read as you send it, as its card can
+/// go before it answers.
 Future<ChatThread> noteOnFile(
   WidgetRef ref,
   FilesNotesAt at, {
@@ -1024,6 +1062,7 @@ Future<ChatThread> noteOnFile(
   required String words,
   String? topic,
   ChatId? chat,
+  ChatId? named,
   List<YourImage> images = const [],
   List<MessageChip> chips = const [],
 }) {
@@ -1039,6 +1078,7 @@ Future<ChatThread> noteOnFile(
           last: last,
           topic: topic,
           chat: chat,
+          named: named,
         ),
         from: box,
         beside: beside,

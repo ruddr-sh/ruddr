@@ -4422,6 +4422,23 @@ final class ServerBackend implements Backend {
     ],
   );
 
+  /// Null from a server before S792, which can't tell.
+  @override
+  Future<({ChatId? chat})?> filesWriter(
+    ProjectId project,
+    String worktree,
+    String path,
+  ) => _files(() async {
+    try {
+      return switch (await _api.filesWriter(project.value, worktree, path)) {
+        final chat? => (chat: ChatId(chat)),
+        null => (chat: null),
+      };
+    } on wire.ServerpodClientNotFound {
+      return null;
+    }
+  });
+
   /// Each whole tree the server sends, after a drop its next first; a kind
   /// of event the app doesn't know yet changes nothing.
   @override

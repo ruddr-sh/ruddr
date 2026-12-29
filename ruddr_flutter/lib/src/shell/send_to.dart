@@ -659,6 +659,7 @@ final class ToFileLines extends SendCall<ChatThread> {
     required this.last,
     this.topic,
     this.chat,
+    this.named,
   });
 
   final ProjectId project;
@@ -667,7 +668,15 @@ final class ToFileLines extends SendCall<ChatThread> {
   final int first;
   final int last;
   final String? topic;
+
+  /// The chat you picked to answer it; with none, the server names it (S792).
   final ChatId? chat;
+
+  /// The one its card named as you sent it, which the server isn't told.
+  final ChatId? named;
+
+  /// Whose thread it's drawn as while it waits over a restart.
+  ChatId? get drawnIn => chat ?? named;
 
   @override
   Object get place => ('files', project, worktree);
@@ -709,6 +718,10 @@ final class ToFileLines extends SendCall<ChatThread> {
           final int chat => ChatId(chat),
           _ => null,
         },
+        named: switch (json['named']) {
+          final int chat => ChatId(chat),
+          _ => null,
+        },
       ),
     _ => null,
   };
@@ -723,6 +736,7 @@ final class ToFileLines extends SendCall<ChatThread> {
     'last': last,
     'topic': ?topic,
     'chat': ?chat?.value,
+    'named': ?named?.value,
   };
 }
 

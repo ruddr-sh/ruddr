@@ -40,9 +40,9 @@ import 'named_files.dart';
 /// it doesn't ignore; a file's text, its language and its tokens, a hover
 /// and a definition, from its language's server, as a review's lines have
 /// them; a file found by its name, or words in every file by `git grep`;
-/// and a note on any lines, a thread of the chat working in that worktree,
-/// or of one you name; and a Markdown file drawn as its page, with the
-/// files it loads beside it (S433).
+/// and a note on any lines, a thread of the chat that last wrote that file
+/// ([writer]), or of one you name; and a Markdown file drawn as its page,
+/// with the files it loads beside it (S433).
 ///
 /// A project's folder in no repository is read the same, as its one
 /// worktree, of no branch (S212): every file in it but those under a
@@ -118,7 +118,7 @@ final class FilesService {
   final Languages languages;
 
   /// Each chat's work, as its transcripts tell it (S130): who works in a
-  /// worktree, and whose agent last wrote there.
+  /// worktree, whose agent last wrote there, and whose last wrote a file.
   final Future<ChatWork> Function(int chatId)? chatWork;
 
   /// The WSL distro the server runs in, as its start found it, named with
@@ -1017,8 +1017,8 @@ final class FilesService {
 
   /// Your note [text] on lines [first] to [last], from 1, of the file at
   /// [path] of [worktree] (Files' note on lines): a thread of chat
-  /// [chatId], else of the chat whose agent last wrote in that worktree
-  /// ([FilesWorktree.answers]), titled [topic], else by your first words,
+  /// [chatId], else of the chat whose agent last wrote that file
+  /// ([writer]), titled [topic], else by your first words,
   /// anchored at the worktree, the file and those lines
   /// ([ThreadService.begin]), with your [images] as any message of yours
   /// takes them. Lines past the file's end are cut there.
@@ -1029,7 +1029,7 @@ final class FilesService {
   ///
   /// Throws [AgentException]: as [file] does; `invalid` for lines that
   /// aren't the file's, a file of no text, or no chat to answer: none
-  /// wrote in that worktree, and you named none; and what
+  /// wrote that file, and you named none; and what
   /// [ThreadService.begin] throws.
   Future<ChatThread> note(
     int projectId,
@@ -1056,11 +1056,13 @@ final class FilesService {
       place = () => throw error;
     }
     final answers =
-        started?.chatId ?? chatId ?? await answersIn(projectId, place().folder);
+        started?.chatId ??
+        chatId ??
+        await writer(projectId, place().folder, place().path);
     if (answers == null) {
       throw _invalid(
-        'no chat wrote in ${place().folder}: name the chat that answers your '
-        'note',
+        'no chat wrote ${place().path} in ${place().folder}: name the chat '
+        'that answers your note',
       );
     }
     return threads.begin(
@@ -1074,12 +1076,96 @@ final class FilesService {
     );
   }
 
-  /// The chat that answers a [note] on a file of project [projectId]'s
-  /// [worktree] that names none; null where no chat wrote.
-  Future<int?> answersIn(int projectId, String worktree) async =>
-      (await worktrees(
-        projectId,
-      )).where((each) => each.path == worktree).firstOrNull?.answers;
+  /// The chat that answers a [note] on the file at [path] of [worktree]
+  /// that names none (S792; review.md, *Files reads the repository*): of
+  /// project [projectId]'s chats, the one whose agent last wrote it, as
+  /// their transcripts tell ([chatWork]). One archived or deleted never
+  /// wrote it. A file none wrote there was written in another worktree of
+  /// its repository, then brought there: the last that wrote its path in
+  /// one of those has it, then the last that did in a folder it worked in
+  /// that's gone, as a worktree is once its work landed. One none wrote by
+  /// its name now is asked so by the names it had before git renamed it
+  /// ([_formerNamesOf]). Null for none.
+  ///
+  /// Throws [AgentException]: `notFound` for no such project; `invalid`
+  /// for a worktree not its repository's, or a path out of it.
+  Future<int?> writer(int projectId, String worktree, String path) async {
+    final top = await _worktreeOf(projectId, worktree);
+    final local = _local(path);
+    final chats = [
+      for (final Chat(:id!, :cwd) in _chatsOf(projectId))
+        if (!(agents.recordOf(id)?.archived ?? false))
+          if (await _workOf(id) case ChatWork(:final wrote, :final worked))
+            (id: id, wrote: wrote, folders: {cwd, ...worked.keys}),
+    ];
+    final project = await _projectOf(projectId);
+    final others = project.gitDir == null
+        ? const <String>[]
+        : [
+            for (final each in await _listing(projectId, project))
+              if (each.path != top) each.path,
+          ];
+    Future<int?> byNames(Set<String> names) async =>
+        _latestOf([
+          for (final chat in chats)
+            for (final name in names)
+              if (chat.wrote['$top/$name'] case final at?) (chat.id, at),
+        ]) ??
+        _latestOf([
+          for (final chat in chats)
+            for (final other in others)
+              for (final name in names)
+                if (chat.wrote['$other/$name'] case final at?) (chat.id, at),
+        ]) ??
+        _latestOf([
+          for (final chat in chats)
+            for (final MapEntry(key: file, value: at) in chat.wrote.entries)
+              for (final name in names)
+                if (_folderOver(file, name) case final folder?
+                    when chat.folders.any(
+                      (worked) => _holderOf(worked, [folder]) != null,
+                    ))
+                  if (!await Directory(folder).exists()) (chat.id, at),
+        ]);
+
+    return await byNames({local}) ??
+        await byNames(await _formerNamesOf(top, local));
+  }
+
+  /// The chat of the latest of [writes], each a chat and when; null for
+  /// none.
+  static int? _latestOf(List<(int, DateTime)> writes) {
+    (int, DateTime)? latest;
+    for (final write in writes) {
+      if (latest == null || write.$2.isAfter(latest.$2)) latest = write;
+    }
+    return latest?.$1;
+  }
+
+  /// The folder that [file], a full path, is [name] of; null for none.
+  static String? _folderOver(String file, String name) {
+    final end = file.length - name.length - 1;
+    return end > 0 && file.endsWith('/$name') ? file.substring(0, end) : null;
+  }
+
+  /// The paths the file at [path] of worktree [top] had before git renamed
+  /// it, a rename not committed yet included, as its blame names them: each
+  /// line's file where it was last written ([GitBlame]). Not one where a
+  /// file stands now, which is another file. None for a file git can't
+  /// blame.
+  Future<Set<String>> _formerNamesOf(String top, String path) async {
+    final blame = await _git.blameOf(top, path);
+    final former = {
+      for (final origin in blame?.origins.values ?? const <Never>[])
+        if (origin.path != path) origin.path,
+    };
+    return {
+      for (final name in former)
+        if (await FileSystemEntity.type('$top/$name') ==
+            FileSystemEntityType.notFound)
+          name,
+    };
+  }
 
   /// Lines [first] to [last], from 1, of the file at [path] of [worktree],
   /// as they are now, those past its end cut there: what a [note] on them
@@ -1119,9 +1205,10 @@ final class FilesService {
   /// [opened]. The file is written once in the folder you picked, the
   /// lines you didn't change as it stands now; a change whose lines its
   /// agent changed since doesn't save, and the rest do ([savedOn]), one
-  /// save of the file at a time ([fileSaves]). Then the chat working in
-  /// that worktree, the one whose agent last wrote there, as a note on its
-  /// lines goes to ([FilesWorktree.answers]), else the latest that started
+  /// save of the file at a time ([fileSaves]). Then the chat a note on its
+  /// lines goes to, whose agent last wrote that file ([writer]), else the
+  /// one working in that worktree, whose agent last wrote there
+  /// ([FilesWorktree.answers]), else the latest that started
   /// or worked there ([FilesWorktree.chats]), is owed a line naming the
   /// file and each change's lines, old and new ([savedLine]), typed in at
   /// its agent's next rest ([SaveLines]); no chat, in a worktree no chat
@@ -1179,12 +1266,8 @@ final class FilesService {
       },
     );
     if (saved.isEmpty) return MarkdownSaved(saved: const [], refused: refused);
-    // The chat working there: the one whose agent last wrote there, else
-    // the latest that started or worked there (FilesWorktree.chats).
-    final listed = (await worktrees(
-      projectId,
-    )).where((each) => each.path == top).firstOrNull;
-    if (listed?.answers ?? listed?.chats.firstOrNull case final chatId?) {
+    if (await writer(projectId, top, local) ?? await _workingIn(projectId, top)
+        case final chatId?) {
       await saves?.owe(
         chatId,
         savedLine(
@@ -1194,6 +1277,16 @@ final class FilesService {
       );
     }
     return MarkdownSaved(saved: saved, refused: refused);
+  }
+
+  /// The chat working in project [projectId]'s worktree [top]: the one whose
+  /// agent last wrote there, else the latest that started or worked there;
+  /// null for none.
+  Future<int?> _workingIn(int projectId, String top) async {
+    final listed = (await worktrees(
+      projectId,
+    )).where((each) => each.path == top).firstOrNull;
+    return listed?.answers ?? listed?.chats.firstOrNull;
   }
 
   /// The page the server draws of the Markdown file at [path] of
@@ -2020,8 +2113,7 @@ final class FilesService {
   ) async {
     final latest = <String, Map<int, DateTime>>{};
     final wrote = <String, ({int chatId, DateTime at})>{};
-    for (final chat in agents.chats.values) {
-      if (chat.projectId != projectId || chat.deletedAt != null) continue;
+    for (final chat in _chatsOf(projectId)) {
       final id = chat.id!;
       void worked(String path, DateTime at) {
         final holder = _holderOf(path, paths);
@@ -2032,7 +2124,7 @@ final class FilesService {
       }
 
       worked(chat.cwd, chat.createdAt);
-      final work = await chatWork?.call(id) ?? ChatWork.none();
+      final work = await _workOf(id);
       for (final MapEntry(key: folder, value: at) in work.worked.entries) {
         worked(folder, at);
       }
@@ -2059,6 +2151,16 @@ final class FilesService {
         ),
     };
   }
+
+  /// Project [projectId]'s chats, but those deleted, as they are now.
+  List<Chat> _chatsOf(int projectId) => [
+    for (final chat in agents.chats.values)
+      if (chat.projectId == projectId && chat.deletedAt == null) chat,
+  ];
+
+  /// Chat [chatId]'s work, as its transcripts tell it ([chatWork]).
+  Future<ChatWork> _workOf(int chatId) async =>
+      await chatWork?.call(chatId) ?? ChatWork.none();
 
   /// The deepest of [paths], folders, holding [path], itself among them;
   /// null for none. A null among [paths] is passed over.

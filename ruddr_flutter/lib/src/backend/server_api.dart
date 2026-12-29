@@ -1091,6 +1091,9 @@ abstract interface class ServerApi {
   /// `files.worktrees(projectId)` (S132).
   Future<List<wire.FilesWorktree>> filesWorktrees(int projectId);
 
+  /// `files.writer(projectId, worktree, path)` (S792).
+  Future<int?> filesWriter(int projectId, String worktree, String path);
+
   /// `files.tree(projectId, worktree, folder)`.
   Future<List<wire.FilesEntry>> filesTree(
     int projectId,
@@ -3575,6 +3578,10 @@ class ClientApi implements ServerApi {
   @override
   Future<List<wire.FilesWorktree>> filesWorktrees(int projectId) =>
       client.files.worktrees(projectId);
+
+  @override
+  Future<int?> filesWriter(int projectId, String worktree, String path) =>
+      client.files.writer(projectId, worktree, path);
 
   @override
   Future<List<wire.FilesEntry>> filesTree(

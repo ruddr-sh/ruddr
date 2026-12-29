@@ -293,6 +293,7 @@ class FilesFileScreen extends HookConsumerWidget {
       (null, false, _) => null,
       (null, true, final thread?) => FileThreadInSheet(
         key: ValueKey(thread.id),
+        project: project,
         worktree: worktree,
         path: path,
         threads: notes,

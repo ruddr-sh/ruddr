@@ -1849,6 +1849,15 @@ abstract interface class Backend {
   /// nothing.
   Stream<List<FilesEntry>> watchFilesTree(ProjectId project, String worktree);
 
+  /// The chat a note on the file at [path] of [worktree] goes to unless you
+  /// name another (S792's files.writer): the one that last wrote it, none
+  /// for none. Null from a server that can't tell yet.
+  Future<({ChatId? chat})?> filesWriter(
+    ProjectId project,
+    String worktree,
+    String path,
+  );
+
   /// The file at [path] of [worktree] as it stands, with its text's hash,
   /// and no tokens: [filesCode] gives them.
   Future<FilesFile> filesFile(ProjectId project, String worktree, String path);

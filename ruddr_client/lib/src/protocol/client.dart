@@ -2754,11 +2754,29 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
+  /// The chat a [note] on the file at [path] of [worktree] goes to unless
+  /// you name another (S792): the one whose agent last wrote that file, none
+  /// archived or deleted; null for none, so you name one.
+  _ida.Future<int?> writer(
+    int projectId,
+    String worktree,
+    String path,
+  ) => caller.callServerEndpoint<int?>(
+    'files',
+    'writer',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'path': path,
+    },
+  );
+
   /// Your note [text] on lines [first] to [last], from 1, of the file at
   /// [path] of [worktree], with its [images] as a message takes them: a
-  /// thread of chat [chatId], else of the chat whose agent last wrote
-  /// there, titled [topic], else by your first words. Returns the thread. An agent's process is refused (§20, Only
-  /// the app speaks for you). With the app's [sendId] for it, it starts its
+  /// thread of chat [chatId], else of the chat whose agent last wrote that
+  /// file ([writer]), titled [topic], else by your first words. Returns the
+  /// thread. An agent's process is refused (§20, Only the app speaks for
+  /// you). With the app's [sendId] for it, it starts its
   /// thread once, as `threads.start` does (S629).
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   _ida.Future<_imjp6pcz.ChatThread> note(

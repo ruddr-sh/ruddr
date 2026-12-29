@@ -1907,12 +1907,14 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         opened: opened,
         changes: sent.pending,
       );
-      // The chat told is the one working there as the save wrote it, which
-      // the server reads from the worktrees as they stand then, as Files
-      // reads them again now, before its toast names it (A269's answer 1).
+      // The chat told is the one that last wrote the file, else the one
+      // working there, as the save wrote it, which the server reads from
+      // their records as they stand then, as Files reads them again now,
+      // before its toast names it (A269's answer 1).
       if (done.saved.isNotEmpty) {
         try {
           await windows.refresh(filesWorktreesProvider(at.project).future);
+          await windows.refresh(filesWriterProvider(at).future);
         } on Exception catch (error, stack) {
           FlutterError.reportError(
             FlutterErrorDetails(
@@ -2542,12 +2544,15 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// it, in the page view a page's pane shows ([FilesPageView]), Edit
   /// opening a block where you click it (#files-d); in Markdown, its lines
   /// in [code] over it (#files-c); a save's toast at its foot, naming the
-  /// chat told, the one working there; and what an open block's styling is
-  /// read under.
+  /// chat told, the one a note on its lines goes to, else the one working
+  /// there; and what an open block's styling is read under.
   Widget _asPage(FilesPage page, Widget code, String name) {
     final palette = Palette.of(context);
     final life = page.life;
-    final told = widget.worktree.answers ?? widget.worktree.chats.firstOrNull;
+    final told =
+        ref.watch(filesWriterProvider(_at)).value ??
+        widget.worktree.answers ??
+        widget.worktree.chats.firstOrNull;
     final toldName = told == null
         ? null
         : ref.watch(
@@ -3586,6 +3591,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
             grows: false,
             onGone: () {},
             child: FileThreadCard(
+              project: project,
               worktree: worktree,
               path: path,
               thread: thread,
@@ -3612,6 +3618,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
             child: OnShow(
               active: false,
               child: FileThreadCard(
+                project: project,
                 worktree: worktree,
                 path: path,
                 thread: left.card.thread,

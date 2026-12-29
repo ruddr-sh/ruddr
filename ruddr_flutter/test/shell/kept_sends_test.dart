@@ -95,6 +95,7 @@ final _everyKind = <SendTo>[
     last: 13,
     topic: 'The session',
     chat: ChatId(4),
+    named: ChatId(6),
   ),
   ToNewThread(
     const ChatId(4),
