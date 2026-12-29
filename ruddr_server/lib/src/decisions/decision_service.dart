@@ -3255,11 +3255,17 @@ final class DecisionService {
   /// the app does once it shows you the decision, and with [version], the
   /// version it showed, keeps the newest version you've seen on the row,
   /// for every device, never moved back. A call without [version], from an
-  /// app built before the row kept it, only clears the mark.
+  /// app built before the row kept it, only clears the mark. With [upTo],
+  /// the number of the latest entry of its thread the app had drawn, 0 for
+  /// none, a reply that came since keeps it (S830).
   ///
   /// Throws [AgentException] `notFound` for no such decision, or a
   /// [version] it doesn't have.
-  Future<void> seen(int decisionId, {int? version}) => _write(() async {
+  Future<void> seen(
+    int decisionId, {
+    int? version,
+    int? upTo,
+  }) => _write(() async {
     final row = await _decisionOf(decisionId);
     if (version != null && (version < 1 || version > row.latestVersion)) {
       throw _notFound('${_idOf(row)} has no v$version');
@@ -3267,13 +3273,26 @@ final class DecisionService {
     final seenVersion = version != null && version > row.seenVersion
         ? version
         : row.seenVersion;
-    if (row.replyUnseen || seenVersion != row.seenVersion) {
+    final replyUnseen =
+        row.replyUnseen &&
+        upTo != null &&
+        _lastReplyIn(await _threadOf(row)) > upTo;
+    if (row.replyUnseen != replyUnseen || seenVersion != row.seenVersion) {
       await _update(
-        row.copyWith(replyUnseen: false, seenVersion: seenVersion),
+        row.copyWith(replyUnseen: replyUnseen, seenVersion: seenVersion),
         (t) => [t.replyUnseen, t.seenVersion],
       );
     }
   });
+
+  /// The number of its agent's latest reply in [thread], as 5 for n5; 0 for
+  /// none.
+  static int _lastReplyIn(List<Map<String, Object?>> thread) => thread.fold(
+    0,
+    (last, entry) => entry['kind'] == 'reply'
+        ? math.max(last, _numberOf(entry['id']))
+        : last,
+  );
 
   /// The bytes of decision [decisionId]'s capture [name], as the app shows
   /// it.

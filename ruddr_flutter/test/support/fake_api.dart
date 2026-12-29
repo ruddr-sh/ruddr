@@ -2012,12 +2012,12 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<void> seen(int decisionId, {int? version}) async =>
-      calls.add(['seen', decisionId, version]);
+  Future<void> seen(int decisionId, {int? version, int? upTo}) async =>
+      calls.add(['seen', decisionId, version, ?upTo]);
 
   @override
-  Future<void> seenChat(int chatId, {bool? shows}) async =>
-      calls.add(['seenChat', chatId, shows]);
+  Future<void> seenChat(int chatId, {bool? shows, DateTime? upTo}) async =>
+      calls.add(['seenChat', chatId, shows, ?upTo]);
 
   /// Each opening of the pages' stream, in order.
   final pageLists = <StreamController<wire.PageEvent>>[];
@@ -2316,12 +2316,12 @@ class FakeApi implements ServerApi {
         ];
 
   @override
-  Future<void> seenPage(int pageId, {int? version}) async =>
-      calls.add(['seenPage', pageId, version]);
+  Future<void> seenPage(int pageId, {int? version, int? upTo}) async =>
+      calls.add(['seenPage', pageId, version, ?upTo]);
 
   @override
-  Future<void> readPage(int pageId, String note) async =>
-      calls.add(['readPage', pageId, note]);
+  Future<void> readPage(int pageId, String note, {int? upTo}) async =>
+      calls.add(['readPage', pageId, note, ?upTo]);
 
   /// What [openReview] answers: the review's page row, or the server's
   /// refusal when it's an error.
@@ -2876,8 +2876,11 @@ class FakeApi implements ServerApi {
   /// Noted with its folder after its page, when a unit's scope gives one
   /// (S459).
   @override
-  Future<void> seenReview(int pageId, {String? folder}) async =>
-      calls.add(['seenReview', pageId, ?folder]);
+  Future<void> seenReview(
+    int pageId, {
+    String? folder,
+    Map<String, String>? heads,
+  }) async => calls.add(['seenReview', pageId, ?folder, ?heads]);
 
   @override
   Future<void> reopenReview(int pageId) async {
@@ -3924,8 +3927,8 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<wire.ChatThread> readThread(int threadId) {
-    calls.add(['readThread', threadId]);
+  Future<wire.ChatThread> readThread(int threadId, {DateTime? upTo}) {
+    calls.add(['readThread', threadId, ?upTo]);
     return _thread();
   }
 

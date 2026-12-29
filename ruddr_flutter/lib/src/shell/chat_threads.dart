@@ -2252,17 +2252,7 @@ class _CardBody extends HookConsumerWidget {
     // below what you read, nor while you're away or it's off show (A450).
     final toRead = reads && seesLatest && thread.unread;
     final read = useSeen(listens: toRead) && toRead;
-    useEffect(() {
-      if (read) {
-        unawaited(
-          ref
-              .read(backendProvider)
-              .readThread(thread.id)
-              .then<void>((_) {}, onError: (_) {}),
-        );
-      }
-      return null;
-    }, [read]);
+    useReadThread(ref, thread, reads: read);
     return ThreadCardBody(
       padding: padding,
       head: head,
@@ -2309,6 +2299,25 @@ List<String> unreadRepliesOf(ChatThread thread, Thread items) {
     for (final reply in _sinceYours(thread, items))
       if (read == null || reply.at.isAfter(read)) reply.id,
   ];
+}
+
+/// Tells the server you read [thread] while what calls it [reads] it, up to
+/// its agent's latest message as it's drawn ([ChatThread.agentAt]), and
+/// again as another is: one that comes while a read is on its way stays
+/// unread till it's drawn too (S830).
+void useReadThread(WidgetRef ref, ChatThread thread, {required bool reads}) {
+  final upTo = thread.agentAt;
+  useEffect(() {
+    if (reads) {
+      unawaited(
+        ref
+            .read(backendProvider)
+            .readThread(thread.id, upTo: upTo)
+            .then<void>((_) {}, onError: (_) {}),
+      );
+    }
+    return null;
+  }, [thread.id, reads, upTo]);
 }
 
 /// The replies of [thread] after your last message in it, among [items],
@@ -3291,17 +3300,7 @@ class ThreadWhole extends HookConsumerWidget {
     // nor while you're away or it's off show (A450).
     final toRead = thread.unread && seesLatest;
     final read = useSeen(listens: toRead) && toRead;
-    useEffect(() {
-      if (read) {
-        unawaited(
-          ref
-              .read(backendProvider)
-              .readThread(thread.id)
-              .then<void>((_) {}, onError: (_) {}),
-        );
-      }
-      return null;
-    }, [read]);
+    useReadThread(ref, thread, reads: read);
     final now = ref.watch(clockProvider).now();
     final yours = ref.watch(
       chatThreadItemsProvider((chat, thread.id)).select(

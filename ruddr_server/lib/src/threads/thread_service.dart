@@ -893,17 +893,28 @@ final class ThreadService implements ThreadIndex {
   }
 
   /// Your read of thread [threadId], once the app showed it whole
-  /// (threads.read): its agent's messages up to the latest are no longer
-  /// unread. Returns it.
+  /// (threads.read): its agent's messages up to the one of [upTo], the
+  /// latest it had drawn, are no longer unread, and one that came since is
+  /// still (S830); with none, as an app from before says, up to the latest.
+  /// Never moved back. Returns it.
   ///
   /// Throws [AgentException] `notFound` for no such thread.
-  Future<ChatThread> read(int threadId) async {
+  Future<ChatThread> read(int threadId, {DateTime? upTo}) async {
     await _read.future;
     _rowOf(threadId);
     return _write(() async {
       final row = _rowOf(threadId);
-      if (row.agentAt == null || row.readAt == row.agentAt) return _view(row);
-      return _view(await _update(row.copyWith(readAt: row.agentAt)));
+      final (latest, read) = (row.agentAt, row.readAt);
+      if (latest == null || read == latest) return _view(row);
+      // Its latest by its date itself, never by which is later (S674;
+      // [_view]).
+      final whole =
+          upTo == null ||
+          upTo.millisecondsSinceEpoch == latest.millisecondsSinceEpoch;
+      if (!whole && read != null && !upTo.isAfter(read)) return _view(row);
+      return _view(
+        await _update(row.copyWith(readAt: whole ? latest : upTo.toUtc())),
+      );
     });
   }
 

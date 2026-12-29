@@ -444,19 +444,30 @@ class PagesEndpoint extends Endpoint {
 
   /// Clears page [pageId]'s mark for a reply you haven't seen, and with
   /// [version], the version you looked at, keeps the newest you have, never
-  /// moved back.
-  Future<void> seen(Session session, int pageId, {int? version}) =>
-      RuddrServices.ownerVoice.checked(
-        session,
-        () => RuddrServices.pages.seen(pageId, version: version),
-      );
+  /// moved back. With [upTo], the number of the latest entry of its threads
+  /// the app had drawn, as 5 for `n5`, 0 for none, its agent's word that came
+  /// since keeps the mark (S830).
+  Future<void> seen(
+    Session session,
+    int pageId, {
+    int? version,
+    int? upTo,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.pages.seen(pageId, version: version, upTo: upTo),
+  );
 
   /// Reads the replies in [note]'s thread on page [pageId], as `n3`, once
   /// its card shows whole, for every device; the page's own mark stays for
-  /// [seen].
-  Future<void> read(Session session, int pageId, String note) =>
-      RuddrServices.ownerVoice.checked(
-        session,
-        () => RuddrServices.pages.read(pageId, note),
-      );
+  /// [seen]. With [upTo], the number of the latest reply it had drawn, as 5
+  /// for `n5`, one that came since is unread still (S830).
+  Future<void> read(
+    Session session,
+    int pageId,
+    String note, {
+    int? upTo,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.pages.read(pageId, note, upTo: upTo),
+  );
 }

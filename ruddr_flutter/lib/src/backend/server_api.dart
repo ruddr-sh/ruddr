@@ -547,11 +547,11 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
   });
 
-  /// `decisions.seen(decisionId, version:)`.
-  Future<void> seen(int decisionId, {int? version});
+  /// `decisions.seen(decisionId, version:, upTo:)`.
+  Future<void> seen(int decisionId, {int? version, int? upTo});
 
-  /// `chats.seen(chatId, shows:)`.
-  Future<void> seenChat(int chatId, {bool? shows});
+  /// `chats.seen(chatId, shows:, upTo:)`.
+  Future<void> seenChat(int chatId, {bool? shows, DateTime? upTo});
 
   /// `pages.watch()`: every page's row, an issue's too (S591), then each
   /// change.
@@ -653,11 +653,11 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
   });
 
-  /// `pages.seen(pageId, version:)`.
-  Future<void> seenPage(int pageId, {int? version});
+  /// `pages.seen(pageId, version:, upTo:)`.
+  Future<void> seenPage(int pageId, {int? version, int? upTo});
 
-  /// `pages.read(pageId, note)`.
-  Future<void> readPage(int pageId, String note);
+  /// `pages.read(pageId, note, upTo:)`.
+  Future<void> readPage(int pageId, String note, {int? upTo});
 
   /// `reviews.open(chatId)`: its page's row.
   Future<wire.Page> openReview(int chatId);
@@ -892,9 +892,13 @@ abstract interface class ServerApi {
     bool marked,
   );
 
-  /// `reviews.seen(pageId, folder:)`: of [folder], a unit's scope, alone
-  /// when given (S459).
-  Future<void> seenReview(int pageId, {String? folder});
+  /// `reviews.seen(pageId, folder:, heads:)`: of [folder], a unit's scope,
+  /// alone when given (S459), at [heads], by each one's key (S830).
+  Future<void> seenReview(
+    int pageId, {
+    String? folder,
+    Map<String, String>? heads,
+  });
 
   /// `reviews.reopen(pageId)` (S334).
   Future<void> reopenReview(int pageId);
@@ -1349,8 +1353,8 @@ abstract interface class ServerApi {
   /// `threads.resolve(threadId, sendId:)`.
   Future<wire.ChatThread> resolveThread(int threadId, {String? sendId});
 
-  /// `threads.read(threadId)`.
-  Future<wire.ChatThread> readThread(int threadId);
+  /// `threads.read(threadId, upTo:)`.
+  Future<wire.ChatThread> readThread(int threadId, {DateTime? upTo});
 
   /// `threads.retitle(threadId, title)`.
   Future<wire.ChatThread> retitleThread(int threadId, String title);
@@ -2937,12 +2941,12 @@ class ClientApi implements ServerApi {
   );
 
   @override
-  Future<void> seen(int decisionId, {int? version}) =>
-      client.decisions.seen(decisionId, version: version);
+  Future<void> seen(int decisionId, {int? version, int? upTo}) =>
+      client.decisions.seen(decisionId, version: version, upTo: upTo);
 
   @override
-  Future<void> seenChat(int chatId, {bool? shows}) =>
-      client.chats.seen(chatId, shows: shows);
+  Future<void> seenChat(int chatId, {bool? shows, DateTime? upTo}) =>
+      client.chats.seen(chatId, shows: shows, upTo: upTo);
 
   @override
   Stream<wire.PageEvent> watchPages() =>
@@ -3076,12 +3080,12 @@ class ClientApi implements ServerApi {
   );
 
   @override
-  Future<void> seenPage(int pageId, {int? version}) =>
-      client.pages.seen(pageId, version: version);
+  Future<void> seenPage(int pageId, {int? version, int? upTo}) =>
+      client.pages.seen(pageId, version: version, upTo: upTo);
 
   @override
-  Future<void> readPage(int pageId, String note) =>
-      client.pages.read(pageId, note);
+  Future<void> readPage(int pageId, String note, {int? upTo}) =>
+      client.pages.read(pageId, note, upTo: upTo);
 
   @override
   Future<wire.Page> openReview(int chatId) => client.reviews.open(chatId);
@@ -3395,8 +3399,11 @@ class ClientApi implements ServerApi {
   ) => client.reviews.markTests(pageId, path, calls, marked);
 
   @override
-  Future<void> seenReview(int pageId, {String? folder}) =>
-      client.reviews.seen(pageId, folder: folder);
+  Future<void> seenReview(
+    int pageId, {
+    String? folder,
+    Map<String, String>? heads,
+  }) => client.reviews.seen(pageId, folder: folder, heads: heads);
 
   @override
   Future<void> reopenReview(int pageId) async {
@@ -3961,8 +3968,8 @@ class ClientApi implements ServerApi {
       client.threads.resolve(threadId, sendId: sendId);
 
   @override
-  Future<wire.ChatThread> readThread(int threadId) =>
-      client.threads.read(threadId);
+  Future<wire.ChatThread> readThread(int threadId, {DateTime? upTo}) =>
+      client.threads.read(threadId, upTo: upTo);
 
   @override
   Future<wire.ChatThread> retitleThread(int threadId, String title) =>

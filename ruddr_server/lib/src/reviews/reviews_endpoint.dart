@@ -298,11 +298,18 @@ class ReviewsEndpoint extends Endpoint {
   /// Seen: review [pageId]'s head is the one you last looked at, so the
   /// commits since your review start after it. With [folder], a folder's
   /// key, as a review a unit scopes sees it (S459), that folder's alone.
-  Future<void> seen(Session session, int pageId, {String? folder}) =>
-      RuddrServices.ownerVoice.checked(
-        session,
-        () => RuddrServices.reviews.seen(pageId, folder: folder),
-      );
+  /// With [heads], the head the app had drawn of each of its folders and
+  /// units, by its key, its uncommitted one where it has one, what came since
+  /// is new still, and never moved back (S830); an app from before says none.
+  Future<void> seen(
+    Session session,
+    int pageId, {
+    String? folder,
+    Map<String, String>? heads,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.seen(pageId, folder: folder, heads: heads),
+  );
 
   /// Where what's at [start] of line [line], from 1, of the file at [path]
   /// is defined in review [pageId], at its [side], as its language's

@@ -424,6 +424,22 @@ void main() {
       );
 
       testWidgets(
+        'when it opens docked in the panel and Seen is picked from ⋯, '
+        'then the server is told it had drawn up to n3 (S830).',
+        (tester) async {
+          await openAtLeast(tester, backend, web, update: true);
+          backend.readsUpTo.clear();
+
+          await tester.tap(headButton('More'));
+          await letPageSettle(tester);
+          await tester.tap(inMenu('Seen'));
+          await letPageSettle(tester);
+
+          expect(backend.readsUpTo, contains((PagesPage.id, 3)));
+        },
+      );
+
+      testWidgets(
         "when it opens docked in the panel and the notes' switch is picked from ⋯, "
         "then the server is told the page's notes go together.",
         (tester) async {

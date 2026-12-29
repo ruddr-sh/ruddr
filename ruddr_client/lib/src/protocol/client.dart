@@ -1648,18 +1648,23 @@ class EndpointChats extends _isc.EndpointRef {
   /// across restarts, on every device. With [shows], whether it shows from
   /// now on on the device that calls (S520): one that shows has its reads
   /// go first among the start's, and its model first on that device's
-  /// stream, told again as the app's connection comes back. An app from
-  /// before names none. An agent's process is refused (§20, Only the
+  /// stream, told again as the app's connection comes back. With [upTo],
+  /// the latest `forYouAt` the app had drawn of the chat and its members, the
+  /// start of time for none, an event for you that came since is news still,
+  /// on every device (S830): seenAt stops there, never moved back. An app
+  /// from before names neither. An agent's process is refused (§20, Only the
   /// app speaks for you).
   _ida.Future<void> seen(
     int chatId, {
     bool? shows,
+    DateTime? upTo,
   }) => caller.callServerEndpoint<void>(
     'chats',
     'seen',
     {
       'chatId': chatId,
       'shows': shows,
+      'upTo': upTo,
     },
   );
 
@@ -2317,17 +2322,21 @@ class EndpointDecisions extends _isc.EndpointRef {
 
   /// Clears decision [decisionId]'s mark for a reply you haven't seen, and
   /// with [version], the version the app showed you, keeps the newest you've
-  /// seen on its row, never moved back. An app built before [version] calls
-  /// without it.
+  /// seen on its row, never moved back. With [upTo], the number of the latest
+  /// entry of its thread the app had drawn, as 5 for `n5`, 0 for none, a
+  /// reply that came since keeps the mark (S830). An app built before either
+  /// calls without it.
   _ida.Future<void> seen(
     int decisionId, {
     int? version,
+    int? upTo,
   }) => caller.callServerEndpoint<void>(
     'decisions',
     'seen',
     {
       'decisionId': decisionId,
       'version': version,
+      'upTo': upTo,
     },
   );
 }
@@ -4446,31 +4455,38 @@ class EndpointPages extends _isc.EndpointRef {
 
   /// Clears page [pageId]'s mark for a reply you haven't seen, and with
   /// [version], the version you looked at, keeps the newest you have, never
-  /// moved back.
+  /// moved back. With [upTo], the number of the latest entry of its threads
+  /// the app had drawn, as 5 for `n5`, 0 for none, its agent's word that came
+  /// since keeps the mark (S830).
   _ida.Future<void> seen(
     int pageId, {
     int? version,
+    int? upTo,
   }) => caller.callServerEndpoint<void>(
     'pages',
     'seen',
     {
       'pageId': pageId,
       'version': version,
+      'upTo': upTo,
     },
   );
 
   /// Reads the replies in [note]'s thread on page [pageId], as `n3`, once
   /// its card shows whole, for every device; the page's own mark stays for
-  /// [seen].
+  /// [seen]. With [upTo], the number of the latest reply it had drawn, as 5
+  /// for `n5`, one that came since is unread still (S830).
   _ida.Future<void> read(
     int pageId,
-    String note,
-  ) => caller.callServerEndpoint<void>(
+    String note, {
+    int? upTo,
+  }) => caller.callServerEndpoint<void>(
     'pages',
     'read',
     {
       'pageId': pageId,
       'note': note,
+      'upTo': upTo,
     },
   );
 }
@@ -5547,15 +5563,20 @@ class EndpointReviews extends _isc.EndpointRef {
   /// Seen: review [pageId]'s head is the one you last looked at, so the
   /// commits since your review start after it. With [folder], a folder's
   /// key, as a review a unit scopes sees it (S459), that folder's alone.
+  /// With [heads], the head the app had drawn of each of its folders and
+  /// units, by its key, its uncommitted one where it has one, what came since
+  /// is new still, and never moved back (S830); an app from before says none.
   _ida.Future<void> seen(
     int pageId, {
     String? folder,
+    Map<String, String>? heads,
   }) => caller.callServerEndpoint<void>(
     'reviews',
     'seen',
     {
       'pageId': pageId,
       'folder': folder,
+      'heads': heads,
     },
   );
 
@@ -7482,14 +7503,21 @@ class EndpointThreads extends _isc.EndpointRef {
   );
 
   /// Your read of thread [threadId], once the app showed it whole: its
-  /// agent's messages up to its latest are no longer unread. Returns it.
+  /// agent's messages up to [upTo], its `agentAt` as the app had drawn it,
+  /// are no longer unread, and one that came since is still (S830); with
+  /// none, as an app from before says, up to its latest. Returns it.
   /// An agent's process is refused (§20).
-  _ida.Future<_imjp6pcz.ChatThread> read(int threadId) =>
-      caller.callServerEndpoint<_imjp6pcz.ChatThread>(
-        'threads',
-        'read',
-        {'threadId': threadId},
-      );
+  _ida.Future<_imjp6pcz.ChatThread> read(
+    int threadId, {
+    DateTime? upTo,
+  }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
+    'threads',
+    'read',
+    {
+      'threadId': threadId,
+      'upTo': upTo,
+    },
+  );
 
   /// Your [title] for thread [threadId]; blank, its first message's first
   /// words again (L165). Its watchers are told; its number, which its tag

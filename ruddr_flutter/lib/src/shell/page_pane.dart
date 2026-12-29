@@ -383,10 +383,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// What changed since the version you saw, once compared.
   PageChanges? _changes;
 
-  /// The version it told the server you saw, and whether it told you saw
-  /// a reply.
+  /// The version it told the server you saw, and the latest entry it told
+  /// you saw a reply up to, by its number; null while none is unseen.
   int? _sawVersion;
-  bool _sawReply = false;
+  int? _sawTo;
 
   /// The click a new note is on, kept as its card folds away given the
   /// window, and whether it is being written.
@@ -527,6 +527,8 @@ class _PagePaneState extends ConsumerState<PagePane>
       if (next.value case final view?) {
         _loadIfNew(view);
         _forgetDeleted(last?.value, view);
+        // A reply the page's row told of first is here now (S830).
+        if (last != null) _see();
       }
     }, fireImmediately: true);
     // Its view takes Ctrl+Enter from the page while your notes wait on it,
@@ -1274,16 +1276,25 @@ class _PagePaneState extends ConsumerState<PagePane>
       _sawVersion = shown;
       unawaited(_seeIn(version: shown));
     }
+    final drawn = _drawnTo;
     if (!page.replyUnseen) {
-      _sawReply = false;
-    } else if (!_sawReply) {
-      _sawReply = true;
+      _sawTo = null;
+    } else if (_sawTo != drawn) {
+      _sawTo = drawn;
       unawaited(_seeIn());
     }
   }
 
+  /// The number of the latest entry of its threads the page holds: what it
+  /// says you saw goes no further, so that a reply on its way as it says so
+  /// is one you haven't seen till it's here too (S830).
+  int get _drawnTo =>
+      ref.read(pageViewProvider(widget.page)).value?.lastEntry ?? 0;
+
   Future<void> _seeIn({int? version}) => _quietly(
-    ref.read(backendProvider).seeAgentPage(widget.page, version: version),
+    ref
+        .read(backendProvider)
+        .seeAgentPage(widget.page, version: version, upTo: _drawnTo),
     'while marking a page seen',
   );
 

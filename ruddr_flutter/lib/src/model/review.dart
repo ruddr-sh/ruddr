@@ -1554,6 +1554,14 @@ class Review implements ReviewHead {
     for (final folder in folders) '${folder.key}@${folder.at}',
   ].join(' ');
 
+  /// The head drawn of each of its folders and units, by its key, what isn't
+  /// committed there with it: what a Seen of it says it saw (S830). Its own
+  /// [head], keyed empty, for one that lists none: in one that does, [head] is
+  /// its first folder's, which needn't be the one the chat started in.
+  Map<String, String> get heads => folders.isEmpty
+      ? {'': head}
+      : {for (final folder in folders) folder.key: folder.at};
+
   final List<ReviewFile> files;
 
   /// Its [files] as they were listed, before the lines of any came: what a

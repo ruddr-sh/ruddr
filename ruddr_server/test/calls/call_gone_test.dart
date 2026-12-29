@@ -729,6 +729,24 @@ void main() {
         );
 
         test(
+          'when a device that hadn\'t drawn its end says you saw the chat, '
+          'then no gone goes: it\'s news still (S830).',
+          () async {
+            final ended = world.chats.agents.forYouAtOf(agent.chatId)!;
+            final drawn = ended.subtract(const Duration(minutes: 1));
+
+            await world.chats.agents.seen(agent.chatId, upTo: drawn);
+            await until(
+              () => world.chats.list.rowOf(agent.chatId)?.seenAt != null,
+              what: 'its row saying when you saw it',
+            );
+            await world.made();
+
+            expect(world.gones, isEmpty);
+          },
+        );
+
+        test(
           'when you delete the chat, '
           'then one gone goes to the devices 3 and 5, naming its finished turn.',
           () async {

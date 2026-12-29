@@ -3242,6 +3242,7 @@ class _ChatsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int chatId, {
     bool? shows,
+    DateTime? upTo,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -3257,6 +3258,7 @@ class _ChatsEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'shows': shows,
+            'upTo': upTo,
           }),
           serializationManager: _serializationManager,
         );
@@ -4473,6 +4475,7 @@ class _DecisionsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int decisionId, {
     int? version,
+    int? upTo,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -4488,6 +4491,7 @@ class _DecisionsEndpoint {
           parameters: _ist.testObjectToJson({
             'decisionId': decisionId,
             'version': version,
+            'upTo': upTo,
           }),
           serializationManager: _serializationManager,
         );
@@ -8430,6 +8434,7 @@ class _PagesEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int pageId, {
     int? version,
+    int? upTo,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8445,6 +8450,7 @@ class _PagesEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'version': version,
+            'upTo': upTo,
           }),
           serializationManager: _serializationManager,
         );
@@ -8464,8 +8470,9 @@ class _PagesEndpoint {
   _ida.Future<void> read(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
-    String note,
-  ) async {
+    String note, {
+    int? upTo,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -8480,6 +8487,7 @@ class _PagesEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'note': note,
+            'upTo': upTo,
           }),
           serializationManager: _serializationManager,
         );
@@ -10543,6 +10551,7 @@ class _ReviewsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     int pageId, {
     String? folder,
+    Map<String, String>? heads,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -10558,6 +10567,7 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'folder': folder,
+            'heads': heads,
           }),
           serializationManager: _serializationManager,
         );
@@ -14324,8 +14334,9 @@ class _ThreadsEndpoint {
 
   _ida.Future<_ism7id8u.ChatThread> read(
     _ist.TestSessionBuilder sessionBuilder,
-    int threadId,
-  ) async {
+    int threadId, {
+    DateTime? upTo,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -14337,7 +14348,10 @@ class _ThreadsEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'threads',
           methodName: 'read',
-          parameters: _ist.testObjectToJson({'threadId': threadId}),
+          parameters: _ist.testObjectToJson({
+            'threadId': threadId,
+            'upTo': upTo,
+          }),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

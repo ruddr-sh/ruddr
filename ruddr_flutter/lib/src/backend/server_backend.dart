@@ -102,8 +102,9 @@ final class ServerBackend implements Backend {
   /// This device's clock, which tells when you saw a chat here ([seeChat]).
   final Clock _clock;
 
-  /// When this device last told the server you saw each chat, by id
-  /// (L223): a chat's row takes it as the call goes, so that leaving a
+  /// When this device last told the server you saw each chat, by id, or the
+  /// latest news it said you saw there ([seeChat]; L223, S830): a chat's row
+  /// takes it as the call goes, so that leaving a
   /// chat never reads the seenAt from when you opened it until the
   /// server's echo comes. The later of it and the seenAt the server's row
   /// says stands, as one from another device, or the echo itself.
@@ -867,11 +868,11 @@ final class ServerBackend implements Backend {
     if (shows == null) return;
     unawaited(
       _api
-          .seenChat(shows, shows: true)
+          .seenChat(shows.chat, shows: true, upTo: shows.upTo?.toUtc())
           .then<void>(
             (_) {},
             onError: (Object error) =>
-                debugPrint('chats.seen for $shows: $error'),
+                debugPrint('chats.seen for ${shows.chat}: $error'),
           ),
     );
   }
@@ -2546,29 +2547,35 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<void> seeDecision(DecisionId id, {int? version}) =>
-      _api.seen(id.value, version: version);
+  Future<void> seeDecision(DecisionId id, {int? version, int? upTo}) =>
+      _api.seen(id.value, version: version, upTo: upTo);
 
   /// Its row takes the time at once, on this device ([_seenHere]), and the
-  /// server's echo agrees with it. The chat that shows is kept ([_shows]),
+  /// server's echo agrees with it: [upTo], the server's own time of the
+  /// latest news drawn, never this device's clock, by which news on its way
+  /// here would read as seen (S830). The chat that shows is kept ([_shows]),
   /// for the models' stream to tell again as it opens again.
   @override
-  Future<void> seeChat(ChatId id, {bool? shows}) {
-    _seenHere[id.value] = _clock.now();
+  Future<void> seeChat(ChatId id, {bool? shows, DateTime? upTo}) {
+    final at = upTo ?? _clock.now();
+    if (_seenHere[id.value]?.isBefore(at) ?? true) _seenHere[id.value] = at;
     _seenChanged.add(id.value);
     switch (shows) {
       case true:
-        _shows = id.value;
-      case false when _shows == id.value:
+        _shows = (chat: id.value, upTo: upTo);
+      case false when _shows?.chat == id.value:
         _shows = null;
+      case null when _shows?.chat == id.value:
+        _shows = (chat: id.value, upTo: upTo);
       case _:
     }
-    return _api.seenChat(id.value, shows: shows);
+    return _api.seenChat(id.value, shows: shows, upTo: upTo?.toUtc());
   }
 
   /// The chat the window said shows last ([seeChat]), until it said it
-  /// stopped showing; null for none.
-  int? _shows;
+  /// stopped showing, and the latest news of it it said it had drawn; null
+  /// for none.
+  ({int chat, DateTime? upTo})? _shows;
 
   /// [row] with the later of its seenAt and when you last saw its chat
   /// here, the same row when its own is the later.
@@ -2861,12 +2868,12 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<void> seeAgentPage(PageId id, {int? version}) =>
-      _api.seenPage(id.value, version: version);
+  Future<void> seeAgentPage(PageId id, {int? version, int? upTo}) =>
+      _api.seenPage(id.value, version: version, upTo: upTo);
 
   @override
-  Future<void> readPageNote(PageId id, String note) =>
-      _api.readPage(id.value, note);
+  Future<void> readPageNote(PageId id, String note, {int? upTo}) =>
+      _api.readPage(id.value, note, upTo: upTo);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -3986,8 +3993,11 @@ final class ServerBackend implements Backend {
   ) => _refusedIn(() => _api.markReviewTests(page.value, path, calls, marked));
 
   @override
-  Future<void> seeReview(PageId page, {String? folder}) =>
-      _api.seenReview(page.value, folder: folder);
+  Future<void> seeReview(
+    PageId page, {
+    String? folder,
+    Map<String, String>? heads,
+  }) => _api.seenReview(page.value, folder: folder, heads: heads);
 
   @override
   Future<void> reopenReview(PageId page) => _api.reopenReview(page.value);
@@ -4570,8 +4580,8 @@ final class ServerBackend implements Backend {
         ).then(chatThreadOf);
 
   @override
-  Future<ChatThread> readThread(ChatThreadId thread) =>
-      _thread(() => _api.readThread(thread.value));
+  Future<ChatThread> readThread(ChatThreadId thread, {DateTime? upTo}) =>
+      _thread(() => _api.readThread(thread.value, upTo: upTo?.toUtc()));
 
   /// The server's refusal comes as [Refused], in its words.
   @override

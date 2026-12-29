@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
+import '../model/page.dart' show lastNumberOf;
 import 'decisions_state.dart';
 import 'on_show.dart';
 
@@ -26,8 +27,17 @@ void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
       return (row?.replyUnseen ?? false, row?.seenVersion);
     }),
   );
-  final shown = ref.watch(
-    decisionViewProvider(id).select((view) => view.value?.version),
+  // What it shows: its version, and the latest entry of its thread drawn.
+  final (shown, upTo) = ref.watch(
+    decisionViewProvider(id).select(
+      (view) => switch (view.value) {
+        final view? => (
+          view.version,
+          lastNumberOf(view.thread.map((entry) => entry.id)),
+        ),
+        null => (null, null),
+      },
+    ),
   );
   // The version it shows, once it is newer than the newest you had seen.
   final newer = switch ((shown, seenVersion)) {
@@ -35,19 +45,29 @@ void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
     _ => null,
   };
   final seeing = OnShow.seenOf(useContext()) && showing;
+  // A reply that comes while a call is on its way is seen once it's drawn
+  // too, by a call of its own (S830); nothing is before any of it is.
   useEffect(() {
-    if (seeing && (unseen || newer != null)) {
-      unawaited(seeDecisionIn(ref, id, version: newer));
+    if (seeing && upTo != null && (unseen || newer != null)) {
+      unawaited(seeDecisionIn(ref, id, version: newer, upTo: upTo));
     }
     return null;
-  }, [id, seeing, unseen, newer]);
+  }, [id, seeing, unseen, newer, upTo]);
 }
 
-/// Tells the server you saw decision [id]'s replies, and its [version] when
-/// given: a call it doesn't take leaves the mark, and is reported.
-Future<void> seeDecisionIn(WidgetRef ref, DecisionId id, {int? version}) async {
+/// Tells the server you saw decision [id]'s replies up to [upTo], the number
+/// of the latest entry drawn, and its [version] when given: a call it
+/// doesn't take leaves the mark, and is reported.
+Future<void> seeDecisionIn(
+  WidgetRef ref,
+  DecisionId id, {
+  int? version,
+  required int upTo,
+}) async {
   try {
-    await ref.read(backendProvider).seeDecision(id, version: version);
+    await ref
+        .read(backendProvider)
+        .seeDecision(id, version: version, upTo: upTo);
   } catch (error, stack) {
     FlutterError.reportError(
       FlutterErrorDetails(

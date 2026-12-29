@@ -72,6 +72,7 @@ void openPageElsewhere(ProviderContainer container, PageId page) {
   if (container.read(linuxWebKitProvider) == null) return;
   final there = container.read(pagesThereProvider.notifier).._goes(page);
   int? version;
+  int? upTo;
   openElsewhere(
     container.read,
     () async {
@@ -84,6 +85,7 @@ void openPageElsewhere(ProviderContainer container, PageId page) {
         final view = await come.future;
         if (view == null) return null;
         version = view.version;
+        upTo = view.lastEntry;
         return await container
             .read(pageWebProvider)
             .urlOf(page, view.version, view.file);
@@ -92,7 +94,9 @@ void openPageElsewhere(ProviderContainer container, PageId page) {
       }
     },
     then: ({required opened}) => opened
-        ? container.read(backendProvider).seeAgentPage(page, version: version)
+        ? container
+              .read(backendProvider)
+              .seeAgentPage(page, version: version, upTo: upTo)
         : there._stays(page),
   );
 }

@@ -339,6 +339,17 @@ void main() {
       expect(backend.pagesSeen, [(PagesPage.id, 1)]);
     });
 
+    testWidgets('when you open it, '
+        'then the server is told it held up to your note n1 (S830).', (
+      tester,
+    ) async {
+      await start(tester, links);
+
+      await openPageIn(tester);
+
+      expect(backend.readsUpTo, contains((PagesPage.id, 1)));
+    });
+
     testWidgets('when you open it and no browser takes it, '
         "then its version isn't seen.", (tester) async {
       await start(tester, OpenedLinks(opens: false));

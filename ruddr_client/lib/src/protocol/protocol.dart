@@ -1886,6 +1886,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i5uuxpii.ArtifactLink>>,
           _isc.getType<List<_ijg61yu9.RepositoryPulls>>,
           _isc.getType<List<_izorrmay.ProjectFolder>>,
+          _isc.getType<Map<String, String>>,
+          _isc.getType<Map<String, String>?>,
           _isc.getType<List<_ia1qi03c.ReviewCommitChanges>>,
           _isc.getType<List<_i0jico3z.ReviewText>>,
           _isc.getType<List<_ikkvequ9.AgentRole>>,
@@ -6296,6 +6298,21 @@ class Protocol extends _isc.SerializationManager
       return (data as List)
               .map((e) => deserialize<_izorrmay.ProjectFolder>(e))
               .toList()
+          as T;
+    }
+    if (t == Map<String, String>) {
+      return (data as Map).map(
+            (k, v) => MapEntry(deserialize<String>(k), deserialize<String>(v)),
+          )
+          as T;
+    }
+    if (t == _isc.getType<Map<String, String>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) =>
+                      MapEntry(deserialize<String>(k), deserialize<String>(v)),
+                )
+              : null)
           as T;
     }
     if (t == List<_ia1qi03c.ReviewCommitChanges>) {

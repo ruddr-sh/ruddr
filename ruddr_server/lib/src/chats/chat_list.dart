@@ -737,11 +737,17 @@ final class ChatList {
   /// place among the others' again. One whose transcript the server writes
   /// itself is caught up first ([_openTurn]). Each [device], the paired app
   /// that sees it (null for none), shows one chat at a time, its stream's
-  /// models built by it alone (ChatModels).
+  /// models built by it alone (ChatModels). [upTo] says what it had drawn
+  /// (S830; AgentService.seen).
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's.
-  Future<void> seen(int chatId, {bool? shows, int? device}) async {
+  Future<void> seen(
+    int chatId, {
+    bool? shows,
+    int? device,
+    DateTime? upTo,
+  }) async {
     if (!agents.isLoaded) await agents.loaded;
     if (agents.chat(chatId) case final chat?) {
       switch (shows) {
@@ -753,7 +759,7 @@ final class ChatList {
         case null:
       }
     }
-    await agents.seen(chatId);
+    await agents.seen(chatId, upTo: upTo);
   }
 
   /// Reads [chat]'s turn as its model reads it, for a device that shows it;

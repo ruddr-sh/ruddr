@@ -2069,6 +2069,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'upTo': _is.ParameterDescription(
+              name: 'upTo',
+              type: _is.getType<DateTime?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2078,6 +2083,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['chatId'],
                 shows: params['shows'],
+                upTo: params['upTo'],
               ),
         ),
         'compact': _is.MethodConnector(
@@ -3153,6 +3159,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'upTo': _is.ParameterDescription(
+              name: 'upTo',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3163,6 +3174,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['decisionId'],
                     version: params['version'],
+                    upTo: params['upTo'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(
@@ -6449,6 +6461,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int?>(),
               nullable: true,
             ),
+            'upTo': _is.ParameterDescription(
+              name: 'upTo',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6458,6 +6475,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['pageId'],
                 version: params['version'],
+                upTo: params['upTo'],
               ),
         ),
         'read': _is.MethodConnector(
@@ -6473,6 +6491,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'upTo': _is.ParameterDescription(
+              name: 'upTo',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6482,6 +6505,7 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['pageId'],
                 params['note'],
+                upTo: params['upTo'],
               ),
         ),
         'watch': _is.MethodStreamConnector(
@@ -8021,6 +8045,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'heads': _is.ParameterDescription(
+              name: 'heads',
+              type: _is.getType<Map<String, String>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -8031,6 +8060,7 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     folder: params['folder'],
+                    heads: params['heads'],
                   ),
         ),
         'definition': _is.MethodConnector(
@@ -11260,6 +11290,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<int>(),
               nullable: false,
             ),
+            'upTo': _is.ParameterDescription(
+              name: 'upTo',
+              type: _is.getType<DateTime?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -11269,6 +11304,7 @@ class Endpoints extends _is.EndpointDispatch {
                   (endpoints['threads'] as _ic7a5ntr.ThreadsEndpoint).read(
                     session,
                     params['threadId'],
+                    upTo: params['upTo'],
                   ),
         ),
         'retitle': _is.MethodConnector(

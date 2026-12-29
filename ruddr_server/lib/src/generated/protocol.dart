@@ -2187,6 +2187,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_im1p91kr.ArtifactLink>>,
           _is.getType<List<_iy62xirw.RepositoryPulls>>,
           _is.getType<List<_ig2k17o8.ProjectFolder>>,
+          _is.getType<Map<String, String>>,
+          _is.getType<Map<String, String>?>,
           _is.getType<List<_ivci8ckf.ReviewCommitChanges>>,
           _is.getType<List<_ibmyhy2k.ReviewText>>,
           _is.getType<List<_inchexlm.AgentRole>>,
@@ -15398,6 +15400,21 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data as List)
               .map((e) => deserialize<_ig2k17o8.ProjectFolder>(e))
               .toList()
+          as T;
+    }
+    if (t == Map<String, String>) {
+      return (data as Map).map(
+            (k, v) => MapEntry(deserialize<String>(k), deserialize<String>(v)),
+          )
+          as T;
+    }
+    if (t == _is.getType<Map<String, String>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) =>
+                      MapEntry(deserialize<String>(k), deserialize<String>(v)),
+                )
+              : null)
           as T;
     }
     if (t == List<_ivci8ckf.ReviewCommitChanges>) {

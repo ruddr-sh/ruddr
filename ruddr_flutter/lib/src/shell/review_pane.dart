@@ -1009,7 +1009,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _sawFirst = true;
       unawaited(
         _quietly(
-          ref.read(backendProvider).seeReview(widget.page),
+          ref.read(backendProvider).seeReview(widget.page, heads: review.heads),
           'while saying a review was seen',
         ),
       );
@@ -5065,7 +5065,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             _quietly(
               ref
                   .read(backendProvider)
-                  .seeReview(widget.page, folder: review?.scope),
+                  .seeReview(
+                    widget.page,
+                    folder: review?.scope,
+                    heads: review?.heads,
+                  ),
               'while saying a review was seen',
             ),
           ),
