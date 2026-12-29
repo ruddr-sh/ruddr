@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 
 import '../model/review.dart' show ReviewChange, ReviewFile, ReviewLineKind;
 import '../theme/motion.dart';
+import '../widgets/opens_in_sight.dart';
 import '../widgets/still_read.dart';
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'code_wrap.dart';
@@ -648,6 +649,14 @@ class CodeLayout extends ChangeNotifier {
       notifyListeners();
     });
   }
+
+  /// Whether row [index] is a thread that stands open, or is on its way, and
+  /// whose card was never laid out, so that how tall it stands isn't known.
+  bool _waitsForCard(int index) => switch (_rows[index]) {
+    CodeThread(:final id, :final growth) =>
+      _metrics.drawsPeek && !_cards.containsKey(id) && growth.value > 0,
+    _ => false,
+  };
 
   /// How tall [row] stands at rest, a line as many rows as it wraps into.
   /// A change's removed lines folding together stand outside the code's
@@ -1930,7 +1939,8 @@ class CodeRowsSliver extends SliverMultiBoxAdaptorWidget {
   ) => renderObject.codeLayout = layout;
 }
 
-class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor {
+class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
+    with OpensInSight {
   RenderCodeRowsSliver(this._layout, {required super.childManager});
 
   CodeLayout _layout;
@@ -1983,13 +1993,37 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor {
   double indexToLayoutOffset(double itemExtent, int index) =>
       _layout.offsetOf(index) - _top;
 
+  /// Whether this pass ends at a thread whose card was never laid out, the
+  /// rows under it still to come: where they stand, and which of them are
+  /// in sight, is its card's to say (A601).
+  var _endsAtCard = false;
+  var _pastCards = false;
+
   @override
   int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
       _layout.rowAt(scrollOffset + _top) ?? 0;
 
   @override
-  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
-      _layout.rowAt(scrollOffset + _top) ?? 0;
+  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) {
+    final last = _layout.rowAt(scrollOffset + _top) ?? 0;
+    if (_pastCards) return last;
+    final first = getMinChildIndexForScrollOffset(
+      constraints.scrollOffset + constraints.cacheOrigin,
+      itemExtent,
+    );
+    // Those it built already and still shows stay, whatever stands among
+    // them.
+    final next = switch (lastChild) {
+      final built? when indexOf(firstChild!) <= last => indexOf(built) + 1,
+      _ => first,
+    };
+    for (var index = math.max(first, next); index < last; index++) {
+      if (!_layout._waitsForCard(index)) continue;
+      _endsAtCard = true;
+      return index;
+    }
+    return last;
+  }
 
   @override
   double computeMaxScrollOffset(
@@ -2067,9 +2101,20 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor {
         return;
       }
       final cards = layout.cardsMeasured;
+      _endsAtCard = false;
       super.performLayout();
-      if (layout.cardsMeasured == cards || pass == _passes) break;
+      final measured = layout.cardsMeasured != cards;
+      if (_endsAtCard) {
+        // Then the rows under it, however many cards stand in sight; past
+        // it anyway, were it drawn by what measures none.
+        _pastCards = !measured;
+        pass--;
+        continue;
+      }
+      if (!measured || pass == _passes) break;
     }
+    _pastCards = false;
+    fillAfterOpening();
     // Each row after the first it laid out from where the one over it
     // ends, as they're drawn: the sums the layout reads a row's place from
     // add up apart from each height added in turn, by a rounding, and rows

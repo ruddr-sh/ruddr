@@ -9,6 +9,7 @@ import '../theme/motion.dart';
 import 'fold.dart';
 import 'glide_items.dart';
 import 'leaving.dart';
+import 'opens_in_sight.dart';
 import 'out_of_sight.dart';
 import 'selection_lines.dart';
 
@@ -119,8 +120,9 @@ class GlideList extends StatefulWidget {
 
   /// Whether what it builds past what shows comes in the frame that scrolls
   /// or folds to it, as in a view as tall as its list, a layout of which
-  /// lays out what holds it too; else in the frame after, once some of what
-  /// it built went, so that a fast scroll builds what shows first.
+  /// lays out what holds it too; else in the frame after, as the list opens
+  /// and once some of what it built went, so that a list of thousands opens
+  /// on what shows, and a fast scroll builds that first.
   final bool fillsAtOnce;
 
   /// Whether a child that asks stays built as the list scrolls it away:
@@ -387,6 +389,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       selection: selection,
       held: widget.held,
       holdsSight: widget.holdsSight,
+      fillsAtOnce: widget.fillsAtOnce,
       standsAt: standsAt,
       // positioned_sliver_list's list, as the thread's (thread_view.dart),
       // which builds what shows and a little past it; each child's own box
@@ -644,6 +647,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
     required this.selection,
     required this.held,
     required this.holdsSight,
+    required this.fillsAtOnce,
     required this.standsAt,
     required Widget sliver,
   }) : super(child: sliver);
@@ -661,6 +665,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
   final Decoration? selection;
   final Key? held;
   final bool holdsSight;
+  final bool fillsAtOnce;
   final double? Function(Key key) standsAt;
 
   @override
@@ -678,6 +683,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
     selection: selection,
     held: held,
     holdsSight: holdsSight,
+    fillsAtOnce: fillsAtOnce,
     standsAt: standsAt,
     textDirection: Directionality.maybeOf(context),
   );
@@ -695,6 +701,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
       ..selection = selection
       ..held = held
       ..holdsSight = holdsSight
+      ..fillsAtOnce = fillsAtOnce
       ..standsAt = standsAt
       ..textDirection = Directionality.maybeOf(context);
   }
@@ -719,7 +726,9 @@ abstract interface class GlideSelection {
 /// under the selected child, on its way from where it was; and it scrolls
 /// what it shows by what opens, folds or goes above the child held, so that
 /// this one stays where it stands.
-class _RenderGlideList extends RenderProxySliver implements GlideSelection {
+class _RenderGlideList extends RenderProxySliver
+    with OpensInSight
+    implements GlideSelection {
   _RenderGlideList({
     required this._gap,
     required this._over,
@@ -734,6 +743,7 @@ class _RenderGlideList extends RenderProxySliver implements GlideSelection {
     required this._selection,
     required this._held,
     required this.holdsSight,
+    required this.fillsAtOnce,
     required this.standsAt,
     required this._textDirection,
   });
@@ -811,6 +821,13 @@ class _RenderGlideList extends RenderProxySliver implements GlideSelection {
 
   /// Whether, with none [held], the first child in sight does.
   bool holdsSight;
+
+  /// Whether what it builds past what shows comes with it
+  /// ([GlideList.fillsAtOnce]).
+  bool fillsAtOnce;
+
+  @override
+  bool get opensWhole => fillsAtOnce;
 
   /// How far down the list the child [key] names stands, built or not, by how
   /// tall the list takes each over it to be; null for one not in it.
@@ -1032,6 +1049,7 @@ class _RenderGlideList extends RenderProxySliver implements GlideSelection {
       if (_rowHeld case final row?) _holdAt = _heldAt(row);
     }
     super.performLayout();
+    fillAfterOpening();
     // A list that corrects where it stands is laid out again at once.
     if (geometry?.scrollOffsetCorrection != null) return;
     if (_holds() case final correction?) {

@@ -2125,6 +2125,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       if (reviewThreadOpen(thread)) (note: thread.key, lines: lines!),
   ];
 
+  /// [thread] as the code shows it ([_threadOf]), kept built while it says
+  /// the same and you stand in it as you did.
+  InlineThread _inlineOf(CodeThread thread, {required String? agent}) => (
+    from: switch (thread.note) {
+      null => null,
+      final id => (
+        widget.page,
+        _threadNamed(id),
+        id == _threadOpen,
+        id == _wholeThread,
+        _threadsMoving.contains(id),
+      ),
+    },
+    draw: () => _threadOf(thread, agent: agent),
+  );
+
   /// What a thread inline shows ([ReviewThreadInline]): a note's folded
   /// line, the pointer resting on it ringing its lines, a click opening it;
   /// and, while it stands open, you're in it, or it moves, its card
@@ -5263,7 +5279,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             taken: _composing ? _new : null,
             composing: _composing,
             takenKind: _kindOf(review),
-            threadOf: (thread) => _threadOf(thread, agent: agent),
+            threadOf: (thread) => _inlineOf(thread, agent: agent),
             onPile: _togglePile,
             cursor: _cursor,
             cursorEndOf: _blameOf,
@@ -6664,7 +6680,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       threadsOf: _phone
           ? null
           : (commit, file) => _historyThreads(commit, file, threads),
-      threadOf: (thread) => _threadOf(thread, agent: agent),
+      threadOf: (thread) => _inlineOf(thread, agent: agent),
       // On the phone, its threads' lines ringed, a tap opening them, as
       // the review's code's are.
       notesOf: _phone

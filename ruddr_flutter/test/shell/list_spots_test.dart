@@ -33,6 +33,25 @@ Future<void> scrollPanel(WidgetTester tester, double by) async {
   await settle(tester);
 }
 
+/// The decision at the top of the side panel's list, the first it shows
+/// whole.
+String topDecision(WidgetTester tester) {
+  final top = tester.getTopLeft(panelList).dy;
+  final decisions = [
+    for (final text in tester.widgetList<Text>(
+      find.descendant(
+        of: panelList,
+        matching: find.textContaining('Where does part'),
+      ),
+    ))
+      (
+        tester.getTopLeft(find.byWidget(text)).dy,
+        text.data ?? text.textSpan!.toPlainText(),
+      ),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  return decisions.firstWhere((decision) => decision.$1 >= top).$2;
+}
+
 /// Shows [chat] and goes through its door to [kind].
 Future<void> showThrough(
   WidgetTester tester,
@@ -392,6 +411,36 @@ void main() {
             findsOneWidget,
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages in kestrel on the desktop, 60 of its decisions waiting on you, '
+    "when its Decisions is scrolled past its first screens, Brief's Decisions shown, and Design pages shown again, "
+    'then its Decisions stand on the one you left at their top.',
+    (tester) async {
+      await startOnKestrel(
+        tester,
+        LongLists.backend(
+          decisions: LongLists.decisionsOf(
+            CodeWork.designPages,
+            6000,
+            count: 120,
+          ),
+        ),
+      );
+      await showThrough(tester, CodeWork.designPages.id, PanelKind.decisions);
+      await scrollPanel(tester, 2000);
+      final left = topDecision(tester);
+
+      await showThrough(tester, CodeWork.brief.id, PanelKind.decisions);
+      await showChat(tester, CodeWork.designPages.id);
+      await letPageSettle(tester);
+
+      expect(
+        (top: topDecision(tester), first: left == 'Where does part 1 go?'),
+        (top: left, first: false),
       );
     },
   );

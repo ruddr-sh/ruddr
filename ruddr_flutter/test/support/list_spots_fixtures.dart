@@ -39,8 +39,13 @@ abstract final class LongLists {
       ),
   ];
 
-  /// [chat]'s decisions, one in two waiting on you, their ids from [from].
-  static List<Decision> decisionsOf(Chat chat, int from) => [
+  /// [chat]'s decisions, [count] of them, one in two waiting on you, their
+  /// ids from [from].
+  static List<Decision> decisionsOf(
+    Chat chat,
+    int from, {
+    int count = LongLists.count,
+  }) => [
     for (var at = 0; at < count; at++)
       Decision(
         id: DecisionId(from + at),
@@ -79,8 +84,8 @@ abstract final class LongLists {
   ];
 
   /// kestrel's work and worktrees, with Design pages' and Brief's long
-  /// lists.
-  static FakeBackend backend() => FakeBackend(
+  /// lists, Design pages' decisions being [decisions] when given.
+  static FakeBackend backend({List<Decision>? decisions}) => FakeBackend(
     chats: CodeWork.chats,
     projects: Projects.all,
     pages: [
@@ -88,7 +93,7 @@ abstract final class LongLists {
       ...pagesOf(CodeWork.brief, 5100),
     ],
     decisions: [
-      ...decisionsOf(CodeWork.designPages, 5000),
+      ...decisions ?? decisionsOf(CodeWork.designPages, 5000),
       ...decisionsOf(CodeWork.brief, 5100),
     ],
     chatThreads: {

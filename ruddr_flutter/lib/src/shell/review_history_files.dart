@@ -191,7 +191,7 @@ class ReviewHistory extends StatefulHookConsumerWidget {
   /// shows.
   final List<CodeThreadAt> Function(ReviewCommit commit, ReviewFile file)?
   threadsOf;
-  final Widget Function(CodeThread thread)? threadOf;
+  final InlineThread Function(CodeThread thread)? threadOf;
 
   /// On the phone, the lines of [file] of [commit] each thread written at
   /// the commit stands on, ringed, by its note, as the phone's code rings

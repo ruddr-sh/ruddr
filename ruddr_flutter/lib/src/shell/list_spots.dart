@@ -17,20 +17,39 @@ import 'margin.dart' show ThreadsFilter;
 /// where you left it. It lives while the app runs.
 final listSpotsProvider = Provider<ListSpots>((ref) => ListSpots());
 
+/// Where a list scrolls to, and how tall its rows stood.
+typedef _ListSpot = ({ScrollSpot spot, GlideRows rows});
+
 class ListSpots {
-  final _scrolls = <(ChatId, Object), ScrollSpot>{};
-  final _projectScrolls = <(ProjectId, Object), ScrollSpot>{};
+  final _lists = <(ChatId, Object), _ListSpot>{};
+  final _projectLists = <(ProjectId, Object), _ListSpot>{};
   final _folds = <ChatId, ListFolds>{};
 
   /// Where [chat]'s [list], one of its panel's kinds or of its Code's
   /// views, scrolls to ([GlideScrollView.spot]).
-  ScrollSpot scrollOf(ChatId chat, Object list) =>
-      _scrolls.putIfAbsent((chat, list), ScrollSpot.new);
+  ScrollSpot scrollOf(ChatId chat, Object list) => _of(chat, list).spot;
+
+  /// How tall the rows of [chat]'s [list] stood, for one that builds only
+  /// those in sight ([GlideList.rows]): built again, it stands where it
+  /// scrolls to by the rows it hasn't built yet too.
+  GlideRows rowsOf(ChatId chat, Object list) => _of(chat, list).rows;
+
+  _ListSpot _of(ChatId chat, Object list) =>
+      _lists.putIfAbsent((chat, list), _newSpot);
 
   /// Where [project]'s [list], one of its views' parts, as a tab of its
   /// Issues in one repository, scrolls to.
   ScrollSpot projectScrollOf(ProjectId project, Object list) =>
-      _projectScrolls.putIfAbsent((project, list), ScrollSpot.new);
+      _ofProject(project, list).spot;
+
+  /// How tall the rows of [project]'s [list] stood, as [rowsOf] a chat's.
+  GlideRows projectRowsOf(ProjectId project, Object list) =>
+      _ofProject(project, list).rows;
+
+  _ListSpot _ofProject(ProjectId project, Object list) =>
+      _projectLists.putIfAbsent((project, list), _newSpot);
+
+  static _ListSpot _newSpot() => (spot: ScrollSpot(), rows: GlideRows());
 
   /// What [chat]'s lists keep open of their folds, and the threads it shows.
   ListFolds foldsOf(ChatId chat) => _folds.putIfAbsent(chat, ListFolds.new);
