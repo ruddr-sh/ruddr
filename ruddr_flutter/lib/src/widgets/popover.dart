@@ -21,6 +21,7 @@ import 'glyph.dart';
 import 'held_here.dart';
 import 'hover_rest.dart';
 import 'lent_keys.dart';
+import 'on_top.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
 import 'swiped_back.dart';
@@ -1819,7 +1820,9 @@ class _SheetPageState extends State<_SheetPage>
                 final panel = KeyedSubtree(
                   key: route._sheet,
                   // It holds its rows' menus, as a screen does.
-                  child: RowMenus(child: route._buildPanel(context)),
+                  child: OnTop(
+                    child: RowMenus(child: route._buildPanel(context)),
+                  ),
                 );
                 return Stack(
                   children: [

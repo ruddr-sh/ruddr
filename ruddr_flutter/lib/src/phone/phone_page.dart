@@ -9,6 +9,7 @@ import '../shell/in_turn.dart';
 import '../theme/motion.dart';
 import '../theme/tokens.dart' show Radii;
 import '../widgets/ios_back_edge.dart';
+import '../widgets/on_top.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/swiped_back.dart';
@@ -471,8 +472,10 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
     Animation<double> secondaryAnimation,
   ) => _InScreen(
     route: this,
-    child: RowMenus(
-      child: Opens(opening: _opening, child: _page.child),
+    child: OnTop(
+      child: RowMenus(
+        child: Opens(opening: _opening, child: _page.child),
+      ),
     ),
   );
 
