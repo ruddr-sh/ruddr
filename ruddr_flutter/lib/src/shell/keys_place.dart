@@ -131,6 +131,12 @@ class KeysPlace {
   /// it comes up open on it.
   bool waitsFor(Object draft) => _carried != null && _carried!.draft == draft;
 
+  /// Whether you tapped in the box whose words are kept by [draft], on the
+  /// phone, where nothing gives a box the keys but your tap.
+  bool tappedIn(Object draft) =>
+      !gives &&
+      _stands.any((stand) => stand.draft == draft && stand.focus.hasFocus);
+
   /// [stand] came: it takes the keys back if it's the box they were in, and
   /// if nothing has them, as a code does. Returns what takes it away.
   VoidCallback joins(KeysStand stand) {

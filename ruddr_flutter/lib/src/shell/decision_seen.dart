@@ -9,6 +9,7 @@ import '../model/decision.dart';
 import '../model/page.dart' show lastNumberOf;
 import 'decisions_state.dart';
 import 'on_show.dart';
+import 'out_of_reach.dart' show serverReachProvider;
 
 /// Marks decision [id]'s replies seen while what calls it shows them, a reply
 /// that comes meanwhile too, so that none calls you as you read it
@@ -55,6 +56,33 @@ void useDecisionSeen(WidgetRef ref, DecisionId id, {required bool showing}) {
   }, [id, seeing, unseen, newer, upTo]);
 }
 
+/// Whether decision [id], opened alone, is drawn: not while its page may yet
+/// come ([askedOnProvider]), as the lists do or its PC answers again, since
+/// it goes there then ([SidePanels]), and never as it goes. With its PC out of
+/// reach it's drawn as the phone has it, and once drawn, it stays (A628).
+bool useDrawnAlone(WidgetRef ref, DecisionId id) {
+  final (:page, :known) = ref.watch(askedOnProvider(id));
+  final read =
+      ref.watch(
+        decisionsProvider.select(
+          (decisions) => decisions.value?.any((each) => each.id == id) ?? false,
+        ),
+      ) &&
+      ref.watch(decisionViewProvider(id).select((view) => view.hasValue));
+  final lost = ref.watch(serverReachProvider.select((reach) => reach.lost));
+  final panels = ref.watch(sidePanelsProvider.notifier);
+  final was = useRef<DecisionId?>(null);
+  final drawn =
+      was.value == id ||
+      read && (page == null ? known || lost : panels.staysAlone(id));
+  if (drawn) was.value = id;
+  useEffect(() {
+    if (drawn) panels.drawnAlone(id);
+    return null;
+  }, [id, drawn]);
+  return drawn;
+}
+
 /// Tells the server you saw decision [id]'s replies up to [upTo], the number
 /// of the latest entry drawn, and its [version] when given: a call it
 /// doesn't take leaves the mark, and is reported.
@@ -85,14 +113,25 @@ Future<void> seeDecisionIn(
 /// the panel's Decisions and in a page's question: only this builds again
 /// as that turns, never [child] (A280).
 class DecisionSeen extends HookConsumerWidget {
-  const DecisionSeen({super.key, required this.decision, required this.child});
+  const DecisionSeen({
+    super.key,
+    required this.decision,
+    this.alone = false,
+    required this.child,
+  });
 
   final DecisionId decision;
+
+  /// Whether it's shown alone, and so seen only once it's drawn
+  /// ([useDrawnAlone]).
+  final bool alone;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    useDecisionSeen(ref, decision, showing: OnShow.of(context));
+    // Where it stands never turns it into the other.
+    final drawn = !alone || useDrawnAlone(ref, decision);
+    useDecisionSeen(ref, decision, showing: OnShow.of(context) && drawn);
     return child;
   }
 }

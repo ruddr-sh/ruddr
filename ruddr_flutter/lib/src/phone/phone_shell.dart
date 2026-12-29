@@ -21,6 +21,7 @@ import '../shell/bring_in.dart';
 import '../shell/chat_area.dart' show viewRise;
 import '../shell/chat_draws.dart' show OfChat;
 import '../shell/chat_models.dart';
+import '../shell/decisions_state.dart' show askedOn;
 import '../shell/files_state.dart';
 import '../shell/first_minutes.dart'
     show FirstMinutesView, firstMinutesProvider;
@@ -29,7 +30,7 @@ import '../shell/input_while_shown.dart';
 import '../shell/kept_views.dart';
 import '../shell/menu_toast.dart' show menuToastProvider;
 import '../shell/new_chat.dart';
-import '../shell/on_its_way.dart' show WaitsFor, readingOf, waitOf;
+import '../shell/on_its_way.dart' show FacePlace, WaitsFor, readingOf, waitOf;
 import '../shell/open_item.dart' show openHome;
 import '../shell/news.dart';
 import '../shell/pairing_state.dart';
@@ -643,12 +644,22 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
       }
     });
     final asked = _line.lastOrNull;
+    // What takes its place on the screen that showed, in place of sliding in
+    // over it: a review, on the one it was on its way in, and a question's
+    // page, on the question's own, as the lists bring it ([SidePanels]).
+    bool takesItsPlace(Place place) => switch ((asked, place)) {
+      ((PlaceKind.reviewAsked, _), (PlaceKind.review, _)) => true,
+      (
+        (PlaceKind.decision, final DecisionId question),
+        (PlaceKind.page || PlaceKind.review, final PageId page),
+      ) =>
+        !line.contains(asked) && askedOn(ref.read, question).page == page,
+      _ => false,
+    };
     for (final place in line) {
-      // A review takes its place on the screen it was on its way in.
       _keys[place] ??=
-          place.$1 == PlaceKind.review && asked?.$1 == PlaceKind.reviewAsked
-          ? _keys.remove(asked) ?? PhonePlaceKey(place.$1)
-          : PhonePlaceKey(place.$1);
+          (takesItsPlace(place) ? _keys.remove(asked) : null) ??
+          PhonePlaceKey(place.$1);
     }
     // A place opened again comes to the top over what showed, where Back
     // takes that off.
@@ -988,16 +999,19 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
     // marks in its messages, is there in full as Back takes the screen
     // off.
     opaque: place.$1 != PlaceKind.agentScreen && place.$1 != PlaceKind.threads,
-    child: _screenAt[place] ??= BetweenBars(
-      // Nothing reaches it once it leaves, or while another screen stands
-      // over it. Before the list has its chat, as after a notification with
-      // no connection, its ← goes back (A586); once that's deleted, it leaves
-      // by itself.
-      child: InputWhileShown(
-        shows: (ref) => ref.read(phoneTopProvider).place == place,
-        child: StandsAt(
-          place: place,
-          child: _screenFor(ref.read(phoneTopProvider), place),
+    // A face that waits in it stays as another takes its place there.
+    child: _screenAt[place] ??= FacePlace(
+      child: BetweenBars(
+        // Nothing reaches it once it leaves, or while another screen stands
+        // over it. Before the list has its chat, as after a notification with
+        // no connection, its ← goes back (A586); once that's deleted, it
+        // leaves by itself.
+        child: InputWhileShown(
+          shows: (ref) => ref.read(phoneTopProvider).place == place,
+          child: StandsAt(
+            place: place,
+            child: _screenFor(ref.read(phoneTopProvider), place),
+          ),
         ),
       ),
     ),

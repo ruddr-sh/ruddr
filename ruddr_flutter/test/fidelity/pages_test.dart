@@ -598,20 +598,30 @@ Future<void> drawPhoneCard(WidgetTester tester, Brightness brightness) async {
   await tester.pump();
 }
 
-/// Question [id] of the page on its own screen on the phone, as its row in
-/// Needs you opens it.
+/// Question [id] of the page on the phone, as its row in Needs you opens it:
+/// whole in the page's sheet (A628).
 Future<void> drawPhoneQuestion(
   WidgetTester tester,
   Brightness brightness,
   DecisionId id,
 ) async {
+  final web = FakePageWeb()
+    ..still = pageStill(
+      2,
+      width: phoneDrawing.width.round(),
+      height: phoneDrawing.height.round(),
+    )
+    ..questionPlaces.addAll({'${id.value}': phoneRule(2)});
   setSystemBrightness(tester, brightness);
   await showPhoneDecision(
     tester,
     waitingBackend(),
     id,
     at: PagesPage.v2Entry.at.add(const Duration(minutes: 4)),
+    overrides: [pageWebProvider.overrideWithValue(web)],
   );
+  await letPageSettle(tester);
+  await decodeStill(tester);
 }
 
 /// Draws the decisions page on the phone in [brightness] (design page 9
@@ -1314,7 +1324,7 @@ void main() {
     expect(size, phoneDrawing);
   });
 
-  testWidgets("Given P9 on the phone's screen in the light theme, "
+  testWidgets("Given P9 on its page on the phone in the light theme, "
       'when the screen is captured, '
       "then the capture is the size of the phone's drawing.", (tester) async {
     await drawPhoneQuestion(tester, Brightness.light, PagesPage.p9.id);
@@ -1324,7 +1334,7 @@ void main() {
     expect(size, phoneDrawing);
   });
 
-  testWidgets("Given P9 on the phone's screen in the dark theme, "
+  testWidgets("Given P9 on its page on the phone in the dark theme, "
       'when the screen is captured, '
       "then the capture is the size of the phone's drawing.", (tester) async {
     await drawPhoneQuestion(tester, Brightness.dark, PagesPage.p9.id);
@@ -1334,7 +1344,7 @@ void main() {
     expect(size, phoneDrawing);
   });
 
-  testWidgets("Given P10 on the phone's screen in the light theme, "
+  testWidgets("Given P10 on its page on the phone in the light theme, "
       'when the screen is captured, '
       "then the capture is the size of the phone's drawing.", (tester) async {
     await drawPhoneQuestion(tester, Brightness.light, PagesPage.p10.id);
@@ -1344,7 +1354,7 @@ void main() {
     expect(size, phoneDrawing);
   });
 
-  testWidgets("Given P10 on the phone's screen in the dark theme, "
+  testWidgets("Given P10 on its page on the phone in the dark theme, "
       'when the screen is captured, '
       "then the capture is the size of the phone's drawing.", (tester) async {
     await drawPhoneQuestion(tester, Brightness.dark, PagesPage.p10.id);

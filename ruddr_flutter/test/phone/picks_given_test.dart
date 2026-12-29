@@ -41,7 +41,7 @@ import '../support/state_strip.dart'
 import 'issue_screen_test.dart' show boxWords, inFoot;
 import 'note_to_agent_test.dart' show kestrelsNotes, openNotesOnThePhone;
 import 'page_answers_test.dart'
-    show editSend, inP9Thread, startOnPhone, tapOnP9;
+    show editSend, inP9Thread, openP9, startOnPhone, tapOnP9;
 import 'review_github_threads_test.dart' show inSheetThread;
 
 // What you pick with `$` and `#` in any box on the phone goes to its agent
@@ -88,7 +88,7 @@ void main() {
               sent: sentAs(note.text, note.chips),
               drawn: picksIn(
                 tester,
-                inP9Thread(find.byType(BubbleView)),
+                phone.inDecisionThread(find.byType(BubbleView)),
               ).join(' '),
             ),
             (
@@ -123,7 +123,7 @@ void main() {
               sent: sentAs(answer.text, answer.chips),
               drawn: picksIn(
                 tester,
-                inP9Thread(find.byType(BubbleView)),
+                phone.inDecisionThread(find.byType(BubbleView)),
               ).join(' '),
             ),
             (
@@ -173,7 +173,7 @@ void main() {
         ),
       );
       await startOnPhone(tester, backend);
-      await phone.openPhoneDecision(tester, PagesPage.p9.id);
+      await openP9(tester);
       final note = inP9Thread(find.byType(BubbleView)).last;
       await tapOnP9(tester, note);
       await phone.tapAndSettle(tester, actionOf(note, 'Edit'));
