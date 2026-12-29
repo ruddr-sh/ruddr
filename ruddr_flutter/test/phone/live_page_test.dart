@@ -316,6 +316,27 @@ void main() {
         expect(find.textContaining(RegExp(r'^(Ctrl|Alt)\+')), findsNothing);
       });
 
+      testWidgets(
+        'when the sync demo at localhost:5173 opens and ⋯ is tapped, '
+        'then Open in Chrome is dim, saying that only Ruddr reaches the page on your PC (L696).',
+        (tester) async {
+          await openShared(tester);
+          await openEach(tester, [syncDemo]);
+
+          await openMore(tester);
+
+          final row = find.widgetWithText(MenuItem, 'Open in Chrome');
+          expect(tester.widget<MenuItem>(row).onTap, isNull);
+          expect(
+            find.descendant(
+              of: row,
+              matching: find.text('Only Ruddr reaches this page on your PC'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
       testWidgets('when ⋯ and then Open in Chrome are tapped, '
           "then the share page opens in Chrome's tab.", (tester) async {
         await openShared(tester);

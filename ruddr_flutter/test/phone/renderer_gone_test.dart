@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show PageId;
+import 'package:ruddr_flutter/src/phone/live_page_screen.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -23,6 +24,7 @@ import 'live_page_test.dart'
         openOpenPages,
         pullRequest,
         showDesignPages,
+        syncDemo,
         threeSitesWeb;
 
 // A web view's renderer gone, as Android ends it under memory pressure
@@ -291,6 +293,28 @@ void main() {
       await letPageSettle(tester);
 
       expect(view.made, 2);
+    },
+  );
+
+  testWidgets(
+    'Given the sync demo open on the phone, gone on to a second address, and its server down since, '
+    "when its renderer goes and Android's Back is pressed, "
+    'then you go up from it, never back into a history that went (L696).',
+    (tester) async {
+      final web = threeSitesWeb();
+      await showDesignPages(tester, web);
+      await openEach(tester, [syncDemo]);
+      web.shownSite.go(Uri.parse('http://localhost:5173/#/search'));
+      await letPageSettle(tester);
+      web.siteFails = (url) =>
+          LoadFailed(url, reason: 'it refused the connection');
+
+      web.shownSite.rendererGoes();
+      await letPageSettle(tester);
+      await tester.binding.handlePopRoute();
+      await letPageSettle(tester);
+
+      expect(find.byType(LivePageScreen), findsNothing);
     },
   );
 
