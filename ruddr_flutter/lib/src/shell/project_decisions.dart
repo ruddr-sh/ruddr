@@ -480,10 +480,9 @@ class ChatDecisions extends HookConsumerWidget {
                         shown: shown,
                         views: views,
                         look: look,
-                        left: ref
+                        rows: ref
                             .read(listSpotsProvider)
-                            .scrollOf(chat, PanelKind.decisions)
-                            .opens,
+                            .rowsOf(chat, PanelKind.decisions),
                       ),
                   ],
                 ),
@@ -570,7 +569,7 @@ class _DecisionList extends ConsumerWidget {
     required this.shown,
     required this.views,
     required this.look,
-    this.left = false,
+    this.rows,
   });
 
   final List<Decision> decisions;
@@ -578,8 +577,8 @@ class _DecisionList extends ConsumerWidget {
   final DecisionsShownNotifier views;
   final _RowLook look;
 
-  /// Whether it was left scrolled down, and opens there.
-  final bool left;
+  /// How tall its rows stood, for one that keeps where you left it.
+  final GlideRows? rows;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -593,13 +592,12 @@ class _DecisionList extends ConsumerWidget {
       look: look,
       indent: indent,
     );
-    // A screen of them at a time, in the panel of a chat that opens (A687),
-    // or all of them where it was left scrolled down: it finds its place there
-    // by how tall the rows over it stand, which it measures from its top.
+    // A screen of them at a time, in the panel of a chat that opens (A687).
     return SliverInTurn(
       part: Part.rows,
-      stretch: left ? null : 480,
+      stretch: 480,
       sliver: GlideList(
+        rows: rows,
         children: _grouped(
           ref,
           listed,

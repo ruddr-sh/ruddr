@@ -224,6 +224,8 @@ void main() {
           CountedRow(key: ValueKey(n), laidOut: () => laidOut.add(n)),
       ];
       await tester.pumpWidget(listOf(rows));
+      // The rows it keeps past its view come in the frame after (A601).
+      await tester.pump();
       laidOut.clear();
 
       await tester.pumpWidget(

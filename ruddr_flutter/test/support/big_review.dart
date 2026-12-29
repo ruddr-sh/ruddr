@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show ThreadItem;
 import 'package:ruddr_flutter/src/shell/page_card.dart' show PageCardView;
 import 'package:ruddr_flutter/src/shell/path_tree.dart' show PathTreeRow;
 import 'package:ruddr_flutter/src/shell/review_list.dart';
@@ -89,22 +90,25 @@ abstract final class BigReview {
     address: ReviewPage.second,
   );
 
-  static FakeBackend backend() => ReviewPage.backend(
-    review: reviewOf(),
-    view: ReviewPage.viewOf([
-      for (var n = 1; n <= 80; n++) ...[
-        noteOf(n),
-        if (n.isEven)
-          PageEntry(
-            kind: PageEntryKind.reply,
-            at: DateTime(2026, 11, 6, 16).add(Duration(minutes: n)),
-            id: 'r$n',
-            note: 'n$n',
-            words: 'Yes, case $n is.',
-          ),
-      ],
-    ]),
-  )..reviewTestsGiven[ReviewPage.id] = TestsPage.tests;
+  /// The app with the review, and [lines] in its chat under its page's card.
+  static FakeBackend backend({List<ThreadItem> lines = const []}) =>
+      ReviewPage.backend(
+        lines: lines,
+        review: reviewOf(),
+        view: ReviewPage.viewOf([
+          for (var n = 1; n <= 80; n++) ...[
+            noteOf(n),
+            if (n.isEven)
+              PageEntry(
+                kind: PageEntryKind.reply,
+                at: DateTime(2026, 11, 6, 16).add(Duration(minutes: n)),
+                id: 'r$n',
+                note: 'n$n',
+                words: 'Yes, case $n is.',
+              ),
+          ],
+        ]),
+      )..reviewTestsGiven[ReviewPage.id] = TestsPage.tests;
 }
 
 /// Opens [BigReview] on the phone, [size] if given, from its line in Design

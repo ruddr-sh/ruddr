@@ -34,12 +34,12 @@ FakeBackend reviewOfLines(int count, {List<PageEntry> notes = const []}) =>
       ),
     );
 
-/// Your note on line [line] of [helpers].
-PageEntry noteOnLine(int line) => PageEntry(
+/// Your note [id] on line [line] of [helpers].
+PageEntry noteOnLine(int line, {String id = 'n1'}) => PageEntry(
   kind: PageEntryKind.note,
   at: DateTime(2026, 11, 6, 13, 50),
-  id: 'n1',
-  note: 'n1',
+  id: id,
+  note: id,
   words: 'Keep these together?',
   path: '$helpers:$line',
   text: 'line$line',

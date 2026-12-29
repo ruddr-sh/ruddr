@@ -2986,82 +2986,76 @@ class _BubbleViewState extends State<BubbleView> {
         _ => Text(stamp, style: stampStyle(context)),
       },
     );
-    final message = LayoutBuilder(
-      builder: (context, constraints) => Column(
-        crossAxisAlignment: yours
-            ? CrossAxisAlignment.end
-            : CrossAxisAlignment.start,
-        children: [
-          // The time it came over it, yours as the agent's, at its edge, and
-          // its Copy beside it (the chat page's `.who`). The agent's role
-          // comes with step 2; until then, its time alone.
-          LineBox(
-            fontSize: FontSizes.xs,
-            alignment: yours
-                ? AlignmentDirectional.centerEnd
-                : AlignmentDirectional.centerStart,
-            child: frame == null
-                ? time
-                : KeyedSubtree(key: frame.time, child: time),
-          ),
-          const SizedBox(height: 3),
-          ConstrainedBox(
-            constraints: yours
-                ? BoxConstraints(
-                    maxWidth: constraints.maxWidth * sizes.bubbleWidth,
-                  )
-                // The agent's across the whole column, as the chat page
-                // stretches its `.msg.agent .bubble`.
-                : BoxConstraints.tightFor(width: constraints.maxWidth),
-            // The whole bubble, its ground and its words, at the page's dim
-            // while it is on its way or queued, which comes up to full once
-            // the agent takes it. A long press on it takes it back on the
-            // phone ([_takesBack]).
-            child: PendingDim(
-              on: queued || sending != null,
-              child: GestureDetector(
-                key: _drawn,
-                onLongPress: _takesBack,
-                child: _ringed(
-                  yours,
-                  yours
-                      ? DecoratedBox(
-                          key: frame?.marks,
-                          decoration: BoxDecoration(
-                            color: palette.me,
-                            borderRadius: _yourCorners,
-                          ),
-                          child: Padding(
-                            // More room under its last line than over its
-                            // first.
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
-                            // As wide as what it holds is, which a code block
-                            // or a rule then spans, as app.css's blocks do.
-                            child: IntrinsicWidth(child: words),
-                          ),
-                        )
-                      // On the page, with no ground: the chat page's
-                      // `.msg.agent .bubble`, its room at the sides alone.
-                      : Padding(
-                          key: frame?.marks,
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: words,
+    final message = Column(
+      crossAxisAlignment: yours
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        // The time it came over it, yours as the agent's, at its edge, and
+        // its Copy beside it (the chat page's `.who`). The agent's role
+        // comes with step 2; until then, its time alone.
+        LineBox(
+          fontSize: FontSizes.xs,
+          alignment: yours
+              ? AlignmentDirectional.centerEnd
+              : AlignmentDirectional.centerStart,
+          child: frame == null
+              ? time
+              : KeyedSubtree(key: frame.time, child: time),
+        ),
+        const SizedBox(height: 3),
+        _InItsRoom(
+          // The agent's across the whole column, as the chat page
+          // stretches its `.msg.agent .bubble`.
+          share: yours ? sizes.bubbleWidth : null,
+          // The whole bubble, its ground and its words, at the page's dim
+          // while it is on its way or queued, which comes up to full once
+          // the agent takes it. A long press on it takes it back on the
+          // phone ([_takesBack]).
+          child: PendingDim(
+            on: queued || sending != null,
+            child: GestureDetector(
+              key: _drawn,
+              onLongPress: _takesBack,
+              child: _ringed(
+                yours,
+                yours
+                    ? DecoratedBox(
+                        key: frame?.marks,
+                        decoration: BoxDecoration(
+                          color: palette.me,
+                          borderRadius: _yourCorners,
                         ),
-                ),
+                        child: Padding(
+                          // More room under its last line than over its
+                          // first.
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 11),
+                          // As wide as what it holds is, which a code block
+                          // or a rule then spans, as app.css's blocks do.
+                          child: IntrinsicWidth(child: words),
+                        ),
+                      )
+                    // On the page, with no ground: the chat page's
+                    // `.msg.agent .bubble`, its room at the sides alone.
+                    : Padding(
+                        key: frame?.marks,
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: words,
+                      ),
               ),
             ),
           ),
-          Fold(
-            child: switch (sending) {
-              Sending() => widget.line,
-              null when queued =>
-                widget.line ?? _queuedLine(palette, stampStyle(context)),
-              null when _fromMemory => const FromMemoryLine(),
-              null => null,
-            },
-          ),
-        ],
-      ),
+        ),
+        Fold(
+          child: switch (sending) {
+            Sending() => widget.line,
+            null when queued =>
+              widget.line ?? _queuedLine(palette, stampStyle(context)),
+            null when _fromMemory => const FromMemoryLine(),
+            null => null,
+          },
+        ),
+      ],
     );
     return FramedMessage(child: message);
   }
@@ -3289,6 +3283,26 @@ class _BubbleViewState extends State<BubbleView> {
       ),
     );
   }
+}
+
+/// [child], a bubble, in the room of its message's column: yours at its end,
+/// as wide as it needs, up to [share] of the room; the agent's, with none,
+/// across it. Its room is read as it lays out, so that a chat that narrows,
+/// as beside a panel that opens, builds none of its messages again (A601).
+class _InItsRoom extends StatelessWidget {
+  const _InItsRoom({required this.share, required this.child});
+
+  final double? share;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (share) {
+    final share? => FractionallySizedBox(
+      widthFactor: share,
+      child: Align(alignment: AlignmentDirectional.topEnd, child: child),
+    ),
+    null => SizedBox(width: double.infinity, child: child),
+  };
 }
 
 /// The text of a message's [block], as written.

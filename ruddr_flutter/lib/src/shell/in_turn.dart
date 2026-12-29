@@ -227,9 +227,8 @@ class SliverInTurn extends SingleChildRenderObjectWidget {
 
   final Part part;
 
-  /// How much of the view comes in a turn: what a frame can build of it; null
-  /// for all of it with what it stands in.
-  final double? stretch;
+  /// How much of the view comes in a turn: what a frame can build of it.
+  final double stretch;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -242,7 +241,7 @@ class _RenderSliverInTurn extends RenderProxySliver {
 
   final Opening? _opening;
   final Part _part;
-  final double? _stretch;
+  final double _stretch;
 
   /// How far into the view its rows stand; null once they all do, with those
   /// the list builds past it.
@@ -251,9 +250,7 @@ class _RenderSliverInTurn extends RenderProxySliver {
 
   void _comes() {
     _takeBack = null;
-    if ((_reach, _stretch) case (final reach?, final stretch?)) {
-      _reach = reach + stretch;
-    }
+    if (_reach case final reach?) _reach = reach + _stretch;
     markNeedsLayout();
   }
 

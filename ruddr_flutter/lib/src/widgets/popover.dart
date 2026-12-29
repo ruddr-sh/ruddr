@@ -3243,6 +3243,10 @@ class RightClickMenu extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final at = useState<Offset?>(null);
     final asked = useState(0);
+    // How many of its asks its menu has been built for: each opens it once,
+    // so that a menu that goes with what the row does, and comes back with
+    // it, waits for the next.
+    final answered = useRef(0);
     final row = useMemoized(Object.new);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final screen = phone ? RowMenus._of(context) : null;
@@ -3267,6 +3271,8 @@ class RightClickMenu extends HookConsumerWidget {
       excludeFromSemantics: true,
       child: buildRow == null ? child : buildRow(openMenu),
     );
+    final before = answered.value;
+    answered.value = asked.value;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -3281,13 +3287,15 @@ class RightClickMenu extends HookConsumerWidget {
               : null,
           child: target,
         ),
-        if (enabled && screen == null)
+        // Nothing of it until its first ask, as a list has one on each row.
+        if (enabled && screen == null && asked.value > 0)
           Positioned(
             left: at.value?.dx ?? 0,
             top: at.value?.dy ?? 0,
             child: _AtPointer(
               at: true,
               child: AskedFor(
+                before: before,
                 asked: asked.value,
                 builder: (context, asked) => menu(context, ref, asked),
               ),

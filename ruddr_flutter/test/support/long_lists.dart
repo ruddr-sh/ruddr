@@ -35,6 +35,28 @@ import 'motion.dart' show settle;
   );
 }
 
+/// How many of what [rows] finds the list [scroll] has built, and how many
+/// of them stand out of sight, wholly past the list's screen (A601).
+({int built, int outOfSight}) builtInSight(
+  WidgetTester tester, {
+  required Finder scroll,
+  required Finder rows,
+}) {
+  final screen = tester.getRect(scroll);
+  final built = rows.evaluate();
+  return (
+    built: built.length,
+    outOfSight: built.where((row) {
+      final box = row.renderObject! as RenderBox;
+      final drawn = MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Offset.zero & box.size,
+      );
+      return !screen.overlaps(drawn);
+    }).length,
+  );
+}
+
 /// How tall the long list in [list] stands, all its rows together, as far
 /// as it has laid them out ([GlideList]).
 double listExtentIn(WidgetTester tester, Finder list) => tester

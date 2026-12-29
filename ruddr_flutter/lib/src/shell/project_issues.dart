@@ -660,6 +660,8 @@ class IssuesTabList extends HookConsumerWidget {
                 .read(issueOpenedProvider(id).notifier)
                 .open(row.number, from: ProjectPage.issues),
     );
+    final spots = ref.read(listSpotsProvider);
+    final listed = (tab, project.gitHub);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final sides = ProjectIssuesList.sidesOf(context);
     // Under the phone's tabs, which keep their own room.
@@ -677,17 +679,13 @@ class IssuesTabList extends HookConsumerWidget {
         child: GlideScrollView.slivers(
           // Each tab stands where you left it, what Find finds from its
           // top (A344).
-          spot: found != null
-              ? null
-              : ref.read(listSpotsProvider).projectScrollOf(id, (
-                  tab,
-                  project.gitHub,
-                )),
+          spot: found != null ? null : spots.projectScrollOf(id, listed),
           padding: padding,
           slivers: [
             // No column is named on the phone, whose rows stand in lines.
             if (!phone) const SliverToBoxAdapter(child: IssueColumnsHead()),
             GlideList(
+              rows: found != null ? null : spots.projectRowsOf(id, listed),
               children: [
                 if (issues?.outOfReachSince case final since?)
                   GitHubOutOfReach(

@@ -165,9 +165,10 @@ class ChatFoundList extends HookConsumerWidget {
     ]);
     final lit = useRef(words);
     if (finding.told || finding.before.isEmpty) lit.value = words;
-    final spot = ref.read(listSpotsProvider).scrollOf(chat, PanelKind.find);
+    final spots = ref.read(listSpotsProvider);
+    final spot = spots.scrollOf(chat, PanelKind.find);
     final scroll = useWheelGlideController(spot: spot);
-    final rows = useMemoized(GlideRows.new);
+    final rows = spots.rowsOf(chat, PanelKind.find);
     useEffect(() {
       scheduleMicrotask(() {
         if (context.mounted) ref.read(chatFindProvider(chat).notifier).shows();

@@ -952,6 +952,12 @@ class ReviewThreadInline extends StatelessWidget {
   }
 }
 
+/// A thread as the code shows it under its lines ([ReviewCode.threadOf]):
+/// how it's drawn, and what it's drawn [from], by which the code keeps it
+/// built, as it does a line; none for one drawn again each time, as a new
+/// note's box, which follows what you write.
+typedef InlineThread = ({Object? from, Widget Function() draw});
+
 /// [child], a thread inline or a new note's box, kept in sight over what
 /// [covered] says stands over the code while your cursor is in its box
 /// ([KeptInSight]; L617), so that you see all of what you write in, and its
@@ -2575,7 +2581,7 @@ class ReviewCode extends StatefulWidget {
   final ReviewBox takenKind;
 
   /// What a thread inline shows, folded and open ([CodeThread]).
-  final Widget Function(CodeThread thread)? threadOf;
+  final InlineThread Function(CodeThread thread)? threadOf;
 
   /// What a row its place draws itself shows ([CodeAside]): History's row
   /// of a commit's file (A296).
@@ -4359,8 +4365,12 @@ class _ReviewCodeState extends State<ReviewCode>
           _endsWithCursor(row) ? Object() : null,
         );
       // Its place draws it, as it stands each time the code builds.
-      case CodePeek() || CodeThread() || CodeAside():
+      case CodePeek() || CodeAside():
         return Object();
+      // And a thread, by what its place draws it from.
+      case CodeThread(:final growth):
+        final from = widget.threadOf?.call(row).from;
+        return from == null ? Object() : (from, growth, _threadRoom, palette);
       // Its bars, by its place, as the rows of a file whose lines are on
       // their way are laid out again, as each change of the review lays
       // them out, built again for none of that (A273's measure); the first
@@ -4425,6 +4435,16 @@ class _ReviewCodeState extends State<ReviewCode>
       (widget.focus?.hasFocus ?? false) &&
       _cursorNow?.index == widget.layout.indexOf(row.id);
 
+  /// The room a thread's card has open, short of a line of the code over
+  /// it and one under it.
+  double get _threadRoom => math.max(
+    threadFoldHeight,
+    _paneHeight -
+        widget.metrics.top -
+        widget.metrics.foot -
+        2 * threadFoldHeight,
+  );
+
   /// [row] as built last, while what it's drawn from stands; else built
   /// again.
   Widget _builtRow(CodeRow row, CodeLines? taken, Palette palette) {
@@ -4442,13 +4462,7 @@ class _ReviewCodeState extends State<ReviewCode>
           child: CodeThreadBox(
             layout: widget.layout,
             id: row.id,
-            room: math.max(
-              threadFoldHeight,
-              _paneHeight -
-                  widget.metrics.top -
-                  widget.metrics.foot -
-                  2 * threadFoldHeight,
-            ),
+            room: _threadRoom,
             child: Padding(
               padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
               // As tall as what it shows, never the room it's given.
@@ -4458,7 +4472,8 @@ class _ReviewCodeState extends State<ReviewCode>
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: threadWidest),
                   child:
-                      widget.threadOf?.call(thread) ?? const SizedBox.shrink(),
+                      widget.threadOf?.call(thread).draw() ??
+                      const SizedBox.shrink(),
                 ),
               ),
             ),

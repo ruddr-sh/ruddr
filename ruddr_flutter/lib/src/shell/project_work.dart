@@ -479,6 +479,11 @@ class ProjectWork extends HookConsumerWidget {
                 // as the cursor goes into it.
                 SliverToBoxAdapter(child: head),
                 GlideList(
+                  rows: chat == null || finding
+                      ? null
+                      : ref
+                            .read(listSpotsProvider)
+                            .rowsOf(chat, CodeShows.work),
                   children: [
                     for (final group in ReviewGroup.values)
                       if (groups[group] case final shown?
