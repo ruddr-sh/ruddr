@@ -62,6 +62,12 @@ class ScrolledSelection extends StatefulWidget {
 
   final Widget child;
 
+  /// How fast a drag past a scroll view's edge scrolls it, for how far past
+  /// it is ([EdgeDraggingAutoScroller.velocityScalar]): a selection's here,
+  /// and a finger's that takes lines of the phone's code (A530).
+  static const velocity = _ScrollableSelectionContainerDelegate
+      ._kDefaultSelectToScrollVelocityScalar;
+
   @override
   State<ScrolledSelection> createState() => _ScrolledSelectionState();
 }
