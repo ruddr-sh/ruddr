@@ -1,14 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ruddr_server/src/pages/page_pictures.dart';
+import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../transcripts/support/fixtures.dart' show scratchFolder;
 import 'support/picture_colours.dart';
 
 /// A page's pictures (S93; pages.md, A page's picture): each version
@@ -314,4 +317,59 @@ void main() {
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
+
+  group(
+    'Given a version whose light picture is kept, and no dark one, its pictures read off the server\'s loop,',
+    () {
+      late String folder;
+      late PagePictures pictures;
+      late int reads;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        await File(
+          PagePictures.fileOf(folder, dark: false),
+        ).writeAsString('v1 in the light');
+        final aside = ReadsAside();
+        addTearDown(aside.close);
+        reads = 0;
+        pictures = PagePictures(
+          chromium: null,
+          home: folder,
+          readAside: <R>(read) {
+            reads++;
+            return aside.run(read);
+          },
+        );
+        addTearDown(pictures.close);
+      });
+
+      test(
+        'when a phone and a PC ask for the light one at once, '
+        'then both have it, and it was read once.',
+        () async {
+          final both = await Future.wait([
+            pictures.kept(folder, dark: false),
+            pictures.kept(folder, dark: false),
+          ]);
+
+          expect(
+            [for (final picture in both) utf8.decode(picture!)],
+            ['v1 in the light', 'v1 in the light'],
+          );
+          expect(reads, 1);
+        },
+      );
+
+      test(
+        'when the dark one is asked for, '
+        'then it\'s told as not there.',
+        () async {
+          final picture = await pictures.kept(folder, dark: true);
+
+          expect(picture, isNull);
+        },
+      );
+    },
+  );
 }
