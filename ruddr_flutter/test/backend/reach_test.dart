@@ -16,7 +16,8 @@ import 'reconnecting_test.dart' show Server;
 // the streams [reconnecting] opens tell it: lost once a stream that dropped
 // failed to open again too, since the drop, unless another heard the server
 // since; reached as soon as one hears it, the others opening again at once;
-// and Try now opens every stream waiting, at once. A stop the server said
+// and Try now opens every stream waiting, at once, as the phone's return
+// does, which begins their waits anew (A566). A stop the server said
 // it makes, as it restarts, is no loss for 60 s (S301).
 
 /// The app's streams through [reconnecting] with [reach], one on each of
@@ -112,6 +113,31 @@ void main() {
       await streams.close(tester);
 
       expect(tries, 2);
+    },
+  );
+
+  testWidgets(
+    "Given two of the app's streams, each on a server of its own, both gone 20 s ago, "
+    'when the phone comes back in sight, the servers still away, '
+    'then the next try the window names is a first wait away, not the longest.',
+    (tester) async {
+      final servers = [
+        Server(tester.binding.clock),
+        Server(tester.binding.clock),
+      ];
+      final reach = Reach(clock: tester.binding.clock);
+      final streams = Streams(servers, reach);
+      await tester.pump();
+      servers.forEach(goAway);
+      await tester.pump(const Duration(seconds: 20));
+
+      reach.tryAnew();
+      final back = tester.binding.clock.now();
+      await tester.pump();
+      final next = reach.value.nextTry;
+      await streams.close(tester);
+
+      expect(next, back.add(backoff(0)));
     },
   );
 

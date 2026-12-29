@@ -10,6 +10,7 @@ import 'package:ruddr_client/local_server.dart'
 import '../model/phone_pairing.dart';
 import 'anywhere_way.dart';
 import 'backend.dart' show KeyChanged, NoWayIn;
+import 'reach.dart';
 import 'server_address.dart';
 import 'token_keep.dart';
 
@@ -148,6 +149,10 @@ final class PinnedHttps extends HttpOverrides {
                 takes(certificate.der, host: url.host, port: url.port),
           ),
         );
+    // One that fails is told to who waits for the task's socket. The task's
+    // cancel takes it too, so that a client that let go of it first leaves
+    // no failure nobody heard (A566).
+    secured.ignore();
     return Future.value(
       ConnectionTask.fromSocket(
         secured,
@@ -300,6 +305,7 @@ final class PhoneWays {
   /// keeps nothing.
   Future<void> end() async {
     _ended = true;
+    unawaited(_back.close());
     await _changes?.cancel();
     await _refusals?.cancel();
     await _anywhere?.close();
@@ -309,12 +315,17 @@ final class PhoneWays {
   /// coming to the front, until it [end]s (A435): the ways in nearer than
   /// the one the phone goes by are asked again, and its calls and streams
   /// move to the first that answers ([LocalServer.lookNearer]). It asks at
-  /// no other time. Anywhere, where a relay refused the phone, is dialled
-  /// again at the next look ([tryNow]).
-  void hear(Stream<void> changes) {
+  /// no other time. A phone out of its PC's reach tries that moment, on
+  /// every way (A566): a look under way asks the ways in again ([_find]),
+  /// Anywhere is dialled as on a new network ([AnywhereWay.networkChanged]),
+  /// and each stream of [reach] that waits to open again opens, its waits
+  /// beginning anew ([Reach.tryAnew]).
+  void hear(Stream<void> changes, Reach reach) {
     if (_ended) return;
     _changes = changes.listen((_) {
-      tryNow();
+      _back.add(null);
+      _anywhere?.networkChanged();
+      reach.tryAnew();
       unawaited(server.lookNearer());
     });
   }
@@ -324,6 +335,9 @@ final class PhoneWays {
   void tryNow() => _anywhere?.tryNow();
 
   StreamSubscription<void>? _changes;
+
+  /// Tells the look under way each change [hear] hears, at once.
+  final _back = StreamController<void>.broadcast(sync: true);
 
   /// What a look gives once its ways ended: nothing, ever, so that each
   /// stream that waits for it waits on, reaching nowhere.
@@ -392,19 +406,44 @@ final class PhoneWays {
   /// Wi-Fi's whenever it answers, at once as at home, else the tailnet's,
   /// within [wifiAhead] of its answer while the Wi-Fi's hasn't, as away
   /// from home; each look again goes back to the Wi-Fi's as it answers;
-  /// only when neither answers, Anywhere's ([_overAnywhere]). Or, with none
-  /// kept, the build's address. None looks before [begin], nor once it
-  /// [end]ed.
+  /// only when neither answers, Anywhere's ([_overAnywhere]). Each time the
+  /// phone is back meanwhile ([hear]; A566), it asks the ways in again
+  /// beside what it asked before, which may never answer, and takes the
+  /// first of them all that does. Or, with none kept, the build's address.
+  /// None looks before [begin], nor once it [end]ed.
   Future<Uri?> _find() async {
     await _begun.future;
     if (_ended) return _never();
     final pc = _pc;
     if (pc == null) return built;
-    final wayIn = await _firstOf(pc.ways);
-    if (_ended) return _never();
-    if (wayIn != null || _anywhere == null) return wayIn;
-    if (!_anywhereDials.isCompleted) _anywhereDials.complete();
-    return _overAnywhere(pc);
+    final found = Completer<Uri?>();
+    var asked = 0;
+    Future<void> ask(Future<Uri?> Function() ways) async {
+      asked++;
+      Uri? way;
+      try {
+        way = await ways();
+      } on Object {
+        // A way that fails is none.
+      }
+      asked--;
+      if (_ended || found.isCompleted) return;
+      if (way != null || asked == 0) found.complete(way);
+    }
+
+    unawaited(
+      ask(() async {
+        final wayIn = await _firstOf(pc.ways);
+        if (wayIn != null || _anywhere == null) return wayIn;
+        if (_ended || found.isCompleted) return null;
+        if (!_anywhereDials.isCompleted) _anywhereDials.complete();
+        return _overAnywhere(pc);
+      }),
+    );
+    final backs = _back.stream.listen((_) => ask(() => _firstOf(pc.ways)));
+    final way = await found.future;
+    unawaited(backs.cancel());
+    return way;
   }
 
   /// The first to answer of the PC's ways in nearer than [at], the one the
@@ -413,7 +452,7 @@ final class PhoneWays {
   /// [begin], none. It asks once all that the look before asked has
   /// answered or run out: one that took the tailnet's still waits for the
   /// Wi-Fi's then, and a way is never asked twice at once by the phone's
-  /// changes of network.
+  /// changes of network while it reaches its PC.
   Future<Uri?> _nearer(Uri at) async {
     final pc = _pc;
     if (pc == null || !_begun.isCompleted) return null;
@@ -439,12 +478,12 @@ final class PhoneWays {
         return answers;
       },
     );
-    _asked = Future.wait(asks);
+    _asked = Future.wait([_asked, ...asks]);
     return first;
   });
 
-  /// Done once every way the last look asked has answered or run out, those
-  /// it took another before included.
+  /// Done once every way the looks until now asked has answered or run out,
+  /// those they took another before included.
   Future<void> _asked = Future.value();
 
   /// The phone goes by [way] now: by one of its PC's ways in, it leaves

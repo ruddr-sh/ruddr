@@ -32,9 +32,15 @@ abstract interface class AnywhereWay {
   Future<bool> reach(PairedPc pc);
 
   /// Its next [reach] dials, whatever a relay's refusal has it wait for
-  /// (A441): as you come back to Ruddr, as the phone's network changes, or
-  /// as you ask it to try again.
+  /// (A441): as you ask it to try again.
   void tryNow();
+
+  /// The phone's network changed or came back, or you came back to Ruddr
+  /// (A566): its next [reach] dials ([tryNow]) by an endpoint of its own, as
+  /// does the dial under way, since iroh waits ever longer between its tries
+  /// while a phone is offline; and a connection that answers no more closes,
+  /// for the phone to dial again.
+  void networkChanged();
 
   /// A connection to [pc]'s server's Wi-Fi listener, as a socket of the
   /// phone's own, over the connection [reach] stands: TLS is the https's,
@@ -155,6 +161,14 @@ final class RuddrSh implements AnywhereCloud {
 /// - **One gone silent:** through a relay alone, a connection that heard
 ///   nothing for [silentWithin] closes, so that the phone dials again
 ///   ([_closeOnceSilent]; A564).
+/// - **The phone's network back** ([networkChanged]; A566): iroh dials a
+///   relay that stayed out of reach at growing steps, up to 32 s apart, and
+///   nothing tells it that the network is back. So an endpoint from before
+///   gives way to a new one, by which the dial under way goes on at once,
+///   unless a connection on it answers within [answersWithin]. Where nothing
+///   tells the app either, as a router's internet back, each dial that ends
+///   at none of its relays has the next go by a new one too
+///   ([_bindAnewOffline]).
 /// - **Left** as the phone goes by another way ([leave]; A435): its
 ///   endpoint closes, its connections with it, once the streams on them
 ///   ended.
@@ -188,6 +202,17 @@ final class IrohAnywhere implements AnywhereWay {
   /// the connection up after 30 s.
   static const silentWithin = Duration(seconds: 10);
 
+  /// How long a connection may hear nothing, asked as the phone's network
+  /// changed, before the phone closes it and dials again (A566): what's lost
+  /// goes out again within 2 s, so it had a second try.
+  static const answersWithin = Duration(seconds: 3);
+
+  /// How long its endpoint stays the one it dials by, whatever the phone's
+  /// network does meanwhile (A566): iroh's tries are still under 2 s apart
+  /// on one so new, and one change of network is often told twice, as it
+  /// connects and as it's found to reach the internet.
+  static const newFor = Duration(seconds: 2);
+
   /// Where the phone's key and the address it last reached each server at
   /// are kept.
   final TokenKeep keep;
@@ -212,8 +237,18 @@ final class IrohAnywhere implements AnywhereWay {
   /// after a relay's denial ([_closeOnceDenied]).
   Future<Endpoint?>? _endpoint;
 
+  /// When it bound its endpoint.
+  DateTime? _boundAt;
+
+  /// Done as its endpoint gives way to a new one ([_bindAnew]); another for
+  /// each.
+  var _anew = Completer<void>();
+
   /// What its endpoint's relays tell of it.
   StreamSubscription<List<RelayStatus>>? _relayStatus;
+
+  /// Whether its endpoint is at one of its relays, as they last told.
+  var _atRelay = false;
 
   /// Done as a relay denies its endpoint's key; another once one lets it in,
   /// or it's told to try now.
@@ -284,6 +319,7 @@ final class IrohAnywhere implements AnywhereWay {
       _dialing.remove(server);
       _closeOnceLeft();
       _closeOnceDenied();
+      _bindAnewOffline();
     });
   }
 
@@ -291,6 +327,55 @@ final class IrohAnywhere implements AnywhereWay {
   void tryNow() {
     _dialsAt = null;
     if (_denied.isCompleted) _denied = Completer();
+  }
+
+  @override
+  void networkChanged() {
+    tryNow();
+    _bindAnew();
+    _connections.forEach(_closeUnlessHeard);
+  }
+
+  /// Closes its endpoint, unless it's [newFor] or a connection stands on it:
+  /// the dial under way, or the next, binds another.
+  void _bindAnew() {
+    final boundAt = _boundAt;
+    if (boundAt == null ||
+        _now().difference(boundAt).abs() < newFor ||
+        _connections.isNotEmpty) {
+      return;
+    }
+    unawaited(_unbind());
+    _anew.complete();
+    _anew = Completer();
+  }
+
+  /// Has the next dial bind another endpoint once the last one ended at none
+  /// of its relays, as offline.
+  void _bindAnewOffline() {
+    if (relays.isNotEmpty && !_atRelay && _dialing.isEmpty) _bindAnew();
+  }
+
+  /// Closes [connection] to [server] where it hears nothing within
+  /// [answersWithin], asked now by a datagram of no bytes, which iroh
+  /// answers at the other end at once, and its endpoint once none stands on
+  /// it ([_bindAnew]). One that takes no datagram is left to
+  /// [_closeOnceSilent].
+  Future<void> _closeUnlessHeard(String server, Connection connection) async {
+    final heard = connection.stats.udpRxDatagrams;
+    try {
+      connection.sendDatagram(const []);
+    } on Object {
+      return;
+    }
+    await Future<void>.delayed(answersWithin);
+    if (!identical(_connections[server], connection) ||
+        connection.stats.udpRxDatagrams != heard) {
+      return;
+    }
+    _forget(server, connection);
+    connection.close();
+    _bindAnew();
   }
 
   /// Forgets every denial: the next one is the first.
@@ -331,6 +416,8 @@ final class IrohAnywhere implements AnywhereWay {
   Future<void> _unbind() async {
     final bound = _endpoint;
     _endpoint = null;
+    _boundAt = null;
+    _atRelay = false;
     _connections.clear();
     unawaited(_relayStatus?.cancel());
     _relayStatus = null;
@@ -447,15 +534,12 @@ final class IrohAnywhere implements AnywhereWay {
   /// Dials [server], once: at the address it last stood at, else at the
   /// home relay ruddr.sh names, each with all of [relays] beside it; and
   /// keeps where it stands, as iroh reports the connection's paths, as they
-  /// open and close while it stands ([_keepWhereItStands]).
+  /// open and close while it stands ([_keepWhereItStands]). As its endpoint
+  /// gives way to a new one ([_bindAnew]), it starts over by that one.
   Future<bool> _dial(String server) async {
     if (_closed) return false;
-    final endpoint = await (_endpoint ??= _bind());
-    if (endpoint == null) {
-      _endpoint = null;
-      return false;
-    }
-    final id = PublicKey.fromBytes(
+    // Read once an endpoint bound, which loads iroh's library.
+    late final id = PublicKey.fromBytes(
       base64Url.decode(base64Url.normalize(server)),
     );
     EndpointAddr by(List<String> named, {List<String> directs = const []}) =>
@@ -467,23 +551,42 @@ final class IrohAnywhere implements AnywhereWay {
           ipAddrs: directs,
         );
     final kept = await keep.anywhereAt(server);
-    if (kept != null) {
-      _addresses[server] = by(kept.relays, directs: kept.directs);
-    }
-    // The endpoint's lookup gives iroh the address kept.
-    var reached = kept == null
-        ? null
-        : await _connect(
-            endpoint,
-            EndpointAddr(id),
-            relayed: kept.directs.isEmpty,
-          );
-    if (reached == null && !_denied.isCompleted && !endpoint.isClosed) {
-      final relay = await cloud.homeRelay(endpointIdHex(server)!);
-      if (relay != null && !endpoint.isClosed) {
-        reached = await _connect(endpoint, by([relay]), relayed: true);
+    // Closed meanwhile, it would bind an endpoint nothing closes.
+    if (_closed) return false;
+    Connection? reached;
+    bool again;
+    do {
+      final bound = _endpoint ??= _bind();
+      // Whether it still goes by the endpoint this try dials by: one left
+      // behind asks nothing more.
+      bool stays() => identical(_endpoint, bound);
+      final endpoint = await bound;
+      if (endpoint == null) {
+        _endpoint = null;
+        break;
       }
-    }
+      if (kept != null) {
+        _addresses[server] = by(kept.relays, directs: kept.directs);
+      }
+      reached = await Future.any([
+        () async {
+          // The endpoint's lookup gives iroh the address kept.
+          final there = kept == null
+              ? null
+              : await _connect(
+                  endpoint,
+                  EndpointAddr(id),
+                  relayed: kept.directs.isEmpty,
+                );
+          if (there != null || _denied.isCompleted || !stays()) return there;
+          final relay = await cloud.homeRelay(endpointIdHex(server)!);
+          if (relay == null || !stays()) return null;
+          return _connect(endpoint, by([relay]), relayed: true);
+        }(),
+        _anew.future.then((_) => null),
+      ]);
+      again = reached == null && !stays();
+    } while (again && !_closed);
     _addresses.remove(server);
     if (reached == null) return false;
     final connection = reached;
@@ -592,23 +695,30 @@ final class IrohAnywhere implements AnywhereWay {
     EndpointAddr address, {
     required bool relayed,
   }) async {
+    final connecting = endpoint.connect(address, utf8.encode(anywhereAlpn));
+    Connection? connection;
     try {
-      final connecting = endpoint
-          .connect(address, utf8.encode(anywhereAlpn))
-          .timeout(dialWithin);
-      if (!relayed) return await connecting;
-      return await Future.any<Connection?>([
+      connection = await Future.any<Connection?>([
         connecting,
-        _denied.future.then((_) => null),
-      ]);
+        if (relayed) _denied.future.then((_) => null),
+      ]).timeout(dialWithin);
     } on Object {
-      return null;
+      // An address that answers no more, or not in time.
     }
+    if (connection == null) {
+      // iroh dials on: one that connects after its time closes as it comes,
+      // so that it never stands beside the next (A566).
+      unawaited(
+        connecting.then((late) => late.close(), onError: (Object _) {}),
+      );
+    }
+    return connection;
   }
 
   /// The phone's endpoint, bound on its key with the app's own lookup,
   /// what its relays say of its key heard; none where it can't bind.
   Future<Endpoint?> _bind() async {
+    _boundAt = _now();
     final Endpoint endpoint;
     try {
       await _init();
@@ -623,10 +733,11 @@ final class IrohAnywhere implements AnywhereWay {
     }
     if (relays.isNotEmpty) {
       _relayStatus = endpoint.homeRelayStatus().listen((statuses) {
+        _atRelay = statuses.any((status) => status.connected);
         if (statuses.any((status) => status.authDeniedReason != null)) {
           if (!_denied.isCompleted) _denied.complete();
           _closeOnceDenied();
-        } else if (statuses.any((status) => status.connected)) {
+        } else if (_atRelay) {
           _forgetDenials();
         }
       });
@@ -776,6 +887,10 @@ final class AnywhereBehind implements AnywhereWay {
   /// does at each ask of it.
   @override
   void tryNow() => _made?.tryNow();
+
+  /// Tells its own way, where it made one; the app hears its own network.
+  @override
+  void networkChanged() => _made?.networkChanged();
 
   /// Leaves its own way, where it made one; never the app's, whose phone
   /// goes by its own.

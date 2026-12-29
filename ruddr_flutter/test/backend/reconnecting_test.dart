@@ -292,6 +292,49 @@ void main() {
     );
   });
 
+  group(
+    'Given a stream that dropped three times in a row and tries again,',
+    () {
+      late Openings openings;
+      late Reach reach;
+
+      setUp(() async {
+        openings = Openings();
+        reach = Reach();
+        final listening = reconnecting(
+          openings.open,
+          wait: openings.wait,
+          reach: reach,
+        ).listen((_) {});
+        addTearDown(listening.cancel);
+        await pumpEventQueue();
+        await openings.drop();
+        await openings.drop();
+        await openings.drop();
+      });
+
+      test(
+        'when the phone comes back in sight and that try and the next fail, '
+        'then the waits after them are for a first try and a second.',
+        () async {
+          reach.tryAnew();
+          await openings.drop();
+          await openings.drop();
+
+          expect(openings.waits, [0, 1, 2, 0, 1]);
+        },
+      );
+
+      test('when you ask it to try now and that try fails, '
+          'then the wait after it is for a fourth.', () async {
+        reach.tryNow();
+        await openings.drop();
+
+        expect(openings.waits, [0, 1, 2, 3]);
+      });
+    },
+  );
+
   // testWidgets fails a test that leaves a timer pending once it ends.
   group(
     "Given a stream that reconnects, heard once, an hour its wait after a drop, 0 what it says at one,",

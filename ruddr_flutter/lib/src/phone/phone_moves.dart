@@ -13,7 +13,8 @@ const networkChannel = EventChannel('ruddr/network');
 /// Each time the phone may be nearer its PC than it was (A435;
 /// anywhere.md, *What it is*), for its ways in to ask ([PhoneWays.hear]):
 /// - its network changed, as the runner tells it: from mobile data to a
-///   Wi-Fi, from one Wi-Fi to another, or the tailnet coming up;
+///   Wi-Fi, from one Wi-Fi to another, or the tailnet coming up; or it came
+///   back, as after a lift (A566);
 /// - the app came to the front, which hears nothing while iOS or Android
 ///   holds it still behind.
 ///

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
 import '../support/anywhere_ways.dart';
+import '../support/iroh.dart' show until;
 import '../support/local_servers.dart';
 import '../support/on_phone.dart';
 import '../support/pc_tls.dart';
@@ -690,6 +691,75 @@ void main() {
   );
 
   group(
+    "Given a phone that lost Studio-PC, whose Wi-Fi's way in is at 127.0.0.2 and its tailnet's at 127.0.0.1, its dial through Anywhere under way and never answered,",
+    () {
+      late StandingPhone phone;
+
+      setUp(() async {
+        final wifi = await fakeRuddr(
+          port,
+          address: InternetAddress('127.0.0.2'),
+          secure: testPcSecurity(),
+        );
+        phone = await StandingPhone.start(
+          MemoryTokens(
+            'phone-token',
+            PairedPc(
+              addresses: const ['127.0.0.2', '127.0.0.1'],
+              port: port,
+              key: testPcKey,
+              name: 'Studio-PC',
+              endpointId: testServerId,
+            ),
+          ),
+          anywhere: _unanswered,
+        );
+        await wifi.stop();
+        await until(
+          () async => await phone.dialsOfAnywhere() > 0,
+          what: 'the phone to dial Anywhere',
+        );
+      });
+
+      test(
+        'when its Wi-Fi is back, where the PC answers, '
+        'then it hears the PC again there within 5 s, not once its dial is out of time.',
+        () async {
+          await fakeRuddr(
+            port,
+            address: InternetAddress('127.0.0.2'),
+            secure: testPcSecurity(),
+          );
+          final waiting = Stopwatch()..start();
+          await phone.networkChanges();
+          await phone.untilHeard(2);
+          final took = waiting.elapsed;
+          final stands = await phone.stands();
+
+          expect(took, lessThan(_backWithin));
+          expect(stands.host, '127.0.0.2');
+        },
+      );
+
+      test(
+        'when its tailnet is back, where the PC answers, '
+        'then it hears the PC again there within 5 s, not once its dial is out of time.',
+        () async {
+          await fakeRuddr(port, secure: testPcSecurity());
+          final waiting = Stopwatch()..start();
+          await phone.networkChanges();
+          await phone.untilHeard(2);
+          final took = waiting.elapsed;
+          final stands = await phone.stands();
+
+          expect(took, lessThan(_backWithin));
+          expect(stands.host, '127.0.0.1');
+        },
+      );
+    },
+  );
+
+  group(
     "Given a phone at home that keeps Studio-PC and watches its machine on its Wi-Fi's way in, 127.0.0.2, the PC answering on its tailnet's, 127.0.0.1, too,",
     () {
       late StandingPhone phone;
@@ -763,6 +833,14 @@ void main() {
 /// as a phone in an isolate of its own makes it there.
 StandInAnywhere Function(TokenKeep keep) _through(int behind) =>
     (_) => StandInAnywhere(behind: behind);
+
+/// A way through Anywhere whose dial is never answered.
+StandInAnywhere _unanswered(TokenKeep keep) =>
+    StandInAnywhere(behind: 1, answering: Completer<void>().future);
+
+/// The rule (A566): within it of the network's return, the phone is through
+/// to its PC or tries it anew.
+const _backWithin = Duration(seconds: 5);
 
 /// Reaches the server at [host] on [port] over a connection of its own, as
 /// each ask of a phone's look does: an ask sent before it is there by then.
