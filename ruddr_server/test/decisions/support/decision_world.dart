@@ -391,6 +391,7 @@ final class DecisionWorld {
       asks: chats.asks,
       saves: saves,
       wakes: wakes,
+      notStarted: chats.team.notStarted,
       images: images,
       pictures: _pictures?.call(),
       teamUnits: _teamUnits,

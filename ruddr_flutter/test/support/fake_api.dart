@@ -1113,6 +1113,9 @@ class FakeApi implements ServerApi {
     return teamTemplates.firstWhere((team) => team.name == name);
   }
 
+  /// Why the server refuses a team's start; null as it takes it.
+  wire.AgentException? teamRefusal;
+
   @override
   Future<wire.AgentView> startTeam(
     String cwd,
@@ -1120,6 +1123,7 @@ class FakeApi implements ServerApi {
     String? name,
   }) async {
     calls.add(['startTeam', cwd, template, name]);
+    if (teamRefusal case final refusal?) throw refusal;
     return wire.AgentView(
       id: 't12',
       chatId: 12,

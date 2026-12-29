@@ -950,6 +950,8 @@ Future<Serverpod> _start(
     saves: saves,
     // A member's compaction not seen, told to its coordinator (S483).
     notSeen: notSeen,
+    // A member New team couldn't start, told to its coordinator (L698).
+    notStarted: team.notStarted,
     // A routine's run, a message of its own (S682).
     runs: routines,
     // Your notes' images, with their chat's (S84).
