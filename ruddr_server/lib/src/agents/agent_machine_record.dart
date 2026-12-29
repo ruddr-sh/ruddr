@@ -1460,8 +1460,8 @@ final class AgentRecord {
     Stopped() => AgentPhase.stopped,
     Moving() => AgentPhase.moving,
     Pausing() => AgentPhase.pausing,
-    Paused() => AgentPhase.paused,
-    // An exit its program made itself is a stop (S213).
+    // An exit its program made itself is a stop (S213, S770).
+    Paused() => endedComingBack ? AgentPhase.stopped : AgentPhase.paused,
     Ended(exited: true) => AgentPhase.stopped,
     Ended() => AgentPhase.ended,
   };
@@ -1507,6 +1507,43 @@ final class AgentRecord {
   /// runs on the one it had.
   bool get hasSession => latestTerminal?.session ?? false;
 
+  /// Whether its session has nothing in it, as this record knows it (S770):
+  /// it had none as its latest terminal took it ([TerminalRec.blank]), and
+  /// no turn since. One its agent never named, as Codex names it only as
+  /// its first turn begins, is one of these. False where the record doesn't
+  /// know, as for a terminal from before S770.
+  bool get holdsNothing => switch (latestTerminal) {
+    final t? =>
+      t.blank &&
+          t.begunAt == null &&
+          t.endedAt == null &&
+          !turns.any((it) => it.terminal == t.address),
+    null => false,
+  };
+
+  /// Whether its agent couldn't come back (S770): the program of the launch
+  /// that was to bring it back, whoever asked for it, ended itself before
+  /// it was in. It's paused, so the next word to it tries again, and it
+  /// reads as stopped by that exit; what waited for it is left Not sent, as
+  /// an ended one's is (S766), as nothing but that word brings it back. A
+  /// move onto a newer version says so in its own words ([moveFailure]).
+  bool get endedComingBack {
+    if (donePause == null ||
+        archived ||
+        openMove != null ||
+        moveFailure != null) {
+      return false;
+    }
+    return switch ((latestTerminal, moves.lastOrNull)) {
+      (
+        TerminalRec(phase: TerminalPhase.ended, ownEnd: true, :final label),
+        MoveRec(phase: MovePhase.failed, :final attempt),
+      ) =>
+        label == attempt,
+      _ => false,
+    };
+  }
+
   /// Whether a message moves it to another agent (S650; [Choices.next]):
   /// the agent it leaves is typed nothing more, and what's held waits for
   /// the next one.
@@ -1517,11 +1554,12 @@ final class AgentRecord {
 
   /// Whether its latest terminal's program stopped itself (S213;
   /// [Ended.exited]): it ended its process itself ([TerminalRec.ownEnd]),
-  /// with a code other than 0, or with none hc told. A terminal hc lost
-  /// isn't one: its loss is hc's.
+  /// with a code other than 0, or with none hc told, or with any as its
+  /// agent was to come back ([endedComingBack]). A terminal hc lost isn't
+  /// one: its loss is hc's.
   bool get exitedItself => switch (latestTerminal) {
     TerminalRec(phase: TerminalPhase.ended, ownEnd: true, :final exitCode) =>
-      exitCode != 0,
+      exitCode != 0 || endedComingBack,
     _ => false,
   };
 

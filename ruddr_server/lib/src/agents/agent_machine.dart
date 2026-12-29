@@ -609,8 +609,10 @@ abstract final class AgentMachine {
   /// goes on. With no live terminal, any other end, an interruption's
   /// too, reads `exited`, as before: the app has no terminal to watch,
   /// and the row says it while hc lists that terminal. Only the first
-  /// need you (ChatList.stopNeedingYou). Paused, pausing, on its way or
-  /// running, it has none. Its kind is its identity's ([stopIdentityOf]).
+  /// need you (ChatList.stopNeedingYou). Paused, it has none but the exit
+  /// of the program that was to bring it back
+  /// ([AgentRecord.endedComingBack]; S770). Pausing, on its way or running,
+  /// it has none. Its kind is its identity's ([stopIdentityOf]).
   static AgentStop? stopOf(AgentRecord record) => stopIdentityOf(record)?.kind;
 
   /// [record]'s stop, whole ([stopOf]): its kind, its terminal, and for
@@ -642,6 +644,12 @@ abstract final class AgentMachine {
         InterruptionCause.usageLimit;
     final looked = record.blockIsLooked;
     return switch (record.stand) {
+      // Its program ended as it was to come back, whoever asked (S770).
+      Paused() when record.endedComingBack => (
+        kind: AgentStop.exited,
+        terminal: latest!.address,
+        at: null,
+      ),
       // Its launch's, whatever it went on from (S604).
       Stopped(why: StopWhy.noStatus) => (
         kind: AgentStop.noStatus,
@@ -723,9 +731,11 @@ abstract final class AgentMachine {
       };
 
   /// Whether [record]'s agent ended by its program's own exit with code 0
-  /// (S747), as by its own `/exit`: a stop that needs nothing (S213).
+  /// (S747), as by its own `/exit`: a stop that needs nothing (S213). One
+  /// that ended so as it was to come back is none (S770).
   static bool endedCleanly(AgentRecord record) =>
       stopIdentityOf(record)?.kind == AgentStop.exited &&
+      !record.endedComingBack &&
       switch (record.latestTerminal) {
         TerminalRec(ownEnd: true, exitCode: 0) => true,
         _ => false,

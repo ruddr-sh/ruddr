@@ -1778,7 +1778,11 @@ final class StartFresh extends AgentMove {
 
 /// Undo of a Start fresh: back on the earlier session.
 final class UndoFresh extends AgentMove {
-  const UndoFresh();
+  const UndoFresh({this.anew = false});
+
+  /// Whether it begins a new session (S770): that Start fresh left none with
+  /// anything in it to go back to.
+  final bool anew;
 
   @override
   Cause get cause => const Cause(Asker.you, 'Undo');

@@ -207,9 +207,11 @@ final class Pauses {
     for (final chat in agents.chats.values.toList()) {
       final chatId = chat.id!;
       // One on its way back waits for its turn there, a member for its
-      // coordinator, whatever message waits for it.
+      // coordinator, whatever message waits for it. One that couldn't come
+      // back is tried again by a new word alone (S770).
       if (agents.recordOf(chatId)?.stand is m.Paused &&
           !agents.heldByAll(chatId) &&
+          !agents.endedComingBack(chatId) &&
           !_returning.contains(chatId) &&
           agents.wakingHeld(chatId)) {
         unawaited(

@@ -1064,6 +1064,7 @@ abstract final class _Reports {
             holdsFrom: _holdsFrom(record, launch, o.now),
             turnedBefore: _turnedBefore(record, launch),
             loads: record.bringsIn(launch),
+            blank: _blank(record, launch),
           ),
         ],
       );
@@ -1096,6 +1097,7 @@ abstract final class _Reports {
           holdsFrom: _holdsFrom(record, launch, o.now),
           turnedBefore: _turnedBefore(record, launch),
           loads: record.bringsIn(launch),
+          blank: _blank(record, launch),
         ),
       ],
     );
@@ -1112,7 +1114,9 @@ abstract final class _Reports {
     LaunchRec launch,
     DateTime now,
   ) => switch (launch.kind) {
-    LaunchKind.fresh || LaunchKind.handover when !launch.session => (
+    LaunchKind.fresh ||
+    LaunchKind.undo ||
+    LaunchKind.handover when !launch.session => (
       seq: launch.id,
       at: now,
       place: Place.start,
@@ -1135,13 +1139,27 @@ abstract final class _Reports {
     Launched move,
   ) => move.cameInAt ?? record.latestTerminal?.cameInAt;
 
+  /// Whether [launch]'s session has nothing in it as it comes in (S770;
+  /// [TerminalRec.blank]): one it begins, or, resumed, one its latest
+  /// terminal's agent left so ([AgentRecord.holdsNothing]).
+  static bool _blank(AgentRecord record, LaunchRec launch) =>
+      switch (launch.kind) {
+        LaunchKind.first ||
+        LaunchKind.fresh ||
+        LaunchKind.undo ||
+        LaunchKind.handover => !launch.session,
+        LaunchKind.resume => record.holdsNothing,
+      };
+
   /// Whether [launch]'s session comes in with a turn since [record]'s
   /// latest compaction, or may (S695; [TerminalRec.turnedBefore]).
   static bool _turnedBefore(AgentRecord record, LaunchRec launch) =>
       switch (launch.kind) {
         LaunchKind.first => false,
         // One of its own, which begins here.
-        LaunchKind.fresh || LaunchKind.handover when !launch.session => false,
+        LaunchKind.fresh ||
+        LaunchKind.undo ||
+        LaunchKind.handover when !launch.session => false,
         // Its latest terminal's.
         LaunchKind.resume => record.turnedSinceCompaction,
         _ => true,
@@ -1281,6 +1299,7 @@ abstract final class _Reports {
         loads: record.bringsIn(it),
         cameInAt: record.latestTerminal?.cameInAt,
         awayFrom: record.latestTerminal?.awayFromNext,
+        blank: _blank(record, it),
       ),
     );
   }
@@ -1806,6 +1825,7 @@ abstract final class _Handle {
     HoldsFrom? holdsFrom,
     bool turnedBefore = false,
     bool loads = false,
+    bool blank = false,
   }) {
     opens.open(
       TerminalRec(
@@ -1824,6 +1844,7 @@ abstract final class _Handle {
         holdsFrom: holdsFrom,
         turnedBefore: turnedBefore,
         loads: loads,
+        blank: blank,
       ),
     );
     return launch.copyWith(
@@ -1880,6 +1901,7 @@ abstract final class _Handle {
     bool loads = false,
     ({String path, int offset})? cameInAt,
     DateTime? awayFrom,
+    bool blank = false,
   }) {
     if (address != null) {
       opens.open(
@@ -1899,6 +1921,7 @@ abstract final class _Handle {
           loads: loads,
           cameInAt: cameInAt,
           awayFrom: awayFrom,
+          blank: blank,
         ),
       );
     }

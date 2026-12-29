@@ -171,6 +171,101 @@ void main() {
       },
     );
 
+    test(
+      'Given a coordinator, idle, and "Ask @reviewer for a second pass" waiting in its chat for its member "reviewer", resumed from session "m-crashes", not yet ready, '
+      'when the reviewer\'s program ends by itself, so it can\'t come back, '
+      'then the message goes into the coordinator.',
+      () async {
+        final world = await PauseWorld.start(builder, roles: await teamRoles());
+        final coordinator = await world.launch();
+        await world.status(coordinator.id, 'idle');
+        final reviewer = await pausedMember(
+          world,
+          coordinator,
+          'reviewer',
+          'm-crashes',
+        );
+        await world.agents.sendToChat(
+          coordinator.chatId,
+          'Ask @reviewer for a second pass',
+        );
+        await until(
+          () => world.agentOf(reviewer.id!)?.live ?? false,
+          what: 'its agent started',
+        );
+
+        world.terminals.exit(world.agentOf(reviewer.id!)!.id, exitCode: 1);
+        await until(
+          () => world.typedInto(coordinator.id).isNotEmpty,
+          what: 'the message typed',
+        );
+
+        expect(world.typedInto(coordinator.id), [
+          'Ask @reviewer for a second pass',
+        ]);
+      },
+    );
+
+    test(
+      'Given a coordinator that asks you something, "Ask @reviewer for a second pass" waiting in its chat, and its member "reviewer", resumed for it from session "m-gone", whose program ended by itself, '
+      'when the server starts again, and the coordinator rests, '
+      'then the message goes in, the reviewer not started again.',
+      () async {
+        final roles = await teamRoles();
+        final world = await PauseWorld.start(builder, roles: roles);
+        final coordinator = await world.launch();
+        await world.status(coordinator.id, 'idle');
+        final reviewer = await pausedMember(
+          world,
+          coordinator,
+          'reviewer',
+          'm-gone',
+        );
+        world.terminals.status(coordinator.id, 'blocked', kind: 'question');
+        await world.agents.until(
+          coordinator.chatId,
+          (record) => record.liveTerminal?.blockedOnYou ?? false,
+          timeout: hangAfter,
+        );
+        await world.agents.sendToChat(
+          coordinator.chatId,
+          'Ask @reviewer for a second pass',
+        );
+        await until(
+          () => world.agentOf(reviewer.id!)?.live ?? false,
+          what: 'its agent started',
+        );
+        world.terminals.exit(world.agentOf(reviewer.id!)!.id, exitCode: 1);
+        await until(
+          () => world.agents.endedComingBack(reviewer.id!),
+          what: 'its end',
+        );
+        final runs = world.runsOf(reviewer.id!).length;
+
+        await world.close();
+        final after = await PauseWorld.start(
+          builder,
+          core: world.core,
+          terminals: world.terminals,
+          roles: roles,
+        );
+        await after.pauses.start();
+        await after.status(coordinator.id, 'idle');
+        await until(
+          () => after.typedInto(coordinator.id).isNotEmpty,
+          what: 'the message typed',
+        );
+
+        expect(
+          [after.typedInto(coordinator.id), after.runsOf(reviewer.id!).length],
+          [
+            ['Ask @reviewer for a second pass'],
+            runs,
+          ],
+        );
+      },
+    );
+
     group(
       'Given a Claude coordinator, idle, and its member "reviewer" paused to resume session "m-file",',
       () {

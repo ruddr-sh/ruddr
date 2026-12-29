@@ -257,6 +257,43 @@ final class OutsideSessions {
     }
   }
 
+  /// Whether [session] of [kind] holds something (S770), as its agent's
+  /// store tells: a line of its conversation in its transcript, at [path]
+  /// where its agent said it is, else where its store keeps [folder]'s, or
+  /// in another folder of its store's. A session Claude began holds none
+  /// until its first message, and has no file. Null when it can't be told:
+  /// no store here, or a file that can't be read.
+  Future<bool?> holds(
+    AgentKind kind,
+    String folder,
+    String session, {
+    String? path,
+  }) async {
+    final store = storeOf(kind);
+    if (store == null) return null;
+    try {
+      final file = path == null
+          ? await store.transcriptOf(FolderPaths.plain(folder), session)
+          : File(path);
+      final int size;
+      try {
+        size = await file?.length() ?? -1;
+      } on PathNotFoundException {
+        return await store.folderOf(session) != null;
+      }
+      if (file == null) return await store.folderOf(session) != null;
+      // Its start alone is read: one that goes on past it holds something.
+      if (size > headBytes) return true;
+      final adapter = adapterFor(kind);
+      await for (final line in store.linesOf(session, file)) {
+        if (adapter.parse(line) is ItemEntry) return true;
+      }
+      return false;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   /// The folder [session] of [kind] ran in, as its own transcript names
   /// it (S54; SessionStore.folderOf): for Claude, the first `cwd` in its
   /// transcript, whichever of `projects/`'s directories holds it; for

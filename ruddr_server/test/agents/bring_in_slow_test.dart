@@ -285,6 +285,28 @@ void main() {
             });
           },
         );
+
+        test(
+          'when you resume it, and its new agent ends as it loads too, '
+          'then "Go on." is Not sent, as its agent ended.',
+          () async {
+            world.terminals.nextLoads = false;
+            final again = await world.agents.resume(chatId);
+            world.terminals.exit(again.id);
+            await until(
+              () => world.agents.heldOf(chatId).any((it) => it.notSent != null),
+              what: 'its message Not sent',
+            );
+
+            expect(
+              [
+                for (final it in world.agents.heldOf(chatId))
+                  (it.text, it.notSent),
+              ],
+              [('Go on.', 'its agent ended')],
+            );
+          },
+        );
       });
 
       group('Given a Codex session brought in, and yet to load,', () {

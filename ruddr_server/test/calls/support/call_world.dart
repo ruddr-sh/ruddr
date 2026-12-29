@@ -290,6 +290,17 @@ final class CallWorld {
     await until(() => chats.list.rowOf(agent.chatId)?.stopped != null);
   }
 
+  /// The id member chat [chatId]'s latest stop is kept by, which its
+  /// coordinator's line names it by.
+  Future<int> stopRowOf(int chatId) async {
+    final rows = await MemberAsk.db.find(
+      _sessionBuilder.build(),
+      where: (t) => t.chatId.equals(chatId) & t.type.equals(CallType.stopped),
+      orderBy: (t) => t.id,
+    );
+    return rows.last.id!;
+  }
+
   /// Ends [agent]'s program as `hc kill` does, and waits for its row to
   /// show the end.
   Future<void> kill(AgentView agent) async {

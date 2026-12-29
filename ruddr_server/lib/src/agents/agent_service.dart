@@ -2618,6 +2618,11 @@ final class AgentService {
       final goesBack = before?.stillMoving != null && after.stillMoving == null;
       unawaited(_endedNow(chatId, leavesHeld: !goesBack));
     }
+    // One that couldn't come back stands paused (S770), and what waited for
+    // it is left Not sent all the same (S766).
+    if (now is m.Paused && _endedForGood(after) && !_endedForGood(before)) {
+      unawaited(_leaveNotSent(chatId, 'its agent ended'));
+    }
     // Lost as it rested or waited on you, it isn't brought back by itself:
     // what waits for it does, as at the server's start (Pauses.start; S766).
     if (now is m.Paused &&
@@ -2760,6 +2765,9 @@ final class AgentService {
   /// Chat [chatId] paused, as [record] has it (§21): its pause recorded and
   /// told, what its terminal ended without taking waiting again, and its
   /// ended terminal, its own no longer, out of the fleet and of hc (S104).
+  /// One whose agent couldn't come back (S770) stands stopped, with no
+  /// pause's line, and keeps that terminal, its last screen to look at,
+  /// until its next one is in (S753).
   Future<void> _pausedNow(int chatId, m.AgentRecord record) async {
     // Its ended terminal, its own no longer, leaves its row as it shows
     // paused (S104).
@@ -2780,10 +2788,15 @@ final class AgentService {
     final reason = (finished?.lost ?? false) ? finished!.reason : null;
     // A move onto a newer version kept failed says so in its own line: its
     // relaunch is no pause of yours, with none (S147 r3, §8.6).
-    final pause = record.moveFailure == null
+    final stopped = record.endedComingBack;
+    final pause = record.moveFailure == null && !stopped
         ? await _recordPause(chatId, at, reason: reason)
         : null;
     await _backToWaiting(chatId);
+    if (stopped) {
+      _log('chat $chatId ${await whyNotBack(chatId)}');
+      return;
+    }
     if (pause != null) _tellPause(chatId, pause, resumed: false);
     final session = _chats[chatId]?.sessionId;
     _log(
@@ -2822,15 +2835,23 @@ final class AgentService {
   }
 
   /// Whether [record]'s agent ended and nothing but you or a message brings
-  /// it back, so what it held never goes in by itself. One a lost launch
-  /// kept may still get its terminal, and keeps them. One whose agent ended
-  /// before the session it brings in was in keeps them too, for the resume
-  /// that brings it (S693).
-  static bool _endedForGood(m.AgentRecord? record) =>
-      record != null &&
-      record.stand is m.Ended &&
-      record.hadTerminal &&
-      !(record.latestTerminal?.endedLoading ?? false);
+  /// it back, so what it held never goes in by itself: its chat ended, or
+  /// it couldn't come back ([m.AgentRecord.endedComingBack]; S770), unless
+  /// Pause all holds it, or it was let go of, as Resume all, or a restart,
+  /// brings it back then. One a lost launch kept may still get its terminal,
+  /// and keeps them. One whose agent ended before the session it brings in
+  /// was in keeps them too, for the resume that brings it (S693), but not
+  /// once that one couldn't come back either.
+  static bool _endedForGood(m.AgentRecord? record) {
+    if (record == null) return false;
+    return switch (record.stand) {
+      m.Ended() =>
+        record.hadTerminal && !(record.latestTerminal?.endedLoading ?? false),
+      m.Paused() =>
+        record.endedComingBack && !record.heldByAll && !record.comingBack,
+      _ => false,
+    };
+  }
 
   /// Whether [record]'s terminal was lost, as its holder in hc died or hc
   /// started again, with nothing a restart brings an agent back for: no turn
@@ -9529,12 +9550,21 @@ final class AgentService {
   /// else its row's, as Detach and Start fresh read an ended chat's, when
   /// no transcript of it names that one: its row's names the one its
   /// launch named (S218), whose file may be gone too. Its ended terminal
-  /// goes from hc, as a pause's own end removes one (S104). Returns whether
-  /// it has one to wake on.
+  /// goes from hc, as a pause's own end removes one (S104). One whose
+  /// session holds nothing keeps its row's, and begins anew as it wakes,
+  /// never on the one before it (S770; [_sessionHolds]). Returns whether it
+  /// has one to wake on, or begins one.
   Future<bool> _keepLastSession(int chatId, {bool removes = true}) async {
     final chat = _chats[chatId];
     if (chat == null) return false;
     final ended = _stateOf(chatId).hcAddress;
+    if (_moves.recordOf(chatId) case final record? when record.holdsNothing) {
+      if (removes) await _removeEnded(ended);
+      // One whose first launch never came in ends for good (S168).
+      return chat.sessionId != null ||
+          record.latestTerminal!.firstStatus ||
+          record.launches.lastOrNull?.kind != m.LaunchKind.first;
+    }
     final session =
         await _newestSession(chatId, onDisk: true) ??
         (await _transcribed(chatId, chat.sessionId) ? null : chat.sessionId);
@@ -10493,22 +10523,35 @@ final class AgentService {
     );
     final live = _liveAgentOf(chatId);
     // An ended chat's is the session it ran last, as its newest transcript
-    // has it, with what it ran on last (S48), as detach reads them.
+    // has it, with what it ran on last (S48), as detach reads them, or its
+    // row's, one that holds nothing (S770).
     final ended = live == null && state.endedAt != null;
-    final earlier = live != null
+    final empty = _moves.recordOf(chatId)?.holdsNothing ?? false;
+    final left = live != null
         ? sessionOf(chatId)
-        : ended
+        : ended && !empty
         ? await _newestSession(chatId) ?? chat.sessionId
         : chat.sessionId;
     _checkSessionFor(chatId);
     if (ended) await _keepChoices(chatId);
-    // The session it goes back to on Undo.
+    // The session it goes back to on Undo: the one it leaves, or, where that
+    // one holds nothing, what the Start fresh before it left, with the title
+    // that one kept; empty for neither, whose Undo begins a new one (S770).
+    final holds = left != null && await _sessionHolds(chat, left);
+    final earlier = holds ? left : chat.freshFrom ?? '';
+    final past = !holds && chat.freshFrom != null;
     await _writeRow(
       chatId,
-      (chat) => chat.copyWith(freshFrom: earlier, freshName: null),
+      (chat) => chat.copyWith(
+        freshFrom: earlier,
+        freshName: past ? chat.freshName : null,
+      ),
       (t) => [t.freshFrom, t.freshName],
     );
-    _log('starting chat $chatId fresh, its session $earlier kept');
+    _log(
+      'starting chat $chatId fresh, '
+      '${earlier.isEmpty ? 'with no session to keep' : 'its session $earlier kept'}',
+    );
     // The fresh session takes the skills it waited for ([waitsForFresh]).
     _freshForSkills.remove(chatId);
     final moved = await _move(
@@ -10631,7 +10674,9 @@ final class AgentService {
   /// one, and the session it left resumes, as Resume resumes it, on the
   /// chat's model and effort; the fresh session's transcript and its line
   /// leave the chat, and so does the name it kept of its title
-  /// (`Chat.freshName`). Returns the agent resumed.
+  /// (`Chat.freshName`). One started fresh again with nothing said between
+  /// goes back past both, each line gone, and one that left nothing to go
+  /// back to begins a new session (S770). Returns the agent that came back.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `invalid` for one with no Start fresh to undo, as after its
@@ -10656,17 +10701,17 @@ final class AgentService {
         message: 'chat $chatId has no Start fresh to undo',
       );
     }
-    await _checkTakes(
-      chatId,
-      const m.UndoFresh(),
-      kind: AgentErrorKind.running,
-    );
-    // Its record, once its agent came in: one hc refused has none.
-    final fresh = switch (_freshes[chatId]?.lastOrNull) {
-      final latest? when !state.freshing && latest.fromSession == earlier =>
-        latest,
-      _ => null,
-    };
+    final anew = earlier.isEmpty;
+    final move = m.UndoFresh(anew: anew);
+    await _checkTakes(chatId, move, kind: AgentErrorKind.running);
+    // The record of each Start fresh since the session it goes back to,
+    // once its agent came in: one hc refused has none.
+    final undone = [
+      if (!state.freshing)
+        ...?_freshes[chatId]?.reversed.takeWhile(
+          (it) => it.fromSession == earlier,
+        ),
+    ];
     final live = _liveAgentOf(chatId);
     final freshSession = live == null ? chat.sessionId : sessionOf(chatId);
     // The title it goes back to, under its own name until that goes, so its
@@ -10678,16 +10723,21 @@ final class AgentService {
       chatId,
       (chat) => chat.copyWith(
         freshFrom: null,
-        sessionId: earlier,
+        sessionId: anew ? null : earlier,
         // Its title names it again, unless you renamed it since (L553).
         name: chat.name == chat.freshName ? null : chat.name,
         freshName: null,
       ),
       (t) => [t.freshFrom, t.sessionId, t.name, t.freshName],
     );
-    _log('undoing chat $chatId\'s Start fresh: resuming $earlier');
-    if (fresh != null) await _forgetFresh(chatId, fresh);
-    await _move(chatId, const m.UndoFresh(), kind: AgentErrorKind.running);
+    _log(
+      'undoing chat $chatId\'s Start fresh: '
+      '${anew ? 'it left no session' : 'resuming $earlier'}',
+    );
+    for (final fresh in undone) {
+      await _forgetFresh(chatId, fresh);
+    }
+    await _move(chatId, move, kind: AgentErrorKind.running);
     // Its agent ends first, its terminal gone, so nothing tells of its
     // session again once its transcript goes.
     await _moves.until(
@@ -11498,6 +11548,15 @@ final class AgentService {
     final subscription = await _subscriptionFor(next);
     final saidTo = (await _saidNow(chatId))?.lines;
     final ended = await _endedAsItMoves(chatId);
+    // One that holds nothing is none to go back to (S770): that agent
+    // begins anew there.
+    final session = chat.sessionId;
+    final left =
+        session == null ||
+            (programOf(chat.agentKind)?.picksSession ?? false) ||
+            await _sessionHolds(chat, session)
+        ? session
+        : null;
     final at = _now().toUtc();
     final on = _startsOnOf(next);
     final record = ChatHandover(
@@ -11508,7 +11567,7 @@ final class AgentService {
       model: on.model ?? '',
       effort: on.effort ?? '',
       by: next.by == Asker.agent ? _coordinatorBy : null,
-      fromSession: chat.sessionId,
+      fromSession: left,
       fromModel: chat.model,
       fromEffort: chat.effort,
       fromPermissionMode: chat.permissionMode,
@@ -14271,6 +14330,7 @@ final class AgentService {
   /// has hc's answer to its launch: its live agent then. Throws what its
   /// launch threw, or why it stands where it does.
   Future<AgentView> _untilBack(int chatId) async {
+    final yours = _moves.recordOf(chatId)?.cause.who == Asker.you;
     final found = await _moves.until(chatId, (record) {
       if (record.stand is m.Pausing) return false;
       final move = record.openMove;
@@ -14295,9 +14355,11 @@ final class AgentService {
       return agent;
     }
     if (_launchErrors.remove(chatId) case final error?) throw error;
-    // Its new process ended before it was ready: the chat ended on it,
-    // its row naming it, and that agent is what came back, as before.
-    if (record?.stand is m.Ended) {
+    // Its new process ended before it was ready: the chat ended on it, or
+    // your resume of it stands stopped there (S770), its row naming it, and
+    // that agent is what came back, as before.
+    if (record?.stand is m.Ended ||
+        (yours && (record?.endedComingBack ?? false))) {
       final address = record?.latestTerminal?.address;
       final agent = address == null ? null : agents[address];
       if (agent != null) return agent;
@@ -14308,23 +14370,99 @@ final class AgentService {
     );
   }
 
+  /// Whether chat [chatId]'s agent couldn't come back
+  /// ([m.AgentRecord.endedComingBack]; S770).
+  bool endedComingBack(int chatId) =>
+      _moves.recordOf(chatId)?.endedComingBack ?? false;
+
   /// The latest failure of each chat's launch, for the resume that waits
   /// on it ([_untilBack]).
   final _launchErrors = <int, Object>{};
 
-  /// Whether [kind]'s agent made [session], the one a chat's launch named
-  /// it: one whose transcript the server writes (AgentProgram.mirror)
-  /// keeps something of each session it made (TranscriptMirror.read), as
-  /// Grok its session's folder from its start, its first message or not;
-  /// launched logged out, it stays on its sign-in and makes none, and a
-  /// resume of one it never made opens its own list of sessions (S318's
-  /// probe). Any other agent's, and one whose home wasn't found, as before.
-  Future<bool> _made(AgentKind kind, String session) async {
-    final mirror = programOf(kind)?.mirror;
+  /// Whether [session], [chat]'s, holds something to go back to (S770): one
+  /// with nothing in it is begun again, a new one, never resumed, as its
+  /// agent has nothing of it, and what a Start fresh left stays left (S218).
+  ///
+  /// An agent whose transcript the server writes (AgentProgram.mirror) tells
+  /// it alone (TranscriptMirror.read), as Grok, which keeps a session's
+  /// folder from its start, its first message or not; launched logged out,
+  /// it stays on its sign-in and makes none, and a resume of one it never
+  /// made opens its own list of sessions (S318's probe).
+  ///
+  /// Any other's holds nothing only where its chat's record knows it
+  /// ([m.AgentRecord.holdsNothing]) and its agent's store says so too
+  /// ([OutsideSessions.holds]). One [launch] goes back to, Undo's or that of
+  /// an agent the chat had, isn't the one its record knows. What can't be
+  /// told counts as holding something, so that no bad read costs a
+  /// conversation.
+  Future<bool> _sessionHolds(
+    Chat chat,
+    String session, {
+    m.LaunchKind? launch,
+  }) async {
+    final kind = chat.agentKind;
     final home = homes[kind];
-    if (mirror == null || home == null) return true;
-    return (await mirror.read(home, session)).isNotEmpty;
+    if (programOf(kind)?.mirror case final mirror?) {
+      return home == null || (await mirror.read(home, session)).isNotEmpty;
+    }
+    if (launch == m.LaunchKind.undo || launch == m.LaunchKind.handover) {
+      return true;
+    }
+    final record = _moves.recordOf(chat.id!);
+    if (record == null || !record.holdsNothing) return true;
+    return await _storeHolds(chat, session) ?? true;
   }
+
+  /// Whether [session], [chat]'s, holds something, as its agent's store
+  /// tells ([OutsideSessions.holds]); null when it can't be told.
+  Future<bool?> _storeHolds(Chat chat, String session) async {
+    final rows =
+        await chatTranscripts?.call(chat.id!) ?? const <ChatTranscript>[];
+    final path = rows
+        .where((row) => row.sessionId == session)
+        .firstOrNull
+        ?.path;
+    return outside?.holds(
+      chat.agentKind,
+      chat.cwd,
+      session,
+      path: path == null || path.isEmpty ? null : path,
+    );
+  }
+
+  /// Why chat [chatId]'s agent couldn't come back
+  /// ([m.AgentRecord.endedComingBack]; S770), as `ruddr agent ls` and its
+  /// coordinator's line say it: `couldn't come back: its program ended as it
+  /// started, code 1`; and how much waits for it still, where something
+  /// brings it back, as Resume all ([_endedForGood]): `; 1 message waits for
+  /// it`. Null for one that didn't try, or did.
+  Future<String?> whyNotBack(int chatId) async {
+    final chat = _chats[chatId];
+    final record = _moves.recordOf(chatId);
+    if (chat == null || record == null || !record.endedComingBack) return null;
+    final session = chat.sessionId;
+    final gone =
+        session != null &&
+        record.hasSession &&
+        !record.holdsNothing &&
+        programOf(chat.agentKind)?.mirror == null &&
+        await _storeHolds(chat, session) == false;
+    final code = record.latestTerminal?.exitCode;
+    final why = gone
+        ? 'its session\'s file is gone'
+        : 'its program ended as it started${code == null ? '' : ', code $code'}';
+    final waits = switch (record.held) {
+      _ when _endedForGood(record) => '',
+      0 => '',
+      1 => '; 1 message waits for it',
+      final held => '; $held messages wait for it',
+    };
+    return '$notBack: $why$waits';
+  }
+
+  /// What [whyNotBack]'s words start with, which say by themselves that its
+  /// agent stopped: its coordinator's line adds nothing before them.
+  static const notBack = 'couldn\'t come back';
 
   /// Runs chat [chatId]'s [launch] (S168): a resume on its session, a
   /// fresh start or its Undo, with the pick and role it takes; hc's answer
@@ -14381,12 +14519,16 @@ final class AgentService {
             (launch.begins || chat.sessionId == null));
     // The session its live launch named last, as its row keeps it
     // ([_keepNamed]); Undo's is the earlier one, its row's again
-    // ([undoFresh]). One its agent never made starts under its name, as a
-    // new one, its role and skills its own ([_made]). A mute start's agent
-    // kept nothing of what it named: its next begins its own (S763).
-    final anew = fresh || launch.begins;
-    final named = anew ? null : chat.sessionId;
-    final made = named == null || await _made(chat.agentKind, named);
+    // ([undoFresh]). One that holds nothing is begun again, a new one, its
+    // role and skills its own ([_sessionHolds]): under its name for an agent
+    // whose launch names it, else with none, as its agent names it. A launch
+    // that begins its own has none (S763; [m.Launch.begins]).
+    final kept = fresh || launch.begins ? null : chat.sessionId;
+    final begun =
+        kept == null || await _sessionHolds(chat, kept, launch: launch.kind);
+    final picks = programOf(chat.agentKind)?.picksSession ?? false;
+    final named = begun || picks ? kept : null;
+    final made = named == null || begun;
     final session = made ? named : null;
     final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
     // A token of its own, made with the secret the row keeps (§20).
@@ -14504,6 +14646,7 @@ final class AgentService {
           ? 'starting chat $chatId fresh'
           : named == null
           ? 'starting chat $chatId'
+                '${kept == null ? '' : ' anew: its session holds nothing'}'
           : made
           ? 'resuming chat $chatId\'s session $session'
           : 'starting chat $chatId\'s session $named, which its agent never '
@@ -14530,6 +14673,7 @@ final class AgentService {
     final title = keepsName && chat.memberName == null
         ? titleOf?.call(chatId)
         : null;
+    final left = chat.sessionId;
     // What it runs on and as from here, in its terminal's own write: on
     // your pick, kept as its launch's (S85); started fresh, a Codex
     // session holds its skills (S101), an Antigravity one its role, held; what
@@ -14537,6 +14681,10 @@ final class AgentService {
     // its own (S133).
     _launchRows[(chatId, attempt)] = (
       row: (chat) => chat.copyWith(
+        // The session a Start fresh left is its own no more, whenever its
+        // agent names the new one, as Codex only in its first turn: nothing
+        // that launches it goes back there (S218, S770).
+        sessionId: fresh && chat.sessionId == left ? null : chat.sessionId,
         model: model,
         effort: effort,
         launchKept: picked || moved || chat.launchKept,
@@ -14546,7 +14694,7 @@ final class AgentService {
         followsKept: picked ? true : chat.followsKept,
         roleBody: body,
         tokenHash: tokenHashOf(token),
-        skillsHash: anew || !made
+        skillsHash: session == null
             ? _hashAtStart(chat.agentKind, body: body, skills: skills)
             : chat.skillsHash,
         leftOutHash: leaving.leftOut.hash,
@@ -14555,6 +14703,7 @@ final class AgentService {
         freshName: title != null && chat.name == null ? title : chat.freshName,
       ),
       columns: (t) => [
+        if (fresh) t.sessionId,
         t.model,
         t.effort,
         t.launchKept,
@@ -15160,17 +15309,17 @@ final class AgentService {
   }
 
   /// Whether what waits on [chatId] may go in (§21): its agent is ready,
-  /// or its chat ended, so nothing comes to wait for.
+  /// or it ended, so nothing comes to wait for.
   bool _namedReady(int chatId) => _readyNamed(_moves.recordOf(chatId));
 
   /// Whether what waits for [record]'s chat by its @ goes on: none, ended,
-  /// or at rest.
+  /// couldn't come back ([_endedForGood]), or at rest.
   static bool _readyNamed(m.AgentRecord? record) {
     if (record == null) return true;
     return switch (record.stand) {
       m.Ended() => true,
       m.Running() => record.phase == m.AgentPhase.resting,
-      _ => false,
+      _ => _endedForGood(record),
     };
   }
 

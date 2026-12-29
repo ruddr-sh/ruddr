@@ -1107,7 +1107,7 @@ final class ChatList {
         // A move to another agent makes it that agent's (S650).
         agentKind: chat.agentKind,
         hadTerminal: _hadTerminal(chat),
-        pausedAt: columns.pausedAt,
+        pausedAt: _pausedAtOf(chat, columns),
         pausing: _pausing(chat),
         resuming: columns.resuming,
         inPauseAll: columns.inPauseAll,
@@ -1452,10 +1452,10 @@ final class ChatList {
       (stopped == AgentStop.exited ? agents.cleanEndAtOf(chatId) : null);
 
   /// Whether [chatId]'s agent ended on an exit its program made itself
-  /// ([m.Ended.exited]).
+  /// ([m.Ended.exited]), or couldn't come back for one (S770).
   bool _exitedItself(int chatId) => switch (agents.recordOf(chatId)?.stand) {
     m.Ended(exited: true) => true,
-    _ => false,
+    _ => agents.endedComingBack(chatId),
   };
 
   /// Puts [agent]'s state in its chat's row, and follows its transcript
@@ -1873,7 +1873,10 @@ final class ChatList {
           when _exitedItself(chatId) =>
         (
           item: 'exited:$terminal',
-          at: _at(agents.gateway.terminals[terminal]?.finishedMs) ?? endedAt(),
+          at:
+              _at(agents.gateway.terminals[terminal]?.finishedMs) ??
+              endedAt() ??
+              agents.stoppedAtOf(chatId),
         ),
       _ => null,
     };
@@ -3243,7 +3246,7 @@ final class ChatList {
         autoCompact:
             chat.autoCompact ??
             (programOf(chat.agentKind)?.compactsWhenIdle ?? false),
-        pausedAt: columns.pausedAt,
+        pausedAt: _pausedAtOf(chat, columns),
         pausing: _pausing(chat),
         resuming: columns.resuming,
         inPauseAll: columns.inPauseAll,
@@ -3364,6 +3367,11 @@ final class ChatList {
         columns.pausedAt != null ||
         (agents.recordOf(chat.id!)?.hadTerminal ?? false);
   }
+
+  /// When [chat]'s agent paused, as its row says it from [columns]: none
+  /// for one that couldn't come back, which its row says stopped (S770).
+  DateTime? _pausedAtOf(Chat chat, m.AgentColumns columns) =>
+      agents.endedComingBack(chat.id!) ? null : columns.pausedAt;
 
   /// Whether [chat]'s row says pausing (§21, The calls answer at once): its
   /// record pauses, from the request on, on every device, until its agent

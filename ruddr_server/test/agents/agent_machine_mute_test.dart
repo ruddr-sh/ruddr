@@ -480,6 +480,18 @@ void main() {
         ]);
       });
 
+      test(
+        'when "t1" is found to tell no status, and an agent starts in its place on "t2", '
+        'then its session holds nothing (S770).',
+        () {
+          run
+            ..askAll([const FoundMute('t1'), const ProcessEnded('t1')])
+            ..ask(Launched(run.attempt, 't2'));
+
+          expect(run.record.holdsNothing, isTrue);
+        },
+      );
+
       test('when "t1" is found to tell no status, and "t2" in its place rests, '
           'then its first words go into "t2".', () {
         run

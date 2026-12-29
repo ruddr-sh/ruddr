@@ -1433,7 +1433,8 @@ final class TeamService {
       state: state,
       message: switch (state) {
         'ended' || 'paused' => null,
-        'stopped' => noStatusWords(agents.startLimit),
+        'stopped' =>
+          await agents.whyNotBack(chat.id!) ?? noStatusWords(agents.startLimit),
         'starting' => _startWords(chat.id!),
         _ => status?.message,
       },
@@ -1454,11 +1455,14 @@ final class TeamService {
   /// it: paused or ended as its record has it (S344, S169), or ended once
   /// hc says its terminal exited; else hc's word on it, starting before
   /// its first, and stopped once hc told nothing of its start for as long
-  /// as one is given, as its row says (S604, S677).
+  /// as one is given, as its row says (S604, S677), or as it couldn't come
+  /// back (S770).
   String standOf(Chat chat) {
     final agent = agents.agentOf(chat.id!);
     final record = agents.recordOf(chat.id!);
     final status = agent?.status;
+    // Its program ended as it was to come back (S770).
+    if (record?.endedComingBack ?? false) return 'stopped';
     if (record?.stand is Paused) return 'paused';
     if (record?.endedAt != null || (agent != null && !agent.live)) {
       return 'ended';

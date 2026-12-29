@@ -383,7 +383,8 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   Map<String, DateTime>? removedLinks;
 
   /// The session its latest Start fresh left (S101), which Undo resumes:
-  /// kept until the next Start fresh, or Undo; null for none.
+  /// kept until the next Start fresh, or Undo; null for none. Empty where
+  /// it left none with anything in it, whose Undo begins a new one (S770).
   String? freshFrom;
 
   /// When you deleted it (S101; agents.md, Delete): the row stays as its
@@ -1533,7 +1534,8 @@ class ChatTable extends _is.Table<int?> {
   late final _is.ColumnSerializable<Map<String, DateTime>> removedLinks;
 
   /// The session its latest Start fresh left (S101), which Undo resumes:
-  /// kept until the next Start fresh, or Undo; null for none.
+  /// kept until the next Start fresh, or Undo; null for none. Empty where
+  /// it left none with anything in it, whose Undo begins a new one (S770).
   late final _is.ColumnString freshFrom;
 
   /// When you deleted it (S101; agents.md, Delete): the row stays as its

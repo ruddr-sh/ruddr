@@ -65,14 +65,14 @@ void main() {
 
       test(
         'when its new process exits with code 0 before it is ready, '
-        'then it is Ended (pause_row_stop_test.dart:138).',
+        'then it is Stopped as with any code: it couldn\'t come back (S770).',
         () {
           run.askAll([
             Launched(run.attempt, 't2'),
             const ProcessEnded('t2', exitCode: 0),
           ]);
 
-          expect(run.phase, AgentPhase.ended);
+          expect(run.phase, AgentPhase.stopped);
         },
       );
 

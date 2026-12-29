@@ -126,6 +126,11 @@ final class AntigravityProgram extends AgentProgram {
   @override
   bool get namesBothInOne => true;
 
+  /// It names its conversation in its first turn (the contract kit's
+  /// recording).
+  @override
+  bool get namesAtFirstTurn => true;
+
   @override
   String get resumeWord => '--conversation';
 

@@ -160,6 +160,11 @@ abstract base class AgentProgram {
   /// Else the agent picks its own.
   bool get picksSession => false;
 
+  /// Whether it names its session only as its first turn begins, as Codex
+  /// and Antigravity do (S770): at rest with none named, it has begun
+  /// nothing. Else it names it as it starts.
+  bool get namesAtFirstTurn => false;
+
   /// The session [argv], its command line as hc keeps it, starts or
   /// resumes, where it names it: Grok's `-s` or `--resume` (S317), which
   /// the server labels its terminal with as its hooks would

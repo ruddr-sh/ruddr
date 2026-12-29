@@ -216,18 +216,20 @@ void main() {
           late AgentView member;
 
           setUpAll(() async {
-            world = await worldOn(projectsOf(), await OutsideHomes.create());
+            final homes = await OutsideHomes.create();
+            world = await worldOn(projectsOf(), homes);
             final coordinator = await coordinatorIn(
               world,
               cwd: await gitRepository(name: 'kestrel'),
             );
+            final worktree = await worktreeOf(
+              await gitRepository(name: 'basalt'),
+              'general-ux-changes',
+            );
             member = await world.agents.launchMember(
               LaunchRequest(
                 kind: AgentKind.claude,
-                cwd: await worktreeOf(
-                  await gitRepository(name: 'basalt'),
-                  'general-ux-changes',
-                ),
+                cwd: worktree,
                 model: 'claude-opus-5-5',
                 effort: 'xhigh',
               ),
@@ -237,6 +239,8 @@ void main() {
             );
             await until(() => world.agents.agents.containsKey(member.id));
             await world.team.detach(coordinator.token, 'review');
+            // It holds a turn, so it's resumed (S770).
+            await homes.claudeSession('s67-review', cwd: worktree);
             await world.pause(member.chatId, session: 's67-review');
           });
 
