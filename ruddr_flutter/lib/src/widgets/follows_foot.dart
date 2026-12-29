@@ -10,6 +10,7 @@ import 'glyph.dart';
 import 'jump_button.dart';
 import 'popover.dart';
 import 'quiet_scrollbar.dart' show ThumbHoldNotification;
+import 'still_list.dart';
 import 'wheel_glide.dart';
 
 /// How near its end a thread's view is at its foot, the chat's and every
@@ -27,8 +28,10 @@ bool atFoot(ScrollMetrics metrics) => metrics.axisDirection == AxisDirection.up
 /// motion.md, *The thread*; threads.md, *One core*): at its foot, what
 /// comes in at its end, your reply as you send it and the agent's as it
 /// lands, keeps the view on the foot as it opens in, the view gliding up
-/// off it; scrolled up, the view stays where you are. What settles in as it
-/// opens, before anything came in, leaves it at its top, where it opened.
+/// off it; scrolled up, the view stays where you are, and what you read of
+/// it where it stands, whatever changes above it ([StillList.read]). What
+/// settles in as it opens, before anything came in, leaves it at its top,
+/// where it opened.
 /// In a phone's sheet that pulls up, it hands the sheet its pulls as the
 /// sheet's list does ([SheetPulls]; A96). As tall as what it holds, within
 /// its room, it grows as something comes in, as tall as it opens with it,
@@ -56,6 +59,8 @@ class FollowsFoot extends StatefulWidget {
     this.toFoot,
     this.onToFoot,
     this.onAway,
+    this.thread,
+    this.yours = const {},
     required Widget this.child,
   }) : slivers = null;
 
@@ -71,7 +76,9 @@ class FollowsFoot extends StatefulWidget {
     this.onToFoot,
     this.onAway,
     required List<Widget> this.slivers,
-  }) : child = null;
+  }) : child = null,
+       thread = null,
+       yours = const {};
 
   /// How many entries its thread holds. Once that changes, it follows its
   /// foot from a view the thread doesn't fill yet too, as what came in
@@ -103,6 +110,13 @@ class FollowsFoot extends StatefulWidget {
   /// read above it, as the line of what a thread's agent does now does
   /// (chat.md, *Its next step*, 7).
   final ValueChanged<bool>? onAway;
+
+  /// The block its thread stands in, where it holds more over that
+  /// ([StillList.thread]).
+  final Object? thread;
+
+  /// What your own presses did that it shows ([StillList.yours]).
+  final Set<Object> yours;
 
   final EdgeInsetsGeometry? padding;
   final Widget? child;
@@ -152,7 +166,13 @@ class _FollowsFootState extends State<FollowsFoot> {
   var _glideTo = 0.0;
   Future<void>? _glide;
 
-  late final _physics = FootPhysics(() => _cameIn);
+  late final _physics = FootPhysics(
+    () => _cameIn,
+    stood: () => switch (_controller.positions.lastOrNull) {
+      final WheelGlidePosition position => position.stoodAtFoot,
+      _ => null,
+    },
+  );
 
   /// The sheet it's in, and the scroll that hands it its pulls.
   SheetMoves? _sheet;
@@ -342,7 +362,15 @@ class _FollowsFootState extends State<FollowsFoot> {
             controller: _controller,
             physics: _physics,
             padding: widget.padding,
-            child: widget.child,
+            child: StillList.read(
+              atFoot: atFoot,
+              thread: widget.thread,
+              yours: widget.yours,
+              padding:
+                  widget.padding?.resolve(Directionality.of(context)) ??
+                  EdgeInsets.zero,
+              child: widget.child!,
+            ),
           ),
         },
       ),
@@ -386,14 +414,19 @@ class _FollowsFootState extends State<FollowsFoot> {
 /// view itself changes size, keeps the foot: a thread's, and a row rolled
 /// sideways at its end, as the path over the code rests (SideRoll).
 class FootPhysics extends ScrollPhysics {
-  const FootPhysics(this.cameIn, {super.parent});
+  const FootPhysics(this.cameIn, {this.stood, super.parent});
 
   /// Whether something came in since the scroll opened.
   final bool Function() cameIn;
 
+  /// Whether the view stood at its foot, as what it shows tells it as it's
+  /// laid out, having moved the view since ([WheelGlidePosition.keepsRead]);
+  /// null where it moves it by nothing, and the view stands where it stood.
+  final bool? Function()? stood;
+
   @override
   FootPhysics applyTo(ScrollPhysics? ancestor) =>
-      FootPhysics(cameIn, parent: buildParent(ancestor));
+      FootPhysics(cameIn, stood: stood, parent: buildParent(ancestor));
 
   @override
   double adjustPositionForNewDimensions({
@@ -404,7 +437,9 @@ class FootPhysics extends ScrollPhysics {
   }) {
     // Where the view is now, against where its end was: the old metrics
     // keep where it was laid out last, before a scroll moved it.
-    final onFoot = newPosition.pixels >= oldPosition.maxScrollExtent - footNear;
+    final onFoot =
+        stood?.call() ??
+        newPosition.pixels >= oldPosition.maxScrollExtent - footNear;
     // A view it fills is at its foot only once you scroll there; one it
     // doesn't fill yet shows its foot already, and follows it once
     // something came in.

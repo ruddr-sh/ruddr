@@ -27,6 +27,7 @@ import '../widgets/flash.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/still_list.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart';
@@ -47,6 +48,7 @@ import 'margin.dart' show useUnreadMarks;
 import 'thread_landing.dart';
 import 'time.dart';
 import 'on_its_way.dart';
+import 'sent_once.dart' show Going;
 import '../widgets/unselected.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/tip.dart';
@@ -423,6 +425,21 @@ class _Decision extends HookConsumerWidget {
     // One on its way is none of its thread's yet.
     final answer = readOnly || going != null ? null : latestAnswer(view);
     final replied = readOnly ? null : repliedTo(decision, view);
+    // Whether you gave the answer it waits on its agent with here, in this
+    // app, rather than on your other device: the band that says so shows,
+    // whatever the pointer rests on.
+    final gave = useRef(false);
+    gave.value = switch (going) {
+      DecisionGiving(note: false) => true,
+      _ => gave.value && decision.answered != null,
+    };
+    // Your notes count among its thread's as you send them, on their way.
+    final goings = readOnly ? const <Going>[] : notesGoing(ref, id, view);
+    final entries = view.thread.length + goings.length;
+    final yours = <Object>{
+      if (gave.value && answer != null) DecisionEntryKind.answer,
+      for (final going in goings) going.sendId,
+    };
     final now = useTime(
       ref.watch(clockProvider),
       (now) => answer == null ? null : answeredWhenChanges(answer.at, now),
@@ -513,10 +530,11 @@ class _Decision extends HookConsumerWidget {
       ruled: !expanded,
       from: threadFrom,
     );
+    const threadBlock = ValueKey('thread');
     // What it holds down its column, or its question's page on the phone.
     // As it settles, its band opens in over the question and its commits
-    // after the options, while the rest glides aside (motion.md); once
-    // you've scrolled, what you read stays where it is (A434).
+    // after the options, while the rest glides aside (motion.md); what you
+    // read stays where it is (A434, A567).
     Widget down({ValueChanged<int>? go}) => GlideColumn(
       gap: 12,
       fades: true,
@@ -569,8 +587,7 @@ class _Decision extends HookConsumerWidget {
             key: const ValueKey('commits'),
             child: _Commits(id, view.commits),
           ),
-        if (!readOnly)
-          KeyedSubtree(key: const ValueKey('thread'), child: thread),
+        if (!readOnly) KeyedSubtree(key: threadBlock, child: thread),
       ],
     );
     if (pager != null) {
@@ -586,10 +603,12 @@ class _Decision extends HookConsumerWidget {
                 // as you ask its newest reply into sight (A236).
                 ? FollowsFoot(
                     key: const ValueKey('q'),
-                    entries: view.thread.length,
+                    entries: entries,
                     calls: callsIn(view),
                     toFoot: ask.toFoot,
                     onToFoot: ask.onToFoot,
+                    thread: threadBlock,
+                    yours: yours,
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
                     child: down(go: go),
                   )
@@ -701,11 +720,14 @@ class _Decision extends HookConsumerWidget {
                               Expanded(
                                 child: GlideScrollView(
                                   scrollbar: true,
-                                  child: _Sides(
-                                    look: look,
-                                    band: band,
-                                    parts: parts,
-                                    sides: sides,
+                                  child: StillList.read(
+                                    yours: yours,
+                                    child: _Sides(
+                                      look: look,
+                                      band: band,
+                                      parts: parts,
+                                      sides: sides,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -721,7 +743,7 @@ class _Decision extends HookConsumerWidget {
                         child: threadOpen && !readOnly
                             ? _ThreadColumn(
                                 room: room.maxWidth,
-                                entries: view.thread.length,
+                                entries: entries,
                                 calls: callsIn(view),
                                 toFoot: ask.toFoot,
                                 onToFoot: ask.onToFoot,
@@ -751,10 +773,12 @@ class _Decision extends HookConsumerWidget {
               // At its foot, its thread's, which stands well clear of its
               // box (L94), it follows what comes in (L69).
               FollowsFoot(
-                entries: view.thread.length,
+                entries: entries,
                 calls: callsIn(view),
                 toFoot: ask.toFoot,
                 onToFoot: ask.onToFoot,
+                thread: threadBlock,
+                yours: yours,
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
                   child: down(),
@@ -923,7 +947,10 @@ class _Sides extends StatelessWidget {
         if (DecisionPane._switches(parts))
           Padding(
             padding: EdgeInsets.symmetric(horizontal: sides),
-            child: CaptureBar(id: decision.id, parts: parts, shown: shown!),
+            child: StillItem(
+              id: 'bar',
+              child: CaptureBar(id: decision.id, parts: parts, shown: shown!),
+            ),
           ),
         if (options.isNotEmpty)
           Padding(
@@ -934,7 +961,10 @@ class _Sides extends StatelessWidget {
               children: [
                 for (final option in options)
                   Expanded(
-                    child: _Option(look: look, option: option),
+                    child: StillItem(
+                      id: option.id,
+                      child: _Option(look: look, option: option),
+                    ),
                   ),
               ],
             ),
@@ -944,7 +974,10 @@ class _Sides extends StatelessWidget {
           child: !look.readOnly && _settled(decision)
               ? Padding(
                   padding: EdgeInsets.fromLTRB(sides, 0, sides, 18),
-                  child: _Commits(decision.id, view.commits),
+                  child: StillItem(
+                    id: 'commits',
+                    child: _Commits(decision.id, view.commits),
+                  ),
                 )
               : null,
         ),
@@ -2935,7 +2968,7 @@ Widget _capture(
 /// you left it from page to page; then its letter or number and its title,
 /// Recommended when it is, its words, and what else it has. With no
 /// captures, it has no capture or bar. Words too long for the page scroll
-/// under the capture, which keeps at least [_OptionLayout.least] of its
+/// under the capture, which keeps at least [OptionRoom.least] of its
 /// height.
 ///
 /// The page you're on doesn't change as its decision is settled (A434): its
@@ -3018,6 +3051,9 @@ class _OptionPage extends HookWidget {
         ],
       ),
     );
+    // How far down the page its words' scroll starts, as its picture and
+    // its bar over it leave it.
+    final starts = useValueNotifier(0.0);
     const padding = EdgeInsets.fromLTRB(16, 6, 16, 10);
     // Its picture, the last it showed: another takes its place where there
     // is one to draw, and never the want of one, as once the settle took the
@@ -3044,53 +3080,45 @@ class _OptionPage extends HookWidget {
     final capture = pictured.says.capture;
     // With none of its pictures left to switch to, its bar stands off.
     final off = now.leftOut || (left && look.capturesOf(option) == 0);
-    final page = capture == null
-        ? GlideScrollView(
-            bars: BarsAt.head,
-            scrollbar: true,
-            padding: padding,
-            child: words,
-          )
-        : Padding(
-            padding: padding,
-            child: CustomMultiChildLayout(
-              delegate: _OptionLayout(),
-              children: [
-                LayoutId(
-                  id: _OptionPart.capture,
-                  // A picture alone in the page, a box (look.md, *Corners*).
-                  child: _capture(
-                    pictured.says.look,
-                    option,
-                    capture,
-                    radius: Radii.card,
-                  ),
+    // One scroll, with a picture over it or none: your place in its words
+    // stays as its first picture comes (A567).
+    final (outer, inner) = capture == null
+        ? (EdgeInsets.zero, padding)
+        : (padding, EdgeInsets.zero);
+    final room = OptionRoom(
+      above: outer.top,
+      starts: starts,
+      // A picture alone in the page, a box (look.md, *Corners*).
+      capture: capture == null
+          ? null
+          : _capture(pictured.says.look, option, capture, radius: Radii.card),
+      bar: capture == null
+          ? null
+          : IgnorePointer(
+              ignoring: off,
+              child: Opacity(
+                opacity: off ? .45 : 1,
+                child: CaptureBar(
+                  id: look.decision.id,
+                  parts: pictured.parts,
+                  shown: pictured.says.look.shown!,
                 ),
-                LayoutId(
-                  id: _OptionPart.bar,
-                  child: IgnorePointer(
-                    ignoring: off,
-                    child: Opacity(
-                      opacity: off ? .45 : 1,
-                      child: CaptureBar(
-                        id: look.decision.id,
-                        parts: pictured.parts,
-                        shown: pictured.says.look.shown!,
-                      ),
-                    ),
-                  ),
-                ),
-                LayoutId(
-                  id: _OptionPart.words,
-                  child: GlideScrollView(
-                    bars: BarsAt.head,
-                    scrollbar: true,
-                    child: words,
-                  ),
-                ),
-              ],
+              ),
             ),
-          );
+      // Its words are what you read there, whose top stays as its agent
+      // changes them (A567).
+      words: GlideScrollView(
+        bars: BarsAt.head,
+        scrollbar: true,
+        padding: inner,
+        child: StillList.read(
+          starts: starts,
+          padding: inner,
+          child: StillItem(id: option.id, child: words),
+        ),
+      ),
+    );
+    final page = Padding(padding: outer, child: room);
     // The foot gives back the room of its Answer as it's settled, which the
     // page leaves empty under it: as tall as it last stood with no keyboard,
     // and while one is up as it was settled, as it stood over it.
@@ -3119,49 +3147,158 @@ class _OptionPage extends HookWidget {
   }
 }
 
-/// An option's page's parts, as [_OptionLayout] lays them.
-enum _OptionPart { capture, bar, words }
+/// An option's page's parts, as [OptionRoom] lays them.
+enum OptionPart { capture, bar, words }
 
-/// An option's page laid out as the page draws it (`.pd-cap`, `.pd-ot`,
-/// `.pd-od`): the capture at the top, in its middle, as large as the room
-/// the bar and the words leave it; the bar 8 under it, in its middle; the
-/// words 12 under that. The words take what they need, leaving the capture
-/// at least [least] tall, and scroll past that.
-class _OptionLayout extends MultiChildLayoutDelegate {
+/// The room of an option's page, laid out as the page draws it (`.pd-cap`,
+/// `.pd-ot`, `.pd-od`): the [capture] at the top, in its middle, as large as
+/// the room the bar and the words leave it; the [bar] 8 under it, in its
+/// middle; the [words] 12 under that. The words take what they need, leaving
+/// the capture at least [least] tall, and scroll past that. With no capture,
+/// the words' scroll is the whole room.
+class OptionRoom
+    extends SlottedMultiChildRenderObjectWidget<OptionPart, RenderBox> {
+  const OptionRoom({
+    super.key,
+    required this.above,
+    required this.starts,
+    required this.capture,
+    required this.bar,
+    required this.words,
+  });
+
   /// The capture's least height.
   static const least = 160.0;
 
+  /// How far down its page it stands.
+  final double above;
+
+  /// Told how far down the page the words start, over a capture as small as
+  /// they leave it once they scroll ([StillList.starts]).
+  final ValueNotifier<double> starts;
+
+  final Widget? capture;
+  final Widget? bar;
+  final Widget words;
+
   @override
-  void performLayout(Size size) {
+  Iterable<OptionPart> get slots => OptionPart.values;
+
+  @override
+  Widget? childForSlot(OptionPart slot) => switch (slot) {
+    OptionPart.capture => capture,
+    OptionPart.bar => bar,
+    OptionPart.words => words,
+  };
+
+  @override
+  SlottedContainerRenderObjectMixin<OptionPart, RenderBox> createRenderObject(
+    BuildContext context,
+  ) => _RenderOptionRoom(above, starts);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderOptionRoom)
+        ..above = above
+        ..starts = starts;
+}
+
+class _RenderOptionRoom extends RenderBox
+    with SlottedContainerRenderObjectMixin<OptionPart, RenderBox> {
+  _RenderOptionRoom(this._above, this.starts);
+
+  ValueNotifier<double> starts;
+
+  double _above;
+  set above(double value) {
+    if (value == _above) return;
+    _above = value;
+    markNeedsLayout();
+  }
+
+  /// How far the bar stands under the capture, and the words under the bar.
+  static const _overBar = 8.0;
+  static const _overWords = 12.0;
+
+  @override
+  Iterable<RenderBox> get children => [
+    for (final part in OptionPart.values) ?childForSlot(part),
+  ];
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    final capture = childForSlot(OptionPart.capture);
+    final bar = childForSlot(OptionPart.bar);
+    final words = childForSlot(OptionPart.words)!;
+    if (capture == null || bar == null) {
+      _startAt(_above);
+      words.layout(BoxConstraints.tight(size));
+      _place(words, Offset.zero);
+      return;
+    }
     final across = BoxConstraints(maxWidth: size.width);
-    final bar = layoutChild(_OptionPart.bar, across);
-    const gaps = 8.0 + 12.0;
-    final words = layoutChild(
-      _OptionPart.words,
-      across.copyWith(
-        maxHeight: math.max(0, size.height - bar.height - gaps - least),
-      ),
+    bar.layout(across, parentUsesSize: true);
+    // What the capture and the words share.
+    final room = math.max(
+      0.0,
+      size.height - bar.size.height - _overBar - _overWords,
     );
-    final capture = layoutChild(
-      _OptionPart.capture,
-      across.copyWith(
-        maxHeight: math.max(0, size.height - bar.height - gaps - words.height),
-      ),
+    double laid(double most) {
+      capture.layout(across.copyWith(maxHeight: most), parentUsesSize: true);
+      return capture.size.height + _overBar;
+    }
+
+    final least = math.min(OptionRoom.least, room);
+    var barTop = laid(least);
+    _startAt(_above + barTop + bar.size.height + _overWords);
+    words.layout(
+      across.copyWith(maxHeight: room - least),
+      parentUsesSize: true,
     );
-    positionChild(
-      _OptionPart.capture,
-      Offset((size.width - capture.width) / 2, 0),
-    );
-    final barTop = capture.height + 8;
-    positionChild(
-      _OptionPart.bar,
-      Offset((size.width - bar.width) / 2, barTop),
-    );
-    positionChild(_OptionPart.words, Offset(0, barTop + bar.height + 12));
+    // Words that need less leave the capture more.
+    if (words.size.height < room - least) {
+      barTop = laid(room - words.size.height);
+    }
+    double middle(RenderBox part) => (size.width - part.size.width) / 2;
+    _place(capture, Offset(middle(capture), 0));
+    _place(bar, Offset(middle(bar), barTop));
+    _place(words, Offset(0, barTop + bar.size.height + _overWords));
+  }
+
+  /// Tells the words' scroll where it starts, so that it's laid out again
+  /// with it, in this layout.
+  void _startAt(double top) {
+    if (starts.value == top) return;
+    invokeLayoutCallback<BoxConstraints>((_) => starts.value = top);
+  }
+
+  static void _place(RenderBox part, Offset at) =>
+      (part.parentData! as BoxParentData).offset = at;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final part in children) {
+      context.paintChild(
+        part,
+        offset + (part.parentData! as BoxParentData).offset,
+      );
+    }
   }
 
   @override
-  bool shouldRelayout(_OptionLayout oldDelegate) => false;
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      children.toList().reversed.any(
+        (part) => result.addWithPaintOffset(
+          offset: (part.parentData! as BoxParentData).offset,
+          position: position,
+          hitTest: (result, position) =>
+              part.hitTest(result, position: position),
+        ),
+      );
 }
 
 /// The foot under a page on the phone (`.pd-foot`): the decision's one foot

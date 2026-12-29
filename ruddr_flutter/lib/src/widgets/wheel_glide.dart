@@ -444,6 +444,29 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
     super.correctBy(correction);
     if (activity case final _Glide gliding) gliding.shift(correction);
   }
+
+  /// Whether it stood at its foot as what it shows was laid out in this
+  /// layout, before that moved it; null where nothing told ([keepsRead]).
+  bool? get stoodAtFoot => _stoodAtFoot;
+  bool? _stoodAtFoot;
+
+  /// What it shows, as it's laid out, moves it [by] as much as what you read
+  /// moved, having stood [atFoot] or not before: where it stands from here
+  /// tells nothing of that.
+  void keepsRead({required double by, required bool atFoot}) {
+    if (by != 0) correctBy(by);
+    _stoodAtFoot = atFoot;
+  }
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final applied = super.applyContentDimensions(
+      minScrollExtent,
+      maxScrollExtent,
+    );
+    _stoodAtFoot = null;
+    return applied;
+  }
 }
 
 class _WheelGlidePosition extends ScrollPositionWithSingleContext
