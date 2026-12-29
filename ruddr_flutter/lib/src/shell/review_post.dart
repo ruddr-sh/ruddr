@@ -18,7 +18,7 @@ import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'composer.dart';
 import 'decision_text.dart';
-import 'github_words.dart' show WordsForGitHub;
+import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
 import 'info_run.dart' show FileName;
 import 'on_its_way.dart';
 import 'pages_state.dart'
@@ -351,6 +351,11 @@ class PostReviewSheet extends HookConsumerWidget {
               summary.trim().isNotEmpty ||
               chosenIn(sheet) != ReviewVerdict.comment),
       countOf: (sheet) => sheet.count > 0 ? sheet.count : null,
+      wordsOf: (sheet) => [
+        for (final comment in sheet.review.comments) comment.body,
+        for (final reply in sheet.replies) reply.body,
+        summary,
+      ].join('\n'),
       post: (sheet) => backend.postReview(
         page,
         verdict: chosenIn(sheet),
@@ -458,8 +463,10 @@ String postedAsLabel(String login, String repository, List<String> notifies) =>
 /// it opens, [read], its wait's face while that's on its way a while, or
 /// why it couldn't be read, under its glyph and its title, [titleOf], the
 /// sheet read or not yet; then what [body] lists of it, which scrolls
-/// between its head and its buttons; then Cancel and [postLabel], with
-/// [countOf]'s count, taking a click while the sheet read [sends].
+/// between its head and its buttons; then, once [wordsOf], the words it
+/// sends, name a folder on your computer, that they do ([NamesYourFolder]);
+/// then Cancel and [postLabel], with [countOf]'s count, taking a click while
+/// the sheet read [sends].
 ///
 /// Each read is told [onRead] as it comes. [postLabel] sends it once,
 /// [post], and closes it once GitHub has it, [onPosted] told first. One
@@ -478,6 +485,7 @@ class PostSheet<T extends Object> extends HookWidget {
     this.onRead,
     required this.sends,
     required this.countOf,
+    required this.wordsOf,
     required this.post,
     this.onPosted,
     required this.close,
@@ -492,6 +500,7 @@ class PostSheet<T extends Object> extends HookWidget {
   final void Function(T sheet)? onRead;
   final bool Function(T sheet) sends;
   final int? Function(T sheet) countOf;
+  final String Function(T sheet) wordsOf;
   final Future<void> Function(T sheet) post;
   final VoidCallback? onPosted;
   final VoidCallback close;
@@ -601,23 +610,32 @@ class PostSheet<T extends Object> extends HookWidget {
                 ),
               ),
             ),
-          FootButtons(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Button(
-                label: 'Cancel',
-                look: ButtonLook.ghost,
-                tall: phone,
-                onPressed: close,
+              NamesYourFolder(
+                words: sheet == null ? '' : wordsOf(sheet),
+                gap: 12,
               ),
-              Button(
-                label: postLabel,
-                firstClickOnly: true,
-                look: ButtonLook.ink,
-                tall: phone,
-                count: sheet == null ? null : countOf(sheet),
-                onPressed: sending && !posting.value && !reading
-                    ? () => unawaited(send())
-                    : null,
+              FootButtons(
+                children: [
+                  Button(
+                    label: 'Cancel',
+                    look: ButtonLook.ghost,
+                    tall: phone,
+                    onPressed: close,
+                  ),
+                  Button(
+                    label: postLabel,
+                    firstClickOnly: true,
+                    look: ButtonLook.ink,
+                    tall: phone,
+                    count: sheet == null ? null : countOf(sheet),
+                    onPressed: sending && !posting.value && !reading
+                        ? () => unawaited(send())
+                        : null,
+                  ),
+                ],
               ),
             ],
           ),

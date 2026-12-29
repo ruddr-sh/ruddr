@@ -62,6 +62,12 @@ class ProjectsEndpoint extends Endpoint {
         () => RuddrServices.projects.gitHubWords(projectId, words),
       );
 
+  /// Your home folder on the server's computer, in each way its paths are
+  /// written there (L649): `/home/you`, or `/Users/you` on a Mac, and under
+  /// WSL Windows' `C:\Users\you` and `/mnt/c/Users/you` too.
+  Future<List<String>> homeFolders(Session session) => RuddrServices.ownerVoice
+      .checked(session, RuddrServices.projects.homeFolders);
+
   /// Project [projectId]'s numbers, as its views show them in the rail
   /// (S621): how many of its pages, of its decisions and of its work's rows
   /// wait on you, and whether one of its terminals printed, at once, then

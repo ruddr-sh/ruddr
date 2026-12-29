@@ -4648,6 +4648,16 @@ class EndpointProjects extends _isc.EndpointRef {
     },
   );
 
+  /// Your home folder on the server's computer, in each way its paths are
+  /// written there (L649): `/home/you`, or `/Users/you` on a Mac, and under
+  /// WSL Windows' `C:\Users\you` and `/mnt/c/Users/you` too.
+  _ida.Future<List<String>> homeFolders() =>
+      caller.callServerEndpoint<List<String>>(
+        'projects',
+        'homeFolders',
+        {},
+      );
+
   /// Project [projectId]'s numbers, as its views show them in the rail
   /// (S621): how many of its pages, of its decisions and of its work's rows
   /// wait on you, and whether one of its terminals printed, at once, then

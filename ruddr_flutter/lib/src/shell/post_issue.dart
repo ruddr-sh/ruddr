@@ -14,7 +14,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
-import 'github_words.dart' show gitHubReadsOtherwise;
+import 'github_words.dart' show NamesYourFolder, gitHubReadsOtherwise;
 import 'notes_state.dart';
 
 // Post as an issue (github.md, *A note as an issue*; design page 25's
@@ -30,7 +30,9 @@ String issueBodyOf(Note note) => note.text.trim();
 /// issue, to ruddr, as you. GitHub tells the repository's watchers.", then
 /// its Title and its Text, yours to change, starting as [note]'s
 /// ([issueBodyOf]), a file or a chat picked in it as GitHub gets it
-/// ([Backend.gitHubWords]; L645); then Cancel and Post. Post sends it
+/// ([Backend.gitHubWords]; L645); then, once either names a folder on your
+/// computer, that it does ([NamesYourFolder]); then Cancel and Post. Post
+/// sends it
 /// ([NotesNotifier.post]) and closes it once GitHub has it, the note gone
 /// and its toast naming the issue; one refused stays open, the line under
 /// the Text saying why, until you post again. An empty title posts
@@ -214,21 +216,33 @@ class PostIssueSheet extends HookConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: FootButtons(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Button(
-                  label: 'Cancel',
-                  look: ButtonLook.ghost,
-                  tall: phone,
-                  onPressed: close,
+                ListenableBuilder(
+                  listenable: Listenable.merge([titleField, body]),
+                  builder: (context, _) => NamesYourFolder(
+                    words: '${titleField.text}\n${body.text}',
+                    gap: 12,
+                  ),
                 ),
-                Button(
-                  label: 'Post',
-                  firstClickOnly: true,
-                  glyph: Glyphs.issue,
-                  look: ButtonLook.ink,
-                  tall: phone,
-                  onPressed: () => unawaited(post()),
+                FootButtons(
+                  children: [
+                    Button(
+                      label: 'Cancel',
+                      look: ButtonLook.ghost,
+                      tall: phone,
+                      onPressed: close,
+                    ),
+                    Button(
+                      label: 'Post',
+                      firstClickOnly: true,
+                      glyph: Glyphs.issue,
+                      look: ButtonLook.ink,
+                      tall: phone,
+                      onPressed: () => unawaited(post()),
+                    ),
+                  ],
                 ),
               ],
             ),

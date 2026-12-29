@@ -66,7 +66,28 @@ abstract final class WslDistro {
   /// test's server (S547).
   static Future<String?> localAppData({
     Future<String?> Function() windowsDrive = drive,
+  }) async => switch (await _windowsNames(r'$env:LOCALAPPDATA', windowsDrive)) {
+    final windows? => pathOf(windows),
+    null => null,
+  };
+
+  /// Your folder on the Windows beside the server, as Windows names it,
+  /// `C:\Users\<you>`, and as WSL reaches it, `/mnt/c/Users/<you>`, asked as
+  /// [localAppData] is (L649). None where that fails.
+  static Future<List<String>> userFolder({
+    Future<String?> Function() windowsDrive = drive,
   }) async {
+    final windows = await _windowsNames(r'$env:USERPROFILE', windowsDrive);
+    if (windows == null) return const [];
+    return [windows, ?await pathOf(windows)];
+  }
+
+  /// The folder Windows' PowerShell says for [variable]; null where it
+  /// can't be asked, or says none.
+  static Future<String?> _windowsNames(
+    String variable,
+    Future<String?> Function() windowsDrive,
+  ) async {
     final folder = await windowsDrive();
     if (folder == null) return null;
     final powershell = powershellOn(folder);
@@ -78,16 +99,14 @@ abstract final class WslDistro {
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          '[Console]::OutputEncoding = [Text.Encoding]::UTF8; '
-              r'$env:LOCALAPPDATA',
+          '[Console]::OutputEncoding = [Text.Encoding]::UTF8; $variable',
         ],
         // Windows' own folder: a WSL one is a UNC path PowerShell warns of.
         workingDirectory: folder,
         stdoutEncoding: const Utf8Codec(allowMalformed: true),
       );
       final windows = '${asked.stdout}'.trim();
-      if (asked.exitCode != 0 || windows.isEmpty) return null;
-      return pathOf(windows);
+      return asked.exitCode != 0 || windows.isEmpty ? null : windows;
     } on ProcessException {
       return null;
     }

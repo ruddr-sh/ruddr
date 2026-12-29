@@ -373,6 +373,9 @@ abstract interface class ServerApi {
   /// `projects.gitHubWords(projectId, words)` (L645).
   Future<String> gitHubWords(int projectId, String words);
 
+  /// `projects.homeFolders()` (L649).
+  Future<List<String>> homeFolders();
+
   /// `notes.postIssue(noteId, title, body)`.
   Future<wire.PostedIssue> postIssue(String noteId, String title, String body);
 
@@ -2362,6 +2365,9 @@ class ClientApi implements ServerApi {
   @override
   Future<String> gitHubWords(int projectId, String words) =>
       client.projects.gitHubWords(projectId, words);
+
+  @override
+  Future<List<String>> homeFolders() => client.projects.homeFolders();
 
   @override
   Future<wire.PostedIssue> postIssue(

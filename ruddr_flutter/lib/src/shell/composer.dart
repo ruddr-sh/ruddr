@@ -918,8 +918,8 @@ typedef BoxSendVia =
     );
 
 /// What a box lends its foot ([MessageBox.foot]): its clip's pick, a block
-/// put in at its caret, its send through another of its place's calls, and
-/// whether it holds anything to send.
+/// put in at its caret, its send through another of its place's calls,
+/// whether it holds anything to send, and its words.
 @immutable
 class BoxTools {
   const BoxTools({
@@ -928,6 +928,7 @@ class BoxTools {
     required this.insert,
     required this.send,
     required this.written,
+    required this.words,
   });
 
   /// Picks image files into it, as its own clip does.
@@ -948,6 +949,9 @@ class BoxTools {
 
   /// Whether it holds words or images.
   final bool written;
+
+  /// Where it keeps its words.
+  final BoxWords words;
 }
 
 /// Where a box keeps what you write in it while the app runs: by default
@@ -2329,6 +2333,7 @@ class MessageBox extends HookConsumerWidget {
                                 ),
                               ),
                           written: written(),
+                          words: words,
                         ),
                       ),
                     ),

@@ -1309,7 +1309,8 @@ Widget _withSuggested(
 /// note's card*; page 93's `.rt`): the clip where it takes [pictures], the
 /// suggestion where its lines take one, [suggestion], then its [buttons],
 /// at its end, on as many rows as the card's width needs, the last button
-/// last, as on the phone's sheet.
+/// last, as on the phone's sheet. Over them, a box whose words go to GitHub
+/// says when they name a folder on your computer ([NamesYourFolder]).
 class CardFoot extends StatelessWidget {
   const CardFoot({
     super.key,
@@ -1339,29 +1340,44 @@ class CardFoot extends StatelessWidget {
   static const addLabel = 'Add review comment';
 
   @override
-  Widget build(BuildContext context) => Row(
-    spacing: 4,
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (pictures)
-        AttachButton(
-          label: picturesLabel,
-          onPressed: tools.pick,
-          refused: tools.refused,
+      Consumer(
+        builder: (context, ref, _) => NamesYourFolder(
+          words: WordsForGitHub.of(context) == null
+              ? ''
+              : ref.watch(tools.words.kept),
+          gap: 8,
+          size: FontSizes.xs,
         ),
-      if (suggestion case (:final block, :final caret))
-        IconButtonGhost(
-          glyph: Glyphs.suggest,
-          label: suggestionLabel,
-          onPressed: () => tools.insert(block, caretAt: caret),
-        ),
-      Expanded(
-        child: Wrap(
-          alignment: WrapAlignment.end,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 4,
-          runSpacing: 4,
-          children: buttons,
-        ),
+      ),
+      Row(
+        spacing: 4,
+        children: [
+          if (pictures)
+            AttachButton(
+              label: picturesLabel,
+              onPressed: tools.pick,
+              refused: tools.refused,
+            ),
+          if (suggestion case (:final block, :final caret))
+            IconButtonGhost(
+              glyph: Glyphs.suggest,
+              label: suggestionLabel,
+              onPressed: () => tools.insert(block, caretAt: caret),
+            ),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
+              runSpacing: 4,
+              children: buttons,
+            ),
+          ),
+        ],
       ),
     ],
   );
