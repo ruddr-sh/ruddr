@@ -49,7 +49,7 @@ final class KeptFiles {
 
   /// The files the versions keep, by their size: read from the disk once,
   /// then each added as it's kept. A name that went since is passed over.
-  late final Future<Map<int, List<_Kept>>> _files = _read();
+  late final Future<Map<int, List<HeldFile>>> _files = _read();
 
   /// What's kept and what's joined, one at a time for each size: of two
   /// versions made at once with the same new file, the second finds the
@@ -106,7 +106,7 @@ final class KeptFiles {
     final late = await _turns.runAll(turns, () async {
       final linked = _told(
         await _linkAside(_linking, part.path, files, named, {
-          for (final size in turns) size: kept[size] ?? <_Kept>[],
+          for (final size in turns) size: kept[size] ?? <HeldFile>[],
         }),
       );
       Future<(String, int)> put(
@@ -137,7 +137,7 @@ final class KeptFiles {
     });
     for (final MapEntry(key: path, value: size) in late.entries) {
       await _turns.run(size, () async {
-        final ofSize = [...?kept[size], _Kept('$version/$path')];
+        final ofSize = [...?kept[size], HeldFile('$version/$path')];
         kept[size] = _told(
           await _joinAside(
             _linking,
@@ -214,7 +214,7 @@ final class KeptFiles {
     return done.files;
   }
 
-  Future<Map<int, List<_Kept>>> _read() async {
+  Future<Map<int, List<HeldFile>>> _read() async {
     try {
       return await _readAside(folder);
     } on FileSystemException catch (error) {
@@ -226,7 +226,7 @@ final class KeptFiles {
   // Each of these sends its isolate what it's given alone, and gives back
   // what the isolate made of it.
 
-  static Future<Map<int, List<_Kept>>> _readAside(String folder) =>
+  static Future<Map<int, List<HeldFile>>> _readAside(String folder) =>
       Isolate.run(() => _filesIn(folder));
 
   static Future<({_Linked files, String? refused})> _linkAside(
@@ -234,7 +234,7 @@ final class KeptFiles {
     String part,
     Map<String, String> files,
     Map<String, int> sizes,
-    Map<int, List<_Kept>> ofSizes,
+    Map<int, List<HeldFile>> ofSizes,
   ) => Isolate.run(() {
     final disk = _Disk(link);
     final paths = disk.linkAll(part, files, sizes, ofSizes);
@@ -246,16 +246,16 @@ final class KeptFiles {
     String version,
     String part,
     Map<String, int> sizes,
-    Map<int, List<_Kept>> ofSizes,
+    Map<int, List<HeldFile>> ofSizes,
   ) => Isolate.run(() {
     final disk = _Disk(link);
     final late = disk.keep(version, part, sizes, ofSizes);
     return (files: (late: late, ofSizes: ofSizes), refused: disk.refused);
   });
 
-  static Future<({List<_Kept> files, String? refused})> _joinAside(
+  static Future<({List<HeldFile> files, String? refused})> _joinAside(
     LinkFile? link,
-    List<_Kept> ofSize,
+    List<HeldFile> ofSize,
     int at, {
     required String beside,
   }) => Isolate.run(() {
@@ -270,33 +270,22 @@ final class KeptFiles {
   }
 }
 
-/// A file on disk that versions keep.
-final class _Kept {
-  _Kept(String name) : names = [name];
-
-  /// Its paths, one for each version that keeps it.
-  final List<String> names;
-
-  /// The sum of its bytes, once it was read ([FileBytes.sumOf]).
-  int? sum;
-}
-
 /// The paths of a version's files that were linked, and the files of their
 /// sizes since ([_Disk.linkAll]).
-typedef _Linked = ({Set<String> paths, Map<int, List<_Kept>> ofSizes});
+typedef _Linked = ({Set<String> paths, Map<int, List<HeldFile>> ofSizes});
 
 /// The files of a version's sizes since it's there, and the size of each of
 /// its files that's of none of them, by its path ([_Disk.keep]).
-typedef _Placed = ({Map<String, int> late, Map<int, List<_Kept>> ofSizes});
+typedef _Placed = ({Map<String, int> late, Map<int, List<HeldFile>> ofSizes});
 
 /// A version's file, by its path from the pages' folder.
 final _ofVersion = RegExp(r'^/[^/]+/[^/]+/v[1-9][0-9]*/files/');
 
 /// The files the versions in [folder] keep, by their size, each with all
 /// its names ([FilesOnce]).
-Map<int, List<_Kept>> _filesIn(String folder) {
-  final files = <int, List<_Kept>>{};
-  final once = FilesOnce<_Kept>();
+Map<int, List<HeldFile>> _filesIn(String folder) {
+  final files = <int, List<HeldFile>>{};
+  final once = FilesOnce<HeldFile>();
   final pages = Directory(folder);
   if (!pages.existsSync()) return files;
   // By path, so a join that was stopped goes on to the same files.
@@ -312,7 +301,7 @@ Map<int, List<_Kept>> _filesIn(String folder) {
     if (once.of(name, told) case final file?) {
       file.names.add(name);
     } else {
-      final file = _Kept(name);
+      final file = HeldFile(name);
       once.add(name, told, file);
       (files[size] ??= []).add(file);
     }
@@ -323,18 +312,12 @@ Map<int, List<_Kept>> _filesIn(String folder) {
 /// What [KeptFiles] does on the disk, on an isolate of its own, whose calls
 /// wait for it.
 final class _Disk {
-  _Disk(this._link);
+  _Disk(LinkFile? link) : _links = FileLinks(link);
 
-  /// Gives a file one more name; null once the disk takes none.
-  LinkFile? _link;
+  final FileLinks _links;
 
   /// Why the disk takes no links, once it said so.
-  String? refused;
-
-  /// The system's errors for a name that isn't there (ENOENT) and a file
-  /// that takes no more names (EMLINK), on Linux and macOS alike.
-  static const _notThere = 2;
-  static const _tooManyNames = 31;
+  String? get refused => _links.refused;
 
   /// Links each of [files], a file by its path in a version, at that path in
   /// the folder [part], to the one of [ofSizes] of its size, which [sizes]
@@ -343,12 +326,12 @@ final class _Disk {
     String part,
     Map<String, String> files,
     Map<String, int> sizes,
-    Map<int, List<_Kept>> ofSizes,
+    Map<int, List<HeldFile>> ofSizes,
   ) {
     final linked = <String>{};
     for (final MapEntry(key: path, value: from) in files.entries) {
       final ofSize = ofSizes[sizes[path]]!;
-      if (ofSize.isEmpty || _link == null) continue;
+      if (ofSize.isEmpty || !_links.taken) continue;
       final int place;
       try {
         place = _placeOf(from, ofSize, () => _bytes.sumOf(from));
@@ -359,7 +342,7 @@ final class _Disk {
       if (place == -1) continue;
       final name = '$part/$path';
       File(name).parent.createSync(recursive: true);
-      if (!_named(ofSize[place], name)) continue;
+      if (!_links.give(ofSize[place], name)) continue;
       ofSize[place].names.add(name);
       linked.add(path);
     }
@@ -374,12 +357,12 @@ final class _Disk {
     String version,
     String part,
     Map<String, int> sizes,
-    Map<int, List<_Kept>> ofSizes,
+    Map<int, List<HeldFile>> ofSizes,
   ) {
     final late = <String, int>{};
     for (final MapEntry(key: path, value: size) in sizes.entries) {
       if (ofSizes[size] case final ofSize?) {
-        ofSize.add(_Kept('$part/$path'));
+        ofSize.add(HeldFile('$part/$path'));
         join(ofSize, ofSize.length - 1, beside: '$part/.joining');
       } else {
         late[path] = size;
@@ -399,10 +382,10 @@ final class _Disk {
   /// Joins the file at [at] of [ofSize] to the one before it that has its
   /// bytes: each of its names becomes that one's, linked at [beside] and
   /// renamed over it, but one that names another file by now.
-  void join(List<_Kept> ofSize, int at, {required String beside}) {
+  void join(List<HeldFile> ofSize, int at, {required String beside}) {
     final file = ofSize[at];
-    if (at == 0 || _link == null) return;
-    final own = _of(file, (name) {
+    if (at == 0 || !_links.taken) return;
+    final own = file.read((name) {
       file.sum ??= _bytes.sumOf(name);
       return name;
     });
@@ -418,7 +401,7 @@ final class _Disk {
         if (_areOne(own, name)) name,
     ];
     for (final name in names) {
-      if (!_named(kept, beside)) return;
+      if (!_links.give(kept, beside)) return;
       try {
         linked.renameSync(name);
         kept.names.add(name);
@@ -433,38 +416,14 @@ final class _Disk {
   /// The place of the one of [files] that has the bytes of the file at
   /// [own], whose sum is [sum]'s, asked only where there are several; -1 for
   /// none.
-  int _placeOf(String own, List<_Kept> files, int Function() sum) {
+  int _placeOf(String own, List<HeldFile> files, int Function() sum) {
     // One alone is compared at once.
     final int? its = files.length == 1 ? null : sum();
     return files.indexWhere(
       (file) =>
-          (its == null || (file.sum ??= _of(file, _bytes.sumOf)) == its) &&
-          (_of(file, (name) => _bytes.same(own, name)) ?? false),
+          (its == null || (file.sum ??= file.read(_bytes.sumOf)) == its) &&
+          (file.read((name) => _bytes.same(own, name)) ?? false),
     );
-  }
-
-  /// Gives [file] the name [to] too; false where it can take no more, or
-  /// the disk takes no links.
-  bool _named(_Kept file, String to) {
-    for (final name in file.names) {
-      final link = _link;
-      if (link == null) return false;
-      try {
-        link(name, to);
-        return true;
-      } on FileSystemException catch (error) {
-        switch (error.osError?.errorCode) {
-          case _notThere:
-            continue;
-          case _tooManyNames:
-            return false;
-          default:
-            _link = null;
-            refused = '$error';
-        }
-      }
-    }
-    return false;
   }
 
   /// Whether [one] and [other] name one file.
@@ -474,21 +433,6 @@ final class _Disk {
     } on FileSystemException {
       return false;
     }
-  }
-
-  /// What [look] tells of [file] by the first of its names that's there;
-  /// null for one that went, or can't be read.
-  static T? _of<T>(_Kept file, T Function(String name) look) {
-    for (final name in file.names) {
-      try {
-        return look(name);
-      } on PathNotFoundException {
-        continue;
-      } on FileSystemException {
-        return null;
-      }
-    }
-    return null;
   }
 
   /// How files' bytes are told apart.
