@@ -1195,6 +1195,19 @@ final class AgentRecord {
     return turns.where((it) => it.open && it.terminal == live.address);
   }
 
+  /// With a turn of its agent's under way, the place of the newest line of
+  /// its transcript this record holds (S750; [TerminalRec.newest]), which
+  /// that turn's end comes past. Null for none: hc says it rests, or its
+  /// transcript has ended the turn, as it does before hc says so.
+  Place? get midTurnAt => switch (liveTerminal) {
+    TerminalRec(:final status, :final shells, :final newest)
+        when (status == AgentState.working && !shells ||
+                status == AgentState.blocked) &&
+            liveTurns.isNotEmpty =>
+      newest,
+    _ => null,
+  };
+
   /// The compaction its pause runs, while open: its own, or the one open it
   /// took, its first ask's cause kept (compaction-path/p4 A).
   CompactionRec? get pauseCompaction {
@@ -1247,7 +1260,7 @@ final class AgentRecord {
     final terminal = terminalAt(compaction.terminal);
     return compaction.typedAt != null &&
         terminal != null &&
-        terminal.lastWorking > compaction.reportsAt;
+        terminal.workedSince(compaction.reportsAt);
   }
 
   /// Whether a ready came after it worked on [compaction]: it's done.

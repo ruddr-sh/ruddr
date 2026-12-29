@@ -38,3 +38,13 @@ Future<void> untilHeld(
 bool _same(List<(String, HeldState)> a, List<(String, HeldState)> b) =>
     a.length == b.length &&
     [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((same) => same);
+
+/// Lets go of what the scenarios before hold, whose chats' looks for words
+/// with no sure answer (S750) a scenario's own would else be one of. Call it
+/// before the scenario's server starts (mechanics only).
+Future<void> noEarlierHeld(TestSessionBuilder builder) async {
+  await HeldMessage.db.deleteWhere(
+    builder.build(),
+    where: (t) => t.id.notEquals(null),
+  );
+}

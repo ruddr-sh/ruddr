@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/pause_world.dart';
 import '../chats/support/relaunch_fixtures.dart';
+import '../hc/support/unsure_answers.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
@@ -19,14 +20,6 @@ void main() {
   withServerpod(
     'A chat\'s agent after the end of the one before',
     (builder, _) {
-      /// hc's answer once it did what it was asked, its registry's write
-      /// too slow (hc 0.1.18).
-      FakeHcError unsure() => FakeHcError(
-        'unavailable',
-        'registry persistence timed out; the operation may already have '
-            'completed',
-      );
-
       /// Whether [chatId]'s token in [world], its latest launch's, still
       /// makes calls (mechanics only).
       Future<bool> callsGoThrough(PauseWorld world, int chatId) async {

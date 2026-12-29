@@ -34,6 +34,8 @@ abstract class HeldMessage
     _il0p7wqe.HeldState? state,
     this.sentAt,
     this.sentAfter,
+    this.sentReports,
+    this.sentMidTurn,
     this.forChatId,
     bool? wakes,
     bool? pulledBack,
@@ -54,6 +56,8 @@ abstract class HeldMessage
     _il0p7wqe.HeldState? state,
     DateTime? sentAt,
     String? sentAfter,
+    int? sentReports,
+    String? sentMidTurn,
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
@@ -79,6 +83,8 @@ abstract class HeldMessage
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['sentAt']),
       sentAfter: jsonSerialization['sentAfter'] as String?,
+      sentReports: jsonSerialization['sentReports'] as int?,
+      sentMidTurn: jsonSerialization['sentMidTurn'] as String?,
       forChatId: jsonSerialization['forChatId'] as int?,
       wakes: jsonSerialization['wakes'] == null
           ? null
@@ -138,6 +144,16 @@ abstract class HeldMessage
   /// goes by [sentAt].
   String? sentAfter;
 
+  /// How many status reports its agent's terminal had given as it was marked
+  /// going (S750): a working one since tells its agent worked after it. Null
+  /// for one a server before S750 marked.
+  int? sentReports;
+
+  /// The newest line its agent's record held as it was marked going with a
+  /// turn under way (S750), as [sentAfter] is kept: that turn's end comes
+  /// past it, and past its own line. Null for one marked at rest.
+  String? sentMidTurn;
+
   /// The paused team member an @ in it named (§21), which resumed for it:
   /// it waits until that one is ready, then goes into its own chat.
   int? forChatId;
@@ -175,6 +191,8 @@ abstract class HeldMessage
     _il0p7wqe.HeldState? state,
     DateTime? sentAt = const _is.$UndefinedDateTime(),
     String? sentAfter,
+    int? sentReports,
+    String? sentMidTurn,
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
@@ -195,6 +213,8 @@ abstract class HeldMessage
       'state': state.toJson(),
       if (sentAt != null) 'sentAt': sentAt?.toJson(),
       if (sentAfter != null) 'sentAfter': sentAfter,
+      if (sentReports != null) 'sentReports': sentReports,
+      if (sentMidTurn != null) 'sentMidTurn': sentMidTurn,
       if (forChatId != null) 'forChatId': forChatId,
       'wakes': wakes,
       'pulledBack': pulledBack,
@@ -263,6 +283,8 @@ class _HeldMessageImpl extends HeldMessage {
     _il0p7wqe.HeldState? state,
     DateTime? sentAt,
     String? sentAfter,
+    int? sentReports,
+    String? sentMidTurn,
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
@@ -279,6 +301,8 @@ class _HeldMessageImpl extends HeldMessage {
          state: state,
          sentAt: sentAt,
          sentAfter: sentAfter,
+         sentReports: sentReports,
+         sentMidTurn: sentMidTurn,
          forChatId: forChatId,
          wakes: wakes,
          pulledBack: pulledBack,
@@ -301,6 +325,8 @@ class _HeldMessageImpl extends HeldMessage {
     _il0p7wqe.HeldState? state,
     DateTime? sentAt = const _is.$UndefinedDateTime(),
     Object? sentAfter = _Undefined,
+    Object? sentReports = _Undefined,
+    Object? sentMidTurn = _Undefined,
     Object? forChatId = _Undefined,
     bool? wakes,
     bool? pulledBack,
@@ -318,6 +344,8 @@ class _HeldMessageImpl extends HeldMessage {
       state: state ?? this.state,
       sentAt: sentAt is _is.UndefinedSentinel ? this.sentAt : sentAt,
       sentAfter: sentAfter is String? ? sentAfter : this.sentAfter,
+      sentReports: sentReports is int? ? sentReports : this.sentReports,
+      sentMidTurn: sentMidTurn is String? ? sentMidTurn : this.sentMidTurn,
       forChatId: forChatId is int? ? forChatId : this.forChatId,
       wakes: wakes ?? this.wakes,
       pulledBack: pulledBack ?? this.pulledBack,
@@ -379,6 +407,16 @@ class HeldMessageUpdateTable extends _is.UpdateTable<HeldMessageTable> {
 
   _is.ColumnValue<String, String> sentAfter(String? value) => _is.ColumnValue(
     table.sentAfter,
+    value,
+  );
+
+  _is.ColumnValue<int, int> sentReports(int? value) => _is.ColumnValue(
+    table.sentReports,
+    value,
+  );
+
+  _is.ColumnValue<String, String> sentMidTurn(String? value) => _is.ColumnValue(
+    table.sentMidTurn,
     value,
   );
 
@@ -448,6 +486,14 @@ class HeldMessageTable extends _is.Table<int?> {
       'sentAfter',
       this,
     );
+    sentReports = _is.ColumnInt(
+      'sentReports',
+      this,
+    );
+    sentMidTurn = _is.ColumnString(
+      'sentMidTurn',
+      this,
+    );
     forChatId = _is.ColumnInt(
       'forChatId',
       this,
@@ -511,6 +557,16 @@ class HeldMessageTable extends _is.Table<int?> {
   /// goes by [sentAt].
   late final _is.ColumnString sentAfter;
 
+  /// How many status reports its agent's terminal had given as it was marked
+  /// going (S750): a working one since tells its agent worked after it. Null
+  /// for one a server before S750 marked.
+  late final _is.ColumnInt sentReports;
+
+  /// The newest line its agent's record held as it was marked going with a
+  /// turn under way (S750), as [sentAfter] is kept: that turn's end comes
+  /// past it, and past its own line. Null for one marked at rest.
+  late final _is.ColumnString sentMidTurn;
+
   /// The paused team member an @ in it named (§21), which resumed for it:
   /// it waits until that one is ready, then goes into its own chat.
   late final _is.ColumnInt forChatId;
@@ -543,6 +599,8 @@ class HeldMessageTable extends _is.Table<int?> {
     state,
     sentAt,
     sentAfter,
+    sentReports,
+    sentMidTurn,
     forChatId,
     wakes,
     pulledBack,

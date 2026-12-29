@@ -394,9 +394,19 @@ final class ApprovalService {
     try {
       // The answer goes in a label before its key: a second answer to this
       // turn finds it, after a restart or a lost reply too.
-      final written = await gateway.label(address, {
-        '$dialogPrefix$turn': allow ? 'allow' : 'deny',
-      });
+      final label = '$dialogPrefix$turn';
+      HcTerminal written;
+      try {
+        written = await gateway.label(address, {
+          label: allow ? 'allow' : 'deny',
+        });
+      } on HcUnavailableException catch (error) {
+        // hc may have written it (S750), and says so if asked: then its key
+        // still goes, as no answer after it would press one.
+        if (!mayHaveDone(error)) rethrow;
+        written = await gateway.get(address);
+        if (!written.labels.containsKey(label)) rethrow;
+      }
       // Again right before the key, with nothing awaited since: a key for a
       // dialog that moved on would reach the next one, and one for a
       // terminal no longer this server's would reach another's. Only the
@@ -420,9 +430,20 @@ final class ApprovalService {
       final (keys: pressing, :words) = answer;
       _settle(id, allow);
       agents.dialogAnswered(address, id, keyed: true);
-      final keys = await gateway.keys(address, pressing);
-      // Its line counts the answer as its key went, whatever its words do.
-      lines?.keyed(id, allow: allow);
+      HcKeysResult? keys;
+      try {
+        keys = await gateway.keys(address, pressing);
+        // Its line counts the answer as its key went, whatever its words do.
+        lines?.keyed(id, allow: allow);
+      } on HcUnavailableException catch (error) {
+        // hc may have pressed them (S750): the words that wait for its
+        // agent to be past its dialog, below, tell. None that go into the
+        // dialog itself follow: with no key pressed, their Enter would
+        // choose its marked option.
+        if (!mayHaveDone(error) || words == null || program.dialogTakesWords) {
+          rethrow;
+        }
+      }
       switch (words) {
         case null:
           break;
@@ -436,7 +457,7 @@ final class ApprovalService {
         // dialog it shows by then (S653).
         case final words when program.dialogTakesWords:
           final fresh = await gateway.get(address);
-          if (keys.turn == turn &&
+          if (keys?.turn == turn &&
               fresh.turn == turn &&
               _ours(fresh) &&
               EnterPressed.isBlocked(fresh)) {
@@ -456,6 +477,7 @@ final class ApprovalService {
         // AgentProgram.typable), or, for a deny with none, Enter alone,
         // which skips it.
         case final words when await _pastDialog(address, program):
+          if (keys == null) lines?.keyed(id, allow: allow);
           if (words.isEmpty) {
             await gateway.keys(address, const ['enter']);
           } else {
@@ -467,7 +489,7 @@ final class ApprovalService {
             'nothing followed them',
           );
       }
-      if (keys.turn != turn) {
+      if (keys != null && keys.turn != turn) {
         _log(
           '$address: the dialog of turn $turn was answered at turn '
           '${keys.turn}',

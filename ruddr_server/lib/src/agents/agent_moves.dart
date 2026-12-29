@@ -332,6 +332,14 @@ final class AgentMoves {
         AgentMachine.standingStopOf(before) !=
             AgentMachine.standingStopOf(moved.record) ||
         _compactionsMoved(before.compactions, moved.record.compactions) ||
+        // Its agent at work since something was typed that no line tells of
+        // yet, which a restart reads to tell it may have gone in (S750).
+        before.liveTerminal?.lastWorking !=
+                moved.record.liveTerminal?.lastWorking &&
+            (moved.record.held > 0 ||
+                moved.record.liveAsks.any(
+                  (it) => it.isTurn && it.takenAt == null,
+                )) ||
         _proof(before) != _proof(moved.record);
   }
 

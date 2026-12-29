@@ -158,9 +158,10 @@ final class Picks {
   /// blocked, on a permission that would take it as Yes (S653). An Enter hc
   /// refused was never pressed, so it goes at the next such look (S660).
   /// Refused for an agent that ended, or one that named nothing in time; not
-  /// typed for one hc didn't take. A command typed goes on to its answer,
-  /// whatever you pick meanwhile, so the next one starts from what the
-  /// session names.
+  /// typed for one hc didn't take, or whose answer hc lost, once its agent
+  /// named nothing in that time either (S750). A command typed goes on to its
+  /// answer, whatever you pick meanwhile, so the next one starts from what
+  /// the session names.
   Future<_Typed> _command(
     int chatId,
     String agentId,
@@ -175,7 +176,7 @@ final class Picks {
       () => command,
       ready: () => _live(chatId),
     );
-    if (!typed) return _Typed.notTyped;
+    if (typed == false) return _Typed.notTyped;
     final waited = Stopwatch()..start();
     var answered = false;
     while (true) {
@@ -184,7 +185,8 @@ final class Picks {
       // session, read again, as hc tells no rest after a pick (S317).
       agents.readMirror?.call(agentId);
       if (!_live(chatId) || waited.elapsed >= takeWithin) {
-        return _Typed.refused;
+        // hc's answer lost, it may never have gone in (S750).
+        return typed == null ? _Typed.notTyped : _Typed.refused;
       }
       try {
         final screen = await agents.screen(agentId);
