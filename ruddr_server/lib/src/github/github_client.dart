@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart' show IOClient;
 
 import '../server_clock.dart';
+import '../starts/starts.dart';
 
 /// Why a read of GitHub failed.
 enum GitHubFailure {
@@ -346,7 +347,7 @@ final class GitHubClient {
     final gh = this.gh;
     if (gh == null) return null;
     try {
-      final result = await Process.run(gh, [
+      final result = await Starts.here.run(gh, [
         'config',
         'get',
         'user',
@@ -983,7 +984,7 @@ final class GitHubClient {
     }
     final ProcessResult result;
     try {
-      result = await Process.run(gh, [
+      result = await Starts.here.run(gh, [
         'auth',
         'token',
         '--hostname',

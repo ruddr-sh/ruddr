@@ -1922,20 +1922,23 @@ final class Landing {
     const stopped = LandException('its download ended, as the server stops');
     final coming = await Directory('$folder/.coming').create();
     if (_downloadsStopped) throw stopped;
-    final got = await _gh(
-      cwd,
-      ['run', 'download', run, '--pattern', pattern, '--dir', folder],
-      wait: downloadWait(bytes),
-      environment: {'TMPDIR': coming.path},
-      started: (process) {
-        // Stopped as it was starting.
-        if (_downloadsStopped) process.kill(ProcessSignal.sigkill);
-        _downloads.add(process);
-        unawaited(
-          process.exitCode.whenComplete(() => _downloads.remove(process)),
-        );
-      },
-    );
+    Process? download;
+    final ProcessResult got;
+    try {
+      got = await _gh(
+        cwd,
+        ['run', 'download', run, '--pattern', pattern, '--dir', folder],
+        wait: downloadWait(bytes),
+        environment: {'TMPDIR': coming.path},
+        started: (process) {
+          // Stopped as it was starting.
+          if (_downloadsStopped) process.kill(ProcessSignal.sigkill);
+          _downloads.add(download = process);
+        },
+      );
+    } finally {
+      _downloads.remove(download);
+    }
     if (_downloadsStopped) throw stopped;
     if (got.exitCode != 0) throw LandException(_words(got));
   }
@@ -2218,7 +2221,7 @@ final class Landing {
         this.gh ?? (throw const LandException('gh isn\'t on this machine'));
     final Process process;
     try {
-      process = await Process.start(
+      process = await _starts.start(
         gh,
         args,
         workingDirectory: cwd,
@@ -2246,8 +2249,17 @@ final class Landing {
       late = true;
       process.kill(ProcessSignal.sigkill);
     });
-    final exit = await process.exitCode;
-    waited.cancel();
+    final int exit;
+    try {
+      exit = await process.exitCode;
+    } on ProcessException catch (error) {
+      // Its spawner ended before it did: gh goes on by itself, so it's
+      // stopped by its own pid, and writes nothing under who asks again.
+      Process.killPid(process.pid, ProcessSignal.sigkill);
+      throw LandException('gh didn\'t run: ${error.message}');
+    } finally {
+      waited.cancel();
+    }
     final (out, err) = await (output, errors).wait;
     if (late) {
       final words =
