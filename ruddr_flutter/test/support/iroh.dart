@@ -4,14 +4,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iroh_flutter/iroh_flutter.dart';
-import 'package:ruddr_client/anywhere.dart';
 import 'package:ruddr_client/endpoint_id.dart';
-import 'package:ruddr_client/socket_pass.dart';
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 
 import '../../../ruddr_client/test/support/free_ports.dart';
+import 'served_endpoint.dart';
 
 // Anywhere's pieces as the phone's tests run them (A332), each the server's
 // tests' own, which the app's tests can't import, mechanics only: iroh's
@@ -126,10 +125,13 @@ final class RelayGate {
 /// endpoint that connects; started once it serves, and stopped by its pid
 /// as the test ends.
 final class LocalRelay {
-  LocalRelay._(this.url);
+  LocalRelay._(this.url, this._config);
 
   /// Its address, as an endpoint's relays name it.
   final String url;
+
+  final String _config;
+  late Process _relay;
 
   static Future<LocalRelay> start(RelayGate gate) async {
     final folder = await Directory.systemTemp.createTemp('iroh-relay.');
@@ -146,9 +148,23 @@ relay_urls = ["$url"]
 [access.http]
 url = "${gate.url}"
 ''');
-    final relay = await Process.start(
+    final relay = LocalRelay._(url, config.path);
+    await relay.serves();
+    addTearDown(relay.goes);
+    return relay;
+  }
+
+  /// Ends its process, as its server restarts: until it [serves] again.
+  Future<void> goes() async {
+    _relay.kill();
+    await _relay.exitCode;
+  }
+
+  /// Serves, at its [url]: as it starts, and again once it went ([goes]).
+  Future<void> serves() async {
+    _relay = await Process.start(
       irohRelay(),
-      ['--dev', '-c', config.path],
+      ['--dev', '-c', _config],
       environment: {
         'IROH_RELAY_HTTP_BEARER_TOKEN': 'the-relays-test-token',
         'RUST_LOG': 'iroh_relay=info',
@@ -156,18 +172,13 @@ url = "${gate.url}"
       },
       includeParentEnvironment: false,
     );
-    addTearDown(() async {
-      relay.kill();
-      await relay.exitCode;
-    });
     final said = StringBuffer();
-    relay.stdout.transform(utf8.decoder).listen(said.write);
-    relay.stderr.transform(utf8.decoder).listen(said.write);
+    _relay.stdout.transform(utf8.decoder).listen(said.write);
+    _relay.stderr.transform(utf8.decoder).listen(said.write);
     await until(
-      () => '$said'.contains('relay: serving on 127.0.0.1:$port'),
+      () => '$said'.contains('relay: serving on ${Uri.parse(url).authority}'),
       what: 'the relay to serve',
     );
-    return LocalRelay._(url);
   }
 }
 
@@ -283,65 +294,9 @@ final class StandInRuddrSh {
 }
 
 /// Anywhere's endpoint in the test's own process, in the server's place
-/// (S479's, mechanics only): on a key of its own, taking every phone that
-/// dials it, each stream passed on, unread, to 127.0.0.1's [behind], as the
-/// server passes it to its Wi-Fi listener ([quicStreamSide]); dialing
-/// [relays]. Each connection it took is counted ([taken]), and each that
-/// stands still ([standing]). One that admits no phone closes each as
-/// [closes] says. It closes as the test ends.
-final class EndpointBehind {
-  EndpointBehind._(this._endpoint, this.behind, this.closes);
-
-  final Endpoint _endpoint;
-
-  /// How it closes each connection at once, as a server closes one it
-  /// doesn't admit; none for one that takes them all.
-  final ({int errorCode, String reason})? closes;
-
-  /// The port on 127.0.0.1 its streams go to.
-  final int behind;
-
-  final _connections = <Connection>[];
-
-  /// How many connections it took until now.
-  int get taken => _connections.length;
-
-  var _ended = 0;
-  final _ends = StreamController<void>.broadcast();
-
-  /// How many of the connections it took stand now, not closed.
-  int get standing => taken - _ended;
-
-  /// Until [count] of its connections at most stand.
-  Future<void> untilStanding(int count) async {
-    if (standing <= count) return;
-    await _ends.stream.firstWhere((_) => standing <= count);
-  }
-
-  /// The direct addresses iroh gives it, as a phone's paths to it name
-  /// them.
-  List<String> get directs => _endpoint.addr.ipAddrs;
-
-  /// Its EndpointId, as its QR names it.
-  String get id => endpointIdOf(_endpoint.id.asBytes());
-
-  /// Where a phone reaches it directly: 127.0.0.1, at its IPv4 socket's
-  /// port.
-  AnywhereAt get direct => (
-    relays: const [],
-    directs: [
-      for (final socket in _endpoint.boundSockets)
-        if (socket.startsWith('0.0.0.0:'))
-          '127.0.0.1:${socket.split(':').last}',
-    ],
-  );
-
-  /// Its home relay, once it connected to one of its relays.
-  Future<void> untilAtItsRelay() async {
-    await for (final address in _endpoint.watchAddr()) {
-      if (address.relayUrls.isNotEmpty) return;
-    }
-  }
+/// ([ServedEndpoint]), its direct paths open. It closes as the test ends.
+final class EndpointBehind extends ServedEndpoint {
+  EndpointBehind._(super.endpoint, {required super.behind, super.closes});
 
   static Future<EndpointBehind> bind({
     required int behind,
@@ -349,70 +304,9 @@ final class EndpointBehind {
     ({int errorCode, String reason})? closes,
   }) async {
     await loadIroh();
-    final endpoint = await Endpoint.bindWithAddressLookup(
-      resolve: (_) => null,
-      alpns: [utf8.encode(anywhereAlpn)],
-      relayMode: RelayMode.custom(RelayMap.fromUrls(relays)),
-    );
-    final bound = EndpointBehind._(endpoint, behind, closes);
+    final endpoint = await ServedEndpoint.binds(relays: relays);
     addTearDown(endpoint.close);
-    unawaited(bound._accept());
-    return bound;
-  }
-
-  /// Closes each connection it took, as a server that goes away a moment
-  /// does: a phone dials again.
-  void closeConnections() {
-    for (final connection in _connections) {
-      connection.close(reason: utf8.encode('gone a moment'));
-    }
-  }
-
-  Future<void> _accept() async {
-    while (true) {
-      final Connection? connection;
-      try {
-        connection = await _endpoint.accept();
-      } on IrohException {
-        if (_endpoint.isClosed) return;
-        continue;
-      }
-      if (connection == null) return;
-      _connections.add(connection);
-      unawaited(
-        connection
-            .closed()
-            .then<void>((_) {}, onError: (Object _) {})
-            .whenComplete(() {
-              _ended++;
-              _ends.add(null);
-            }),
-      );
-      if (closes case (:final errorCode, :final reason)) {
-        connection.close(errorCode: errorCode, reason: utf8.encode(reason));
-        continue;
-      }
-      unawaited(_passOn(connection));
-    }
-  }
-
-  Future<void> _passOn(Connection connection) async {
-    while (true) {
-      final SendStream send;
-      final RecvStream received;
-      try {
-        (send, received) = await connection.acceptBi();
-      } on IrohException {
-        return;
-      }
-      unawaited(() async {
-        final socket = await Socket.connect(
-          InternetAddress.loopbackIPv4,
-          behind,
-        );
-        await passBetween(quicStreamSide(send, received), socketSide(socket));
-      }());
-    }
+    return EndpointBehind._(endpoint, behind: behind, closes: closes);
   }
 }
 

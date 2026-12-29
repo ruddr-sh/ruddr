@@ -147,9 +147,14 @@ final class RuddrSh implements AnywhereCloud {
 ///   reported the paths of their connection, its relay's and the direct
 ///   ones', which the keychain keeps ([TokenKeep.anywhereAt]); only when
 ///   that fails, or with none kept, ruddr.sh's lookup of its home relay
-///   ([cloud]).
+///   ([cloud]). Each dial goes to all of [relays] at once beside it, and the
+///   first that reaches the server is the way (A564): its home relay moves
+///   as one restarts, and back after.
 /// - **One connection to each server:** a stream on it for each https
 ///   connection ([open]). When it closes, the next [reach] dials again.
+/// - **One gone silent:** through a relay alone, a connection that heard
+///   nothing for [silentWithin] closes, so that the phone dials again
+///   ([_closeOnceSilent]; A564).
 /// - **Left** as the phone goes by another way ([leave]; A435): its
 ///   endpoint closes, its connections with it, once the streams on them
 ///   ended.
@@ -175,6 +180,14 @@ final class IrohAnywhere implements AnywhereWay {
   /// How long a dial waits for its connection, unless told another.
   static const dialsWithin = Duration(seconds: 10);
 
+  /// How long a connection through a relay alone may hear nothing before the
+  /// phone closes it (A564). One at rest hears its server at least once in
+  /// 5 s and a round trip: iroh pings on it 5 s after the last packet that
+  /// went or came, and the other end answers at once. So it takes two pings
+  /// unanswered, each sent again as iroh finds it lost. iroh itself gives
+  /// the connection up after 30 s.
+  static const silentWithin = Duration(seconds: 10);
+
   /// Where the phone's key and the address it last reached each server at
   /// are kept.
   final TokenKeep keep;
@@ -182,8 +195,8 @@ final class IrohAnywhere implements AnywhereWay {
   /// Where it asks for a server's home relay, and a pairing's admission.
   final AnywhereCloud cloud;
 
-  /// The relays it dials: Ruddr's three ([anywhereRelays]), São Paulo's
-  /// alone up until Ruddr opens to others, unless a test names its own.
+  /// The relays it dials, all of them at each dial: Ruddr's three
+  /// ([anywhereRelays]), unless a test names its own.
   final List<String> relays;
 
   /// How long a dial waits for its connection.
@@ -432,9 +445,9 @@ final class IrohAnywhere implements AnywhereWay {
   }
 
   /// Dials [server], once: at the address it last stood at, else at the
-  /// home relay ruddr.sh names; and keeps where it stands, as iroh reports
-  /// the connection's paths, as they open and close while it stands
-  /// ([_keepWhereItStands]).
+  /// home relay ruddr.sh names, each with all of [relays] beside it; and
+  /// keeps where it stands, as iroh reports the connection's paths, as they
+  /// open and close while it stands ([_keepWhereItStands]).
   Future<bool> _dial(String server) async {
     if (_closed) return false;
     final endpoint = await (_endpoint ??= _bind());
@@ -445,13 +458,17 @@ final class IrohAnywhere implements AnywhereWay {
     final id = PublicKey.fromBytes(
       base64Url.decode(base64Url.normalize(server)),
     );
+    EndpointAddr by(List<String> named, {List<String> directs = const []}) =>
+        EndpointAddr(
+          id,
+          relayUrls: [
+            for (final relay in {...named, ...relays}) RelayUrl.parse(relay),
+          ],
+          ipAddrs: directs,
+        );
     final kept = await keep.anywhereAt(server);
     if (kept != null) {
-      _addresses[server] = EndpointAddr(
-        id,
-        relayUrls: [for (final relay in kept.relays) RelayUrl.parse(relay)],
-        ipAddrs: kept.directs,
-      );
+      _addresses[server] = by(kept.relays, directs: kept.directs);
     }
     // The endpoint's lookup gives iroh the address kept.
     var reached = kept == null
@@ -464,11 +481,7 @@ final class IrohAnywhere implements AnywhereWay {
     if (reached == null && !_denied.isCompleted && !endpoint.isClosed) {
       final relay = await cloud.homeRelay(endpointIdHex(server)!);
       if (relay != null && !endpoint.isClosed) {
-        reached = await _connect(
-          endpoint,
-          EndpointAddr(id, relayUrls: [RelayUrl.parse(relay)]),
-          relayed: true,
-        );
+        reached = await _connect(endpoint, by([relay]), relayed: true);
       }
     }
     _addresses.remove(server);
@@ -480,19 +493,51 @@ final class IrohAnywhere implements AnywhereWay {
           .closed()
           .then<String?>((closed) => closed, onError: (Object _) => null)
           .then((closed) {
-            if (identical(_connections[server], connection)) {
-              _connections.remove(server);
-              _closeOnceDenied();
-            }
+            _forget(server, connection);
             if (closed != null && closedAsNotAdmitted(closed) && !_closed) {
               _notAdmitted.add(server);
             }
           }),
     );
+    _closeOnceSilent(server, connection);
     final at = _anywhereAtOf(connection.paths);
     if (at != null) await keep.keepAnywhereAt(server, at);
     unawaited(_keepWhereItStands(server, connection, at));
     return true;
+  }
+
+  /// [connection] to [server] closed: the next [reach] dials.
+  void _forget(String server, Connection connection) {
+    if (!identical(_connections[server], connection)) return;
+    _connections.remove(server);
+    _closeOnceDenied();
+  }
+
+  /// Closes [connection] to [server] once it heard nothing for
+  /// [silentWithin] while it goes through a relay alone, as when that relay
+  /// restarts (A564): its streams end, and the look that follows dials.
+  ///
+  /// It counts the seconds it listened, never the time that passed: a phone
+  /// that slept meanwhile, its app held, listened to nothing, and its
+  /// connection may stand.
+  void _closeOnceSilent(String server, Connection connection) {
+    var heard = connection.stats.udpRxDatagrams;
+    var silent = Duration.zero;
+    const every = Duration(seconds: 1);
+    Timer.periodic(every, (listening) {
+      if (!identical(_connections[server], connection)) {
+        return listening.cancel();
+      }
+      final now = connection.stats.udpRxDatagrams;
+      silent = now == heard ? silent + every : Duration.zero;
+      heard = now;
+      if (silent < silentWithin || connection.paths.any((path) => path.isIp)) {
+        return;
+      }
+      listening.cancel();
+      _forget(server, connection);
+      connection.close();
+    });
   }
 
   /// Keeps where [server] stands for the phone each time iroh reports
