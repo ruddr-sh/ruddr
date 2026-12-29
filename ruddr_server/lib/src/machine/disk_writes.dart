@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart' show DatabaseQueryException;
 
 import '../generated/protocol.dart' show AgentErrorKind, AgentException;
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 
 /// A time your PC's disk takes no writes ([DiskWrites.stop]).
 final class DiskStop {
@@ -105,7 +106,7 @@ final class DiskWrites {
   /// Each change of [stop], as it's made: begun, over, full or not, or a
   /// chat something was lost in.
   Stream<void> get moves => _moves.stream;
-  final _moves = StreamController<void>.broadcast(sync: true);
+  final _moves = TellsInOrder<void>();
 
   /// Whether [error], a write's, says the disk is full; null for one that
   /// isn't the disk's: SQLite's FULL, or IOERR and READONLY in all their

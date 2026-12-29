@@ -10,6 +10,7 @@ import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../state/state_service.dart';
+import '../tells_in_order.dart';
 import '../threads/thread_service.dart';
 import '../timing/call_times.dart';
 import '../timing/call_timing.dart';
@@ -129,7 +130,7 @@ final class ChatModels {
   static const cutAt = modelCutAt;
 
   /// What moved, as each device's stream takes it.
-  final _facts = StreamController<_Fact>.broadcast(sync: true);
+  final _facts = TellsInOrder<_Fact>();
   final _clients = <_Client>{};
   final _subscriptions = <StreamSubscription<Object?>>[];
   var _closed = false;

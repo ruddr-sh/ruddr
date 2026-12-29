@@ -1,20 +1,17 @@
 import 'dart:async';
 
 import '../kept_then_told.dart';
+import '../tells_in_order.dart';
 
 /// What a project's watchers are told of something the server keeps for
 /// it (S159's work, S171's artifacts, S173's pages): each watch gets the
 /// snapshot of what's kept first, at once, then each event told for its
 /// project after it, in order ([keptThenTold]).
 final class ProjectFeed<E> {
-  final _told = StreamController<({int projectId, E event})>.broadcast(
-    sync: true,
-  );
+  final _told = TellsInOrder<({int projectId, E event})>();
 
   final _refused =
-      StreamController<
-        ({int projectId, Object error, StackTrace stack})
-      >.broadcast(sync: true);
+      TellsInOrder<({int projectId, Object error, StackTrace stack})>();
 
   /// Tells [event] to project [projectId]'s watchers.
   void tell(int projectId, E event) {

@@ -6,6 +6,7 @@ import '../chats/compactions.dart' show Compactor;
 import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 
 /// The lines your saves of a Markdown file owe their chats (S408; docs.md,
 /// Read, Edit, Markdown): a page's, to the chat holding it, and a file's in
@@ -31,7 +32,7 @@ final class SaveLines implements OwedLines {
   /// The lines owed, by their rows' ids.
   final _lines = <int, SaveLine>{};
 
-  final _owed = StreamController<int>.broadcast(sync: true);
+  final _owed = TellsInOrder<int>();
   StreamSubscription<AgentMovedEvent>? _moves;
 
   @override

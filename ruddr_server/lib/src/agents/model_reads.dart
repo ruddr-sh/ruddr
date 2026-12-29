@@ -7,6 +7,7 @@ import '../machine/disk_writes.dart';
 import '../machine/provider_accounts.dart';
 import '../machine/subscriptions.dart';
 import '../serial.dart';
+import '../tells_in_order.dart';
 import 'agent_programs.dart';
 import 'agent_versions.dart';
 import 'model_part.dart';
@@ -119,7 +120,7 @@ final class ModelReads {
   /// it keeps it, told before the read returns: what names a model against
   /// its list, as a chat's row its label, names it again (L428).
   Stream<AgentKind> get changes => _changes.stream;
-  final _changes = StreamController<AgentKind>.broadcast(sync: true);
+  final _changes = TellsInOrder<AgentKind>();
 
   /// Asks [kind]'s agent for its models now, and keeps its answer; the
   /// list it keeps then, the last one when this read fails, null for none.

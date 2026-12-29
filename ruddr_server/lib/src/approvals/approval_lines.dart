@@ -5,6 +5,7 @@ import '../agents/agent_service.dart'
 import '../agents/agent_views.dart' show chatIdOf;
 import '../generated/protocol.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import 'pending_approvals.dart';
 
 /// The lines of the Allow?s that went (S31): each approval a chat's agent
@@ -88,7 +89,7 @@ final class ApprovalLines {
   final _ended = <String, ChatItem>{};
   static const _endedKept = 256;
 
-  final _released = StreamController<String>.broadcast(sync: true);
+  final _released = TellsInOrder<String>();
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<ChatChange>? _chats;
   var _closed = false;

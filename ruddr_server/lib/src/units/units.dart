@@ -35,6 +35,7 @@ import '../rows/rule_rows.dart';
 import '../server_clock.dart';
 import '../state/state_service.dart';
 import '../team/team_service.dart';
+import '../tells_in_order.dart';
 import '../transcripts/chat_tokens.dart' show RequestTokens;
 import 'dealt_here.dart' show elsewhereOf;
 import 'finding_kinds.dart';
@@ -329,7 +330,7 @@ final class Units implements OwedLines, TeamUnits {
   /// still.
   final _atCoordinator = <int>{};
 
-  final _owed = StreamController<int>.broadcast(sync: true);
+  final _owed = TellsInOrder<int>();
 
   /// Each unit as it's written, for a team's review (S131): told after
   /// its write, never inside it.

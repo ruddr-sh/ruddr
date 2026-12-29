@@ -10,6 +10,7 @@ import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
+import '../tells_in_order.dart';
 import 'chat_list.dart';
 import 'compactions.dart';
 import 'pause_steps.dart';
@@ -153,7 +154,7 @@ final class Pauses {
 
   /// What [watchAll] told last, and each change of it.
   var _told = PauseAllTold(returning: const [], compactFirst: false);
-  final _tells = StreamController<PauseAllTold>.broadcast(sync: true);
+  final _tells = TellsInOrder<PauseAllTold>();
 
   /// Each move of Pause all's hold on the language servers (S161), the
   /// chats' own ([AgentService.pauseAllMoves]): true as it holds the first,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../serial.dart';
+import '../tells_in_order.dart';
 import 'agent_machine.dart';
 
 /// What the store of a move takes ([AgentMoves.store]): chat [chatId]'s
@@ -85,7 +86,7 @@ final class AgentMoves {
   /// stores it all, whether or not that move changes it.
   final _unsaved = <int, ({AgentRecord? stored, List<MoveLog> logs})>{};
   final _turns = KeyedSerial<int>('agent records');
-  final _moved = StreamController<AgentMovedEvent>.broadcast(sync: true);
+  final _moved = TellsInOrder<AgentMovedEvent>();
 
   /// Every move a record took, as it's stored, before its effects run.
   Stream<AgentMovedEvent> get moved => _moved.stream;
@@ -93,7 +94,7 @@ final class AgentMoves {
   /// Each chat whose record went ([forget]), which took no move for it: its
   /// chat was deleted, or was a new one whose launch never ran.
   Stream<int> get gone => _gone.stream;
-  final _gone = StreamController<int>.broadcast(sync: true);
+  final _gone = TellsInOrder<int>();
 
   /// Chat [chatId]'s record as it stands now, or null for none.
   AgentRecord? recordOf(int chatId) => _records[chatId];

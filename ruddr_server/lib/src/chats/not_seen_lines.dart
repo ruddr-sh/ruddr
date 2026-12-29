@@ -6,6 +6,7 @@ import '../agents/agent_service.dart' show AgentService;
 import '../decisions/owed_lines.dart';
 import '../said_duration.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import 'compactions.dart' show notSeenIn;
 
 /// A member's compaction its coordinator asked (`ruddr agent compact`) that
@@ -28,7 +29,7 @@ final class NotSeenLines implements OwedLines {
   final _lines = <int, ({int chatId, OwedLine line})>{};
   var _next = 0;
 
-  final _owed = StreamController<int>.broadcast(sync: true);
+  final _owed = TellsInOrder<int>();
   StreamSubscription<AgentMovedEvent>? _moves;
 
   @override

@@ -12,6 +12,7 @@ import '../machine/disk_writes.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
+import '../tells_in_order.dart';
 import '../transcripts/adapter.dart' show routineNote;
 import 'routine_words.dart';
 
@@ -96,14 +97,14 @@ final class Routines implements OwedRuns {
   /// Every write, one after another.
   final _lock = Serial('routines');
 
-  final _owed = StreamController<int>.broadcast(sync: true);
+  final _owed = TellsInOrder<int>();
 
   /// Each chat whose routines moved, or that moved with some.
   Stream<int> get moved => _moved.stream;
 
   /// Each move of a routine, or of a chat that has one, as [watch] reads
   /// them again.
-  final _moved = StreamController<int>.broadcast(sync: true);
+  final _moved = TellsInOrder<int>();
   final _subscriptions = <StreamSubscription<Object?>>[];
 
   /// Whether the rows are read.

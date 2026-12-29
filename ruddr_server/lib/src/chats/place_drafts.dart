@@ -13,6 +13,7 @@ import '../generated/protocol.dart';
 import '../kept_then_told.dart';
 import '../refusals.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import 'box_drafts.dart';
 import 'chat_images.dart';
 import 'pictures.dart';
@@ -94,7 +95,7 @@ final class PlaceDrafts {
   /// Each box ever written in, empty or not.
   final _rows = <_Place, BoxDraft>{};
   final _read = Completer<void>();
-  final _changes = StreamController<DraftsEvent>.broadcast(sync: true);
+  final _changes = TellsInOrder<DraftsEvent>();
 
   /// One line for them all ([_line]), as they share a count.
   late final _drafts = BoxDrafts<int>(_now, name: 'boxes', images: images);

@@ -6,6 +6,7 @@ import '../file_watch.dart';
 import '../generated/protocol.dart';
 import '../said_duration.dart';
 import '../serial.dart';
+import '../tells_in_order.dart';
 import '../transcripts/transcript_service.dart';
 
 /// When each agent that deletes its transcripts starts deleting a chat's
@@ -298,7 +299,7 @@ final class _Follow implements HistoryFollow {
 
   final int chatId;
   final void Function(_Follow follow) _onClose;
-  final _moves = StreamController<DateTime?>.broadcast(sync: true);
+  final _moves = TellsInOrder<DateTime?>();
 
   @override
   DateTime? current;

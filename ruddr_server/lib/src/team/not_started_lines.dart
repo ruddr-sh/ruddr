@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../decisions/owed_lines.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 
 /// A member of a team New team started that couldn't start, as hc refused
 /// its launch, told to its coordinator (L698): one line each, `reviewer
@@ -23,7 +24,7 @@ final class NotStartedLines implements OwedLines {
   /// What makes a refusal's words more than a line.
   static final _breaks = RegExp(r'\s+');
 
-  final _owed = StreamController<int>.broadcast(sync: true);
+  final _owed = TellsInOrder<int>();
 
   @override
   Stream<int> get owed => _owed.stream;

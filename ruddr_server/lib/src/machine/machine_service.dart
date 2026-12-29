@@ -14,6 +14,7 @@ import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../starts/starts.dart';
+import '../tells_in_order.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 import 'core_start.dart' show CoreStart;
 import 'disk_service.dart';
@@ -913,9 +914,7 @@ $out.Flush()
 
   /// Each status line's reading kept for a subscription other than Main
   /// ([subscriptionReads]).
-  final _subscriptionReads = StreamController<SubscriptionRead>.broadcast(
-    sync: true,
-  );
+  final _subscriptionReads = TellsInOrder<SubscriptionRead>();
 
   /// Main's plan as its login last named it ([loginPlan]); null for none.
   SubscriptionPlan? _mainPlan;

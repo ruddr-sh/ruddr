@@ -8,6 +8,7 @@ import '../generated/protocol.dart';
 import '../said_time.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
+import '../tells_in_order.dart';
 import 'tries.dart' show Tries;
 import 'unit_rows.dart';
 import 'units.dart';
@@ -94,7 +95,7 @@ final class Wakes implements UnreadReviews {
   /// by itself (S721): the tries stop it.
   void Function(String target)? testsLeft;
 
-  final _owed = StreamController<int>.broadcast(sync: true);
+  final _owed = TellsInOrder<int>();
   final _subscriptions = <StreamSubscription<Object?>>[];
   var _closed = false;
 

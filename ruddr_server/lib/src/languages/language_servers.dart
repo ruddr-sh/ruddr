@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../kept_by_size.dart';
+import '../tells_in_order.dart';
 import 'language_server.dart';
 import 'languages.dart';
 
@@ -101,7 +102,7 @@ final class LanguageServers {
   final _stopping = <Future<void>>{};
 
   /// Each time a server goes idle, for an ask waiting for room.
-  final _idled = StreamController<void>.broadcast(sync: true);
+  final _idled = TellsInOrder<void>();
 
   /// Each folder's moves told ([moved]), by its path.
   final _moves = <String, int>{};

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../generated/protocol.dart' show ChatGoal, ChatGoalState;
+import '../tells_in_order.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailWrote;
 import '../transcripts/goal_book.dart';
 import 'met_goals.dart';
@@ -50,7 +51,7 @@ final class ChatGoals {
   final _stands = <int, GoalStand>{};
   final _reads = <int, Future<void>>{};
   final _again = <int>{};
-  final _moved = StreamController<int>.broadcast(sync: true);
+  final _moved = TellsInOrder<int>();
   StreamSubscription<({int chatId, TailEvent event})>? _following;
   var _closed = false;
 

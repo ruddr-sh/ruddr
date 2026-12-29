@@ -485,8 +485,7 @@ final class ChatList {
   final _changes = TellsInOrder<ChatListEvent>();
 
   /// What each chat's live tail tells, as it tells it ([tailEvents]).
-  final _tailEvents =
-      StreamController<({int chatId, TailEvent event})>.broadcast(sync: true);
+  final _tailEvents = TellsInOrder<({int chatId, TailEvent event})>();
 
   StreamSubscription<FleetEvent>? _fleet;
   StreamSubscription<ChatChange>? _chatChanges;
@@ -1070,7 +1069,7 @@ final class ChatList {
   /// Each chat whose tail opened, settled not to, or went (S301): what
   /// [caughtUp] and [opening] say of it may have changed.
   Stream<int> get tailMoves => _tailMoves.stream;
-  final _tailMoves = StreamController<int>.broadcast(sync: true);
+  final _tailMoves = TellsInOrder<int>();
 
   /// Each row's change, as [watchList] tells it.
   Stream<ChatListEvent> get changes => _changes.stream;

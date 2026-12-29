@@ -15,6 +15,7 @@ import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../reads_aside.dart';
 import '../server_clock.dart';
+import '../tells_in_order.dart';
 import '../timing/model_build.dart' show BuildTiming;
 import '../approvals/pending_approvals.dart' show summaryLine, whatLength;
 import 'adapter.dart';
@@ -2255,9 +2256,7 @@ final class TranscriptService {
   /// fills moved ([refill]; S614).
   Stream<({int chatId, int serial})> get turnKept => _kept.stream;
 
-  final _kept = StreamController<({int chatId, int serial})>.broadcast(
-    sync: true,
-  );
+  final _kept = TellsInOrder<({int chatId, int serial})>();
 
   /// The number the next turn kept takes.
   var _serials = 0;
@@ -2303,12 +2302,12 @@ final class TranscriptService {
   /// as the view moves.
   Stream<int> get fillsStale => _fillsStale.stream;
 
-  final _fillsStale = StreamController<int>.broadcast(sync: true);
+  final _fillsStale = TellsInOrder<int>();
 
   /// Each chat whose rail's tail came or went, or whose agent's terminal
   /// moved (S520): what a view waiting for its chat's one tail looks again
   /// at ([tailOf]).
-  final _railMoves = StreamController<int>.broadcast(sync: true);
+  final _railMoves = TellsInOrder<int>();
 
   /// Whether [kept]'s fill fills [view]: read for a view that needs no
   /// less ([FillView.within]).
@@ -3007,9 +3006,7 @@ final class TranscriptService {
       _newestItems.stream;
 
   final _newestItems =
-      StreamController<({int chatId, TailItems event, int told})>.broadcast(
-        sync: true,
-      );
+      TellsInOrder<({int chatId, TailItems event, int told})>();
 
   /// What chat [chatId]'s rail's tail told, for its kept newest page and
   /// the one being built (S140). One that grew a page past what it was

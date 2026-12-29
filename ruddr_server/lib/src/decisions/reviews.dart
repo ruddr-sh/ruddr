@@ -77,9 +77,7 @@ final class ReviewService {
   final _queues = KeyedSerial<int>('reviews');
 
   /// Each review's events, as [get] streams them.
-  final _views = StreamController<({int pageId, ReviewEvent event})>.broadcast(
-    sync: true,
-  );
+  final _views = TellsInOrder<({int pageId, ReviewEvent event})>();
 
   /// Each new head's view by what moved, as each stream that reads those
   /// is told it (S665): made once a head, whatever the devices.
@@ -87,7 +85,7 @@ final class ReviewService {
 
   /// Each review whose card moved, by its page's id ([_keptRead]), for its
   /// page to be told again ([PageService.moved]; chat-open/p1 A).
-  final _cards = StreamController<int>.broadcast(sync: true);
+  final _cards = TellsInOrder<int>();
 
   /// The reviews whose head is followed, by their pages' ids: those their
   /// chats hold.
