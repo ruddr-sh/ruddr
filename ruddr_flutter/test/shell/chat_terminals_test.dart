@@ -1,3 +1,6 @@
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/semantics.dart' show SemanticsAction, SemanticsRole;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,6 +159,29 @@ void main() {
           contains('Flutter run key commands.'),
         );
         expect(backend.watchingYours['t-run'], 1);
+      });
+
+      testWidgets('when a screen reader opens the bash tab, '
+          'then bash is the selected tab.', (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          await startOnTerminals(tester, backend, chat: ChatState.search.id);
+          await openTerminals(tester);
+
+          final tab = screenReaderNodes().singleWhere(
+            (node) => node.label == 'bash, printed while hidden',
+          );
+          tab.owner!.performAction(tab.id, SemanticsAction.tap);
+          await deliver(tester);
+          await settle(tester);
+
+          final selected = screenReaderNodes().singleWhere(
+            (node) => node.role == SemanticsRole.tab && node.label == 'bash',
+          );
+          expect(selected.flagsCollection.isSelected, Tristate.isTrue);
+        } finally {
+          semantics.dispose();
+        }
       });
 
       testWidgets('when you click Terminals, then bash\'s tab, '

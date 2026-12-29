@@ -4,6 +4,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/selection_lines.dart';
@@ -226,11 +227,13 @@ class _Head extends StatelessWidget {
         spacing: 8,
         children: [
           if (onBack case final back?) PanelBack(onPressed: back),
-          Text(
-            name,
-            style: const TextStyle(
-              fontSize: FontSizes.m,
-              fontWeight: FontWeight.w600,
+          RouteTitle(
+            child: Text(
+              name,
+              style: const TextStyle(
+                fontSize: FontSizes.m,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           // The system's name takes the room up to ✕, so ✕ stands at the

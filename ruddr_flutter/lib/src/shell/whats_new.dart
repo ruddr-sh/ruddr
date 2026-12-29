@@ -8,6 +8,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glide_list.dart';
 import '../widgets/line_through.dart';
 import '../widgets/glyph.dart';
@@ -962,13 +963,15 @@ class _HeadWords extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = Popover.inSheet(context);
-    final words = Text(
-      title,
-      style: TextStyle(
-        fontSize: phone ? 17 : FontSizes.l,
-        fontWeight: FontWeight.w600,
-        height: Fonts.height,
-        color: palette.ink,
+    final words = RouteTitle(
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: phone ? 17 : FontSizes.l,
+          fontWeight: FontWeight.w600,
+          height: Fonts.height,
+          color: palette.ink,
+        ),
       ),
     );
     final said = [

@@ -100,26 +100,28 @@ class ReadSelection extends HookConsumerWidget {
     final grows = useAnimationController(duration: Motion.of(context).short);
     grows.duration = Motion.of(context).short;
     final growing = useMemoized(() => Motion.curved(grows), [grows]);
-    final portal = useMemoized(OverlayPortalController.new);
-    final shown = useState<({Offset at, List<SelectionAct> acts, bool bar})?>(
+    final entry = useMemoized(FloatingEntry.new);
+    final shown = useRef<({Offset at, List<SelectionAct> acts, bool bar})?>(
       null,
     );
     final asked = useRef<Object?>(null);
     // What the bar asks by.
     final bar = useMemoized(Object.new);
-    final going = useState(false);
+    final going = useRef(false);
     useEffect(() {
       void gone(AnimationStatus status) {
-        if (status == AnimationStatus.dismissed) portal.hide();
+        if (status == AnimationStatus.dismissed) entry.hide();
       }
 
       grows.addStatusListener(gone);
       return () {
         grows.removeStatusListener(gone);
+        entry.hide();
         growing.dispose();
       };
     }, [grows, growing]);
-    final host = useMemoized(
+    late final _MenuHost host;
+    host = useMemoized(
       () => _MenuHost(
         // Nothing once the region itself went, its toolbar with it.
         open: (by, at, acts) {
@@ -133,19 +135,42 @@ class ReadSelection extends HookConsumerWidget {
           if (!again) grows.value = 0;
           shown.value = (at: at, acts: acts, bar: by == bar);
           going.value = false;
-          portal.show();
+          entry.show(
+            context,
+            (_) => Popover.holding(context, switch (shown.value) {
+              (:final at, :final acts, bar: false) => SelectionMenu(
+                at: at,
+                growth: growing,
+                going: going.value,
+                acts: acts,
+              ),
+              // Its own for each selection, so it never says Copied for
+              // the selection before it.
+              (:final at, :final acts, bar: true) => SelectionBar(
+                key: ObjectKey(acts),
+                at: at,
+                growth: growing,
+                going: going.value,
+                acts: acts,
+                onGo: () => host.close(bar),
+              ),
+              null => const SizedBox.shrink(),
+            }),
+          );
           grows.forward();
         },
         update: (by, acts) {
           if (!context.mounted || asked.value != by) return;
           if (shown.value case (:final at, acts: _, :final bar)) {
             shown.value = (at: at, acts: acts, bar: bar);
+            entry.rebuild();
           }
         },
         close: (by) {
           if (!context.mounted || asked.value != by) return;
           asked.value = null;
           going.value = true;
+          entry.rebuild();
           grows.reverse();
         },
       ),
@@ -279,36 +304,14 @@ class ReadSelection extends HookConsumerWidget {
         ),
       ),
     );
-    return OverlayPortal(
-      controller: portal,
-      overlayChildBuilder: (context) => switch (shown.value) {
-        (:final at, :final acts, bar: false) => SelectionMenu(
-          at: at,
-          growth: growing,
-          going: going.value,
-          acts: acts,
-        ),
-        // One of its own for each selection, so that none says Copied for
-        // the one before.
-        (:final at, :final acts, bar: true) => SelectionBar(
-          key: ObjectKey(acts),
-          at: at,
-          growth: growing,
-          going: going.value,
-          acts: acts,
-          onGo: dropBar,
-        ),
-        null => const SizedBox.shrink(),
-      },
-      child: onPhone
-          ? ThreadKeyboard.readingSelection(
-              clear: () => selectionKey.currentState?.selectableRegion
-                ?..hideToolbar()
-                ..clearSelection(),
-              child: area,
-            )
-          : area,
-    );
+    return onPhone
+        ? ThreadKeyboard.readingSelection(
+            clear: () => selectionKey.currentState?.selectableRegion
+              ?..hideToolbar()
+              ..clearSelection(),
+            child: area,
+          )
+        : area;
   }
 }
 
@@ -615,6 +618,7 @@ class SelectionMenu extends StatelessWidget {
     at: at,
     growth: growth,
     going: going,
+    modal: true,
     child: MenuPanel(
       width: width,
       children: [
@@ -803,6 +807,7 @@ class _ByPointer extends StatelessWidget {
     this.clear = EdgeInsets.zero,
     required this.growth,
     required this.going,
+    this.modal = false,
     required this.child,
   });
 
@@ -810,6 +815,7 @@ class _ByPointer extends StatelessWidget {
   final EdgeInsets clear;
   final Animation<double> growth;
   final bool going;
+  final bool modal;
   final Widget child;
 
   @override
@@ -818,23 +824,21 @@ class _ByPointer extends StatelessWidget {
     final overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox?;
     final local = overlay?.globalToLocal(at) ?? at;
-    return Popover.holding(
-      context,
-      TextFieldTapRegion(
-        child: FloatingAt(
-          anchor: Rect.fromLTRB(
-            local.dx + clear.right,
-            local.dy - clear.top,
-            local.dx + clear.right,
-            local.dy + clear.bottom,
-          ),
-          place: clear == EdgeInsets.zero
-              ? const FloatBelow.atPointer()
-              : const FloatBelow(gap: 0, orAbove: true),
-          growth: growth,
-          child: IgnorePointer(ignoring: going, child: child),
+    final panel = TextFieldTapRegion(
+      child: FloatingAt(
+        anchor: Rect.fromLTRB(
+          local.dx + clear.right,
+          local.dy - clear.top,
+          local.dx + clear.right,
+          local.dy + clear.bottom,
         ),
+        place: clear == EdgeInsets.zero
+            ? const FloatBelow.atPointer()
+            : const FloatBelow(gap: 0, orAbove: true),
+        growth: growth,
+        child: IgnorePointer(ignoring: going, child: child),
       ),
     );
+    return modal ? FloatingRouteSemantics(child: panel) : panel;
   }
 }

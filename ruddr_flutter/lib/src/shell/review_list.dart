@@ -20,6 +20,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/control.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
@@ -27,7 +28,6 @@ import '../widgets/kept_heads.dart';
 import '../widgets/middle_cut.dart' show StartCut;
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
@@ -2300,19 +2300,17 @@ class ReviewFolderEnd extends StatelessWidget {
     );
     Widget pressed(Widget child, {required bool marked}) => onMark == null
         ? child
-        : Tip(
+        : Control(
+            label: markTip(name, marked: marked),
             tip: markTip(name, marked: marked),
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onMark(marked),
-                child: SizedBox(
-                  width: ReviewRingCheck.side,
-                  height: _treeRow,
-                  child: Center(child: child),
-                ),
-              ),
+            toggled: reviewed,
+            opaque: true,
+            touches: false,
+            onTap: () => onMark(marked),
+            child: SizedBox(
+              width: ReviewRingCheck.side,
+              height: _treeRow,
+              child: Center(child: child),
             ),
           );
     return ReviewFileCounts(
@@ -2481,22 +2479,20 @@ class ReviewFileMark extends HookWidget {
       ),
     );
     if (onMark == null) return mark;
-    return Tip(
-      tip: markTip(name, marked: !reviewed),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onMark(!reviewed),
-          // Its ring is wider than the lead it stands in.
-          child: OverflowBox(
-            maxWidth: ReviewRingCheck.side,
-            maxHeight: ReviewRingCheck.side,
-            child: mark,
-          ),
-        ),
+    final label = markTip(name, marked: !reviewed);
+    return Control(
+      label: label,
+      tip: label,
+      toggled: reviewed,
+      opaque: true,
+      touches: false,
+      onHover: (over) => hovered.value = over,
+      onTap: () => onMark(!reviewed),
+      // Its ring is wider than the lead it stands in.
+      child: OverflowBox(
+        maxWidth: ReviewRingCheck.side,
+        maxHeight: ReviewRingCheck.side,
+        child: mark,
       ),
     );
   }

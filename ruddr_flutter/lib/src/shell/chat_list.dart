@@ -1684,6 +1684,7 @@ class ChatRow extends HookConsumerWidget {
       on: grounded,
       // Its words say what it opens.
       says: ControlSays.words,
+      selected: selected,
       opaque: true,
       touches: opens,
       builder: (context, look, row) => Container(

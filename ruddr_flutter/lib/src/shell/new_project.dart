@@ -14,6 +14,8 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/floating.dart' show RouteTitle;
+import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/tip.dart';
 import '../widgets/avatar.dart';
@@ -556,13 +558,15 @@ class NewProjectSheet extends ConsumerWidget {
             spacing: 10,
             children: [
               Glyph(Glyphs.folder, size: 16, color: palette.ink),
-              Text(
-                'New project',
-                style: TextStyle(
-                  fontSize: FontSizes.l,
-                  fontWeight: FontWeight.w600,
-                  height: Fonts.height,
-                  color: palette.ink,
+              RouteTitle(
+                child: Text(
+                  'New project',
+                  style: TextStyle(
+                    fontSize: FontSizes.l,
+                    fontWeight: FontWeight.w600,
+                    height: Fonts.height,
+                    color: palette.ink,
+                  ),
                 ),
               ),
             ],
@@ -580,12 +584,14 @@ class NewProjectSheet extends ConsumerWidget {
                 children: [
                   _Field(
                     label: 'Folder',
+                    textField: shown.typing,
                     child: shown.typing
                         ? _PathField(shown: shown)
                         : _FolderField(shown: shown),
                   ),
                   _Field(
                     label: 'Name',
+                    textField: true,
                     child: _NameField(shown: shown),
                   ),
                   _Field(
@@ -664,9 +670,14 @@ class NewProjectSheet extends ConsumerWidget {
 /// One of the sheet's fields (`.np .fld`): its label in a column of its
 /// own, muted, then what it holds.
 class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.child});
+  const _Field({
+    required this.label,
+    this.textField = false,
+    required this.child,
+  });
 
   final String label;
+  final bool textField;
   final Widget child;
 
   /// How wide the labels' column is, and how much of it the longest takes
@@ -687,16 +698,21 @@ class _Field extends StatelessWidget {
           ),
           child: Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: FontSizes.s,
-                color: Palette.of(context).ink3,
+            child: ExcludeSemantics(
+              excluding: textField,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: FontSizes.s,
+                  color: Palette.of(context).ink3,
+                ),
               ),
             ),
           ),
         ),
-        Expanded(child: child),
+        Expanded(
+          child: textField ? LabeledField(label: label, child: child) : child,
+        ),
       ],
     );
   }

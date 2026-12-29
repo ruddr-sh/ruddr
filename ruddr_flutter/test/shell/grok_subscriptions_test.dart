@@ -254,12 +254,10 @@ void main() {
 
           await clickEye(tester, windowName('Month', first: true));
 
+          // Its CPU, RAM and Disk stand last on it. Providers, open, floats over
+          // the window, no part of the bar (A606).
           final words = barWords(tester);
-          expect(words.sublist(0, words.indexOf('Providers')), [
-            '53%',
-            '2d 20h',
-            '–',
-          ]);
+          expect(words.sublist(0, words.length - 3), ['53%', '2d 20h', '–']);
         },
       );
 

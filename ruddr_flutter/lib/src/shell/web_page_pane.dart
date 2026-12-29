@@ -2124,35 +2124,27 @@ class _Tab extends ConsumerWidget {
             : palette.ink2,
       ),
     );
-    return Semantics(
-      container: true,
-      button: true,
-      selected: current,
+    return HeadTab(
+      current: current,
       label: page.label,
-      excludeSemantics: true,
-      child: HeadTab(
-        current: current,
-        onShow: () => showSite(ref, page),
-        onClose: () => live.close(page.id),
-        builder: (context, t, hovered) => Container(
-          height: 28,
-          padding: icon
-              ? EdgeInsets.zero
-              : const EdgeInsets.fromLTRB(8, 0, 6, 0),
-          alignment: icon ? Alignment.center : null,
-          decoration: _tabGround(palette, t),
-          child: icon
-              ? SiteIcon(icon: page.icon, asleep: page.asleep)
-              : LayoutBuilder(
-                  builder: (context, room) => _row(
-                    palette,
-                    title: title,
-                    hovered: hovered,
-                    roomy: room.maxWidth >= _Sites.roomForClose,
-                    onClose: () => live.close(page.id),
-                  ),
+      onShow: () => showSite(ref, page),
+      onClose: () => live.close(page.id),
+      builder: (context, t, hovered) => Container(
+        height: 28,
+        padding: icon ? EdgeInsets.zero : const EdgeInsets.fromLTRB(8, 0, 6, 0),
+        alignment: icon ? Alignment.center : null,
+        decoration: _tabGround(palette, t),
+        child: icon
+            ? SiteIcon(icon: page.icon, asleep: page.asleep)
+            : LayoutBuilder(
+                builder: (context, room) => _row(
+                  palette,
+                  title: ExcludeSemantics(child: title),
+                  hovered: hovered,
+                  roomy: room.maxWidth >= _Sites.roomForClose,
+                  onClose: () => live.close(page.id),
                 ),
-        ),
+              ),
       ),
     );
   }

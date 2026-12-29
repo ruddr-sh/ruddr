@@ -935,7 +935,7 @@ void main() {
           await tester.tap(inSheet('500 smaller changes'));
           await tester.pump();
           var most = linesIn(tester).length;
-          while (tester.hasRunningAnimations) {
+          while (moving(tester)) {
             await tester.pump(const Duration(milliseconds: 16));
             most = math.max(most, linesIn(tester).length);
           }

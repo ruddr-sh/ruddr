@@ -3322,12 +3322,16 @@ class MessageBox extends HookConsumerWidget {
               child: switch (why) {
                 final why? => Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    notSentWords(why, label: notSentLabel),
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      height: 1.35,
-                      color: palette.ink3,
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      notSentWords(why, label: notSentLabel),
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        height: 1.35,
+                        color: palette.ink3,
+                      ),
                     ),
                   ),
                 ),

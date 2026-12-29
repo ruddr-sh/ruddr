@@ -18,6 +18,7 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
@@ -247,16 +248,18 @@ class PauseSteps extends HookConsumerWidget {
       );
     }
 
-    final heading = CrossFade(
-      alignment: Alignment.centerLeft,
-      child: Text(
-        title,
-        key: ValueKey(title),
-        style: TextStyle(
-          fontSize: phone ? SheetSizes.title : FontSizes.l,
-          fontWeight: FontWeight.w600,
-          height: Fonts.height,
-          color: palette.ink,
+    final heading = RouteTitle(
+      child: CrossFade(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          title,
+          key: ValueKey(title),
+          style: TextStyle(
+            fontSize: phone ? SheetSizes.title : FontSizes.l,
+            fontWeight: FontWeight.w600,
+            height: Fonts.height,
+            color: palette.ink,
+          ),
         ),
       ),
     );

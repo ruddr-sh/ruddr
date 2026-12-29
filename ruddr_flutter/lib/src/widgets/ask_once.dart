@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart' show SemanticsRole;
 
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -10,6 +11,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'buttons.dart';
 import 'escape_order.dart';
+import 'floating.dart' show RouteTitle;
 import 'fold.dart';
 import 'pointer_gate.dart';
 import 'popover.dart';
@@ -196,6 +198,7 @@ class _AskOnceState extends State<AskOnce> {
   Widget build(BuildContext context) {
     if (_centred) return widget.anchor(context, _ask);
     return Popover(
+      dialog: true,
       openOn: widget.openOn,
       closeOn: widget.closeOn,
       toEnd: widget.toEnd,
@@ -362,6 +365,7 @@ class _CentreRoute extends PopupRoute<void> {
                 child: _takes.guard(
                   Semantics(
                     scopesRoute: true,
+                    role: SemanticsRole.dialog,
                     explicitChildNodes: true,
                     child: Container(
                       width: double.infinity,
@@ -457,12 +461,14 @@ class _AskedOnceState extends State<AskedOnce> {
       onPressed: _doing || ask.off != null ? null : _yes,
     );
     final said = [
-      Text(
-        ask.title,
-        style: TextStyle(
-          fontSize: centred ? SheetSizes.title : null,
-          height: centred ? 1.3 : null,
-          fontWeight: FontWeight.w600,
+      RouteTitle(
+        child: Text(
+          ask.title,
+          style: TextStyle(
+            fontSize: centred ? SheetSizes.title : null,
+            height: centred ? 1.3 : null,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       const SizedBox(height: PopPanel.gap),

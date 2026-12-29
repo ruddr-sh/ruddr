@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
@@ -230,7 +231,8 @@ class PostIssueSheet extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 5,
             children: [
-              Text('Title', style: label),
+              // The field says it, for a screen reader.
+              ExcludeSemantics(child: Text('Title', style: label)),
               _IssueField(
                 controller: titleField,
                 focus: titleFocus,
@@ -245,7 +247,7 @@ class PostIssueSheet extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 5,
             children: [
-              Text('Text', style: label),
+              ExcludeSemantics(child: Text('Text', style: label)),
               _IssueField(
                 controller: body,
                 label: 'Text',
@@ -348,9 +350,8 @@ class _IssueField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Semantics(
+    return LabeledField(
       label: label,
-      textField: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: ControlDecoration(color: palette.well),

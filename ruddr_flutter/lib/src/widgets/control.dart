@@ -45,6 +45,7 @@ class Control extends StatefulWidget {
     this.label,
     this.value,
     this.selected,
+    this.toggled,
     this.expanded,
     this.tip,
     this.keys,
@@ -132,6 +133,7 @@ class Control extends StatefulWidget {
   /// For screen readers, whether it is the one chosen, and whether what it
   /// folds is open, as a list's rows say; null for one that says neither.
   final bool? selected;
+  final bool? toggled;
   final bool? expanded;
 
   /// Its tip, through the app's one [Tip], with the [keys] that do what it
@@ -425,8 +427,13 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
       (final shown?, _) => Semantics(
         container: true,
         button: true,
-        label: widget.label,
+        label: widget.label ?? widget.tip,
+        value: widget.value,
+        selected: widget.selected,
+        toggled: widget.toggled,
+        expanded: widget.expanded,
         onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
         child: ShownFade(
           shown: shown,
           rest: widget.rest,
@@ -441,6 +448,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
           label: widget.label,
           value: widget.value,
           selected: widget.selected,
+          toggled: widget.toggled,
           expanded: widget.expanded,
           child: control,
         ),
@@ -451,8 +459,10 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
           label: widget.label,
           value: widget.value,
           selected: widget.selected,
+          toggled: widget.toggled,
           expanded: widget.expanded,
           onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
           excludeSemantics: true,
           child: control,
         ),
@@ -460,6 +470,11 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
       (null, ControlSays.words) => tipped(
         Semantics(
           button: enabled ? true : null,
+          label: widget.label,
+          value: widget.value,
+          selected: widget.selected,
+          toggled: widget.toggled,
+          expanded: widget.expanded,
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
           child: control,

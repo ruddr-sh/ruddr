@@ -78,6 +78,7 @@ class TitleBar extends ConsumerWidget {
           children: [
             Expanded(
               child: GestureDetector(
+                excludeFromSemantics: true,
                 behavior: HitTestBehavior.opaque,
                 onPanStart: (_) => frame.startDragging(),
                 onDoubleTap: frame.doubleClickHead,

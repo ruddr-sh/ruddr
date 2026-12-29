@@ -333,6 +333,9 @@ class _TerminalTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return HeadTab(
+      label: terminal.unseen
+          ? '${terminal.name}, printed while hidden'
+          : terminal.name,
       current: current,
       onShow: onShow,
       onClose: onEnd,
@@ -358,13 +361,7 @@ class _TerminalTab extends StatelessWidget {
             children: [
               Glyph(Glyphs.terminal, size: 14, color: ink),
               Flexible(
-                child: Semantics(
-                  button: true,
-                  selected: current,
-                  label: terminal.unseen
-                      ? '${terminal.name}, printed while hidden'
-                      : terminal.name,
-                  excludeSemantics: true,
+                child: ExcludeSemantics(
                   child: Text(
                     terminal.name,
                     maxLines: 1,

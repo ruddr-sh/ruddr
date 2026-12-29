@@ -336,7 +336,10 @@ class RailFindHead extends HookConsumerWidget {
                   ),
                   child: IgnorePointer(
                     ignoring: find == null,
-                    child: Opacity(opacity: t, child: field),
+                    child: ExcludeSemantics(
+                      excluding: find == null,
+                      child: Opacity(opacity: t, child: field),
+                    ),
                   ),
                 ),
               ),

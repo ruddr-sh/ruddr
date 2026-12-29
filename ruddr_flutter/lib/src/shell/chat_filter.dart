@@ -7,6 +7,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -106,9 +107,11 @@ class _FilterPanel extends ConsumerWidget {
           textBaseline: TextBaseline.alphabetic,
           children: [
             const Expanded(
-              child: Text(
-                'Projects',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              child: RouteTitle(
+                child: Text(
+                  'Projects',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ),
             const SizedBox(width: 8),

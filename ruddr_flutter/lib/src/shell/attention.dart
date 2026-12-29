@@ -333,6 +333,7 @@ class KindTag extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label.toUpperCase(),
+          semanticsLabel: label,
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
@@ -389,7 +390,11 @@ class _AskCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    KindTag(label: 'Allow?', dot: palette.kind3),
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: KindTag(label: 'Allow?', dot: palette.kind3),
+                    ),
                     if (approval.tool case final tool?) ...[
                       const SizedBox(width: 8),
                       Text(

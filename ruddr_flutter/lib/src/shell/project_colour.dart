@@ -13,6 +13,7 @@ import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
+import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
@@ -646,11 +647,13 @@ class _ColourPanel extends ConsumerWidget {
     return PopPanel(
       width: width,
       children: [
-        Text(
-          "${project.name}'s colour",
-          style: const TextStyle(
-            fontSize: FontSizes.s,
-            fontWeight: FontWeight.w600,
+        RouteTitle(
+          child: Text(
+            "${project.name}'s colour",
+            style: const TextStyle(
+              fontSize: FontSizes.s,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         Swatches(
