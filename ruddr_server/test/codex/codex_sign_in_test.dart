@@ -366,16 +366,16 @@ esac
           );
 
           test(
-            'then the log says its home is gone, that Codex couldn\'t sign it out, and that it\'s removed (S572\'s round 2).',
+            'then the log says it\'s removed, that its home is gone, and that Codex couldn\'t sign it out (S572\'s round 2, S802).',
             () {
               const gone = 'but that path does not exist';
 
               expect(log, [
+                'subscription Second removed',
                 '$home is gone: none of Main\'s home is linked in it',
                 'Codex\'s account: CODEX_HOME points to "$home", $gone',
                 'Second couldn\'t be signed out: '
                     'CODEX_HOME points to "$home", $gone',
-                'subscription Second removed',
               ]);
             },
           );
