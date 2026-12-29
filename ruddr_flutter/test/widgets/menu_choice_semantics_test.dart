@@ -81,7 +81,7 @@ void main() {
             isSelected: true,
             hasSelectedState: true,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(
@@ -91,7 +91,7 @@ void main() {
             isSelected: false,
             hasSelectedState: false,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(
@@ -101,7 +101,7 @@ void main() {
             isSelected: false,
             hasSelectedState: false,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(reachable, containsAll([chosen.id, other.id, another.id]));
@@ -144,7 +144,7 @@ void main() {
           isSelected: true,
           hasSelectedState: true,
           hasTapAction: true,
-          isButton: false,
+          isButton: true,
         ),
       );
       expect(reachable, contains(chosen.id));
@@ -189,7 +189,7 @@ void main() {
             isSelected: true,
             hasSelectedState: true,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(
@@ -199,7 +199,7 @@ void main() {
             isSelected: false,
             hasSelectedState: false,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(reachable, containsAll([claude.id, codex.id]));
@@ -248,7 +248,7 @@ void main() {
             isSelected: true,
             hasSelectedState: true,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(
@@ -258,7 +258,7 @@ void main() {
             isSelected: false,
             hasSelectedState: false,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(
@@ -268,7 +268,7 @@ void main() {
             isSelected: false,
             hasSelectedState: false,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(reachable, containsAll([chosen.id, other.id, another.id]));
@@ -311,7 +311,7 @@ void main() {
           isSelected: true,
           hasSelectedState: true,
           hasTapAction: true,
-          isButton: false,
+          isButton: true,
         ),
       );
       expect(reachable, contains(chosen.id));
@@ -356,7 +356,7 @@ void main() {
             isSelected: true,
             hasSelectedState: true,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(
@@ -366,7 +366,7 @@ void main() {
             isSelected: false,
             hasSelectedState: false,
             hasTapAction: true,
-            isButton: false,
+            isButton: true,
           ),
         );
         expect(reachable, containsAll([claude.id, codex.id]));

@@ -2767,140 +2767,148 @@ class _MenuItemState extends State<MenuItem> {
     final glyphSize = MenuItem._glyphOf(sheet: sheet);
     return TouchTarget(
       active: tappable,
-      child: MouseRegion(
-        cursor: tappable ? SystemMouseCursors.click : MouseCursor.defer,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: StateFade(
-            on: _hovered && tappable,
-            builder: (context, t, row) => Container(
-              height: detail == null ? MenuItem.heightOf(context) : null,
-              // With a detail, in the phone's sheet, a sheet's row at the
-              // least.
-              constraints: detail != null && sheet
-                  ? const BoxConstraints(minHeight: SheetSizes.row)
-                  : null,
-              padding: EdgeInsets.symmetric(
-                horizontal: MenuPanel.wordsInset(context),
-                vertical: detail == null ? 0 : 7,
+      // Inside its touch, which is a node of its own on the phone and takes
+      // what the item says of itself, as [Control]'s does.
+      child: Semantics(
+        button: tappable ? true : null,
+        onTap: widget.onTap,
+        child: MouseRegion(
+          cursor: tappable ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            excludeFromSemantics: true,
+            child: StateFade(
+              on: _hovered && tappable,
+              builder: (context, t, row) => Container(
+                height: detail == null ? MenuItem.heightOf(context) : null,
+                // With a detail, in the phone's sheet, a sheet's row at the
+                // least.
+                constraints: detail != null && sheet
+                    ? const BoxConstraints(minHeight: SheetSizes.row)
+                    : null,
+                padding: EdgeInsets.symmetric(
+                  horizontal: MenuPanel.wordsInset(context),
+                  vertical: detail == null ? 0 : 7,
+                ),
+                decoration: BoxDecoration(
+                  color: widget.gold
+                      ? Color.lerp(
+                          palette.accent,
+                          Color.lerp(palette.accent, palette.ink, .12),
+                          t,
+                        )
+                      : widget.chosen && !widget.place
+                      ? palette.accentSoft
+                      : palette.hoverRaised.withValues(
+                          alpha:
+                              palette.hoverRaised.a * (widget.chosen ? 1 : t),
+                        ),
+                  borderRadius: BorderRadius.circular(
+                    MenuPanel.cornerOf(sheet: sheet),
+                  ),
+                ),
+                child: row,
               ),
-              decoration: BoxDecoration(
-                color: widget.gold
-                    ? Color.lerp(
-                        palette.accent,
-                        Color.lerp(palette.accent, palette.ink, .12),
-                        t,
-                      )
-                    : widget.chosen && !widget.place
-                    ? palette.accentSoft
-                    : palette.hoverRaised.withValues(
-                        alpha: palette.hoverRaised.a * (widget.chosen ? 1 : t),
-                      ),
-                borderRadius: BorderRadius.circular(
-                  MenuPanel.cornerOf(sheet: sheet),
-                ),
-              ),
-              child: row,
-            ),
-            child: Row(
-              crossAxisAlignment: detail == null || widget.place
-                  ? CrossAxisAlignment.center
-                  : CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  // Beside its words' first line, with a detail under them.
-                  padding: EdgeInsets.only(
-                    top: detail == null || widget.place ? 0 : 2,
-                  ),
-                  child: SizedBox.square(
-                    dimension: glyphSize,
-                    child: switch ((
-                      widget.lead,
-                      widget.chosen && !widget.place,
-                      widget.glyph,
-                    )) {
-                      (final lead?, _, _) => lead(glyphSize),
-                      (_, true, _) => Glyph(
-                        Glyphs.check,
-                        size: glyphSize,
-                        color: palette.ink,
-                      ),
-                      (_, false, final glyph?) => Glyph(
-                        glyph,
-                        size: glyphSize,
-                        color: off
-                            ? palette.ink4
-                            : widget.gold
-                            ? palette.onAccent
-                            : widget.negative
-                            ? palette.negative
-                            : palette.ink3,
-                      ),
-                      _ => null,
-                    },
-                  ),
-                ),
-                SizedBox(width: MenuItem._glyphGapOf(sheet: sheet)),
-                // The check, for a screen reader: the item reads as selected,
-                // as a chosen tab does. One without it reads as before.
-                Expanded(
-                  child: Semantics(
-                    selected: widget.chosen ? true : null,
-                    child: detail == null
-                        ? label
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 1,
-                            children: [
-                              label,
-                              WholeLine(
-                                child: Text(
-                                  detail,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  overflow: TextOverflow.ellipsis,
-                                  // At the phone's size in its sheet
-                                  // (design page 68's `.it small`).
-                                  style: TextStyle(
-                                    fontFamily: widget.place
-                                        ? Fonts.mono
-                                        : null,
-                                    fontSize: sheet
-                                        ? FontSizes.s
-                                        : FontSizes.xs,
-                                    color: palette.ink3,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-                ),
-                if (widget.keys case final keys? when !sheet)
+              child: Row(
+                crossAxisAlignment: detail == null || widget.place
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
+                children: [
                   Padding(
-                    padding: const EdgeInsets.only(left: 12),
-                    child: KeyWords(
-                      keys,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        // On gold, the tint of its words, as a grounded
-                        // button's key.
-                        color: widget.gold
-                            ? palette.onAccent.withValues(
-                                alpha: palette.onAccent.a * .62,
-                              )
-                            : palette.ink3,
-                      ),
+                    // Beside its words' first line, with a detail under them.
+                    padding: EdgeInsets.only(
+                      top: detail == null || widget.place ? 0 : 2,
+                    ),
+                    child: SizedBox.square(
+                      dimension: glyphSize,
+                      child: switch ((
+                        widget.lead,
+                        widget.chosen && !widget.place,
+                        widget.glyph,
+                      )) {
+                        (final lead?, _, _) => lead(glyphSize),
+                        (_, true, _) => Glyph(
+                          Glyphs.check,
+                          size: glyphSize,
+                          color: palette.ink,
+                        ),
+                        (_, false, final glyph?) => Glyph(
+                          glyph,
+                          size: glyphSize,
+                          color: off
+                              ? palette.ink4
+                              : widget.gold
+                              ? palette.onAccent
+                              : widget.negative
+                              ? palette.negative
+                              : palette.ink3,
+                        ),
+                        _ => null,
+                      },
                     ),
                   ),
-                ?widget.trailing,
-                if (widget.place && widget.chosen)
-                  Glyph(Glyphs.check, size: glyphSize, color: palette.ink2),
-              ],
+                  SizedBox(width: MenuItem._glyphGapOf(sheet: sheet)),
+                  // The check, for a screen reader: the item reads as selected,
+                  // as a chosen tab does. One without it reads as before.
+                  Expanded(
+                    child: Semantics(
+                      selected: widget.chosen ? true : null,
+                      child: detail == null
+                          ? label
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              spacing: 1,
+                              children: [
+                                label,
+                                WholeLine(
+                                  child: Text(
+                                    detail,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    // At the phone's size in its sheet
+                                    // (design page 68's `.it small`).
+                                    style: TextStyle(
+                                      fontFamily: widget.place
+                                          ? Fonts.mono
+                                          : null,
+                                      fontSize: sheet
+                                          ? FontSizes.s
+                                          : FontSizes.xs,
+                                      color: palette.ink3,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                  if (widget.keys case final keys? when !sheet)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: KeyWords(
+                        keys,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          // On gold, the tint of its words, as a grounded
+                          // button's key.
+                          color: widget.gold
+                              ? palette.onAccent.withValues(
+                                  alpha: palette.onAccent.a * .62,
+                                )
+                              : palette.ink3,
+                        ),
+                      ),
+                    ),
+                  ?widget.trailing,
+                  if (widget.place && widget.chosen)
+                    Glyph(Glyphs.check, size: glyphSize, color: palette.ink2),
+                ],
+              ),
             ),
           ),
         ),
@@ -3175,13 +3183,22 @@ class RightClickMenu extends HookConsumerWidget {
   const RightClickMenu({
     super.key,
     required this.menu,
-    required this.child,
+    required Widget this.child,
     this.enabled = true,
-  });
+  }) : buildRow = null;
+
+  /// Gives a row control its own long-press action, beside its tap action.
+  const RightClickMenu.forRow({
+    super.key,
+    required this.menu,
+    required Widget Function(VoidCallback? openMenu) this.buildRow,
+    this.enabled = true,
+  }) : child = null;
 
   final Widget Function(BuildContext context, WidgetRef ref, int asked) menu;
-  final Widget child;
+  final Widget? child;
   final bool enabled;
+  final Widget Function(VoidCallback? openMenu)? buildRow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -3198,21 +3215,26 @@ class RightClickMenu extends HookConsumerWidget {
       asked.value++;
     }
 
+    final longPress = enabled && phone;
+    final buildRow = this.buildRow;
+    final openMenu = longPress ? () => ask(Offset.zero) : null;
+    final target = GestureDetector(
+      onSecondaryTapUp: enabled
+          ? (details) => ask(details.localPosition)
+          : null,
+      onLongPressStart: longPress && buildRow == null
+          ? (details) => ask(details.localPosition)
+          : null,
+      excludeFromSemantics: true,
+      child: buildRow == null ? child : buildRow(openMenu),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        GestureDetector(
-          onSecondaryTapUp: enabled
-              ? (details) => ask(details.localPosition)
-              : null,
-          onLongPressStart: enabled && phone
-              ? (details) => ask(details.localPosition)
-              : null,
-          // Flutter tells screen readers of a right-click as a press, which
-          // would do nothing.
-          excludeFromSemantics: !phone,
-          child: child,
-        ),
+        if (buildRow == null)
+          Semantics(onLongPress: openMenu, child: target)
+        else
+          target,
         if (enabled && screen == null)
           Positioned(
             left: at.value?.dx ?? 0,

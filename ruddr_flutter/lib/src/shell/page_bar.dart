@@ -314,12 +314,14 @@ class _PageNamed extends StatelessWidget {
 
   /// Its title, then its path, which takes what room the title leaves.
   Widget _titled(Palette palette, AgentPage page, {required double gap}) {
+    final runs = title ?? page.titleRuns;
     Widget titled = _TitleLink(
       onPressed: onTitle,
+      title: runs.map((run) => run.words).join(),
       child: Text.rich(
         TextSpan(
           children: titleSpansOf(
-            title ?? page.titleRuns,
+            runs,
             palette: palette,
             fontSize: PageHeadTitle._titleType.fontSize!,
           ),
@@ -1257,16 +1259,18 @@ class PageEditsBar extends StatelessWidget {
             ),
             // While its answer comes, the page takes no typing, and the
             // button says why. Its tip names its key (L529).
-            Tip(
-              tip: 'Save what you wrote',
-              keys: Keys.save,
-              child: Button(
-                label: editing.saving ? 'Saving…' : save,
-                look: ButtonLook.primary,
-                small: true,
-                onPressed: editing.saving
-                    ? null
-                    : () => editing.actions?.save(),
+            MergeSemantics(
+              child: Tip(
+                tip: 'Save what you wrote',
+                keys: Keys.save,
+                child: Button(
+                  label: editing.saving ? 'Saving…' : save,
+                  look: ButtonLook.primary,
+                  small: true,
+                  onPressed: editing.saving
+                      ? null
+                      : () => editing.actions?.save(),
+                ),
               ),
             ),
           ],
@@ -1355,19 +1359,28 @@ class PageHeadButtons extends ConsumerWidget {
 /// brought the page once [onPressed] is given (navigation.md, *A thing's
 /// head carries its links*), as a decision's head links back to its card.
 class _TitleLink extends StatelessWidget {
-  const _TitleLink({required this.onPressed, required this.child});
+  const _TitleLink({
+    required this.onPressed,
+    required this.title,
+    required this.child,
+    this.heading = false,
+  });
 
   final VoidCallback? onPressed;
+  final String title;
   final Widget child;
+  final bool heading;
 
   @override
   Widget build(BuildContext context) => switch (onPressed) {
     final onPressed? => HeadLink(
       label: 'The message that brought it',
+      title: title.isEmpty ? null : title,
+      headingLevel: heading ? 1 : null,
       onPressed: onPressed,
       child: child,
     ),
-    null => child,
+    null => heading ? ScreenHeading(child: child) : child,
   };
 }
 
@@ -1523,15 +1536,14 @@ class PagePhoneBar extends ConsumerWidget {
         ),
       ),
     };
+    final runs = title ?? page?.titleRuns ?? const <LineRun>[];
     Widget titled = _TitleLink(
       onPressed: onTitle,
+      title: runs.map((run) => run.words).join(),
+      heading: true,
       child: Text.rich(
         TextSpan(
-          children: titleSpansOf(
-            title ?? page?.titleRuns ?? const [],
-            palette: palette,
-            fontSize: _titleSize,
-          ),
+          children: titleSpansOf(runs, palette: palette, fontSize: _titleSize),
         ),
         style: TextStyle(
           fontSize: _titleSize,

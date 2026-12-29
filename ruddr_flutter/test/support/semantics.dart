@@ -1,3 +1,6 @@
+import 'dart:ui' show CheckedState, Tristate;
+
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'motion.dart';
@@ -14,14 +17,56 @@ void readsSemantics() =>
 
 /// The words exposed to a screen reader in the current frame.
 List<String> screenReaderLabels() => [
-  for (final node
-      in find.semantics
-          .byPredicate(
-            (node) => node.label.isNotEmpty && !node.flagsCollection.isHidden,
-          )
-          .evaluate())
-    node.label,
+  for (final node in screenReaderNodes())
+    if (node.label.isNotEmpty) node.label,
 ];
+
+/// The nodes a screen reader can reach, without the descendants merged into them.
+Iterable<SemanticsNode> screenReaderNodes() => find.semantics
+    .byPredicate(
+      (node) =>
+          !node.flagsCollection.isHidden &&
+          !node.isInvisible &&
+          !node.isMergedIntoParent,
+    )
+    .evaluate();
+
+/// What a screen reader does with the one thing named [name] it reaches, its
+/// tap unless [action] says another, waiting out what that moves. One whose
+/// name stands apart from what takes it fails.
+Future<void> doByName(
+  WidgetTester tester,
+  String name, {
+  SemanticsAction action = SemanticsAction.tap,
+}) async {
+  final node = screenReaderNodes().singleWhere((node) => node.label == name);
+  if (!node.getSemanticsData().hasAction(action)) {
+    throw TestFailure('$name takes no ${action.name}: $node');
+  }
+  node.owner!.performAction(node.id, action);
+  await settle(tester);
+}
+
+/// The semantics contract for a control the reader reaches on the phone.
+bool isNamedControl(SemanticsData data) {
+  final flags = data.flagsCollection;
+  final named = data.label.trim().isNotEmpty || data.hint.trim().isNotEmpty;
+  if (!named) return false;
+  return flags.isButton ||
+      flags.isLink ||
+      flags.isTextField ||
+      flags.isSlider ||
+      flags.isToggled != Tristate.none ||
+      flags.isChecked != CheckedState.none ||
+      switch (data.role) {
+        SemanticsRole.tab ||
+        SemanticsRole.comboBox ||
+        SemanticsRole.menuItem ||
+        SemanticsRole.menuItemCheckbox ||
+        SemanticsRole.menuItemRadio => true,
+        _ => false,
+      };
+}
 
 /// A visible screen contributes its own words, and covered screens contribute none.
 Matcher readsScreen(Object label, {List<Object> hiding = const []}) => allOf([

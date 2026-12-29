@@ -3029,7 +3029,7 @@ class NewThreadTitle extends StatelessWidget {
 /// A one-line field for a thread's title, its [hint] small, italic and
 /// muted while empty (`.cmp-title.ph`); Enter goes on through
 /// [onSubmitted].
-class _TitleField extends StatelessWidget {
+class _TitleField extends HookWidget {
   const _TitleField({
     required this.controller,
     required this.focus,
@@ -3047,30 +3047,37 @@ class _TitleField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final typed = useListenableSelector(
+      controller,
+      () => controller.text.isNotEmpty,
+    );
     return Material(
       type: MaterialType.transparency,
-      child: TextField(
-        controller: controller,
-        focusNode: focus,
-        selectionWidthStyle: BoxWidthStyle.tight,
-        contextMenuBuilder: fieldMenu,
-        maxLines: 1,
-        onSubmitted: (_) => onSubmitted(),
-        onTapOutside: (_) => focus.unfocus(),
-        cursorColor: palette.ink,
-        style: style.copyWith(letterSpacing: 0, height: 1.3),
-        decoration: InputDecoration(
-          isCollapsed: true,
-          contentPadding: EdgeInsets.zero,
-          border: InputBorder.none,
-          hintText: hint,
-          hintStyle: TextStyle(
-            fontSize: 12.5,
-            fontStyle: FontStyle.italic,
-            fontWeight: FontWeight.w400,
-            letterSpacing: 0,
-            height: 1.3,
-            color: palette.ink4,
+      child: Semantics(
+        label: typed ? hint : null,
+        child: TextField(
+          controller: controller,
+          focusNode: focus,
+          selectionWidthStyle: BoxWidthStyle.tight,
+          contextMenuBuilder: fieldMenu,
+          maxLines: 1,
+          onSubmitted: (_) => onSubmitted(),
+          onTapOutside: (_) => focus.unfocus(),
+          cursorColor: palette.ink,
+          style: style.copyWith(letterSpacing: 0, height: 1.3),
+          decoration: InputDecoration(
+            isCollapsed: true,
+            contentPadding: EdgeInsets.zero,
+            border: InputBorder.none,
+            hintText: hint,
+            hintStyle: TextStyle(
+              fontSize: 12.5,
+              fontStyle: FontStyle.italic,
+              fontWeight: FontWeight.w400,
+              letterSpacing: 0,
+              height: 1.3,
+              color: palette.ink4,
+            ),
           ),
         ),
       ),

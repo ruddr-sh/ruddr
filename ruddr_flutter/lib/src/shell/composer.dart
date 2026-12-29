@@ -27,6 +27,7 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart' show BoxSends;
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/labeled_field.dart';
 import '../widgets/least_height.dart' show FootRoom, GiveWay, RenderLeastHeight;
 import '../widgets/own_menu.dart';
 import '../widgets/pointer_gate.dart';
@@ -2654,8 +2655,8 @@ class MessageBox extends HookConsumerWidget {
             child: _FieldRoom(
               words: fit,
               round: look.words.vertical,
-              child: Semantics(
-                label: label,
+              child: LabeledField(
+                label: label ?? (typing ? hint : null),
                 child: TextField(
                   controller: controller,
                   focusNode: focus,
@@ -3211,7 +3212,12 @@ class _TakingBox extends StatelessWidget {
           ),
           child: child,
         ),
-        child: GestureDetector(onTap: onTap, child: child),
+        child: GestureDetector(
+          // The field already offers the same action to a screen reader.
+          excludeFromSemantics: true,
+          onTap: onTap,
+          child: child,
+        ),
       ),
     );
   }

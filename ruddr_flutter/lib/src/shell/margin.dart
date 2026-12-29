@@ -1801,6 +1801,14 @@ class MarginThreadCard extends HookWidget {
     }
     final onFold = this.onFold;
     final folds = onFold != null && FormFactor.of(context) != FormFactor.phone;
+    final fold = folds
+        ? () {
+            onFold();
+            MarginCards.foldCard(context);
+          }
+        : null;
+    final open = this.open ?? focused;
+    final onTap = open ? fold : onOpen;
     final shown = KeyedSubtree(
       key: ValueKey(look),
       child: look == ThreadCardLook.line ? line : body,
@@ -1808,16 +1816,13 @@ class MarginThreadCard extends HookWidget {
     return Semantics(
       container: true,
       label: label,
+      button: onTap == null ? null : true,
+      onTap: onTap,
       child: CardClicks(
-        open: open ?? focused,
+        open: open,
         onOpen: onOpen,
         onUnder: darkens ? (over) => under.value = over : null,
-        onFold: folds
-            ? () {
-                onFold();
-                MarginCards.foldCard(context);
-              }
-            : null,
+        onFold: fold,
         child: DefaultTextStyle.merge(
           style: style,
           child: CardGround(
@@ -2386,23 +2391,33 @@ class MoreRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final line = Expanded(child: Container(height: 1, color: palette.line));
+    final label = '$count more';
     return TouchTarget(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Unselected(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Row(
-              spacing: 8,
-              children: [
-                line,
-                Text(
-                  '$count more',
-                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-                ),
-                line,
-              ],
+      child: Semantics(
+        button: true,
+        label: label,
+        onTap: onTap,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Unselected(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Row(
+                spacing: 8,
+                children: [
+                  line,
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+                  line,
+                ],
+              ),
             ),
           ),
         ),

@@ -969,12 +969,15 @@ class TapTip extends HookWidget {
       onTapInside: (_) => touched(),
       onTapOutside: (_) => touched(),
       child: GestureDetector(
+        excludeFromSemantics: true,
         behavior: HitTestBehavior.opaque,
         onTap: () {
           if (!wasShown.value) show();
         },
         child: Semantics(
+          button: true,
           tooltip: tip,
+          onTap: () => shown.value ? hide() : show(),
           child: Floating(
             controller: portal,
             place: (_) => const FloatAbove(gap: _gap, toEnd: true),

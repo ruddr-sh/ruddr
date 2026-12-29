@@ -621,9 +621,7 @@ class WorkRowTile extends ConsumerWidget {
         ),
     ];
     final detail = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    return Semantics(
-      button: true,
-      label: chat.name,
+    return MergeSemantics(
       child: ListRowGround(
         padding: padding,
         onTap: onTap,

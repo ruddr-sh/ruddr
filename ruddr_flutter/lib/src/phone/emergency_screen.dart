@@ -118,15 +118,17 @@ class EmergencyScreen extends HookConsumerWidget {
           PhoneAppBar(
             onBack: () => PhoneRoute.of(context).back(),
             title: ScreenHeadLines(
-              title: Text(
-                '${ref.watch(agentProvider(chat.kind)).name} · screen',
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: _titleSize,
-                  fontWeight: FontWeight.w600,
-                  height: 1.25,
+              title: ScreenHeading(
+                child: Text(
+                  '${ref.watch(agentProvider(chat.kind)).name} · screen',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: _titleSize,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
+                  ),
                 ),
               ),
               under: Text(
@@ -568,6 +570,7 @@ class _KeyState extends State<_Key> {
         button: true,
         enabled: enabled,
         label: widget.name,
+        onTap: widget.onTap,
         excludeSemantics: true,
         child: GestureDetector(
           onTapDown: enabled ? (_) => setState(() => _down = true) : null,

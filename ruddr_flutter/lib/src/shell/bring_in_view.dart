@@ -655,6 +655,9 @@ class _RepositoryHeading extends HookConsumerWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final hovered = useState(false);
+    final more = '$resting more';
+    void toggle() =>
+        ref.read(bringInProvider.notifier).toggle(repository.folder);
     final name = Text(
       repository.name,
       maxLines: 1,
@@ -689,46 +692,51 @@ class _RepositoryHeading extends HookConsumerWidget {
             ),
           if (resting > 0)
             TouchTarget(
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                onEnter: (_) => hovered.value = true,
-                onExit: (_) => hovered.value = false,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => ref
-                      .read(bringInProvider.notifier)
-                      .toggle(repository.folder),
-                  child: StateFade(
-                    on: hovered.value,
-                    builder: (context, t, _) {
-                      final ink = Color.lerp(palette.ink3, palette.ink2, t)!;
-                      return Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 2,
-                        children: [
-                          Text(
-                            '$resting more',
-                            style: TextStyle(
-                              fontSize: FontSizes.xs,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: ink,
+              child: Semantics(
+                button: true,
+                expanded: open,
+                label: more,
+                onTap: toggle,
+                excludeSemantics: true,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  onEnter: (_) => hovered.value = true,
+                  onExit: (_) => hovered.value = false,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: toggle,
+                    child: StateFade(
+                      on: hovered.value,
+                      builder: (context, t, _) {
+                        final ink = Color.lerp(palette.ink3, palette.ink2, t)!;
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 2,
+                          children: [
+                            Text(
+                              more,
+                              style: TextStyle(
+                                fontSize: FontSizes.xs,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: ink,
+                              ),
                             ),
-                          ),
-                          AnimatedRotation(
-                            turns: open ? .25 : 0,
-                            duration: Motion.of(context).short,
-                            curve: Motion.curve,
-                            child: Glyph(
-                              Glyphs.chevronRight,
-                              size: 12,
-                              color: ink,
+                            AnimatedRotation(
+                              turns: open ? .25 : 0,
+                              duration: Motion.of(context).short,
+                              curve: Motion.curve,
+                              child: Glyph(
+                                Glyphs.chevronRight,
+                                size: 12,
+                                color: ink,
+                              ),
                             ),
-                          ),
-                        ],
-                      );
-                    },
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),

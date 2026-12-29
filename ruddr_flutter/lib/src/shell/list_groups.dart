@@ -240,6 +240,7 @@ class ListButton extends StatelessWidget {
     super.key,
     required ValueNotifier<bool> this.hovered,
     this.label,
+    this.value,
     this.selected,
     this.expanded,
     required this.onTap,
@@ -252,6 +253,7 @@ class ListButton extends StatelessWidget {
   const ListButton.byKeyboard({
     super.key,
     required String this.label,
+    this.value,
     this.expanded,
     required this.onTap,
     required Widget Function(BuildContext context, ControlLook look)
@@ -265,6 +267,7 @@ class ListButton extends StatelessWidget {
 
   /// What it's named, alone; none for all that its face says.
   final String? label;
+  final String? value;
   final bool? selected;
   final bool? expanded;
   final VoidCallback onTap;
@@ -283,6 +286,7 @@ class ListButton extends StatelessWidget {
     byKeyboard: byKeyboard,
     says: label == null ? ControlSays.button : ControlSays.label,
     label: label,
+    value: value,
     selected: selected,
     expanded: expanded,
     words: ControlWords.apart,

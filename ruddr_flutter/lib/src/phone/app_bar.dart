@@ -101,6 +101,17 @@ class ScreenHeadRule extends ConsumerWidget {
   }
 }
 
+/// The title a screen reader can navigate to as the screen's heading.
+class ScreenHeading extends StatelessWidget {
+  const ScreenHeading({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Semantics(container: true, headingLevel: 1, child: child);
+}
+
 /// The two lines of a phone's head: its [title], and [under] it what it is
 /// of, if anything. While something's wrong ([HeadTrouble]), its second line
 /// says so in [under]'s place, each fading into the other; with no [under],
@@ -285,8 +296,10 @@ class PhoneBarTitle extends StatelessWidget {
       softWrap: false,
       overflow: TextOverflow.ellipsis,
       child: ScreenHeadLines(
-        title:
-            named?.call(style) ?? WholeLine(child: Text(title, style: style)),
+        title: ScreenHeading(
+          child:
+              named?.call(style) ?? WholeLine(child: Text(title, style: style)),
+        ),
         under:
             detailed?.call(under) ??
             (detail == null

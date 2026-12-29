@@ -193,36 +193,38 @@ class ChatScreen extends HookConsumerWidget {
                 // The chat's name renames it; a member's name in its
                 // team stays, alone: its first prompt or its
                 // transcript's title names nothing (L232).
-                title: draft != null
-                    // A new chat's, which a tap names (L178).
-                    ? NewChatName(
-                        draft: draft,
-                        style: title.copyWith(color: palette.ink),
-                        untitled: palette.ink3,
-                      )
-                    : head == null
-                    ? const SizedBox.shrink()
-                    : head.coordinator == null
-                    ? ChatNameWithIssues(
-                        chat: chat,
-                        head: head,
-                        style: title.copyWith(color: palette.ink),
-                        // Muted until its agent titles it.
-                        untitled: palette.ink3,
-                      )
-                    // While its project renames, Renaming… after it, as
-                    // after a chat's project.
-                    : RenamingAfter(
-                        project: head.projectId,
-                        style: under,
-                        child: Text(
-                          head.name,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
+                title: ScreenHeading(
+                  child: draft != null
+                      // A new chat's, which a tap names (L178).
+                      ? NewChatName(
+                          draft: draft,
                           style: title.copyWith(color: palette.ink),
+                          untitled: palette.ink3,
+                        )
+                      : head == null
+                      ? const SizedBox.shrink()
+                      : head.coordinator == null
+                      ? ChatNameWithIssues(
+                          chat: chat,
+                          head: head,
+                          style: title.copyWith(color: palette.ink),
+                          // Muted until its agent titles it.
+                          untitled: palette.ink3,
+                        )
+                      // While its project renames, Renaming… after it, as
+                      // after a chat's project.
+                      : RenamingAfter(
+                          project: head.projectId,
+                          style: under,
+                          child: Text(
+                            head.name,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: title.copyWith(color: palette.ink),
+                          ),
                         ),
-                      ),
+                ),
                 // A new chat's project chip takes a row of its own
                 // under it (design page 21, New chat); a chat in no
                 // project names none (design page 64, pin 6).

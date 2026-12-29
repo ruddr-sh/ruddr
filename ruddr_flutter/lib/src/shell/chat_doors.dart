@@ -264,6 +264,7 @@ class ChatDoor extends HookConsumerWidget {
             1 => '${kind.label}, 1 waits on you',
             _ => '${kind.label}, $waiting wait on you',
           },
+          onTap: onTap,
           excludeSemantics: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,

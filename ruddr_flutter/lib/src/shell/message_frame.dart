@@ -258,6 +258,12 @@ class FramedMessage extends StatelessWidget {
     final frame = MessageFrame.of(context);
     if (frame == null) return child;
     final phone = FormFactor.of(context) == FormFactor.phone;
+    // The finger's tap and the screen reader's do the same.
+    void taps() {
+      ThreadKeyboard.tappedWords(context);
+      frame.tap();
+    }
+
     return MouseRegion(
       onEnter: (_) => frame.hover(true),
       onExit: (_) => frame.hover(false),
@@ -266,15 +272,15 @@ class FramedMessage extends StatelessWidget {
         enabled: frame.marked,
         onTapOutside: frame.downOutside,
         onTapUpOutside: frame.upOutside,
-        child: GestureDetector(
-          behavior: phone ? HitTestBehavior.opaque : null,
-          onTap: phone
-              ? () {
-                  ThreadKeyboard.tappedWords(context);
-                  frame.tap();
-                }
-              : null,
-          child: child,
+        child: Semantics(
+          button: phone ? true : null,
+          onTap: phone ? taps : null,
+          child: GestureDetector(
+            behavior: phone ? HitTestBehavior.opaque : null,
+            onTap: phone ? taps : null,
+            excludeFromSemantics: true,
+            child: child,
+          ),
         ),
       ),
     );

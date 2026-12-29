@@ -16,6 +16,7 @@ import '../theme/tokens.dart';
 import '../widgets/floating.dart';
 import '../widgets/held_here.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
+import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart' show PopPanel;
 import '../widgets/touch_target.dart';
@@ -351,19 +352,22 @@ class NameInPlace extends HookWidget {
     }
 
     final shown = TouchTarget(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.text,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            if (takeTap?.call() != true) startEditing();
-          },
-          child: Text(
-            name,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: shownStyle ?? style,
+      child: Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.text,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (takeTap?.call() != true) startEditing();
+            },
+            child: Text(
+              name,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: shownStyle ?? style,
+            ),
           ),
         ),
       ),
@@ -630,7 +634,10 @@ class NameField extends HookWidget {
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: boxed ? text : IntrinsicWidth(child: text),
+          child: LabeledField(
+            label: 'Name',
+            child: boxed ? text : IntrinsicWidth(child: text),
+          ),
         ),
       ),
     );

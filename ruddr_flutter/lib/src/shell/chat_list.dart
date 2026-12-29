@@ -889,45 +889,51 @@ class ProjectGroupName extends HookConsumerWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final project = chat.projectId;
+    final open = project == null
+        ? null
+        : () => ref.read(railProvider.notifier).openProject(project);
     return TouchTarget(
       active: project != null,
       child: MouseRegion(
         cursor: project != null ? SystemMouseCursors.click : MouseCursor.defer,
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: project == null
-              ? null
-              : () => ref.read(railProvider.notifier).openProject(project),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              Sizes.of(context).rowPadding.left,
-              10,
-              Sizes.of(context).rowPadding.right,
-              3,
-            ),
-            child: Row(
-              spacing: 8,
-              children: [
-                ProjectDot(chat.palette),
-                Expanded(
-                  child: StateFade(
-                    on: hovered.value && project != null,
-                    builder: (context, t, _) => Text(
-                      chat.inNoProject ? 'No project' : chat.project,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: Sizes.of(context).rowText,
-                        fontWeight: FontWeight.w600,
-                        color: Color.lerp(palette.ink3, palette.ink, t),
+        child: Semantics(
+          button: open == null ? null : true,
+          onTap: open,
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.opaque,
+            onTap: open,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                Sizes.of(context).rowPadding.left,
+                10,
+                Sizes.of(context).rowPadding.right,
+                3,
+              ),
+              child: Row(
+                spacing: 8,
+                children: [
+                  ProjectDot(chat.palette),
+                  Expanded(
+                    child: StateFade(
+                      on: hovered.value && project != null,
+                      builder: (context, t, _) => Text(
+                        chat.inNoProject ? 'No project' : chat.project,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: Sizes.of(context).rowText,
+                          fontWeight: FontWeight.w600,
+                          color: Color.lerp(palette.ink3, palette.ink, t),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1651,7 +1657,8 @@ class ChatRow extends HookConsumerWidget {
     final agent = ref.watch(agentProvider(chat.kind));
     final runsOnShown = naming && runs && !ref.watch(onPhoneProvider);
     final dims = previewed != null && previewed != chat.id && !selected;
-    final row = Control(
+    Widget row(VoidCallback? openMenu) => Control(
+      onLongPress: openMenu,
       // The press warms it at once, before the list's scroll lets the tap
       // have it. While another's preview stands it dims, inside what takes
       // its pointer: the dim's start builds what it dims anew, which would
@@ -1969,13 +1976,13 @@ class ChatRow extends HookConsumerWidget {
       if (context.mounted) menuShows.value = shows;
     }
 
-    final menu = RightClickMenu(
+    final menu = RightClickMenu.forRow(
       // A new chat's draft's, while it has words to discard.
       enabled: opens && (left == null || draftWords.isNotEmpty),
       menu: (context, _, asked) => left != null
           ? DraftMenu(draft: left, openOn: asked, onOpen: menuOpen)
           : ChatMenu(chat: chat.id, openOn: asked, onOpen: menuOpen),
-      child: row,
+      buildRow: row,
     );
     // Beside the row, past the rail's edge, level with its top as far as
     // the window lets it, and no taller than the window.

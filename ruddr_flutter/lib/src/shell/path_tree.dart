@@ -105,6 +105,7 @@ class PathTreeRow extends HookWidget {
     this.depth,
     required this.height,
     required this.label,
+    this.value,
     required this.onTap,
     required this.lead,
     required this.builder,
@@ -117,6 +118,7 @@ class PathTreeRow extends HookWidget {
   final int? depth;
   final double height;
   final String label;
+  final String? value;
   final VoidCallback onTap;
   final Widget lead;
   final Widget Function(BuildContext context, bool hovered) builder;
@@ -132,6 +134,7 @@ class PathTreeRow extends HookWidget {
     return Semantics(
       button: true,
       label: label,
+      value: value,
       selected: selected,
       expanded: expanded,
       onTap: onTap,

@@ -55,6 +55,7 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     this.least = minTouch,
     this.reach = EdgeInsets.zero,
     this.near,
+    this.apart = false,
     required Widget super.child,
   });
 
@@ -65,7 +66,8 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     : active = true,
       least = 0,
       reach = EdgeInsets.zero,
-      near = null;
+      near = null,
+      apart = false;
 
   /// Whether it is a control now. One that does nothing at all, such as a
   /// run whose lines pass by, takes no touch beyond what it draws, so the
@@ -86,6 +88,11 @@ class TouchTarget extends SingleChildRenderObjectWidget {
   /// none: there, a click elsewhere goes only where it falls.
   final double? near;
 
+  /// Whether it's a node of its own for screen readers on the desktop too,
+  /// as on the phone: what it says is never joined to what stands beside it,
+  /// as the × of a search beside its field. A button's [Control] is.
+  final bool apart;
+
   @override
   RenderObject createRenderObject(BuildContext context) => RenderTouchTarget(
     phone: FormFactor.of(context) == FormFactor.phone,
@@ -93,6 +100,7 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     least: least,
     reach: reach,
     near: near,
+    apart: apart,
   );
 
   @override
@@ -104,7 +112,8 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     ..active = active
     ..least = least
     ..reach = reach
-    ..near = near;
+    ..near = near
+    ..apart = apart;
 }
 
 /// The render object of [TouchTargets].
@@ -326,6 +335,7 @@ class RenderTouchTarget extends RenderProxyBox {
     this._least = minTouch,
     this._reach = EdgeInsets.zero,
     this.near,
+    this._apart = false,
   });
 
   /// [TouchTarget.least].
@@ -348,6 +358,14 @@ class RenderTouchTarget extends RenderProxyBox {
 
   /// [TouchTarget.near].
   double? near;
+
+  /// [TouchTarget.apart].
+  bool _apart;
+  set apart(bool value) {
+    if (_apart == value) return;
+    _apart = value;
+    markNeedsSemanticsUpdate();
+  }
 
   bool _phone;
   set phone(bool value) {
@@ -443,6 +461,6 @@ class RenderTouchTarget extends RenderProxyBox {
     super.describeSemanticsConfiguration(config);
     // A node of its own, as large as its touch, which takes what the
     // control says of itself.
-    if (_large) config.isSemanticBoundary = true;
+    if (_large || _apart && _active) config.isSemanticBoundary = true;
   }
 }

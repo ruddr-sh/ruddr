@@ -1761,7 +1761,9 @@ class TreeRowFrame extends HookWidget {
               child: row,
             ),
     );
-    return tap == null ? row : TouchTarget(child: row);
+    return tap == null
+        ? row
+        : TouchTarget(child: Semantics(button: true, child: row));
   }
 }
 

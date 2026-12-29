@@ -19,10 +19,19 @@ class HeadLink extends HookWidget {
     required this.onPressed,
     required this.child,
     this.open,
+    this.title,
+    this.headingLevel,
   });
 
   /// Where it goes, for screen readers.
   final String label;
+
+  /// The linked item's name, when [label] describes where the link goes.
+  final String? title;
+
+  /// The heading level when the link is also the title of the screen.
+  final int? headingLevel;
+
   final VoidCallback onPressed;
   final Widget child;
 
@@ -42,7 +51,9 @@ class HeadLink extends HookWidget {
       link: open == null,
       button: open != null,
       expanded: open,
-      label: label,
+      headingLevel: headingLevel,
+      label: title ?? label,
+      hint: title == null ? null : label,
       onTap: onPressed,
       excludeSemantics: true,
       child: MouseRegion(

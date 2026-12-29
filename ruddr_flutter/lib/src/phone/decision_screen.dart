@@ -298,11 +298,13 @@ class _Title extends ConsumerWidget {
                 final asked? => TouchTarget(
                   child: HeadLink(
                     label: 'Where it was asked',
+                    title: '${head.code} · ${head.topic}',
+                    headingLevel: 1,
                     onPressed: asked,
                     child: named,
                   ),
                 ),
-                null => named,
+                null => ScreenHeading(child: named),
               },
             ),
             ConstrainedBox(
@@ -510,6 +512,7 @@ class _Dots extends StatelessWidget {
             label: page == 0
                 ? 'The question'
                 : 'Option ${options[page - 1].id}',
+            onTap: () => onTap(page),
             excludeSemantics: true,
             child: Unselected(
               child: GestureDetector(

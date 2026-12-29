@@ -1768,13 +1768,14 @@ class _LineRow extends HookWidget {
       );
     }
     final lit = open || hovered.value;
-    return MouseRegion(
+    final control = MouseRegion(
       cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
       onEnter: (_) => hovered.value = true,
       onExit: (_) => hovered.value = false,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        excludeFromSemantics: true,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -1802,6 +1803,9 @@ class _LineRow extends HookWidget {
         ),
       ),
     );
+    return onTap == null
+        ? control
+        : Semantics(button: true, onTap: onTap, child: control);
   }
 
   static Widget? _markOf(

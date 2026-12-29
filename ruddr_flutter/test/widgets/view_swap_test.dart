@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/widgets/view_swap.dart';
 
 import '../support/captures.dart';
 import '../support/motion.dart';
+import '../support/semantics.dart';
 
 /// What the swap's frame shows where nothing is drawn on it.
 const blank = Color(0xFFFFFFFF);
@@ -35,6 +36,34 @@ Widget swapOf(Widget view, {required double rise, required bool atOnce}) =>
     );
 
 void main() {
+  readsSemantics();
+
+  testWidgets('Given a swap showing Earlier, '
+      'when Current replaces it and both are still visible during the fade, '
+      'then only Current is read.', (tester) async {
+    await tester.pumpWidget(
+      swapOf(
+        const Text('Earlier', key: ValueKey('Earlier')),
+        rise: 0,
+        atOnce: false,
+      ),
+    );
+
+    await tester.pumpWidget(
+      swapOf(
+        const Text('Current', key: ValueKey('Current')),
+        rise: 0,
+        atOnce: false,
+      ),
+    );
+    await tester.pump(midMotion);
+    final visibleEarlier = find.text('Earlier').evaluate().isNotEmpty;
+    final labels = screenReaderLabels();
+
+    expect(visibleEarlier, isTrue);
+    expect(labels, readsScreen('Current', hiding: ['Earlier']));
+  });
+
   testWidgets(
     "Given a swap that isn't expanded, "
     'when a line whose ground reaches 6 px past its sides and 2 px above and below it stands in it, at rest, '

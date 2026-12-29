@@ -139,6 +139,7 @@ class LiveOpenPages extends ConsumerWidget {
         button: true,
         label: 'Open pages',
         value: '$count',
+        onTap: toggle,
         excludeSemantics: true,
         child: TouchTarget(
           child: GestureDetector(

@@ -9782,21 +9782,23 @@ class ReviewPill extends StatelessWidget {
               color: palette.line2,
             ),
             // Its tip names Space, which does it from the code (A112).
-            Tip(
-              tip: 'Mark and go to the next',
-              keys: Keys.markAndGo,
-              child: compact
-                  ? InkIconButton(
-                      glyph: Glyphs.check,
-                      label: 'Mark and go to the next',
-                      size: button,
-                      onPressed: onMarkAndGo,
-                    )
-                  : Button(
-                      label: 'Mark and go to the next',
-                      look: ButtonLook.ink,
-                      onPressed: onMarkAndGo,
-                    ),
+            MergeSemantics(
+              child: Tip(
+                tip: 'Mark and go to the next',
+                keys: Keys.markAndGo,
+                child: compact
+                    ? InkIconButton(
+                        glyph: Glyphs.check,
+                        label: 'Mark and go to the next',
+                        size: button,
+                        onPressed: onMarkAndGo,
+                      )
+                    : Button(
+                        label: 'Mark and go to the next',
+                        look: ButtonLook.ink,
+                        onPressed: onMarkAndGo,
+                      ),
+              ),
             ),
           ],
         ),

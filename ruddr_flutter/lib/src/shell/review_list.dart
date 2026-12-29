@@ -2384,6 +2384,9 @@ class ReviewFileRow extends StatelessWidget {
     lines: lines,
     height: height,
     label: label,
+    value: left > 0
+        ? '$left ${left == 1 ? 'change' : 'changes'} to review'
+        : null,
     selected: selected,
     ground: selected ? Palette.of(context).hoverRaised : null,
     onTap: onTap,
