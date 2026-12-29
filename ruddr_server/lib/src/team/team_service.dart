@@ -882,9 +882,12 @@ final class TeamService {
   /// unit, its lane and its reviewer stay. A [model] or an [effort] left
   /// out is the server's: what that agent kept when the member had it,
   /// else what a new chat of it starts on, unnamed while nobody knows it.
-  /// Its own agent takes the pick back. Returns the CLI's line, as
+  /// Its own agent takes the pick back. Picked while the member is on its way
+  /// to another agent, it goes there instead, or stays with the one it was
+  /// leaving (S746). Returns the CLI's line, as
   /// `reviewer moves to Codex · sol · high with its next message, chat 18`,
-  /// or `reviewer stays with Claude, chat 18`.
+  /// `reviewer moves to Codex · sol · high instead, chat 18` or `reviewer
+  /// stays with Claude, chat 18`.
   ///
   /// Throws [AgentException]: `invalid` for a caller that's a member, an
   /// agent Ruddr runs none of, or a model or an effort its lists don't
@@ -904,6 +907,7 @@ final class TeamService {
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
     final chatId = member.id!;
+    final coming = agents.recordOf(chatId)?.stillMoving;
     final kind = AgentKind.values
         .where((each) => each.name == agent && each != AgentKind.unknown)
         .firstOrNull;
@@ -925,9 +929,10 @@ final class TeamService {
       by: Asker.agent,
     );
     final next = agents.nextAgentOf(chatId);
-    if (next == null) {
-      return '$name stays with ${AgentService.programNameOf(kind)}, '
-          'chat $chatId';
+    if (next == null || kind == coming?.left) {
+      final stays = coming == null || kind == coming.left;
+      return '$name ${stays ? 'stays with' : 'moves to'} '
+          '${AgentService.programNameOf(kind)}, chat $chatId';
     }
     // What it names of the two, each as far as it's known (A526).
     final on = [
@@ -939,7 +944,9 @@ final class TeamService {
         ?next.effort,
       ],
     ].join(' · ');
-    return '$name moves to $on with its next message, chat $chatId';
+    return '$name moves to $on '
+        '${coming == null ? 'with its next message' : 'instead'}, '
+        'chat $chatId';
   }
 
   /// Who a coordinator's pick for its member was by, as its line names it.

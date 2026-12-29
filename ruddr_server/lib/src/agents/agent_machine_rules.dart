@@ -19,6 +19,7 @@ abstract final class _Rules {
       _interruptions(s);
       _launches(s);
       _firstMessage(s);
+      _pickedMeanwhile(s);
       _moves(s);
       _asks(s);
       _compactions(s);
@@ -305,7 +306,11 @@ abstract final class _Rules {
   /// terminal that comes back, and goes in first there (compaction-path/p4
   /// A); an agent's end for good closes it (compaction.md, One path).
   static void _loss(_Step s) {
-    final comesBack = s.record.openPause != null || s.record.openMove != null;
+    // An agent called off before its first message comes back no more
+    // (S746), and what it owed goes with it.
+    final comesBack =
+        s.record.openPause != null ||
+        (s.record.openMove != null && !s.record.endsNext);
     for (final t in s.record.terminals) {
       if (t.live) continue;
       var unknown = false;
@@ -734,6 +739,8 @@ abstract final class _Rules {
     final move = record.stillMoving;
     final t = record.latestTerminal;
     if (move == null || t == null || t.id <= (move.leftOn ?? 0)) return;
+    // Called off, it's past its first message ([_pickedMeanwhile]).
+    if (record.endsNext) return;
     final went =
         record.asks.any(
           (it) =>
@@ -792,18 +799,52 @@ abstract final class _Rules {
   /// Your message goes back to its box, and another agent's
   /// waits for the agent it left ([HandoverFailed]).
   static void _handoverFailed(_Step s, MoveRec move, {PauseCause? stopped}) {
+    // Another agent was picked meanwhile: the move goes to that one (S746).
+    if (s.record.pickedMeanwhile case final next?) {
+      if (stopped == null) {
+        _callOff(s, move, next);
+      } else {
+        _calledOffAtRest(s, move, next, stopped: stopped);
+      }
+      return;
+    }
+    s.moveRec(move.copyWith(phase: MovePhase.failed, awaitsFirst: false));
+    final gone = _leftAgain(s, move);
+    final from = move.from;
+    s.effect(
+      HandoverFailed(
+        move.attempt,
+        s.record.kind,
+        move.next?.kind ?? s.record.kind,
+        s.move.cause.why,
+        terminal: gone,
+        asleep:
+            stopped == null &&
+            (from is Paused || from is Ended || move.heldBy != null),
+      ),
+    );
+    _asItWas(s, move, stopped: stopped);
+  }
+
+  /// The chat's record is again the agent's [move] left, as it was (S738):
+  /// its kind and its terminal, whose work is its own; what the agent it
+  /// went to had goes, with what was picked for that one since. Returns the
+  /// terminal that one had come up in, null for none.
+  static String? _leftAgain(_Step s, MoveRec move) {
     // What stopped its next agent goes with it, as with any move that fails
     // (S685): the agent it left had its own closed as the move opened.
     s.closeInterruption();
-    final left = move.left ?? s.record.kind;
     final leftOn = move.leftOn ?? 0;
     final gone = {
       for (final it in s.record.terminals)
         if (it.id > leftOn) it.address,
     };
-    s.moveRec(move.copyWith(phase: MovePhase.failed, awaitsFirst: false));
+    final asks = {
+      for (final it in s.record.asks)
+        if (gone.contains(it.terminal)) it.id,
+    };
     s.record = s.record.copyWith(
-      kind: left,
+      kind: move.left ?? s.record.kind,
       terminals: [
         for (final it in s.record.terminals)
           if (it.id <= leftOn) it,
@@ -814,7 +855,15 @@ abstract final class _Rules {
       ],
       asks: [
         for (final it in s.record.asks)
-          if (!gone.contains(it.terminal)) it,
+          if (!asks.contains(it.id)) it,
+      ],
+      // What was going into it as it ended waits on.
+      batches: [
+        for (final it in s.record.batches)
+          if (asks.contains(it.ask))
+            it.copyWith(phase: BatchPhase.collecting, ask: null)
+          else
+            it,
       ],
       choices: s.record.choices.copyWith(
         pick: null,
@@ -828,42 +877,68 @@ abstract final class _Rules {
         handover: false,
       ),
     );
+    return gone.lastOrNull;
+  }
+
+  /// The agent [move] left stands as it did when the move began (S738), its
+  /// record its own again ([_leftAgain]): paused or ended as it was, held by
+  /// the interruption that held it, or, running then, resumed at once;
+  /// [stopped], paused for that instead. With [waits], what's held waits on
+  /// (S746): for the agent [move] left, which it wakes where it would have
+  /// with no other agent picked, or for [another], as the chat's woken.
+  static void _asItWas(
+    _Step s,
+    MoveRec move, {
+    PauseCause? stopped,
+    bool waits = false,
+    bool another = false,
+  }) {
     final from = move.from;
-    s.effect(
-      HandoverFailed(
-        move.attempt,
-        left,
-        move.next?.kind ?? left,
-        s.move.cause.why,
-        terminal: gone.lastOrNull,
-        asleep:
-            stopped == null &&
-            (from is Paused || from is Ended || move.heldBy != null),
+    final yours = waits && s.record.heldYours > 0;
+    void pauses(PauseCause cause) => s.pause(
+      PauseRec(
+        s.id(),
+        attempt: s.record.attempt,
+        cause: cause,
+        goal: PauseGoal.paused,
+        phase: PausePhase.done,
       ),
     );
     // One that had ended, or that named no session to go on from, is ended,
-    // whatever paused its next agent since.
+    // whatever paused its next agent since, but for what still waits: for
+    // another agent, or for its own session to come back on (S111).
     if (from is Ended || (!s.record.hasSession && !s.record.yetToBegin)) {
-      s.dropPauses();
+      final keeps = another ? s.record.held > 0 : yours && s.record.hasSession;
+      if (!keeps) {
+        s.dropPauses();
+      } else if (s.record.donePause == null) {
+        if (stopped != null) {
+          pauses(stopped);
+        } else {
+          _Commands._pausedAtEnd(s, at: s.now);
+          s.effect(const Wake(ResumeCause.message));
+        }
+      }
       return;
     }
     if (s.record.openPause == null && s.record.donePause == null) {
-      s.pause(
-        PauseRec(
-          s.id(),
-          attempt: s.record.attempt,
-          cause: switch (from) {
-            _ when stopped != null => stopped,
-            Paused(:final cause) => cause,
-            _ => PauseCause.server,
-          },
-          goal: PauseGoal.paused,
-          phase: PausePhase.done,
-        ),
-      );
-      if (from is! Paused && stopped == null && move.heldBy == null) {
-        s.effect(const Wake(ResumeCause.handback));
-      }
+      pauses(switch (from) {
+        _ when stopped != null => stopped,
+        Paused(:final cause) => cause,
+        _ => PauseCause.server,
+      });
+      final wakes = switch (from) {
+        _ when stopped != null => null,
+        _ when yours => ResumeCause.message,
+        final Paused paused
+            when waits &&
+                s.record.held > 0 &&
+                _Commands._theirsWake(s, paused) =>
+          ResumeCause.handback,
+        Paused() => null,
+        _ => move.heldBy == null ? ResumeCause.handback : null,
+      };
+      if (wakes != null) s.effect(Wake(wakes));
     }
     // Put back anew, as its terminal's end, which came before, isn't its
     // ([_terminalClosed]). A pause of yours, or an archive, takes it, as it
@@ -881,6 +956,152 @@ abstract final class _Rules {
         ),
       );
     }
+  }
+
+  /// Another agent picked while the chat is on its way to one (S746;
+  /// other-agents.md, *It moves with your next message*): the move goes to
+  /// the newest pick, wherever it stands. While an agent stops for it, that
+  /// one is simply where it goes next. Later, the one on its way ends first,
+  /// so two never have the chat at once (SPEC §8.5): once hc answered its
+  /// launch, once a pause or a stop of it is done, and once what goes in is
+  /// known not to have. Its first message in, the move is done, and the pick
+  /// waits for your next message, as any does.
+  static void _pickedMeanwhile(_Step s) {
+    final record = s.record;
+    final next = record.pickedMeanwhile;
+    if (next == null) return;
+    final coming = record.stillMoving!;
+    if (coming.open && coming.step == MoveStep.stopping) {
+      // One found mute, stopping to start again (S763), stops for good.
+      s.moveRec(coming.copyWith(next: next, mutes: 0, anew: false));
+      return;
+    }
+    final live = record.liveTerminal;
+    if (record.openPause != null ||
+        record.launchOut ||
+        _stopping(record) ||
+        record.liveAsks.any(
+          (it) => it.isTurn && it.phase == AskPhase.asked,
+        )) {
+      return;
+    }
+    if (live == null && record.openMove == null && record.donePause != null) {
+      _calledOffAtRest(s, coming, next);
+    } else {
+      _callOff(s, coming, next);
+    }
+  }
+
+  /// Whether the end of [record]'s live terminal is asked already, by Stop
+  /// or by a pause that found no session of it.
+  static bool _stopping(AgentRecord record) {
+    final live = record.liveTerminal;
+    if (live == null) return false;
+    return live.endAsked ||
+        switch (record.pauses.lastOrNull) {
+          PauseRec(:final id, phase: PausePhase.ended) => id > live.id,
+          _ => false,
+        };
+  }
+
+  /// [coming], not in yet, is called off for [next], picked since (S746): a
+  /// move of its own from the agent [coming] left, which ends the one on its
+  /// way, if it's up, as any move ends the agent before it.
+  static void _callOff(_Step s, MoveRec coming, NextChoice next) {
+    final live = s.record.liveTerminal;
+    s.pass();
+    for (final it in s.record.moves.toList()) {
+      if (!it.open && !it.awaitsFirst) continue;
+      s.moveRec(
+        it.copyWith(
+          phase: it.open ? MovePhase.over : null,
+          awaitsFirst: false,
+        ),
+      );
+    }
+    s
+      ..closeInterruption()
+      ..dropPauses();
+    s.record = s.record.copyWith(
+      choices: s.record.choices.copyWith(next: next, handover: true),
+    );
+    _Commands._open(
+      s,
+      MoveKind.handover,
+      from: coming.from,
+      step: MoveStep.stopping,
+      stops: live?.address,
+      next: next,
+      heldBy: coming.heldBy,
+      after: coming,
+    );
+    if (live != null) s.effect(EndTerminal(live.address));
+    s.cause = Cause(next.by, switch (next.kind) {
+      final kind when kind == coming.left => 'its own agent again',
+      final kind => '${kind.name} takes it over',
+    });
+  }
+
+  /// [coming] is called off for [next] while the chat is paused, since its
+  /// agent came up or, [stopped], as that one ends (S746): nothing of it
+  /// runs, and the chat stays paused, the first agent's again. Another
+  /// picked takes it over as it's woken, where a message waits for that,
+  /// else with your next one.
+  static void _calledOffAtRest(
+    _Step s,
+    MoveRec coming,
+    NextChoice next, {
+    PauseCause? stopped,
+  }) {
+    final moves = next.kind != coming.left;
+    final held = s.record.held > 0;
+    calledOff(s, coming, next, stopped: stopped, atRest: true);
+    if (!moves) return;
+    s.record = s.record.copyWith(
+      choices: s.record.choices.copyWith(next: next, handover: held),
+    );
+  }
+
+  /// Nothing runs any more of the agent [move] was on its way to, or it
+  /// never came up, as [next] was picked in its place (S746): the record is
+  /// the first agent's again, for [next]'s launch to leave it. That one
+  /// picked again itself, or the chat paused, [atRest], it stands as it was
+  /// before the move ([_asItWas]).
+  static void calledOff(
+    _Step s,
+    MoveRec move,
+    NextChoice next, {
+    PauseCause? stopped,
+    bool atRest = false,
+  }) {
+    final back = next.kind == move.left;
+    final came = s.record.kind == move.left ? null : s.record.kind;
+    final gone = came == null ? null : _leftAgain(s, move);
+    final from = move.from;
+    if (came != null || back) {
+      s.effect(
+        HandoverCalledOff(
+          came,
+          terminal: gone,
+          back: back,
+          asleep:
+              back &&
+              !atRest &&
+              (from is Paused || from is Ended || move.heldBy != null),
+        ),
+      );
+    }
+    if (!back && !atRest) return;
+    s.moveRec(
+      move.copyWith(
+        phase: move.open ? MovePhase.over : null,
+        awaitsFirst: false,
+      ),
+    );
+    s.record = s.record.copyWith(
+      choices: s.record.choices.copyWith(next: null, handover: false),
+    );
+    _asItWas(s, move, stopped: stopped, waits: true, another: !back);
   }
 
   /// A move goes on by its records: its old terminal's end, its note's or

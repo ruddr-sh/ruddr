@@ -422,8 +422,12 @@ abstract final class _Recovery {
     } else {
       if (launch != null) s.launch(launch.copyWith(over: true, deadline: null));
       // One Pause all met on its way isn't launched to be stopped: it's
-      // paused as it is (S696).
-      if (!(record.openPause?.onItsWay ?? false)) _Commands.launch(s);
+      // paused as it is (S696). Nor is one another agent was picked in place
+      // of: its move goes to that one (S746).
+      if (!(record.openPause?.onItsWay ?? false) &&
+          record.pickedMeanwhile == null) {
+        _Commands.launch(s);
+      }
     }
   }
 

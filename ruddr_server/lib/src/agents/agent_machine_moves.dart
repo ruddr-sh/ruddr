@@ -1833,7 +1833,9 @@ final class DropPick extends AgentMove {
 
 /// Another agent picked to take it over with its next message (S650;
 /// other-agents.md, *A chat moves to another agent*); [next] null takes
-/// back the one waiting, as its own agent picked again does.
+/// back the one waiting, as its own agent picked again does. Picked while
+/// the chat is on its way to another, it calls that move off (S746): the
+/// chat goes to [next] instead, or stays with the agent it was leaving.
 final class PickAgent extends AgentMove {
   const PickAgent(this.next, {this.by = Asker.you});
 
@@ -2368,6 +2370,51 @@ final class HandoverFailed extends AgentEffect {
       'HandoverFailed($attempt, ${left.name}, ${to.name}, $why'
       '${terminal == null ? '' : ', on $terminal'}'
       '${asleep ? ', asleep' : ''})';
+}
+
+/// A move to another agent, not in yet, was called off by another pick
+/// (S746): nothing of the agent it went to runs, and the chat goes to the
+/// one picked since, or is again the one's it was leaving. What waited for
+/// that agent waits on.
+final class HandoverCalledOff extends AgentEffect {
+  const HandoverCalledOff(
+    this.to, {
+    this.terminal,
+    this.back = false,
+    this.asleep = false,
+  });
+
+  /// The agent it doesn't move to, whose launch its row was moved for; null
+  /// where that one's launch hadn't begun, and the row is the first agent's
+  /// still.
+  final AgentKind? to;
+
+  /// The terminal that one had come up in, ended; null for one that never
+  /// came up.
+  final String? terminal;
+
+  /// Whether the chat is again the agent's it was leaving, picked again,
+  /// and whether that one stays [asleep], as it was before the move, for
+  /// what waits to wake where it would.
+  final bool back;
+  final bool asleep;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HandoverCalledOff &&
+      other.to == to &&
+      other.terminal == terminal &&
+      other.back == back &&
+      other.asleep == asleep;
+
+  @override
+  int get hashCode => Object.hash(to, terminal, back, asleep);
+
+  @override
+  String toString() =>
+      'HandoverCalledOff(${to?.name}'
+      '${terminal == null ? '' : ', on $terminal'}'
+      '${back ? ', back' : ''}${asleep ? ', asleep' : ''})';
 }
 
 /// Forgets the chat: Delete.

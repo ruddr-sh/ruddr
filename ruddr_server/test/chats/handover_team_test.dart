@@ -137,15 +137,13 @@ void main() {
           });
 
           group('when its coordinator\'s mail "Go on." moves it,', () {
-            late AgentView codex;
-
             setUpAll(() async {
               await world.agents.sendToChat(
                 member.chatId,
                 'Go on.',
                 caller: coordinator.id,
               );
-              codex = await movedAgentIn(
+              await movedAgentIn(
                 world,
                 member.chatId,
                 left: member,
@@ -153,8 +151,8 @@ void main() {
                 path: await newTranscript('s650-m2-codex'),
               );
               await until(
-                () => world.typedInto(codex.id).isNotEmpty,
-                what: 'Codex\'s first message',
+                () => linesTo(world, coordinator).isNotEmpty,
+                what: 'its coordinator\'s line',
               );
             });
 
