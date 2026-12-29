@@ -32,6 +32,10 @@ void main() {
       'You were paused at 18:43, before `git push` was allowed: continue '
       'where you stopped.';
 
+  const beforeThePushAt1842 =
+      'You were paused at 18:42, before `git push` was allowed: continue '
+      'where you stopped.';
+
   /// The label of a hook's ask [id] to run [command].
   Map<String, String> askOf(String id, String command) => {
     'ruddr.ask.$id': jsonEncode({
@@ -137,6 +141,24 @@ void main() {
           );
 
           test(
+            'when Pause now takes it at 18:42, and Resume all brings it back, at rest, '
+            'then its stop key was never pressed, and one line tells it that it was paused before `git push` was allowed.',
+            () async {
+              await world.pauseNowAt(pulledAt);
+              await world.untilPaused(agent);
+              final told = await resumedAll(agent);
+
+              expect(
+                [world.stopKeys(agent), told],
+                [
+                  0,
+                  [beforeThePushAt1842],
+                ],
+              );
+            },
+          );
+
+          test(
             'when its minute is over and you resume it, at rest, '
             'then one line tells it that it was paused before `git push` was allowed.',
             () async {
@@ -212,6 +234,42 @@ void main() {
                     'you stopped.',
               ]);
             },
+          );
+        },
+      );
+
+      test(
+        'Given a Claude chat waiting on your Allow? for `git push` in its turn, '
+        'when you press Pause now on its chat alone at 18:42 and resume it, at rest, '
+        'then its stop key was never pressed, and one line tells it that it was paused before `git push` was allowed.',
+        () async {
+          final agent = await world.inTurn(
+            's751-claude-now',
+            lines: [
+              claudePrompt('u1', 'Push it.', startedAt),
+              claudeCommandCall('c1', 'git push', startedAt),
+            ],
+          );
+          await world.waitsOnYou(
+            agent,
+            summary: 'git push',
+            state: 'blocked',
+            kind: 'permission',
+            labels: askOf('a1766601600p7', 'git push'),
+          );
+          world.moveTo(pulledAt);
+          await world.pause(agent, now: true);
+          await world.untilPaused(agent);
+          world.moveTo(backAt);
+          await world.resume(agent);
+          final told = await world.toldBack(agent, count: 1);
+
+          expect(
+            [world.stopKeys(agent), told],
+            [
+              0,
+              [beforeThePushAt1842],
+            ],
           );
         },
       );

@@ -296,6 +296,59 @@ final class PullWorld {
     _world.chats.terminals.status(agent.agentId, 'working', msg: 'on it');
   }
 
+  /// [agent], at work, has its screen read, and writes [lines] before hc
+  /// answers that read: the server took them by then.
+  Future<void> writesAsItsScreenIsRead(
+    PulledAgent agent,
+    List<String> lines,
+  ) => _writesAsRead(
+    agent,
+    lines,
+    reads: (_) => true,
+    act: () async =>
+        _world.chats.terminals.status(agent.agentId, 'working', msg: 'on it'),
+  );
+
+  /// Pause all, pulled at [at], compacting large contexts first; [agent]
+  /// writes [lines] as the first read of its screen for its turn's stop is
+  /// asked, before hc answers it: the server took them by then.
+  Future<void> pullAtAsItsTurnIsToStop(
+    PulledAgent agent,
+    DateTime at, {
+    required List<String> writing,
+  }) => _writesAsRead(
+    agent,
+    writing,
+    reads: (record) => record.openPause?.cutting ?? false,
+    act: () => pullAt(at, compactFirst: true),
+  );
+
+  /// [agent] writes [lines] as its screen is read once its record [reads]
+  /// so, after [act], before hc answers that read.
+  Future<void> _writesAsRead(
+    PulledAgent agent,
+    List<String> lines, {
+    required bool Function(m.AgentRecord record) reads,
+    required Future<void> Function() act,
+  }) async {
+    final asked = Completer<void>();
+    final answered = Completer<void>();
+    _world.chats.terminals.answeringRead = (terminal) {
+      if (terminal != agent.agentId ||
+          !reads(_world.chats.agents.recordOf(agent.chatId)!)) {
+        return null;
+      }
+      if (!asked.isCompleted) asked.complete();
+      return answered.future;
+    };
+    await act();
+    await until(() => asked.isCompleted, what: 'its screen read');
+    await writes(agent, lines);
+    await _world.readThrough(agent.chatId, agent.path);
+    _world.chats.terminals.answeringRead = null;
+    answered.complete();
+  }
+
   /// Whether [agent] was stopped once it took all it was told so far, and
   /// the step it's on was read by it: that read asks hc for its screen last,
   /// which hc answers in the order it's asked, so two more reads of it come
@@ -354,8 +407,9 @@ final class PullWorld {
     return record != null && reads(record);
   }, what: what);
 
-  /// Your Pause of [agent]'s chat alone, under way.
-  Future<void> pause(PulledAgent agent) => _world.pauses.begin(agent.chatId);
+  /// Your Pause of [agent]'s chat alone, or your Pause now, under way.
+  Future<void> pause(PulledAgent agent, {bool now = false}) =>
+      _world.pauses.begin(agent.chatId, now: now);
 
   Future<void> resumeAll() => _world.pauses.resumeAll();
 
@@ -408,6 +462,8 @@ final class PullWorld {
   }) async {
     await keyPressed(agent, count: 1);
     await writes(agent, lines);
+    await _world.readThrough(agent.chatId, agent.path);
+    await _settled(agent);
     await _world.status(agent.agentId, 'idle');
   }
 
@@ -469,6 +525,17 @@ final class PullWorld {
             },
       )
       .length;
+
+  /// How many times [agent]'s stop key was pressed, once the server had the
+  /// time to press it: it reads that turn's calls first.
+  Future<int> stopKeysInTime(PulledAgent agent) async {
+    await stopped(agent);
+    for (var read = 0; read < 3; read++) {
+      await _world.chats.transcripts.callsAtEnd(agent.chatId);
+      await _settled(agent);
+    }
+    return stopKeys(agent);
+  }
 
   /// What waits for [agent] in its chat, as it shows it.
   List<String?> waitingIn(PulledAgent agent) => [

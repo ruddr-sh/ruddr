@@ -1522,11 +1522,11 @@ void main() {
 
     test(
       'when you pause it now, '
-      'then its turn is interrupted.',
+      'then its terminal ends as it stands (S751).',
       () {
         run.ask(const Pause(now: true));
 
-        expect(run.effects.last, const Interrupt('t1'));
+        expect(run.effects.last, const EndTerminal('t1'));
       },
     );
 

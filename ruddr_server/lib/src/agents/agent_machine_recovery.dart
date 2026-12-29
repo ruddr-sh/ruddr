@@ -250,6 +250,10 @@ abstract final class _Recovery {
         }
       }
     }
+    if (record.endsForGood) {
+      s.effect(EndTerminal(live.address));
+      return;
+    }
     if (record.openMove case final move?) {
       switch (move.step) {
         case MoveStep.stopping:

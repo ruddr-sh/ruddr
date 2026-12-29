@@ -951,7 +951,25 @@ final class AgentRecord {
   /// asked: asked again while that terminal runs on, its call maybe gone
   /// with hc's connection, or refused (S753).
   bool get waitsForEnd =>
-      openMove?.step == MoveStep.stopping || openPause?.step == PauseStep.stop;
+      openMove?.step == MoveStep.stopping ||
+      openPause?.step == PauseStep.stop ||
+      endsForGood;
+
+  /// Whether its agent is being stopped with no session to come back to, as
+  /// its pause found none ([PausePhase.ended]; S168): nothing that waits for
+  /// it goes in, held, owed or picked, and nothing of its own starts in its
+  /// place, until its terminal ends (S751). A message that comes meanwhile is
+  /// typed as ever, or moves the chat to the agent picked for it (S650).
+  bool get endsForGood => switch ((liveTerminal, pauses.lastOrNull)) {
+    (final live?, PauseRec(phase: PausePhase.ended, :final step)) =>
+      step != PauseStep.stop || live.endAsked,
+    _ => false,
+  };
+
+  /// Whether the agent picked for its chat takes it over once this one is
+  /// paused, its message waiting (S650): something to come back to, with no
+  /// session of its own (S751). An archive leaves nobody to take it over.
+  bool get nextTakesOver => handsOver && !archived;
 
   /// Whether Pause all holds it paused (S696; §21): its done pause is Pause
   /// all's, and Resume all hasn't let go of it. Nothing but your word

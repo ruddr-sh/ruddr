@@ -15,23 +15,38 @@ import 'support/agent_run.dart';
 /// restarts; hc losing terminals. After every step, the model's rules are
 /// checked. A failure prints its seed and its steps, shortened to the
 /// fewest that still fail.
+///
+/// A land plays seeds 1 to 3000, about a minute on GitHub's machines, always
+/// the same ones, so none fails on a unit that didn't touch the machine
+/// (S751). A unit that touches it plays others too, as a try, its first seed
+/// and how many given, and tells the coordinator which:
+///
+///     dart run test/agents/support/wide_runs.dart 40001 32000
 void main() {
   test(
-    'Given 1500 seeded runs of 160 steps each, from every asker, with each effect\'s reports delivered late, twice, never, for closed records or from another attempt, and the server restarting and hc losing terminals among them, '
+    'Given 3000 seeded runs of 160 steps each, from every asker, with each effect\'s reports delivered late, twice, never, for closed records or from another attempt, and the server restarting and hc losing terminals among them, '
     'when each step is asked, '
     'then after every one the record keeps the model\'s rules.',
     () {
-      String? broken;
-      for (var seed = 1; seed <= 1500 && broken == null; seed++) {
-        final generated = _Generator(seed).generate(160);
-        if (generated.failure != null) {
-          broken = _shrunk(seed, generated.steps).toString();
-        }
-      }
+      final broken = brokenRuns(first: 1, count: 3000, atMost: 1);
 
-      expect(broken, isNull);
+      expect(broken, isEmpty);
     },
   );
+}
+
+/// The runs of the [count] seeds from [first] on that break one of the
+/// model's rules, each with its seed and its fewest steps: all of them, or
+/// the first [atMost].
+List<String> brokenRuns({required int first, required int count, int? atMost}) {
+  final broken = <String>[];
+  for (var seed = first; seed < first + count; seed++) {
+    final generated = _Generator(seed).generate(160);
+    if (generated.failure == null) continue;
+    broken.add(_shrunk(seed, generated.steps));
+    if (broken.length == atMost) break;
+  }
+  return broken;
 }
 
 /// One step of a run, concrete, so a shortened run replays as it ran.
@@ -857,7 +872,13 @@ abstract final class _Rules {
     );
     if (resumes.isEmpty || before.stand is! Compacting) return null;
     final id = resumes.last.id;
-    if (!after.compactions.any((it) => it.open && it.id == id)) return null;
+    // One that couldn't go in in time let go of what it held, any other's ask
+    // of it waiting on (S708).
+    if (!after.compactions.any(
+      (it) => it.open && it.id == id && it.asked(CompactionFor.resume),
+    )) {
+      return null;
+    }
     for (final effect in moved.effects) {
       if (effect is TypeIn && effect.what != Typing.compact) {
         return '$effect went ahead of its compaction to resume';
@@ -1042,8 +1063,10 @@ abstract final class _Rules {
     }
     for (final it in after.pauses) {
       // One Pause all met on its way waits for no session: it stops as it's
-      // up (S696).
-      if (it.open && !after.hasSession && !it.onItsWay) {
+      // up (S696). Nor does one stopping its agent already, as the next one
+      // takes its chat over (S751): it waits for that terminal's end.
+      final stopsAlready = it.marked && it.deadline == null;
+      if (it.open && !after.hasSession && !it.onItsWay && !stopsAlready) {
         if (wrong(it.deadline, NoSession(it.attempt), 'pause ${it.id}')
             case final broken?) {
           return broken;
@@ -1144,6 +1167,7 @@ abstract final class _Rules {
           when live != null ||
               (!after.hasSession &&
                   !after.yetToBegin &&
+                  !after.nextTakesOver &&
                   after.donePause?.cause != PauseCause.pauseAll) =>
         'paused with a terminal or no session',
       Ended() when live != null => 'ended with a terminal',
@@ -1567,7 +1591,9 @@ abstract final class _Rules {
         if (move is RoleCompactSkipped)
           for (final it in before.compactions)
             if (it.phase == CompactionPhase.owed &&
-                it.asked(CompactionFor.role) &&
+                // One that goes first as its agent is back waits as long
+                // (S708).
+                (it.asked(CompactionFor.role) || it.goesFirst) &&
                 it.attempt == attempt)
               key(it),
         if (move is CompactionLate)
