@@ -269,6 +269,9 @@ abstract final class _Reports {
         ),
       ),
       LaneAnswered() => _Own.none,
+      Sending(moveNote: true, :final ask, :final form)
+          when record.stillMoving != null =>
+        _noteSent(record, t, ask, form),
       Sending(:final ask, :final form, :final send) => _maybe(
         _ask(record, t, ask),
         (it, _) => it.copyWith(form: form, send: send),
@@ -1148,6 +1151,24 @@ abstract final class _Reports {
   static AskRec? _ask(AgentRecord record, TerminalRec t, int id) => record.asks
       .where((it) => it.id == id && it.open && it.terminal == t.address)
       .firstOrNull;
+
+  /// The note of a move by itself about to go in (S791), typed by turn ask
+  /// [id], whose line reads as [form]: the move keeps which one it was
+  /// ([MoveRec.noteAsk]).
+  static _Found _noteSent(
+    AgentRecord record,
+    TerminalRec t,
+    int id,
+    String form,
+  ) {
+    final ask = _ask(record, t, id);
+    if (ask == null) return _Own.none;
+    final move = record.stillMoving!;
+    return _Own(
+      [ask, move],
+      (_) => [ask.copyWith(form: form), move.copyWith(noteAsk: id)],
+    );
+  }
 
   // A launch's: its record by its attempt.
 

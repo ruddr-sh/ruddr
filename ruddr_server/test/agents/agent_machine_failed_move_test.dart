@@ -165,6 +165,91 @@ void main() {
   );
 
   group(
+    'Given Claude at rest on "t1", your command moving its chat to Codex, which on "t2" was typed the note of the move by itself, the command still waiting,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const BackgroundRead('t1', running: {}))
+          ..ask(const PickAgent(NextChoice(AgentKind.codex)))
+          ..ask(const YourMessage(handsOver: true));
+        nextOn(run, 't2');
+        run
+          ..ask(const SessionKnown('t2'))
+          ..ask(const Reported('t2', AgentState.idle))
+          ..ask(const Held());
+        final note = run.lastAsk;
+        run
+          ..ask(Sending('t2', ask: note, form: 'the note', moveNote: true))
+          ..ask(LaneAnswered('t2', ask: note))
+          ..ask(const Reported('t2', AgentState.working));
+      });
+
+      test(
+        'when Codex\'s process ends as it works on the note, '
+        'then the chat is Claude\'s again, and Claude resumes.',
+        () {
+          run.ask(const ProcessEnded('t2', exitCode: 1));
+
+          expect(
+            [failedIn(run), wakesOf(run), run.record.kind],
+            [
+              [(AgentKind.claude, AgentKind.codex, 't2', false)],
+              [ResumeCause.handback],
+              AgentKind.claude,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the server starts again, and Codex\'s process ends then, '
+        'then the chat is Claude\'s again, and Claude resumes.',
+        () {
+          run
+            ..restart([
+              HcTerminal(
+                't2',
+                createdAt: run.now,
+                attempt: run.attempt,
+                status: AgentState.working,
+              ),
+            ])
+            ..ask(const ProcessEnded('t2', exitCode: 1));
+
+          expect(
+            [failedIn(run), wakesOf(run), run.record.kind],
+            [
+              [(AgentKind.claude, AgentKind.codex, 't2', false)],
+              [ResumeCause.handback],
+              AgentKind.claude,
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the note\'s turn ends, Codex is typed your command, and its process ends then, '
+        'then the chat is Codex\'s, stopped.',
+        () {
+          run
+            ..ask(TurnEnded('t2', at: run.now))
+            ..ask(const Reported('t2', AgentState.idle));
+          run
+            ..ask(Typed('t2', ask: run.lastAsk))
+            ..ask(const ProcessEnded('t2', exitCode: 1));
+
+          expect(
+            [failedIn(run), run.record.kind, run.phase],
+            [<Object>[], AgentKind.codex, AgentPhase.stopped],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given Claude at rest on "t1", your message moving its chat to Grok, up on "t2" at its sign-in,',
     () {
       late AgentRun run;

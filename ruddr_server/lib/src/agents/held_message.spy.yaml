@@ -11,10 +11,9 @@ fields:
   chatId: int, relation(parent=chat, onDelete=Cascade)
   text: String
   ### The skills, commands and files you picked in it (S757), where each
-  ### stands in [text], written in the form of the agent it was held for:
-  ### one another agent takes, as its chat moved to it meanwhile, is written
-  ### in that one's form as it goes in. Null for none, and for one held from
-  ### before S757.
+  ### stands in [text], written in the form of the agent it goes to: once
+  ### that's another, as its chat moves to one, it's written again in that
+  ### one's (S804). Null for none, and for one held from before S757.
   chips: List<MessageChip>?, scope=serverOnly
   ### Where it was sent from, or null for yours: its sender's terminal
   ### then, `t7`, or its chat's own address, `chat:7`, for one with none

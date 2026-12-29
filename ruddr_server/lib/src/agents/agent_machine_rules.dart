@@ -743,7 +743,8 @@ abstract final class _Rules {
   /// one that ends as that message is typed, hc's answer never in. A pause's
   /// end of it, or a restart it resumes after, brings that agent back, and
   /// the message still waits for it; but a pause that found no session of it
-  /// to come back on fails the move too, and holds the agent it left.
+  /// to come back on fails the move too, and holds the agent it left. The
+  /// move's note by itself is Ruddr's, not that message ([MoveRec.noteAsk]).
   static void _firstMessage(_Step s) {
     final record = s.record;
     final move = record.stillMoving;
@@ -751,10 +752,13 @@ abstract final class _Rules {
     if (move == null || t == null || t.id <= (move.leftOn ?? 0)) return;
     // Called off, it's past its first message ([_pickedMeanwhile]).
     if (record.endsNext) return;
+    final note = move.noteAsk;
+    bool pastNote(int? ask) => note == null || ask == null || ask > note;
     final went =
         record.asks.any(
           (it) =>
               it.isTurn &&
+              pastNote(it.id) &&
               it.terminal == t.address &&
               it.phase != AskPhase.asked &&
               it.phase != AskPhase.refused &&
@@ -763,6 +767,7 @@ abstract final class _Rules {
         record.turns.any(
           (it) =>
               it.typed &&
+              pastNote(it.ask) &&
               it.terminal == t.address &&
               it.phase != TurnPhase.lost,
         );

@@ -132,6 +132,18 @@ abstract final class MessageChips {
     return words.join();
   }
 
+  /// [chips], where each stands in [text], as they fall in [tail], the words
+  /// [text] ends with, any space after them aside: a goal's without the
+  /// `/goal ` before it (S804). One that stands ahead of them is left out.
+  static List<MessageChip> inTail(
+    String text,
+    String tail,
+    List<MessageChip> chips,
+  ) => [
+    for (final chip in movedBy(tail.length - text.trimRight().length, chips))
+      if (chip.start >= 0) chip,
+  ];
+
   /// [text] trimmed, as a note keeps it, but for the space a chip keeps
   /// beside it at either end, a picture's token's too (A343): a note that
   /// ends on a file you picked, or on a picture, keeps the space after it
@@ -206,13 +218,19 @@ abstract final class MessageChips {
     AgentProgram program,
     String? version,
   ) {
+    if (keptIn(text, program, version) case final why?) throw _invalid(why);
+  }
+
+  /// Why [program]'s agent takes no [text], as [refuseKept] says it; null when
+  /// it takes it.
+  static String? keptIn(String text, AgentProgram program, String? version) {
     final name = commandOf(text, program);
-    if (name == null) return;
+    if (name == null) return null;
     final alone = text.trim() == '${program.commandMark}$name';
-    if (program.keptCommands(version).contains(name) ||
-        alone && program.keptAlone(version).contains(name)) {
-      throw _invalid('$name is for ${program.productName}\'s terminal');
-    }
+    return program.keptCommands(version).contains(name) ||
+            alone && program.keptAlone(version).contains(name)
+        ? '$name is for ${program.productName}\'s terminal'
+        : null;
   }
 
   static AgentException _invalid(String message) =>

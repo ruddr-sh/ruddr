@@ -373,6 +373,7 @@ void main() {
             await world.agents.sendToChat(
               claude.chatId,
               '/plan Make the build green',
+              sendId: 'plan-$session',
             );
             final nextSession = '$session-next';
             path = await newTranscript(nextSession);
@@ -426,6 +427,36 @@ void main() {
               (1, '/plan Make the build green'),
             );
           });
+
+          test(
+            'when Codex\'s process ends, '
+            'then the chat is Claude\'s again, and your command is back in its box, saying it couldn\'t move to Codex (other-agents.md, A move that fails).',
+            () async {
+              world.terminals.exit(codex.id);
+              late SendFate fate;
+              await until(
+                () async {
+                  fate = await world.agents.sendOnce.fateOf('plan-$session');
+                  return fate.kind == SendFateKind.refused ||
+                      world.list.rowOf(claude.chatId)?.stopped != null;
+                },
+                what: 'your command refused, or the chat stopped',
+              );
+
+              expect(
+                [
+                  world.list.rowOf(claude.chatId)!.agentKind,
+                  fate.kind,
+                  fate.reason,
+                ],
+                [
+                  AgentKind.claude,
+                  SendFateKind.refused,
+                  startsWith('it couldn\'t move to Codex: '),
+                ],
+              );
+            },
+          );
 
           test(
             'when the server stops and starts again, and the note\'s turn ends, '
