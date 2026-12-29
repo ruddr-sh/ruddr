@@ -39,6 +39,7 @@ import 'decision_card.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'message_text.dart';
+import 'named_files.dart' show SaidIn, saidIn;
 import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
@@ -69,7 +70,7 @@ import 'trail.dart';
 /// id. With a [version], it is that older version, which Show opens from the
 /// history, read-only (the history state, How it behaves 3): its words as
 /// they were, nothing to pick, no captures, thread or field, and Back to
-/// Decisions in its header ([decisionBackOf]). [onPage], it is a page's
+/// Decisions in its header ([trailBackOf]). [onPage], it is a page's
 /// question in the column beside the drawing, with Back to the page's list,
 /// and the option you picked that's drawn where the page stands,
 /// [pageStandsAt], reads On the page (asks/p1 A). The panel gives it what
@@ -112,7 +113,7 @@ class DecisionPane extends HookConsumerWidget {
   final bool bar;
 
   /// What the panel it stands in belongs to ([panelOwnerProvider]'s), whose
-  /// way back its ‹ says ([decisionBackOf]).
+  /// way back its ‹ says ([trailBackOf]).
   final Object? owner;
 
   /// Whether, unexpanded, it stands inset on the ground it is on, as a
@@ -655,7 +656,7 @@ class _Decision extends HookConsumerWidget {
         ? DecisionHeader(
             head: DecisionHead.older(decision, version),
             expanded: expanded,
-            back: decisionBackOf(ref, owner, id),
+            back: trailBackOf(ref, owner, (PlaceKind.decision, id)),
           )
         : DecisionHeader(
             head: DecisionHead.of(
@@ -669,7 +670,9 @@ class _Decision extends HookConsumerWidget {
             // It goes back to where it was opened (navigation.md, *‹ goes
             // up one level*; A79, L175); on its page, the margin's head
             // goes back (A78).
-            back: onPage ? null : decisionBackOf(ref, owner, id),
+            back: onPage
+                ? null
+                : trailBackOf(ref, owner, (PlaceKind.decision, id)),
             actions: [
               if (expanded && !onPage)
                 Button(
@@ -1018,6 +1021,9 @@ class _Look {
   /// How it is laid out where it stands, and how large its words are there.
   final DecisionLayout layout;
   _Sizes get sizes => _Sizes.of(layout);
+
+  /// Whose words its context and its options are, and since when.
+  SaidIn get said => saidIn(decision.chat, at: decision.openedAt);
 
   final Decision decision;
   final DecisionView view;
@@ -1608,10 +1614,11 @@ class BackButtonGhost extends ConsumerWidget {
 /// else the chat or the project's view, the panel closing. Escape goes up
 /// one level at a time. Given the window, it first brings the panel back to
 /// its width, the decision still showing (L167). It says where decision
-/// [id] in the panel of what [owner] is goes back to ([trailProvider]).
-Widget decisionBackOf(WidgetRef ref, Object? owner, DecisionId id) {
+/// [thing], the decision, in the panel of what [owner] is goes back to; or
+/// the file a name opened, by whose it is, in its path's bar (A529).
+Widget trailBackOf(WidgetRef ref, Object? owner, Place thing) {
   return BackButtonGhost(
-    label: ref.backTipOf(owner, (PlaceKind.decision, id)),
+    label: ref.backTipOf(owner, thing),
     onPressed: ref.read(sidePanelProvider.notifier).goBack,
   );
 }
@@ -1985,7 +1992,13 @@ class _Band extends HookConsumerWidget {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 2,
-                      children: [Text(words), DecisionText(reason)],
+                      children: [
+                        Text(words),
+                        DecisionText(
+                          reason,
+                          said: saidIn(decision.chat, at: at),
+                        ),
+                      ],
                     ),
             ),
           ),
@@ -2239,7 +2252,11 @@ class _Context extends StatelessWidget {
     Widget words = DefaultTextStyle(
       style: style,
       // The lines the server read of its code references.
-      child: DecisionText(view.context, code: view.codeIn('ctx')),
+      child: DecisionText(
+        view.context,
+        code: view.codeIn('ctx'),
+        said: look.said,
+      ),
     );
     if (look.contextMarked) {
       words = Column(
@@ -2934,7 +2951,11 @@ class _OptionWords extends StatelessWidget {
         height: size.height,
         color: says.words(Palette.of(context)),
       ),
-      child: DecisionText(option.text, code: look.view.codeIn(option.id)),
+      child: DecisionText(
+        option.text,
+        code: look.view.codeIn(option.id),
+        said: look.said,
+      ),
     );
   }
 }

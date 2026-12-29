@@ -8,6 +8,7 @@ import 'package:ruddr_client/message_words.dart' show LineRun;
 import '../model/chat_thread.dart';
 import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import 'app_bar.dart' show ScreenHeadRule;
 import '../shell/code_layout.dart';
@@ -80,6 +81,10 @@ class FilesFileScreen extends HookConsumerWidget {
     final layout = useMemoized(CodeLayout.new);
     useEffect(() => layout.dispose, [layout]);
     final noteFocus = useFocusNode();
+    // What lights the lines a name gave (A529).
+    final vsync = useSingleTickerProvider();
+    final flash = useMemoized(() => CodeFlash(vsync), [vsync]);
+    useEffect(() => flash.dispose, [flash]);
     // The lines a new note takes while it's written, and whether the sheet
     // holds the file's threads: from the start with your reply begun in one
     // as the window narrowed (A543).
@@ -188,8 +193,11 @@ class FilesFileScreen extends HookConsumerWidget {
       };
       if (at >= 0) {
         final key = CodeRowOf(rows[at].id);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          unawaited(goToCodeRow(layout, scroll, key, glide: Duration.zero));
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          await goToCodeRow(layout, scroll, key, glide: Duration.zero);
+          if (place.lit case final lit? when context.mounted) {
+            flash.on(Motion.of(context), lines: litLinesOf(path, lit));
+          }
         });
       }
     }
@@ -381,6 +389,7 @@ class FilesFileScreen extends HookConsumerWidget {
                                     (note: '${thread.id.value}', lines: lines),
                               ],
                               taken: lines,
+                              pulse: flash.pulse,
                               sheetTop: sheetTop,
                               replyOn: listOpen.value && focused != null
                                   ? fileLinesOf(focused)

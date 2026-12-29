@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/files.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
+import 'package:ruddr_flutter/src/model/named_file.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -42,6 +43,117 @@ String pathsOf(List<FilesEntry> tree) => [
 ].join(' ');
 
 void main() {
+  group(
+    "Given a server that says what words of chat 5's name: gateway.dart's line 9, two files called tide.dart, and nothing of ref.read,",
+    () {
+      late FakeApi api;
+      late List<Map<String, NamedFile>>? named;
+
+      setUp(() async {
+        api = FakeApi()
+          ..filesNamedIn[5] = [
+            wire.NamedFile(
+              text: 0,
+              words: 'gateway.dart:9',
+              files: [
+                wire.NamedPlace(
+                  projectId: 3,
+                  worktree: kestrel,
+                  path: 'lib/gateway.dart',
+                ),
+              ],
+              firstLine: 9,
+            ),
+            wire.NamedFile(
+              text: 1,
+              words: 'tide.dart',
+              files: [
+                wire.NamedPlace(
+                  projectId: 3,
+                  worktree: kestrel,
+                  path: 'lib/tide.dart',
+                ),
+                wire.NamedPlace(
+                  projectId: 4,
+                  worktree: review,
+                  path: 'test/tide.dart',
+                ),
+              ],
+            ),
+          ];
+      });
+
+      group('when two texts of its are asked of,', () {
+        final first = DateTime.utc(2026, 11, 6, 15, 32);
+        final second = DateTime.utc(2026, 11, 6, 15, 40);
+
+        setUp(() async {
+          named = await backendOver(api).filesNamed(const ChatId(5), [
+            (at: first, words: ['gateway.dart:9', 'ref.read']),
+            (at: second, words: ['tide.dart']),
+          ]);
+        });
+
+        test('then one call has each its time and its words.', () {
+          expect(api.calls, [
+            [
+              'filesNamed',
+              5,
+              first,
+              'gateway.dart:9',
+              'ref.read',
+              second,
+              'tide.dart',
+            ],
+          ]);
+        });
+
+        test(
+          'then each text has the files its words name, with their line.',
+          () {
+            expect(named, const [
+              {
+                'gateway.dart:9': NamedFile([
+                  (
+                    project: ProjectId(3),
+                    worktree: kestrel,
+                    path: 'lib/gateway.dart',
+                  ),
+                ], first: 9),
+              },
+              {
+                'tide.dart': NamedFile([
+                  (
+                    project: ProjectId(3),
+                    worktree: kestrel,
+                    path: 'lib/tide.dart',
+                  ),
+                  (
+                    project: ProjectId(4),
+                    worktree: review,
+                    path: 'test/tide.dart',
+                  ),
+                ]),
+              },
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  test('Given a server from before it could say what words name, '
+      'when words of a chat are asked of, '
+      "then there's no answer, and no failure.", () async {
+    final api = FakeApi()..filesNamedFailure = wire.ServerpodClientNotFound();
+
+    final named = await backendOver(api).filesNamed(const ChatId(5), [
+      (at: DateTime.utc(2026, 11, 6), words: ['tide.dart']),
+    ]);
+
+    expect(named, isNull);
+  });
+
   group(
     "Given the server's Files for project 3: kestrel, where chat 5 works, and Ruddr's review of A117 folded under it,",
     () {

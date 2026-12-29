@@ -72,6 +72,7 @@ import 'margin.dart' show AgentNote, YourNote;
 import 'message_frame.dart';
 import 'message_images.dart';
 import 'message_text.dart';
+import 'named_files.dart' show SaidIn, saidIn;
 import 'not_sent_line.dart';
 import 'queue_back.dart' show editQueued;
 import 'pause.dart';
@@ -3283,6 +3284,12 @@ class MessageWords extends StatelessWidget {
             // Yours draw the skills, commands and files you picked back
             // as their chips (A175).
             picks: block is YourMessage,
+            // Yours on its way takes its time, and its links, once the
+            // server holds it.
+            said: switch ((chat, block)) {
+              (null, _) || (_, YourMessage(sending: _?)) => null,
+              (final chat?, _) => saidIn(chat, at: block.at),
+            },
             joins: joins.contains(block.id),
             quotedIn: switch (chat) {
               final chat? when quotable => (chat: chat, item: block.id),
@@ -3555,8 +3562,12 @@ class _Paragraph extends StatefulWidget {
     required this.images,
     required this.joins,
     this.picks = false,
+    this.said,
     this.quotedIn,
   });
+
+  /// The chat it's said in, and when ([MessageText.said]).
+  final SaidIn? said;
 
   final String text;
 
@@ -3666,5 +3677,6 @@ class _ParagraphState extends State<_Paragraph> with TickerProviderStateMixin {
     onPage: widget.onPage,
     images: widget.images,
     picks: widget.picks,
+    said: widget.said,
   );
 }

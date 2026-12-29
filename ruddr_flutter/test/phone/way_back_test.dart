@@ -1,5 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart'
+    show DecisionBlock, DecisionView;
+import 'package:ruddr_flutter/src/model/named_file.dart';
+import 'package:ruddr_flutter/src/model/routine.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/mentions.dart' show MentionChip;
@@ -11,7 +15,9 @@ import 'package:ruddr_flutter/src/widgets/head_link.dart';
 import '../support/app.dart';
 import '../support/chat_menu.dart' show overviewRowOf;
 import '../support/decision_fixtures.dart';
+import '../support/files_fixtures.dart' show CodeFiles;
 import '../support/fixtures.dart';
+import '../support/named_files.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
@@ -263,6 +269,60 @@ void main() {
     expect(way, ['a review', "kestrel's Code", 'Home']);
   });
 
+  testWidgets("Given an answer of Design pages' that names gateway.dart, "
+      'when gateway.dart is tapped and Back pressed until Home, '
+      'then you go back to the chat, with no Code under the file.', (
+    tester,
+  ) async {
+    await startOnKestrelPhone(tester, NamedFilesPage.backend());
+    await showChat(tester, NamedFilesPage.chat);
+    await letPageSettle(tester);
+    await clickFileChip(tester, 'gateway.dart');
+    await letPageSettle(tester);
+
+    final way = await backToHome(tester);
+
+    expect(way, [CodeFiles.gateway, 'Design pages', 'Home']);
+  });
+
+  testWidgets(
+    "Given P8 picked from Design pages' Decisions, its words naming gateway.dart, "
+    'when gateway.dart is tapped and Back pressed until Home, '
+    'then you go back to P8 first, then the list, then the chat.',
+    (tester) async {
+      await pickFromDecisions(
+        tester,
+        NamedFilesPage.backend(
+          items: const [],
+          decisions: [DecisionsPage.p8],
+          views: {
+            DecisionsPage.p8.id: DecisionView(
+              version: 1,
+              blocks: const [
+                DecisionBlock(id: 'q', text: 'Where do captures open?'),
+                DecisionBlock(id: 'ctx', text: 'See `gateway.dart`.'),
+                DecisionBlock(id: 'A', title: 'Docked', text: 'In the panel.'),
+              ],
+            ),
+          },
+        ),
+        'P8',
+      );
+      await clickFileChip(tester, 'gateway.dart');
+      await letPageSettle(tester);
+
+      final way = await backToHome(tester);
+
+      expect(way, [
+        CodeFiles.gateway,
+        'P8',
+        "Design pages' Decisions",
+        'Design pages',
+        'Home',
+      ]);
+    },
+  );
+
   testWidgets("Given Larch's Overview, The week's posts among its routines, "
       'when that routine is tapped and Back pressed until Home, '
       'then you go back to its chat, then the Overview.', (tester) async {
@@ -331,6 +391,40 @@ void main() {
       'Home',
     ]);
   });
+
+  testWidgets(
+    "Given The week's posts open in its sheet over Marketing's chat, its instructions naming tide.dart, "
+    'when tide.dart is tapped and Back pressed until Home, '
+    'then you go back to the routine first, then the chat.',
+    (tester) async {
+      final chat = RoutinesPage.marketing.id;
+      final backend =
+          FakeBackend(
+              chats: [RoutinesPage.marketing],
+              projects: Projects.all,
+              routines: [
+                Routine(
+                  id: RoutinesPage.posts.id,
+                  chat: chat,
+                  name: RoutinesPage.posts.name,
+                  instructions: 'Read `tide.dart`, then write the posts.',
+                  runs: RoutinesPage.posts.runs,
+                ),
+              ],
+            )
+            ..filesNamedIn[chat] = {
+              'tide.dart': NamedFile([NamedFilesPage.file('lib/tide.dart')]),
+            };
+      await startPhoneOnRoutines(tester, backend, chat: chat);
+      await openRoutines(tester);
+      await clickFileChip(tester, 'tide.dart');
+      await letPageSettle(tester);
+
+      final way = await backToHome(tester);
+
+      expect(way, ['lib/tide.dart', "The week's posts", 'Marketing', 'Home']);
+    },
+  );
 
   testWidgets("Given Larch's Overview, "
       "when Search's row is tapped and Back pressed until Home, "

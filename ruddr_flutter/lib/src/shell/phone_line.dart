@@ -98,9 +98,10 @@ class PhoneStep {
 
 typedef _Read = T Function<T>(ProviderListenable<T> provider);
 
-/// The project's Files or the chat's that shows, [owner]'s or its [panel]'s;
-/// null while none does.
+/// The project's Files or the chat's that shows, [owner]'s or its [panel]'s,
+/// or the file a name opened there (A529); null while none does.
 FilesOf? _filesShown(_Read read, Object? owner, SidePanel panel) {
+  if (panel.namedShown case final named?) return named;
   if (panel.codeFilesShown case final chat?) {
     final project = read(
       chatsProvider.select(
@@ -110,12 +111,12 @@ FilesOf? _filesShown(_Read read, Object? owner, SidePanel panel) {
             ?.projectId,
       ),
     );
-    return project == null ? null : (project: project, chat: chat);
+    return project == null ? null : FilesOf(project, chat: chat);
   }
   return switch (owner) {
     (final ProjectId project, ProjectPage.code)
         when read(codeShowsProvider(project)) == CodeShows.files =>
-      (project: project, chat: null),
+      FilesOf(project),
     _ => null,
   };
 }
@@ -219,7 +220,9 @@ PhoneStep? _before(PhoneStep top) {
   final panel = switch (top.place.$1) {
     PlaceKind.history => decision(PanelPage.decision),
     PlaceKind.version => decision(PanelPage.history),
-    PlaceKind.file => top.panel.codeShown == null ? null : top.panel,
+    // The tree of its Files, but for a file a name opened (A529).
+    PlaceKind.file when top.panel.codeFilesShown != null => top.panel,
+    PlaceKind.file when top.panel.namedShown == null => null,
     _ => switch (top.opened[top.panel.thingShown]?.from) {
       final from? => top.panel.backTo(from),
       null => null,

@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../model/quoted_words.dart';
+import 'as_written.dart' show RenderAsWritten;
 
 /// [child], with [words] in what it draws marked (design page 73's `.mkw`):
 /// [ground] under them, and a line in [line] along their foot, painted
@@ -116,26 +117,45 @@ class RenderMarkedWords extends RenderProxyBox {
 
   /// [root]'s selectable paragraphs' own text, in their order, joined with
   /// nothing between, and where each of its characters stands in it: what a
-  /// selection counts, without what stands in for a widget among its words.
+  /// selection counts, a chip's own words where it stands among theirs, and
+  /// for one that shows its words another way ([AsWritten]), those, all of it
+  /// standing for them.
   static (String, List<(RenderParagraph, int)>) _drawnIn(RenderObject root) {
-    final text = StringBuffer();
+    final text = <int>[];
     final at = <(RenderParagraph, int)>[];
     void visit(RenderObject object) {
-      if (object is RenderParagraph && object.registrar != null) {
-        final plain = object.text.toPlainText(includeSemanticsLabels: false);
-        for (var i = 0; i < plain.length; i++) {
-          if (plain.codeUnitAt(i) == PlaceholderSpan.placeholderCodeUnit) {
-            continue;
-          }
-          text.writeCharCode(plain.codeUnitAt(i));
-          at.add((object, i));
-        }
+      if (object is RenderAsWritten) {
+        final from = at.length;
+        object.visitChildren(visit);
+        if (at.length == from) return;
+        final (first, last) = (at[from], at.last);
+        final words = object.words.codeUnits;
+        text.replaceRange(from, at.length, words);
+        at.replaceRange(from, at.length, [
+          for (var i = 1; i < words.length; i++) first,
+          last,
+        ]);
+        return;
       }
-      object.visitChildren(visit);
+      if (object is! RenderParagraph || object.registrar == null) {
+        return object.visitChildren(visit);
+      }
+      final among = <RenderObject>[];
+      object.visitChildren(among.add);
+      final chips = among.iterator;
+      final plain = object.text.toPlainText(includeSemanticsLabels: false);
+      for (var i = 0; i < plain.length; i++) {
+        if (plain.codeUnitAt(i) == PlaceholderSpan.placeholderCodeUnit) {
+          if (chips.moveNext()) visit(chips.current);
+          continue;
+        }
+        text.add(plain.codeUnitAt(i));
+        at.add((object, i));
+      }
     }
 
     root.visitChildren(visit);
-    return (text.toString(), at);
+    return (String.fromCharCodes(text), at);
   }
 
   /// Each time [words] stand in [text], in their order, the words' runs of

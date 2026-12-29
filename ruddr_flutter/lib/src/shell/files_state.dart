@@ -9,6 +9,7 @@ import '../model/chat.dart' show ChatId;
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
 import '../model/files.dart';
+import '../model/named_file.dart' show FileIn;
 import '../model/project.dart';
 import '../model/page.dart' show PageId;
 import '../model/review.dart'
@@ -29,10 +30,40 @@ import 'sent_once.dart' show goingProvider;
 // shows, and the files read, kept.
 
 /// Whose Files: project [project]'s Code's, with no [chat], or chat
-/// [chat]'s Code door's, in [project] (A156): each stands where it was
-/// left, the worktree it reads, its file and its folders, so that opening
-/// one never moves the other.
-typedef FilesOf = ({ProjectId project, ChatId? chat});
+/// [chat]'s Code door's, in [project] (A156), or those a name in words
+/// opens beside [chat] at the file it names, [name] (A529), whichever
+/// project holds it: each stands where it was left, the worktree it reads,
+/// its file and its folders, so that opening one never moves another. Those
+/// a name opened keep their [name] as a pick in their tree takes them to
+/// another file: the next at that name is the [nth].
+@immutable
+class FilesOf {
+  const FilesOf(this.project, {this.chat}) : name = null, nth = 0;
+
+  /// Those a name opens beside [chat] at [file].
+  FilesOf.named(FileIn file, {required ChatId this.chat, this.nth = 0})
+    : project = file.project,
+      name = file;
+
+  final ProjectId project;
+  final ChatId? chat;
+  final FileIn? name;
+  final int nth;
+
+  /// Whether a name opened them.
+  bool get named => name != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FilesOf &&
+      other.project == project &&
+      other.chat == chat &&
+      other.name == name &&
+      other.nth == nth;
+
+  @override
+  int get hashCode => Object.hash(project, chat, name, nth);
+}
 
 /// Where a Files stands ([FilesOf]; A118's answer 10): the worktree
 /// picked, by its full path, none for its own; while none is picked, the
@@ -42,8 +73,10 @@ typedef FilesOf = ({ProjectId project, ChatId? chat});
 /// open, by its path from the worktree's top; the tree's folders open, by
 /// their paths; the line in front of you in the file, the last you clicked,
 /// noted or found, which Open in VS Code opens; how many times something
-/// asked the code to go there, as a found line does; and the thread whose
-/// card is focused in the margin. The window keeps it while it runs.
+/// asked the code to go there, as a found line does; the lines that light
+/// up for a moment as it does, as those a name gives do (A529); and the
+/// thread whose card is focused in the margin. The window keeps it while it
+/// runs.
 @immutable
 class FilesPlace {
   const FilesPlace({
@@ -53,6 +86,7 @@ class FilesPlace {
     this.open = const {},
     this.line,
     this.goes = 0,
+    this.lit,
     this.focused,
   });
 
@@ -62,7 +96,16 @@ class FilesPlace {
   final Set<String> open;
   final int? line;
   final int goes;
+  final ({int first, int last})? lit;
   final ChatThreadId? focused;
+
+  /// Whether [file] is the one open.
+  bool shows(FileIn file) =>
+      this.file == file.path && worktree == file.worktree;
+
+  /// Whether the file open is [other]'s, in a project the two share.
+  bool showsSame(FilesPlace other) =>
+      file == other.file && worktree == other.worktree;
 
   FilesPlace _with({
     String? file,
@@ -80,6 +123,8 @@ class FilesPlace {
     open: open ?? this.open,
     line: noLine ? null : line ?? this.line,
     goes: goes ?? this.goes,
+    // The next go lights its own.
+    lit: goes == null ? lit : null,
     focused: noFocus ? null : focused ?? this.focused,
   );
 
@@ -92,6 +137,7 @@ class FilesPlace {
       setEquals(other.open, open) &&
       other.line == line &&
       other.goes == goes &&
+      other.lit == lit &&
       other.focused == focused;
 
   @override
@@ -102,22 +148,25 @@ class FilesPlace {
     Object.hashAllUnordered(open),
     line,
     goes,
+    lit,
     focused,
   );
 }
 
 /// Where each Files stands as a window opens, as Reopen handed them over
 /// from the window it replaced (A278): a project's Code's by its project,
-/// and a chat's Code door's by its chat.
+/// a chat's Code door's by its chat, and the file a name opened by whose it
+/// is (A529).
 typedef FilesHanded = ({
   Map<ProjectId, FilesPlace> code,
   Map<ChatId, FilesPlace> doors,
+  Map<FilesOf, FilesPlace> named,
 });
 
 /// Where each Files stands as a window opens ([FilesHanded]), which `main`
 /// sets from what started the app; none.
 final startFilesPlacesProvider = Provider<FilesHanded>(
-  (ref) => (code: const {}, doors: const {}),
+  (ref) => (code: const {}, doors: const {}, named: const {}),
 );
 
 /// Where the file open in a Files stood as you left it (L630): in the code
@@ -168,15 +217,17 @@ class FilesSpot {
 }
 
 /// Where each Files' file stood as a window opens, as the last one handed
-/// it over (L630): a project's Code's by its project, and a chat's Code
-/// door's by its chat; none. `main` sets it from what started the app.
+/// it over (L630): a project's Code's by its project, a chat's Code door's
+/// by its chat, and the file a name opened by whose it is (A529); none.
+/// `main` sets it from what started the app.
 typedef FilesSpots = ({
   Map<ProjectId, FilesSpot> code,
   Map<ChatId, FilesSpot> doors,
+  Map<FilesOf, FilesSpot> named,
 });
 
 final startFilesSpotsProvider = Provider<FilesSpots>(
-  (ref) => (code: const {}, doors: const {}),
+  (ref) => (code: const {}, doors: const {}, named: const {}),
 );
 
 /// Where you left the file open in each Files ([FilesOf]), kept while the
@@ -184,6 +235,7 @@ final startFilesSpotsProvider = Provider<FilesSpots>(
 final filesLeftProvider = Provider.family<FilesLeft, FilesOf>((ref, files) {
   final start = ref.read(startFilesSpotsProvider);
   return FilesLeft(switch (files.chat) {
+    _ when files.named => start.named[files],
     final chat? => start.doors[chat],
     null => start.code[files.project],
   });
@@ -216,10 +268,12 @@ class FilesPlaces extends Notifier<FilesPlace> {
   /// ([startFilesPlacesProvider]), else at its worktree's top, no file
   /// open. A file handed over opens once its worktree's tree holds it, as a
   /// click on its row would open it, and never while that tree is on its
-  /// way ([_openOnceHeld]).
+  /// way ([_openOnceHeld]); but one a name opened opens at once, as the name
+  /// opens it, since a tree lists none that git ignores.
   @override
   FilesPlace build() {
     final start = ref.read(startFilesPlacesProvider);
+    if (files.named) return start.named[files] ?? const FilesPlace();
     final handed = switch (files.chat) {
       final chat? => start.doors[chat],
       null => start.code[files.project],
@@ -326,17 +380,40 @@ class FilesPlaces extends Notifier<FilesPlace> {
       ref.opening(() => _openFile(path, line: line));
 
   void _openFile(String path, {int? line}) {
-    final folders = path.split('/')..removeLast();
     state = state._with(
       file: path,
-      open: {
-        ...state.open,
-        for (var at = 1; at <= folders.length; at++) folders.take(at).join('/'),
-      },
+      open: {...state.open, ..._foldersOf(path)},
       line: line,
       noLine: line == null && path != state.file,
       goes: line == null ? null : state.goes + 1,
       noFocus: line != null || path != state.file,
+    );
+    ref.read(filesOpensProvider(files).notifier).opened();
+  }
+
+  /// The folders that hold the file at [path], from its worktree's top.
+  static Set<String> _foldersOf(String path) {
+    final folders = path.split('/')..removeLast();
+    return {
+      for (var at = 1; at <= folders.length; at++) folders.take(at).join('/'),
+    };
+  }
+
+  /// Opens [file], as a name in a chat's words does (A529), at the lines it
+  /// gives, [first] to [last], which light up for a moment; the tree's
+  /// folders open as in [from], the file it was named over, if one was.
+  void openNamed(FileIn file, {int? first, int? last, FilesPlace? from}) {
+    state = FilesPlace(
+      worktree: file.worktree,
+      file: file.path,
+      open: {
+        for (final place in [state, ?from])
+          if (place.worktree == file.worktree) ...place.open,
+        ..._foldersOf(file.path),
+      },
+      line: first,
+      goes: first == null ? state.goes : state.goes + 1,
+      lit: first == null ? null : (first: first, last: last ?? first),
     );
     ref.read(filesOpensProvider(files).notifier).opened();
   }
@@ -569,7 +646,7 @@ final filesTreeProvider = StreamProvider.autoDispose
     );
 
 /// A file of a project's worktree, by its path from the worktree's top.
-typedef FilesAt = ({ProjectId project, String worktree, String path});
+typedef FilesAt = FileIn;
 
 /// A file of a worktree as Files shows it (A129): as it stands, its tokens
 /// as its grammar reads them ([CodeGrammar]), and as its language's server

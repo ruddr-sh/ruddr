@@ -62,6 +62,7 @@ import 'on_show.dart' show OnShow;
 import 'vs_code.dart';
 import 'composer_text.dart' show ComposerMarks;
 import 'files_page.dart';
+import 'decision_view.dart' show trailBackOf;
 import 'page_edit.dart';
 import 'page_life.dart' show AgentPageLife;
 import 'page_pane.dart'
@@ -98,7 +99,8 @@ import 'window_keys.dart' show windowKey, windowKeysWork;
 import 'pages_elsewhere.dart';
 import 'path_tree.dart';
 import 'project_work.dart';
-import 'decisions_state.dart' show PageSpot, sidePanelProvider;
+import 'decisions_state.dart'
+    show PageSpot, panelOwnerProvider, sidePanelProvider;
 import 'kept_boxes.dart';
 import 'rail_state.dart';
 import 'read_selection.dart';
@@ -155,8 +157,18 @@ class ProjectCode extends ConsumerWidget {
 /// given: its Work, or its Files, fading in as another view does
 /// (motion.md, *Another view fades in*): Files, forward, from below, and
 /// Work, back, from above; the one it leaves only fades.
-Widget _codeView(Project project, CodeShows shows, {ChatId? chat}) => ViewSwap(
-  rise: shows == CodeShows.files ? viewRise : -viewRise,
+///
+/// The files a name in [chat]'s words opened, [named] (A529), come as
+/// another view from below too, and what they stood over from above; or
+/// from below too where it moves [forward].
+Widget _codeView(
+  Project project,
+  CodeShows shows, {
+  ChatId? chat,
+  FilesOf? named,
+  bool? forward,
+}) => ViewSwap(
+  rise: forward ?? shows == CodeShows.files ? viewRise : -viewRise,
   child: switch (shows) {
     CodeShows.work => ProjectWork(
       key: const ValueKey(CodeShows.work),
@@ -164,9 +176,10 @@ Widget _codeView(Project project, CodeShows shows, {ChatId? chat}) => ViewSwap(
       chat: chat,
     ),
     CodeShows.files => ProjectFiles(
-      key: const ValueKey(CodeShows.files),
+      key: named == null ? const ValueKey(CodeShows.files) : ValueKey(named),
       project: project,
       chat: chat,
+      named: named,
     ),
   },
 );
@@ -180,16 +193,24 @@ Widget _codeView(Project project, CodeShows shows, {ChatId? chat}) => ViewSwap(
 /// review in the door; or its worktree's files, as
 /// Code's Files reads them, its own ([FilesOf]): the worktree the chat
 /// works in, its file and folders where the door left them, the
-/// project's Files untouched.
-class ChatCode extends ConsumerWidget {
-  const ChatCode({super.key, required this.chat, required this.shows});
+/// project's Files untouched; or the file a name in the chat's words
+/// opened, [named], over either, of whichever project holds it (A529).
+class ChatCode extends HookConsumerWidget {
+  const ChatCode({
+    super.key,
+    required this.chat,
+    required this.shows,
+    this.named,
+  });
 
   final ChatId chat;
   final CodeShows shows;
+  final FilesOf? named;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final id = ref.watch(
+    final wasNamed = usePrevious(named != null) ?? false;
+    final of = ref.watch(
       chatsProvider.select(
         (chats) => chats.value
             ?.where((each) => each.id == chat)
@@ -197,6 +218,7 @@ class ChatCode extends ConsumerWidget {
             ?.projectId,
       ),
     );
+    final id = named?.project ?? of;
     final project = id == null
         ? null
         : ref.watch(
@@ -219,7 +241,15 @@ class ChatCode extends ConsumerWidget {
             height: Tabs.heightOn(context),
           ),
         ),
-        Expanded(child: _codeView(project, shows, chat: chat)),
+        Expanded(
+          child: _codeView(
+            project,
+            shows,
+            chat: chat,
+            named: named,
+            forward: wasNamed && named == null ? false : null,
+          ),
+        ),
       ],
     );
   }
@@ -237,7 +267,7 @@ class FilesHeadActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final FilesOf files = (project: project, chat: null);
+    final files = FilesOf(project);
     // They fade with Files' view.
     return AnimatedSwitcher(
       duration: Motion.of(context).medium,
@@ -504,13 +534,17 @@ class OpenInVsCode extends ConsumerWidget {
 /// the chat's own Files ([FilesOf]), on the worktree it works in, with
 /// neither the switch, the door's above it, nor the picker (A156).
 class ProjectFiles extends ConsumerWidget {
-  const ProjectFiles({super.key, required this.project, this.chat});
+  const ProjectFiles({super.key, required this.project, this.chat, this.named});
 
   final Project project;
   final ChatId? chat;
 
+  /// The file a name in [chat]'s words opened, whose Files it shows, in
+  /// [project], rather than the door's own (A529); null for none.
+  final FilesOf? named;
+
   /// Whose Files it shows.
-  FilesOf get files => (project: project.id, chat: chat);
+  FilesOf get files => named ?? FilesOf(project.id, chat: chat);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -803,6 +837,11 @@ String useSettled(String text, {Duration pause = filesFindPause}) {
 /// How wide Files' tree stands beside the code (round 4's `.fv-tree`),
 /// narrower than a review's list (`.rv-list`).
 const filesTreeWidth = 252.0;
+
+/// The lines of the file at [path] that [lit] names, as its code lights
+/// them.
+CodeLines litLinesOf(String path, ({int first, int last}) lit) =>
+    (file: path, first: lit.first, last: lit.last, side: CodeSide.head);
 
 /// What the tree's button's tip says it holds (L623), as a review's list's
 /// does.
@@ -1330,7 +1369,9 @@ class FilesPageView extends ConsumerWidget {
 /// stands beside its page too, in Read and Edit, each card level with the
 /// block that holds its lines, and a Ctrl+click on a block notes its lines
 /// (A301). Under Files' tree, shown in the code's place, it keeps its path
-/// alone in sight, the rest as it stood ([OutOfSight]; L623).
+/// alone in sight, the rest as it stood ([OutOfSight]; L623). The lines a
+/// name in a chat's words gives light up for a moment as the code goes to
+/// them (A529); beside a chat, Open in VS Code stands at its path's end.
 class FilesCode extends ConsumerStatefulWidget {
   const FilesCode({
     super.key,
@@ -1342,7 +1383,8 @@ class FilesCode extends ConsumerStatefulWidget {
     this.under,
   });
 
-  /// Whose Files it reads the file of.
+  /// Whose Files it reads the file of: one a name in a chat's words opened
+  /// has its ‹ before its path (A529).
   final FilesOf files;
   final FilesWorktree worktree;
   final String path;
@@ -1405,6 +1447,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// opened, or you asked for its threads: with resolved ones alone, its
   /// margin waits for Threads.
   bool _stood = false;
+
+  /// What lights the lines a name gave (A529).
+  late final _flash = CodeFlash(this);
 
   /// The rows laid out, where each starts, and as they come to rest, in
   /// the code view the review's code shares (A133).
@@ -2122,6 +2167,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       _pages.release(page);
     }
     _leaveEscapes();
+    _flash.dispose();
     _scroll.dispose();
     _layout.dispose();
     _cards.dispose();
@@ -2205,14 +2251,13 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// Whether the window shows these Files: the project's Code's, or the
   /// chat's Code door's.
   bool _shows() => switch (widget.files) {
-    (:final project, chat: null) =>
+    FilesOf(:final project, chat: null) =>
       switch (ref.read(openPageProvider)) {
             (final open, ProjectPage.code) => open.id == project,
             _ => false,
           } &&
           ref.read(codeShowsProvider(project)) == CodeShows.files,
-    (project: _, :final chat?) =>
-      ref.read(sidePanelProvider).codeFilesShown == chat,
+    final files => ref.read(sidePanelProvider).showsFiles(files),
   };
 
   /// Opens the definition of [name], on [row]'s line, in a peek under it
@@ -2491,14 +2536,24 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }
 
   /// Takes the code to [line], a third down, through the one path to a
-  /// row ([goToCodeRow]; A164), by its row's id.
+  /// row ([goToCodeRow]; A164), by its row's id; then lights what Files'
+  /// place says lights up there.
   void _goToLine(int line) {
     final row = _rows
         .where((row) => row is CodeLine && row.line.newLine == line)
         .firstOrNull;
     if (row == null) return;
+    final lit = ref.read(filesPlaceProvider(widget.files)).lit;
     unawaited(
-      goToCodeRow(_layout, _scroll, CodeRowOf(row.id), glide: Duration.zero),
+      goToCodeRow(
+        _layout,
+        _scroll,
+        CodeRowOf(row.id),
+        glide: Duration.zero,
+      ).then((_) {
+        if (lit == null || !mounted) return;
+        _flash.on(Motion.of(context), lines: litLinesOf(widget.path, lit));
+      }),
     );
   }
 
@@ -2720,6 +2775,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       child: Row(
         spacing: 6,
         children: [
+          if (widget.files.named)
+            trailBackOf(ref, ref.watch(panelOwnerProvider), (
+              PlaceKind.file,
+              widget.files,
+            )),
           ListToggle(
             label: filesTreeTip,
             shown: widget.treeShown,
@@ -2805,6 +2865,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               ),
             },
           ),
+          // The project's Code has it in its own head.
+          if (widget.files.chat != null) OpenInVsCode(files: widget.files),
         ],
       ),
     );
@@ -2854,6 +2916,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             ],
             taken: _composing ? _new : null,
             composing: _composing,
+            pulse: _flash.pulse,
             cursor: _cursor,
             cursorEndOf: _blameOf,
             focus: _codeFocus,

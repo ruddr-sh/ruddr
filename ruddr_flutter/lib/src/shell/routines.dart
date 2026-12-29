@@ -19,6 +19,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart';
 import 'info_run.dart' show InfoLineOpens, InfoLineRow;
 import 'message_text.dart' show MessageText;
+import 'named_files.dart' show saidIn;
 import 'open_chat.dart' show openChatIdProvider;
 import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'routines_state.dart';
@@ -595,7 +596,11 @@ class RoutineOpened extends HookConsumerWidget {
           padding: EdgeInsets.fromLTRB(side, side - 2, side, side - 1),
           child: DefaultTextStyle.merge(
             style: TextStyle(fontSize: words, color: palette.ink),
-            child: MessageText(routine.instructions, onPage: true),
+            child: MessageText(
+              routine.instructions,
+              onPage: true,
+              said: saidIn(routine.chat),
+            ),
           ),
         ),
         Padding(

@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show FaceOf;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/files_state.dart'
-    show filesPlaceProvider;
+    show FilesOf, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show OnItsWayFace, onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
@@ -65,9 +65,7 @@ Finder get pageFace => find.descendant(
 /// it.
 Future<void> chooseFile(WidgetTester tester, String path) async {
   containerOf(tester)
-      .read(
-        filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier,
-      )
+      .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
       .openFile(path);
   await tester.pump();
 }

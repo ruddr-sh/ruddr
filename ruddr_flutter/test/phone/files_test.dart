@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/phone/file_screen.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePhoneBar;
 import 'package:ruddr_flutter/src/shell/files_state.dart'
-    show filesPlaceProvider;
+    show FilesOf, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -359,12 +359,7 @@ void main() {
           final line = inFileScreen(lineTextReading(longLine(1)));
 
           containerOf(tester)
-              .read(
-                filesPlaceProvider((
-                  project: Projects.kestrel.id,
-                  chat: null,
-                )).notifier,
-              )
+              .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
               .openFile(longPath);
           for (var frame = 0; frame < 60; frame++) {
             if (line.evaluate().isNotEmpty) break;

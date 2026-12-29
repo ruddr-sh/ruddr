@@ -1141,6 +1141,12 @@ abstract interface class ServerApi {
     int start,
   );
 
+  /// `files.named(chatId, texts)` (S741).
+  Future<List<wire.NamedFile>> filesNamed(
+    int chatId,
+    List<wire.NamedText> texts,
+  );
+
   /// `files.findByName(projectId, worktree, words)`.
   Future<wire.FilesNames> filesFindByName(
     int projectId,
@@ -3467,6 +3473,12 @@ class ClientApi implements ServerApi {
     int line,
     int start,
   ) => client.files.implementations(projectId, worktree, path, line, start);
+
+  @override
+  Future<List<wire.NamedFile>> filesNamed(
+    int chatId,
+    List<wire.NamedText> texts,
+  ) => client.files.named(chatId, texts);
 
   @override
   Future<wire.FilesNames> filesFindByName(

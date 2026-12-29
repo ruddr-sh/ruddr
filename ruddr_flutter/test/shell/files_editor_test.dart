@@ -83,9 +83,7 @@ Future<void> openUntilDrawn(
   String line,
 ) async {
   containerOf(tester)
-      .read(
-        filesPlaceProvider((project: Projects.kestrel.id, chat: null)).notifier,
-      )
+      .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
       .openFile(path);
   for (var frame = 0; frame < 60; frame++) {
     if (filesLineText(line).evaluate().isNotEmpty) return;
@@ -721,12 +719,7 @@ void main() {
               Completer<void>().future;
 
           containerOf(tester)
-              .read(
-                filesPlaceProvider((
-                  project: Projects.kestrel.id,
-                  chat: null,
-                )).notifier,
-              )
+              .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
               .openFile(CodeFiles.socketPath);
           await tester.pump();
 

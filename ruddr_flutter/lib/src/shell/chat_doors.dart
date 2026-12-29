@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -321,7 +322,13 @@ class _SheetDoor extends HookConsumerWidget {
             : panel.routinesShown);
     final shows = ref.watch(sidePanelProvider.select(showsIn));
     ref.listen(sidePanelProvider.select(showsIn), (_, shows) {
-      if (shows) asks.ask();
+      if (!shows) return;
+      // Once what told of it has been heard: Back from what a sheet's words
+      // opened shows the sheet again while its screen is still being taken
+      // off, when none can come over it (A529).
+      scheduleMicrotask(() {
+        if (context.mounted && showsIn(ref.read(sidePanelProvider))) asks.ask();
+      });
     });
     return Popover(
       asks: asks,

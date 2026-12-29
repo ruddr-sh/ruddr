@@ -13,12 +13,15 @@ import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_text.dart';
+import '../model/chat.dart' show ChatId;
 import 'message_text.dart';
+import 'named_files.dart' show SaidIn, saidIn;
 import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'find_field.dart';
 import 'time.dart';
+import 'trail.dart' show PlaceKind;
 import 'on_its_way.dart';
 
 /// What the Find of decision [DecisionId]'s history looks for, while it
@@ -55,7 +58,7 @@ class DecisionHistory extends HookConsumerWidget {
   final bool bar;
 
   /// What the panel it stands in belongs to, whose way back its ‹ says
-  /// ([decisionBackOf]).
+  /// ([trailBackOf]).
   final Object? owner;
 
   final DecisionId id;
@@ -112,7 +115,7 @@ class DecisionHistory extends HookConsumerWidget {
               DecisionHeader(
                 head: DecisionHead.history(ref, decision),
                 expanded: expanded,
-                back: decisionBackOf(ref, owner, id),
+                back: trailBackOf(ref, owner, (PlaceKind.decision, id)),
               ),
             Expanded(
               child: GlideScrollView(
@@ -259,8 +262,12 @@ List<_HistoryLine> _linesOf(Ref ref, Decision decision, DecisionView view) {
         lines.add((
           words: patch.words,
           read: patch.read,
-          draw: (now) =>
-              _PatchLine(key: ValueKey('v$number'), patch: patch, now: now),
+          draw: (now) => _PatchLine(
+            key: ValueKey('v$number'),
+            chat: decision.chat,
+            patch: patch,
+            now: now,
+          ),
         ));
       case DecisionEntry(kind: DecisionEntryKind.note):
         final words = entry.text?.trim() ?? '';
@@ -463,8 +470,15 @@ class _Patch {
 /// and after what, when, the blocks it left as they were, the block's old
 /// title and words struck through above its new ones, and Show.
 class _PatchLine extends StatelessWidget {
-  const _PatchLine({super.key, required this.patch, required this.now});
+  const _PatchLine({
+    super.key,
+    required this.chat,
+    required this.patch,
+    required this.now,
+  });
 
+  /// The chat whose decision it is.
+  final ChatId chat;
   final _Patch patch;
   final DateTime now;
 
@@ -489,6 +503,7 @@ class _PatchLine extends StatelessWidget {
             made: made,
             oldCode: before.codeIn(block),
             madeCode: after!.codeIn(block),
+            said: saidIn(chat, at: patch.entry.at),
           ),
         _ShowLink(number),
       ],
@@ -645,7 +660,11 @@ class _Diff extends StatelessWidget {
     required this.made,
     required this.oldCode,
     required this.madeCode,
+    required this.said,
   });
+
+  /// The chat whose patch it is, and when.
+  final SaidIn said;
 
   final String block;
 
@@ -677,7 +696,7 @@ class _Diff extends StatelessWidget {
         ? MessageLine(text, style: style)
         : DefaultTextStyle.merge(
             style: style,
-            child: DecisionText(text, code: code),
+            child: DecisionText(text, code: code, said: said),
           );
     final title = made.title;
     return Container(

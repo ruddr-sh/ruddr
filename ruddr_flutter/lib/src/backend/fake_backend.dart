@@ -69,6 +69,7 @@ import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/routine.dart';
 import '../model/machine.dart';
+import '../model/named_file.dart';
 import '../model/markdown_edits.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
@@ -12372,6 +12373,45 @@ class FakeBackend implements Backend {
           list();
         }
       });
+
+  /// What words name, by chat (A529): a word none is given for names none,
+  /// as in the server's.
+  final filesNamedIn = <ChatId, Map<String, NamedFile>>{};
+
+  /// Whether the server can tell what words name; one that can't answers
+  /// nothing, as from before S741.
+  bool namesFiles = true;
+
+  /// What the next calls for what words name wait for, as a slow
+  /// connection, or fail with, as a dropped one; none for none.
+  Future<void>? filesNamedAfter;
+  Object? filesNamedFailure;
+
+  /// Each call for what words name, in order: its chat and its texts'
+  /// words.
+  final filesNamedAsked = <(ChatId, List<List<String>>)>[];
+
+  /// Its chat's words, each once whoever asks, no more texts nor words than
+  /// the server takes at once.
+  @override
+  Future<List<Map<String, NamedFile>>?> filesNamed(
+    ChatId chat,
+    List<TextNaming> texts,
+  ) async {
+    filesNamedAsked.add((chat, [for (final text in texts) text.words]));
+    if (texts.length > Backend.filesNamedTexts ||
+        texts.any((text) => text.words.length > Backend.filesNamedWords)) {
+      throw Refused('too many words');
+    }
+    await filesNamedAfter;
+    if (filesNamedFailure case final failure?) throw failure;
+    if (!namesFiles) return null;
+    final named = filesNamedIn[chat] ?? const {};
+    return [
+      for (final text in texts)
+        {for (final words in text.words) words: ?named[words]},
+    ];
+  }
 
   @override
   Future<FilesFile> filesFile(

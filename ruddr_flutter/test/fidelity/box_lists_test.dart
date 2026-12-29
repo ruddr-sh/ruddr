@@ -314,12 +314,7 @@ void main() {
       );
       await showKestrelFiles(tester, backend);
       containerOf(tester)
-          .read(
-            filesPlaceProvider((
-              project: Projects.kestrel.id,
-              chat: null,
-            )).notifier,
-          )
+          .read(filesPlaceProvider(FilesOf(Projects.kestrel.id)).notifier)
           .pick(CodeFiles.review);
       await letPageSettle(tester);
       await openFileInFiles(tester, CodeFiles.socketPath);

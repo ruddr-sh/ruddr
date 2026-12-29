@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/files_state.dart'
-    show filesPlaceProvider;
+    show FilesOf, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
 import 'package:ruddr_flutter/src/shell/list_beside.dart' show ListToggle;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show HeaderChip;
@@ -118,14 +118,9 @@ void main() {
               inView: filesLineText(
                 'Optimizer manual line 180',
               ).hitTestable().evaluate().length,
-              line: containerOf(tester)
-                  .read(
-                    filesPlaceProvider((
-                      project: Projects.kestrel.id,
-                      chat: null,
-                    )),
-                  )
-                  .line,
+              line: containerOf(
+                tester,
+              ).read(filesPlaceProvider(FilesOf(Projects.kestrel.id))).line,
               docs: treeRow('OPTIMIZER.md').evaluate().length,
             ),
             (
@@ -161,10 +156,9 @@ void main() {
               inView: inView,
               line: containerOf(tester)
                   .read(
-                    filesPlaceProvider((
-                      project: Projects.kestrel.id,
-                      chat: CodeWork.optimizer.id,
-                    )),
+                    filesPlaceProvider(
+                      FilesOf(Projects.kestrel.id, chat: CodeWork.optimizer.id),
+                    ),
                   )
                   .line,
               docs: treeRow('OPTIMIZER.md').evaluate().length,

@@ -2,8 +2,11 @@ import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart'
+    show DecisionBlock, DecisionView;
 import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
-import 'package:ruddr_flutter/src/model/thread.dart' show DecisionCard;
+import 'package:ruddr_flutter/src/model/thread.dart'
+    show AgentMessage, DecisionCard;
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart' show IssueClosedBy;
@@ -20,11 +23,12 @@ import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show inPanel;
 import '../support/decisions_view.dart';
 import '../support/fixtures.dart';
-import '../support/files_fixtures.dart' show filesCode;
+import '../support/files_fixtures.dart' show CodeFiles, filesCode;
 import '../support/focus.dart' show inRowsCard, restOnRow;
 import '../support/handed_view.dart';
 import '../support/issues.dart';
 import '../support/keys.dart' show findTip;
+import '../support/named_files.dart';
 import '../support/nested_code.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -48,7 +52,7 @@ import 'decision_origin_test.dart'
 import 'decision_passing_test.dart' show answerWith, p8A, p10A;
 import 'files_cursor_test.dart' show showNestedFile;
 import 'new_page_test.dart' show pressCtrlT;
-import 'project_code_test.dart' show openCode, workRow;
+import 'project_code_test.dart' show heldOnce, openCode, workRow;
 import 'up_one_level_test.dart'
     show
         decisionBack,
@@ -376,6 +380,215 @@ void main() {
       "harbor's PRs",
     ]);
   });
+
+  testWidgets(
+    "Given an answer of Design pages' that names socket_path.dart and gateway.dart, "
+    'when the one is clicked, then the other, and Escape pressed to the end, '
+    'then you go back to socket_path.dart, then the chat.',
+    (tester) async {
+      await startOnKestrel(
+        tester,
+        NamedFilesPage.backend(),
+        frame: FakeFrame(),
+      );
+      await showChat(tester, NamedFilesPage.chat);
+      await letPageSettle(tester);
+      await clickFileChip(tester, 'socket_path.dart:9');
+      await letPageSettle(tester);
+      await clickFileChip(tester, 'gateway.dart');
+      await letPageSettle(tester);
+
+      final way = await escapeToTheEnd(tester);
+
+      expect(way, [
+        'gateway.dart beside Design pages',
+        'socket_path.dart beside Design pages',
+        'Design pages',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given socket_path.dart and then gateway.dart open beside Design pages, each from an answer that names it, the chat's Find over them, "
+    'when gateway.dart is clicked again and Escape pressed to the end, '
+    'then you go back to socket_path.dart, then the chat.',
+    (tester) async {
+      await startOnKestrel(
+        tester,
+        NamedFilesPage.backend(),
+        frame: FakeFrame(),
+      );
+      await showChat(tester, NamedFilesPage.chat);
+      await letPageSettle(tester);
+      await clickFileChip(tester, 'socket_path.dart:9');
+      await letPageSettle(tester);
+      await clickFileChip(tester, 'gateway.dart');
+      await letPageSettle(tester);
+      await openChatFind(tester);
+
+      await clickFileChip(tester, 'gateway.dart');
+      await letPageSettle(tester);
+      final way = await escapeToTheEnd(tester);
+
+      expect(way, [
+        'gateway.dart beside Design pages',
+        'socket_path.dart beside Design pages',
+        'Design pages',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Brief's chat, whose answer names gateway.dart, and its review, picked in its Code, still on its way, "
+    'when gateway.dart is clicked, the server opens the review, and Escape is pressed to the end, '
+    "then gateway.dart stays, then you go back to Brief's Code, then the chat.",
+    (tester) async {
+      final brief = CodeWork.brief.id;
+      final (:backend, :opens) = heldOnce(
+        on: CodeWork.backend(
+          threads: {
+            brief: [NamedFilesPage.answered],
+          },
+          worktrees: CodeFiles.worktrees,
+          files: NamedFilesPage.files,
+        )..filesNamedIn[brief] = NamedFilesPage.named,
+      );
+      await startOnKestrel(tester, backend);
+      await openCodeDoor(tester, brief);
+      await tester.tap(workRow('Brief'));
+      await tester.pump();
+
+      await clickFileChip(tester, 'gateway.dart');
+      await letPageSettle(tester);
+      opens.complete();
+      await letPageSettle(tester);
+      final way = await escapeToTheEnd(tester);
+
+      expect(way, [
+        'gateway.dart beside Brief',
+        "Brief's Code beside Brief",
+        'Brief',
+      ]);
+    },
+  );
+
+  group(
+    "Given P8 open beside Design pages, picked from its Decisions, its words naming gateway.dart and an answer in the chat naming socket_path.dart,",
+    () {
+      late FakeBackend backend;
+      late FakeHandedView kept;
+
+      setUp(() {
+        kept = FakeHandedView();
+        backend = NamedFilesPage.backend(
+          items: [
+            AgentMessage(
+              id: 'socket',
+              at: DateTime(2026, 11, 6, 15, 32),
+              messageId: 'socket',
+              text: 'It throws in `socket_path.dart:9`.',
+            ),
+          ],
+          decisions: [DecisionsPage.p8],
+          views: {
+            DecisionsPage.p8.id: DecisionView(
+              version: 1,
+              blocks: const [
+                DecisionBlock(id: 'q', text: 'Where do captures open?'),
+                DecisionBlock(id: 'ctx', text: 'See `gateway.dart`.'),
+                DecisionBlock(id: 'A', title: 'Docked', text: 'In the panel.'),
+              ],
+            ),
+          },
+        );
+      });
+
+      Future<void> pickP8(WidgetTester tester) async {
+        await startRuddr(tester, backend, kept: kept);
+        await showChat(tester, NamedFilesPage.chat);
+        await pickP8FromDecisions(tester);
+      }
+
+      testWidgets('when gateway.dart is clicked and Escape pressed to the end, '
+          'then you go back to P8, the list, then the chat.', (tester) async {
+        await pickP8(tester);
+        await clickFileChip(tester, 'gateway.dart');
+        await letPageSettle(tester);
+
+        final way = await escapeToTheEnd(tester);
+
+        expect(way, [
+          'gateway.dart beside Design pages',
+          'P8 beside Design pages',
+          "Design pages' Decisions beside Design pages",
+          'Design pages',
+        ]);
+      });
+
+      testWidgets(
+        'when gateway.dart is clicked, Ruddr closed and started again, and Escape pressed to the end, '
+        'then you go back to P8, the list, then the chat.',
+        (tester) async {
+          await pickP8(tester);
+          await clickFileChip(tester, 'gateway.dart');
+          await letItRest(tester);
+          await closeRuddr(tester);
+          await startRuddr(tester, backend, kept: kept);
+
+          final way = await escapeToTheEnd(tester);
+
+          expect(way, [
+            'gateway.dart beside Design pages',
+            'P8 beside Design pages',
+            "Design pages' Decisions beside Design pages",
+            'Design pages',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when P8 is given the window, gateway.dart clicked and Escape pressed to the end, '
+        'then you go back to P8 as it stood, given the window, beside its chat, then to the list, then the chat.',
+        (tester) async {
+          await pickP8(tester);
+          await tester.tap(iconNamed('Expand'));
+          await letPageSettle(tester);
+          await clickFileChip(tester, 'gateway.dart');
+          await letPageSettle(tester);
+
+          final way = await escapeToTheEnd(tester);
+
+          expect(way, [
+            'gateway.dart beside Design pages',
+            'P8, given the window, over Design pages',
+            'P8 beside Design pages',
+            "Design pages' Decisions beside Design pages",
+            'Design pages',
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when the chat's Find is opened over P8, socket_path.dart clicked and Escape pressed to the end, "
+        'then you go back to P8, the list, then the chat.',
+        (tester) async {
+          await pickP8(tester);
+          await openChatFind(tester);
+          await clickFileChip(tester, 'socket_path.dart:9');
+          await letPageSettle(tester);
+
+          final way = await escapeToTheEnd(tester);
+
+          expect(way, [
+            'socket_path.dart beside Design pages',
+            'P8 beside Design pages',
+            "Design pages' Decisions beside Design pages",
+            'Design pages',
+          ]);
+        },
+      );
+    },
+  );
 
   testWidgets("Given Larch's Overview, The week's posts among its routines, "
       'when that routine is clicked and Escape pressed to the end, '

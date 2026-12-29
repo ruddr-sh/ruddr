@@ -91,13 +91,16 @@ List<String> viewArgs(
   ].whereType<PageId>();
   final files = project == null || codeShows != CodeShows.files
       ? null
-      : (project: project, chat: null);
+      : FilesOf(project);
   final doors = <ChatId, FilesOf>{
     for (final held in [panel, ...other.values])
       if (held.code case CodeHeld(shows: CodeShows.files, of: final chat?))
         if (projectOf(chat) case final project?)
-          chat: (project: project, chat: chat),
+          chat: FilesOf(project, chat: chat),
   };
+  final named = [
+    for (final held in [panel, ...other.values]) ?held.code.named.lastOrNull,
+  ];
   // Where the file open in [files] stands, as its view tells it now.
   FilesSpot? standsIn(FilesOf files) => !stands
       ? null
@@ -120,6 +123,9 @@ List<String> viewArgs(
       for (final MapEntry(key: chat, value: door) in doors.entries)
         chat: read(filesPlaceProvider(door)),
     },
+    // And the file a name opened over a door (A529).
+    named: {for (final files in named) files: read(filesPlaceProvider(files))},
+    namedSpots: {for (final files in named) files: ?standsIn(files)},
     doorSpots: {
       for (final MapEntry(key: chat, value: door) in doors.entries)
         chat: ?standsIn(door),

@@ -283,7 +283,7 @@ final boxFilesProvider = Provider.autoDispose.family<FilesTreeAt?, FilesFor>((
       null => null,
     },
     null => ref.watch(
-      filesWorktreeProvider((project: of.project, chat: of.chat)),
+      filesWorktreeProvider(FilesOf(of.project, chat: of.chat)),
     ),
   };
   return worktree == null

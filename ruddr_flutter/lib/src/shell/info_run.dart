@@ -29,6 +29,9 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/middle_cut.dart';
+import '../widgets/path_tip.dart';
+import '../widgets/popover.dart'
+    show MenuItem, MenuPanel, Popover, RightClickMenu;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_line.dart';
@@ -36,6 +39,7 @@ import 'chat_draws.dart';
 import 'chat_models.dart';
 import 'context_donut.dart' show tokensLabel;
 import 'decision_card.dart';
+import 'decisions_state.dart' show sidePanelProvider;
 import 'page_card.dart';
 import 'project_menu.dart' show ProjectSwatch;
 import 'file_place.dart';
@@ -50,6 +54,7 @@ import 'interrupted.dart'
 import 'kept_views.dart' show ChatVisit;
 import 'margin.dart' show CardClicks, OwnClick;
 import 'message_text.dart';
+import 'named_files.dart' show namedFileProvider, saidIn;
 import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'time.dart'
@@ -1060,9 +1065,11 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       );
     }
     // A worktree's line copies its path, which you open where you like, as
-    // Copy hc attach copies its command (the owner, 2026-11-08), and a
-    // file's line copies the file's, which its tip shows whole (chat.md, *A
-    // file's line leads with its name*).
+    // Copy hc attach copies its command (the owner, 2026-11-08). A file's
+    // line opens the file beside the chat, once the server tells it's one
+    // that Files reads, as a name in the agent's words does (A529), and its
+    // menu copies its path; any other copies the path, which its tip shows
+    // whole (chat.md, *A file's line leads with its name*).
     final file = _fileOf(item);
     final path = switch (item) {
       TeamCall(kind: TeamCallKind.worktree, refusal: null, :final path?) =>
@@ -1070,35 +1077,79 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       _ => file,
     };
     if (path != null) {
-      final copies = !widget.resting && !widget.live;
+      final acts = !widget.resting && !widget.live;
       final desktop = FormFactor.of(context) != FormFactor.phone;
-      final copying = TouchTarget(
-        active: copies,
+      final opens = file == null || !acts
+          ? null
+          : ref
+                .watch(
+                  namedFileProvider((
+                    chat: widget.chat,
+                    at: item.at,
+                    words: file,
+                  )),
+                )
+                ?.files
+                .firstOrNull;
+      void copy() => unawaited(Clipboard.setData(ClipboardData(text: path)));
+      Widget acting = TouchTarget(
+        active: acts,
         child: MouseRegion(
-          cursor: copies ? SystemMouseCursors.click : MouseCursor.defer,
+          cursor: acts ? SystemMouseCursors.click : MouseCursor.defer,
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: copies
-                ? () => unawaited(Clipboard.setData(ClipboardData(text: path)))
-                : null,
-            // On the desktop, a ground under the pointer, as a click copies.
+            onTap: switch (opens) {
+              _ when !acts => null,
+              final opens? =>
+                () => ref
+                    .read(sidePanelProvider.notifier)
+                    .openNamed(widget.chat, opens),
+              null => copy,
+            },
+            // On the desktop, a ground under the pointer, as a click acts.
             child: desktop
-                ? InfoLineGround(on: copies && _hovered, child: line)
+                ? InfoLineGround(on: acts && _hovered, child: line)
                 : line,
           ),
         ),
       );
-      // On the live line, a file's tip shows its whole path, which a click
-      // there doesn't copy: it opens the run over that line.
-      if (desktop && widget.live && file != null) {
-        return PathTip(path: file, copies: false, child: copying);
+      if (file != null && acts) {
+        acting = RightClickMenu(
+          enabled: opens != null,
+          menu: (context, _, asked) => Popover(
+            openOn: asked,
+            anchor: (_, _) => const SizedBox.shrink(),
+            panel: (context, close) => MenuPanel(
+              children: [
+                MenuItem(
+                  label: 'Copy path',
+                  glyph: Glyphs.copy,
+                  onTap: () {
+                    close();
+                    copy();
+                  },
+                ),
+              ],
+            ),
+          ),
+          child: acting,
+        );
       }
-      if (!copies || !desktop) return copying;
+      // On the live line, a file's tip shows its whole path, which a click
+      // there does nothing with: it opens the run over that line.
+      if (desktop && widget.live && file != null) {
+        return PathTip(path: file, does: null, child: acting);
+      }
+      if (!acts || !desktop) return acting;
       return file == null
-          ? Tip(tip: 'Copy the path', child: copying)
-          : PathTip(path: file, child: copying);
+          ? Tip(tip: 'Copy the path', child: acting)
+          : PathTip(
+              path: file,
+              does: opens == null ? 'Click to copy' : 'Click to open',
+              child: acting,
+            );
     }
     if (words == null) return line;
     // A resting line's tap opens its run, and the live line's opens the run
@@ -1126,7 +1177,17 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         height: _wholeHeight,
         color: Palette.of(context).ink3,
       ),
-      child: FoundWords(item: item.id, child: MessageText(words, onPage: true)),
+      child: FoundWords(
+        item: item.id,
+        child: MessageText(
+          words,
+          onPage: true,
+          said: saidIn(switch (item) {
+            FromAgent(:final chat?) => chat,
+            _ => widget.chat,
+          }, at: item.at),
+        ),
+      ),
     );
     // The agent's words, whose line is its words alone, grow into the whole
     // of them from where its quote stands, its face kept, and fold back
@@ -1761,71 +1822,6 @@ class FileName extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-/// A file's whole path as its line's tip on the desktop, and Click to copy
-/// under it where a click copies it, as the chat page's tip draws it: in the
-/// page's colour on its ink, at most as wide as the page's.
-class PathTip extends StatelessWidget {
-  const PathTip({
-    super.key,
-    required this.path,
-    this.copies = true,
-    required this.child,
-  });
-
-  final String path;
-
-  /// Whether a click on its line copies the path.
-  final bool copies;
-
-  final Widget child;
-
-  /// The page's tip's width.
-  static const _width = 258.0;
-
-  /// The type of the path, and of Click to copy, 4 px under it.
-  static const _size = 11.0;
-  static const _hint = 1.2;
-  static const _gap = 4.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    // Its words keep their own type over the tip's.
-    final pathStyle = TextStyle(
-      fontFamily: Fonts.mono,
-      fontSize: _size,
-      fontWeight: FontWeight.w400,
-      height: Fonts.height,
-      color: palette.page,
-    );
-    return Tip.rich(
-      TextSpan(
-        style: pathStyle,
-        children: [
-          TextSpan(text: copies ? '$path\n' : path),
-          // Its line holds the gap above it, and as much under it, which
-          // the tip's foot gives back.
-          if (copies)
-            TextSpan(
-              text: 'Click to copy',
-              style: TextStyle(
-                fontFamily: Fonts.ui,
-                fontWeight: FontWeight.w500,
-                height: (_size * _hint + 2 * _gap) / _size,
-                color: palette.page.withValues(alpha: .72),
-              ),
-            ),
-        ],
-      ),
-      padding: tipPadding.copyWith(
-        bottom: copies ? tipPadding.bottom - _gap : null,
-      ),
-      widest: _width,
-      child: child,
     );
   }
 }

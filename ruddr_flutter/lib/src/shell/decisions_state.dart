@@ -30,6 +30,7 @@ import 'pages_state.dart';
 import 'phone_line.dart';
 import 'project_decisions.dart' show chatDecisionsProvider;
 import '../model/files.dart' show FilesLines;
+import '../model/named_file.dart' show FileIn;
 import '../model/thread.dart' show YourImage;
 import 'draft_sync.dart';
 import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
@@ -335,8 +336,9 @@ const _kept = Object();
 /// what shows beside it, [reviewShows], how many times you picked where it
 /// goes, [reviewGoes], and whether its threads stand open, [reviewThreads],
 /// as a page's do; and the opening of a review the server is answering,
-/// [reviewing] (A132), over what it held. Where a review goes back to is the
-/// trail's ([trailProvider]).
+/// [reviewing] (A132), over what it held; and the files names opened over all
+/// of it, [named] (A529). Where a review goes back to is the trail's
+/// ([trailProvider]), as where a named file does.
 @immutable
 class CodeHeld {
   const CodeHeld({
@@ -348,11 +350,17 @@ class CodeHeld {
     this.reviewThreads = false,
     this.reviewing,
     this.from,
+    this.named = const [],
   });
 
   /// The chat whose code its door opened here, kept under a review for you to
   /// come back to; null while it never did.
   final ChatId? of;
+
+  /// The files names opened over all else it holds, which stands as you left
+  /// it under them, each open from a place of its own ([trailProvider]): the
+  /// last is the one that shows (A529).
+  final List<FilesOf> named;
 
   /// The chat whose Code door gave [review] the window in the project's
   /// Code, which Collapse docks it back beside, in that door (round 4's
@@ -365,9 +373,10 @@ class CodeHeld {
   final bool reviewThreads;
   final ReviewAsked? reviewing;
 
-  /// Whether it holds something: a chat's code, a review, or one on its
-  /// way.
-  bool get holds => of != null || review != null || reviewing != null;
+  /// Whether it holds something: a chat's code, a review, one on its way, or
+  /// a file a name opened.
+  bool get holds =>
+      of != null || review != null || reviewing != null || named.isNotEmpty;
 
   /// It, with what's given in its place.
   CodeHeld _with({
@@ -375,6 +384,7 @@ class CodeHeld {
     PageShows? reviewShows,
     bool? reviewThreads,
     Object? reviewing = _kept,
+    List<FilesOf>? named,
   }) => CodeHeld(
     of: of,
     shows: shows ?? this.shows,
@@ -386,6 +396,7 @@ class CodeHeld {
         ? this.reviewing
         : reviewing as ReviewAsked?,
     from: from,
+    named: named ?? this.named,
   );
 
   /// It holding [review], what [shows] names beside it, the review on its
@@ -402,12 +413,24 @@ class CodeHeld {
   );
 
   /// It holding [of]'s code, its work or its files, in place of the review
-  /// it held.
+  /// and the files names opened it held.
   CodeHeld _listing(ChatId of) =>
       CodeHeld(of: of, shows: of == this.of ? shows : CodeShows.work);
 
-  /// It without its review.
+  /// It without its review, nor a file a name opened.
   CodeHeld _withoutReview() => CodeHeld(of: of, shows: shows);
+
+  /// It with [file] on show, in front of the others names opened, over all
+  /// else it holds, which stands as you left it, but for a review on its way,
+  /// whose place it takes (A529).
+  CodeHeld _fronting(FilesOf file) => _with(
+    reviewing: null,
+    named: [
+      for (final each in named)
+        if (each != file) each,
+      file,
+    ],
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -416,6 +439,7 @@ class CodeHeld {
       other.shows == shows &&
       other.review == review &&
       other.from == from &&
+      listEquals(other.named, named) &&
       other.reviewShows == reviewShows &&
       other.reviewGoes == reviewGoes &&
       other.reviewThreads == reviewThreads &&
@@ -431,6 +455,7 @@ class CodeHeld {
     reviewThreads,
     reviewing,
     from,
+    Object.hashAll(named),
   );
 }
 
@@ -637,15 +662,20 @@ class SidePanel {
   /// The chat whose review is on its way, while Code shows.
   ChatId? get reviewShown => reviewAsked?.chat;
 
-  /// The review that shows, while Code does, with none on its way over it.
+  /// The review that shows, while Code does, with none on its way over it, nor
+  /// a file a name opened.
   PageId? get reviewPageShown =>
-      shows == PanelKind.code && code.reviewing == null ? code.review : null;
+      shows == PanelKind.code && code.reviewing == null && namedShown == null
+      ? code.review
+      : null;
 
   /// The chat whose Code door gave its review the window, in the project's
   /// Code ([CodeHeld.from]), while Code shows: the window's body still has
   /// it in that chat's panel. Null for any other.
   ChatId? get givenBy =>
-      shows == PanelKind.code && code.review != null ? code.from : null;
+      shows == PanelKind.code && code.review != null && namedShown == null
+      ? code.from
+      : null;
 
   /// This, a chat's panel, its Code showing what the project's, [given] the
   /// window, does, the rest as it was ([givenBy]): docked as it was, so
@@ -658,17 +688,28 @@ class SidePanel {
   /// rest of it docked as it stood ([givenBy]; A353).
   bool get whole => expanded || givenBy != null;
 
-  /// The chat whose code shows, its work or its files, while Code does
-  /// and holds no review, nor one on its way.
+  /// The chat whose code shows, its work, its files or the file a name
+  /// opened, while Code does with no review over it, nor one on its way.
   ChatId? get codeShown =>
-      shows == PanelKind.code && code.review == null && code.reviewing == null
-      ? code.of
+      namedShown?.chat ??
+      (shows == PanelKind.code && code.review == null && code.reviewing == null
+          ? code.of
+          : null);
+
+  /// The file a name opened that shows, by whose it is, while Code shows it
+  /// (A529).
+  FilesOf? get namedShown => shows == PanelKind.code && code.reviewing == null
+      ? code.named.lastOrNull
       : null;
 
-  /// The chat whose code's Files show, while Code shows its code ([codeShown])
-  /// on Files.
+  /// The chat whose Code door's own Files show, while Code does.
   ChatId? get codeFilesShown =>
-      code.shows == CodeShows.files ? codeShown : null;
+      code.shows == CodeShows.files && namedShown == null ? codeShown : null;
+
+  /// Whether [files], a chat's, show: its Code door's own, or those a name
+  /// opened.
+  bool showsFiles(FilesOf files) =>
+      files.named ? namedShown == files : codeFilesShown == files.chat;
 
   /// What shows beside the page or the review that shows: a page's
   /// [pageShows], a review's under Code ([CodeHeld.reviewShows]; A156).
@@ -792,6 +833,7 @@ class SidePanel {
     if (newPageOf case final chat?) (PlaceKind.newPage, chat),
     if (code.review case final id?) (PlaceKind.page, id),
     if (code.reviewing != null) (PlaceKind.reviewAsked, null),
+    for (final files in code.named) (PlaceKind.file, files),
     if (routines?.name case final name?) (PlaceKind.routine, name),
   };
 
@@ -809,6 +851,7 @@ class SidePanel {
       _ => null,
     },
     PanelKind.code when code.reviewing != null => (PlaceKind.reviewAsked, null),
+    PanelKind.code when namedShown != null => (PlaceKind.file, namedShown),
     PanelKind.code => switch (code.review) {
       final id? => (PlaceKind.page, id),
       null => null,
@@ -867,7 +910,18 @@ class SidePanel {
       (PlaceKind.page, final PageId id) when left.agentPage == id =>
         left._showing(kind: PanelKind.pages, webPage: null),
       (PlaceKind.page, final PageId id) when left.code.review == id =>
-        left._showing(kind: PanelKind.code),
+        left._showing(
+          kind: PanelKind.code,
+          code: left.code._with(named: const []),
+        ),
+      (PlaceKind.file, final FilesOf files)
+          when left.code.named.contains(files) =>
+        left._showing(kind: PanelKind.code, code: left.code._fronting(files)),
+      (PlaceKind.site, _) when left.webPage != null => left._showing(
+        kind: PanelKind.pages,
+      ),
+      (PlaceKind.newPage, final ChatId chat) when left.newPageOf == chat =>
+        left._showing(kind: PanelKind.pages),
       (PlaceKind.routine, final String name) when left.routines?.name == name =>
         left._showing(kind: PanelKind.routines),
       _ => const SidePanel(),
@@ -1281,7 +1335,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Where [thing], which the panel holds, was opened from: the chat area for
   /// a chat's only routine, whose list opens it at once ([listsRoutines]).
   Place _from(Place thing) =>
-      switch (ref.read(trailProvider.notifier).of(_owner, thing).from) {
+      switch (ref.read(wayBackProvider((holder: _owner, thing: thing))).from) {
         (PlaceKind.routines, final ChatId chat)
             when !listsRoutines(ref.read(chatRoutinesProvider(chat)).value) =>
           areaOf(_owner),
@@ -1753,10 +1807,74 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     ),
   );
 
+  /// Opens [file], which a name in words said in chat [said] named (A529),
+  /// beside the chat open, or beside [said] where a project's view is, in
+  /// its Code door, over what the door holds: at the lines the name gives,
+  /// [first] to [last], lit for a moment, the panel docked. Its ‹ and Escape
+  /// go back to what the panel showed ([wayBackProvider]), as wide as it was,
+  /// but for a name of the file in front of you, which only goes to its lines.
+  /// The chat's Find over the panel closes, as when anything else shows, so
+  /// what it stood over is what the panel showed.
+  void openNamed(ChatId said, FileIn file, {int? first, int? last}) {
+    final chat = switch (_owner) {
+      final ChatId open => open,
+      _ => said,
+    };
+    final under = state.underFind;
+    final shown = under.namedShown;
+    final over = shown == null ? null : ref.read(filesPlaceProvider(shown));
+    void go(FilesOf files) => ref
+        .read(filesPlaceProvider(files).notifier)
+        .openNamed(file, first: first, last: last, from: over);
+    final here =
+        shown != null && shown.project == file.project && over!.shows(file);
+    if (here && state.find == null) return go(shown);
+    ref.opening(() {
+      final files = here ? shown : _filesNaming(file, chat);
+      if (!here) {
+        ref.read(trailProvider.notifier).fronts(
+          _owner,
+          (PlaceKind.file, files),
+          Opened(
+            under.placeShown ?? areaOf(_owner),
+            expanded: under.open && under.expanded,
+          ),
+        );
+      }
+      go(files);
+      _panel = state._showing(
+        kind: PanelKind.code,
+        expanded: false,
+        code: state.code._fronting(files),
+      );
+    });
+  }
+
+  /// The Files that [file], named beside [chat], opens in: one open under what
+  /// shows that shows it already, else one of its own. A Files stands at the
+  /// file it shows, whichever it was opened at, so one a pick in its tree took
+  /// to another stays there ([FilesOf.nth]).
+  FilesOf _filesNaming(FileIn file, ChatId chat) {
+    final open = state.code.named;
+    FilesPlace place(FilesOf files) => ref.read(filesPlaceProvider(files));
+    final under = open
+        .where((each) => each.chat == chat && place(each).shows(file))
+        .lastOrNull;
+    if (under != null) return under;
+    for (var nth = 0; ; nth++) {
+      final next = FilesOf.named(file, chat: chat, nth: nth);
+      final free = place(next).file == null || place(next).shows(file);
+      if (free && !open.contains(next)) return next;
+    }
+  }
+
   /// Shows [shows] of the chat's code Code holds: its work or its files.
   void showCode(CodeShows shows) {
-    if (state.code.of == null) return;
-    _panel = state._showing(code: state.code._with(shows: shows));
+    if (state.codeShown case final chat?) {
+      _panel = state._showing(
+        code: state.code._listing(chat)._with(shows: shows),
+      );
+    }
   }
 
   /// Opens review [review] under Code, what [shows] names beside it, as a
@@ -1803,7 +1921,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// *Round 4*: "Expand gives the review the window in the project's
   /// Code"): the review, its ‹ docking it beside the chat it came from; else
   /// Code's Work or its Files, as the door showed the chat's, its Files on
-  /// the chat's worktree. The chat's door keeps its
+  /// the chat's worktree, or on the file a name opened, in the Code of the
+  /// project that holds it (A529). The chat's door keeps its
   /// place for when you come back. Whether its chat had a project to go
   /// to.
   ///
@@ -1812,17 +1931,27 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// ([collapse]): nothing it showed is asked for again, so it goes to
   /// nothing it went to before (A353).
   bool _codeGivenWindow() {
+    // Read before the project opens, whose own panel is the state after it.
     final held = state.code;
+    final named = state.namedShown;
+    final review = state.reviewPageShown;
     final chat = switch (_owner) {
       final ChatId chat => chat,
-      _ => null,
+      _ => named?.chat,
     };
-    final project = chat == null ? null : _projectCodeOf(chat);
+    final project = chat == null
+        ? null
+        : _projectCodeOf(chat, holding: named?.project);
     if (project == null) return false;
-    final review = held.review;
     if (review == null) {
-      if (held.shows == CodeShows.files) _filesGivenWindow(project, chat!);
-      ref.read(codeShowsProvider(project).notifier).show(held.shows);
+      final shows = named == null ? held.shows : CodeShows.files;
+      if (shows == CodeShows.files) {
+        _filesGivenWindow(
+          named ?? FilesOf(project, chat: chat),
+          worksIn: chat!,
+        );
+      }
+      ref.read(codeShowsProvider(project).notifier).show(shows);
       return true;
     }
     _panel = SidePanel(
@@ -1839,15 +1968,18 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     return true;
   }
 
-  /// Opens the project of chat [chat] at its Code, as Expand does, and
-  /// gives its project; null where it has none to go to.
-  ProjectId? _projectCodeOf(ChatId chat) {
-    final project = ref
-        .read(chatsProvider)
-        .value
-        ?.where((each) => each.id == chat)
-        .firstOrNull
-        ?.projectId;
+  /// Opens the project of chat [chat], or the one [holding] what it shows,
+  /// at its Code, as Expand does, and gives its project; null where it has
+  /// none to go to.
+  ProjectId? _projectCodeOf(ChatId chat, {ProjectId? holding}) {
+    final project =
+        holding ??
+        ref
+            .read(chatsProvider)
+            .value
+            ?.where((each) => each.id == chat)
+            .firstOrNull
+            ?.projectId;
     if (project == null) return null;
     final opened = ref
         .read(railProvider.notifier)
@@ -1872,9 +2004,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   bool _openFilesAt(ChatId chat, FilesLines lines, ChatThreadId thread) {
     final project = _projectCodeOf(chat);
     if (project == null) return false;
-    final places = ref.read(
-      filesPlaceProvider((project: project, chat: null)).notifier,
-    );
+    final places = ref.read(filesPlaceProvider(FilesOf(project)).notifier);
     places
       ..take(
         FilesPlace(worktree: lines.folder, goes: places.state.goes),
@@ -1886,17 +2016,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     return true;
   }
 
-  /// The project's Files take what chat [chat]'s Code door's show, as Expand
-  /// gives them the window (A156; shell.md, *Expand the panel*: the same
-  /// content, given the window): the worktree the chat works in, read as
-  /// the door reads it once the worktrees are, its file, its folders and
-  /// its line.
-  void _filesGivenWindow(ProjectId project, ChatId chat) {
-    final FilesOf door = (project: project, chat: chat);
-    ref
-        .read(filesPlaceProvider((project: project, chat: null)).notifier)
-        .take(ref.read(filesPlaceProvider(door)), worksIn: chat);
-  }
+  /// The project's Files take what [door]'s, chat [worksIn]'s Code door's,
+  /// show, as Expand gives them the window (A156; shell.md, *Expand the
+  /// panel*: the same content, given the window): the worktree the chat
+  /// works in, read as the door reads it once the worktrees are, its file,
+  /// its folders and its line.
+  void _filesGivenWindow(FilesOf door, {required ChatId worksIn}) => ref
+      .read(filesPlaceProvider(FilesOf(door.project)).notifier)
+      .take(ref.read(filesPlaceProvider(door)), worksIn: worksIn);
 
   /// Shows chat [chat]'s threads, as a page's margin (threads.md).
   void listThreads(ChatId chat) =>
@@ -1980,7 +2107,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   void _back() {
     final thing = state.thingShown;
     final from = thing == null ? areaOf(_owner) : _from(thing);
-    final next = thing == null ? const SidePanel() : state.backTo(from);
+    final back = thing == null
+        ? const SidePanel()
+        : _withoutPassed(thing).backTo(from);
+    final wide =
+        thing != null &&
+        back.open &&
+        ref.read(wayBackProvider((holder: _owner, thing: thing))).expanded;
+    final next = wide ? back._showing(expanded: true) : back;
     if (next.code.review != state.code.review) _closeReviewCard();
     _panel = next;
     if (from case (
@@ -1989,6 +2123,26 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     ) when from != areaOf(_owner)) {
       ref.read(openChatIdProvider.notifier).open(chat);
     }
+  }
+
+  /// The panel without the files names opened that [thing]'s ‹ goes past, as
+  /// they show the one it does ([wayBackProvider]).
+  SidePanel _withoutPassed(Place thing) {
+    if (thing case (PlaceKind.file, final FilesOf files)) {
+      final place = ref.read(filesPlaceProvider(files));
+      return state._showing(
+        code: state.code._with(
+          named: [
+            for (final each in state.code.named)
+              if (each == files ||
+                  each.project != files.project ||
+                  !ref.read(filesPlaceProvider(each)).showsSame(place))
+                each,
+          ],
+        ),
+      );
+    }
+    return state;
   }
 
   /// Leaves what the panel shows for where it came from, as its bar's ‹
@@ -2263,7 +2417,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// back beside the chat").
   void collapse() {
     final held = state.code;
-    if (held.from case final chat? when state.shows == PanelKind.code) {
+    if (state.givenBy case final chat?) {
       final review = held.review;
       _panel = const SidePanel();
       ref.read(openChatIdProvider.notifier).open(chat);
@@ -2301,7 +2455,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// does: [go], [collapseOr] the panel first; but a review that stands
   /// where a lane was goes at once, never docked beside it (github-prs/p3 A).
   void _out(VoidCallback go) =>
-      state.shows == PanelKind.code && _inLane(_owner) ? go() : collapseOr(go);
+      state.shows == PanelKind.code &&
+          state.namedShown == null &&
+          _inLane(_owner)
+      ? go()
+      : collapseOr(go);
 
   /// Opens the expanded decision's thread column, or closes it.
   void toggleThread() => _panel = state._showing(thread: !state.thread);
@@ -2393,6 +2551,9 @@ extension _Changes on SidePanel {
     ),
     PanelKind.code when code.reviewing != null => _showing(
       code: code._with(reviewing: null),
+    ),
+    PanelKind.code when namedShown != null => _showing(
+      code: code._with(named: code.named.sublist(0, code.named.length - 1)),
     ),
     PanelKind.code => _showing(code: code._withoutReview()),
     PanelKind.routines => _holdingRoutines(
@@ -2755,7 +2916,7 @@ extension _Changes on SidePanel {
     code: switch (from) {
       (PlaceKind.code, final ChatId chat) => code._listing(chat),
       _ => const CodeHeld(),
-    },
+    }._with(named: code.named),
   )._orClosed();
 
   /// It without its decision, which has gone and was opened [from]: the

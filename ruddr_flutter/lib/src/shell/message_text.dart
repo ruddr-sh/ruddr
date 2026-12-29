@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -16,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../backend/backend.dart' show agentProvider, chatsProvider;
 import '../model/agents.dart';
 import '../model/code_grammar.dart' show CodeGrammar, grammarOf, grammarOfFence;
+import '../model/named_file.dart';
 import '../model/project.dart';
 import '../model/review.dart' show CodeTokens;
 import '../model/shortcuts.dart';
@@ -37,6 +39,7 @@ import 'image_marks.dart';
 import 'issue_view.dart' show openIssueLinked;
 import 'live_pages.dart';
 import 'mentions.dart';
+import 'named_files.dart' show NamedFileChip, SaidIn, namedFileProvider;
 import 'open_chat.dart';
 import 'trail.dart';
 import 'written_by.dart';
@@ -377,6 +380,11 @@ AgentPicks? _picksOf(AgentDescriptor? agent, ChatShortcuts? lists) =>
 /// naming one bare, as an agent's may, the team of the chat its place is
 /// for first ([MentionsFor]), then every other chat
 /// ([mentionTargetsProvider]). Every other @ stays as it was written.
+///
+/// Words [said] in a chat draw each file they name, in a code mark or by a
+/// link, as its chip, which opens it beside the chat ([NamedFileChip];
+/// A529): at once for one the server told of before, else once it tells;
+/// what no chat says, as an issue's body, draws none.
 class MessageText extends ConsumerStatefulWidget {
   const MessageText(
     this.text, {
@@ -384,10 +392,14 @@ class MessageText extends ConsumerStatefulWidget {
     this.onPage = false,
     this.images = 0,
     this.picks = false,
+    this.said,
     this.codeGrammar,
   });
 
   final String text;
+
+  /// The chat that said it, and when; null for what none did.
+  final SaidIn? said;
 
   /// The grammar a code block fenced with no language is read with, by its
   /// id ([grammarOf]), as a hover's takes its file's (A272; review.md,
@@ -442,16 +454,15 @@ class _MessageTextState extends ConsumerState<MessageText>
     ProjectId?,
     String?,
     ({String? text, String? grammar}),
+    SaidIn?,
   )?
   _drawnFrom;
 
-  /// What a mention in it can name, as it was drawn.
-  MentionTargets _targets = MentionTargets.none;
-
-  /// The agent your words in it went to, and what its box listed, as it was
-  /// drawn; none where it draws no picks.
-  AgentDescriptor? _agent;
-  ChatShortcuts? _lists;
+  /// The message as it was read, a node a block, its words that may name a
+  /// file ([_namesIn]), and what they name, as it was drawn.
+  List<md.Node> _parsed = const [];
+  Set<String> _names = const {};
+  Map<String, NamedFile> _named = const {};
 
   /// The project whose worktrees a file's chip shows its path inside, as
   /// it was drawn.
@@ -527,15 +538,32 @@ class _MessageTextState extends ConsumerState<MessageText>
         final lines? => (text: lines.text, grammar: lines.grammar),
         null => (text: null, grammar: null),
       },
+      widget.said,
     );
-    if (_blocks == null || _drawnFrom != from) {
-      _forgetLinks();
-      _targets = targets;
-      _agent = agent;
-      _lists = lists;
+    final said = widget.said;
+    if (_drawnFrom != from) {
+      _blocks = null;
       _project = project;
-      _blocks = _draw(text, palette, ratio, from.$13);
+      _parsed = parseMessage(
+        widget.text,
+        targets: targets,
+        images: widget.images,
+        picks: _picksOf(agent, lists),
+      );
+      _names = said == null ? const {} : _namesIn(_parsed);
       _drawnFrom = from;
+    }
+    final named = {
+      if (said case (:final chat, :final at))
+        for (final words in _names)
+          words: ?ref.watch(
+            namedFileProvider((chat: chat, at: at, words: words)),
+          ),
+    };
+    if (_blocks == null || !mapEquals(named, _named)) {
+      _forgetLinks();
+      _named = named;
+      _blocks = _draw(text, palette, ratio, from.$13);
     }
     // CSS sets a line's extra height evenly above and below its glyphs, and
     // the package holds each block's lines to its type's height.
@@ -592,6 +620,12 @@ class _MessageTextState extends ConsumerState<MessageText>
       bulletBuilder: _bullet,
       builders: {
         _CodeSpan.tag: _CodeSpan(palette, (link) => createLink('', link, '')),
+        _NameMark.tag: _NameMark(
+          // In your bubble, on the page's ground, as your own picks.
+          ground: onPage ? null : palette.page,
+          said: widget.said,
+          named: _named,
+        ),
         _CodeLines.tag: _CodeLines(
           sheet,
           (code, fence) => _codeLines(sheet, palette, code, fence),
@@ -619,15 +653,7 @@ class _MessageTextState extends ConsumerState<MessageText>
     // Each block on its own, so that blocks sit a gap apart while a list's
     // items sit closer.
     final blocks = <Widget>[];
-    for (final node in _shown(
-      parseMessage(
-        widget.text,
-        targets: _targets,
-        images: widget.images,
-        picks: _picksOf(_agent, _lists),
-      ),
-      top: true,
-    )) {
+    for (final node in _shown(_parsed, top: true)) {
       final tag = node is md.Element ? node.tag : null;
       for (final block in builder.build([node])) {
         if (blocks.isNotEmpty) {
@@ -848,9 +874,10 @@ class _MessageTextState extends ConsumerState<MessageText>
   };
 
   /// [nodes] as the bubble shows them: a link that opens nothing as its
-  /// words, an image as its words, a code span as its own element, and a
-  /// mermaid block, at the [top] of the message or in a list or a quote, as
-  /// its diagram's (decisions.md, *Embeds*; A346).
+  /// words, an image as its words, a code span as its own element, what
+  /// names a file as its chip's (A529), and a mermaid block, at the [top] of
+  /// the message or in a list or a quote, as its diagram's (decisions.md,
+  /// *Embeds*; A346).
   List<md.Node> _shown(
     List<md.Node> nodes, {
     String? link,
@@ -858,6 +885,10 @@ class _MessageTextState extends ConsumerState<MessageText>
   }) => [
     for (final node in nodes)
       ...switch (node) {
+        md.Element() when link == null && _named.containsKey(_nameIn(node)) => [
+          md.Element.text(_NameMark.tag, node.textContent)
+            ..attributes[_NameMark.words] = _nameIn(node)!,
+        ],
         md.Element(tag: 'a') when !opensLink(node.attributes['href']) => _shown(
           node.children ?? const [],
           link: link,
@@ -883,6 +914,34 @@ class _MessageTextState extends ConsumerState<MessageText>
         _ => [node],
       },
   ];
+
+  /// The words of [nodes] that may name a file ([_nameIn]), but in a link
+  /// to the web, which opens that.
+  static Set<String> _namesIn(List<md.Node> nodes) => {
+    for (final node in nodes.whereType<md.Element>())
+      if (_nameIn(node) case final words?)
+        words
+      else if (node.tag != 'pre' &&
+          !(node.tag == 'a' && opensLink(node.attributes['href'])))
+        ..._namesIn(node.children ?? const []),
+  };
+
+  /// The words by which [node] may name a file: a code span's own, or the
+  /// address of a link that opens nothing; none for any other, as one to
+  /// mail.
+  static String? _nameIn(md.Element node) {
+    final words = switch (node.tag) {
+      'code' => node.textContent,
+      'a' when !opensLink(node.attributes['href']) => node.attributes['href'],
+      _ => null,
+    };
+    return words == null ||
+            words.trim().isEmpty ||
+            words.startsWith('mailto:') ||
+            node.textContent.isEmpty
+        ? null
+        : words;
+  }
 
   md.Element _copy(md.Element element, List<md.Node> children) =>
       md.Element(element.tag, children)..attributes.addAll(element.attributes);
@@ -1170,6 +1229,47 @@ class _CodeSpan extends MarkdownElementBuilder {
           decoration: parentStyle?.decoration,
           decorationColor: parentStyle?.decorationColor,
         ),
+      ),
+    );
+  }
+}
+
+/// A file named in words [said] in a chat, as its chip on [ground]
+/// ([NamedFileChip]), by what the words name, [named] (A529).
+class _NameMark extends MarkdownElementBuilder {
+  _NameMark({required this.ground, required this.said, required this.named});
+
+  /// The tag the bubble gives one, and what on it tells the words the
+  /// server was asked of.
+  static const tag = 'file-name', words = 'words';
+
+  final Color? ground;
+  final SaidIn? said;
+  final Map<String, NamedFile> named;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) {
+    final asked = element.attributes[words]!;
+    return Text.rich(
+      TextSpan(
+        children: [
+          AmongWords(
+            alignment: PlaceholderAlignment.middle,
+            child: NamedFileChip(
+              said: said!,
+              words: asked,
+              named: named[asked]!,
+              written: element.textContent,
+              ground: ground,
+              fontSize: _CodeSpan._size,
+            ),
+          ),
+        ],
       ),
     );
   }

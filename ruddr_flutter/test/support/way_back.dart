@@ -8,6 +8,8 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/files_state.dart'
+    show filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/issue_view.dart'
     show issueOpenedProvider;
 import 'package:ruddr_flutter/src/shell/phone_line.dart';
@@ -182,6 +184,8 @@ String? _panel(ProviderContainer window, {required bool threads}) {
     SidePanel(pagesShown: final chat?) => '${_of(_chat(window, chat))} Pages',
     SidePanel(webShown: final site?) => '$site',
     SidePanel(reviewPageShown: != null) => 'a review',
+    SidePanel(namedShown: final file?) =>
+      window.read(filesPlaceProvider(file)).file!.split('/').last,
     SidePanel(codeShown: final chat?) => '${_of(_chat(window, chat))} Code',
     SidePanel(routines: (:final of, :final name), routinesShown: != null) =>
       name ?? '${_of(_chat(window, of))} routines',

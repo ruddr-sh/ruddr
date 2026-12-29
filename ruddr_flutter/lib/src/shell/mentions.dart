@@ -18,6 +18,7 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'code_path.dart' show FileMark;
 import 'files_state.dart' show filesWorktreesProvider;
 import 'github_words.dart';
 import 'image_marks.dart';
@@ -1204,52 +1205,104 @@ class ShortcutChipView extends ConsumerWidget {
         gitHub != null ? _onGitHub(ref, project) : _shortIn(ref, project),
       _ => chip.value,
     };
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    final words = DefaultTextStyle.of(context).style.copyWith(
-      fontSize: fontSize,
-      fontWeight: FontWeight.w500,
-      fontStyle: FontStyle.normal,
-      color: off ? palette.ink3 : palette.ink,
-      decoration: off ? TextDecoration.lineThrough : TextDecoration.none,
-      decorationColor: palette.ink4,
-      height: 1,
-    );
     return Semantics(
       label: gitHub != null ? shown : chip.written,
       excludeSemantics: true,
-      child: _chipPill(
+      child: _pickPill(
         context,
         ground: ground,
-        height: phone ? MentionChip.phoneHeight : MentionChip.height,
-        padding: const EdgeInsets.symmetric(horizontal: 7),
-        children: [
-          if (gitHub == null)
-            Text(
-              chip.mark,
-              style: TextStyle(
-                fontFamily: Fonts.code,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                height: 1,
-                color: palette.ink3,
+        mark: gitHub != null
+            ? null
+            : Text(
+                chip.mark,
+                style: TextStyle(
+                  fontFamily: Fonts.code,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1,
+                  color: palette.ink3,
+                ),
               ),
-            ),
-          Flexible(
-            child: Text(
-              shown,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: gitHub == null
-                  ? words
-                  : words.copyWith(fontFamily: Fonts.code),
-            ),
-          ),
-        ],
+        words: shown,
+        style: DefaultTextStyle.of(context).style.copyWith(
+          fontFamily: gitHub != null ? Fonts.code : null,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w500,
+          fontStyle: FontStyle.normal,
+          color: off ? palette.ink3 : palette.ink,
+          decoration: off ? TextDecoration.lineThrough : TextDecoration.none,
+          decorationColor: palette.ink4,
+          height: 1,
+        ),
       ),
     );
   }
 }
+
+/// A file an agent names, among its words (A529; design page 127's `.fch`):
+/// the chip a file you picked is drawn as ([ShortcutChipView]), with the
+/// icon Files gives the file at [path] in the place of its `#`, and its
+/// [name] in the code's letters.
+class FileChip extends StatelessWidget {
+  const FileChip({
+    super.key,
+    required this.path,
+    required this.name,
+    this.ground,
+    required this.fontSize,
+  });
+
+  final String path;
+  final String name;
+  final Color? ground;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) => _pickPill(
+    context,
+    ground: ground,
+    mark: FileMark(path: path, size: 14),
+    words: name,
+    style: TextStyle(
+      inherit: false,
+      fontFamily: Fonts.code,
+      fontFamilyFallback: Fonts.fallback,
+      fontSize: fontSize,
+      height: 1,
+      color: Palette.of(context).ink,
+    ),
+  );
+}
+
+/// The pill of what's picked by its name, or named, in words: its [mark],
+/// then its [words] in [style], which end in … where they're longer than
+/// the line.
+Widget _pickPill(
+  BuildContext context, {
+  required Color? ground,
+  required Widget? mark,
+  required String words,
+  required TextStyle style,
+}) => _chipPill(
+  context,
+  ground: ground,
+  height: FormFactor.of(context) == FormFactor.phone
+      ? MentionChip.phoneHeight
+      : MentionChip.height,
+  padding: const EdgeInsets.symmetric(horizontal: 7),
+  children: [
+    ?mark,
+    Flexible(
+      child: Text(
+        words,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    ),
+  ],
+);
 
 /// A chip's pill (design page 16's and 39's `.mn`), [height] tall, on the
 /// raised hover's ground or [ground], its ring inside its edge, holding

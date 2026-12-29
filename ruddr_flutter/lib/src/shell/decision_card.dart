@@ -27,6 +27,7 @@ import 'composer.dart' show MessageBox, composerNotSentProvider;
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'message_text.dart';
+import 'named_files.dart' show saidIn;
 import 'decision_thread.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
@@ -259,7 +260,11 @@ class DecisionCardView extends ConsumerWidget {
                 height: 1.45,
                 color: palette.ink3,
               ),
-              child: DecisionText(view.context, code: view.codeIn('ctx')),
+              child: DecisionText(
+                view.context,
+                code: view.codeIn('ctx'),
+                said: saidIn(decision.chat, at: decision.openedAt),
+              ),
             ),
           )
         : null;
