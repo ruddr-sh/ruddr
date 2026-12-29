@@ -52,6 +52,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/still_bars.dart';
+import '../widgets/swiped_back.dart';
 import '../widgets/buttons.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/chips.dart' show Tabs;
@@ -2000,6 +2001,9 @@ class _PagePaneState extends ConsumerState<PagePane>
                       Positioned.fill(
                         child: PageSheet(
                           onClose: _putSheetAway,
+                          closesOnBack: _composing
+                              ? !_listOpen
+                              : widget.shows is PageList,
                           takesAll: _sheetTakesAll,
                           line: (sheetAt, moving) => PageThreadLine(
                             card: sheetThread,

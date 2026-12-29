@@ -445,6 +445,9 @@ class FilesFileScreen extends HookConsumerWidget {
                     Positioned.fill(
                       child: PageSheet(
                         onClose: closeSheet,
+                        closesOnBack: lines == null
+                            ? focused == null
+                            : !listOpen.value,
                         takesAll: sheetTakesAll,
                         line: (sheet, moving) => SheetTop(
                           sheet: sheet,

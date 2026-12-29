@@ -8,8 +8,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import '../theme/tokens.dart' show Radii;
 import '../widgets/pointer_gate.dart';
 import '../widgets/swipe_away.dart';
+import '../widgets/swiped_back.dart';
 import '../widgets/zoom.dart';
 import '../widgets/popover.dart' show RowMenus;
 
@@ -91,7 +93,12 @@ class PhonePage extends Page<void> {
 /// slides out over it: one Back took off that's kept stays on top of the
 /// navigator's stack until it has slid out (A131), so neither asks the
 /// navigator what's on top (A563).
-class PhoneRoute extends PageRoute<void> {
+///
+/// A finger moves it as each phone does: an iPhone's from its left edge, one
+/// to one, sliding ([_EdgeSwipe]), and Android's from either, drawing it back
+/// ([_DrawnBack]). Flutter's own of the two can't be used: each pops the
+/// navigator's top, where a chat is kept (A131).
+class PhoneRoute extends PageRoute<void> implements SwipedBack {
   PhoneRoute(PhonePage page) : super(settings: page);
 
   /// The phone's screen [context] is in.
@@ -111,6 +118,10 @@ class PhoneRoute extends PageRoute<void> {
   /// finger has it, one to one, until it has settled from there.
   final _held = ValueNotifier(false);
   var _byFinger = false;
+
+  /// How Android's swipe draws it back, until it has settled; null while none
+  /// does.
+  _DrawnBack? _drawn;
 
   static final _fromTheRight = Tween(
     begin: const Offset(1, 0),
@@ -176,6 +187,7 @@ class PhoneRoute extends PageRoute<void> {
     _hide(_page.hidden);
     if (_page.comes > _comes) {
       _comes = _page.comes;
+      _startsAnew();
       _held.value = _byFinger = false;
       unawaited(controller?.forward(from: 0));
     }
@@ -201,11 +213,26 @@ class PhoneRoute extends PageRoute<void> {
       } else {
         controller.value = 0;
       }
-    } else if (_page.slides) {
-      unawaited(_byFinger ? _settle(1) : controller.forward());
     } else {
-      controller.value = 1;
+      final drawn = _startsAnew();
+      if (!_page.slides) {
+        controller.value = 1;
+      } else if (_byFinger) {
+        unawaited(_settle(1));
+      } else {
+        unawaited(controller.forward(from: drawn ? 0 : null));
+      }
     }
+  }
+
+  /// Opened, it starts from its own state, never from where Android's swipe
+  /// drew it back, still leaving or cut short as it left. Answers whether it
+  /// was drawn back.
+  bool _startsAnew() {
+    if (_drawn == null) return false;
+    _drawn = null;
+    _byFinger = false;
+    return true;
   }
 
   /// Takes it where it stands, at rest or still sliding in, for a finger to
@@ -245,9 +272,52 @@ class PhoneRoute extends PageRoute<void> {
   /// 0, on the one curve.
   TickerFuture _settle(double to) {
     final way = to == 0 ? controller!.animateBack : controller!.animateTo;
-    return way(to, duration: _page.duration, curve: Motion.curve)
-      ..then((_) => _byFinger = false);
+    if (to == 0) _drawn = _drawn?.leaving(controller!.value);
+    return way(
+      to,
+      duration: _drawn == null ? _page.duration : Motion.full.medium,
+      curve: Motion.curve,
+    )..then((_) {
+      _byFinger = false;
+      _drawn = null;
+    });
   }
+
+  @override
+  bool get takesSwipe =>
+      _stands &&
+      !_held.value &&
+      controller!.isCompleted &&
+      _page.duration > Duration.zero &&
+      popDisposition == RoutePopDisposition.pop;
+
+  /// The sheets of its own that Back closes before it leaves it, as a page's
+  /// threads', the last to come the one it closes first.
+  final sinks = <SwipedBack>[];
+
+  /// What a swipe back moves while it shows: a sheet of its own, else itself;
+  /// null for a step back inside it, which moves as ← moves it.
+  SwipedBack? get swiped =>
+      [...sinks.reversed, this].where((each) => each.takesSwipe).firstOrNull;
+
+  @override
+  void swipeTakes({required bool left}) {
+    _drawn = _DrawnBack(left: left);
+    hold();
+  }
+
+  @override
+  void swipeFollows({required double across, required double down}) {
+    if (!_held.value) return;
+    _drawn = _DrawnBack(left: _drawn!.left, down: down);
+    controller!.value = _DrawnBack.standsAt(across);
+  }
+
+  @override
+  bool get swipeHolds => _held.value && _stands;
+
+  @override
+  void swipeStays() => letGo();
 
   @override
   bool didPop(void result) {
@@ -409,7 +479,7 @@ class PhoneRoute extends PageRoute<void> {
         },
         child: SlideTransition(
           position: _fromTheRight.animate(_standing(animation)),
-          child: child,
+          child: _drawBack(context, animation.value, child),
         ),
       ),
     ),
@@ -419,7 +489,47 @@ class PhoneRoute extends PageRoute<void> {
   /// curve as it slides by itself, and where a finger has it.
   Animation<double> _standing(Animation<double> animation) {
     final sliding = _sliding ??= Motion.curved(animation);
+    if (_drawn != null) return kAlwaysCompleteAnimation;
     return _byFinger ? animation : sliding;
+  }
+
+  /// [child], the screen, as Android's swipe draws it back while it stands
+  /// [at], over what's under it, dimmed; as it is while none does.
+  Widget _drawBack(BuildContext context, double at, Widget child) {
+    final drawn = _drawn;
+    final by = drawn?.by(at) ?? 0;
+    final gone = drawn?.gone(at) ?? 0;
+    final corners = _DrawnBack.cornersOf(context) * math.min(1, by * 1.6);
+    return ColoredBox(
+      color: const Color(
+        0xFF000000,
+      ).withValues(alpha: .26 * (1 - gone) * math.min(1, by * 4 + gone)),
+      child: Transform(
+        alignment: Alignment.center,
+        transform: drawn?.moved(by, gone) ?? Matrix4.identity(),
+        child: Opacity(
+          opacity: 1 - gone,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: corners,
+              boxShadow: [
+                if (by > 0)
+                  const BoxShadow(
+                    color: Color(0x47000000),
+                    offset: Offset(0, 10),
+                    blurRadius: 34,
+                  ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: corners,
+              clipBehavior: by > 0 ? Clip.antiAlias : Clip.none,
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -454,6 +564,64 @@ class ScreenFind extends PopEntry<void> {
   void onPopInvokedWithResult(bool didPop, void result) {}
 
   void dispose() => _shut.dispose();
+}
+
+/// How Android's swipe draws a screen back (small-r9/p1 A; design page 131),
+/// as its own apps and its home screen do: smaller as the finger goes, to
+/// nine tenths, leaning the way it goes, its corners rounding to the phone's
+/// own; and as it leaves, from there on out, fading.
+@immutable
+class _DrawnBack {
+  const _DrawnBack({required this.left, this.down = 0, this._leftFrom});
+
+  /// Whether the finger came from the left edge, so that it leans right.
+  final bool left;
+
+  /// How far down the finger went from where it came down, in points.
+  final double down;
+
+  /// Where it stood as it began to leave; null until then.
+  final double? _leftFrom;
+
+  /// How far across the screen's width the finger has it as small as it goes.
+  static const _whole = .46;
+
+  /// Where a screen stands, from 1 in its place, with the finger [across] of
+  /// its width: half the way out at the most, the rest its leaving's.
+  static double standsAt(double across) => 1 - math.min(1, across / _whole) / 2;
+
+  /// It, leaving from where it stands, [at].
+  _DrawnBack leaving(double at) =>
+      _DrawnBack(left: left, down: down, leftFrom: at);
+
+  /// How far it's drawn back, from 0 in its place to 1 as small as the finger
+  /// has it, standing [at]: the first of the finger's way the most.
+  double by(double at) =>
+      1 - math.pow(1 - (1 - (_leftFrom ?? at)) * 2, 3).toDouble();
+
+  /// How far it has left, from 0 as the finger let go to 1 gone.
+  double gone(double at) => switch (_leftFrom) {
+    null || 0 => 0,
+    final from => 1 - at / from,
+  };
+
+  /// Where it stands in its place, drawn back [by], and [gone].
+  Matrix4 moved(double by, double gone) {
+    final scale = 1 - .1 * by - .04 * gone;
+    return Matrix4.translationValues(
+      (left ? 1 : -1) * (12 * by + 90 * gone),
+      down * .05 * by,
+      0,
+    )..scaleByDouble(scale, scale, 1, 1);
+  }
+
+  /// The corners of the phone's own screen, or as round as most phones' where
+  /// it doesn't say.
+  static BorderRadius cornersOf(BuildContext context) =>
+      switch (MediaQuery.displayCornerRadiiOf(context)) {
+        final own? => own / Zoom.factorOf(context),
+        null => const BorderRadius.all(Radius.circular(Radii.screen)),
+      };
 }
 
 /// Says which screen of the phone's what's in it is in ([PhoneRoute.of]).
@@ -496,8 +664,7 @@ class _ScreenArrowState extends State<ScreenArrow> {
   void initState() {
     super.initState();
     // None where its bar stands by itself, in none of the phone's screens.
-    final screen = context.getInheritedWidgetOfExactType<_InScreen>()?.route;
-    _screen = screen?.._arrows.add(this);
+    _screen = PhoneRoute.maybeOf(context)?.._arrows.add(this);
   }
 
   @override

@@ -81,6 +81,9 @@ abstract final class Radii {
   /// The phone's sheets, at their top.
   static const sheet = 16.0;
 
+  /// A phone's own screen where it doesn't say how round it is, as most are.
+  static const screen = 34.0;
+
   /// Your message's tail, its corner at the foot of your side, under the
   /// rest of its corners at [card]'s (app.css's `.msg.me .bubble`).
   static const tail = 4.0;

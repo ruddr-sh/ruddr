@@ -6148,6 +6148,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       Positioned.fill(
                         child: PageSheet(
                           onClose: _putSheetAway,
+                          closesOnBack: !_composing || !_threadUp,
                           takesAll: _sheetTakesAll,
                           line: (sheet, moving) => SheetTop(
                             sheet: sheet,
