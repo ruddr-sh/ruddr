@@ -1379,25 +1379,57 @@ const _groups = [
   MachineGroup.held,
 ];
 
-/// CPU's bar: each group's busy time, of the whole machine's; none where
-/// the processes weren't read.
+/// [known], the parts of a bar that were read, filled to [figure], the
+/// share its tile says, whatever part of it is known (L656): the machine's
+/// own other is the rest of it, what no reading names with it, so it goes
+/// on to the figure, and a part read past the figure ends there. Where
+/// [heldApart], what's held but unused isn't in the figure, as Memory's,
+/// and stands whole beside it. With no figure, what's known alone.
+List<BarPart> _filledTo(
+  double? figure,
+  List<BarPart> known, {
+  bool heldApart = false,
+}) {
+  if (figure == null) return known;
+  var rest = figure.clamp(0.0, 1.0);
+  final parts = <BarPart>[];
+  for (final part in known) {
+    if (part.group == MachineGroup.other && !part.inVm) continue;
+    if (heldApart && part.group == MachineGroup.held) {
+      parts.add(part);
+      continue;
+    }
+    final share = math.min(part.share, rest);
+    if (share <= 0) continue;
+    parts.add(BarPart(part.group, share, inVm: part.inVm));
+    rest -= share;
+  }
+  return [...parts, if (rest > 0) BarPart(MachineGroup.other, rest)];
+}
+
+/// CPU's bar: each group's busy time, of the whole machine's, filled to
+/// the CPU in use ([_filledTo]), all of it other where the processes
+/// weren't read.
 List<BarPart> cpuParts(Machine machine) {
-  final holders = machine.holders;
-  if (holders == null) return const [];
-  return [
+  final holders = machine.holders ?? const <MachineHolder>[];
+  final cpu = machine.cpu;
+  return _filledTo(cpu == null ? null : cpu / 100, [
     for (final group in _groups)
       if (_sum(holders, group, (holder) => holder.cpu) case final busy?
           when busy > 0)
         BarPart(group, busy / 100),
-  ];
+  ]);
 }
 
 /// Memory's bar: what each group holds of the machine's RAM, first what the
-/// VM holds, then the rest; none where the processes weren't read.
+/// VM holds, then the rest, filled to the RAM really used ([_filledTo]),
+/// all of it other where the processes weren't read, and the VM's cache
+/// beside it.
 List<BarPart> memoryParts(Machine machine) {
-  final (holders, total) = (machine.holders, machine.ramTotal);
-  if (holders == null || total == null || total <= 0) return const [];
-  return [
+  final (used, total) = (machine.ramUsed, machine.ramTotal);
+  if (total == null || total <= 0) return const [];
+  final holders = machine.holders ?? const <MachineHolder>[];
+  return _filledTo(used == null ? null : used / total, heldApart: true, [
     for (final inVm in [true, false])
       for (final group in _groups)
         if (_sum(
@@ -1407,30 +1439,37 @@ List<BarPart> memoryParts(Machine machine) {
             )
             case final held? when held > 0)
           BarPart(group, held / total, inVm: inVm),
-  ];
+  ]);
 }
 
 /// Disk's bar: the projects, Ruddr's data, the rest, and what the VM's disk
 /// holds free, first inside the VM's disk image, then C:'s rest; on a
-/// machine of its own, its main disk's. None before the first walk.
+/// machine of its own, its main disk's; filled to how full the disk is
+/// ([_filledTo]), all of it other before the first walk.
 List<BarPart> diskParts(Machine machine, DiskReading? disk) {
-  final total = machine.diskTotal;
-  if (disk == null || total == null || total <= 0) return const [];
+  final (total, free) = (machine.diskTotal, machine.diskFree);
+  if (total == null || total <= 0) return const [];
   final inVm = machine.vm != null;
   final parts = [
-    (MachineGroup.work, sumOf([for (final p in disk.projects) p.total]), inVm),
-    (MachineGroup.ruddr, disk.ruddr, inVm),
-    if (inVm) ...[
-      (MachineGroup.other, disk.vmOther, true),
-      (MachineGroup.held, disk.vmFree, true),
-      (MachineGroup.other, disk.hostOther, false),
-    ] else
-      (MachineGroup.other, disk.other, false),
+    if (disk != null) ...[
+      (
+        MachineGroup.work,
+        sumOf([for (final p in disk.projects) p.total]),
+        inVm,
+      ),
+      (MachineGroup.ruddr, disk.ruddr, inVm),
+      if (inVm) ...[
+        (MachineGroup.other, disk.vmOther, true),
+        (MachineGroup.held, disk.vmFree, true),
+        (MachineGroup.other, disk.hostOther, false),
+      ] else
+        (MachineGroup.other, disk.other, false),
+    ],
   ];
-  return [
+  return _filledTo(free == null ? null : (total - free) / total, [
     for (final (group, size, inVm) in parts)
       if (size != null && size > 0) BarPart(group, size / total, inVm: inVm),
-  ];
+  ]);
 }
 
 /// The sum of [figure] over [holders] of [group], or null when none has
