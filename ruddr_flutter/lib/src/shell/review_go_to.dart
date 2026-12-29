@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderOrFamily;
 
 import '../backend/backend.dart';
 import '../model/files.dart';
@@ -24,6 +25,7 @@ import 'files_view.dart' show useSettled;
 import 'find_field.dart' show FindField;
 import 'list_groups.dart' show Standing;
 import 'message_text.dart' show messageLineSpans;
+import 'on_its_way.dart' show OnItsWayLine, ViewFailed;
 import 'pages_state.dart' show pageViewProvider;
 import 'review_state.dart' show reviewScopedProvider;
 import 'review_threads.dart';
@@ -100,7 +102,7 @@ List<int>? matchedIn(String name, String words) {
 /// ([FindField.sheet]), what you look for in the code's type, with Esc at
 /// its end; what it finds under Symbols, Files and Threads, one row
 /// chosen, ↑ and ↓ moving the choice, Enter or a click opening it
-/// ([onPick]); with # first, In files, the lines of every file of the
+/// ([onPick]), one it couldn't look for saying why under its heading; with # first, In files, the lines of every file of the
 /// review's folders that hold your words, through Files' own find, once
 /// you've stopped typing a moment; with ? first, every key of the review's
 /// and what it does; then its foot naming its keys. What it lists scrolls
@@ -196,31 +198,51 @@ class ReviewGoTo extends HookConsumerWidget {
     // Each heading's rows, and whether they are your words' own set, not
     // the last whole one, standing while yours is on its way.
     final groups = <(String, List<GoToEntry>, bool)>[];
+    // Why a heading's rows couldn't be looked for, by the heading, under
+    // which it says so, a click looking again (loading.md; L699).
+    final failures = <String, ViewFailed>{};
+    void failed(
+      String heading,
+      String words,
+      Object? error,
+      ProviderOrFamily read,
+    ) {
+      if (error == null) return;
+      failures[heading] ??= ViewFailed.of(
+        words,
+        error,
+        again: () => ref.invalidate(read),
+      );
+    }
+
     // Whether what your words find is still on its way.
     var pending = false;
     switch (mode) {
       case _Mode.names:
         // The symbols as you type, none of a closed review's, a unit's
         // scope's alone while it's scoped (S459). A read that failed, or
-        // was refused, finds none: your words' set is whole without them.
+        // was refused, finds none, and says why: your words' set is whole
+        // without them.
+        final symbolsOf = _symbolsProvider((review.page, words, review.scope));
         final read = words.isEmpty || review.closed != null
             ? null
-            : ref.watch(_symbolsProvider((review.page, words, review.scope)));
+            : ref.watch(symbolsOf);
+        failed('Symbols', "Couldn't look for symbols", read?.error, symbolsOf);
         var whole = read == null || read.hasValue || read.hasError;
         // The files of the review's folders whose names hold your words,
         // each folder's at its head, as you type (S209); one whose find
-        // failed names none.
+        // failed names none, and says why.
         final found = <String>[];
         if (words.isNotEmpty) {
           for (final (:key, :head) in _foldersOf(review)) {
-            final byName = ref.watch(
-              reviewNamesProvider((
-                page: review.page,
-                folder: key,
-                head: head,
-                words: words,
-              )),
-            );
+            final namesOf = reviewNamesProvider((
+              page: review.page,
+              folder: key,
+              head: head,
+              words: words,
+            ));
+            final byName = ref.watch(namesOf);
+            failed('Files', "Couldn't look for files", byName.error, namesOf);
             if (byName.isLoading) whole = false;
             for (final name in byName.value?.names ?? const <String>[]) {
               found.add(key.isEmpty ? name : '$key/$name');
@@ -300,20 +322,25 @@ class ReviewGoTo extends HookConsumerWidget {
         ]);
       case _Mode.words:
         // Your words' set is whole once you've stopped typing and every
-        // folder's find is in; one that failed finds none.
+        // folder's find is in; one that failed finds none, and says why.
         var whole = settled == words;
         final found = <({String file, FilesMatch match})>[];
         if (settled.isNotEmpty) {
           // Each folder by its key, at its head, a PR's clone's code at its
           // head too (S209).
           for (final (:key, :head) in _foldersOf(review)) {
-            final read = ref.watch(
-              reviewLinesProvider((
-                page: review.page,
-                folder: key,
-                head: head,
-                words: settled,
-              )),
+            final linesOf = reviewLinesProvider((
+              page: review.page,
+              folder: key,
+              head: head,
+              words: settled,
+            ));
+            final read = ref.watch(linesOf);
+            failed(
+              'In files',
+              "Couldn't look in the files",
+              read.error,
+              linesOf,
             );
             if (read.isLoading) whole = false;
             for (final match in read.value?.lines ?? const <FilesMatch>[]) {
@@ -449,7 +476,8 @@ class ReviewGoTo extends HookConsumerWidget {
     );
     final rows = <Widget>[];
     for (final (name, group, _) in groups) {
-      if (group.isEmpty) continue;
+      final failure = failures[name];
+      if (group.isEmpty && failure == null) continue;
       rows.add(
         SectionLabel(name, padding: const EdgeInsets.fromLTRB(16, 10, 16, 4)),
       );
@@ -462,6 +490,14 @@ class ReviewGoTo extends HookConsumerWidget {
               final pick? => () => onPick(pick),
               null => null,
             },
+          ),
+        );
+      }
+      if (failure != null) {
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: OnItsWayLine.failed(failure),
           ),
         );
       }

@@ -298,11 +298,16 @@ void holdFile(FakeBackend backend, Project project, String path) {
 }
 
 /// Starts the app on [backend] at the page's time, and opens Ruddr's
-/// coordinator.
-Future<void> showCoordinator(WidgetTester tester, FakeBackend backend) async {
+/// coordinator; in a desktop's window, whose Enter sends, given its [frame].
+Future<void> showCoordinator(
+  WidgetTester tester,
+  FakeBackend backend, {
+  FakeFrame? frame,
+}) async {
   await pumpApp(
     tester,
     backend: backend,
+    frame: frame,
     clock: drawingClock(ShortcutsPage.drawnAt),
   );
   await showChat(tester, ShortcutsPage.coordinator.id);

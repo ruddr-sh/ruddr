@@ -273,6 +273,7 @@ final livePageShownProvider = Provider<LivePage?>((ref) {
 /// rest as [WindowKeys] binds them. A live page's head's own keys, which
 /// only its view hands on, are its head's ([liveKey]).
 void windowKey(WidgetRef ref, SiteKey key) {
+  if (_opensOther(key)) ref.read(keysAsksProvider).close();
   switch (key) {
     case SiteKey.escape:
       EscapeOrder.take();
@@ -314,6 +315,31 @@ void windowKey(WidgetRef ref, SiteKey key) {
       }
   }
 }
+
+/// Whether [key] opens something else in the window, or goes to it, which
+/// Keys' sheet closes for, rather than stand over it with the keys gone from
+/// it (L699).
+bool _opensOther(SiteKey key) => switch (key) {
+  SiteKey.newChat ||
+  SiteKey.findChat ||
+  SiteKey.terminal ||
+  SiteKey.newTerminal ||
+  SiteKey.rename ||
+  SiteKey.pages ||
+  SiteKey.decisions ||
+  SiteKey.threads ||
+  SiteKey.codeDoor ||
+  SiteKey.newPage ||
+  SiteKey.olderChat ||
+  SiteKey.newerChat => true,
+  SiteKey.escape ||
+  SiteKey.newNote ||
+  SiteKey.ctrlDown ||
+  SiteKey.theme ||
+  SiteKey.keys ||
+  SiteKey.address ||
+  SiteKey.close => false,
+};
 
 /// Opens the rename field of what's open, as F2 does: the thread the panel
 /// shows open, whole in its card or given the panel, else a new chat's
@@ -444,6 +470,7 @@ void openDoor(WidgetRef ref, PanelKind kind) {
 /// of its own, puts the cursor in that one, as in any other list
 /// ([actedInPanelProvider]; doors/p1 A).
 void findHere(WidgetRef ref) {
+  ref.read(keysAsksProvider).close();
   if (findInRail(ref)) return;
   final panel = ref.read(sidePanelProvider);
   if (ref.read(panelOwnerProvider) case final ChatId chat
