@@ -45,6 +45,7 @@ import '../shell/window_frame.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/on_top.dart';
 import '../widgets/once_moved.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/swiped_back.dart';
@@ -1126,7 +1127,8 @@ class _TakesBackState extends State<_TakesBack> {
           _ask();
           return true;
         },
-        child: widget.child,
+        // A picture opened whole stands over the navigator itself.
+        child: OnTop(child: widget.child),
       ),
     );
   }
