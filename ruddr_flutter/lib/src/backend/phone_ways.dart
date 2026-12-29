@@ -25,7 +25,7 @@ import 'token_keep.dart';
 /// ways in, on its port, it takes a certificate by its SHA-256 alone, the
 /// PC's key, whatever the platform's roots say of it, and over no proxy;
 /// at [PhoneWays.anywhere], over a stream of [anywhere]'s connection to
-/// [pc]'s server, under the same pin (A332; chat 26's map, part 3);
+/// [pc]'s server, under the same pin (A332);
 /// [PhoneWays.nowhere] it never reaches; any other host's as the
 /// platform's roots say, as before. A client's own `badCertificateCallback`
 /// goes unheard: a certificate the roots refuse elsewhere stays refused.

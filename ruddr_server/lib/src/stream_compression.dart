@@ -6,7 +6,7 @@ import 'package:serverpod/serverpod.dart';
 /// bytes sent as they are, as relic_io 2.0 agreed on dart:io's defaults.
 /// relic_io 2.1 compresses only an upgrade that asks for it, and
 /// Serverpod 4.2.0's socket asks for none, whatever its adapter: a
-/// device's first stream of chat 5's records would go 5.35 MB, not 1.47
+/// device's first stream of a team's long chat would go 5.35 MB, not 1.47
 /// (`docs/probes/s526-stream-compression.md`). An upgrade that asks for
 /// its own compression keeps it.
 ///

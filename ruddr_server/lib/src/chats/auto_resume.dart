@@ -222,7 +222,7 @@ final class AutoResume {
   /// - **its try** comes back on a new process, its session as it ran, with
   ///   its model and effort, waiting for no rest of hc's: the process the
   ///   login stopped holds that login as it lost it, and its sign-in can
-  ///   hold its terminal blocked (chat 38, 2026-12-07); a new one reads the
+  ///   hold its terminal blocked (39 minutes, 2026-12-07); a new one reads the
   ///   stored login again ([_relaunchesLogin]).
   final Future<LoginStatus?> Function(
     AgentKind vendor, {
@@ -2115,7 +2115,7 @@ final class AutoResume {
   /// login's does (S371; agents.md, Auto resume, the login): a login
   /// stopped it, and its login's status is read. The process it ends holds
   /// that login as it lost it, and its sign-in can hold its terminal
-  /// blocked, as chat 38's did for 39 minutes on 2026-12-07; the new one
+  /// blocked, as one chat's did for 39 minutes on 2026-12-07; the new one
   /// reads the stored login again.
   bool _relaunchesLogin(int chatId) {
     final chat = agents.chat(chatId);

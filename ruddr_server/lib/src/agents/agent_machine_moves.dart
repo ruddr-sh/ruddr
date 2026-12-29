@@ -1846,7 +1846,7 @@ final class YourNote extends AgentMove {
 
 /// Another agent's message to it, or the server's line: a mail, a watch
 /// line, a unit's line. While it moves, as through a fresh start, it's
-/// held, and goes in once its new terminal is ready (C11, chat 27).
+/// held, and goes in once its new terminal is ready.
 final class TheirMessage extends AgentMove {
   const TheirMessage({this.handsOver = false});
 
