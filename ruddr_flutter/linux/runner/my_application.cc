@@ -40,7 +40,16 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
-static void shown_cb(MyApplication* self) { self->closed->Shown(); }
+// The window has shown, or is hidden: tells the app which (window_system.dart,
+// ClosedWindow).
+static void turned_cb(MyApplication* self) {
+  if (self->window == nullptr) return;
+  const bool visible = gtk_widget_get_visible(GTK_WIDGET(self->window));
+  if (!self->closed->Tells(visible) || self->closed_channel == nullptr) return;
+  g_autoptr(FlValue) closed = fl_value_new_bool(!visible);
+  fl_method_channel_invoke_method(self->closed_channel, "closed", closed,
+                                  nullptr, nullptr, nullptr);
+}
 
 // Tells Flutter that the pointer has left the window, as nothing does while
 // it's hidden: the ✕ you close it by would open again lit, with its tip.
@@ -123,6 +132,10 @@ static void closed_call_cb(FlMethodChannel* channel, FlMethodCall* call,
   } else if (g_strcmp0(name, "open") == 0) {
     open_window(self);
     fl_method_call_respond_success(call, nullptr, nullptr);
+  } else if (g_strcmp0(name, "closed") == 0) {
+    g_autoptr(FlValue) closed =
+        fl_value_new_bool(!gtk_widget_get_visible(GTK_WIDGET(self->window)));
+    fl_method_call_respond_success(call, closed, nullptr);
   } else {
     fl_method_call_respond_not_implemented(call, nullptr);
   }
@@ -161,7 +174,8 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   g_set_weak_pointer(&self->window, window);
-  g_signal_connect_swapped(window, "show", G_CALLBACK(shown_cb), self);
+  g_signal_connect_swapped(window, "show", G_CALLBACK(turned_cb), self);
+  g_signal_connect_swapped(window, "hide", G_CALLBACK(turned_cb), self);
   // Before Flutter's own and window_manager's, which would end the app.
   g_signal_connect_swapped(window, "delete-event", G_CALLBACK(delete_event_cb),
                            self);

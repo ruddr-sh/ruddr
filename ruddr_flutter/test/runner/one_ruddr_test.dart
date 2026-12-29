@@ -134,12 +134,27 @@ void main() {
       expect(runs, '1 in front');
     });
 
+    test('when you minimize it, close it from the taskbar and open it again, '
+        'then it alone runs, in front, and its app has it open.', () {
+      final runs = after(['open', 'goes-on', 'minimize', 'close', 'open']);
+
+      expect(runs, '1 in front');
+    });
+
     test('when Windows ends it for an update and asks it to close, '
         'then it closes.', () {
       final runs = after(['open', 'goes-on', 'windows-ends', 'close']);
 
       expect(runs, '1 closes');
     });
+  });
+
+  test('Given Ruddr ends as its window closes, '
+      'when its window goes, '
+      'then its app is not told that it goes on closed.', () {
+    final runs = after(['open', 'close', 'goes']);
+
+    expect(runs, '1 closes');
   });
 
   test('Given Ruddr goes on with its window closed, '

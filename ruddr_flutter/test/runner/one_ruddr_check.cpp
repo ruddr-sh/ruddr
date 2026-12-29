@@ -14,14 +14,17 @@
 //   goes-on                its app says it goes on once its window is closed
 //   close | closed         its window is asked to close, then has closed where
 //                          that ends it
+//   goes                   the window of one that ends goes: Windows hides it
+//                          first
 //   windows-ends           Windows ends it, for an update
 //   drawn                  one started closed, by --closed, has its first
 //                          frame drawn
 //   stuck                  a start before it hangs in the door
 //
 // It prints each Ruddr that runs, by its number as they opened, how its window
-// stands, the arguments its app was given, and how long the last start took,
-// in seconds, when it took any.
+// stands, the arguments its app was given, whether its app has its window for
+// closed or for open where it isn't, or was told of it as it ended, and how
+// long the last start took, in seconds, when it took any.
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -48,6 +51,19 @@ struct Ruddr {
   bool hangs = false;
   bool ended = false;
   std::vector<Ask> told;
+  // Whether its app has its window for closed, as it was told, and whether it
+  // was told anything as it ended.
+  bool app_closed = false;
+  bool told_ending = false;
+
+  // Windows shows its window, or hides it, and tells it so.
+  void Turn(bool hides) {
+    if (hides == hidden) return;
+    hidden = hides;
+    if (!window.Tells(!hidden)) return;
+    app_closed = hidden;
+    told_ending = window.ends();
+  }
 };
 
 class Desk {
@@ -77,7 +93,7 @@ class Desk {
       ruddrs_.back().minimized = true;
       front_ = 0;
     } else if (what == "hide") {
-      ruddrs_.back().hidden = true;
+      ruddrs_.back().Turn(true);
       front_ = 0;
     } else if (what == "undrawn") {
       ruddrs_.back().window = ClosedWindow();
@@ -98,9 +114,11 @@ class Desk {
     } else if (what == "close") {
       Ruddr& ruddr = ruddrs_.back();
       if (ruddr.window.Hides(!ruddr.hidden)) {
-        ruddr.hidden = true;
+        ruddr.Turn(true);
         front_ = 0;
       }
+    } else if (what == "goes") {
+      ruddrs_.back().Turn(true);
     } else if (what == "closed") {
       for (Ruddr& ruddr : ruddrs_) ruddr.ended |= ruddr.window.ends();
     } else if (what == "windows-ends") {
@@ -108,9 +126,13 @@ class Desk {
     } else if (what == "drawn") {
       Ruddr& ruddr = ruddrs_.back();
       ruddr.drawn = true;
+      // Its app shows the window that you opened meanwhile, or has it for
+      // closed.
       if (ruddr.window.Drawn()) {
-        ruddr.hidden = false;
+        ruddr.Turn(false);
         front_ = ruddr.number;
+      } else {
+        ruddr.app_closed = true;
       }
     } else {
       std::cerr << "no step: " << step << "\n";
@@ -133,6 +155,12 @@ class Desk {
                : ruddr.number == front_       ? "in front"
                                               : "behind");
       if (!ruddr.given.empty()) says << ", given " << ruddr.given;
+      if (ruddr.told_ending) {
+        says << ", its app told of it";
+      } else if (ruddr.drawn && !ruddr.window.ends() &&
+                 ruddr.app_closed != ruddr.hidden) {
+        says << ", its app has it " << (ruddr.app_closed ? "closed" : "open");
+      }
     }
     if (took_ > 0) says << "; after " << took_ / 1000 << " s";
     return says.str();
@@ -215,7 +243,7 @@ class Desk {
       ruddr.drawn = false;
       ruddr.hidden = true;
     } else {
-      ruddr.window.Shown();
+      ruddr.window.Tells(true);
       front_ = ruddr.number;
     }
     lock.unlock();
@@ -234,9 +262,13 @@ class Desk {
         [&ruddr] { return ruddr.window.ends(); },
         [&ruddr] { return ruddr.window.Opens(); },
         [&ruddr] { return ruddr.minimized; },
-        [&ruddr] { ruddr.minimized = false; },
+        // Restored, a hidden one shows too.
         [&ruddr] {
-          ruddr.hidden = false;
+          ruddr.minimized = false;
+          ruddr.Turn(false);
+        },
+        [&ruddr] {
+          ruddr.Turn(false);
           ruddr.blank = !ruddr.drawn;
         },
         [this, &ruddr] { front_ = ruddr.number; },

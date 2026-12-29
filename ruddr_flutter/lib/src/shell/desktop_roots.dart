@@ -297,6 +297,9 @@ class _DemoFrame implements WindowFrame {
   ValueListenable<bool> get closed => window.closed;
 
   @override
+  Future<bool> closedNow() => window.closedNow();
+
+  @override
   SideWidths get sideWidths => const SideWidths();
 
   @override

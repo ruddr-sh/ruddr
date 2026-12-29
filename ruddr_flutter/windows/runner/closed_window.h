@@ -33,8 +33,13 @@ class ClosedWindow {
   // Whether it's on its way to end.
   bool ends() const { return ends_ || system_ends_; }
 
-  // The app has shown it.
-  void Shown() { drawn_ = true; }
+  // The system has shown it or hidden it, whoever asked, and it's [visible]
+  // now: whether to tell the app, which goes by this alone. Not as Ruddr ends,
+  // whose window the system hides as it takes it away.
+  bool Tells(bool visible) {
+    if (visible) drawn_ = true;
+    return !ends();
+  }
 
   // The app, started with its window closed, has drawn its first frame:
   // whether you opened it meanwhile, so that it shows now.

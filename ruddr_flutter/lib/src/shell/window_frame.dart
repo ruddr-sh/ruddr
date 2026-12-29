@@ -58,6 +58,9 @@ abstract interface class WindowFrame {
   /// a Mac, whose Dock keeps it.
   ValueListenable<bool> get closed;
 
+  /// Whether it's [closed] at this moment, read from the system as it's asked.
+  Future<bool> closedNow();
+
   /// The widths the rail and the side panel were left at, as the window
   /// opened: kept between starts on this machine, and the drawn ones until
   /// a drag sets them (shell.md, *One side panel*).
@@ -163,6 +166,7 @@ class DesktopFrame
       ClosedWindow.here(),
     );
     windowManager.addListener(frame);
+    frame._window?.hear(frame._turned);
     WidgetsBinding.instance.addObserver(frame);
     return frame;
   }
@@ -172,6 +176,7 @@ class DesktopFrame
   void dispose() {
     _resting?.cancel();
     windowManager.removeListener(this);
+    _window?.hear(null);
     WidgetsBinding.instance.removeObserver(this);
   }
 
@@ -237,22 +242,30 @@ class DesktopFrame
   @override
   ValueListenable<bool> get closed => _closed;
 
-  // Whatever hides it or shows it again: ✕, the next start of Ruddr, which
-  // asks the runner, or [bringForward].
   @override
-  void onWindowEvent(String eventName) {
-    if (_window == null || !_shown && !_closed.value) return;
-    switch (eventName) {
-      case 'hide':
-        if (_resting?.isActive ?? false) _keep();
-        _resting?.cancel();
-        _focused.value = false;
-        _closed.value = true;
-      case 'show':
-        _closed.value = false;
-        if (_shown) return;
-        _shown = true;
-        _keepAtRest();
+  Future<bool> closedNow() async {
+    try {
+      return await _window?.closed() ?? false;
+    } catch (error, stack) {
+      _report(error, stack, 'while asking whether the window is closed');
+      return false;
+    }
+  }
+
+  /// Whatever hides it or shows it again, as the runner tells it: ✕, the next
+  /// start of Ruddr, which asks the runner, or [bringForward].
+  void _turned(bool closed) {
+    if (!_shown && !_closed.value) return;
+    if (closed) {
+      if (_resting?.isActive ?? false) _keep();
+      _resting?.cancel();
+      _focused.value = false;
+      _closed.value = true;
+    } else {
+      _closed.value = false;
+      if (_shown) return;
+      _shown = true;
+      _keepAtRest();
     }
   }
 

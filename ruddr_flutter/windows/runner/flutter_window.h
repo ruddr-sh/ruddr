@@ -42,7 +42,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<WindowsAsks> asks_;
 
   // The app's `ruddr/closed` (window_system.dart's ClosedWindow): `goesOn`,
-  // `drawn` and `open`.
+  // `drawn`, `open` and `closed`, which it's told by too.
   void HandleClosed(const flutter::MethodCall<flutter::EncodableValue>& call,
                     flutter::MethodResult<flutter::EncodableValue>& result);
 

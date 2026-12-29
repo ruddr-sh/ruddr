@@ -251,7 +251,7 @@ class _Closed {
   /// Takes the new version, which comes back closed: never while this window
   /// alone holds something you began, or did, which waits for your Reopen, or
   /// for when it no longer does.
-  void _renew() {
+  Future<void> _renew() async {
     final build = _ref.read(installedBuildProvider).value;
     if (build == null || build == _tried) return;
     if (HeldHere.any ||
@@ -259,7 +259,10 @@ class _Closed {
         _ref.read(actsProvider).any((act) => !act.answered)) {
       return _renewLater();
     }
-    _tried = build;
-    unawaited(_ref.read(reopenProvider.notifier).reopen(closed: true));
+    // One it gave up, as you opened the window meanwhile, comes in as you next
+    // close it.
+    if (await _ref.read(reopenProvider.notifier).reopen(closed: true)) {
+      _tried = build;
+    }
   }
 }
