@@ -517,6 +517,7 @@ List<String> codeShownIn(WidgetTester tester, Finder code) {
     matching: find.byWidgetPredicate(
       (widget) =>
           widget is ReviewLineRow ||
+          widget is ReviewPhoneLine ||
           widget is ReviewFoldRow ||
           widget is ReviewRemovedRow ||
           widget is ReviewHeadRow,

@@ -7162,6 +7162,8 @@ class _CodeHead extends StatelessWidget {
           rest: [
             if (file != null && file.status != ReviewFileStatus.changed)
               file.status.label,
+            // A renamed one's status says why it shows no lines.
+            if (file?.binary ?? false) binaryFile,
             if (file?.uncommitted ?? false) notCommitted,
             counts,
           ].join(' · '),

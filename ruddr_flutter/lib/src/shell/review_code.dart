@@ -5036,10 +5036,23 @@ Widget _insetLine(CodeLine row, Widget drawn) {
   );
 }
 
+/// What the code's head says of a file git reads as binary, in a review and
+/// in Files.
+const binaryFile = 'Binary';
+
+/// Why [file] of a review shows no lines, as its head in a lens says it:
+/// binary, or renamed with no line changed; null for one that shows some.
+String? noLinesOf(ReviewFile file) => switch (file) {
+  ReviewFile(binary: true) => binaryFile,
+  ReviewFile(renamedAlone: true) => file.status.label,
+  _ => null,
+};
+
 /// A file's head in a lens (`.sec-h`): its name, bold in the code's font,
-/// and how many of its changes show; a unit's file in a team's review, by
-/// its path in its own repository, not the review's key, with the round
-/// whose patch it is (S131; round 3's `.sec-h`).
+/// why it shows no lines, for one that shows none ([noLinesOf]), and how
+/// many of its changes show; a unit's file in a team's review, by its path
+/// in its own repository, not the review's key, with the round whose patch
+/// it is (S131; round 3's `.sec-h`).
 ///
 /// Its first change's symbol stands only once its file's lines came, and
 /// fades in with them as they [rise] where their still bars stood: no name
@@ -5085,6 +5098,7 @@ class ReviewHeadRow extends StatelessWidget {
           ),
           Text(
             [
+              ?noLinesOf(head.file),
               changesLabel(head.changes),
               if (head.round case final round?) "round $round's patch",
             ].join(' · '),
