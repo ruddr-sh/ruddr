@@ -10,6 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../calls/device_platform.dart' as _i8jthai3;
 
@@ -23,12 +24,14 @@ abstract class AppPlace
     required this.platform,
     required this.front,
     this.chatId,
+    this.shown,
   });
 
   factory AppPlace({
     required _i8jthai3.DevicePlatform platform,
     required bool front,
     int? chatId,
+    List<int>? shown,
   }) = _AppPlaceImpl;
 
   factory AppPlace.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -38,6 +41,11 @@ abstract class AppPlace
       ),
       front: _isc.BoolJsonExtension.fromJson(jsonSerialization['front']),
       chatId: jsonSerialization['chatId'] as int?,
+      shown: jsonSerialization['shown'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<int>>(
+              jsonSerialization['shown'],
+            ),
     );
   }
 
@@ -50,6 +58,14 @@ abstract class AppPlace
   /// The chat it shows, in front or behind; null for none.
   int? chatId;
 
+  /// The calls it has shown you, by their ids, the newest last (S834): as
+  /// its quiet toast, or in the chat you read there. A call no app says it
+  /// showed within 10 s goes on to your phone. Null from an app that
+  /// doesn't tell, as one from before it, whose toast counts as shown as
+  /// it's sent; an app tells it once this server said it hears it
+  /// ([CallEventKind.hearsShown]).
+  List<int>? shown;
+
   /// Returns a shallow copy of this [AppPlace]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -57,6 +73,7 @@ abstract class AppPlace
     _i8jthai3.DevicePlatform? platform,
     bool? front,
     int? chatId,
+    List<int>? shown = const _isc.$UndefinedList<int>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -65,6 +82,7 @@ abstract class AppPlace
       'platform': platform.toJson(),
       'front': front,
       if (chatId != null) 'chatId': chatId,
+      if (shown != null) 'shown': shown?.toJson(),
     };
   }
 
@@ -75,6 +93,7 @@ abstract class AppPlace
       'platform': platform.toJson(),
       'front': front,
       if (chatId != null) 'chatId': chatId,
+      if (shown != null) 'shown': shown?.toJson(),
     };
   }
 
@@ -91,10 +110,12 @@ class _AppPlaceImpl extends AppPlace {
     required _i8jthai3.DevicePlatform platform,
     required bool front,
     int? chatId,
+    List<int>? shown,
   }) : super._(
          platform: platform,
          front: front,
          chatId: chatId,
+         shown: shown,
        );
 
   /// Returns a shallow copy of this [AppPlace]
@@ -105,11 +126,15 @@ class _AppPlaceImpl extends AppPlace {
     _i8jthai3.DevicePlatform? platform,
     bool? front,
     Object? chatId = _Undefined,
+    List<int>? shown = const _isc.$UndefinedList<int>(),
   }) {
     return AppPlace(
       platform: platform ?? this.platform,
       front: front ?? this.front,
       chatId: chatId is int? ? chatId : this.chatId,
+      shown: shown is _isc.UndefinedSentinel
+          ? this.shown?.map((e0) => e0).toList()
+          : shown,
     );
   }
 }

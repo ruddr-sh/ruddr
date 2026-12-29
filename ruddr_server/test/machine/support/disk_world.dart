@@ -80,8 +80,8 @@ final class DiskWorld {
     addTearDown(watch.cancel);
     final ended = streamsEnded = {};
     final untold = <String>{};
-    void keeps(String call, Stream<Object?> stream, {bool tellsFirst = true}) {
-      if (tellsFirst) untold.add(call);
+    void keeps(String call, Stream<Object?> stream) {
+      untold.add(call);
       final kept = stream.listen(
         (_) => untold.remove(call),
         onError: (Object error) => ended[call] = '$error',
@@ -91,10 +91,9 @@ final class DiskWorld {
     }
 
     keeps('agents.watchFleet', client.agents.watchFleet());
-    // One that tells nothing till a call comes.
     final place = StreamController<AppPlace>();
     addTearDown(place.close);
-    keeps('calls.watch', client.calls.watch(place.stream), tellsFirst: false);
+    keeps('calls.watch', client.calls.watch(place.stream));
     keeps('chats.watchList', client.chats.watchList());
     keeps('chats.watchModels', client.chats.watchModels(null));
     keeps('decisions.watch', client.decisions.watch());

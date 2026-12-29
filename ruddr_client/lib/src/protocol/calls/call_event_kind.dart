@@ -15,12 +15,19 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// What a call event tells.
 enum CallEventKind implements _isc.SerializableModel {
   call,
+
+  /// The first of a stream (S834): this server hears which calls the app
+  /// has shown ([AppPlace.shown]). An app from before it reads it as
+  /// unknown, and one that does tells an older server nothing.
+  hearsShown,
   unknown;
 
   static CallEventKind fromJson(String name) {
     switch (name) {
       case 'call':
         return CallEventKind.call;
+      case 'hearsShown':
+        return CallEventKind.hearsShown;
       case 'unknown':
         return CallEventKind.unknown;
       default:

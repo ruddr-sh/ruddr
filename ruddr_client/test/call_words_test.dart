@@ -8,6 +8,42 @@ import 'package:test/test.dart';
 /// notification reads it, its heading over its title.
 void main() {
   test(
+    "Given the heading of Search · beta's decision, "
+    'when it is read back, '
+    'then it names Search · beta, and a decision (S834).',
+    () {
+      final heading = headingOf(
+        CallType.decision,
+        decision: DecisionKind.one,
+        chatName: 'Search · beta',
+      );
+
+      expect(headedBy(CallType.decision, heading), (
+        chatName: 'Search · beta',
+        decision: null,
+      ));
+    },
+  );
+
+  test(
+    "Given the heading of Observações's check, "
+    'when it is read back, '
+    'then it names Observações, and a check (S834).',
+    () {
+      final heading = headingOf(
+        CallType.decision,
+        decision: DecisionKind.check,
+        chatName: 'Observações',
+      );
+
+      expect(headedBy(CallType.decision, heading), (
+        chatName: 'Observações',
+        decision: DecisionKind.check,
+      ));
+    },
+  );
+
+  test(
     "Given Search's decision, its question in Markdown naming chat 26, Design pages, "
     'when its notification is written, '
     'then it reads "Search · Decision" over the question\'s words, chat 26 by its name.',

@@ -26,6 +26,7 @@ abstract class CallView
     required this.chatId,
     this.decisionId,
     this.approvalId,
+    this.threadId,
     required this.at,
     this.showAs,
     this.chatName,
@@ -42,6 +43,7 @@ abstract class CallView
     required int chatId,
     int? decisionId,
     String? approvalId,
+    int? threadId,
     required DateTime at,
     _ikcosy4h.CallShow? showAs,
     String? chatName,
@@ -59,6 +61,7 @@ abstract class CallView
       chatId: jsonSerialization['chatId'] as int,
       decisionId: jsonSerialization['decisionId'] as int?,
       approvalId: jsonSerialization['approvalId'] as String?,
+      threadId: jsonSerialization['threadId'] as int?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       showAs: jsonSerialization['showAs'] == null
           ? null
@@ -93,6 +96,10 @@ abstract class CallView
 
   String? approvalId;
 
+  /// The side thread whose answer it is, by its row's id (S834): a turn's
+  /// alone, which its words are and its Open opens; null for the chat's own.
+  int? threadId;
+
   /// When the call was made.
   DateTime at;
 
@@ -110,8 +117,8 @@ abstract class CallView
   /// A decision's kind, a check's words differing from a decision's.
   _ie8t60ou.DecisionKind? decisionKind;
 
-  /// Its item's title: the decision's question, the Allow?'s summary, the
-  /// stop, or the reply's or the turn's first line.
+  /// Its item's title: the decision's question, the Allow?'s summary, why
+  /// its agent stopped (S834), or the reply's or the turn's first line.
   String? title;
 
   /// The names of the chats its title numbers, as `chat 26` (S376), as the
@@ -132,6 +139,7 @@ abstract class CallView
     int? chatId,
     int? decisionId,
     String? approvalId,
+    int? threadId,
     DateTime? at,
     _ikcosy4h.CallShow? showAs,
     String? chatName,
@@ -150,6 +158,7 @@ abstract class CallView
       'chatId': chatId,
       if (decisionId != null) 'decisionId': decisionId,
       if (approvalId != null) 'approvalId': approvalId,
+      if (threadId != null) 'threadId': threadId,
       'at': at.toJson(),
       if (showAs != null) 'showAs': showAs?.toJson(),
       if (chatName != null) 'chatName': chatName,
@@ -170,6 +179,7 @@ abstract class CallView
       'chatId': chatId,
       if (decisionId != null) 'decisionId': decisionId,
       if (approvalId != null) 'approvalId': approvalId,
+      if (threadId != null) 'threadId': threadId,
       'at': at.toJson(),
       if (showAs != null) 'showAs': showAs?.toJson(),
       if (chatName != null) 'chatName': chatName,
@@ -196,6 +206,7 @@ class _CallViewImpl extends CallView {
     required int chatId,
     int? decisionId,
     String? approvalId,
+    int? threadId,
     required DateTime at,
     _ikcosy4h.CallShow? showAs,
     String? chatName,
@@ -210,6 +221,7 @@ class _CallViewImpl extends CallView {
          chatId: chatId,
          decisionId: decisionId,
          approvalId: approvalId,
+         threadId: threadId,
          at: at,
          showAs: showAs,
          chatName: chatName,
@@ -230,6 +242,7 @@ class _CallViewImpl extends CallView {
     int? chatId,
     Object? decisionId = _Undefined,
     Object? approvalId = _Undefined,
+    Object? threadId = _Undefined,
     DateTime? at,
     Object? showAs = _Undefined,
     Object? chatName = _Undefined,
@@ -245,6 +258,7 @@ class _CallViewImpl extends CallView {
       chatId: chatId ?? this.chatId,
       decisionId: decisionId is int? ? decisionId : this.decisionId,
       approvalId: approvalId is String? ? approvalId : this.approvalId,
+      threadId: threadId is int? ? threadId : this.threadId,
       at: at ?? this.at,
       showAs: showAs is _ikcosy4h.CallShow? ? showAs : this.showAs,
       chatName: chatName is String? ? chatName : this.chatName,

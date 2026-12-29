@@ -55,6 +55,21 @@
         "payload": "{\"callId\":\"43\",\"chatId\":\"12\",\"posted\":\"1766286000000\",\"type\":\"finished\"}"
       }
     },
+    "thread": {
+      "note": "vXPKGQpiMWURHrx89mwDAOEqqOSbsUI3UGk61zY4hSZW8Dx1I33sASgPt5M4PnjIre9GZPmyc5lWDXCq1hkVPWRvRhpi0gGvYQrOK0pGvxBwDymDSdOlw1SuW5aqnnuGZLJ2BzOcLC0Zj6OYXqGiAkYinhWtIZU5PSbHTPIfI_5W-smbZHkQFlVo0jQOM8lLWkgCDbH_oIK1ssg_0WZ_DuGb6kvTcnnUsEs4YA",
+      "fields": {
+        "type": "finished",
+        "callId": "44",
+        "chatId": "12",
+        "threadId": "9",
+        "heading": "Search · Finished",
+        "title": "Yes, in both places."
+      },
+      "kept": {
+        "NotificationId": 44,
+        "payload": "{\"callId\":\"44\",\"chatId\":\"12\",\"posted\":\"1766286000000\",\"threadId\":\"9\",\"type\":\"finished\"}"
+      }
+    },
     "kindAlone": {
       "note": "PFthDpyQP3YmnEwFHcjDXZ7YjX0Ktnj4-Lpo7WQD5TfyYMC4sMFwfs38HQw_7FU8169AW0YGWOEjoW_exo6auGHcv-5hfA-N7tkI3XEmD7BOK3ZRj642Q2QFKUcWuBRCGl5AvA",
       "fields": {

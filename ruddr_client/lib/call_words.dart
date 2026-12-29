@@ -82,6 +82,23 @@ String headingOf(CallType type, {DecisionKind? decision, String? chatName}) =>
       _ => kindOf(type, decision),
     };
 
+/// What [heading], a call of [type]'s as [headingOf] titled it, says
+/// (S834): its chat's name, null for none, and that its decision is a check,
+/// whose kind has words of its own; null for any other.
+({String? chatName, DecisionKind? decision}) headedBy(
+  CallType type,
+  String heading,
+) {
+  final kind = kindOf(type, DecisionKind.check);
+  final dot = heading.lastIndexOf(' · ');
+  return (
+    chatName: dot < 0 ? null : heading.substring(0, dot),
+    decision: type == CallType.decision && heading.endsWith(kind)
+        ? DecisionKind.check
+        : null,
+  );
+}
+
 /// The [title] of a call of [type] as a system notification says it, which
 /// draws no marks: words its agent wrote ([titleWrittenOf]) as their first
 /// line's words, as their bubble reads them (A69), each chat [chats] lists

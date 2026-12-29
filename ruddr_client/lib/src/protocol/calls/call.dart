@@ -26,6 +26,7 @@ abstract class Call
     this.decisionId,
     this.approvalId,
     required this.at,
+    this.threadId,
   });
 
   factory Call({
@@ -36,6 +37,7 @@ abstract class Call
     int? decisionId,
     String? approvalId,
     required DateTime at,
+    int? threadId,
   }) = _CallImpl;
 
   factory Call.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -47,6 +49,7 @@ abstract class Call
       decisionId: jsonSerialization['decisionId'] as int?,
       approvalId: jsonSerialization['approvalId'] as String?,
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      threadId: jsonSerialization['threadId'] as int?,
     );
   }
 
@@ -70,6 +73,10 @@ abstract class Call
   /// When it was made.
   DateTime at;
 
+  /// The side thread whose answer it is, by its row's id (S834); null for
+  /// any other. Last, as a migration adds its column.
+  int? threadId;
+
   /// Returns a shallow copy of this [Call]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -81,6 +88,7 @@ abstract class Call
     int? decisionId,
     String? approvalId,
     DateTime? at,
+    int? threadId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -93,6 +101,7 @@ abstract class Call
       if (decisionId != null) 'decisionId': decisionId,
       if (approvalId != null) 'approvalId': approvalId,
       'at': at.toJson(),
+      if (threadId != null) 'threadId': threadId,
     };
   }
 
@@ -107,6 +116,7 @@ abstract class Call
       if (decisionId != null) 'decisionId': decisionId,
       if (approvalId != null) 'approvalId': approvalId,
       'at': at.toJson(),
+      if (threadId != null) 'threadId': threadId,
     };
   }
 
@@ -127,6 +137,7 @@ class _CallImpl extends Call {
     int? decisionId,
     String? approvalId,
     required DateTime at,
+    int? threadId,
   }) : super._(
          id: id,
          type: type,
@@ -135,6 +146,7 @@ class _CallImpl extends Call {
          decisionId: decisionId,
          approvalId: approvalId,
          at: at,
+         threadId: threadId,
        );
 
   /// Returns a shallow copy of this [Call]
@@ -149,6 +161,7 @@ class _CallImpl extends Call {
     Object? decisionId = _Undefined,
     Object? approvalId = _Undefined,
     DateTime? at,
+    Object? threadId = _Undefined,
   }) {
     return Call(
       id: id is int? ? id : this.id,
@@ -158,6 +171,7 @@ class _CallImpl extends Call {
       decisionId: decisionId is int? ? decisionId : this.decisionId,
       approvalId: approvalId is String? ? approvalId : this.approvalId,
       at: at ?? this.at,
+      threadId: threadId is int? ? threadId : this.threadId,
     );
   }
 }

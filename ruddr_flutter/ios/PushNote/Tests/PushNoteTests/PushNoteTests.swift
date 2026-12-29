@@ -81,6 +81,20 @@ final class PushNoteTests: XCTestCase {
     XCTAssertEqual(ids, [42, 43])
   }
 
+  func testGivenANoteOfASideThreadsAnswerWhenShownThenItKeepsTheThreadItsTapOpens() {
+    let fixture = Fixture.here
+
+    let shown = PushNote.shown(userInfo: fixture.message("thread"), key: fixture.key, posted: posted)
+
+    XCTAssertEqual(
+      shown.payload,
+      [
+        "type": "finished", "chatId": "12", "threadId": "9", "callId": "44",
+        "posted": "1766286000000",
+      ]
+    )
+  }
+
   func testGivenANoteNamingNoRowAsAnEarlierServersWhenShownThenItGoesUnderTheSecondItWasPosted() {
     let fixture = Fixture.here
 
@@ -161,7 +175,7 @@ final class PushNoteTests: XCTestCase {
 
   func testGivenTheCallsShownWhenWhatTheyKeepIsWrittenThenItIsTheAppsNotificationIdAndItsPayloadAsJSONAsTheAppsTestsReadThem() throws {
     let fixture = Fixture.here
-    let names = ["words", "finished", "finishedAgain", "disk"]
+    let names = ["words", "finished", "finishedAgain", "thread", "disk"]
     let shown = names.map {
       PushNote.shown(userInfo: fixture.message($0), key: fixture.key, posted: posted)
     }

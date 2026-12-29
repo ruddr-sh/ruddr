@@ -10,3 +10,10 @@ fields:
   front: bool
   ### The chat it shows, in front or behind; null for none.
   chatId: int?
+  ### The calls it has shown you, by their ids, the newest last (S834): as
+  ### its quiet toast, or in the chat you read there. A call no app says it
+  ### showed within 10 s goes on to your phone. Null from an app that
+  ### doesn't tell, as one from before it, whose toast counts as shown as
+  ### it's sent; an app tells it once this server said it hears it
+  ### ([CallEventKind.hearsShown]).
+  shown: List<int>?

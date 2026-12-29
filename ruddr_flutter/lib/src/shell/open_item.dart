@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/call.dart';
 import '../model/chat.dart';
+import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../theme/form_factor.dart';
@@ -81,11 +82,13 @@ final pageOverChatProvider = Provider.family<PageId?, DecisionShows>(
 /// and so the page over it, its panel's (A60). A page's question opens its
 /// page, the question beside it, on the desktop ([SidePanelNotifier.open]),
 /// and on the phone the page full screen ([openOnPhone]), each in [chat]'s
-/// panel.
+/// panel. An answer in its side [thread] opens that thread beside it, on the
+/// phone over it (S834).
 void openItem(
   WidgetRef ref,
   ChatId chat, {
   DecisionId? decision,
+  ChatThreadId? thread,
   required DecisionShows shows,
 }) {
   if (shows == DecisionShows.ownScreen) {
@@ -93,7 +96,9 @@ void openItem(
     // came from*): the chat over Home, whatever stood over it closed, then
     // its decision over the chat.
     ref.read(phoneLineProvider.notifier).afresh(() => _onItsThread(ref, chat));
-    if (decision != null) ref.read(sidePanelProvider.notifier).open(decision);
+    final panel = ref.read(sidePanelProvider.notifier);
+    if (decision != null) panel.open(decision);
+    if (thread != null) panel.openThread(chat, thread);
     return;
   }
   ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
@@ -104,6 +109,7 @@ void openItem(
       ref.read(pageOverChatProvider(shows)) != null) {
     panel.close();
   }
+  if (thread != null) panel.openThread(chat, thread);
 }
 
 /// Opens what a call of [item] is about, as [openItem] does; one of no
@@ -117,7 +123,13 @@ void openCall(WidgetRef ref, CallItem item, {required DecisionShows shows}) {
   ref.read(phoneFrameProvider).closeOver();
   switch (item.chat) {
     case final chat?:
-      openItem(ref, chat, decision: item.decision, shows: shows);
+      openItem(
+        ref,
+        chat,
+        decision: item.decision,
+        thread: item.thread,
+        shows: shows,
+      );
     case null:
       openHome(ref);
   }

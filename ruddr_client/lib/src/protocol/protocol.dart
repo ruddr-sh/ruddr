@@ -1707,6 +1707,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i1ptz1t8.ChatImage>?>,
           _isc.getType<List<_iiw4xunc.MessageChip>>,
           _isc.getType<List<_iiw4xunc.MessageChip>?>,
+          _isc.getType<List<int>>,
+          _isc.getType<List<int>?>,
           _isc.getType<Map<int, String?>>,
           _isc.getType<Map<int, String?>?>,
           _isc.getType<List<_ir1itzfs.ServerChange>>,
@@ -1727,8 +1729,6 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_i6x84fa7.TeamMember>?>,
           _isc.getType<List<_i2wdaqwy.AnsweredThread>>,
           _isc.getType<List<_i2wdaqwy.AnsweredThread>?>,
-          _isc.getType<List<int>>,
-          _isc.getType<List<int>?>,
           _isc.getType<List<_imlcyme6.PlaceDraft>>,
           _isc.getType<List<_imlcyme6.PlaceDraft>?>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>>,
@@ -5074,6 +5074,15 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
+    }
+    if (t == _isc.getType<List<int>?>()) {
+      return (data != null
+              ? (data as List).map((e) => deserialize<int>(e)).toList()
+              : null)
+          as T;
+    }
     if (t == Map<int, String?>) {
       return Map.fromEntries(
             (data as List).map(
@@ -5219,15 +5228,6 @@ class Protocol extends _isc.SerializationManager
               ? (data as List)
                     .map((e) => deserialize<_i2wdaqwy.AnsweredThread>(e))
                     .toList()
-              : null)
-          as T;
-    }
-    if (t == List<int>) {
-      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
-    }
-    if (t == _isc.getType<List<int>?>()) {
-      return (data != null
-              ? (data as List).map((e) => deserialize<int>(e)).toList()
               : null)
           as T;
     }

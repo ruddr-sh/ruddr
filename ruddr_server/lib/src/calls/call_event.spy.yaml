@@ -1,5 +1,6 @@
 ### The calls' stream's one envelope (SPEC §12.1; calls.watch): each call
-### made while the app watches, with no snapshot.
+### made while the app watches, with no snapshot, after one that says what
+### this server hears of them (S834).
 class: CallEvent
 fields:
   kind: CallEventKind

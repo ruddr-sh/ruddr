@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:ruddr_client/disk_words.dart' as words;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
-import '../calls/fcm_sender.dart' show PushData, PushWords;
+import '../calls/fcm_sender.dart' show PushData, PushWords, Pushed;
 import '../generated/protocol.dart';
 import '../server_clock.dart';
 import '../tells_in_order.dart';
@@ -54,7 +54,7 @@ final class DiskTroubles {
 
   /// Pushes a call to your phones, and tells it gone, as the calls'
   /// (FcmSender): none without them.
-  final Future<List<int>> Function(int call, PushData data, PushWords? words)?
+  final Future<Pushed> Function(int call, PushData data, PushWords? words)?
   push;
   final Future<void> Function(int call, PushData data, List<int> reached)? gone;
 
@@ -347,7 +347,7 @@ final class DiskTroubles {
   /// Calls your phones of what began [since], with [words]; the devices it
   /// reached.
   Future<List<int>> _call(DateTime since, PushWords words) async =>
-      await push?.call(_callIdOf(since), _data, words) ?? const [];
+      (await push?.call(_callIdOf(since), _data, words))?.reached ?? const [];
 
   Future<void> _callGone(DateTime since, List<int>? reached) async {
     if (reached == null || reached.isEmpty) return;
@@ -364,6 +364,7 @@ final class DiskTroubles {
     chatId: null,
     decisionId: null,
     approvalId: null,
+    threadId: null,
   );
 
   /// Runs [step] after those before it, logging what it could not [what].

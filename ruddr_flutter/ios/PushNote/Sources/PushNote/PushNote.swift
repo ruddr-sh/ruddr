@@ -58,6 +58,8 @@ public enum PushNote {
     if let chat { kept["chatId"] = chat }
     if let decision = fields["decisionId"] { kept["decisionId"] = decision }
     if let approval = fields["approvalId"], !approval.isEmpty { kept["approvalId"] = approval }
+    // The side thread whose answer it is, which its tap opens (S834).
+    if let thread = fields["threadId"] { kept["threadId"] = thread }
     // Its call's own row on the server, which no other call has, however
     // many pushes come at once: as the app's own post takes it (push.dart,
     // CallNotifications.post; S564). A server from before it names none:

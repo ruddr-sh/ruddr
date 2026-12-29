@@ -347,6 +347,7 @@ void main() {
           platform: TargetPlatform.android,
           front: true,
           chat: ChatState.search.id,
+          shown: [CallsPage.searchDecision.id],
         ),
       );
     },
