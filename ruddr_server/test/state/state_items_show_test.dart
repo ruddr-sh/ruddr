@@ -29,10 +29,9 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 11, 11, 18, 40),
-              withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               coordinator.token,
               topic: 'sync',
               kind: DecisionKind.one,
@@ -131,10 +130,9 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 11, 11, 18, 40),
-              withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               coordinator.token,
               topic: 'sync',
               kind: DecisionKind.one,
@@ -149,7 +147,7 @@ void main() {
               waits: 'sync/p1',
               markdown: 'Server half built',
             );
-            await world.decisions!.settle(coordinator.token, 'sync/p1', ['A']);
+            await world.decisions.settle(coordinator.token, 'sync/p1', ['A']);
           });
 
           test(

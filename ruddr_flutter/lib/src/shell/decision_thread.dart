@@ -893,10 +893,9 @@ String? awayNameOf(Chat agent) =>
     awayFromNotes(agent) ? teamNameOf(agent) : null;
 
 /// Whether [agent], a chat's, takes none of your notes until it is back,
-/// which never resumes for them: it is paused or pausing, or has no
-/// terminal. One at rest with no process starts for them ([Chat.asleep]).
-bool awayFromNotes(Chat agent) =>
-    agent.paused || agent.pausing || agent.agentId == null && !agent.asleep;
+/// which they never bring about: it is archived, and Reopen brings it back.
+/// Any other wakes for them, whatever ended its process (S462).
+bool awayFromNotes(Chat agent) => agent.archived;
 
 /// What a note is on in its page, as its card there says it (page 9's
 /// `.card .on`): `On “Mark all read”`, the element's words stronger, and

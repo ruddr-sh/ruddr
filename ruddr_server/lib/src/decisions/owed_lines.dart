@@ -4,6 +4,36 @@ import '../generated/protocol.dart';
 /// it's typed in, with its time, and the id its source keeps it by.
 typedef OwedLine = ({int id, DateTime at, String line});
 
+/// One of yours a chat's agent is owed, a note, an answer, a write on a page
+/// or a question on its state: its time; its place in the order the server
+/// took yours since it started, 0 for one from before; its line as it's
+/// typed in, before its images; their paths; and the command that answers
+/// it, which ends its line, as an answer's settle does (L332;
+/// ChatImages.watchLineWith).
+typedef OwedOfYours = ({
+  DateTime at,
+  int taken,
+  String line,
+  List<String> paths,
+  String? then,
+});
+
+/// Your questions on the chats' state (StateService), which go in with your
+/// notes and answers, in their order, and wake a chat's agent as those do
+/// (S893; DecisionService).
+abstract interface class OwedQuestions {
+  /// Whether chat [chatId]'s agent is owed one now.
+  bool owes(int chatId);
+
+  /// Those chat [chatId]'s agent is owed now, each block's in its order;
+  /// and by block's row, the number of the latest of them.
+  ({List<OwedOfYours> lines, Map<int, int> upTo}) owedTo(int chatId);
+
+  /// Keeps that each block's up to the number [upTo] names went into its
+  /// chat's agent.
+  Future<void> given(Map<int, int> upTo);
+}
+
 /// A source of lines a chat's agent is owed beside your notes and answers
 /// (decisions.md): a member's asks, to its coordinator (S55), a unit's
 /// steps, to its members and its coordinator (S79), and the wakes agents

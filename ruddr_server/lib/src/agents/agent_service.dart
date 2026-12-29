@@ -9516,10 +9516,10 @@ final class AgentService {
   }
 
   /// Wakes chat [chatId]'s agent for your note or answer on its decision,
-  /// page or review, owed to it as it goes (S462; §21), as your message
-  /// wakes it ([send]): one paused or pausing past its mark resumes, and
-  /// an ended one on the session it ran last, as its record's rules say
-  /// ([m.YourNote]). Nothing is held for it: the note waits where it is,
+  /// page or review, or your question on its state (S893), owed to it as it
+  /// goes (S462; §21), as your message wakes it ([send]): one paused or
+  /// pausing past its mark resumes, and an ended one on the session it ran
+  /// last, as its record's rules say ([m.YourNote]). Nothing is held for it: the note waits where it is,
   /// typed once its agent is ready ([readyChats]). Returns why it wakes
   /// nothing, for one archived, or ended with no session to resume, which
   /// stays as it is, its note owed; none when it wakes, or when it's awake

@@ -3259,10 +3259,10 @@ final class PageService {
   /// ([_givesNothing]) has no line. Only the threads of pages whose latest
   /// of yours is past what their agent was given are read ([_lastYours];
   /// S491), as [DecisionService._owedTo]'s.
-  Future<({List<_OwedLine> lines, Map<int, int> upTo})> _owedTo(
+  Future<({List<OwedOfYours> lines, Map<int, int> upTo})> _owedTo(
     int chatId,
   ) async {
-    final lines = <_OwedLine>[];
+    final lines = <OwedOfYours>[];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (row.holder != chatId) continue;
@@ -4420,19 +4420,6 @@ typedef _Tag = ({
   String name,
   List<(String, String?)> attributes,
   String? text,
-});
-
-/// A line a chat's agent is owed of a page's note or write, as
-/// [PageService._owedTo] gives it: its time, its place in the order the
-/// server took it, its line as a watch prints it, its images' paths, and
-/// the command that answers it, which ends its line, as an answer's settle
-/// does (L332; [ChatImages.watchLineWith]).
-typedef _OwedLine = ({
-  DateTime at,
-  int taken,
-  String line,
-  List<String> paths,
-  String? then,
 });
 
 /// One of yours, a note, an answer or a write, in a batch of yours its

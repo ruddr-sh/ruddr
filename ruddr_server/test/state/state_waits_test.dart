@@ -33,17 +33,16 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 11, 11, 18, 12),
-              withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               coordinator.token,
               topic: 'sync',
               kind: DecisionKind.one,
               waits: true,
               markdown: batchSize,
             );
-            decisionId = world.decisions!
+            decisionId = world.decisions
                 .decisionIn(world.projectOf(coordinator), 'sync/p1')!
                 .id!;
           });
@@ -98,10 +97,9 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 11, 11, 18, 12),
-              withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               coordinator.token,
               topic: 'sync',
               kind: DecisionKind.one,
@@ -142,10 +140,9 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 11, 11, 18, 12),
-              withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               coordinator.token,
               topic: 'sync',
               kind: DecisionKind.one,
@@ -168,7 +165,7 @@ void main() {
 
             setUpAll(() async {
               world.clock = DateTime(2026, 11, 11, 18, 30);
-              await world.decisions!.settle(coordinator.token, 'sync/p1', [
+              await world.decisions.settle(coordinator.token, 'sync/p1', [
                 'A',
               ]);
               await until(
@@ -221,10 +218,9 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 11, 13, 18),
-              withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               coordinator.token,
               topic: 'sync',
               kind: DecisionKind.one,
@@ -291,10 +287,9 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 11, 11, 18, 12),
-              withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               coordinator.token,
               topic: 'sync',
               kind: DecisionKind.one,
@@ -338,11 +333,10 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 11, 11, 18, 12),
-              withDecisions: true,
             );
             coordinator = await world.coordinatorOf('sync');
             final site = await world.coordinatorOf('site');
-            await world.decisions!.open(
+            await world.decisions.open(
               site.token,
               topic: 'sync',
               kind: DecisionKind.one,

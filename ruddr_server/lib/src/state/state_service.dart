@@ -15,6 +15,7 @@ import '../chats/box_drafts.dart' show BoxSend;
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';
 import '../decisions/decision_service.dart';
+import '../decisions/owed_lines.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
@@ -22,7 +23,6 @@ import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../sent_in.dart';
 import '../serial.dart';
-import '../transcripts/adapter.dart' show typedNote;
 import '../units/unit_rows.dart';
 
 /// The chats' state (quiet.md, The state; design page 8, What the agent
@@ -97,10 +97,10 @@ import '../units/unit_rows.dart';
 /// a block), `thread.jsonl` in its folder: a JSON line for each, written
 /// whole, once, in the order the server takes it, numbered per block as
 /// `q1`, `q2`…, never changed, and gone with the folder. You ask from the
-/// app; each question is typed into the chat's agent once, as a note is
-/// ([typedNote]), and the agent answers with `ruddr state reply`. A
-/// dropped block takes no new question, but takes answers until it's
-/// cleared.
+/// app; each question goes into the chat's agent once, with your notes and
+/// as they do ([OwedQuestions]; S893), and the agent answers with
+/// `ruddr state reply`. A dropped block takes no new question, but takes
+/// answers until it's cleared.
 ///
 /// Each time you open a chat's state, as the app tells it seen as it opens,
 /// is logged (S87; [StateOpen]): when, the items you read in it, and the chat's
@@ -117,7 +117,7 @@ import '../units/unit_rows.dart';
 /// ([landsOf]), and every chat's when you last closed its panel
 /// ([closed]). The start cleared once what round 3 retired
 /// ([_clearRetired]).
-final class StateService {
+final class StateService implements OwedQuestions {
   StateService({
     required this.directory,
     required this.withSession,
@@ -142,11 +142,13 @@ final class StateService {
   /// members `--who` names in the caller's team.
   final TeamService team;
 
-  /// The agents your questions are typed into; without it, none is.
+  /// The agents your questions go to, each of which takes what you picked in
+  /// one in a form of its own.
   final AgentService? agents;
 
   /// The decisions an item's `--waits` names, which tell as each settles;
-  /// without them, `--waits` names none.
+  /// without them, `--waits` names none. They type your questions into the
+  /// agents with your notes (S893); without them, none is.
   final DecisionService? decisions;
 
   /// A chat's row on the rail, as the chat list reads it (S87): the
@@ -222,16 +224,6 @@ final class StateService {
   /// The chat whose headline changed, as each does.
   final _headlineChanges = StreamController<int>.broadcast(sync: true);
 
-  /// The chats whose questions go into their agent typed, until hc
-  /// answers.
-  final _typing = <int>{};
-
-  /// Each chat's questions going in, until hc's answer is kept ([_typing]).
-  final _goingIn = KeyedSerial<int>('questions going in');
-
-  /// The chats whose agent was ready again while their questions went in.
-  final _readyMeanwhile = <int>{};
-
   /// Your questions that never reached their agent, by their block's
   /// row and their number, as this server knows it (S192): asked since
   /// it started, and never handed to hc, or handed and refused outright.
@@ -239,9 +231,6 @@ final class StateService {
   /// typed in; one asked before the start isn't known here. An item
   /// cleared drops these alone's images ([_clear]).
   final _neverGiven = <(int, int)>{};
-
-  /// The agents ready again, as [agents] tells them.
-  StreamSubscription<int>? _ready;
 
   /// The decisions as each changes, as [decisions] tells them.
   StreamSubscription<Decision>? _decisionChanges;
@@ -265,9 +254,9 @@ final class StateService {
 
   /// Reads the rows kept and the seen marks, and catches each row up to
   /// its folder: a folder without its row gets one, and a row without its
-  /// folder goes. Then reads the headlines and the threads, types the
-  /// questions owed into each agent once it's ready, and follows the
-  /// decisions the items wait on. The log of the opens loses those older
+  /// folder goes. Then reads the headlines and the threads, gives the
+  /// decisions the questions owed, which go in with your notes, and follows
+  /// the decisions the items wait on. The log of the opens loses those older
   /// than a year (S87). Once it's read, clears what round 3 retired
   /// ([_clearRetired]), then marks the versions written before S331
   /// ([_markLines]), each in turn with the writes.
@@ -312,14 +301,8 @@ final class StateService {
           );
         }
       }
-      // What an agent was owed, as one paused, goes in once it's ready.
-      _ready = agents?.readyChats.listen((chatId) {
-        if (_typing.contains(chatId)) {
-          _readyMeanwhile.add(chatId);
-        } else {
-          unawaited(_typeOwed(chatId));
-        }
-      });
+      // Yours not typed in yet go in from there, with your notes.
+      decisions?.questions = this;
       // An item shows the decision it waits on until it's settled.
       _decisionChanges = decisions?.rowChanges.listen(
         (decision) => unawaited(
@@ -372,14 +355,7 @@ final class StateService {
   Future<void> close() async {
     _closing = true;
     await _marking;
-    await _ready?.cancel();
     await _decisionChanges?.cancel();
-    // What goes in now is kept as given before the next start owes it again
-    // (S750): the agents' own stop, meanwhile, ends the wait for hc.
-    await _goingIn.idle.timeout(
-      const Duration(seconds: 10),
-      onTimeout: () => const [],
-    );
     await _writes.idle;
     await _changes.close();
     await _numbered.close();
@@ -1326,7 +1302,8 @@ final class StateService {
   /// Your question [text] on block [block] of chat [chatId], from the app
   /// (quiet.md, Questions on a block): the next entry of the block's
   /// thread, as `q1`, told as the block changed, its version and changed
-  /// time as they were. Then typed into the chat's agent, with the block
+  /// time as they were. Then it goes into the chat's agent, waking it as
+  /// your note does ([DecisionService.questionAsked]), with the block
   /// it's on, as `s24 question q1 · “…”`. Its [images], each where its
   /// token stands in [text], are kept with the chat's, as a note's on its
   /// decisions are (S84, S192), and its line names each by its place
@@ -1361,14 +1338,14 @@ final class StateService {
     }
     ChatImages.checkIn(this.images, images);
     MessageChips.refuseCommands(chips);
-    final (asked, taken) = await _write(() async {
+    return _write(() async {
       await _read.future;
       final row =
           _rowOf(chatId, block) ??
           (throw _notFound("no block $block in chat $chatId's state"));
       final thread = _threads[row.id] ?? const <StateEntry>[];
       if (sentIn(thread, sendId, (entry) => entry.sendId) case final sent?) {
-        return (sent, false);
+        return sent;
       }
       if (row.droppedAt != null) {
         throw _invalid('$block was dropped: it takes no new question');
@@ -1383,13 +1360,15 @@ final class StateService {
         sendId: sendId,
       );
       _neverGiven.add((row.id!, _numberOf(entry.id)));
-      return (entry, true);
+      decisions?.questionAsked(chatId, _keyOf(row, entry));
+      return entry;
     });
-    // A repeat types nothing: the first was typed as it was taken
-    // ([_typeOwed]).
-    if (taken) unawaited(_typeOwed(chatId));
-    return asked;
   }
+
+  /// [entry], your question on [row], as the decisions know it among yours
+  /// ([DecisionService.questionAsked]): `state:4:q2`.
+  static String _keyOf(StateBlock row, StateEntry entry) =>
+      'state:${row.id}:${entry.id}';
 
   /// The caller's agent's answer to question [question] on its block
   /// [block], from [markdown], as `ruddr state reply` writes it: the next
@@ -2308,8 +2287,6 @@ final class StateService {
         _seen.remove(chatId);
         _closed.remove(chatId);
         _toldLands.remove(chatId);
-        _typing.remove(chatId);
-        _readyMeanwhile.remove(chatId);
       }
     });
   }
@@ -2589,85 +2566,20 @@ final class StateService {
     }
   }
 
-  /// Types into chat [chatId]'s agent your questions on its blocks it is
-  /// owed: in one message ([typedNote]), each as
-  /// `s24 question q1 · “…”`, its images named after it (S192), oldest
-  /// first, at once and through its lane,
-  /// as a note is typed ([AgentService.typeFor]). Once hc takes them, each
-  /// block's row keeps the latest typed, never moved back. What hc doesn't
-  /// take stays owed, and goes in once the agent is ready again
-  /// ([AgentService.readyChats]), as does what a paused agent, or one with
-  /// no terminal, is owed once it's back and ready: it never resumes for
-  /// them. A block that goes takes what it's owed with it.
-  Future<void> _typeOwed(int chatId) async {
-    final agents = this.agents;
-    if (agents == null || _typing.contains(chatId) || !_owes(chatId)) return;
-    try {
-      final owed = await _write(() async {
-        // Yours: a pausing agent takes them still (S685).
-        if (_typing.contains(chatId) ||
-            !agents.takesTyping(chatId, yours: true)) {
-          return null;
-        }
-        final owed = _owedTo(chatId);
-        if (owed.lines.isEmpty) return null;
-        _typing.add(chatId);
-        _readyMeanwhile.remove(chatId);
-        return owed;
-      });
-      if (owed == null) return;
-      final taken = await _goingIn.run(chatId, () async {
-        var taken = false;
-        try {
-          taken = await agents.typeFor(
-            chatId,
-            typedNote(owed.lines),
-            yours: true,
-          );
-        } on Object catch (error) {
-          _log('chat $chatId\'s agent didn\'t take its questions: $error');
-        }
-        await _write(() async {
-          try {
-            if (taken) {
-              await _typed(owed.upTo);
-              _given(owed.upTo);
-            }
-          } finally {
-            _typing.remove(chatId);
-          }
-        });
-        return taken;
-      });
-      // What came while they went in goes next; what hc didn't take, once
-      // the agent is ready again, as it may have been meanwhile.
-      if (_readyMeanwhile.remove(chatId) || taken) await _typeOwed(chatId);
-    } on Object catch (error) {
-      _log('could not type chat $chatId\'s questions: $error');
-    }
-  }
-
-  /// Your questions that [upTo] names, by their block's row and the
-  /// latest of them, as gone into their agent, their images kept from here
-  /// ([_neverGiven]).
-  void _given(Map<int, int> upTo) => _neverGiven.removeWhere(
-    (question) => question.$2 <= (upTo[question.$1] ?? 0),
+  @override
+  bool owes(int chatId) => _rows.values.any(
+    (row) =>
+        row.chatId == chatId &&
+        (_threads[row.id] ?? const <StateEntry>[]).any(
+          (entry) =>
+              entry.kind == StateEntryKind.question &&
+              _numberOf(entry.id) > row.typedUpTo,
+        ),
   );
 
-  /// Whether chat [chatId]'s agent is owed one of your questions: one on
-  /// its blocks typed into it never.
-  bool _owes(int chatId) => _rowsOf(chatId).any(
-    (row) => (_threads[row.id] ?? const <StateEntry>[]).any(
-      (entry) =>
-          entry.kind == StateEntryKind.question &&
-          _numberOf(entry.id) > row.typedUpTo,
-    ),
-  );
-
-  /// Your questions on chat [chatId]'s blocks never typed in: their lines,
-  /// oldest first, and by block's row, the latest of them.
-  ({List<String> lines, Map<int, int> upTo}) _owedTo(int chatId) {
-    final owed = <({DateTime at, String line, List<String> paths})>[];
+  @override
+  ({List<OwedOfYours> lines, Map<int, int> upTo}) owedTo(int chatId) {
+    final lines = <OwedOfYours>[];
     final upTo = <int, int>{};
     for (final row in _rowsOf(chatId)) {
       var last = row.typedUpTo;
@@ -2676,8 +2588,9 @@ final class StateService {
         if (entry.kind != StateEntryKind.question || number <= row.typedUpTo) {
           continue;
         }
-        owed.add((
+        lines.add((
           at: entry.at,
+          taken: decisions?.takenAt(_keyOf(row, entry)) ?? 0,
           // Its picks in the form of the agent that takes it now (S757). A
           // question of images alone has no words to quote.
           line: switch (agents?.withChips(
@@ -2690,43 +2603,20 @@ final class StateService {
             final text => '${row.block} question ${entry.id} · “$text”',
           },
           paths: _pathsOf(row.chatId, entry),
+          then: null,
         ));
         if (number > last) last = number;
       }
       if (last > row.typedUpTo) upTo[row.id!] = last;
     }
-    final ordered = owed.indexed.toList()
-      ..sort((a, b) {
-        final byTime = a.$2.at.compareTo(b.$2.at);
-        return byTime != 0 ? byTime : a.$1.compareTo(b.$1);
-      });
-    // Each one's images by their place among the message's (S97).
-    final lines = <String>[];
-    var first = 1;
-    for (final (_, question) in ordered) {
-      lines.add(
-        ChatImages.watchLineWith(question.line, question.paths, first),
-      );
-      first += question.paths.length;
-    }
     return (lines: lines, upTo: upTo);
   }
 
-  /// The paths of the images [entry], your question on a block of chat
-  /// [chatId], carried, in order; none with no [images] store.
-  List<String> _pathsOf(int chatId, StateEntry entry) {
-    final store = images;
-    if (store == null) return const [];
-    return [
-      for (final id in entry.images ?? const <String>[])
-        store.pathOf(chatId, id),
-    ];
-  }
-
-  /// Keeps in each row [upTo] names the latest of your questions typed
-  /// into its agent, by its id, never moved back; a row gone meanwhile
-  /// took its questions with it.
-  Future<void> _typed(Map<int, int> upTo) async {
+  /// Each block's row keeps the latest typed in, never moved back; one gone
+  /// meanwhile took its questions with it. Their images stay from here
+  /// ([_neverGiven]).
+  @override
+  Future<void> given(Map<int, int> upTo) => _write(() async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
       final row = _rows[id];
       if (row == null || last <= row.typedUpTo) continue;
@@ -2738,6 +2628,20 @@ final class StateService {
         ),
       );
     }
+    _neverGiven.removeWhere(
+      (question) => question.$2 <= (upTo[question.$1] ?? 0),
+    );
+  });
+
+  /// The paths of the images [entry], your question on a block of chat
+  /// [chatId], carried, in order; none with no [images] store.
+  List<String> _pathsOf(int chatId, StateEntry entry) {
+    final store = images;
+    if (store == null) return const [];
+    return [
+      for (final id in entry.images ?? const <String>[])
+        store.pathOf(chatId, id),
+    ];
   }
 
   /// The number a block's next version takes in the folder at [path]: one

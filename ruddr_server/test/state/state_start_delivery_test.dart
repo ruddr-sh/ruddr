@@ -1,6 +1,7 @@
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
@@ -47,9 +48,11 @@ void main() {
             await before.state.ask(caller.chatId, 'build', 'Which check?');
             await until(
               () => before.logLines.any(
-                (line) => line.contains("didn't take its questions"),
+                (line) => line.contains("didn't take its notes"),
               ),
+              what: 'hc refusing the question',
             );
+            await before.decisions.close();
             await before.state.close();
             await before.chats.close();
             before.chats.terminals
@@ -57,67 +60,80 @@ void main() {
               ..status(caller.agent.id, 'idle');
           });
 
-          group('when the state starts before the agents, as the server does,', () {
-            late List<String> typed;
-            late StateBlock stored;
-            late StateBlockView shown;
+          group(
+            'when the state starts, then the decisions, before the agents, as the server does,',
+            () {
+              late List<String> typed;
+              late StateBlock stored;
+              late StateBlockView shown;
 
-            setUpAll(() async {
-              final agents = AgentService(
-                gateway: HcGateway(
-                  socketPath: before.chats.core.socketPath,
-                  filter: ServerHc.filter,
-                  requiredFeatures: ServerHc.requiredFeatures,
-                ),
-                hooksDirectory: '/srv/ruddr/hooks',
-                withSession: <T>(action) => action(builder.build()),
-              );
-              addTearDown(agents.close);
-              final team = TeamService(
-                agents: agents,
-                worktrees: Worktrees(environment: scratchGit),
-              );
-              final state = StateService(
-                directory: before.directory,
-                withSession: <T>(action) => action(builder.build()),
-                team: team,
-                agents: agents,
-              );
-              addTearDown(state.close);
-              await state.start();
-              await agents.start();
-              await before.typedUpTo(caller, 'build', 1);
-              typed = before.typedInto(caller.agent.id);
-              stored = (await before.rowsOf(caller)).single;
-              shown = (await state.blockOf(caller.chatId, 'build'))!;
-            });
-
-            test(
-              'then the first idle snapshot delivers the question and records its receipt.',
-              () {
-                expect(typed, [
-                  '<ruddr-watch>\nbuild question q1 · “Which check?”\n</ruddr-watch>',
-                  '<ruddr-watch>\nbuild question q1 · “Which check?”\n</ruddr-watch>',
-                ]);
-                expect(stored.typedUpTo, 1);
-              },
-            );
-
-            test(
-              'then the State panel opening build after delivery still shows the one original question.',
-              () {
-                expect(
-                  [
-                    for (final entry in shown.thread)
-                      (entry.id, entry.kind, entry.text),
-                  ],
-                  [
-                    ('q1', StateEntryKind.question, 'Which check?'),
-                  ],
+              setUpAll(() async {
+                final agents = AgentService(
+                  gateway: HcGateway(
+                    socketPath: before.chats.core.socketPath,
+                    filter: ServerHc.filter,
+                    requiredFeatures: ServerHc.requiredFeatures,
+                  ),
+                  hooksDirectory: '/srv/ruddr/hooks',
+                  withSession: <T>(action) => action(builder.build()),
                 );
-              },
-            );
-          });
+                addTearDown(agents.close);
+                final team = TeamService(
+                  agents: agents,
+                  worktrees: Worktrees(environment: scratchGit),
+                );
+                final decisions = DecisionService(
+                  directory: before.directory,
+                  withSession: <T>(action) => action(builder.build()),
+                  team: team,
+                  agents: agents,
+                  environment: scratchGit,
+                );
+                final state = StateService(
+                  directory: before.directory,
+                  withSession: <T>(action) => action(builder.build()),
+                  team: team,
+                  agents: agents,
+                  decisions: decisions,
+                );
+                addTearDown(state.close);
+                await state.start();
+                addTearDown(decisions.close);
+                await decisions.start();
+                await agents.start();
+                await before.typedUpTo(caller, 'build', 1);
+                typed = before.typedInto(caller.agent.id);
+                stored = (await before.rowsOf(caller)).single;
+                shown = (await state.blockOf(caller.chatId, 'build'))!;
+              });
+
+              test(
+                'then the first idle snapshot delivers the question and records its receipt.',
+                () {
+                  expect(typed, [
+                    '<ruddr-watch>\nbuild question q1 · “Which check?”\n</ruddr-watch>',
+                    '<ruddr-watch>\nbuild question q1 · “Which check?”\n</ruddr-watch>',
+                  ]);
+                  expect(stored.typedUpTo, 1);
+                },
+              );
+
+              test(
+                'then the State panel opening build after delivery still shows the one original question.',
+                () {
+                  expect(
+                    [
+                      for (final entry in shown.thread)
+                        (entry.id, entry.kind, entry.text),
+                    ],
+                    [
+                      ('q1', StateEntryKind.question, 'Which check?'),
+                    ],
+                  );
+                },
+              );
+            },
+          );
         },
       );
     },

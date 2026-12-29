@@ -21,8 +21,8 @@ import 'page_pane_test.dart' show sendNote;
 // way to know that a comment was delivered to the agent"): a note, a write
 // in a page's thread or a decision's note that went stays dimmed over
 // Queued until its agent is given it, as the server marks it, then comes up
-// to full as the line folds; while its agent is paused, the line says it
-// waits for the agent to be back.
+// to full as the line folds. A paused agent wakes for it (S462), so its line
+// says Queued too; an archived one's says it waits for the agent to be back.
 
 /// Design pages, whose agent draws the page and asks P8, live in t3.
 final designPagesLive = PagesPage.chat.copyWith(agentId: 't3');
@@ -31,6 +31,11 @@ final designPagesLive = PagesPage.chat.copyWith(agentId: 't3');
 final designPagesPaused = PagesPage.chat.copyWith(
   agentId: null,
   pausedAt: DateTime(2026, 11, 6, 14),
+);
+
+/// Design pages archived since, which your note doesn't bring back.
+final designPagesArchived = designPagesPaused.copyWith(
+  archivedAt: DateTime(2026, 11, 6, 15),
 );
 
 /// Design pages at rest with no process, which starts for your note (S783).
@@ -141,8 +146,7 @@ void main() {
 
       testWidgets(
         'when a note is written on the rule and sent given the window, '
-        'then its words are dimmed over a line saying it waits for Design '
-        'pages to be back.',
+        'then its words are dimmed over Queued, as it wakes the agent.',
         (tester) async {
           final web = webWith();
           await startWithPage(tester, backend, web);
@@ -152,10 +156,7 @@ void main() {
           await sendNote(tester, 'Shorter?');
 
           expect(drawnAt(tester, threadWordsIn('Shorter?')), PendingDim.dim);
-          expect(
-            queuedInPage('Queued till Design pages is back'),
-            findsOneWidget,
-          );
+          expect(queuedInPage('Queued'), findsOneWidget);
         },
       );
 
@@ -169,19 +170,14 @@ void main() {
           await openPageExpanded(tester);
           await noteTheRule(tester, web);
           await sendNote(tester, 'Shorter?');
-          final before = queuedInPage(
-            'Queued till Design pages is back',
-          ).evaluate().length;
+          final before = queuedInPage('Queued').evaluate().length;
 
           await backend.resume(PagesPage.chat.id);
           await letPageSettle(tester);
 
           expect(before, 1);
           expect(drawnAt(tester, threadWordsIn('Shorter?')), 1);
-          expect(
-            queuedInPage('Queued till Design pages is back'),
-            findsNothing,
-          );
+          expect(queuedInPage('Queued'), findsNothing);
         },
       );
     },
@@ -314,7 +310,7 @@ void main() {
     });
 
     testWidgets('when a note is written and sent, '
-        'then the foot says it is Queued till Design pages is back.', (
+        'then the foot says it is Queued for Design pages, whom it wakes.', (
       tester,
     ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
@@ -323,12 +319,28 @@ void main() {
       await clickFoot(tester, 'Send');
       await tester.pump(motionLimit);
 
-      expect(
-        inFoot(find.text('Queued till Design pages is back')),
-        findsOneWidget,
-      );
+      expect(inFoot(find.text('Queued for Design pages')), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'Given P8 in the side panel, Design pages archived, '
+    'when a note is written and sent, '
+    'then its thread and the foot say it is Queued till Design pages is back.',
+    (tester) async {
+      final backend = DecisionsPage.backend();
+      backend.chats = chatsWith(designPagesArchived);
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+
+      await writeInDecision(tester, 'Which screen is primary?');
+      await clickFoot(tester, 'Send');
+      await tester.pump(motionLimit);
+
+      final waits = find.text('Queued till Design pages is back');
+      expect(inThread(waits), findsOneWidget);
+      expect(inFoot(waits), findsOneWidget);
+    },
+  );
 
   group('Given the decisions page going at once, n4 and your write in it, n5, '
       "sent and not given yet, Design pages' agent live in t3,", () {
