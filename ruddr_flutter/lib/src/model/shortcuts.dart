@@ -183,7 +183,9 @@ class Shortcut {
 /// ChatShortcuts): [agent]'s skills, which `$` opens, and its commands,
 /// which `/` opens, those its terminal keeps left out; and by name those it
 /// keeps ([kept]), which a message never takes, of which those the agent's
-/// card does ([card]) open the card.
+/// card does ([card]) open the card, and those of [commands] it keeps with
+/// no words after them ([keptAlone]), as Codex's `/goal`: none from a server
+/// that doesn't say (S775).
 @immutable
 class ChatShortcuts {
   const ChatShortcuts({
@@ -191,6 +193,7 @@ class ChatShortcuts {
     this.skills = const [],
     this.commands = const [],
     this.kept = const {},
+    this.keptAlone = const {},
     this.card = const {},
   });
 
@@ -198,6 +201,7 @@ class ChatShortcuts {
   final List<Shortcut> skills;
   final List<Shortcut> commands;
   final Set<String> kept;
+  final Set<String> keptAlone;
   final Set<String> card;
 
   /// Whether [kind]'s [name] is one of these lists': a skill's or a
@@ -207,6 +211,11 @@ class ChatShortcuts {
     ChipKind.command => commands.any((each) => each.name == name),
     ChipKind.file => false,
   };
+
+  /// Whether the agent's terminal keeps its command [name] from a message
+  /// that starts with it, [alone] where no words follow it.
+  bool keeps(String name, {required bool alone}) =>
+      kept.contains(name) || alone && keptAlone.contains(name);
 
   /// These lists by their names alone, as a bubble reads your picks back
   /// with them: what else a skill or a command says, and what the terminal
@@ -224,6 +233,7 @@ class ChatShortcuts {
       listEquals(other.skills, skills) &&
       listEquals(other.commands, commands) &&
       setEquals(other.kept, kept) &&
+      setEquals(other.keptAlone, keptAlone) &&
       setEquals(other.card, card);
 
   @override
@@ -232,6 +242,7 @@ class ChatShortcuts {
     Object.hashAll(skills),
     Object.hashAll(commands),
     Object.hashAllUnordered(kept),
+    Object.hashAllUnordered(keptAlone),
     Object.hashAllUnordered(card),
   );
 }

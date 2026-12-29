@@ -382,21 +382,22 @@ bool _boundsPick(int unit) =>
 String _typedPath(String path) =>
     path.contains(RegExp(r'\s')) ? '#"$path' : '#$path';
 
-/// The command [text] starts with, typed whole, as an agent takes one at a
-/// message's start: `/config` and `/model opus`' `config` and `model`; null
-/// for words that start with none.
-String? commandTypedIn(String text) => _typedCommand.firstMatch(text)?.group(1);
+/// The command a message starts with, whole, as its agent takes one there:
+/// `/config`'s and `/model opus`' `config` and `model`.
+final _wholeCommand = RegExp(r'^\s*/([A-Za-z0-9][\w:.-]*)(?=\s|$)');
 
-final _typedCommand = RegExp(r'^\s*/([A-Za-z0-9][\w:.-]*)(?=\s|$)');
-
-/// The command a box's [text] starts with, typed whole, that its agent's
-/// terminal keeps, as [lists] name them (shortcuts/p2 A; n2): Send sends
-/// nothing while it does; null for none.
-String? keptCommandIn(String text, ChatShortcuts? lists) =>
-    switch ((commandTypedIn(text), lists)) {
-      (final name?, final lists?) when lists.kept.contains(name) => name,
-      _ => null,
-    };
+/// The command a box's [words] start with, whole, typed or a pick written
+/// out ([MentionMarks.writtenOut]), that its agent's terminal keeps, as
+/// [lists] name them (shortcuts/p2 A; n2): Send sends nothing while it does.
+/// One kept only alone, as Codex's `/goal`, goes once words follow it
+/// (A573). Null for none.
+String? keptCommandIn(String words, ChatShortcuts? lists) {
+  final command = _wholeCommand.firstMatch(words);
+  if (command == null || lists == null) return null;
+  final name = command[1]!;
+  final alone = words.substring(command.end).trim().isEmpty;
+  return lists.keeps(name, alone: alone) ? name : null;
+}
 
 /// Where a skill or a command comes from, as its row says it at its end
 /// (design page 39's `.ml-r .s`; the coordinator's answer 5 on A175): the
@@ -633,19 +634,24 @@ BoxPicker useBoxPicker(
         ? boxQueryIn(controller.value, picks: picks, commands: commands)
         : null,
   );
-  final typed = useListenableSelector(
+  final agentOf = lists?.agent;
+  final shortcuts = agentOf == null
+      ? null
+      : ref.watch(shortcutsProvider(agentOf)).value;
+  // The command the words start with that the agent's terminal keeps, and
+  // where its / stands in them, or its chip.
+  String? keeps() => commands
+      ? keptCommandIn(marks.writtenOut(controller.text), shortcuts)
+      : null;
+  final kept = useListenableSelector(
     controller,
-    () => focused && commands ? commandTypedIn(controller.text) : null,
-  );
-  // Where that command's / stands in the words, before it.
-  final typedAt = useListenableSelector(
-    controller,
-    () => focused && commands
-        ? _typedCommand.firstMatch(controller.text)?.group(0)?.indexOf('/')
-        : null,
+    () => switch (focused ? keeps() : null) {
+      final name? => (name: name, at: controller.text.indexOf(RegExp(r'\S'))),
+      null => null,
+    },
   );
   // The mark Escape closed the list of, while you type after it; and the
-  // kept command whose line it closed, while the words start with it.
+  // kept command whose line it closed, while the terminal keeps it.
   final dismissed = useState<int?>(null);
   final keptDismissed = useState<String?>(null);
   useEffect(() {
@@ -660,35 +666,26 @@ BoxPicker useBoxPicker(
               start) {
         dismissed.value = null;
       }
-      if (keptDismissed.value case final command?
-          when commandTypedIn(controller.text) != command) {
+      if (keptDismissed.value case final command? when keeps() != command) {
         keptDismissed.value = null;
       }
     }
 
     controller.addListener(heard);
     return () => controller.removeListener(heard);
-  }, [controller, picks, commands]);
+  }, [controller, picks, commands, shortcuts]);
   final phone = FormFactor.of(context) == FormFactor.phone;
-  final agentOf = lists?.agent;
-  final shortcuts = agentOf == null
-      ? null
-      : ref.watch(shortcutsProvider(agentOf)).value;
   final agent = shortcuts == null
       ? null
       : ref.watch(agentProvider(shortcuts.agent));
   final open = at != null && dismissed.value != at.start;
   final List<Listed> found;
   final keptLine =
-      typed != null &&
-      shortcuts != null &&
-      agent != null &&
-      shortcuts.kept.contains(typed) &&
-      !shortcuts.card.contains(typed);
+      kept != null && agent != null && !shortcuts!.card.contains(kept.name);
   if (keptLine) {
-    found = keptDismissed.value == typed
+    found = keptDismissed.value == kept.name
         ? const []
-        : [keptCommandRow(typed, agent)];
+        : [keptCommandRow(kept.name, agent)];
   } else if (!open) {
     found = const [];
   } else {
@@ -725,7 +722,7 @@ BoxPicker useBoxPicker(
   // where it last stood, whatever you type or click meanwhile: the list
   // stands at it (A281).
   final mark = useRef<int?>(null);
-  if (found.isNotEmpty) mark.value = keptLine ? typedAt : at?.start;
+  if (found.isNotEmpty) mark.value = keptLine ? kept.at : at?.start;
   // The row picked by the keys or the pointer, while you type the same.
   final chosen = useState((start: -1, query: '', index: 0));
   final picking = found.any((row) => row is! PickListed || row.picks);
@@ -847,7 +844,7 @@ BoxPicker useBoxPicker(
     choose: choose,
     close: () {
       if (keptLine) {
-        keptDismissed.value = typed;
+        keptDismissed.value = kept.name;
       } else if (at != null) {
         dismissed.value = at.start;
       }

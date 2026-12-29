@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
-import 'package:ruddr_flutter/src/backend/wire.dart' show pageEntryOf;
+import 'package:ruddr_flutter/src/backend/wire.dart'
+    show chatShortcutsOf, pageEntryOf;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 
@@ -14,7 +15,7 @@ import '../support/fixtures.dart';
 
 void main() {
   test("Given Search's chat over the wire, "
-      'when the server tells what its box lists, Claude Code with your test skill, its own compact command, its terminal keeping config and its card doing model, '
+      'when the server tells what its box lists, Claude Code with your test skill, its own compact command, its terminal keeping config, and compact typed alone, and its card doing model, '
       'then the app keeps those lists as the server told them.', () async {
     final api = FakeApi();
     final lists = ServerBackend(api).watchShortcuts(ChatState.search.id);
@@ -44,6 +45,7 @@ void main() {
             ),
           ],
           kept: ['config', 'model'],
+          keptAlone: ['compact'],
           card: ['model'],
         ),
       ),
@@ -68,10 +70,43 @@ void main() {
           ),
         ],
         kept: {'config', 'model'},
+        keptAlone: {'compact'},
         card: {'model'},
       ),
     );
   });
+
+  test(
+    "Given a server that doesn't say which commands an agent's terminal keeps typed alone, "
+    'when it tells what a box lists, compact its one command, '
+    'then its terminal keeps compact neither typed alone nor with words after it.',
+    () {
+      final lists = chatShortcutsOf(
+        wire.ChatShortcuts(
+          agent: wire.AgentKind.claude,
+          skills: [],
+          commands: [
+            wire.AgentShortcut(
+              kind: wire.ShortcutKind.command,
+              name: 'compact',
+              description: 'Free up context',
+              source: wire.ShortcutSource.agent,
+            ),
+          ],
+          kept: ['config'],
+          card: [],
+        ),
+      );
+
+      expect(
+        (
+          alone: lists.keeps('compact', alone: true),
+          withWords: lists.keeps('compact', alone: false),
+        ),
+        (alone: false, withWords: false),
+      );
+    },
+  );
 
   test(
     "Given Search's chat over the wire, "

@@ -1133,6 +1133,7 @@ ChatShortcuts chatShortcutsOf(wire.ChatShortcuts lists) {
     skills: List.unmodifiable(lists.skills.map(shortcutOf)),
     commands: List.unmodifiable(lists.commands.map(shortcutOf)),
     kept: Set.unmodifiable(lists.kept),
+    keptAlone: Set.unmodifiable(lists.keptAlone ?? const <String>[]),
     card: Set.unmodifiable(lists.card),
   );
 }
