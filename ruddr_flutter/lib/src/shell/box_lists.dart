@@ -77,7 +77,8 @@ final class NewChatListsFor extends ListsFor {
 typedef FilesFor = ({ProjectId project, ChatId? chat, String? folder});
 
 /// What a box's `$`, `/` and `#` list, and for whom (shortcuts.md, *Whose
-/// lists*): by where the box is ([listsHere]), unless its place says.
+/// lists*): by where the box is ([listsHere]), unless its place says. @
+/// lists the agents in every box but one of [none].
 @immutable
 class BoxLists {
   const BoxLists({
@@ -88,8 +89,7 @@ class BoxLists {
     this.answersBelow = false,
   });
 
-  /// None: only @ opens its list, for a box no agent reads, whose place
-  /// says why.
+  /// None, @'s neither: for a box no agent reads, whose place says why.
   static const none = BoxLists(agent: null);
 
   /// Whose skills `$` lists, and commands `/`: none while no chat answers
@@ -305,15 +305,10 @@ typedef BoxQuery = ({String mark, int start, String query});
 
 /// Where a `$`, a `#` or a `/` you are typing in [value] stands, and what
 /// you typed after it up to the caret: the word the caret ends, after a
-/// space, a line's start or a chip, starting with one; `$` and `#` where
-/// [picks], `/` where [commands], at the words' start alone (shortcuts/p2
-/// A). Else an @ you are typing ([mentionQueryIn]). None while words are
-/// selected.
-BoxQuery? boxQueryIn(
-  TextEditingValue value, {
-  bool picks = false,
-  bool commands = false,
-}) {
+/// space, a line's start or a chip, starting with one; `/` where
+/// [commands], at the words' start alone (shortcuts/p2 A). Else an @ you
+/// are typing ([mentionQueryIn]). None while words are selected.
+BoxQuery? boxQueryIn(TextEditingValue value, {bool commands = false}) {
   final selection = value.selection;
   if (!selection.isValid || !selection.isCollapsed) return null;
   final text = value.text;
@@ -321,42 +316,38 @@ BoxQuery? boxQueryIn(
   if (caret > text.length) return null;
   // A path with a space, in `#"` and the quote it closes with, runs to the
   // caret while its quote is open, as a folder's row puts it in.
-  if (picks) {
-    final open = caret < 2 ? -1 : text.lastIndexOf('#"', caret - 2);
-    if (open >= 0 &&
-        caret - open <= _longestPick &&
-        (open == 0 || _boundsPick(text.codeUnitAt(open - 1)))) {
-      final query = text.substring(open + 2, caret);
-      if (!query.contains('"') &&
-          !query.contains('\n') &&
-          !query.codeUnits.any(
-            (unit) => isMentionMark(unit) || isImageMark(unit),
-          )) {
-        return (mark: '#', start: open, query: query);
-      }
+  final open = caret < 2 ? -1 : text.lastIndexOf('#"', caret - 2);
+  if (open >= 0 &&
+      caret - open <= _longestPick &&
+      (open == 0 || _boundsPick(text.codeUnitAt(open - 1)))) {
+    final query = text.substring(open + 2, caret);
+    if (!query.contains('"') &&
+        !query.contains('\n') &&
+        !query.codeUnits.any(
+          (unit) => isMentionMark(unit) || isImageMark(unit),
+        )) {
+      return (mark: '#', start: open, query: query);
     }
   }
-  if (picks || commands) {
-    var start = caret;
-    while (start > 0 && caret - start <= _longestPick) {
-      if (_boundsPick(text.codeUnitAt(start - 1))) break;
-      start--;
+  var start = caret;
+  while (start > 0 && caret - start <= _longestPick) {
+    if (_boundsPick(text.codeUnitAt(start - 1))) break;
+    start--;
+  }
+  if (start < caret && caret - start <= _longestPick) {
+    final mark = text[start];
+    final query = text.substring(start + 1, caret);
+    if (mark == r'$' && !query.contains(r'$')) {
+      return (mark: mark, start: start, query: query);
     }
-    if (start < caret && caret - start <= _longestPick) {
-      final mark = text[start];
-      final query = text.substring(start + 1, caret);
-      if (picks && mark == r'$' && !query.contains(r'$')) {
-        return (mark: mark, start: start, query: query);
-      }
-      if (picks && mark == '#') {
-        return (mark: mark, start: start, query: query);
-      }
-      if (commands &&
-          mark == '/' &&
-          !query.contains('/') &&
-          text.substring(0, start).trim().isEmpty) {
-        return (mark: mark, start: start, query: query);
-      }
+    if (mark == '#') {
+      return (mark: mark, start: start, query: query);
+    }
+    if (commands &&
+        mark == '/' &&
+        !query.contains('/') &&
+        text.substring(0, start).trim().isEmpty) {
+      return (mark: mark, start: start, query: query);
     }
   }
   return switch (mentionQueryIn(value)) {
@@ -610,12 +601,12 @@ bool? chipListed(
 /// the mark and what you typed after it for its chip, a space after it; a
 /// folder's row goes into the folder. @ lists the team of the chat the
 /// box's words are for first ([MentionsFor]); `$`, `/` and `#` list what
-/// [lists] says, where the box has any: none, and only @ opens it. While
-/// the words start with a command the agent's terminal keeps, typed whole,
-/// it says so in the list's place. It shows only while the box's field has
-/// [focus], so that a box in a view that doesn't take input, such as a
-/// chat's preview, shows none. Each pick is an edit of yours, which it
-/// tells [edited].
+/// [lists] says; null for a box of none ([BoxLists.none]), where no mark
+/// opens a list, @ neither. While the words start with a command the
+/// agent's terminal keeps, typed whole, it says so in the list's place. It
+/// shows only while the box's field has [focus], so that a box in a view
+/// that doesn't take input, such as a chat's preview, shows none. Each pick
+/// is an edit of yours, which it tells [edited].
 BoxPicker useBoxPicker(
   BuildContext context,
   WidgetRef ref,
@@ -625,17 +616,17 @@ BoxPicker useBoxPicker(
   VoidCallback? edited,
 }) {
   final marks = ref.read(mentionMarksProvider);
-  final picks = lists != null;
+  final none = lists == null;
   final commands = lists?.commands ?? false;
+  BoxQuery? typed() =>
+      none ? null : boxQueryIn(controller.value, commands: commands);
   final input = useMemoized(() => Listenable.merge([controller, focus]), [
     controller,
     focus,
   ]);
   final at = useListenableSelector(
     input,
-    () => focus.hasFocus
-        ? boxQueryIn(controller.value, picks: picks, commands: commands)
-        : null,
+    () => focus.hasFocus ? typed() : null,
   );
   final agentOf = lists?.agent;
   final shortcuts = agentOf == null
@@ -660,15 +651,7 @@ BoxPicker useBoxPicker(
   useEffect(() {
     void heard() {
       final start = dismissed.value;
-      if (start != null &&
-          boxQueryIn(
-                controller.value,
-                picks: picks,
-                commands: commands,
-              )?.start !=
-              start) {
-        dismissed.value = null;
-      }
+      if (start != null && typed()?.start != start) dismissed.value = null;
       if (keptDismissed.value case final command? when keeps() != command) {
         keptDismissed.value = null;
       }
@@ -676,7 +659,7 @@ BoxPicker useBoxPicker(
 
     controller.addListener(heard);
     return () => controller.removeListener(heard);
-  }, [controller, picks, commands, shortcuts]);
+  }, [controller, none, commands, shortcuts]);
   final phone = FormFactor.of(context) == FormFactor.phone;
   final agent = shortcuts == null
       ? null
@@ -800,7 +783,7 @@ BoxPicker useBoxPicker(
 
   void pick(Listed row) {
     final value = controller.value;
-    final at = boxQueryIn(value, picks: picks, commands: commands);
+    final at = typed();
     if (at == null) return;
     final caret = value.selection.baseOffset;
     final BoxChip chip;

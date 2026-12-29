@@ -15,8 +15,10 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/focus.dart' show chatRowOf;
 import '../support/machine.dart';
+import '../support/mentions.dart' show mentionList;
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/shortcuts.dart' show ShortcutsPage, holdFile, typeIn;
 import '../support/threads.dart' show iconNamed;
 import 'demo_root_test.dart'
     show backToHome, letTheDemoMove, openOnPairing, tryTheDemo;
@@ -129,6 +131,81 @@ void main() {
               toast: find.text("Sent to Ruddr's makers").evaluate().length,
             ),
             (quote: ChatState.searchReply, toast: 1),
+          );
+        },
+      );
+    },
+  );
+
+  // Its words go to Ruddr's makers, and to no agent (shortcuts.md, *Whose
+  // lists*).
+  group(
+    "Given a paired phone, Send feedback open from Machine's sheet over Search's reply, its agent listing simplify, and lib/greeting.dart in its project,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          chats: [searchOnOpus],
+          threads: {ChatState.search.id: ChatState.searchThread},
+        )..shortcuts = {ChatState.search.id: ShortcutsPage.claudeLists};
+        holdFile(backend, Projects.larch, 'lib/greeting.dart');
+      });
+
+      testWidgets(r'when $simp is written in its box, '
+          'then no list opens.', (tester) async {
+        await readSearchThenHome(tester, backend);
+        await tapSendFeedbackInMachine(tester);
+
+        await typeIn(tester, wordsField, r'$simp');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets('when #greet is written in its box, '
+          'then no list opens.', (tester) async {
+        await readSearchThenHome(tester, backend);
+        await tapSendFeedbackInMachine(tester);
+
+        await typeIn(tester, wordsField, '#greet');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets('when /comp is written in its box, '
+          'then no list opens.', (tester) async {
+        await readSearchThenHome(tester, backend);
+        await tapSendFeedbackInMachine(tester);
+
+        await typeIn(tester, wordsField, '/comp');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets('when @Sear is written in its box, '
+          'then no list opens.', (tester) async {
+        await readSearchThenHome(tester, backend);
+        await tapSendFeedbackInMachine(tester);
+
+        await typeIn(tester, wordsField, '@Sear');
+
+        expect(mentionList, findsNothing);
+      });
+
+      testWidgets(
+        'when an address and @Sear are written in its box, and Send it tapped, '
+        'then they go as they were typed.',
+        (tester) async {
+          await readSearchThenHome(tester, backend);
+          await tapSendFeedbackInMachine(tester);
+
+          await typeIn(tester, wordsField, 'Ask ada@example.com or @Sear');
+          await tester.tap(sendIt);
+          await settle(tester);
+
+          expect(
+            backend.answersReported.single.words,
+            'Ask ada@example.com or @Sear',
           );
         },
       );
