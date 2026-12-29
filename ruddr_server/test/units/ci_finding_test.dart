@@ -130,6 +130,24 @@ void main() {
         },
       );
 
+      test(
+        'when the files to run by themselves are asked with a report of the app\'s test/server/f_test.dart, by its path from ruddr_server, whose "a pairing" failed, '
+        'then the app\'s file is among them (S842).',
+        () async {
+          final app = await report({
+            '../ruddr_flutter/test/server/f_test.dart': (
+              counts: 1,
+              ended: {'a pairing': 'Unauthorized'},
+              never: null,
+            ),
+          });
+
+          final files = filesFailedIn([...machines, app]);
+
+          expect(files, contains('../ruddr_flutter/test/server/f_test.dart'));
+        },
+      );
+
       group('when the finding is written,', () {
         late List<Finding> findings;
 

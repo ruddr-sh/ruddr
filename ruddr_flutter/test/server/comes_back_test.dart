@@ -289,17 +289,31 @@ void main() {
         },
       );
 
-      test('when the server starts anew, and it comes back, '
-          'then the server tells both again.', () async {
-        await server.restart();
-        api.away!.complete();
-        await api.caughtUp([atlas, harbor]);
+      test(
+        'when the server starts anew, and it comes back, '
+        'then the server says both stand, and the window holds the messages it held (S819).',
+        () async {
+          await server.restart();
+          api.away!.complete();
+          await api.caughtUp([atlas, harbor]);
 
-        expect(
-          [api.answerFor(atlas), api.answerFor(harbor)],
-          [wire.ChatModelEventKind.model, wire.ChatModelEventKind.model],
-        );
-      });
+          final now = window.read(chatModelsProvider);
+          expect(
+            [
+              api.answerFor(atlas),
+              api.answerFor(harbor),
+              now[atlas]!.turn.items,
+              now[harbor]!.turn.items,
+            ],
+            [
+              wire.ChatModelEventKind.held,
+              wire.ChatModelEventKind.held,
+              held[atlas]!.turn.items,
+              held[harbor]!.turn.items,
+            ],
+          );
+        },
+      );
     },
   );
 }

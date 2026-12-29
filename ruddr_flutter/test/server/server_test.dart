@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/live_terminal.dart';
@@ -279,7 +280,7 @@ void main() {
       );
 
       test('when you start a chat as a designer, a role it hasn\'t got, '
-          'then the server refuses it as invalid.', () async {
+          'then it is refused in the server\'s words.', () async {
         final start = backend.launch(
           kind: AgentKind.claude,
           folder: await folderFor('designer'),
@@ -291,10 +292,10 @@ void main() {
         await expectLater(
           start,
           throwsA(
-            isA<wire.AgentException>().having(
-              (refusal) => refusal.kind,
-              'kind',
-              wire.AgentErrorKind.invalid,
+            isA<Refused>().having(
+              (refusal) => refusal.reason,
+              'reason',
+              'no role designer',
             ),
           ),
         );

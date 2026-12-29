@@ -362,8 +362,8 @@ typedef TestFilesRead =
 }
 
 /// How many machines [count] files take that [part]'s script runs: as many
-/// a machine as a check gives it of its own [tests]; one for tool/test's,
-/// which no check runs, and for hc's, as a check's one job runs all of them.
+/// a machine as a check gives it of its own [tests]; one for hc's, as a
+/// check's one job runs all of them.
 int _machinesOf(
   String root,
   String part,
@@ -373,6 +373,6 @@ int _machinesOf(
 ) {
   if (tests == null) return 1;
   final all = ciPartFilesIn(root, part).where(holds).length;
-  final machines = ciJobsFor(root, [(part, true)])[part]!;
+  final machines = ciJobsFor(root, [(part, true)])[ciJobOf(part)]!;
   return min(count, (count * machines / all).ceil());
 }

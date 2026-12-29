@@ -75,8 +75,8 @@ List<FlakeJob> flakeJobs(
           part: part,
           place: place,
           from: tests[part]!.first.split('/').first,
-          needs: setups[part]?.needs ?? '',
-          packages: setups[part]?.packages ?? '',
+          needs: setups[ciJobOf(part)]?.needs ?? '',
+          packages: setups[ciJobOf(part)]?.packages ?? '',
           runs: [
             for (var at = place - 1; at < runs.length; at += machines) runs[at],
           ],
@@ -95,11 +95,11 @@ _Runs _everyPart(String root, Iterable<String> parts, int times) {
   final rest = ciJobs.singleWhere((job) => job.machines == null).name;
   final others = [
     for (final part in parts)
-      if (part != rest) deal[part]!,
+      if (part != rest) deal[ciJobOf(part)]!,
   ].fold(0, (sum, machines) => sum + machines);
   return {
     for (final part in parts)
-      if (part == rest ? huntMachines - others : deal[part]!
+      if (part == rest ? huntMachines - others : deal[ciJobOf(part)]!
           case final machines)
         part: (
           machines: machines,

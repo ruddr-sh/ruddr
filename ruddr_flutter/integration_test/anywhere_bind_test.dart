@@ -2,9 +2,12 @@
 // binding*), and an endpoint binds on it as Anywhere's will, with an
 // address lookup of the app's own in place of n0's and no relays. It needs
 // an Android device and runs on an emulator alone, never the owner's phone
-// (AGENTS.md):
+// (AGENTS.md), started by whoever changes the iroh it carries:
 //
 //   flutter test integration_test/anywhere_bind_test.dart -d <emulator>
+@Tags(['hand'])
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:iroh_flutter/iroh_flutter.dart';

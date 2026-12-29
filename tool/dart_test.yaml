@@ -1,0 +1,12 @@
+tags:
+  # Tests that take minutes each, as they generate the server's code or
+  # compile the app's wire anew: run them with `dart test -P night`. No land
+  # waits for them: each night runs them on GitHub (tool/ci/nightly.sh, S842).
+  night:
+    skip: 'takes minutes; run with `dart test -P night`'
+
+presets:
+  night:
+    tags:
+      night:
+        skip: false

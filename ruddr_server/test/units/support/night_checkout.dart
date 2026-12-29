@@ -29,9 +29,10 @@ Future<void> compileNightTools() async => _tools = await kernelTools([
 ]);
 
 /// A checkout holding this repository's nightly.sh, github_night.sh,
-/// units.sh and fetch.sh, with an empty ruddr_client, a ruddr_flutter of one
-/// empty test and a ruddr_server whose test folder holds [files], empty, as
-/// paths from it, and [texts], each holding its text. [units], when given,
+/// units.sh and fetch.sh, with an empty ruddr_client, a ruddr_flutter and a
+/// tool of one empty test each, and a ruddr_server whose test folder holds
+/// [files], empty, as paths from it, and [texts], each holding its text.
+/// [units], when given,
 /// stands in for units.sh, and [fetch] for fetch.sh; [dart] for dart, and
 /// [flutter] for flutter, in a bin folder beside it, first on its PATH, where
 /// nothing the check puts back reaches (mechanics only).
@@ -56,9 +57,12 @@ Future<NightCheckout> nightCheckout({
   if (units != null) writeExecutable('$checkout/tool/ci/units.sh', units);
   if (fetch != null) writeExecutable('$checkout/tool/ci/fetch.sh', fetch);
   await Directory('$checkout/ruddr_client').create();
-  await File(
-    '$checkout/ruddr_flutter/test/service/app_test.dart',
-  ).create(recursive: true);
+  for (final empty in [
+    'ruddr_flutter/test/service/app_test.dart',
+    'tool/test/tool_test.dart',
+  ]) {
+    await File('$checkout/$empty').create(recursive: true);
+  }
   for (final file in files) {
     await File('$checkout/ruddr_server/$file').create(recursive: true);
   }

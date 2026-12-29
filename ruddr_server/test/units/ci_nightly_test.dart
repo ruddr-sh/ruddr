@@ -445,6 +445,100 @@ exit 69
     },
   );
 
+  group(
+    "Given a checkout whose app's test/server/pairing_test.dart is tagged server, and whose tool's test/wire_test.dart is tagged night, which their packages skip,",
+    () {
+      late NightCheckout checkout;
+      late String ran;
+      late String report;
+
+      setUp(() async {
+        ran = '${await scratchFolder('ran')}/words';
+        report = '${await scratchFolder('report')}/report.json';
+        checkout = await nightCheckout(
+          files: ['test/notes/a_test.dart'],
+          texts: {
+            '../ruddr_flutter/test/server/pairing_test.dart':
+                "@Tags(['server'])\nlibrary;\n\nvoid main() {}\n",
+            '../tool/test/wire_test.dart':
+                "@Tags(['night'])\nlibrary;\n\nvoid main() {}\n",
+          },
+          flutter: standInFlutter(calls: ran),
+          dart: standInDart('''
+      *)
+        echo "dart \$*" | sed -E 's/ --file-reporter [^ ]+//' >> "$ran"
+        passed "\$@"
+        exit 0 ;;
+'''),
+        );
+      });
+
+      test(
+        "when nightly.sh runs GitHub's job of the tags server and night, "
+        'then the tests of each tag run from their own package, skipped no more (S842).',
+        () async {
+          await _run(checkout, ['--away', '--tagged', 'server', 'night']);
+
+          expect(File(ran).readAsLinesSync(), [
+            'flutter test -j 1 --tags server --run-skipped test/server/pairing_test.dart',
+            'dart test -j 1 --tags night --run-skipped ${checkout.checkout}/tool/test/wire_test.dart',
+          ]);
+        },
+      );
+
+      test(
+        "when nightly.sh runs GitHub's job of the tags server and night with a report to write, "
+        'then it names each file by its path from ruddr_server, as the night lists them (S842).',
+        () async {
+          await _run(checkout, [
+            '--away',
+            '--tagged',
+            'server',
+            'night',
+          ], report: report);
+
+          final suites = RegExp(
+            r'"path":"([^"]+)"',
+          ).allMatches(File(report).readAsStringSync()).map((path) => path[1]);
+          expect(suites, [
+            '../ruddr_flutter/test/server/pairing_test.dart',
+            '../tool/test/wire_test.dart',
+          ]);
+        },
+      );
+
+      test(
+        'when nightly.sh runs both files again, away from this machine, '
+        "then each runs by itself, by its package's tags of the night on GitHub (S842).",
+        () async {
+          await _run(checkout, [
+            '--away',
+            '../ruddr_flutter/test/server/pairing_test.dart',
+            '../tool/test/wire_test.dart',
+          ]);
+
+          expect(File(ran).readAsLinesSync(), [
+            'flutter test -j 1 --tags server || android --run-skipped test/server/pairing_test.dart',
+            'dart test -j 1 --tags night --run-skipped ${checkout.checkout}/tool/test/wire_test.dart',
+          ]);
+        },
+      );
+
+      test(
+        "when nightly.sh runs GitHub's job of the tag android, which no file has, "
+        'then it fails, naming the tag, never passing with nothing run (S842).',
+        () async {
+          final ended = await _run(checkout, ['--away', '--tagged', 'android']);
+
+          expect(
+            (ended.exitCode, ended.stderr),
+            (70, 'nightly.sh: no test file is tagged android\n'),
+          );
+        },
+      );
+    },
+  );
+
   /// A test file tagged hc and suite, as the live runner's, which its
   /// stand-in dart runs.
   const suiteTagged = """
@@ -586,11 +680,13 @@ const _writesOverItsReport =
     r'''if [ -n "${RUDDR_TESTS_REPORT:-}" ]; then echo '{"type":"start","time":0}' > "$RUDDR_TESTS_REPORT"; fi''';
 
 /// Runs [checkout]'s nightly.sh with [args], on a runner given [hc], when
-/// it's given one (mechanics only).
-Future<void> _run(
+/// it's given one, and [report] to write, when it's given one (mechanics
+/// only).
+Future<ProcessResult> _run(
   NightCheckout checkout,
   List<String> args, {
   String? hc,
+  String? report,
 }) => Process.run(
   'tool/ci/nightly.sh',
   args,
@@ -599,6 +695,7 @@ Future<void> _run(
     'PATH': '${checkout.bin}:${Platform.environment['PATH']}',
     'RUDDR_TEST_JOBS': '1',
     'HC_BIN': ?hc,
+    'RUDDR_TESTS_REPORT': ?report,
   },
 );
 

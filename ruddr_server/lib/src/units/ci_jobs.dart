@@ -28,12 +28,19 @@ const ciAppFilesAMachine = 4 * 24;
 /// is one too many.
 const ciJobs = <({String name, List<String> parts, int? machines})>[
   (name: 'analysis', parts: ['app', 'server'], machines: 1),
-  (name: 'client', parts: ['client', 'generated', 'wire'], machines: 1),
+  (name: 'client', parts: ['client', 'generated', 'wire', 'tool'], machines: 1),
   (name: 'server', parts: ['server'], machines: 4),
   (name: 'hc', parts: ['server'], machines: 1),
   (name: 'units', parts: ['units'], machines: 4),
   (name: 'app', parts: ['app'], machines: null),
 ];
+
+/// The job of [ciJobs] that runs [part]'s tests, by its name: the one of the
+/// part's own name, else the one its change starts, as the tool's, which take a
+/// step of the client's job (S842).
+String ciJobOf(String part) =>
+    ciJobs.where((job) => job.name == part).firstOrNull?.name ??
+    ciJobs.firstWhere((job) => job.parts.contains(part)).name;
 
 /// How many machines each of [ciJobs] takes, by its name, in their order,
 /// for the parts [touched] gives ([ciPartsTouched]) of [root]'s repository:

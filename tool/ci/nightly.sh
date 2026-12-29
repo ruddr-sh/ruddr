@@ -12,6 +12,8 @@
 #   tool/ci/nightly.sh test/chats/a_test.dart # each file given, by itself
 #   tool/ci/nightly.sh --away --shard 3 8     # GitHub's job 3 of 8
 #   tool/ci/nightly.sh --away --suite         # its job of those tagged suite
+#   tool/ci/nightly.sh --away --tagged server night
+#                       # its job of those tags, the app's and the tool's (S842)
 #   tool/ci/nightly.sh --away test/chats/a_test.dart
 #
 # With --files, it prints the files it runs, a path a line from
@@ -39,16 +41,19 @@
 # failed, from ruddr_server as their output names them, each runs by
 # itself: a units one as its part runs it, one tagged suite as above, any
 # other in a dart test of its own, those tagged service among its tests,
-# which install a real build. The app's of those, given as
-# ../ruddr_flutter/test/…, runs in a flutter test, whose words and report
-# name it so too (L652). It fails when one does, with the first such exit.
+# which install a real build. One of another package's, given as
+# ../ruddr_flutter/test/…, runs from that package, its words and its report
+# naming it so too (L652): its tests of the tags the night takes there alone
+# (below), as the check runs its others. It fails when one does, with the
+# first such exit.
 #
 # With --away, as on another machine, the tests tagged `here`, which need
 # this one, are left out (dart_test.yaml), and those tagged service. With
 # --shard, it runs its job alone, of that many, of every folder's but
 # units, whose jobs are units.sh's own: the same 40 batches and the files
 # beside them, dealt whole as server.sh deals its own. With --suite, it
-# runs the files tagged suite alone, which no other job of it runs.
+# runs the files tagged suite alone, which no other job of it runs; with
+# --tagged, the other packages' of each tag after it, a tag's in one run.
 #
 # With RUDDR_TESTS_REPORT, as the nightly's check gives its runs (S487),
 # each dart test's json report joins that file once it ended, and units.sh
@@ -61,6 +66,16 @@ report_to=${RUDDR_TESTS_REPORT:-}
 unset RUDDR_TESTS_REPORT
 cd "$(dirname "$0")/../.." || exit 70
 jobs=${RUDDR_TEST_JOBS:-5}
+# The other packages' tests that the night runs, by the tags their checks
+# leave them out for (each one's dart_test.yaml; S842), `<package>_away` on
+# GitHub's machines and `<package>_here` on this one: the app's that start a
+# server of their own, that build the Android app, that install a real build
+# and that read what's here alone; and the tool's that take minutes each.
+# Their one list, which ruddr_server/tool/github_night.dart reads too.
+ruddr_flutter_away="server android"
+ruddr_flutter_here="service here"
+tool_away="night"
+tool_here=""
 
 # Each test file of ruddr_server/test that runs on this machine, a line
 # each, from ruddr_server, its packages fetched first, as the files line
@@ -77,10 +92,12 @@ units_here=(--here)
 leave=()
 # A real build's install runs on this machine alone, by its file.
 installs=(-P service)
+others=here
 if [ "${1:-}" = --away ]; then
   units_here=()
   leave=(-x here)
   installs=()
+  others=away
   shift
 fi
 # The job of the tests it runs, all of them unless given.
@@ -90,10 +107,12 @@ if [ "${1:-}" = --shard ]; then
   shift 3
 fi
 suite_alone=
-if [ "${1:-}" = --suite ]; then
-  suite_alone=yes
-  shift
-fi
+tagged_alone=
+case ${1:-} in
+  --suite) suite_alone=yes ;;
+  --tagged) tagged_alone=yes ;;
+esac
+[ -z "$suite_alone$tagged_alone" ] || shift
 
 # Runs dart test from ruddr_server with the words given, its json report
 # joining the check's once it ends, when the check gives one. Dart compares a
@@ -129,20 +148,68 @@ named() {
   '
 }
 
-# Runs the app's test file given, from ruddr_server, whose tests install a
-# real build, its json report joining the check's once it ends. Flutter names
-# the file by its whole path, and the night's list as it was given.
-app_tests() {
-  tool/ci/fetch.sh ruddr_flutter || return 70
-  local report given="s#$PWD/ruddr_flutter/#../ruddr_flutter/#g"
+# Runs the tests of the test files after $2, all of one package beside
+# ruddr_server and each given from there, that hold a tag of $2's, $1 files at
+# once, in one run from that package, its json report joining the check's once
+# it ends. What it says and reports names a file by its whole path, and the
+# night's list as it was given.
+#
+# The app's tagged here hold its colours to the design pages' app.css, which
+# stands in the project's own checkout, whose worktree the night's is: they're
+# given its path whether it's there or not, as with none they skip.
+other_tests() {
+  local at_once=$1 tags=$2 package=${3#../} report given
+  shift 2
+  package=${package%%/*}
+  given="s#$PWD/$package/#../$package/#g"
+  local runs pages=() files words=(cat)
+  if [ "$package" = ruddr_flutter ]; then
+    tool/ci/fetch.sh ruddr_flutter || return 70
+    runs=(flutter test)
+    files=("${@#"../$package/"}")
+  else
+    tool/ci/fetch.sh ruddr_client ruddr_server ruddr_flutter "$package" ||
+      return 70
+    runs=(dart --max-polymorphic-checks=1 test)
+    files=("${@/#../$PWD}")
+  fi
+  if [[ " $tags " == *" here "* ]]; then
+    pages=$(git rev-parse --path-format=absolute --git-common-dir) || return 70
+    pages=("--dart-define=APP_CSS=${pages%/*}/design/shell/app.css")
+  fi
+  [ $# != 1 ] || words=(named "$1")
   report=$(mktemp) || return 70
-  (cd ruddr_flutter && flutter test --tags service --run-skipped \
-    --file-reporter "json:$report" "${1#../ruddr_flutter/}") 2>&1 |
-    sed -u "$given" | named "$1"
+  (cd "$package" && "${runs[@]}" -j "$at_once" --tags "${tags// / || }" \
+    --run-skipped "${pages[@]}" --file-reporter "json:$report" \
+    "${files[@]}") 2>&1 |
+    sed -u "$given" | "${words[@]}"
   local ran=$?
   [ -z "$report_to" ] || sed "$given" "$report" >> "$report_to"
   rm -f -- "$report"
   return "$ran"
+}
+
+# Runs the other packages' test files of each tag given, a run a tag; it
+# fails when one does, with the first such exit, or when a tag has no file.
+# Those that build the Android app run one at a time, as Flutter writes to the
+# app's folder in each build.
+tagged_tests() {
+  local tag files at_once ran status=0
+  for tag in "$@"; do
+    files=$(cd ruddr_server && dart run tool/github_night.dart --tagged "$tag") ||
+      return 70
+    if [ -z "$files" ]; then
+      echo "nightly.sh: no test file is tagged $tag" >&2
+      return 70
+    fi
+    at_once=$jobs
+    [ "$tag" != android ] || at_once=1
+    # shellcheck disable=SC2086 # each path a word
+    other_tests "$at_once" "$tag" $files
+    ran=$?
+    [ "$ran" = 0 ] || [ "$status" != 0 ] || status=$ran
+  done
+  return "$status"
 }
 
 # Each test file tagged suite, a line each, from ruddr_server.
@@ -171,11 +238,15 @@ if [ "${1:-}" = --files ]; then
   exit
 fi
 
-if [ $# -gt 0 ]; then
+if [ -z "$tagged_alone" ] && [ $# -gt 0 ]; then
   status=0
   for file in "$@"; do
     case $file in
-      ../ruddr_flutter/*) app_tests "$file" ;;
+      ../*)
+        tags=${file#../}
+        tags=${tags%%/*}_$others
+        other_tests 1 "${!tags}" "$file"
+        ;;
       test/units/*) RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh "${units_here[@]}" 1 1 "$file" ;;
       *)
         tagged=$(suite_files) || exit 70
@@ -194,6 +265,10 @@ fi
 
 (cd ruddr_client && dart pub get --offline > /dev/null) || exit 70
 (cd ruddr_server && dart pub get --offline > /dev/null) || exit 70
+if [ -n "$tagged_alone" ]; then
+  tagged_tests "$@"
+  exit
+fi
 tagged=$(suite_files) || exit 70
 if [ -n "$suite_alone" ]; then
   # shellcheck disable=SC2086 # each path a word

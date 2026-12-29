@@ -8,9 +8,11 @@
 #            in a job of its own (tool/ci/hc.sh), but the files tagged suite,
 #            which a job below runs
 #
-# and the files whose @TestOn names another system, as a Mac's. A script on
-# a machine of ours starts it each night, at the commit its night is of, and
-# reads what it found the next morning (tool/ci/github_night.sh):
+# and the files whose @TestOn names another system, as a Mac's. The app's and
+# the tool's that their own checks skip run here too, a job for each group of
+# tags (S842). A script on a machine of ours starts it each night, at the
+# commit its night is of, and reads what it found the next morning
+# (tool/ci/github_night.sh):
 #
 #   gh workflow run night.yml --ref main -f commit=<commit>
 #   gh run download <id> --name finding
@@ -19,7 +21,7 @@
 # is told from what's broken, and leaves the artifact `finding`
 # (ruddr_server/tool/ci_finding.dart), as a release's rehearsal does.
 #
-# It takes 13 of the 60 machines GitHub gives at once, and a check 40, so
+# It takes 15 of the 60 machines GitHub gives at once, and a check 40, so
 # one started meanwhile runs beside it. It ends green whatever it finds,
 # as GitHub writes to the account that started it about each run that
 # fails.
@@ -143,11 +145,56 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The app's and the tool's tests that their checks skip (S842), by their
+  # tags, which tool/ci/nightly.sh lists: against a server they start over a
+  # core of hc's own, and the tool's that take minutes each; and the Android
+  # app's builds, on the SDK, the Java and the Rust that GitHub's image has,
+  # on a machine of their own, as they write some 9 GB, and it has 14.
+  others:
+    name: ${{ matrix.tags }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tags: server night
+            report: others
+            needs: hc shells chromium
+            packages: ruddr_client ruddr_server ruddr_flutter tool
+          - tags: android
+            report: android
+            packages: ruddr_client ruddr_server ruddr_flutter
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: ./.github/actions/setup
+        with:
+          needs: ${{ matrix.needs }}
+          packages: ${{ matrix.packages }}
+      - name: Its tests
+        env:
+          RUDDR_TEST_JOBS: 2
+          RUDDR_TESTS_REPORT: ${{ runner.temp }}/night/${{ matrix.report }}.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/night"
+          tool/ci/nightly.sh --away --tagged ${{ matrix.tags }}
+      - name: Its report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: night-${{ matrix.report }}
+          path: ${{ runner.temp }}/night
+          if-no-files-found: ignore
+          retention-days: 7
+
   # What a machine that was lost, or whose setup failed, was to run has no
   # finding, which the script says as not run.
   finding:
     name: finding
-    needs: [server, units, suite]
+    needs: [server, units, suite, others]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -159,7 +206,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           needs: hc grok shells user chromium page
-          packages: ruddr_client ruddr_server
+          packages: ruddr_client ruddr_server ruddr_flutter
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: night-*

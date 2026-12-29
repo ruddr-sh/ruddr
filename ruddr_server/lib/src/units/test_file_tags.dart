@@ -91,7 +91,7 @@ Map<String, String> testFilesNotRun(
   final skipped = skippedTags(root);
   String? whyNot(String path) {
     final text = File('$root/$path').readAsStringSync();
-    final tags = _tagsOf(path, text);
+    final tags = libraryTagsOf(path, text);
     if (tags.contains(_hereTag)) {
       return 'is tagged $_hereTag, so it runs on a machine of yours alone';
     }
@@ -132,7 +132,7 @@ List<String> testFilesApart(
     for (final path in files)
       if (File('$root/$path').readAsStringSync() case final text
           when text.contains(tag) && holdsTagged(path, text, tag, but: but))
-        if (_tagsOf(path, text).intersection({but, _hereTag}).isEmpty &&
+        if (libraryTagsOf(path, text).intersection({but, _hereTag}).isEmpty &&
             (testOnOf(path, text)?.evaluate(platform) ?? true))
           path,
   ];
@@ -185,7 +185,7 @@ bool runsHere(String path) {
 
 /// The tags of the test file at [path], which holds [text], by its library
 /// `@Tags`; none without one.
-Set<String> _tagsOf(String path, String text) {
+Set<String> libraryTagsOf(String path, String text) {
   final (:annotations, :prefixes) = _libraryOf(path, text);
   return TestAnnotations(path, prefixes).tagsIn(annotations);
 }

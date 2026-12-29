@@ -121,11 +121,12 @@ Future<List<Finding>> findingsIn(List<File> reports, File again) async {
   ];
 }
 
-/// The test files with a failing test in [reports], sorted by path; not a
-/// batch that didn't load, which is no file to run by itself.
+/// The test files with a failing test in [reports], sorted by path, another
+/// package's by its own from ruddr_server (S842); not a batch that didn't
+/// load, which is no file to run by itself.
 List<String> filesFailedIn(List<File> reports) => [
   for (final file in _failuresIn(reports).keys)
-    if (file.startsWith('test/')) file,
+    if (file.startsWith('test/') || file.startsWith('../')) file,
 ]..sort();
 
 /// The tests that failed in [reports], by their files, each file's in

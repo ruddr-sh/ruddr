@@ -480,7 +480,7 @@ projects:
 
       test(
         'when a change to wire_check.dart alone is asked its parts, '
-        'then it touches the wire alone, so the check it changes runs (S704).',
+        'then it touches the wire and the tools, so the check it changes runs (S704), and the tools\' tests (S842).',
         () async {
           await commitChanges(
             repository,
@@ -504,14 +504,14 @@ projects:
               for (final (part, touches) in touched)
                 if (touches) part,
             ],
-            ['wire'],
+            ['wire', 'tool'],
           );
         },
       );
 
       test(
         'when a change to changelog_versions.dart alone is asked its parts, '
-        'then it touches the wire alone, as its check finds the newest install by it (S704).',
+        'then it touches the wire, as its check finds the newest install by it (S704), and the tools (S842).',
         () async {
           await commitChanges(
             repository,
@@ -532,7 +532,7 @@ projects:
               for (final (part, touches) in touched)
                 if (touches) part,
             ],
-            ['wire'],
+            ['wire', 'tool'],
           );
         },
       );
@@ -540,7 +540,7 @@ projects:
   );
 
   group(
-    'Given a repository whose CI filters give the parts generated, at ruddr_server/lib/src/generated/, wire, at ruddr_client/lib/src/protocol/, client, at ruddr_client/, server, at ruddr_server/ and ruddr_client/, units, at ruddr_server/lib/src/units/, and app, at ruddr_flutter/, whose tests are 97 files,',
+    'Given a repository whose CI filters give the parts generated, at ruddr_server/lib/src/generated/, wire, at ruddr_client/lib/src/protocol/, client, at ruddr_client/, server, at ruddr_server/ and ruddr_client/, units, at ruddr_server/lib/src/units/, app, at ruddr_flutter/, whose tests are 97 files, and tool, at tool/,',
     () {
       late String repository;
 
@@ -561,7 +561,8 @@ projects:
                 'client ruddr_client/\n'
                 'server ruddr_server/ ruddr_client/\n'
                 'units ruddr_server/lib/src/units/\n'
-                'app ruddr_flutter/\n',
+                'app ruddr_flutter/\n'
+                'tool tool/\n',
           },
         );
       });
@@ -571,6 +572,31 @@ projects:
       Future<Map<String, int>> jobsOfLastCommit() async => ciJobsFor(
         repository,
         await ciPartsTouched(repository, from: 'HEAD^1', to: 'HEAD'),
+      );
+
+      test(
+        'when a change edits tool/release.sh alone, and its jobs are dealt, '
+        'then the client\'s job takes 1 machine, which runs the tool\'s tests, and no other any (S842).',
+        () async {
+          await commitChanges(
+            repository,
+            'The release',
+            branch: 'main',
+            at: '2026-12-22T09:10:00Z',
+            files: {'tool/release.sh': 'exit 0\n'},
+          );
+
+          final jobs = await jobsOfLastCommit();
+
+          expect(jobs, {
+            'analysis': 0,
+            'client': 1,
+            'server': 0,
+            'hc': 0,
+            'units': 0,
+            'app': 0,
+          });
+        },
       );
 
       test(
@@ -727,6 +753,7 @@ projects:
             'server=true',
             'units=true',
             'app=true',
+            'tool=true',
             'analysis_jobs=1',
             'analysis_shards=[1]',
             'client_jobs=1',
