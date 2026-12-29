@@ -43,11 +43,11 @@ on:
           - '330'
         default: '60'
       from:
-        description: An earlier look's run, by its number, whose folder the script goes on from, while GitHub keeps it. None, and it starts from an empty one.
+        description: An earlier look's run, by its number, whose folder the script goes on from, while GitHub keeps it. With none, and no artifact named, it starts from an empty one.
         type: string
         default: ''
       takes:
-        description: Which of that run's artifacts, as Windows package of a run of the walks. None, and it's the one a look keeps.
+        description: Which of that run's artifacts, as Windows package of a run of the walks, given with its number. None, and it's the one a look keeps.
         type: string
         default: ''
   # For walks.yml: the same, on any runner, on from what a job of its own run

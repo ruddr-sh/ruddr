@@ -41,7 +41,7 @@ Usage:
       --answer Approve, it asks leave to act, such as a merge or a push,
       instead: its one answer is Approve, and you act once it comes. It
       waits under Not blocking, or with --waits in Needs you. Prints
-      `<topic>/c<n> · not blocking`.
+      `<topic>/c<n> · not blocking`, or `· waiting`.
   ruddr decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
       Opens a question on your topic's page: pinned to the state its
       address names, with or without its #, as '#d-card' or d-card, and
@@ -65,9 +65,9 @@ Usage:
       question.
   ruddr decision find <text>
       Prints the ids of your project's decisions that hold the text, the
-      newest first: in the latest version's question, context or options,
-      or in the thread's notes, answers and replies; a code, as p8, gives
-      every topic's.
+      newest first, those of a topic by that name before them: in the
+      latest version's question, context or options, or in the thread's
+      notes, answers and replies; a code, as p8, gives every topic's.
   ruddr decision patch <id> <block> <<'MD'
       Replaces one block of the decision whole with the Markdown you
       give, in a new version, and never calls the owner: q, its `# ` line;

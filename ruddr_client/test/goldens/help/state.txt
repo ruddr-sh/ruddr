@@ -19,10 +19,10 @@ Usage:
       its title, and a later --title renames it. Prints `<id> · v<n>`. Its
       blocks show as fixes: keep your work with `state item`, `next` and
       `done` instead.
-  ruddr state drop <id> '<last line>'
-      Working alone, with no team: drops the block with its last line,
-      under Done until the owner reads it. A dropped block takes answers
-      until it goes. Prints `<id> · dropped`.
+  ruddr state drop <id> ['<last line>']
+      Working alone, with no team: drops the block. A feature or a fix
+      needs its last line, under Done until the owner reads it, and takes
+      answers until it goes; a fact goes at once. Prints `<id> · dropped`.
   ruddr state item <id> [--feature '<title>' | --fix '<title>'] [--waits <decision>] <<'MD'
       For an agent working alone, with no team: adds a line to your item
       <id>, in progress, the first line you give, the rest its detail. A

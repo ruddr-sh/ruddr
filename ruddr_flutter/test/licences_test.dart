@@ -538,6 +538,41 @@ void main() {
         );
 
         test(
+          'then the files its web view takes from Flutter have the BSD licence each is headed with.',
+          () {
+            const view = 'third_party/${tool.androidsWebView}';
+            final heads = {
+              for (final path in tool.fluttersInAndroidsWebView(view))
+                _words(
+                  File(path)
+                      .readAsLinesSync()
+                      .takeWhile((line) => line.startsWith('//'))
+                      .map((line) => line.replaceFirst(RegExp('^// ?'), ''))
+                      .join('\n'),
+                ),
+            };
+
+            final said = _of(entries, 'webview_flutter_android').single;
+
+            expect(heads, isNotEmpty);
+            expect(
+              said,
+              startsWith(
+                'Of webview_flutter_android in ${tool.androidsWebView} '
+                '${_versionOf(Directory(view))}:',
+              ),
+            );
+            expect(
+              [for (final head in heads) head.endsWith(_unheaded(said))],
+              everyElement(isTrue),
+              reason:
+                  'gather them again, as tool/gather_notices.dart says under '
+                  '`android`',
+            );
+          },
+        );
+
+        test(
           'then its release was resolved from the Flutter, the plugins and the Gradle files it has now.',
           () {
             expect(

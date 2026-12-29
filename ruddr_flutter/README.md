@@ -115,7 +115,9 @@ already running in WSL ([Server](#server)).
 ### Its package
 
 `windows/package.sh` makes the package the Microsoft Store installs, from a
-Release build that carries its server, on Windows, in Git's bash:
+Release build that carries its server. It takes a whole checkout on Windows,
+not the copy above, as the history numbers the build, with the staged server in
+its `ruddr_flutter/server/`. In Git's bash, from the checkout's root:
 
 ```sh
 ruddr_flutter/windows/package.sh <folder> 1.0.0
@@ -461,6 +463,9 @@ push from APNs, to a device or to a simulator's own token, does.
 ```sh
 flutter test
 ```
+
+The tests that draw pages need a headless Chromium, named `chromium` on the
+`PATH`.
 
 Every test sets its text in the app's fonts (`test/flutter_test_config.dart`).
 Captures are widget tests that paint the window at the drawings' 1280 × 800;

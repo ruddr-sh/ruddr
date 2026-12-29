@@ -57,8 +57,8 @@ dart run bin/main.dart --apply-migrations
 ```
 
 It serves while that terminal is open, and keeps its data in this folder. To
-pair a phone with it, start it with a port for your Wi-Fi
-([below](#run-it-by-hand)).
+pair a phone with it, start it with a port for your Wi-Fi, and for Anywhere with
+iroh's library ([below](#run-it-by-hand)).
 
 Then build [the app](../ruddr_flutter/README.md), which finds the server by
 itself.
@@ -92,6 +92,14 @@ installed server runs here too, as it takes that one:
 
 ```sh
 RUDDR_WIFI_PORT=8744 dart run bin/main.dart --apply-migrations
+```
+
+Anywhere needs that port, and iroh's library, which `tool/build_iroh.sh` builds
+once, with cargo, and prints the path of:
+
+```sh
+RUDDR_IROH_LIBRARY="$(tool/build_iroh.sh)" RUDDR_WIFI_PORT=8744 \
+  dart run bin/main.dart --apply-migrations
 ```
 
 Every call takes a token: a paired app's, its scope `owner`, through Serverpod's
@@ -326,9 +334,10 @@ The installed server backs up its own data every hour
 SQLite's online backup and checked with `PRAGMA integrity_check`, and what only
 Ruddr holds in its folder: `decisions/`, `pages/`, `units/`, `state/`,
 `images/`, `threads/`, `artifacts/`, `links/`, `roles/` and `roles.shipped`,
-`teams/`, `team.yaml`, `after-land/`, `settings.yaml`, `star.json` and
-`config/`. What git or a build brings back stays out: `reviews/`, `bundle/`,
-`hooks/`, `migrations/`, `maps/`, `work/` and `call-times/`.
+`teams/`, `team.yaml`, `after-land/`, `settings.yaml`, `star.json`, `config/`
+and `logins/`, the login files of your subscriptions besides Main. What git or a
+build brings back stays out: `reviews/`, `bundle/`, `hooks/`, `migrations/`,
+`maps/`, `work/` and `call-times/`.
 
 Each backup is one archive, `ruddr-<UTC time>.tar.gz`, made in
 `backup.new/` in the data folder: the database's copy, then each folder's,
@@ -376,10 +385,13 @@ repository's root, says when the newest isn't what the models give.
 ## Test
 
 ```sh
-dart test
+dart test -x here
 ```
 
-Tests take free ports, never 8080 to 8082 or 8740 to 8742.
+On Linux, this runs all but the tests that need the very machine Ruddr is made
+on, which `dart test` runs too. The whole suite runs on Linux alone, as the
+tests that start a server find its ports through `/proc`. Tests take free ports,
+never 8080 to 8082 or 8740 to 8742.
 
 The tests of Grok's reader (`test/grok`) read Grok's sessions through
 Cursor's own SDK, by the Node reader beside the server (`grok/reader.mjs`).

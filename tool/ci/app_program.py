@@ -1,14 +1,15 @@
 """The app's test files as one program, which each of a job's processes runs
 a batch of (A581; tool/ci/app.sh).
 
-    python3 tool/ci/app_program.py compile <program> <files> [<define>...]
-    python3 tool/ci/app_program.py run <program> [--chains]
+    python3 ../tool/ci/app_program.py compile <program> <files> [<define>...]
+    python3 ../tool/ci/app_program.py run <program> [--chains]
         [--report <path>] <file>...
 
-Both run from the app's folder.
+Both run from the app's folder, ruddr_flutter, on Linux on x64, once its
+packages and those of Flutter's own tool are fetched.
 
 compile: the test files the file <files> lists, a path a line from the app's
-folder, as one program in the folder <program>, each <define> as
+folder, as one program in the folder <program>, a new one, each <define> as
 --dart-define gives one, and the assets the tests read, in the app's
 build/unit_test_assets. Ends with 1 and the compiler's words when they
 don't compile, and with 130 on an INT or a TERM.

@@ -1,4 +1,4 @@
-A page is an HTML file you draw in your repository, such as a design
+A page is an HTML or Markdown file in your repository, such as a design
 page. The owner reads it in Ruddr, pins notes to its elements, and
 answers its questions beside it. You edit the file; Ruddr shows them
 a version of it, so it never reloads under them while you work. Their
@@ -30,21 +30,20 @@ Usage:
       is, the line saying so. A topic has one page: opening it again, the
       same file, moves it to your chat, with its notes and questions.
   ruddr page shot <topic|file> <#section-state> <capture.png> [<#section-state> <capture.png>…] [--on <selector>] [--out <png|folder>]
-      Shoots a state of your page's drawing as the app's capture of the
-      same surface was drawn. Shoot all the states of a round in one call:
-      they're drawn together, with a line for each, and one that fails says
-      why on its line, the others taken. Quote each #, which a shell takes
-      for a comment. The page is the topic's file as it is now, or
-      the HTML file you name, opened at the state's address,
+      Shoots a state of your page's drawing, in Chromium or Chrome, as the
+      app's capture of the same surface was drawn. Shoot all the states of
+      a round in one call: they're drawn together, with a line for each,
+      and one that fails says why on its line, the others taken. Quote each
+      #, which a shell takes for a comment. The page is the topic's file as
+      it is now, or the HTML file you name, opened at the state's address,
       #<section>-<state>, as a reader who follows a link to it sees it; the
       drawing is its stage's, or the element at --on in its section. It is
       shot alone, at real size, once its fonts and transitions are done, at
-      the capture's size, pixel ratio and theme: those its record beside
-      it says, <name>.json, as the project's capture run writes it, else
-      its own size, 1×, light. The PNG goes to --out, else beside the
-      capture as <name>.shot.png; of several states, --out is a folder,
-      each in it as <section>-<state>.png, which two states at one capture
-      need. Prints
+      the capture's size, pixel ratio and theme: those its record beside it
+      says, <name>.json, as the project's capture run writes it, else its
+      own size, 1×, light. The PNG goes to --out, else beside the capture
+      as <name>.shot.png; of several states, --out is a folder, each in it
+      as <section>-<state>.png, which two states at one capture need. Prints
       `<its path> · #<section>-<state> at 981×117, 1×, dark, from <name>.json`.
       Draw an As built of the app from its capture until they match:
         1. take the app's capture of the surface, with its record;

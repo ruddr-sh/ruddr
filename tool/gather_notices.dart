@@ -2,7 +2,9 @@
 /// packages' LICENSEs, which a build has already, and writes them into the
 /// repository, so that no build and no app fetches one (S584). It's run on
 /// your machine, from the root of the repository, once a version moves: the
-/// tests that hold the files to the locks then name the one to gather.
+/// tests that hold the files to the locks then name the one to gather. The
+/// app's and the server's packages are fetched first, and most of it takes the
+/// network and `unzip`.
 ///
 /// ```sh
 /// dart run tool/gather_notices.dart <what>
@@ -13,9 +15,9 @@
 ///   `THIRD_PARTY_NOTICES.md`.
 /// - `iroh <about.json>`: iroh's Rust crates and Rust's own library, for
 ///   every target. cargo-about says which crates and under which licence, run
-///   on a copy of the locked iroh_quic's `rust/`:
-///   `cargo-about generate -m rust/Cargo.toml -c tool/about.toml --locked
-///   --fail --format json -o about.json`.
+///   on a copy, `COPY`, of the locked iroh_quic's folder:
+///   `cargo-about generate -m COPY/rust/Cargo.toml -c tool/about.toml
+///   --locked --fail --format json -o about.json`.
 ///   It takes what a build links, not the lock whole: the crates each target
 ///   of tool/about.toml compiles in, and none that only builds, tests or
 ///   another system need, as nothing of theirs is handed out. For each
@@ -26,8 +28,9 @@
 ///   the app copies.
 /// - `android <classpath.txt>`: the libraries on Android's release classpath,
 ///   which `./gradlew :app:dependencies --configuration
-///   releaseRuntimeClasspath` lists. It writes them, with what they were
+///   releaseRuntimeClasspath`, in `ruddr_flutter/android`, lists. It writes them, with what they were
 ///   resolved from, into `ruddr_flutter/android/release_libraries.txt`.
+///   What the app's web view takes from Flutter's goes with them.
 /// - `apple`: iOS's and macOS's Swift packages and pods, from their locks.
 /// - `windows`, `linux`: what each one's plugins hold.
 /// - `server`: what the server's bundle holds besides iroh and its packages.
@@ -484,7 +487,7 @@ Future<List<_Held>> _android(String classpath) async {
     ].join('\n'),
   );
   final scratch = Directory.systemTemp.createTempSync('gather-notices.');
-  final held = <_Held>[];
+  final held = _flutters();
   try {
     for (final MapEntry(key: name, value: version) in libraries.entries) {
       held.addAll(await _library(name, version, scratch.path));
@@ -493,6 +496,21 @@ Future<List<_Held>> _android(String classpath) async {
     scratch.deleteSync(recursive: true);
   }
   return held;
+}
+
+/// The files that Android's web view takes from Flutter's own, whose BSD
+/// licence stands at the head of each ([fluttersInAndroidsWebView]): the
+/// LICENSE of the package that carries them is another.
+List<_Held> _flutters() {
+  final view = _locked('ruddr_flutter', androidsWebView);
+  return [
+    for (final path in fluttersInAndroidsWebView(view.root))
+      (
+        name: 'webview_flutter_android',
+        version: 'in ${view.name} ${view.version}',
+        text: _head(path, from: '$fluttersCopyright\n\nRedistribution and use'),
+      ),
+  ];
 }
 
 const _mavens = [
@@ -839,9 +857,10 @@ String _set(String cmake, String name) =>
 /// it [to] those, or to its end.
 String _head(String path, {required String from, String? to}) {
   final lines = File(path).readAsStringSync().replaceAll('\r\n', '\n');
-  final code = lines.indexOf('\n#');
+  final code = lines.indexOf(RegExp('\n(#|package )'));
   final said = _unmarked(lines.substring(0, code));
   final start = said.indexOf(from);
+  if (start < 0) throw StateError('$path has no "$from" at its head');
   return said.substring(start, to == null ? null : said.indexOf(to, start));
 }
 

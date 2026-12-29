@@ -21,7 +21,7 @@ Terminal managers keep your hands on every agent, and autonomous bots run withou
 - **A blocker to lift.** When an agent needs your permission, you see the command it wants to run. Allow it or deny it right there, and the agent goes on with your answer.
 - **Agents that come back by themselves.** After a crash or a lost connection, they go on where they stopped. When a subscription reaches its limit, they go on with your next one, or as soon as it resets. They also update between turns, with no step of yours.
 - **A chat that becomes a team.** When the work needs more hands, an implementer builds, a reviewer reviews each round, and you keep talking to the same chat. Each role runs on the agent you pick, so one vendor's work can be reviewed by another's.
-- **Review beside the work.** Open a chat's branch or a pull request beside its chat. A note on a line goes to the agent that wrote it.
+- **Review beside the work.** Open a chat's branch or a pull request beside its chat. A note on a line goes to the agent whose work it is.
 - **Your own agents.** Ruddr runs them from the TUIs you installed, just as you would: signed in as you, on your own plans with their makers. Each one's terminal opens live from its chat. Leave Ruddr, and your sessions resume without it.
 - **Your own computer.** Your code and chats stay there and on your phone, encrypted end to end between the two, so we never see them. What you give an agent goes to its maker, as it does without Ruddr. Ruddr is an app and a server, both on your computer: close the app, and the server keeps your agents working.
 

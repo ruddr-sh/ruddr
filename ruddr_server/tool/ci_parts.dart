@@ -53,11 +53,13 @@ List<LandPartSetting>? ciPartsOf(String teamYaml) =>
 /// each a file, a folder or a folder's files by how their names end, from
 /// the repository's root, as team.yaml gives them, apart by a space.
 String ciPartsText(List<LandPartSetting> parts) => [
-  '# Each part of team.yaml\'s (projects: $ciProject: parts), its paths after',
-  '# its name. Written from them by ruddr_server/tool/ci_parts.dart: run it',
-  '# there once they change, never edit this file. A part\'s jobs run when a',
-  '# pull request changes that file, or one under that folder (S227), or, for',
-  '# <folder>/**/*<ending>, one under that folder whose name ends so (L477).',
+  '# Each part of Ruddr\'s own team.yaml (projects: $ciProject: parts), its paths',
+  '# after its name. Its team writes this file from there, by',
+  '# ruddr_server/tool/ci_parts.dart, and nobody by hand. With no such',
+  '# team.yaml and the check of the parts red, say so in your pull request:',
+  '# we write it again. A part\'s jobs run when a pull request changes that',
+  '# file, or one under that folder (S227), or, for <folder>/**/*<ending>,',
+  '# one under that folder whose name ends so (L477).',
   for (final part in parts) [part.name, ...part.paths].join(' '),
   '',
 ].join('\n');
