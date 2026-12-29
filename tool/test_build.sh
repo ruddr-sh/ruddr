@@ -15,14 +15,14 @@
 # package is the package's folder. target is the entry point, relative to
 # it: bin/main.dart unless given. DART_BIN names the dart to build with;
 # the default is the one on PATH. The builds live in the package's
-# .dart_tool/test_server/. A build stays while a test may still start it:
-# it goes once no test started it for an hour.
+# .dart_tool/test_server/. A build stays while a test may still start it: no
+# other takes its place, and it goes once no test started it for an hour.
 #
 # A target that the package's test/fixtures/servers.dart names, as the
 # server's own main and the tests' fixtures of a whole server, is compiled in
 # that one program with the others it names, once for all of them (S821): its
-# build is that program's, by links, under the target's own name, by which it
-# runs that target.
+# build is that program's, whose executable has a link there by the target's
+# own name, by which it runs that target.
 #
 # With --name, it builds nothing and prints the name of the build a target
 # comes from, its folder's there: what is compiled, then the key of the
@@ -127,20 +127,29 @@ handed() {
   esac
 }
 
-# Makes the target's own build of the one it's in with others, unless a
-# request before did: that one's files, its mark too, by links, so both go at
-# once, and its program by the target's name.
-apart() {
-  own="$cache/$(printf '%s' "$target" | tr '/.' '__')-$start"
-  program="bundle/bin/$(basename "$target" .dart)"
-  if [ ! -x "$own/$program" ]; then
-    part=$(mktemp -d "$cache/part.XXXXXX")
-    cp -Rl "$build/bundle" "$build/used" "$part/"
-    mv "$part/${executable#"$build/"}" "$part/$program"
-    # Another request's, there meanwhile, is the same one.
-    mv -T "$part" "$own" 2> /dev/null || rm -rf "$part"
+# Gives the target, in one program with others, its own name for that program:
+# a link beside its executable, unless a request before made it. So they are
+# one build, with one mark, and go together (S827).
+by_name() {
+  own="$(dirname "$executable")/$(basename "$target" .dart)"
+  # Another request's, made meanwhile, is the same one.
+  [ -x "$own" ] || ln "$executable" "$own" 2> /dev/null || [ -x "$own" ]
+  executable=$own
+}
+
+# Puts the build made in $1 in its place, whole, under the prune lock alone.
+# One that stands there with its executable came whole while this one was
+# made, by the other way here, and may be given out by now: it stays, and this
+# one goes. One with no executable was given to nobody: something cut short
+# left it.
+place() {
+  flock 8
+  if [ -x "$executable" ]; then
+    rm -rf "$1"
+    return
   fi
-  executable="$own/$program"
+  if [ -e "$build" ]; then mv "$build" "$build.gone"; fi
+  mv "$1" "$build"
 }
 
 # Gives the build out, its mark renewed: every start of the build renews
@@ -148,15 +157,19 @@ apart() {
 # app's started_server.dart do, at <build>/used, beside the bundle that holds the
 # executable. Then the builds no test started for an hour go, under the
 # prune lock alone, so none goes while a request looks: a test file's run
-# is minutes.
+# is minutes. Each leaves its place whole, by a rename, before any of it is
+# removed, so a prune cut short leaves no build in part where a request looks,
+# and the next one removes the rest (S827).
 give() {
   touch "$build/used"
-  if [ "$compiled" != "$target" ]; then apart; fi
+  if [ "$compiled" != "$target" ]; then by_name; fi
   flock 8
   find "$cache" -mindepth 2 -maxdepth 2 -name used -mmin +60 |
     while read -r used; do
-      rm -rf "$(dirname "$used")"
+      old=$(dirname "$used")
+      mv "$old" "$old.gone"
     done
+  rm -rf "$cache"/*.gone
   printf '%s\n' "$executable"
   exit 0
 }
@@ -193,7 +206,7 @@ if handed; then
   if handed &&
     why=$("$tools/ci/programs.sh" take "$name-$start" "$build.taken") &&
     [ -x "$build.taken/${executable#"$build/"}" ]; then
-    mv "$build.taken" "$build"
+    place "$build.taken"
     note "handed over"
     give
   fi
@@ -229,7 +242,7 @@ while :; do
     fi
     continue
   fi
-  mv "$build.partial" "$build"
+  place "$build.partial"
   note "built here$why"
   give
 done

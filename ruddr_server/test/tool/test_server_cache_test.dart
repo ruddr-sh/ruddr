@@ -352,6 +352,186 @@ void main() {
   );
 
   group(
+    'Given a cached server and a fixture of it in one program, no test having started either for two hours,',
+    () {
+      late BuildProject project;
+      late DateTime old;
+
+      setUpAll(() async {
+        project = await BuildProject.create();
+        await project.source('first');
+        await project.servers(fixture: 'with_a_sled', part: 'sled');
+        await project.file('bin/other.dart').writeAsString('void main() {}\n');
+        await project.build(target: 'bin/other.dart');
+        await project.build(target: 'bin/main.dart');
+        await project.build(target: 'test/fixtures/with_a_sled.dart');
+        old = DateTime.now().subtract(const Duration(hours: 2));
+        await project.noneStartedSince(old);
+      });
+
+      tearDownAll(() => project.close());
+
+      group(
+        'when the prune that takes them is cut short after each of its steps in turn, and a test asks for each again, then starts the fixture,',
+        () {
+          late Set<String> ran;
+          late Set<bool> marksServer;
+
+          setUpAll(() async {
+            ran = {};
+            marksServer = {};
+            for (
+              var steps = 1;
+              await project.prunedInPart(
+                steps: steps,
+                target: 'bin/other.dart',
+              );
+              steps++
+            ) {
+              final fixture = await project.build(
+                target: 'test/fixtures/with_a_sled.dart',
+              );
+              final server = await project.build(target: 'bin/main.dart');
+              ran
+                ..add(await project.run(fixture))
+                ..add(await project.run(server));
+              await project.noneStartedSince(old);
+              await project.startedAt(fixture, DateTime.now());
+              marksServer.add(
+                (await project.lastStartOf(server)).isAfter(old),
+              );
+              await project.noneStartedSince(old);
+            }
+          });
+
+          test('then each runs by its own name every time (S827).', () {
+            expect(ran, {'first|sdk-one|with_a_sled', 'first|sdk-one|main'});
+          });
+
+          test(
+            'then the fixture\'s start marks the server too every time, the one program they are (S827).',
+            () {
+              expect(marksServer, {true});
+            },
+          );
+
+          test('then nothing is left of what the prunes took (S827).', () {
+            expect(project.folders(), ['bin_other_dart']);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a cached fixture whose build lost its executables, as a prune cut short before S827 left it,',
+    () {
+      setUp(() async {
+        await project.source('first');
+        await project.servers(fixture: 'with_a_sled', part: 'sled');
+        final fixture = await project.build(
+          target: 'test/fixtures/with_a_sled.dart',
+        );
+        await File(fixture).parent.delete(recursive: true);
+      });
+
+      test(
+        'when another test asks for the fixture, '
+        'then it gets one that runs.',
+        () async {
+          final fixture = await project.build(
+            target: 'test/fixtures/with_a_sled.dart',
+          );
+
+          expect(await project.run(fixture), 'first|sdk-one|with_a_sled');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a server compiling here, and its fixture\'s test given meanwhile the same build, made by another machine,',
+    () {
+      late String fixture;
+      late Future<String> compiling;
+
+      setUp(() async {
+        await project.source('first');
+        await project.servers(fixture: 'with_a_sled', part: 'sled');
+        final handedOver = await project.handedOver(await project.build());
+        await project.gateCompiler();
+        compiling = project.build();
+        await project.atCompiler();
+        fixture = await project.build(
+          target: 'test/fixtures/with_a_sled.dart',
+          given: handedOver,
+        );
+      });
+
+      group('when the server has compiled,', () {
+        late String server;
+
+        setUp(() async {
+          await project.releaseCompiler();
+          server = await compiling;
+        });
+
+        test('then the fixture still runs where it was given.', () async {
+          expect(await project.run(fixture), 'first|sdk-one|with_a_sled');
+        });
+
+        test('then the server runs too, from that one build.', () async {
+          expect(
+            [await project.run(server), File(server).parent.path],
+            ['first|sdk-one|main', File(fixture).parent.path],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given another machine\'s build on its way to a fixture\'s test, and its server\'s test given meanwhile the same build, compiled here,',
+    () {
+      late String server;
+      late Future<String> coming;
+
+      setUp(() async {
+        await project.source('first');
+        await project.servers(fixture: 'with_a_sled', part: 'sled');
+        final handedOver = await project.handedOver(await project.build());
+        await project.gateHandOver();
+        coming = project.build(
+          target: 'test/fixtures/with_a_sled.dart',
+          given: handedOver,
+        );
+        await project.atHandOver();
+        server = await project.build();
+      });
+
+      group('when the other machine\'s has come,', () {
+        late String fixture;
+
+        setUp(() async {
+          await project.releaseHandOver();
+          fixture = await coming;
+        });
+
+        test('then the server still runs where it was given.', () async {
+          expect(await project.run(server), 'first|sdk-one|main');
+        });
+
+        test('then the fixture runs too, from that one build.', () async {
+          expect(
+            [await project.run(fixture), File(fixture).parent.path],
+            ['first|sdk-one|with_a_sled', File(server).parent.path],
+          );
+        });
+      });
+    },
+  );
+
+  group(
     'Given a cached fixture whose own import, a file beside it, then changes,',
     () {
       setUp(() async {

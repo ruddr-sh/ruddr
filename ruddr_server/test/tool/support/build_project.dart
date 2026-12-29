@@ -39,6 +39,9 @@ final class BuildProject {
     await project._executable('tools/sdk-one', _compiler);
     await project._executable('tools/sdk-two', _compiler);
     await project._executable('tools/flock', _flock);
+    await Directory('${project.directory.path}/tools/cut').create();
+    await project._executable('tools/cut/mv', _cut);
+    await project._executable('tools/cut/rm', _cut);
     return project;
   }
 
@@ -136,11 +139,18 @@ final class BuildProject {
       ? await file('builds').readAsLines()
       : const [];
 
-  /// Dates the last start of [executable]'s build at [time], in the mark
-  /// beside its bundle that every start renews.
-  Future<void> startedAt(String executable, DateTime time) => File(
-    '${File(executable).parent.parent.parent.path}/used',
-  ).setLastModified(time);
+  /// The mark of [executable]'s build, beside its bundle, that every start
+  /// renews.
+  File _mark(String executable) =>
+      File('${File(executable).parent.parent.parent.path}/used');
+
+  /// Dates the last start of [executable]'s build at [time], in its mark.
+  Future<void> startedAt(String executable, DateTime time) =>
+      _mark(executable).setLastModified(time);
+
+  /// When [executable]'s build was last started, as its mark has it.
+  Future<DateTime> lastStartOf(String executable) =>
+      _mark(executable).lastModified();
 
   /// Dates the last start of every build here at [time], as [startedAt] does
   /// one's.
@@ -149,6 +159,73 @@ final class BuildProject {
     for (final build in builds.listSync().whereType<Directory>()) {
       final mark = File('${build.path}/used');
       if (mark.existsSync()) await mark.setLastModified(time);
+    }
+  }
+
+  /// Asks for [target]'s build, already here, and kills that request, and all
+  /// it runs, once the prune it does has moved or removed [steps] files or
+  /// folders. Whether it was killed: false when its prune took fewer.
+  Future<bool> prunedInPart({
+    required int steps,
+    required String target,
+  }) async {
+    await file('steps').writeAsString('$steps');
+    // A group of its own, so the kill ends the script with what it runs.
+    final process = await Process.start(
+      'setsid',
+      ['--wait', 'sh', file('tool/test_server.sh').path, target],
+      environment: {
+        ...environment(),
+        'PATH': '${directory.path}/tools/cut:${environment()['PATH']}',
+      },
+    );
+    _running.add(process);
+    final err = process.stderr.transform(utf8.decoder).join();
+    await process.stdout.drain<void>();
+    final exit = await process.exitCode;
+    _running.remove(process);
+    if (exit == -ProcessSignal.sigkill.signalNumber) return true;
+    if (exit != 0) throw StateError(await err);
+    return false;
+  }
+
+  /// The builds here, whole or in part, each by its folder's name up to its
+  /// key.
+  List<String> folders() => [
+    for (final folder in Directory(
+      '${directory.path}/.dart_tool/test_server',
+    ).listSync().whereType<Directory>())
+      folder.path.split('/').last.split('-').first,
+  ]..sort();
+
+  /// Has another machine hand over [executable]'s build, which leaves this
+  /// one; the variable that names it to the script ([build]'s `given`). While
+  /// [gateHandOver] holds, it's still on its way.
+  Future<Map<String, String>> handedOver(String executable) async {
+    final build = File(executable).parent.parent.parent;
+    final name = build.path.split('/').last;
+    final away = await build.rename('${directory.path}/handed-over');
+    await Directory('${directory.parent.path}/tool/ci').create();
+    writeExecutable('${directory.parent.path}/tool/ci/programs.sh', '''
+#!/bin/sh
+set -eu
+if [ -e "\$FIXTURE_ROOT/hold-hand-over" ]; then
+  touch "\$FIXTURE_ROOT/at-hand-over"
+  while [ -e "\$FIXTURE_ROOT/hold-hand-over" ]; do sleep 0.01; done
+fi
+[ "\$1 \$2" = 'take $name' ]
+cp -R '${away.path}' "\$3"
+''');
+    return {'RUDDR_HANDED_OVER': name};
+  }
+
+  Future<void> gateHandOver() => file('hold-hand-over').writeAsString('hold');
+
+  Future<void> atHandOver() => _waitFor('at-hand-over');
+
+  Future<void> releaseHandOver() async {
+    if (await file('hold-hand-over').exists()) {
+      await file('hold-hand-over').delete();
     }
   }
 
@@ -185,6 +262,7 @@ final class BuildProject {
   Future<void> close() async {
     await releaseLock();
     await releaseCompiler();
+    await releaseHandOver();
     for (final process in _running.toList()) {
       process.kill(ProcessSignal.sigkill);
       await process.exitCode;
@@ -268,4 +346,41 @@ if sys.argv[1:] == ['9'] and (root / 'hold-lock').exists():
         time.sleep(0.005)
 
 os.execv('/usr/bin/flock', ['flock'] + sys.argv[1:])
+''';
+
+// mv and rm as a prune runs them, a step for each file or folder they move or
+// remove, that end the request at the step the test names ([prunedInPart]):
+// what a kill at that moment leaves, with no timing guess.
+const _cut = r'''#!/usr/bin/python3
+import os
+import pathlib
+import signal
+import sys
+
+left = pathlib.Path(os.environ['FIXTURE_ROOT']) / 'steps'
+
+
+def step():
+    steps = int(left.read_text()) - 1
+    left.write_text(str(steps))
+    if steps == 0:
+        os.killpg(0, signal.SIGKILL)
+
+
+paths = [path for path in sys.argv[1:] if not path.startswith('-')]
+if pathlib.Path(sys.argv[0]).name == 'mv':
+    old, new = paths
+    if os.path.isdir(new):
+        new = os.path.join(new, os.path.basename(old))
+    os.rename(old, new)
+    step()
+    sys.exit(0)
+
+for path in paths:
+    for folder, _, files in os.walk(path, topdown=False):
+        for file in files:
+            os.unlink(os.path.join(folder, file))
+            step()
+        os.rmdir(folder)
+        step()
 ''';
