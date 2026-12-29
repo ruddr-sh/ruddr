@@ -287,6 +287,7 @@ final class AgentMessage extends ThreadItem {
     required this.text,
     this.messageId,
     this.progress = false,
+    this.fromMemory = false,
   });
 
   final String text;
@@ -297,6 +298,28 @@ final class AgentMessage extends ThreadItem {
   /// of the run, as its words are in a turn you didn't start, never its
   /// reply.
   final bool progress;
+
+  /// Whether the server holds them in memory alone, as its disk takes no
+  /// writes (S749; A536): the same words come again without it once kept.
+  final bool fromMemory;
+}
+
+/// What the machine's disk cost the chat while it took no writes (S749;
+/// loading.md, *A disk that takes no writes*): from when, [since], to when
+/// it took none, [until]; or, while it lasts, the server's own [words] of
+/// it, as "Stopped as your PC's disk took no writes", which go with it.
+final class DiskOutage extends ThreadItem {
+  const DiskOutage({
+    required super.id,
+    required super.at,
+    this.since,
+    this.until,
+    this.words,
+  });
+
+  final DateTime? since;
+  final DateTime? until;
+  final String? words;
 }
 
 /// What the agent thought, folded; empty when the agent keeps it to itself,
@@ -1617,6 +1640,16 @@ final class RunsOnLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// What the machine's disk cost the chat, standing alone (A536).
+final class DiskOutageLine extends ThreadEntry {
+  const DiskOutageLine(this.item);
+
+  final DiskOutage item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// Where the chat moved to another agent, standing alone, as a pick's line
 /// does (A458): it parts what each agent wrote.
 final class AgentSwitchLine extends ThreadEntry {
@@ -2149,6 +2182,8 @@ List<ThreadEntry> entriesOf(
         entries.add(PauseLine(item));
       case RunsOnChange():
         entries.add(RunsOnLine(item));
+      case DiskOutage():
+        entries.add(DiskOutageLine(item));
       case AgentSwitch():
         entries.add(AgentSwitchLine(item));
       case SubscriptionChange():

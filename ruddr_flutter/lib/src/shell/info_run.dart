@@ -1455,7 +1455,11 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     NewVersion() => newVersionLabel(item),
     // Its piece draws its own line (S244), as a move's does (A458) and a
     // routine's (A477).
-    LostConnection() || AgentSwitch() || RoutineLine() || RoutineRun() => '',
+    LostConnection() ||
+    AgentSwitch() ||
+    RoutineLine() ||
+    RoutineRun() ||
+    DiskOutage() => '',
     // Each draws its own line.
     RunRest() ||
     // Each draws its own line.

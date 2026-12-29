@@ -84,14 +84,18 @@ Future<Call?> readCallWithin(Backend backend, CallItem item) async {
 
 /// What the phone's notification of [item] says: with its [call] read, its
 /// chat and kind over its title, as Windows' does, each chat its title
-/// numbers by the name the call gives it (S376); without, its kind alone.
+/// numbers by the name the call gives it (S376); without, the words its
+/// push brought, as your PC's disk's (S749), or its kind alone.
 ({String title, String? body}) pushedWords(CallItem item, Call? call) =>
     switch (call) {
       final call? => (
         title: call.heading,
         body: notifiedTitle(call, chats: ChatNames.byNumber(call.titleChats)),
       ),
-      null => (title: item.kind, body: null),
+      null => switch (item.said) {
+        final said? => (title: said.heading, body: said.title),
+        null => (title: item.kind, body: null),
+      },
     };
 
 /// What a notification keeps of its call: its item and when it was posted.
@@ -334,8 +338,9 @@ Future<void> onPushBehind(RemoteMessage message) async {
   if (item == null) return;
   // A build with no server it may reach posts the kind alone, and so does
   // a phone that isn't paired, as one whose PC reset its pairing before a
-  // push came late: it reads no call and looks for no PC (A387).
-  final call = await _holdsToken(keep)
+  // push came late: it reads no call and looks for no PC (A387). One of no
+  // chat has no more to read than it brought (S749).
+  final call = item.chat != null && await _holdsToken(keep)
       ? await withServerBehind(
           (api) => readCallBehind(item, api: api, keep: keep),
           keep: keep,

@@ -4544,8 +4544,10 @@ final class ServerBackend implements Backend {
 
   @override
   Future<Call?> readCall(CallItem item) async {
+    final chat = item.chat;
+    if (chat == null) return null;
     final view = await _api.readCall(
-      item.chat.value,
+      chat.value,
       wireCallTypeOf(item.type),
       item.decision?.value,
       item.approval,

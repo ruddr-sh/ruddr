@@ -2363,6 +2363,25 @@ HeldPlan? heldPlanOf(wire.MachinePlan plan) {
   );
 }
 
+/// [trouble] as the foot and Machine say it (S749), or null for none, or
+/// for a kind the app doesn't know.
+DiskTrouble? diskTroubleOf(wire.DiskTrouble? trouble) {
+  final kind = switch (trouble?.kind) {
+    wire.DiskTroubleKind.low => DiskTroubleKind.low,
+    wire.DiskTroubleKind.full => DiskTroubleKind.full,
+    wire.DiskTroubleKind.refuses => DiskTroubleKind.refuses,
+    wire.DiskTroubleKind.unknown || null => null,
+  };
+  if (trouble == null || kind == null) return null;
+  return DiskTrouble(
+    kind: kind,
+    since: trouble.since,
+    drive: trouble.drive,
+    left: trouble.left,
+    growsHere: trouble.growsHere ?? false,
+  );
+}
+
 /// [machine] as the status bar and its panels show it (SPEC §23), each of
 /// its windows as [usageWindowOf] reads it, what the server heard of each
 /// agent (S145), the subscriptions of each that takes them (S383), why
@@ -2377,6 +2396,7 @@ Machine machineOf(wire.Machine machine) => Machine(
   diskFree: machine.diskFree,
   diskName: machine.diskName,
   wslDiskHolds: machine.wslDiskHolds,
+  diskTrouble: diskTroubleOf(machine.diskTrouble),
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])
       ?usageWindowOf(window),
@@ -3161,6 +3181,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
       runAt: item.runAt,
       text: text ?? '',
       messageId: item.messageId,
+      fromMemory: item.fromMemory ?? false,
     ),
     // The agent's words between its steps, as it labels them (L220;
     // other-agents.md, part 3): a line of the run, never its reply.
@@ -3681,11 +3702,15 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.wroteNote => houseChangeOf(item, HouseKind.wroteNote),
     wire.ChatItemKind.routine => routineLineOf(item),
     wire.ChatItemKind.routineRun => routineRunOf(item),
-    // When your PC's disk took no writes (S749), which the app draws none of
-    // yet.
-    wire.ChatItemKind.diskOutage ||
-    wire.ChatItemKind.toolResult ||
-    wire.ChatItemKind.unknown => null,
+    // What your PC's disk cost the chat while it took no writes (S749).
+    wire.ChatItemKind.diskOutage => DiskOutage(
+      id: id,
+      at: at,
+      since: item.disk?.since,
+      until: item.disk?.until,
+      words: text,
+    ),
+    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
 }
 
@@ -4345,6 +4370,7 @@ wire.CallType wireCallTypeOf(CallType type) => switch (type) {
   CallType.reply => wire.CallType.reply,
   CallType.review => wire.CallType.review,
   CallType.github => wire.CallType.github,
+  CallType.disk => wire.CallType.disk,
 };
 
 /// [place] as the server takes it.

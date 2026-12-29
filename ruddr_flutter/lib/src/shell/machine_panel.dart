@@ -26,6 +26,7 @@ import '../widgets/whole_line.dart';
 import 'chat_area.dart' show viewRise;
 import 'bar_panel.dart';
 import 'chat_avatar.dart';
+import 'disk_trouble.dart';
 import 'machine_state.dart';
 import 'project_view.dart' show homeShortened;
 import 'stacked_bar.dart';
@@ -68,8 +69,12 @@ class MachinePanel extends HookConsumerWidget {
     final watched = ref.watch(diskProvider).value;
     final disk = watched?.reading;
     final tile = ref.watch(machineTileProvider);
+    final trouble = machine.diskTrouble;
     final now = useTime(ref.watch(clockProvider), (now) {
-      if (disk == null) return null;
+      // What a trouble's line says of its since, at midnight.
+      if (disk == null) {
+        return trouble == null ? null : diskTroubleChanges(trouble, now);
+      }
       // "measured just now" for its reading's first minute, then its age,
       // counted from its own time; a worktree's "used today" at midnight,
       // as the wall clock's minutes come.
@@ -105,19 +110,41 @@ class MachinePanel extends HookConsumerWidget {
     // away as they come again (S270; platform.md, *Windows with WSL*;
     // motion.md).
     final stopped = machine.windowsStopped;
+    // On the phone, whose tiles have their figures alone, so does what's
+    // wrong with the disk (A536; loading.md, *A disk that takes no
+    // writes*), which its tile says on the desktop.
+    final told = sheet ? trouble : null;
+    Widget says(Widget line) => Padding(
+      padding: EdgeInsets.only(bottom: BarPanel.gap(context)),
+      child: line,
+    );
     final top = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Fold(
+          child: told == null
+              ? null
+              : says(
+                  _Says(
+                    what: diskTroubleWords(told),
+                    why: diskTroubleDetail(told, now),
+                  ),
+                ),
+        ),
+        Fold(
           child: stopped == null
               ? null
-              : Padding(
-                  padding: EdgeInsets.only(bottom: BarPanel.gap(context)),
-                  child: _Stopped(
+              : says(
+                  _Says(
+                    what: windowsStopped,
                     why: stopped,
-                    onStart: () =>
-                        ref.read(backendProvider).startLoop().ignore(),
+                    trailing: IconButtonGhost(
+                      glyph: Glyphs.reload,
+                      label: 'Start again',
+                      onPressed: () =>
+                          ref.read(backendProvider).startLoop().ignore(),
+                    ),
                   ),
                 ),
         ),
@@ -156,15 +183,15 @@ class MachinePanel extends HookConsumerWidget {
   }
 }
 
-/// Machine's line once Windows' figures stopped (S270; platform.md,
-/// *Windows with WSL*): that they stopped, then [why], muted, in the
-/// server's words, wrapping as it needs, and ↻ at its end, Start again,
-/// [onStart].
-class _Stopped extends StatelessWidget {
-  const _Stopped({required this.why, required this.onStart});
+/// A line of Machine's over its tiles: [what] is wrong, then [why], muted,
+/// wrapping as it needs, and [trailing] at its end, as ↻, Start again, once
+/// Windows' figures stopped (S270; platform.md, *Windows with WSL*).
+class _Says extends StatelessWidget {
+  const _Says({required this.what, required this.why, this.trailing});
 
+  final String what;
   final String why;
-  final VoidCallback onStart;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -177,12 +204,12 @@ class _Stopped extends StatelessWidget {
         Expanded(
           child: Padding(
             // Its first line level with ↻.
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(top: trailing == null ? 0 : 4),
             child: Text.rich(
               TextSpan(
                 children: [
                   TextSpan(
-                    text: windowsStopped,
+                    text: what,
                     style: TextStyle(
                       fontWeight: FontWeight.w500,
                       color: palette.ink2,
@@ -198,11 +225,7 @@ class _Stopped extends StatelessWidget {
             ),
           ),
         ),
-        IconButtonGhost(
-          glyph: Glyphs.reload,
-          label: 'Start again',
-          onPressed: onStart,
-        ),
+        ?trailing,
       ],
     );
   }
@@ -246,6 +269,7 @@ class _Tiles extends StatelessWidget {
           MachineTile.disk => diskParts(machine, disk),
         };
         final fact = tileFact(machine, tile);
+        final trouble = tileTrouble(machine, tile);
         final name = Text(
           _nameOf(tile),
           maxLines: 1,
@@ -291,7 +315,14 @@ class _Tiles extends StatelessWidget {
                       height: 1,
                       letterSpacing: -.02 * 18,
                       fontFeatures: const [FontFeature.tabularFigures()],
-                      color: levelColour(palette, figure.level) ?? palette.ink,
+                      // A disk that keeps nothing is red however little
+                      // of it is used (A536).
+                      color:
+                          levelColour(
+                            palette,
+                            trouble == Level.bad ? trouble : figure.level,
+                          ) ??
+                          palette.ink,
                     ),
                   ),
                   // The phone's tiles, a third of its width, keep their
@@ -305,7 +336,7 @@ class _Tiles extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: FontSizes.xs,
-                          color: palette.ink3,
+                          color: levelColour(palette, trouble) ?? palette.ink3,
                         ),
                       ),
                     ),

@@ -12,6 +12,7 @@ import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../shell/bar_panel.dart';
 import '../shell/changes_state.dart';
+import '../shell/disk_trouble.dart';
 import '../shell/feedback.dart'
     show AnswerSheet, FeedbackDoor, feedbackAsksProvider;
 import '../shell/interrupted.dart';
@@ -55,12 +56,18 @@ import 'pair_with_pc.dart'
 /// A86, 1). So do the agents interrupted, and the next try (S146), a tap on
 /// them opening Pause all's panel at them. In the demo, the band says it's
 /// one in the figures' place, with Leave ([DemoBand]; stores-demo/p1 A).
+///
+/// Under Projects' foot, which has no machine, it says what's wrong alone,
+/// with no [figures].
 class MachineFoot extends HookConsumerWidget {
-  const MachineFoot({super.key, this.onWhatsNew});
+  const MachineFoot({super.key, this.onWhatsNew, this.figures = true});
 
   /// What Machine's sheet's What's new does, once the sheet closes: opens
   /// What's new over Home.
   final VoidCallback? onWhatsNew;
+
+  /// Whether the machine's line stands under what's wrong with its disk.
+  final bool figures;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -83,10 +90,17 @@ class MachineFoot extends HookConsumerWidget {
     final lost = ref.watch(phoneUnreachedProvider);
     final pairing = ref.watch(appPairingProvider);
     final unpaired = !desktop && !reach.lost && pairing == AppPairing.held;
+    // What's wrong with the disk stands over the figures, which are from
+    // now: painted while it keeps nothing, before hc's core, which can't
+    // start on it, and in the foot's own ground while it's nearly full
+    // (A536; loading.md, *A disk that takes no writes*).
+    final trouble = ref.watch(phoneDiskTroubleProvider);
+    final keepsNothing = trouble?.keepsNothing ?? false;
     final coreMissing =
         !desktop &&
         !reach.lost &&
         !unpaired &&
+        !keepsNothing &&
         ref.watch(
               machineProvider.select((machine) => machine.value?.coreAnswers),
             ) ==
@@ -107,7 +121,8 @@ class MachineFoot extends HookConsumerWidget {
       final pc? when !ref.watch(pcAnswersProvider) => pc,
       _ => null,
     };
-    final paint = lost || unpaired || coreMissing
+    final instead = lost || unpaired || coreMissing;
+    final paint = instead || keepsNothing
         ? unreachedPaint(palette, palette.page)
         : null;
     return _AskUnpair(
@@ -120,7 +135,7 @@ class MachineFoot extends HookConsumerWidget {
             top: BorderSide(color: paint?.line ?? palette.line),
           ),
         ),
-        child: paint != null
+        child: instead
             ? Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: lost
@@ -143,17 +158,59 @@ class MachineFoot extends HookConsumerWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: OnItsWayLine(what: 'Pairing with $pairingWith'),
               )
-            : PauseAllPopovers(
-                builder: (context, pulls) => _PauseAllFoot(
-                  pulls: pulls,
-                  figures: _Figures(
-                    pulls: pulls,
-                    onWhatsNew: onWhatsNew,
-                    onUnpair: unpair,
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Fold(
+                    child: trouble == null
+                        ? null
+                        : Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              4,
+                              0,
+                              4,
+                              figures ? 8 : 0,
+                            ),
+                            child: _DiskSays(trouble),
+                          ),
                   ),
-                ),
+                  if (figures)
+                    PauseAllPopovers(
+                      builder: (context, pulls) => _PauseAllFoot(
+                        pulls: pulls,
+                        figures: _Figures(
+                          pulls: pulls,
+                          onWhatsNew: onWhatsNew,
+                          onUnpair: unpair,
+                        ),
+                      ),
+                    ),
+                ],
               ),
       ),
+    );
+  }
+}
+
+/// What's wrong with the disk your agents' work stands on, [trouble], as
+/// Home's foot says it over the machine's figures (A536), in the desktop
+/// foot's words, with nothing to tap: the server looks again by itself.
+class _DiskSays extends HookConsumerWidget {
+  const _DiskSays(this.trouble);
+
+  final DiskTrouble trouble;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => diskTroubleChanges(trouble, now),
+    );
+    return PhoneFootWords(
+      words: diskTroubleWords(trouble),
+      detail: diskTroubleDetail(trouble, now),
+      glyph: trouble.keepsNothing ? Glyphs.offline : Glyphs.disk,
     );
   }
 }

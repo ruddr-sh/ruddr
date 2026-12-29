@@ -16,11 +16,14 @@ Finder headOf(Finder screen) =>
 Finder unreachedIn(Finder head) =>
     find.descendant(of: head, matching: find.byType(UnreachedLine));
 
-/// What [head] says of the server, whole, cut or not; empty for nothing.
+/// What [head] says is wrong, whole, cut or not; empty for nothing.
 String saidIn(WidgetTester tester, Finder head) => tester
     .widgetList<RichText>(
       find.descendant(
-        of: find.descendant(of: unreachedIn(head), matching: find.byType(Text)),
+        of: find.descendant(
+          of: find.descendant(of: head, matching: find.byType(PhoneHeadWords)),
+          matching: find.byType(Text),
+        ),
         matching: find.byType(RichText),
       ),
     )

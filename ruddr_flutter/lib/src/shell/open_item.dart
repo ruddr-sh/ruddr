@@ -1,15 +1,21 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../model/call.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../theme/form_factor.dart';
+import 'bring_in.dart' show bringInProvider;
 import 'decisions_state.dart';
+import 'new_chat.dart' show newChatProvider;
 import 'open_chat.dart';
 import 'phone_line.dart';
+import 'rail_state.dart' show railProvider;
+import 'roles_view.dart' show rolesViewProvider;
 import 'side_panel.dart';
 import 'trail.dart';
+import 'web_page_pane.dart' show liveNewPageProvider;
 
 /// Where a window shows a decision you open: on the phone, on its own
 /// screen (A39's answers); on a desktop's, in the side panel, beside the
@@ -98,6 +104,29 @@ void openItem(
       ref.read(pageOverChatProvider(shows)) != null) {
     panel.close();
   }
+}
+
+/// Opens what a call of [item] is about, as [openItem] does; one of no
+/// chat, your PC's disk's (A536), opens Home, whose foot says what's wrong,
+/// on the phone, the one place it's called.
+void openCall(WidgetRef ref, CallItem item, {required DecisionShows shows}) =>
+    switch (item.chat) {
+      final chat? => openItem(ref, chat, decision: item.decision, shows: shows),
+      null => openHome(ref),
+    };
+
+/// Leaves every place over Home: a decision, a new page, a new chat, a
+/// chat, a project's view, Bring in, Roles and teams, and Home's panel. A
+/// chat's panel stays as it was left, for the chat to open on (A54).
+void openHome(WidgetRef ref) {
+  ref.read(liveNewPageProvider.notifier).close();
+  ref.read(newChatProvider.notifier).leave();
+  ref.read(openChatIdProvider.notifier).close();
+  ref.read(railProvider.notifier).leavePage();
+  ref.read(bringInProvider.notifier).leave();
+  ref.read(rolesViewProvider.notifier).leave();
+  ref.read(sidePanelProvider.notifier).close();
+  ref.read(phoneLineProvider.notifier).forget();
 }
 
 /// Opens [chat] on the phone on its thread, what its panel held closed.

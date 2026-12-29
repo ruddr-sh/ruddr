@@ -38,22 +38,24 @@ public enum PushNote {
   /// Android's notification of it, when the note carries them, else its
   /// kind alone, as Android's shows when it can't read them; or, for a
   /// note that doesn't open, a gone's, one of a kind the app doesn't know,
-  /// or no key, [Shown.placeholder].
+  /// one of no chat but the disk's (S749), or no key, [Shown.placeholder].
   public static func shown(
     userInfo: [AnyHashable: Any], key: String?, posted: Date
   ) -> Shown {
     guard let note = userInfo["note"] as? String, let key,
       let fields = open(note, key: key),
       fields["gone"] != "1",
-      let type = fields["type"], let kind = kinds[type],
-      let chat = fields["chatId"], Int(chat) != nil
+      let type = fields["type"], let kind = kinds[type]
     else { return .placeholder }
+    let chat = fields["chatId"].flatMap { Int($0) == nil ? nil : $0 }
+    guard chat != nil || type == "disk" else { return .placeholder }
     let heading = fields["heading"].flatMap { $0.isEmpty ? nil : $0 }
     let millis = Int64((posted.timeIntervalSince1970 * 1000).rounded(.down))
     // As the app's payloadOf keeps a call's notification: its item's data
     // and when it was posted, which `showing()`, its take-down and its tap
     // read back (push.dart).
-    var kept = ["type": type, "chatId": chat, "posted": "\(millis)"]
+    var kept = ["type": type, "posted": "\(millis)"]
+    if let chat { kept["chatId"] = chat }
     if let decision = fields["decisionId"] { kept["decisionId"] = decision }
     if let approval = fields["approvalId"], !approval.isEmpty { kept["approvalId"] = approval }
     // Its call's own row on the server, which no other call has, however
@@ -81,6 +83,7 @@ public enum PushNote {
     "reply": "Reply",
     "review": "Review",
     "github": "GitHub",
+    "disk": "Your PC's disk",
   ]
 
   /// [text]'s bytes, unpadded base64url as the app writes a note and a

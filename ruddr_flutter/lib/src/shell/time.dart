@@ -108,6 +108,11 @@ String sinceTimeLabel(DateTime at, DateTime now) {
   return '${when == 'Yesterday' ? 'yesterday' : when} $time';
 }
 
+/// When [sinceTimeLabel] of [at] next changes after [now]: as
+/// [stampLabel]'s does.
+DateTime? sinceTimeLabelChanges(DateTime at, DateTime now) =>
+    stampLabelChanges(at, now);
+
 /// When [buildLabel] of [at] next changes after [now]: as [stampLabel]'s
 /// does.
 DateTime? buildLabelChanges(DateTime at, DateTime now) =>
@@ -544,6 +549,9 @@ DateTime nextMidnight(DateTime now) {
   final today = now.toLocal();
   return DateTime(today.year, today.month, today.day + 1);
 }
+
+/// Whether [a] and [b] fall on one day, here.
+bool sameDay(DateTime a, DateTime b) => _sameDay(a.toLocal(), b.toLocal());
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;

@@ -15,6 +15,8 @@ enum CallShow { toast, notification }
 
 /// What a call names, as its push carries it (SPEC §24): its kind, its chat,
 /// its decision or Allow? when it has one, and which [call] of them it is.
+/// Your PC's disk's is of no chat (S749), so its push has its words, [said],
+/// as nothing can be read for them.
 @immutable
 class CallItem {
   const CallItem(
@@ -23,10 +25,11 @@ class CallItem {
     this.decision,
     this.approval,
     this.call,
+    this.said,
   });
 
   final CallType type;
-  final ChatId chat;
+  final ChatId? chat;
   final DecisionId? decision;
   final String? approval;
 
@@ -35,17 +38,21 @@ class CallItem {
   /// server from before it.
   final int? call;
 
+  /// What its push says of itself, a heading over a line, where it's of no
+  /// chat; none for one of a chat, whose words its [Call] has.
+  final ({String heading, String? title})? said;
+
   /// The item a push's data names, its values as strings, or null for one
-  /// whose kind or chat the app doesn't know.
+  /// whose kind or chat the app doesn't know, or of no chat but the disk's.
   static CallItem? fromData(Map<String, Object?> data) {
     final type = CallType.values
         .where((type) => type.name == data['type'])
         .firstOrNull;
     final chat = int.tryParse('${data['chatId']}');
-    if (type == null || chat == null) return null;
+    if (type == null || (chat == null && type != CallType.disk)) return null;
     return CallItem(
       type,
-      ChatId(chat),
+      chat == null ? null : ChatId(chat),
       decision: switch (int.tryParse('${data['decisionId']}')) {
         final id? => DecisionId(id),
         null => null,
@@ -55,13 +62,20 @@ class CallItem {
         _ => null,
       },
       call: int.tryParse('${data['callId']}'),
+      said: switch ((chat, data['heading'], data['title'])) {
+        (null, final String heading, final title) when heading.isNotEmpty => (
+          heading: heading,
+          title: title is String && title.isNotEmpty ? title : null,
+        ),
+        _ => null,
+      },
     );
   }
 
   /// Its data as a push carries it, and as the app's notifications keep it.
   Map<String, String> get data => {
     'type': type.name,
-    'chatId': '${chat.value}',
+    if (chat case final chat?) 'chatId': '${chat.value}',
     if (decision case final decision?) 'decisionId': '${decision.value}',
     'approvalId': ?approval,
     if (call case final call?) 'callId': '$call',
@@ -80,7 +94,7 @@ class CallItem {
   };
 
   /// What it's about, whichever call of it this is.
-  (CallType, ChatId, DecisionId?, String?) get _about =>
+  (CallType, ChatId?, DecisionId?, String?) get _about =>
       (type, chat, decision, approval);
 
   @override
@@ -142,7 +156,7 @@ class Call {
   /// push behind the app, names them by, as its rail does (chatNameOf).
   final Map<int, String?> titleChats;
 
-  ChatId get chat => item.chat;
+  ChatId? get chat => item.chat;
 
   /// What it is, in words: Ready to check for a check.
   String get kind => kindOf(item.type, decisionKind);

@@ -65,6 +65,7 @@ void main() {
         'finished': (notes['finished']! as Map)['fields'],
         'finishedAgain': (notes['finishedAgain']! as Map)['fields'],
         'kindAlone': (notes['kindAlone']! as Map)['fields'],
+        'disk': (notes['disk']! as Map)['fields'],
         'gone': (notes['gone']! as Map)['fields'],
         'unknownKind': (notes['unknownKind']! as Map)['fields'],
         'otherKey': null,
@@ -101,6 +102,22 @@ void main() {
           decision: DecisionId(7),
           call: 41,
         ),
+        posted: DateTime.fromMillisecondsSinceEpoch(1766286000000),
+      ));
+    },
+  );
+
+  test(
+    "Given the payload the extension keeps of the disk's call, of no chat, as its tests hold it to, "
+    'when the app reads it back, '
+    "then it is the disk's call, posted when the push came (A536).",
+    () {
+      final payload = _keptOf('disk').payload;
+
+      final pushed = pushedOf(payload);
+
+      expect(pushed, (
+        item: const CallItem(CallType.disk, null, call: -3),
         posted: DateTime.fromMillisecondsSinceEpoch(1766286000000),
       ));
     },

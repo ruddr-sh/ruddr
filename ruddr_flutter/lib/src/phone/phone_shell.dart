@@ -18,7 +18,6 @@ import '../shell/bring_in.dart';
 import '../shell/chat_area.dart' show viewRise;
 import '../shell/chat_draws.dart' show OfChat;
 import '../shell/chat_models.dart';
-import '../shell/decisions_state.dart';
 import '../shell/files_state.dart';
 import '../shell/first_minutes.dart'
     show FirstMinutesView, firstMinutesProvider;
@@ -26,7 +25,7 @@ import '../shell/input_while_shown.dart';
 import '../shell/kept_views.dart';
 import '../shell/menu_toast.dart' show menuToastProvider;
 import '../shell/new_chat.dart';
-import '../shell/open_chat.dart';
+import '../shell/open_item.dart' show openHome;
 import '../shell/news.dart';
 import '../shell/pairing_state.dart';
 import '../shell/phone_line.dart';
@@ -51,7 +50,6 @@ import 'decision_screen.dart';
 import 'emergency_screen.dart';
 import 'file_screen.dart';
 import 'home.dart';
-import '../shell/web_page_pane.dart' show liveNewPageProvider;
 import 'decision_history_screen.dart';
 import 'issue_screen.dart';
 import 'live_page_screen.dart';
@@ -667,21 +665,12 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     );
   }
 
-  /// Leaves every place over Home: a decision, a new page, a new chat, a
-  /// chat, a project's view, Bring in, Roles and teams, and Home's panel.
-  /// A chat's panel stays as it was left, for the chat to open on (A54).
+  /// Leaves every place over Home ([openHome]).
   void _leaveAll() {
     // The sheet or the question open over them goes too, as Machine's, which
     // Unpair was asked from (S574), each as it closes.
     _navigator.currentState?.popUntil((route) => route is! PopupRoute);
-    ref.read(liveNewPageProvider.notifier).close();
-    ref.read(newChatProvider.notifier).leave();
-    ref.read(openChatIdProvider.notifier).close();
-    ref.read(railProvider.notifier).leavePage();
-    ref.read(bringInProvider.notifier).leave();
-    ref.read(rolesViewProvider.notifier).leave();
-    ref.read(sidePanelProvider.notifier).close();
-    ref.read(phoneLineProvider.notifier).forget();
+    openHome(ref);
   }
 
   /// The page of the chat known by [known], at [place] in the line: its
