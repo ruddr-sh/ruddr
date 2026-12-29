@@ -741,6 +741,106 @@ for _ in \$(seq 300); do [ -e "$let" ] && break; sleep 0.1; done
   );
 
   group(
+    'Given a server checkout whose test/agents/a_test.dart, test/chats/b_test.dart, test/machine/c_test.dart and test/transcripts/d_test.dart each go in a batch of their own, and a table where b_test.dart took 60 s and the others 10,',
+    () {
+      late ServerSuite suite;
+      late String table;
+
+      setUpAll(() async {
+        suite = await serverSuite({
+          'test/agents/a_test.dart': _passes,
+          'test/chats/b_test.dart': _passes,
+          'test/machine/c_test.dart': _passes,
+          'test/transcripts/d_test.dart': _passes,
+        });
+        table = '${await scratchFolder('table')}/server.txt';
+        await File(table).writeAsString(
+          '60 test/chats/b_test.dart\n'
+          '10 test/agents/a_test.dart\n'
+          '10 test/machine/c_test.dart\n'
+          '10 test/transcripts/d_test.dart\n',
+        );
+      });
+
+      group(
+        'when the server\'s CI jobs 1 and 2 of 2 run, one after another, each given the table and a file for its files\' seconds,',
+        () {
+          late List<String> byFirst;
+          late List<String> byBoth;
+          late List<String> logs;
+          late List<String> took;
+
+          setUpAll(() async {
+            final folder = await scratchFolder('took');
+            Future<String> job(int shard) async =>
+                '${(await suite.job(
+                  'server.sh',
+                  shard: shard,
+                  total: 2,
+                  given: {'RUDDR_TEST_JOBS': '2', 'RUDDR_TESTS_SECONDS': table, 'RUDDR_TESTS_TOOK': '$folder/$shard.txt'},
+                )).stdout}';
+            final first = await job(1);
+            byFirst = suite.files();
+            final second = await job(2);
+            byBoth = suite.files();
+            logs = [first, second];
+            took = [
+              for (final shard in [1, 2])
+                for (final line in File('$folder/$shard.txt').readAsLinesSync())
+                  '$shard: ${line.split(' ').last}',
+            ]..sort();
+          });
+
+          test(
+            'then the first runs b_test.dart\'s batch alone, as it took longer than the others together (S796).',
+            () {
+              expect(byFirst, ['.dart_tool/test_batches/batch_001_test.dart']);
+            },
+          );
+
+          test('then together they run each batch once (S796).', () {
+            expect(byBoth, [
+              '.dart_tool/test_batches/batch_000_test.dart',
+              '.dart_tool/test_batches/batch_001_test.dart',
+              '.dart_tool/test_batches/batch_002_test.dart',
+              '.dart_tool/test_batches/batch_003_test.dart',
+            ]);
+          });
+
+          test(
+            'then each leaves the seconds of the files it ran, for the next table (S796).',
+            () {
+              expect(took, [
+                '1: test/chats/b_test.dart',
+                '2: test/agents/a_test.dart',
+                '2: test/machine/c_test.dart',
+                '2: test/transcripts/d_test.dart',
+              ]);
+            },
+          );
+
+          test(
+            'then each says how its two slots were spent, and how long they had nothing to run (S796).',
+            () {
+              expect(logs, [
+                for (final shard in [1, 2])
+                  matches(
+                    RegExp(
+                      '^spent: server $shard of 2, '
+                      r'\d+ s, 2 at once: \d+ s of tests, \d+ s loading, '
+                      r'\d+ s with nothing to run \(\d+%\)$',
+                      multiLine: true,
+                    ),
+                  ),
+              ]);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a server checkout whose test/chats/b_test.dart has no tag, whose test/machine/core_test.dart is tagged hc, and whose test/contract/live_test.dart, in a folder the server\'s jobs don\'t run, holds one test tagged hc, one tagged hc and suite, which runs the contract suite again, and one with no tag,',
     () {
       late ServerSuite suite;

@@ -46,7 +46,10 @@ void main() {
         late Future<Object?> second;
 
         setUpAll(() async {
-          world = await CompactionWorld.start(builder);
+          world = await CompactionWorld.start(
+            builder,
+            pasteHold: const Duration(seconds: 1),
+          );
           (agent, _) = await idleChat(world);
           firstReply = Completer<void>();
           secondReply = Completer<void>();

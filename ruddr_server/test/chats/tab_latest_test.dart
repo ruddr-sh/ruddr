@@ -1180,6 +1180,7 @@ grok:
               builder,
               models: ModelLists(path: yaml),
               picking: picking,
+              sessionWithin: const Duration(seconds: 1),
             );
             chat = await claudeIn(
               world,

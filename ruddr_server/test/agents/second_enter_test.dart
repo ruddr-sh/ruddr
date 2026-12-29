@@ -483,6 +483,7 @@ void main() {
               AgentKind.codex,
               state: 'idle',
               session: 'asks',
+              pasteHold: const Duration(milliseconds: 1500),
             );
             chat.chats.terminals.answeringSend = (terminal, text) {
               chat.chats.terminals.screens[terminal] = '› $text';
@@ -515,6 +516,7 @@ void main() {
               AgentKind.codex,
               state: 'working',
               session: 'asks',
+              pasteHold: const Duration(milliseconds: 1500),
             );
             chat.chats.terminals.answeringSend = (terminal, text) {
               chat.chats.terminals.screens[terminal] = '› $text';

@@ -25,6 +25,13 @@
 //
 //   dart run tool/test_batches.dart --batches 40 test/chats -- test/chats/a_test.dart
 //
+// With --held before them, each line has the test files its path holds too, a
+// space before each, itself for one that runs alone: what a job of several
+// deals the batches by, each by what its files took (S796; tool/ci/seconds.py
+// share).
+//
+//   dart run tool/test_batches.dart --held --batches 40 test/chats
+//
 // It reads each file as dart test does (test_core's parseMetadata), with
 // the analyzer's parser: its library annotations, those of its first
 // directive, and its main. @Tags, @Timeout, @Skip and @Retry go onto its
@@ -82,6 +89,11 @@ export 'package:ruddr_server/src/units/test_file_tags.dart'
 /// Where the batches go, from the package's folder.
 const batchesFolder = '.dart_tool/test_batches';
 
+/// What dart test is given to run (S796): its [path], from the package's
+/// folder, and the test files it holds, in its order, itself for a file that
+/// runs alone.
+typedef BatchHeld = ({String path, List<String> files});
+
 /// Writes the test files of [folders], each from [root], the package's
 /// folder, into at most [batches] batches in [batchesFolder], emptied
 /// first. Returns what to give dart test, from [root]: the batches, then
@@ -94,9 +106,24 @@ List<String> writeTestBatches(
   String root,
   List<String> folders, {
   required int batches,
+}) => [
+  for (final each in heldInBatches(root, folders, batches: batches)) each.path,
+];
+
+/// Writes the batches [writeTestBatches] writes, and returns what it does,
+/// each with the test files it holds.
+///
+/// Throws [TestBatchesException] as [writeTestBatches] does.
+List<BatchHeld> heldInBatches(
+  String root,
+  List<String> folders, {
+  required int batches,
 }) {
   final (:written, :leftOut) = _written(root, folders, batches: batches);
-  return [for (final (:name, files: _) in written) name, ...leftOut];
+  return [
+    for (final (:name, :files) in written) (path: name, files: files),
+    for (final file in leftOut) (path: file, files: [file]),
+  ];
 }
 
 /// Writes the batches [writeTestBatches] writes, and returns what to give
@@ -112,14 +139,19 @@ List<String> batchesHolding(
   List<String> files, {
   required int batches,
 }) {
-  final (:written, :leftOut) = _written(root, folders, batches: batches);
+  final all = heldInBatches(root, folders, batches: batches);
+  return [for (final each in _holding(all, files)) each.path];
+}
+
+/// Those of [all] that hold one of [files], each a test file from the
+/// package's folder.
+///
+/// Throws [TestBatchesException] for a file none of them holds.
+List<BatchHeld> _holding(List<BatchHeld> all, List<String> files) {
   final wanted = {
     for (final file in files) file.replaceFirst(RegExp(r'^(\./)+'), ''),
   };
-  final known = {
-    for (final (name: _, files: held) in written) ...held,
-    ...leftOut,
-  };
+  final known = {for (final each in all) ...each.files};
   for (final file in wanted) {
     if (!known.contains(file)) {
       throw TestBatchesException(
@@ -128,10 +160,8 @@ List<String> batchesHolding(
     }
   }
   return [
-    for (final (:name, files: held) in written)
-      if (held.any(wanted.contains)) name,
-    for (final file in leftOut)
-      if (wanted.contains(file)) file,
+    for (final each in all)
+      if (each.files.any(wanted.contains)) each,
   ];
 }
 
@@ -398,6 +428,7 @@ void main(List<String> args) {
     return;
   }
   int? batches;
+  var held = false;
   final folders = <String>[];
   // The files after `--`, whose batches it gives (S469); null for none.
   List<String>? files;
@@ -406,6 +437,8 @@ void main(List<String> args) {
       files.add(args[index]);
     } else if (args[index] == '--') {
       files = [];
+    } else if (args[index] == '--held') {
+      held = true;
     } else if (args[index] == '--batches' && index + 1 < args.length) {
       batches = int.tryParse(args[++index]);
       if (batches == null) break;
@@ -414,23 +447,21 @@ void main(List<String> args) {
     }
   }
   if (batches == null || folders.isEmpty || (files?.isEmpty ?? false)) {
-    _usage('--batches <n> <folder>... [-- <file>...]');
+    _usage('[--held] --batches <n> <folder>... [-- <file>...]');
   }
-  final List<String> paths;
+  final List<BatchHeld> given;
   try {
-    paths = files == null
-        ? writeTestBatches(Directory.current.path, folders, batches: batches)
-        : batchesHolding(
-            Directory.current.path,
-            folders,
-            files,
-            batches: batches,
-          );
+    final all = heldInBatches(
+      Directory.current.path,
+      folders,
+      batches: batches,
+    );
+    given = files == null ? all : _holding(all, files);
   } on TestBatchesException catch (error) {
     stderr.writeln('test_batches: $error');
     exit(1);
   }
-  for (final path in paths) {
-    stdout.writeln(path);
+  for (final (:path, files: holds) in given) {
+    stdout.writeln(held ? [path, ...holds].join(' ') : path);
   }
 }

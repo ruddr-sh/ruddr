@@ -297,6 +297,21 @@ void main() {
         );
 
         test(
+          'then its summary says how its first run spent the machine, and how long it had nothing to run (S796).',
+          () {
+            expect(
+              ran.summary,
+              matches(
+                RegExp(
+                  r'^server 1 of 1, \d+ s, 1 at once: .* with nothing to run ',
+                  multiLine: true,
+                ),
+              ),
+            );
+          },
+        );
+
+        test(
           'then what ran once more is the batch that holds it, its company (S619).',
           () {
             expect(checkout.testCalls, [

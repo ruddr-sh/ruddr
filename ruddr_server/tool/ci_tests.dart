@@ -16,10 +16,12 @@
 // It exits with the check's exit. When tests passed as they ran again, it
 // writes each, its first failure and its first run's output into the
 // folder FLAKES_DIR names (job_flakes.dart), for the land that waits on the
-// run, and says them in the job's summary. When they fail, it ends with
-// each failing test's own lines, of both runs, folded as GitHub's reporter
-// folds a failing test's, which is where a land reads what its unit's
-// findings say (Landing.failedLog).
+// run, and says them in the job's summary. The summary has too how the job
+// spent its machine, the line of its script's first run that `spent: `
+// starts, so a land's run on GitHub says how long each machine had nothing
+// to run (S796). When they fail, it ends with each failing test's own lines,
+// of both runs, folded as GitHub's reporter folds a failing test's, which is
+// where a land reads what its unit's findings say (Landing.failedLog).
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
@@ -72,6 +74,7 @@ Future<void> main(List<String> args) async {
   ).wait;
   final log = utf8.decode(output.takeBytes(), allowMalformed: true);
   final ran = LandStepsRan.read(log, _key);
+  await _keepSpent(log);
   if (exitCode == 0) {
     await _keepFlakes(ran, part: part, job: '$part $shard of $total');
   } else {
@@ -116,6 +119,25 @@ Future<List<String>> _changedTests(
       if (path.endsWith('_test.dart') && partHas(paths, path)) path,
   ];
 }
+
+/// Keeps in the job's summary how it spent its machine (S796), as its script
+/// says in [log] once its first run's tests ended.
+Future<void> _keepSpent(String log) async {
+  final spent = const LineSplitter()
+      .convert(log)
+      .where((line) => line.startsWith(_spent))
+      .firstOrNull;
+  final summary = Platform.environment[jobSummaryVariable];
+  if (spent == null || summary == null) return;
+  await File(summary).writeAsString(
+    '${spent.substring(_spent.length)}\n\n',
+    mode: FileMode.append,
+  );
+}
+
+/// What the line in which a part's script says how it spent its machine
+/// starts with.
+const _spent = 'spent: ';
 
 /// Keeps the tests of [ran] that passed as they ran again: in the folder of
 /// the job's flakes, and in its summary, which names [job].

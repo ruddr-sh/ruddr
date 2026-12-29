@@ -3,10 +3,10 @@
 # pull request's run writes is its own, and main's is every run's, so what
 # they share is made here.
 #
-# The seconds: each test file's of the app's and of the units part, the median
-# of the last checks' that kept them (tool/ci/seconds.sh), which their jobs
-# deal their files by. A part whose table a run can't make keeps the last one
-# made of it; a run that makes neither keeps nothing, and the checks go on by
+# The seconds: each test file's of the app's, the server's and the units part,
+# the median of the last checks' that kept them (tool/ci/seconds.sh), which
+# their jobs deal their files by. A part whose table a run can't make keeps the last one
+# made of it; a run that makes none keeps nothing, and the checks go on by
 # the last ones there are.
 #
 # The packages (A468): every folder's, once for each change of the locks,
@@ -46,12 +46,12 @@ jobs:
           path: ${{ runner.temp }}/seconds
           key: seconds-${{ github.sha }}
           restore-keys: seconds-
-      - name: The app's and the units' files' seconds
+      - name: The app's, the server's and the units' files' seconds
         id: table
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for part in app units; do
+          for part in app server units; do
             tool/ci/seconds.sh "$part" "$RUNNER_TEMP/made/$part.txt"
           done
           if [ -d "$RUNNER_TEMP/made" ]; then

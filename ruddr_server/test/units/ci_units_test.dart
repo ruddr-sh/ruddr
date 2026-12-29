@@ -35,9 +35,13 @@ void main() {
   /// SIGTERM`, as a kill ends a run, `// dies of SIGTERM as <name>
   /// prints`, once the script prints that file's output, `// exits
   /// <code>`, and `// reports <line>`, the line its json report holds,
-  /// given `--file-reporter json:<path>` (S487). Its `awk`, as the script prints a file's output, holds it
-  /// until the run that dies as it prints is gone. Its folder is named
-  /// [named].
+  /// given `--file-reporter json:<path>` (S487). Given several files, it only
+  /// writes that report, as dart test does of files whose one test takes a
+  /// second each, one after another (S796): a file that exits with a code has
+  /// its test fail, which ends the run given `--fail-fast`, and one that dies of
+  /// SIGTERM ends it there, or, dying `as it loads`, before the report names it.
+  /// Its `awk`, as the script prints a file's output, holds it until the run
+  /// that dies as it prints is gone. Its folder is named [named].
   Future<String> unitsCheckout(
     Map<String, String> files, {
     String named = 'checkout',
@@ -78,6 +82,40 @@ case $1 in
 esac
 echo "$*" >> "$CALLS"
 echo "table ${RUDDR_TESTS_SECONDS-none}, took ${RUDDR_TESTS_TOOK-none}" >> "$CALLS.given"
+files=()
+for arg in "$@"; do
+  case $arg in
+    json:*) report=${arg#json:} ;;
+    *_test.dart) files+=("$arg") ;;
+  esac
+done
+if [ "${#files[@]}" -gt 1 ]; then
+  code=0
+  echo '{"type":"start","time":0}' > "$report"
+  for at in "${!files[@]}"; do
+    if grep -qx '// dies of SIGTERM as it loads' "${files[at]}"; then
+      kill -TERM "$$"
+    fi
+    result=success
+    if grep -q '^// exits ' "${files[at]}"; then
+      result=failure
+      code=1
+    fi
+    cat >> "$report" << EVENTS
+{"suite":{"id":$at,"platform":"vm","path":"${files[at]}"},"type":"suite","time":$((at * 1000))}
+{"group":{"id":1$at,"suiteID":$at,"parentID":null,"name":"","testCount":1},"type":"group","time":$((at * 1000))}
+{"test":{"id":2$at,"name":"a note","suiteID":$at,"groupIDs":[1$at]},"type":"testStart","time":$((at * 1000))}
+EVENTS
+    if grep -qx '// dies of SIGTERM' "${files[at]}"; then
+      kill -TERM "$$"
+    fi
+    echo "{\"testID\":2$at,\"result\":\"$result\",\"hidden\":false,\"skipped\":false,\"type\":\"testDone\",\"time\":$(((at + 1) * 1000))}" >> "$report"
+    if [ "$code" != 0 ] && [[ " $* " == *" --fail-fast "* ]]; then
+      break
+    fi
+  done
+  exit "$code"
+fi
 file=${!#}
 echo "$file $(ls .dart_tool/pub/bin 2> /dev/null | paste -sd ' ')" >> "$CALLS.programs"
 [ ! -e pubspec.lock ] || date -u -r pubspec.lock +%H:%M:%S.%3N >> "$CALLS.times"
@@ -202,6 +240,16 @@ exec $awk "\$@"
     );
   }
 
+  /// The files each `dart test` noted in [calls] was given, by their names, in
+  /// the order they started.
+  List<List<String>> runsOf(String calls) => [
+    for (final call in File(calls).readAsLinesSync())
+      [
+        for (final word in call.split(' '))
+          if (word.endsWith('_test.dart')) word.split('/').last,
+      ],
+  ];
+
   group(
     'Given a units checkout whose land_pool_test.dart\'s json report holds {"file":"pool"}, and unit_show_test.dart\'s {"file":"show"},',
     () {
@@ -217,10 +265,11 @@ exec $awk "\$@"
       group(
         'when its check runs as a land\'s, in two runners, given a report to write and a table of 60 s for unit_show_test.dart and 5 for land_pool_test.dart,',
         () {
+          late ProcessResult ran;
           late List<String> report;
 
           setUpAll(() async {
-            await runUnits(
+            ran = await runUnits(
               checkout,
               ['--here', '1', '1'],
               runners: '2',
@@ -250,6 +299,22 @@ exec $awk "\$@"
                 '{"file":"pool"}',
                 '{"file":"show"}',
               ]);
+            },
+          );
+
+          test(
+            'then it says how its runners were spent, and how long they had nothing to run (S796).',
+            () {
+              expect(
+                ran.stdout,
+                matches(
+                  RegExp(
+                    r'^spent: units 1 of 1, \d+ s, 2 at once: \d+ s of tests, '
+                    r'\d+ s starting and loading, \d+ s with nothing to run \(\d+%\)$',
+                    multiLine: true,
+                  ),
+                ),
+              );
             },
           );
         },
@@ -490,6 +555,307 @@ exec $awk "\$@"
             'then no test is given the table or that file, so a job it runs writes in neither (L548).',
             () {
               expect(given, ['table none, took none', 'table none, took none']);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a units checkout of six files, a_test.dart to f_test.dart, whose e_test.dart fails, and a table of 60 s for a_test.dart, 50, 40, 30, 20 and 10 for those after it,',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          for (final name in ['a', 'b', 'c', 'd', 'f']) '${name}_test.dart': '',
+          'e_test.dart': '// exits 1\n',
+        });
+      });
+
+      group(
+        'when its check runs in one runner, given a file for the seconds they take,',
+        () {
+          late ProcessResult ran;
+          late List<String> took;
+
+          setUpAll(() async {
+            ran = await runUnits(
+              checkout,
+              ['1', '1'],
+              runners: '1',
+              calls: '$checkout/calls',
+              seconds: {
+                'a_test.dart': 60,
+                'b_test.dart': 50,
+                'c_test.dart': 40,
+                'd_test.dart': 30,
+                'e_test.dart': 20,
+                'f_test.dart': 10,
+              },
+              took: '$checkout/took',
+            );
+            took = File('$checkout/took').readAsLinesSync();
+          });
+
+          test(
+            'then dart test starts four times, as a runner\'s, each file in one of them, a_test.dart and b_test.dart by themselves (S796).',
+            () {
+              expect(
+                runsOf('$checkout/calls'),
+                [
+                  ['a_test.dart'],
+                  ['b_test.dart'],
+                  ['c_test.dart', 'f_test.dart'],
+                  ['d_test.dart', 'e_test.dart'],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then it fails, its error naming e_test.dart alone, and not d_test.dart, whose dart test it shares (S796).',
+            () {
+              expect(
+                [ran.exitCode, ran.stderr],
+                [1, 'units.sh: failed in test/units/e_test.dart\n'],
+              );
+            },
+          );
+
+          test(
+            'then the seconds of the five that passed are there, each its own (S796).',
+            () {
+              expect(
+                [for (final line in took) line.split('/').last],
+                [
+                  'a_test.dart',
+                  'b_test.dart',
+                  'c_test.dart',
+                  'f_test.dart',
+                  'd_test.dart',
+                ],
+              );
+              expect(took.last, '1 test/units/d_test.dart');
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a units checkout of six files, a_test.dart to f_test.dart, whose c_test.dart\'s run dies of a SIGTERM, as a kill ends one, and a table of 60 s for a_test.dart, 50, 40, 30, 20 and 10 for those after it,',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          for (final name in ['a', 'b', 'd', 'e', 'f']) '${name}_test.dart': '',
+          'c_test.dart': '// dies of SIGTERM\n',
+        });
+      });
+
+      group('when its check runs in one runner,', () {
+        late ProcessResult ran;
+
+        setUpAll(() async {
+          ran = await runUnits(
+            checkout,
+            ['1', '1'],
+            runners: '1',
+            calls: '$checkout/calls',
+            seconds: {
+              'a_test.dart': 60,
+              'b_test.dart': 50,
+              'c_test.dart': 40,
+              'd_test.dart': 30,
+              'e_test.dart': 20,
+              'f_test.dart': 10,
+            },
+          );
+        });
+
+        test(
+          'then it fails with exit 143, the kill\'s, naming c_test.dart as failed and killed (S796; S469).',
+          () {
+            expect(
+              [ran.exitCode, ran.stderr],
+              [
+                143,
+                'units.sh: failed in test/units/c_test.dart\n'
+                    'units.sh: killed in test/units/c_test.dart\n',
+              ],
+            );
+          },
+        );
+
+        test(
+          'then f_test.dart, after it in its dart test, runs in one of its own, and passes (S796).',
+          () {
+            expect(
+              [
+                runsOf('$checkout/calls'),
+                ran.stdout,
+              ],
+              [
+                containsAllInOrder([
+                  ['c_test.dart', 'f_test.dart'],
+                  ['f_test.dart'],
+                ]),
+                contains('units.sh: test/units/f_test.dart passed in '),
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a units checkout of six files, a_test.dart to f_test.dart, whose c_test.dart fails and whose f_test.dart, after it in its dart test, is killed as it loads,',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          for (final name in ['a', 'b', 'd', 'e']) '${name}_test.dart': '',
+          'c_test.dart': '// exits 1\n',
+          'f_test.dart': '// dies of SIGTERM as it loads\n',
+        });
+      });
+
+      test(
+        'when its check runs in one runner, by a table of 60 s for a_test.dart, 50, 40, 30, 20 and 10 for those after it, '
+        'then it fails with exit 143, the kill\'s, naming f_test.dart as killed, so no check runs its tests again (S796; S469).',
+        () async {
+          final ran = await runUnits(
+            checkout,
+            ['1', '1'],
+            runners: '1',
+            calls: '$checkout/calls',
+            seconds: {
+              'a_test.dart': 60,
+              'b_test.dart': 50,
+              'c_test.dart': 40,
+              'd_test.dart': 30,
+              'e_test.dart': 20,
+              'f_test.dart': 10,
+            },
+          );
+
+          expect(
+            [ran.exitCode, ran.stderr],
+            [
+              143,
+              'units.sh: failed in test/units/c_test.dart test/units/f_test.dart\n'
+                  'units.sh: killed in test/units/f_test.dart\n',
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a units checkout of six files, a_test.dart to f_test.dart, whose c_test.dart passes and whose f_test.dart, after it in its dart test, is killed as it loads,',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          for (final name in ['a', 'b', 'c', 'd', 'e']) '${name}_test.dart': '',
+          'f_test.dart': '// dies of SIGTERM as it loads\n',
+        });
+      });
+
+      test(
+        'when its check runs in one runner, by a table of 60 s for a_test.dart, 50, 40, 30, 20 and 10 for those after it, '
+        'then it fails with exit 143, naming f_test.dart as killed, and not c_test.dart, which passed (S796).',
+        () async {
+          final ran = await runUnits(
+            checkout,
+            ['1', '1'],
+            runners: '1',
+            calls: '$checkout/calls',
+            seconds: {
+              'a_test.dart': 60,
+              'b_test.dart': 50,
+              'c_test.dart': 40,
+              'd_test.dart': 30,
+              'e_test.dart': 20,
+              'f_test.dart': 10,
+            },
+          );
+
+          expect(
+            [ran.exitCode, ran.stderr],
+            [
+              143,
+              'units.sh: failed in test/units/f_test.dart\n'
+                  'units.sh: killed in test/units/f_test.dart\n',
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a units checkout of six files, a_test.dart to f_test.dart, whose c_test.dart fails, f_test.dart after it in its dart test,',
+    () {
+      late String checkout;
+
+      setUpAll(() async {
+        checkout = await unitsCheckout({
+          for (final name in ['a', 'b', 'd', 'e', 'f']) '${name}_test.dart': '',
+          'c_test.dart': '// exits 1\n',
+        });
+      });
+
+      group(
+        'when its check runs given --fail-fast, in one runner, by a table of 60 s for a_test.dart, 50, 40, 30, 20 and 10 for those after it,',
+        () {
+          late ProcessResult ran;
+
+          setUpAll(() async {
+            ran = await runUnits(
+              checkout,
+              ['--fail-fast', '1', '1'],
+              runners: '1',
+              calls: '$checkout/calls',
+              seconds: {
+                'a_test.dart': 60,
+                'b_test.dart': 50,
+                'c_test.dart': 40,
+                'd_test.dart': 30,
+                'e_test.dart': 20,
+                'f_test.dart': 10,
+              },
+            );
+          });
+
+          test(
+            'then f_test.dart runs all the same, in a dart test of its own (S796).',
+            () {
+              expect(
+                runsOf('$checkout/calls'),
+                containsAllInOrder([
+                  ['c_test.dart', 'f_test.dart'],
+                  ['f_test.dart'],
+                ]),
+              );
+            },
+          );
+
+          test(
+            'then it fails, its error naming c_test.dart alone (S796).',
+            () {
+              expect(
+                [ran.exitCode, ran.stderr],
+                [1, 'units.sh: failed in test/units/c_test.dart\n'],
+              );
             },
           );
         },

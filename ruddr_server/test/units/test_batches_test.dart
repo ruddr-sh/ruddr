@@ -518,6 +518,56 @@ void main() {
   );
 
   group(
+    'Given a package whose dart_test.yaml skips the tag hc, and whose folder test/a holds test/a/one_test.dart, test/a/two_test.dart, test/a/three_test.dart and test/a/core_test.dart, tagged hc,',
+    () {
+      late String package;
+
+      setUp(() async {
+        package = await scratchFolder('package');
+        writeFile(package, 'dart_test.yaml', '''
+tags:
+  hc:
+    skip: 'starts a scratch hc core'
+''');
+        writeFile(package, 'test/a/one_test.dart', passing('one'));
+        writeFile(package, 'test/a/two_test.dart', passing('two'));
+        writeFile(package, 'test/a/three_test.dart', passing('three'));
+        writeFile(package, 'test/a/core_test.dart', '''
+@Tags(['hc'])
+library;
+
+void main() {}
+''');
+      });
+
+      test(
+        'when the tool writes them into 2 batches with --held, '
+        'then each line has the files its path holds, core_test.dart itself, run alone (S796).',
+        () async {
+          final ran = await Process.run(Platform.resolvedExecutable, [
+            '--packages=${Directory.current.path}/.dart_tool/package_config.json',
+            '${Directory.current.path}/tool/test_batches.dart',
+            '--held',
+            '--batches',
+            '2',
+            'test/a',
+          ], workingDirectory: package);
+
+          expect(
+            [ran.exitCode, ran.stdout],
+            [
+              0,
+              '$batchesFolder/batch_000_test.dart test/a/one_test.dart test/a/two_test.dart\n'
+                  '$batchesFolder/batch_001_test.dart test/a/three_test.dart\n'
+                  'test/a/core_test.dart test/a/core_test.dart\n',
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a package whose test files test/a/one_test.dart, test/a/two_test.dart and test/b/three_test.dart hold five tests, two of them in a group and one skipped,',
     () {
       late String package;

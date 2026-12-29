@@ -11,7 +11,8 @@ import '../../support/kernel_programs.dart';
 /// Dart is a stand-in: its pub does nothing, its run runs a tool of this
 /// package's, test_batches.dart compiled once for its jobs ([kernelTools];
 /// L548), Cursor's SDK never fetched, and its test runs the files it's
-/// given with this package's Dart and dart_test.yaml, noting what ran.
+/// given with this package's Dart and dart_test.yaml, noting what ran, its
+/// json report where it's asked for too.
 ///
 /// Its run hands over [programs], the names of the builds it says it does
 /// (S735; tool/ci/programs.sh), none unless given.
@@ -21,7 +22,7 @@ Future<ServerSuite> serverSuite(
 }) async {
   final checkout = await scratchFolder('checkout');
   final repository = Directory.current.parent.path;
-  for (final script in ['server.sh', 'hc.sh', 'fetch.sh']) {
+  for (final script in ['server.sh', 'hc.sh', 'fetch.sh', 'seconds.py']) {
     copyExecutable('$repository/tool/ci/$script', '$checkout/tool/ci/$script');
   }
   writeExecutable(
@@ -65,14 +66,21 @@ case $1 in
   test)
     shift
     args=()
+    asked=
     for arg in "$@"; do
       case $arg in
+        --file-reporter) ;;
+        json:*) asked=${arg#json:} ;;
         *.dart) args+=("$PWD/$arg") ;;
         *) args+=("$arg") ;;
       esac
     done
     cd "$SERVER"
-    exec "$REAL_DART" test --file-reporter "json:$REPORTS/$$.json" "${args[@]}"
+    ended=0
+    "$REAL_DART" test --file-reporter "json:$REPORTS/$$.json" "${args[@]}" ||
+      ended=$?
+    [ -z "$asked" ] || cp "$REPORTS/$$.json" "$asked"
+    exit "$ended"
     ;;
 esac
 exit 2

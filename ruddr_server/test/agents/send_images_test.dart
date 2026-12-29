@@ -23,8 +23,12 @@ List<int> bytesOf(ByteData data) =>
     data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
 
 /// A chat world whose images are kept in a scratch folder's `images`, each
-/// saved at 15:00 UTC on 2026-11-11: returns it and that folder.
-Future<(ChatWorld, String)> imagesWorld(TestSessionBuilder builder) async {
+/// saved at 15:00 UTC on 2026-11-11, a message holding its agent's lane for
+/// [pasteHold] at most: returns it and that folder.
+Future<(ChatWorld, String)> imagesWorld(
+  TestSessionBuilder builder, {
+  Duration pasteHold = const Duration(seconds: 10),
+}) async {
   final images = '${(await scratchFolder()).path}/images';
   final world = await ChatWorld.start(
     builder,
@@ -32,6 +36,7 @@ Future<(ChatWorld, String)> imagesWorld(TestSessionBuilder builder) async {
       directory: images,
       now: () => DateTime.utc(2026, 11, 11, 15),
     ),
+    pasteHold: pasteHold,
   );
   return (world, images);
 }
@@ -692,7 +697,10 @@ void main() {
       late AgentView agent;
 
       setUpAll(() async {
-        (world, _) = await imagesWorld(builder);
+        (world, _) = await imagesWorld(
+          builder,
+          pasteHold: const Duration(seconds: 1),
+        );
         agent = await readyChatIn(world);
       });
 

@@ -50,6 +50,7 @@ void main() {
       Future<PauseWorld> server({
         PauseWorld? after,
         Future<void>? opens,
+        Duration pasteHold = const Duration(seconds: 10),
       }) async {
         if (after == null) {
           // Keep the clock at the precision of a saved ask.
@@ -68,6 +69,7 @@ void main() {
             terminals: after?.terminals,
             now: () => clock,
             settleAfter: look.delay,
+            pasteHold: pasteHold,
             recordedLines: (chatId) => started.agents.sentLinesOf(chatId),
             tailPace: (_) => opens,
             agentSessions: <T>(Future<T> Function(Session) action) async {
@@ -1316,7 +1318,7 @@ void main() {
         late AgentView agent;
 
         setUp(() async {
-          world = await server();
+          world = await server(pasteHold: const Duration(seconds: 1));
           agent = await antigravityIn(
             world,
             session: 's752-${clock.microsecondsSinceEpoch}',

@@ -11,8 +11,8 @@
 #
 # Given files after its job, as the units part's rerun line gives those
 # whose tests failed (S469; SPEC §19, *A check that fails on tests
-# alone*), it runs those alone, each in a runner of its own, as it runs
-# each of its files: their company is their file. Each test line a file's
+# alone*), it runs those alone: their company is their file, as each is an
+# isolate of its own whatever files its dart test runs. Each test line a file's
 # dart test writes is written with its file's path after its counts, as a
 # folder's dart test writes them, so a land's check reads which file a
 # failing test is of. With RUDDR_TESTS_REPORT, as a land's check gives its
@@ -26,13 +26,21 @@
 # test stops at its first failure, so the file ends then and its output,
 # which names that failure, comes at once.
 #
-# Its files run in runners side by side, each a dart test -j 1 of one file
-# at a time, a new one for each file (S460). dart:io starts a command by
+# Its files run in runners side by side, each a dart test -j 1, so of one file
+# at a time (S460). dart:io starts a command by
 # forking the process that starts it, and a fork's kernel time grows with
 # the memory that process holds: from a runner of four files at once,
 # about 1 GB, each of the part's 41,115 git starts cost about 120 ms, 70%
 # of its CPU; from a runner of one file, about 40
 # (docs/probes/s458-units-starts.md).
+#
+# A dart test takes several files, one after another, once a job has more than
+# four for each of its runners (S796): on GitHub a file's own dart test spent
+# 10.9 s before its first test, starting and compiling the server, where the
+# next file of one going takes some 2. Four a runner, so a slow file still
+# holds up its runner alone. One that ends before it came to each of its files,
+# killed, or at a failure with --fail-fast, leaves the rest to a dart test of
+# their own, next: each file ends by itself, or the job fails.
 #
 # The deal is the one the app's files have (tool/ci/seconds.py deal; A469,
 # L548), by the seconds each file took in the last checks, in the table
@@ -45,7 +53,9 @@
 # read, as on a machine of ours, the files go by path in turn: a stale table
 # only deals less well. With RUDDR_TESTS_TOOK set, the seconds of each file
 # that passed are added there as it ends, a line each, as the table has them,
-# which the job keeps (.github/workflows/ci.yml) for the next one.
+# which the job keeps (.github/workflows/ci.yml) for the next one. Given a
+# report, the line `spent: ` starts says how long its runners ran tests and
+# had nothing to run, as server.sh's does (S796).
 #
 # Its runners are RUDDR_TEST_JOBS, a checker's jobs, else the job's cores:
 # 2 on a private repository's runner, 4 on a public one's. It fetches the
@@ -123,29 +133,37 @@ for signal in INT TERM; do
   trap "stop; trap - $signal; kill -$signal \$BASHPID" "$signal"
 done
 # Through files, whose pipes fail the job as they fail (pipefail), where
-# mapfile reading them would take no status from them. Each of the job's
-# files is a batch of its own to the deal, after its number, the longest
-# first.
+# mapfile reading them would take no status from them. The deal's lines are
+# each a file after its dart test's number, the longest first.
 if [ "$#" != 0 ]; then
   printf '%s\n' "$@" > "$work/found"
 else
   # shellcheck disable=SC2086 # each folder a word
   find $tests -name '*_test.dart' > "$work/found"
 fi
-python3 "$root/tool/ci/seconds.py" deal "$shard" "$total" 1 1 \
-  ${seconds:+"$seconds"} < "$work/found" > "$work/deal"
+runners=${RUDDR_TEST_JOBS:-$(nproc)}
+if [ "$runners" -lt 1 ]; then
+  runners=1
+fi
+# How many files a dart test takes at most: one, till its runners have more
+# than four each.
+found=$(wc -l < "$work/found")
+most=$(((found + total * runners * 4 - 1) / (total * runners * 4)))
+python3 "$root/tool/ci/seconds.py" deal "$shard" "$total" "$((runners * 4))" \
+  "$most" ${seconds:+"$seconds"} < "$work/found" > "$work/deal"
 awk '{ print $2 }' "$work/deal" > "$work/files"
 mapfile -t files < "$work/files"
 if [ "${#files[@]}" = 0 ]; then
   echo "units.sh: job $shard of $total has no files" >&2
   exit 1
 fi
-runners=${RUDDR_TEST_JOBS:-$(nproc)}
-if [ "$runners" -gt "${#files[@]}" ]; then
-  runners=${#files[@]}
-fi
-if [ "$runners" -lt 1 ]; then
-  runners=1
+# Each dart test's files, a line each, none's path with a space.
+awk '{ of[$1] = of[$1] (of[$1] == "" ? "" : " ") $2; last = $1 }
+  END { for (at = 0; at <= last; at++) print of[at] }' \
+  "$work/deal" > "$work/runs"
+mapfile -t runs < "$work/runs"
+if [ "$runners" -gt "${#runs[@]}" ]; then
+  runners=${#runs[@]}
 fi
 echo "units.sh: job $shard of $total, ${#files[@]} files, in $runners runners"
 leave=(-x here)
@@ -211,7 +229,7 @@ for ((runner = 1; runner <= runners; runner++)); do
   folder_of[$runner]=$folder
 done
 
-# Runner $1 takes the next file. Its dart test runs in a shell of its own,
+# Runner $1 takes the next dart test's files. Its dart test runs in a shell of its own,
 # which waits for it and ends with its exit, a signal's past 128 too, so
 # no runner ends by a signal: bash takes a job a signal ended out of its
 # table once it says so, as it does after the command it runs in front,
@@ -220,18 +238,20 @@ done
 # dart test.
 next=0
 take() {
-  local runner=$1 index=$next
+  local runner=$1 index=$next mine
   next=$((next + 1))
+  read -ra mine <<< "${runs[index]}"
   (
     cd "${folder_of[$runner]}"
     trap 'kill "${tests:-}" 2> /dev/null' TERM
     report=()
-    if [ "$reports" = 1 ]; then
+    # One of several files says in it how each went.
+    if [ "$reports" = 1 ] || [ "${#mine[@]}" -gt 1 ]; then
       report=(--file-reporter "json:$work/$index.json")
     fi
     # Told as server.sh tells its own, whose words say why (S754).
     dart --max-polymorphic-checks=1 test -j 1 "${leave[@]}" \
-      "${fail_fast[@]}" "${report[@]}" "${files[index]}" &
+      "${fail_fast[@]}" "${report[@]}" "${mine[@]}" &
     tests=$!
     wait "$tests"
   ) > "$work/$index.log" 2>&1 &
@@ -249,6 +269,8 @@ failed=()
 # it (S469; SPEC §19), whatever else failed.
 killed=()
 killed_with=
+# The seconds its runners had a dart test going.
+busy=0
 for ((runner = 1; runner <= runners; runner++)); do
   taken[runner]=0
   take "$runner"
@@ -260,50 +282,86 @@ while [ "${#runner_of[@]}" != 0 ]; do
   index=${index_of[$pid]}
   took=$((SECONDS - started_at[$pid]))
   unset "runner_of[$pid]" "index_of[$pid]" "started_at[$pid]"
-  file=${files[index]}
-  echo "units.sh: $file, runner $runner:"
-  # Its test lines with its path after their counts, as a folder's run
-  # writes them.
-  awk -v file="$file" '
-    match($0, /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: /) {
-      print substr($0, 1, RLENGTH) file ": " substr($0, RLENGTH + 1)
-      next
-    }
-    { print }
-  ' "$work/$index.log"
+  read -ra mine <<< "${runs[index]}"
+  echo "units.sh: ${runs[index]// /, }, runner $runner:"
+  # The test lines of one file with its path after their counts, as a
+  # folder's run writes them, and one of several files.
+  if [ "${#mine[@]}" = 1 ]; then
+    awk -v file="${mine[0]}" '
+      match($0, /^([0-9]+:[0-9]+ )?\+[0-9]+( ~[0-9]+)?( -[0-9]+)?: /) {
+        print substr($0, 1, RLENGTH) file ": " substr($0, RLENGTH + 1)
+        next
+      }
+      { print }
+    ' "$work/$index.log"
+  else
+    cat "$work/$index.log"
+  fi
   if [ "$reports" = 1 ] && [ -f "$work/$index.json" ]; then
     cat "$work/$index.json" >> "$report_to"
   fi
-  case $status in
-    0)
-      echo "units.sh: $file passed in $took s"
-      if [ -n "$took_to" ]; then
-        echo "$took $file" >> "$took_to"
-      fi
-      ;;
-    # dart test's code for a run that left out each of its tests, as the
-    # folder's run passed over such a file.
-    79) echo "units.sh: $file ran none of its tests, in $took s" ;;
-    *)
-      if [ "$status" -gt 128 ]; then
-        echo "units.sh: $file was killed, with exit $status, in $took s"
-        killed+=("$file")
-        killed_with=${killed_with:-$status}
-      else
-        echo "units.sh: $file failed in $took s"
-      fi
-      failed+=("$file")
-      ;;
-  esac
-  taken[runner]=$((taken[runner] + 1))
+  busy=$((busy + took))
+  # How each file went: one alone, as its dart test ended; of several, as
+  # their report says, where a kill is one file's, whatever failed before it,
+  # and those it never came to have a dash.
+  if [ "${#mine[@]}" = 1 ]; then
+    went=("$status $took ${mine[0]}")
+  else
+    python3 "$root/tool/ci/seconds.py" ended "$status" \
+      "$work/$index.json" "$root/ruddr_server" "${mine[@]}" > "$work/went"
+    mapfile -t went < "$work/went"
+  fi
+  left=()
+  for each in "${went[@]}"; do
+    read -r status took file <<< "$each"
+    case $status in
+      0)
+        echo "units.sh: $file passed in $took s"
+        if [ -n "$took_to" ]; then
+          echo "$took $file" >> "$took_to"
+        fi
+        ;;
+      # dart test's code for a run that left out each of its tests, as the
+      # folder's run passed over such a file.
+      79) echo "units.sh: $file ran none of its tests, in $took s" ;;
+      -)
+        echo "units.sh: $file runs again, as its dart test ended before it"
+        left+=("$file")
+        ;;
+      *)
+        if [ "$status" -gt 128 ]; then
+          echo "units.sh: $file was killed, with exit $status, in $took s"
+          killed+=("$file")
+          killed_with=${killed_with:-$status}
+        else
+          echo "units.sh: $file failed in $took s"
+        fi
+        failed+=("$file")
+        ;;
+    esac
+  done
+  # Never all of them: a dart test's end is always one of its files' own.
+  if [ "${#left[@]}" != 0 ]; then
+    runs=("${runs[@]:0:next}" "${left[*]}" "${runs[@]:next}")
+  fi
+  taken[runner]=$((taken[runner] + ${#mine[@]} - ${#left[@]}))
   ended[runner]=$((SECONDS - began))
-  if [ "$next" -lt "${#files[@]}" ]; then
+  if [ "$next" -lt "${#runs[@]}" ]; then
     take "$runner"
   fi
 done
 for ((runner = 1; runner <= runners; runner++)); do
   echo "units.sh: runner $runner, ${taken[runner]} files in ${ended[runner]} s"
 done
+if [ "$reports" = 1 ]; then
+  whole=$((SECONDS - began))
+  tests=$(python3 "$root/tool/ci/seconds.py" tested "$work"/*.json)
+  nothing=$((whole * runners - busy))
+  echo "spent: units $shard of $total, $whole s, $runners at once:" \
+    "$tests s of tests, $((busy - tests)) s starting and loading," \
+    "$nothing s with nothing to run" \
+    "($((whole > 0 ? 100 * nothing / (whole * runners) : 0))%)"
+fi
 # Of each kernel the copies hold, the largest, moved whole into this folder:
 # its path stays a word of its own, whatever the checkout's path holds.
 declare -A largest size_of

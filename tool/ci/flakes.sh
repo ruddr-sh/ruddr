@@ -15,8 +15,9 @@
 #
 #   3/11          the part's job 3 of 11, as the CI deals its files. Each
 #                 total puts other files beside each file, and the server
-#                 part's batches grow with it, 5 a job, so other files
-#                 share its isolate too; at the CI's own 8 jobs they're the
+#                 part has a batch more for each job past the CI's own, so
+#                 other files share its isolate too; at the CI's own
+#                 (ruddr_server/lib/src/units/ci_jobs.dart) they're the
 #                 check's 40;
 #   files:<file>,<file>…  those files in one run and no others, as the
 #                 part's script runs its own, the server part's each in an
@@ -71,7 +72,9 @@ for run in "$@"; do
     alone:* | batch:* | files:*) IFS=, read -r -a files <<< "${run#*:}" ;;
     *)
       job=$run
-      batches=$((5 * ${run#*/}))
+      own=$(sed -n "s/^ *(name: 'server', .*machines: \([0-9]*\)),$/\1/p" \
+        ruddr_server/lib/src/units/ci_jobs.dart)
+      batches=$((40 + ${run#*/} - ${own:?ci_jobs.dart names no server job}))
       ;;
   esac
   case $part:$run in

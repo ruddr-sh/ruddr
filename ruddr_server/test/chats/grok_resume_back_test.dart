@@ -228,7 +228,10 @@ void main() {
           late String path;
 
           setUpAll(() async {
-            world = await PauseWorld.start(builder);
+            world = await PauseWorld.start(
+              builder,
+              stopWithin: const Duration(seconds: 1),
+            );
             (paused, path) = await grokIdleWith(
               world,
               'loop-again',
@@ -275,7 +278,10 @@ void main() {
           late String path;
 
           setUpAll(() async {
-            world = await PauseWorld.start(builder);
+            world = await PauseWorld.start(
+              builder,
+              stopWithin: const Duration(seconds: 1),
+            );
             (paused, path) = await grokIdleWith(
               world,
               'wake-again',

@@ -47,6 +47,7 @@ import '../../agents/support/fake_terminals.dart';
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
+import '../../chats/support/noting_git.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -363,6 +364,13 @@ final class DecisionWorld {
     return wakes;
   }
 
+  /// Stops the decisions, as the server's stop does, what a test still holds
+  /// of their git going on as they do ([NotingGit.letGoAs]).
+  Future<void> stopDecisions() => _stop(decisions);
+
+  Future<void> _stop(DecisionService stopped) =>
+      NotingGit.letGoAs(stopped.close(), git: _git);
+
   Future<DecisionService> _decisionsOn(WithSession withSession) async {
     final saves = this.saves = SaveLines(
       withSession: withSession,
@@ -426,7 +434,7 @@ final class DecisionWorld {
     chats.list.issuesOf = decisions.reviews.issuesOfChat;
     decisions.chatIssuesMoved = chats.list.issuesMoved;
     await decisions.start();
-    addTearDown(decisions.close);
+    addTearDown(() => _stop(decisions));
     // What follows git, which `run` sets off once its list is ready (S545).
     if (_follows) await decisions.follow();
     return decisions;
@@ -442,7 +450,7 @@ final class DecisionWorld {
     GitHubClient? github,
     LinkFile? linkFile,
   }) async {
-    await decisions.close();
+    await _stop(decisions);
     await _wakesClosed?.call();
     if (pictures != null) _pictures = pictures;
     if (github != null) _github = github;

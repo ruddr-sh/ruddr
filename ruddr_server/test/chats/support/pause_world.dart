@@ -147,7 +147,9 @@ final class PauseWorld {
   /// decisions' service with them, which types them in. Its chats' pages are
   /// read by [pager] when given. A pull's minute ends as [pullClock] says when
   /// given, which its agents' records tell the time by too, unless [now] does;
-  /// else by the machine's clock (S699). With [said], a move to another agent
+  /// else by the machine's clock (S699): that minute is [stopWithin] when
+  /// given, and a message holds its agent's lane for [pasteHold] at most
+  /// (L103). With [said], a move to another agent
   /// writes what was said in its chat, a file in a scratch folder
   /// ([saidFiles]), and its next agent is told where it is, as the server's is
   /// (S656); without, as a server that couldn't write it, the note names the
@@ -165,6 +167,8 @@ final class PauseWorld {
     Duration muteAfter = const Duration(seconds: 10),
     Duration lookWithin = const Duration(seconds: 10),
     Duration sessionWithin = const Duration(minutes: 1),
+    Duration stopWithin = const Duration(minutes: 1),
+    Duration pasteHold = const Duration(seconds: 10),
     Duration autoAfter = const Duration(days: 7),
     Duration autoEvery = const Duration(hours: 1),
     Roles? roles,
@@ -243,6 +247,7 @@ final class PauseWorld {
       withSession: agentSessions ?? withSession,
       images: images,
       settleAfter: settleAfter,
+      pasteHold: pasteHold,
       muteAfter: muteAfter,
       lookWithin: lookWithin,
       startLimit: startLimit,
@@ -361,6 +366,7 @@ final class PauseWorld {
       team: team,
       restart: lateStart,
       sessionWithin: sessionWithin,
+      stopWithin: stopWithin,
       autoAfter: autoAfter,
       autoEvery: autoEvery,
       now: pullClock?.now ?? pausesNow,

@@ -1447,13 +1447,12 @@ void main() {
               setUpAll(() async {
                 // Every call of git from here waits, as its card's reads do.
                 await git.hold(' ');
-                final before = git.noted.length;
                 desktop = world.watch(view: viewOf('desktop'), app: 1);
                 phone = world.watch(view: viewOf('phone'), app: 2);
                 await desktop.modelSentOf(chat.chatId);
                 await phone.modelSentOf(chat.chatId);
                 await until(
-                  () => git.noted.length > before,
+                  () => git.holds,
                   what: 'a read of the review held at git',
                 );
                 for (final stream in [desktop, phone]) {
