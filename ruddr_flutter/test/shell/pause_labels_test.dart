@@ -261,6 +261,44 @@ void main() {
     },
   );
 
+  test(
+    'Given a message waiting for Search, which moves to another agent as its first one stops, '
+    'when its line says what it waits for, '
+    'then it says it waits to go in.',
+    () {
+      final moving = TeamState.search.copyWith(pausing: true, handsOver: true);
+
+      expect(heldLabel(moving), 'Waiting to go in');
+    },
+  );
+
+  test(
+    'Given a message waiting for Search, which Pause all holds as it moves to another agent, '
+    'when its line says what it waits for, '
+    'then it says it goes in once Search resumes.',
+    () {
+      final held = TeamState.search.copyWith(
+        agentId: null,
+        pausedAt: DateTime(2026, 11, 6, 15, 10),
+        inPauseAll: true,
+        handsOver: true,
+      );
+
+      expect(heldLabel(held), 'Goes in once Search resumes');
+    },
+  );
+
+  test(
+    'Given a message waiting for a chat that moves to another agent, whose first one asks you to allow a push, '
+    'when its line says what it waits for, '
+    'then it says it waits for your Allow?.',
+    () {
+      final moving = ChatState.retryFix.copyWith(handsOver: true);
+
+      expect(heldLabel(moving), 'Waits for your Allow?');
+    },
+  );
+
   test('Given a paused member, '
       'when hc\'s word for it is read, '
       'then it is paused, in the look of one at rest.', () {

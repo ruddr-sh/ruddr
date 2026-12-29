@@ -1102,6 +1102,7 @@ final class ChatList {
         runsOn: agents.runsOnOf(chatId),
         pick: agents.pickOf(chatId),
         nextAgent: agents.nextAgentOf(chatId),
+        handsOver: agents.handsOverOf(chatId),
         subscription: agents.subscriptionNameOf(chatId),
         subscriptionPick: agents.subscriptionPickOf(chatId),
         pinnedAt: chat.pinnedAt,
@@ -1597,6 +1598,9 @@ final class ChatList {
     // (S221).
     final subscription = agents.subscriptionNameOf(chatId);
     final subscriptionPick = agents.subscriptionPickOf(chatId);
+    // Whether it moves to another agent, as its message comes and until that
+    // one is in (A525).
+    final handsOver = agents.handsOverOf(chatId);
     // The window its session runs with, as its record keeps it (S596).
     final window = _windowOf(chatId, row.agentKind);
     if (row.atWork == atWork &&
@@ -1612,6 +1616,7 @@ final class ChatList {
         row.stoppedAt == stoppedAt &&
         row.subscription == subscription &&
         row.subscriptionPick == subscriptionPick &&
+        row.handsOver == handsOver &&
         row.contextWindow == window) {
       return;
     }
@@ -1631,6 +1636,7 @@ final class ChatList {
         stoppedAt: stoppedAt,
         subscription: subscription,
         subscriptionPick: subscriptionPick,
+        handsOver: handsOver,
         contextWindow: window,
       ),
     );
@@ -3232,6 +3238,7 @@ final class ChatList {
         runsOn: agents.runsOnOf(chat.id!),
         pick: agents.pickOf(chat.id!),
         nextAgent: agents.nextAgentOf(chat.id!),
+        handsOver: agents.handsOverOf(chat.id!),
         subscription: agents.subscriptionNameOf(chat.id!),
         subscriptionPick: agents.subscriptionPickOf(chat.id!),
         pinnedAt: chat.pinnedAt,
