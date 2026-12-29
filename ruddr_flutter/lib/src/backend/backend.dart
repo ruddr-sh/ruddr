@@ -3,7 +3,8 @@ import 'dart:collection';
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
-import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/foundation.dart'
+    show Listenable, ValueListenable, listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
@@ -406,8 +407,14 @@ abstract interface class Backend {
   /// mark and what it can do, read once as the app starts, and once again
   /// after the server is back from a drop ([Reach.heardAgain]), as from
   /// its update's restart. The chat list waits for it, as each chat's stop
-  /// reads what its agent can do.
+  /// reads what its agent can do. As the server describes them anew meanwhile,
+  /// they're those ([agentsMoved]).
   Future<Agents> agents();
+
+  /// Told as the server describes its agents anew while it's there (S534), as
+  /// Codex sets a goal or none by its account's models: [agents] are those from
+  /// then on.
+  Listenable get agentsMoved;
 
   /// Has [chat]'s agent run on [runsOn] (S85's agents.pick, your voice
   /// alone): an idle agent at once, a working one at its turn's end, a
@@ -2549,12 +2556,14 @@ final rootReadsProvider = Provider<bool>((ref) => true);
 /// as the server is back after a drop ([Reach.heardAgain]), as from its
 /// update's restart, whose registry may describe its agents anew, as one
 /// with S383 describes Grok's subscriptions; the last read stands until
-/// then (startup.md, *A server restart is invisible unless it fails*).
+/// then (startup.md, *A server restart is invisible unless it fails*). So as
+/// the server describes them anew ([Backend.agentsMoved]; S534).
 final agentsProvider = FutureProvider<Agents>((ref) {
   final backend = ref.watch(backendProvider);
   final heardAgain = backend.reach.heardAgain;
-  heardAgain.addListener(ref.invalidateSelf);
-  ref.onDispose(() => heardAgain.removeListener(ref.invalidateSelf));
+  final moved = Listenable.merge([heardAgain, backend.agentsMoved]);
+  moved.addListener(ref.invalidateSelf);
+  ref.onDispose(() => moved.removeListener(ref.invalidateSelf));
   return backend.agents();
 });
 

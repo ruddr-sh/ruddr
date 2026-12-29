@@ -2,9 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/backend.dart' show agentProvider;
 import '../model/agents.dart';
-import '../model/chat.dart';
 import '../model/goals.dart';
 import '../model/shortcuts.dart' show MessageChip;
 import '../theme/motion.dart';
@@ -130,21 +128,20 @@ BoxAim? aimOf(BoxAim? aim, Set<AgentCan> can) => switch (aim) {
 
 /// The box's ◎, beside its clip, and the chip of what it set (design page
 /// 96, rules 1 and 2): the ◎ opens Set a goal and Run on a loop, each as
-/// [kind], the agent of its chat or the one its new chat starts, has it
+/// the agent of its chat, or the one its new chat starts, [can]
 /// ([AgentCan.goals], [AgentCan.loops]); Run on a loop turns the menu to
 /// its intervals. Picked, the chip stands in the ◎'s place, "Goal" or the
 /// loop's interval, its ✕ making the box's words a message again; a loop's
 /// chip opens its intervals again. Nothing for an agent that has neither.
 class GoalTools extends HookConsumerWidget {
-  const GoalTools({super.key, required this.box, required this.kind});
+  const GoalTools({super.key, required this.box, required this.can});
 
   /// What its chat's box is known by ([Composer.draft]).
   final Object? box;
-  final AgentKind kind;
+  final Set<AgentCan> can;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final can = ref.watch(agentProvider(kind)).can;
     final goals = can.contains(AgentCan.goals);
     final loops = can.contains(AgentCan.loops);
     final aim = aimOf(

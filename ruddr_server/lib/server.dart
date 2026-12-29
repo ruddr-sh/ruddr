@@ -62,6 +62,7 @@ import 'src/chats/row_reads.dart';
 import 'src/chats/compactions.dart';
 import 'src/chats/not_seen_lines.dart';
 import 'src/chats/history_expiry.dart';
+import 'src/chats/met_goals.dart';
 import 'src/chats/pauses.dart';
 import 'src/chats/picks.dart';
 import 'src/chats/place_drafts.dart';
@@ -992,6 +993,9 @@ Future<Serverpod> _start(
     // Whether each agent's own login is in (S580; Machine.signedOut), as
     // cheaply as it allows.
     signedIns: accountOf((program) => program.account?.signedInFlags),
+    // Its models on each of its subscriptions, where they say what its chats
+    // can do (S534).
+    models: accountOf((program) => program.models?.flags),
     // A login file's sign-out as its subscription is removed (S411), as
     // Grok's `logout`.
     logouts: accountOf((program) => program.signOutFlags),
@@ -1029,6 +1033,10 @@ Future<Serverpod> _start(
     log: (message) => stderr.writeln('subscriptions: $message'),
   );
   agents.subscriptions = subscriptions;
+  pod.experimental.shutdownTasks.addTask(
+    'Accounts\' models',
+    modelReads.followAccounts(subscriptions, read: accounts.modelsOn),
+  );
   // A new subscription signed in from Ruddr (S351): its login in a
   // terminal the app shows you, launched as the chats' are (S267), kept
   // once its program reads it logged in, named by its account (S411).
@@ -1192,6 +1200,11 @@ Future<Serverpod> _start(
   );
   // What the scans read and haven't kept yet is kept as the server stops.
   pod.experimental.shutdownTasks.addTask('Transcript scans', scans.keepNow);
+  final metGoals = MetGoals(
+    withSession: sessionsOf('goals met'),
+    tellLine: agents.tellLine,
+    log: (message) => stderr.writeln('goals: $message'),
+  );
   late final DiskTroubles troubles;
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
@@ -1228,6 +1241,8 @@ Future<Serverpod> _start(
       ...agents.unknownFeatureLinesOf(chatId),
       // Its agent's stops that are over (S747).
       ...agents.stopLinesOf(chatId),
+      // Its goals met that only its agent's own store says so of (S534).
+      ...metGoals.linesOf(chatId),
       ...await decisions.chatLinesOf(chatId),
       ...await approvalLines.linesOf(chatId),
       ...RuddrServices.threads.chatLinesOf(chatId),
@@ -1241,6 +1256,7 @@ Future<Serverpod> _start(
     // its agent's after them draws nothing (S549).
     limitLines: agents.limitLinesOf,
     images: images,
+    homes: thisMachine.homes,
     // Only a message Ruddr typed shows queued as yours (S220).
     typedByRuddr: agents.typedQueued,
     // A message of yours whose line proved a send typed carries its id
@@ -1471,6 +1487,10 @@ Future<Serverpod> _start(
   // its tail reads on.
   final chatGoals = ChatGoals(
     read: transcripts.goals,
+    // One its agent's own store tells, as it changes there; and each met that
+    // only that store says so of (S534).
+    heldAt: agents.goalHeldAt,
+    met: metGoals,
     log: (message) => stderr.writeln('goals: $message'),
   )..follow(chatList.tailEvents);
   // A loop's stop its agent makes in the turn a Stop of yours opened is
@@ -1741,6 +1761,7 @@ Future<Serverpod> _start(
     routines: routines,
     drafts: drafts,
     lastWords: lastWords,
+    metGoals: metGoals,
     decisions: decisions,
   );
   // Undo of New reviewer deletes the chat it started (S567).
@@ -2015,6 +2036,7 @@ Future<Serverpod> _start(
   await tries.start();
   await saves.start();
   await routines.start();
+  await metGoals.start();
   // Before the gateway starts, for hc's first snapshot's ready, as the
   // state (S545).
   await decisions.start();

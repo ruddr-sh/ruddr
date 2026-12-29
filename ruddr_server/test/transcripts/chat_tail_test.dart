@@ -283,6 +283,47 @@ void main() {
   });
 
   group(
+    'Given a tail following Codex 0.180\'s recording of a goal through its agent\'s call that meets it, still running,',
+    () {
+      const meets = 'call_24531d86b16147e79265cf98b5fccb69';
+      late String path;
+      late List<TailEvent> events;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/codex.jsonl';
+        await writeLines(
+          path,
+          linesThrough('codex/goal_replaced.jsonl', meets),
+        );
+        final tail = ChatTail(adapter: codex, key: 'codex', path: path);
+        events = collect(tail);
+        await tail.ready;
+      });
+
+      test(
+        'when its output is written, which says the goal is met, '
+        'then the call goes, and the goal\'s line comes.',
+        () async {
+          final output = linesThrough(
+            'codex/goal_replaced.jsonl',
+            meets,
+            nth: 2,
+          ).last;
+
+          await appendLines(path, [output]);
+          await until(() => removedIds(events).isNotEmpty, what: 'its call');
+
+          expect(removedIds(events), [meets]);
+          expect(
+            [for (final item in tailItems(events)) item.goalLine?.step],
+            [GoalStep.met],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given L220\'s probe\'s Codex transcript through its fourth progress note, of 17:45:44.605, and the call of `ls` of 17:45:45.181 after it,',
     () {
       late String path;

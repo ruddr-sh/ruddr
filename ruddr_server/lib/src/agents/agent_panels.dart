@@ -24,13 +24,27 @@ enum PanelLook {
 ///
 /// A screen hc is slow to show may have one too: what's for its agent waits
 /// for that same read, however late it comes.
+///
+/// One that asks what Ruddr has the answer to ([answerOn]; S534), as Codex's
+/// `Resume paused goal?`, a look answers itself. An agent may draw one a moment
+/// after hc calls it at rest, so where one may still come ([expect]), a look
+/// goes on until it's drawn or that moment is over:
+///
+/// ```text
+///  a look ──► its screen ──┬─ a question Ruddr answers ─► its keys ─► again
+///      ▲                   ├─ a panel ─────────────────► it stands
+///      └── one may come ───┴─ neither ─────────────────► clear
+/// ```
 final class AgentPanels {
   AgentPanels(
     this.gateway, {
     required this.panelOn,
     required this.onChange,
+    this.answerOn = _answersNone,
     this.every = const Duration(seconds: 1),
     this.within = const Duration(seconds: 10),
+    this.drawnWithin = const Duration(seconds: 3),
+    this.drawnEvery = const Duration(milliseconds: 50),
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -39,6 +53,11 @@ final class AgentPanels {
   /// How an agent's screen shows a panel of its own, by its terminal; null
   /// for one whose panels Ruddr doesn't know, and one hc tells is blocked.
   final bool Function(String screen)? Function(String agentId) panelOn;
+
+  /// The keys that answer the question an agent's screen shows, by its
+  /// terminal; null for one that asks nothing Ruddr answers.
+  final List<String>? Function(String agentId, String screen) answerOn;
+  static List<String>? _answersNone(String agentId, String screen) => null;
 
   /// Told once a panel stands on an agent, and once words may go into it
   /// again: its panel closed, or its screen shown at last, with none.
@@ -49,7 +68,20 @@ final class AgentPanels {
 
   /// How long hc has to show a screen before what's for its agent waits.
   final Duration within;
+
+  /// How long a question that may come has to be drawn, and an answered one to
+  /// go; and how often its screen is read meanwhile.
+  final Duration drawnWithin;
+  final Duration drawnEvery;
   final void Function(String message) _log;
+
+  /// The agents a question may still come from, each with how long since it
+  /// may ([expect]).
+  final _expected = <String, Stopwatch>{};
+
+  /// The look under way at each agent, which every ask of one meanwhile
+  /// shares: a question is answered once.
+  final _looks = <String, Future<PanelLook>>{};
 
   /// Each agent a panel stands on, [since] then, or may stand on, its screen
   /// not shown yet, with null; and its [next] look, null while hc's answer to
@@ -61,14 +93,73 @@ final class AgentPanels {
   /// with none.
   DateTime? since(String agentId) => _standing[agentId]?.since;
 
+  /// Has a question of [agentId]'s own that may come in a moment looked for,
+  /// and answered as it does ([answerOn]): until then no look finds it clear.
+  /// With [looks] false, by the next look alone, whoever asks for it.
+  void expect(String agentId, {bool looks = true}) {
+    if (_closed) return;
+    _expected[agentId] = Stopwatch()..start();
+    if (!looks) return;
+    unawaited(() async {
+      try {
+        // One under way may be past seeing that it's expected.
+        await _looks[agentId]?.then((_) {}, onError: (_) {});
+        await look(agentId);
+      } on Object catch (error) {
+        _unread(agentId, error);
+      }
+    }());
+  }
+
   /// Whether a panel stands on [agentId], as its screen reads now, or once hc
-  /// shows it, where a read of it is late already.
+  /// shows it, where a read of it is late already; a question Ruddr answers is
+  /// answered first.
   ///
   /// Throws what hc throws within [within].
-  Future<PanelLook> look(String agentId) async {
-    if (panelOn(agentId) == null) return PanelLook.clear;
+  Future<PanelLook> look(String agentId) =>
+      _looks[agentId] ??= _look(agentId).whenComplete(() {
+        _looks.remove(agentId)?.ignore();
+      });
+
+  Future<PanelLook> _look(String agentId) async {
+    Stopwatch? answered;
+    while (true) {
+      final (:found, :screen) = await _seen(agentId);
+      if (screen == null) return found;
+      final keys = answerOn(agentId, screen);
+      if (keys != null) {
+        _expected.remove(agentId);
+        if (answered == null) {
+          await gateway.keys(agentId, keys);
+          _log('answered $agentId\'s own question with ${keys.join(' ')}');
+          answered = Stopwatch()..start();
+        }
+      }
+      final waits = keys != null
+          ? answered!.elapsed < drawnWithin
+          : switch (_expected[agentId]) {
+              final since? => since.elapsed < drawnWithin,
+              null => false,
+            };
+      if (!waits || _closed) {
+        _expected.remove(agentId);
+        return sees(agentId, screen) ? PanelLook.stands : PanelLook.clear;
+      }
+      // Another panel stands already: what may come draws over it.
+      if (keys == null && sees(agentId, screen)) return PanelLook.stands;
+      await Future<void>.delayed(drawnEvery);
+    }
+  }
+
+  /// [agentId]'s screen as it reads now; with none to read, what's [found] of
+  /// it without one.
+  Future<({PanelLook found, String? screen})> _seen(String agentId) async {
+    if (panelOn(agentId) == null) return (found: PanelLook.clear, screen: null);
     if (_standing[agentId] case (:final since, next: null)) {
-      return since == null ? PanelLook.unseen : PanelLook.stands;
+      return (
+        found: since == null ? PanelLook.unseen : PanelLook.stands,
+        screen: null,
+      );
     }
     final read = gateway.read(agentId);
     final shown = await read
@@ -77,9 +168,7 @@ final class AgentPanels {
           within,
           onTimeout: () => null,
         );
-    if (shown != null) {
-      return sees(agentId, shown.text) ? PanelLook.stands : PanelLook.clear;
-    }
+    if (shown != null) return (found: PanelLook.clear, screen: shown.text);
     _log('$agentId\'s screen isn\'t shown in $within: what\'s for it waits');
     final since = this.since(agentId);
     _await(agentId, since: since, next: null);
@@ -89,7 +178,10 @@ final class AgentPanels {
         onError: (Object error) => _unread(agentId, error),
       ),
     );
-    return since == null ? PanelLook.unseen : PanelLook.stands;
+    return (
+      found: since == null ? PanelLook.unseen : PanelLook.stands,
+      screen: null,
+    );
   }
 
   /// hc shows [agentId]'s [screen] at last. With no panel on it, that's told
@@ -179,5 +271,6 @@ final class AgentPanels {
       it.next?.cancel();
     }
     _standing.clear();
+    _expected.clear();
   }
 }

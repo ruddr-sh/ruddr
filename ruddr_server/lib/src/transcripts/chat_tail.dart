@@ -1350,6 +1350,25 @@ final class ChatTail {
       );
     }
 
+    // An output's transient call goes, ended or stopped already by its
+    // turn's end (S279): its line goes whole; one that left its command
+    // running stands, ended, until that command's record lands (S321), as
+    // its record of those commands has it as of this line (S336). A wait's
+    // output that says the script its cell ran ended takes that script's
+    // call, unless a command it left running still runs (S360).
+    void callGone(String callId, List<ChatItem> stopped, TailLine line) {
+      if (_ledger.leftRunning(callId, at: line.offset)) {
+        items.addAll(stopped);
+        flush();
+      } else {
+        removed.add(callId);
+      }
+      if (_ledger.scriptEndOf(callId) case final call?
+          when !_ledger.leftRunning(call, at: line.offset)) {
+        removed.add(call);
+      }
+    }
+
     // names it tells, first (S147).
     // names it tells, first (S147).
     for (final line in lines.reversed) {
@@ -1441,8 +1460,13 @@ final class ChatTail {
             places[each.id] = place;
           }
           drawn.forEach(_turn.take);
-          // Its calls run, and those its results answer stop (S279).
-          ended.addAll(stopped);
+          // Its calls run, and those its results answer stop (S279); the
+          // transient one it ends goes (S534).
+          if (entry.endsCall case final output?) {
+            callGone(output.callId, stopped, line);
+          } else {
+            ended.addAll(stopped);
+          }
           // Its record takes the place of the call that left its command
           // running, ended until now (S321), once nothing else that call
           // left running runs, its script on as a cell (S360).
@@ -1464,24 +1488,8 @@ final class ChatTail {
           }
         case ContextEntry(reading: final read):
           reading = (reading: read, place: place);
-        // Its transient call goes, ended or stopped already by its turn's
-        // end (S279): its line goes whole; one that left its command
-        // running stands, ended, until that command's record lands (S321),
-        // as its record of those commands has it as of this line (S336).
-        // A wait's output that says the script its cell ran ended takes
-        // that script's call, unless a command it left running still runs
-        // (S360).
         case CallEnded(:final callId):
-          if (_ledger.leftRunning(callId, at: line.offset)) {
-            items.addAll(stopped);
-            flush();
-          } else {
-            removed.add(callId);
-          }
-          if (_ledger.scriptEndOf(callId) case final call?
-              when !_ledger.leftRunning(call, at: line.offset)) {
-            removed.add(call);
-          }
+          callGone(callId, stopped, line);
         case final Enqueued enqueued:
           final message = _queue(enqueued, place);
           if (message.item case final item?) {

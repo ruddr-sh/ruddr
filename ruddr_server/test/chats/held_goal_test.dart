@@ -1,11 +1,18 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/agents/model_lists.dart';
+import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../machine/support/subscriptions.dart';
 import '../transcripts/support/fixtures.dart';
 import '../transcripts/support/goal_lines.dart';
 import 'support/pause_world.dart';
+import 'support/pick_fixtures.dart' show listing;
 
 /// Your `/goal` or `/loop`, held for an agent that keeps it, reads as its
 /// agent's own copy will once it goes in (A375; S531): its words alone,
@@ -154,12 +161,64 @@ void main() {
       },
     );
 
+    /// The models Codex's account lists, [efforts] the one's it has, as the
+    /// server kept them (mechanics only).
+    Future<ModelLists> codexListing(List<String> efforts) async {
+      final kept = '${(await scratchFolder()).path}/models.json';
+      await File(kept).writeAsString(
+        jsonEncode({
+          'codex': [
+            {
+              'id': 'gpt-6.3-astra',
+              'name': 'GPT-6.3-Astra',
+              'efforts': efforts,
+            },
+          ],
+        }),
+      );
+      final reads = ModelReads(keptAt: kept);
+      addTearDown(reads.close);
+      return listing(
+        'codex:\n  models:\n    Astra: gpt-6.3-astra\n',
+        reads: reads,
+      );
+    }
+
     test(
-      'Given a new Codex chat whose first message is /goal "Capture B with no search history", its agent still starting, Codex keeping no goal until S534, '
+      'Given a new Codex chat whose first message is /goal "Capture B with no search history", its agent still starting, on an account that lists no model with a persistent mode, '
+      'when the server reads what it holds for it, '
+      'then it holds Capture B with no search history, under its goal\'s line.',
+      () async {
+        final world = await PauseWorld.start(
+          builder,
+          models: await codexListing(['low', 'high']),
+        );
+        final agent = await world.launch(
+          kind: AgentKind.codex,
+          task: '/goal Capture B with no search history',
+        );
+
+        expect(read(world.agents.heldOf(agent.chatId)), [
+          (
+            'Capture B with no search history',
+            GoalStep.started,
+            false,
+            null,
+            true,
+          ),
+        ]);
+      },
+    );
+
+    test(
+      'Given a new Codex chat whose first message is /goal "Capture B with no search history", its agent still starting, on an account that lists a model with a persistent mode, where Codex sets no goal, '
       'when the server reads what it holds for it, '
       'then it holds /goal Capture B with no search history as typed, under no line.',
       () async {
-        final world = await PauseWorld.start(builder);
+        final world = await PauseWorld.start(
+          builder,
+          models: await codexListing(['low', 'high', 'persistent']),
+        );
         final agent = await world.launch(
           kind: AgentKind.codex,
           task: '/goal Capture B with no search history',
@@ -167,6 +226,51 @@ void main() {
 
         expect(read(world.agents.heldOf(agent.chatId)), [
           ('/goal Capture B with no search history', null, null, null, true),
+        ]);
+      },
+    );
+
+    test(
+      'Given a new Codex chat on Second whose first message is /goal "Capture B with no search history", its agent still starting, Main listing a model with a persistent mode and Second none, '
+      'when the server reads what it holds for it, '
+      'then it holds Capture B with no search history, under its goal\'s line.',
+      () async {
+        final subscriptions = await keptSubscriptions(builder);
+        final models = await codexListing(['low', 'high', 'persistent']);
+        addTearDown(
+          models.reads!.followAccounts(
+            subscriptions,
+            read: (kind, login) async => [
+              (id: 'gpt-6-luna', name: 'GPT-6-Luna', efforts: ['low', 'high']),
+            ],
+          ),
+        );
+        final listed = models.reads!.changes.first;
+        final second = await subscriptions.addLogin(
+          AgentKind.codex,
+          'Second',
+          '${(await scratchFolder()).path}/auth.json',
+        );
+        await listed.timeout(hangAfter);
+        final world = await PauseWorld.start(
+          builder,
+          models: models,
+          subscriptions: subscriptions,
+          startsOn: () async => second.id,
+        );
+        final agent = await world.launch(
+          kind: AgentKind.codex,
+          task: '/goal Capture B with no search history',
+        );
+
+        expect(read(world.agents.heldOf(agent.chatId)), [
+          (
+            'Capture B with no search history',
+            GoalStep.started,
+            false,
+            null,
+            true,
+          ),
         ]);
       },
     );

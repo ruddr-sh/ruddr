@@ -5,13 +5,14 @@ import 'package:ruddr_server/src/agents/agent_service.dart' show formDigest;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../codex/support/codex_goals.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import '../transcripts/support/goal_lines.dart';
 import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
-    show claudePrompt, claudeReply, claudeTurnEnd;
+    show claudePrompt, claudeReply, claudeTurnEnd, codexReply, codexTurnEnd;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
@@ -20,8 +21,9 @@ import 'support/relaunch_fixtures.dart';
 /// of yours, and the prompt the firing wrote is never your message; your
 /// `/goal` or `/loop` sent from the box to Claude is taken once its line
 /// tells it, and your `/goal pause` to Grok once its mirror tells its goal
-/// paused by you, so the chat rests. Codex's are S534's. The transcripts
-/// are made up.
+/// paused by you, so the chat rests. So are yours to Codex, which draws none of
+/// them as a message, once its rollout tells what they did (S534). The
+/// transcripts are made up.
 void main() {
   withServerpod(
     'The turns a goal or a loop drives',
@@ -291,6 +293,147 @@ void main() {
               expect(record?.phase, m.AgentPhase.resting);
             },
           );
+        },
+      );
+
+      /// Starts [world]'s resting Codex chat of [session] and sends [command]
+      /// from its box, until it went in (mechanics only).
+      Future<AgentView> codexSent(
+        PauseWorld world,
+        String session,
+        String command,
+      ) async {
+        final agent = await codexIn(world, session: session, state: 'idle');
+        await world.agents.sendToChat(agent.chatId, command);
+        await world.agents.until(
+          agent.chatId,
+          (record) => record.liveAsks.any(
+            (it) =>
+                it.form == formDigest(command) && it.phase == m.AskPhase.typed,
+          ),
+          timeout: hangAfter,
+        );
+        return agent;
+      }
+
+      /// Whether [agent]'s chat comes to rest (mechanics only).
+      Future<m.AgentPhase?> restOf(PauseWorld world, AgentView agent) async =>
+          (await world.agents.until(
+            agent.chatId,
+            (record) => record.phase == m.AgentPhase.resting,
+            timeout: hangAfter,
+          ))?.phase;
+
+      test(
+        'Given a resting Codex chat your /goal "Capture B with no search history" went into from the box, '
+        'when its rollout tells the goal set, the turn Codex starts toward it, its reply and that turn\'s end, '
+        'then it rests.',
+        () async {
+          final world = await PauseWorld.start(builder);
+          final agent = await codexSent(
+            world,
+            's534-set',
+            '/goal Capture B with no search history',
+          );
+          final set = soon(100);
+          final ended = set.add(const Duration(seconds: 2));
+
+          await appendLines(transcriptOf(world, agent), [
+            codexGoalUpdated(
+              set,
+              objective: 'Capture B with no search history',
+              status: 'active',
+            ),
+            codexGoalTurn('t1', set),
+            codexReply('r1', 'Captured.', ended),
+            codexTurnEnd(ended),
+          ]);
+
+          expect(await restOf(world, agent), m.AgentPhase.resting);
+        },
+      );
+
+      test(
+        'Given a resting Codex chat your /goal pause went into from the box, '
+        'when its rollout tells the goal paused, '
+        'then it rests.',
+        () async {
+          final world = await PauseWorld.start(builder);
+          final agent = await codexSent(world, 's534-pause', '/goal pause');
+
+          await appendLines(transcriptOf(world, agent), [
+            codexGoalNoteLine(
+              'n1',
+              'User set goal status: "paused".',
+              soon(100),
+            ),
+          ]);
+
+          expect(await restOf(world, agent), m.AgentPhase.resting);
+        },
+      );
+
+      test(
+        'Given a resting Codex chat your /goal resume went into from the box, '
+        'when its rollout tells the goal resumed, the turn Codex starts toward it, its reply and that turn\'s end, '
+        'then it rests.',
+        () async {
+          final world = await PauseWorld.start(builder);
+          final agent = await codexSent(world, 's534-resume', '/goal resume');
+          final resumed = soon(100);
+          final ended = resumed.add(const Duration(seconds: 2));
+
+          await appendLines(transcriptOf(world, agent), [
+            codexGoalNoteLine(
+              'n1',
+              'User set goal status: "active".',
+              resumed,
+            ),
+            codexGoalTurn('t1', resumed),
+            codexReply('r1', 'Captured.', ended),
+            codexTurnEnd(ended),
+          ]);
+
+          expect(await restOf(world, agent), m.AgentPhase.resting);
+        },
+      );
+
+      test(
+        'Given a resting Codex chat your /goal clear went into from the box, '
+        'when its rollout tells the goal cleared, '
+        'then it rests.',
+        () async {
+          final world = await PauseWorld.start(builder);
+          final agent = await codexSent(world, 's534-clear', '/goal clear');
+
+          await appendLines(transcriptOf(world, agent), [
+            codexGoalNoteLine('n1', 'User cleared the goal.', soon(100)),
+          ]);
+
+          expect(await restOf(world, agent), m.AgentPhase.resting);
+        },
+      );
+
+      test(
+        'Given a resting Codex chat with its rollout, '
+        'when it tells a turn Codex started toward its goal, nothing of yours before it, '
+        'then its row reads at work.',
+        () async {
+          final world = await PauseWorld.start(builder);
+          final agent = await codexIn(
+            world,
+            session: 's534-turn',
+            state: 'idle',
+          );
+          await appendLines(transcriptOf(world, agent), [
+            codexGoalTurn('t1', soon(100)),
+          ]);
+          await until(
+            () => world.list.rowOf(agent.chatId)?.atWork ?? false,
+            what: 'its row at work',
+          );
+
+          expect(world.list.rowOf(agent.chatId)!.atWork, isTrue);
         },
       );
     },

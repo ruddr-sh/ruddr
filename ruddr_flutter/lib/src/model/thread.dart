@@ -4,7 +4,7 @@ import 'chat.dart';
 import 'chat_map.dart';
 import 'chat_thread.dart';
 import 'decision.dart';
-import 'goals.dart' show GoalLine;
+import 'goals.dart' show GoalLine, GoalStep;
 import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
 import 'routine.dart' show RoutineStep;
@@ -859,6 +859,7 @@ final class Notice extends ThreadItem {
     this.callId,
     this.resume = false,
     this.goal,
+    this.sendId,
   });
 
   final String text;
@@ -883,6 +884,11 @@ final class Notice extends ThreadItem {
   /// finished job's notice names it (S69); null for another notice, or one
   /// that names none.
   final String? callId;
+
+  /// The id the app sent the command with whose line it is, as a goal's clear
+  /// by the strip's Clear (S534), so that it's told from the clear Codex
+  /// writes itself; null for any other notice, and from a server before it.
+  final String? sendId;
 }
 
 /// A transcript line too large to read.
@@ -2109,6 +2115,43 @@ LiveSays liveSaysOf(
   );
 }
 
+/// Whether the step [items]' line at [index] tells of a goal is said by the one
+/// beside it already (S534): Codex writes a turn of its own as your goal is set
+/// or resumed, and a clear of the goal before as you set another. One you asked
+/// for by the strip's Clear carries its send's id, and has its line whatever
+/// you set after it, and however soon. One typed in Codex's own terminal
+/// carries none, as Codex's own does, which comes 18 to 30 ms before your goal
+/// as recorded: within [_sameMoment] of it, it's Codex's.
+bool _goalStepSaid(List<ThreadItem> items, int index) {
+  final step = switch (items[index]) {
+    Notice(goal: GoalLine(loop: false, :final step)) => step,
+    _ => null,
+  };
+  return switch (step) {
+    GoalStep.goalTurn when index > 0 => switch (items[index - 1]) {
+      YourMessage(goal: GoalLine(loop: false)) ||
+      Notice(goal: GoalLine(step: GoalStep.resumed)) => true,
+      _ => false,
+    },
+    GoalStep.cleared when index + 1 < items.length => switch ((
+      items[index],
+      items[index + 1],
+    )) {
+      (
+        Notice(sendId: null, at: final cleared),
+        YourMessage(goal: GoalLine(loop: false), at: final set),
+      ) =>
+        set.difference(cleared) < _sameMoment,
+      _ => false,
+    },
+    _ => false,
+  };
+}
+
+/// How soon after the clear Codex writes itself your goal comes (S534;
+/// [_goalStepSaid]): sooner than anyone types one after a clear of their own.
+const _sameMoment = Duration(milliseconds: 250);
+
 /// [items], the oldest first, as the thread draws them: each of your messages
 /// a bubble, the blocks of one agent message one bubble, the information
 /// lines between them runs, a message from another agent and the lines for
@@ -2235,6 +2278,7 @@ List<ThreadEntry> entriesOf(
       turnEnded = lead.turnEnded;
     }
     final last = entries.lastOrNull;
+    if (_goalStepSaid(items, index)) continue;
     switch (item) {
       case YourMessage(waiting: true) ||
           YourMessage(sending: Sending(behind: true)):

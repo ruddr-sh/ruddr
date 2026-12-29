@@ -202,6 +202,177 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given your goal "Capture B in dark", set at 14:30 over another, as Codex writes it, the clear of the one before 30 ms ahead of it and its first turn right after, then a second turn, as Search\'s thread holds it, '
+    'when Search opens, '
+    'then its thread tells the second turn alone.',
+    (tester) async {
+      await openSearchEnding(tester, [
+        Notice(
+          id: 'cleared',
+          at: goalAt(14, 30),
+          text: 'Goal cleared',
+          goal: const GoalLine(step: GoalStep.cleared, by: GoalActor.you),
+        ),
+        YourMessage(
+          id: 'goal',
+          at: goalAt(14, 30).add(const Duration(milliseconds: 30)),
+          text: 'Capture B in dark',
+          goal: const GoalLine(step: GoalStep.started),
+        ),
+        Notice(
+          id: 'turn-1',
+          at: goalAt(14, 30).add(const Duration(milliseconds: 40)),
+          text: 'Its first turn',
+          goal: const GoalLine(step: GoalStep.goalTurn),
+        ),
+        AgentMessage(id: 'light', at: goalAt(14, 32), text: 'Light is done.'),
+        Notice(
+          id: 'turn-2',
+          at: goalAt(14, 32),
+          text: 'Its second turn',
+          goal: const GoalLine(step: GoalStep.goalTurn),
+        ),
+      ]);
+
+      expect(
+        tester
+            .widgetList<InfoLineRow>(
+              find.descendant(
+                of: find.byType(ThreadView),
+                matching: find.byType(InfoLineRow),
+              ),
+            )
+            .map((line) => line.what)
+            .where(
+              const {
+                'Goal cleared',
+                'Its first turn',
+                'Its second turn',
+              }.contains,
+            ),
+        ['Its second turn'],
+      );
+    },
+  );
+
+  testWidgets(
+    'Given your clear of Search\'s goal at 14:30, and your goal "Capture B in dark" set at 14:35 with nothing between them, as its thread holds them, '
+    'when Search opens, '
+    'then its thread tells the goal cleared.',
+    (tester) async {
+      await openSearchEnding(tester, [
+        Notice(
+          id: 'cleared',
+          at: goalAt(14, 30),
+          text: 'Goal cleared',
+          goal: const GoalLine(step: GoalStep.cleared, by: GoalActor.you),
+        ),
+        YourMessage(
+          id: 'goal',
+          at: goalAt(14, 35),
+          text: 'Capture B in dark',
+          goal: const GoalLine(step: GoalStep.started),
+        ),
+      ]);
+
+      expect(saysOf(lineSaying(tester, 'Goal cleared')), (
+        glyph: Glyphs.goal,
+        what: 'Goal cleared',
+        detail: null,
+      ));
+    },
+  );
+
+  testWidgets(
+    'Given Search\'s goal cleared by the strip\'s Clear, its line carrying that send\'s id, and your goal "Capture B in dark" set 20 ms after it, as its thread holds them, '
+    'when Search opens, '
+    'then its thread tells the goal cleared.',
+    (tester) async {
+      final cleared = goalAt(14, 30);
+      await openSearchEnding(tester, [
+        Notice(
+          id: 'cleared',
+          at: cleared,
+          text: 'Goal cleared',
+          goal: const GoalLine(step: GoalStep.cleared, by: GoalActor.you),
+          sendId: 'clear-1',
+        ),
+        YourMessage(
+          id: 'goal',
+          at: cleared.add(const Duration(milliseconds: 20)),
+          text: 'Capture B in dark',
+          goal: const GoalLine(step: GoalStep.started),
+        ),
+      ]);
+
+      expect(saysOf(lineSaying(tester, 'Goal cleared')), (
+        glyph: Glyphs.goal,
+        what: 'Goal cleared',
+        detail: null,
+      ));
+    },
+  );
+
+  testWidgets(
+    'Given a clear of Search\'s goal that no send of the app\'s made, and your goal "Capture B in dark" set 350 ms after it, as its thread holds them, '
+    'when Search opens, '
+    'then its thread tells the goal cleared.',
+    (tester) async {
+      final cleared = goalAt(14, 30);
+      await openSearchEnding(tester, [
+        Notice(
+          id: 'cleared',
+          at: cleared,
+          text: 'Goal cleared',
+          goal: const GoalLine(step: GoalStep.cleared, by: GoalActor.you),
+        ),
+        YourMessage(
+          id: 'goal',
+          at: cleared.add(const Duration(milliseconds: 350)),
+          text: 'Capture B in dark',
+          goal: const GoalLine(step: GoalStep.started),
+        ),
+      ]);
+
+      expect(saysOf(lineSaying(tester, 'Goal cleared')), (
+        glyph: Glyphs.goal,
+        what: 'Goal cleared',
+        detail: null,
+      ));
+    },
+  );
+
+  testWidgets(
+    'Given your goal resumed at 14:30, the turn Codex takes toward it right after, as Search\'s thread holds them, '
+    'when Search opens, '
+    'then its thread tells the goal resumed, and no turn.',
+    (tester) async {
+      await openSearchEnding(tester, [
+        Notice(
+          id: 'resumed',
+          at: goalAt(14, 30),
+          text: 'Goal resumed',
+          goal: const GoalLine(step: GoalStep.resumed, by: GoalActor.you),
+        ),
+        Notice(
+          id: 'turn',
+          at: goalAt(14, 30),
+          text: 'Its turn',
+          goal: const GoalLine(step: GoalStep.goalTurn),
+        ),
+      ]);
+
+      expect(
+        (
+          resumed: find.text('Goal resumed').evaluate().length,
+          turn: find.text('Its turn').evaluate().length,
+        ),
+        (resumed: 1, turn: 0),
+      );
+    },
+  );
+
   testWidgets('Given Search\'s goal met, as its thread holds it, '
       'when Search opens, '
       'then its line\'s check is in the positive ink.', (tester) async {

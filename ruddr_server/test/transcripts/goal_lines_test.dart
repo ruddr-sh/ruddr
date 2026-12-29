@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
+import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/grok/grok_adapter.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
@@ -8,6 +10,8 @@ import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart' show codexCommandOutput;
+import '../codex/support/codex_goals.dart';
 import 'support/fixtures.dart';
 import 'support/goal_lines.dart';
 
@@ -18,8 +22,8 @@ import 'support/goal_lines.dart';
 /// met, with Claude's reason; a goal turn Grok starts; a firing, with its
 /// time and its words; a clear or a stop, each with who did it; met, with
 /// its checks, time and tokens. A goal replaced while Claude works, and a
-/// firing's prompt, are never your message (S529, D3). Codex's are
-/// S534's.
+/// firing's prompt, are never your message (S529, D3). Codex's come from its
+/// 0.180's recordings (S534).
 void main() {
   /// Every item a page reads of the transcript at [path], by [adapter],
   /// oldest first (mechanics only).
@@ -761,6 +765,265 @@ void main() {
         (sent['kind'], read.kind, read.chatId),
         ('goal', ChatModelEventKind.unknown, 4),
       );
+    },
+  );
+
+  /// The step each of [items]' goal lines tells, and who took it, in order.
+  List<(GoalStep, GoalActor?)> stepsOf(List<ChatItem> items) => [
+    for (final item in items)
+      if (item.goalLine case final line?) (line.step, line.by),
+  ];
+
+  group(
+    'Given Codex 0.180\'s recording of a goal it took seven turns toward, paused and resumed by you midway, when a page reads it whole,',
+    () {
+      late List<ChatItem> items;
+
+      setUpAll(() async {
+        items = await paged(
+          const CodexAdapter(),
+          await copyOf('codex/goal_turns.jsonl'),
+        );
+      });
+
+      test(
+        'then the goal you set at 05:13:11 is your message, its objective its words, marked a goal\'s.',
+        () {
+          final set = items.first;
+
+          expect(
+            (set.kind, set.text, set.goalLine?.step, set.goalLine?.loop),
+            (
+              ChatItemKind.userText,
+              'Create a file named seven.txt containing the word met.',
+              GoalStep.started,
+              false,
+            ),
+          );
+        },
+      );
+
+      test(
+        'then each turn Codex started, your pauses, your resume and each goal met by its agent have a line, in order, the second goal, its agent\'s own, set by none.',
+        () {
+          expect(stepsOf(items), [
+            (GoalStep.started, null),
+            (GoalStep.goalTurn, null),
+            (GoalStep.goalTurn, null),
+            (GoalStep.goalTurn, null),
+            (GoalStep.goalTurn, null),
+            (GoalStep.goalTurn, null),
+            (GoalStep.goalTurn, null),
+            (GoalStep.paused, GoalActor.you),
+            (GoalStep.resumed, GoalActor.you),
+            (GoalStep.goalTurn, null),
+            (GoalStep.paused, GoalActor.you),
+            (GoalStep.met, GoalActor.agent),
+            (GoalStep.met, GoalActor.agent),
+          ]);
+        },
+      );
+
+      test(
+        'then its goal met at 05:14:12 is a line with its 31 seconds and 25,298 tokens.',
+        () {
+          final met = items.firstWhere(
+            (item) => item.goalLine?.step == GoalStep.met,
+          );
+
+          expect(
+            (met.kind, met.goalLine?.durationMs, met.goalLine?.tokens),
+            (ChatItemKind.notice, 31000, 25298),
+          );
+        },
+      );
+
+      test('then none of its calls still runs.', () {
+        expect(items.where((item) => item.running), isEmpty);
+      });
+    },
+  );
+
+  test(
+    'Given Codex 0.180\'s recording of a goal you replaced as it worked, of its agent\'s next goal, spent past its budget, and of your clear, '
+    'when a page reads it whole, '
+    'then its lines tell each in order, and none tells of the budget.',
+    () async {
+      final items = await paged(
+        const CodexAdapter(),
+        await copyOf('codex/goal_replaced.jsonl'),
+      );
+
+      expect(stepsOf(items), [
+        (GoalStep.started, null),
+        (GoalStep.goalTurn, null),
+        (GoalStep.cleared, GoalActor.you),
+        (GoalStep.started, null),
+        (GoalStep.met, GoalActor.agent),
+        (GoalStep.goalTurn, null),
+        (GoalStep.goalTurn, null),
+        (GoalStep.goalTurn, null),
+        (GoalStep.cleared, GoalActor.you),
+      ]);
+    },
+  );
+
+  test(
+    'Given Codex 0.180\'s recording of a goal through the output of the call that met it, its turn still going, '
+    'when a page reads it, '
+    'then no call of it runs.',
+    () async {
+      final items = await paged(
+        const CodexAdapter(),
+        await copyOf(
+          'codex/goal_replaced.jsonl',
+          lines: linesThrough(
+            'codex/goal_replaced.jsonl',
+            'call_24531d86b16147e79265cf98b5fccb69',
+            nth: 2,
+          ),
+        ),
+      );
+
+      expect(items.where((item) => item.running), isEmpty);
+    },
+  );
+
+  test(
+    'Given a goal of yours met before, which Codex\'s agent reads again with its goal tool, '
+    'when a page reads it, '
+    'then no line says it met again.',
+    () async {
+      final items = await paged(
+        const CodexAdapter(),
+        await copyOf(
+          'codex/read_again.jsonl',
+          lines: [
+            codexCommandOutput(
+              'call-1',
+              jsonEncode({
+                'goal': {
+                  'objective': 'The build is green',
+                  'status': 'complete',
+                  'tokensUsed': 41000,
+                  'timeUsedSeconds': 180,
+                },
+                'remainingTokens': null,
+                'completionBudgetReport': null,
+              }),
+              at,
+            ),
+          ],
+        ),
+      );
+
+      expect(stepsOf(items), isEmpty);
+    },
+  );
+
+  test(
+    'Given Codex 0.169\'s recording of a paused goal you edited to "run the shell command `sleep 5` two separate times, then reply with the word done", '
+    'when a page reads it whole, '
+    'then those words are never your message.',
+    () async {
+      final items = await paged(
+        const CodexAdapter(),
+        await copyOf('codex/goal.jsonl'),
+      );
+
+      expect(
+        [
+          for (final item in items)
+            if (item.goalLine?.step == GoalStep.started) item.text,
+        ],
+        [
+          'write the file notes.txt in this folder with exactly three lines: '
+              'one, two, three',
+          'run the shell command `sleep 20` three separate times, one call '
+              'after another, then reply with the word done',
+          'reply with the word ready',
+          'run the shell command `sleep 20` three separate times, one call '
+              'after another, then reply with the word done',
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a goal of Codex\'s you set at 14:30, paused at 14:31 and resumed at 14:32, before it counted a token or a second, '
+    'when a page reads it, '
+    'then your message comes once, then its pause and its resume.',
+    () async {
+      final set = DateTime.utc(2026, 12, 19, 14, 30);
+      final paused = set.add(const Duration(minutes: 1));
+      final resumed = set.add(const Duration(minutes: 2));
+      final items = await paged(
+        const CodexAdapter(),
+        await copyOf(
+          'codex/resumed_uncounted.jsonl',
+          lines: [
+            codexGoalUpdated(
+              set,
+              objective: 'The build is green',
+              status: 'active',
+            ),
+            codexGoalNoteLine(
+              'n1',
+              'User set goal status: "paused".',
+              paused,
+            ),
+            codexGoalUpdated(
+              paused,
+              objective: 'The build is green',
+              status: 'paused',
+              setAt: set,
+            ),
+            codexGoalNoteLine(
+              'n2',
+              'User set goal status: "active".',
+              resumed,
+            ),
+            codexGoalUpdated(
+              resumed,
+              objective: 'The build is green',
+              status: 'active',
+              setAt: set,
+            ),
+          ],
+        ),
+      );
+
+      expect(stepsOf(items), [
+        (GoalStep.started, null),
+        (GoalStep.paused, GoalActor.you),
+        (GoalStep.resumed, GoalActor.you),
+      ]);
+    },
+  );
+
+  test(
+    'Given a goal of 900 characters you set, which Codex\'s note of it leaves out as too long, '
+    'when a page reads it, '
+    'then your message holds it whole.',
+    () async {
+      final objective = 'Keep the nightly build green. ' * 30;
+      final items = await paged(
+        const CodexAdapter(),
+        await copyOf(
+          'codex/long_goal.jsonl',
+          lines: [
+            codexGoalNoteLine(
+              'n1',
+              'User set the goal: [objective omitted; exceeds the evidence '
+                  'limit].\nUser set goal status: "active".',
+              at,
+            ),
+            codexGoalUpdated(at, objective: objective, status: 'active'),
+          ],
+        ),
+      );
+
+      expect([for (final item in items) item.text], [objective]);
     },
   );
 }

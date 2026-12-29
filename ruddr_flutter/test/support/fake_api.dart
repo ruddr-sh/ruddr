@@ -203,7 +203,7 @@ class FakeApi implements ServerApi {
             ),
           );
         }
-      case wire.ChatListEventKind.unknown:
+      case wire.ChatListEventKind.agents || wire.ChatListEventKind.unknown:
     }
   }
 

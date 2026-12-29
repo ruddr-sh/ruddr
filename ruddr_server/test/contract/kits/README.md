@@ -516,7 +516,8 @@ keeps its kind, with its text replaced. A goal's own fields are kept too
 what started each turn. So are a Claude loop's (L461): its firings' task
 and cron, the task its firing's turn names, and its tools' results' task,
 schedule and next firing. `fixtures_privacy_test.dart` fails on any field
-outside those lists.
+outside those lists. So are the notes Codex keeps of its goal (S534), your
+steps' and its own turns', the only messages of its response kept whole.
 
 ### claude/ (Claude Code 2.1.319, `haiku`, in this repository's root)
 
@@ -1128,6 +1129,10 @@ resume is the recipe's.
    marked the goal complete with its own `update_goal` tool, inside an
    `exec` call. That changed the `thread_goals` row, but wrote no goal
    event.
+   Each `thread_goal_updated` holds the goal's `createdAt` and `updatedAt`
+   too, in seconds, equal as it's set. L182's recording had them cut; S534 put
+   them back, from the times its agent's own goal answers give and each line's
+   second, which 0.180's recordings show them to be.
 2. `/goal run the shell command \`sleep 20\` three separate times, …`:
    first `User cleared the goal.`, for the complete one, then the new goal.
    `/goal pause` during the first sleep: `User set goal status: "paused".`,
@@ -1759,6 +1764,61 @@ set:
 4. `Call ScheduleWakeup with delaySeconds 10, …`: its result
    `{clampedDelaySeconds: 60, wasClamped: true}`, and its firing, `Claude
    resumed as scheduled (…)` with `taskKind: loop`.
+
+### codex/goal_turns.jsonl, codex/goal_resumed.jsonl, codex/goal_replaced.jsonl and codex/screens/goal_resume.json, goal_replace.json (Codex 0.180.0, `gpt-6-luna`, in a scratch folder, S534's probe, on 2026-12-26)
+
+On a scratch hc core of the probe's own, with a scratch HOME and CODEX_HOME.
+Codex 0.180 gives a chat its goal only where its account lists no model with
+the `persistent` effort: with one, a new chat's `/goal <objective>` is a plain
+message. The account listed one, so the probe launched Codex with
+`-c model_catalog_json=` naming a copy of its own list without that effort.
+A resumed chat keeps its goal whatever the account lists.
+
+Each step of yours is a user message of the response, `<codex_internal_context
+source="user_goal">`, then, but for a clear, a `thread_goal_updated` event
+with the goal whole. Each turn Codex takes toward the goal starts with
+`turn_trigger: goal`, then a message whose `source` is `goal`. What Codex does
+to its goal with its own tools changes its row in `goals_1.sqlite`, and writes
+no event.
+
+`codex/goal_turns.jsonl`, one thread:
+
+1. `/goal Create a file named seven.txt containing the word met.`: six turns,
+   one after another, as nothing marked it complete.
+2. `/goal pause` during the sixth, which goes on to its end, then `hc kill`.
+   Resumed, Codex asks `Resume paused goal?` (`codex/screens/goal_resume.json`),
+   which it draws 12 to 43 ms after hc calls it idle; `2`, Leave paused, writes
+   no goal line.
+3. `/goal resume`, which starts a turn, and `/goal pause` during it, whose
+   agent then marks the goal complete.
+4. `/goal Create a file named eight.txt…`, a plain message there, as the
+   resumed Codex ran on the account's own list: its agent sets that goal by its
+   own tool, and meets it.
+
+`codex/goal_resumed.jsonl`, one thread:
+
+1. A goal of `sleep 45`, and Esc during it: the goal paused, then
+   `turn_aborted`.
+2. `/goal resume`, and `hc kill` during its turn. Resumed with the goal
+   active: Codex starts a turn toward it at once, asking nothing.
+3. `/goal pause`, `hc kill`, and resumed: `Resume paused goal?` again. A
+   message typed while it stood was lost, and its Enter resumed the goal, which
+   its agent met.
+4. A message asking for a goal only you can meet: its agent sets it by its own
+   tool, and marks it `blocked`.
+
+`codex/goal_replaced.jsonl`, one thread:
+
+1. A goal of `sleep 50`, and `/goal Create a file named eleven.txt…` during
+   it: Codex asks `Replace goal?` (`codex/screens/goal_replace.json`). `1`
+   replaces it: a clear, then the new goal, 18 ms apart.
+2. A message during its turn, asking for a goal of five haikus with a budget of
+   4,000 tokens. The agent meets the one it has first, its call's output holding
+   `completionBudgetReport`, "Goal achieved…", then sets that one by its own
+   tool.
+3. Past its budget, a message in the middle of its turn, "The active thread
+   goal has reached its token budget.", and the row `budget_limited`.
+4. `/goal clear`: the note alone, no event, and the row gone.
 
 ### claude/left_running_resumed.jsonl (Claude Code 2.1.358, `claude-haiku-5-5`, in a scratch folder, S683's probe, on 2026-12-24)
 

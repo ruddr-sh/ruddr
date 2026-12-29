@@ -100,10 +100,13 @@ class Machine {
   /// The id of [vendor]'s subscription its new chats start on, whose
   /// windows are its own in [remaining] (S383, S411): null for Main, as for
   /// an agent that takes none.
-  int? startsNewOf(AgentKind vendor) => subscriptions
+  int? startsNewOf(AgentKind vendor) => newChatsOn(vendor)?.id;
+
+  /// [vendor]'s subscription its new chats start on; null for an agent that
+  /// takes none, and while it isn't read.
+  Subscription? newChatsOn(AgentKind vendor) => subscriptions
       .where((each) => each.vendor == vendor && each.startsNew)
-      .firstOrNull
-      ?.id;
+      .firstOrNull;
 
   /// The machine's name, as the network knows it (S143; machine.md, *Its
   /// head*).

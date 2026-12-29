@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/shell/machine_state.dart'
 import 'package:ruddr_flutter/src/shell/new_team.dart';
 
 import '../support/fake_api.dart';
+import '../support/goals.dart' show codexKeepingGoals, codexKeepingGoalsOn;
 import '../support/wire_fixtures.dart';
 import 'bring_in_wire_test.dart' show designPagesOnTheWire;
 import 'machine_test.dart' show reading;
@@ -390,6 +391,58 @@ void main() {
       expect(chat.sendId, 'w1-7');
     },
   );
+
+  test(
+    "Given an app that read the server's registry, whose Codex keeps no goal, "
+    'when the server tells its agents anew, Codex keeping one, '
+    "then the app's Codex keeps one, the registry read once.",
+    () async {
+      final api = FakeApi();
+      final app = ProviderContainer(
+        overrides: [backendProvider.overrideWithValue(backendOver(api))],
+      );
+      addTearDown(app.dispose);
+      app.listen(agentsProvider, (_, _) {});
+      heard(app.read(backendProvider).watchChats());
+      await app.read(agentsProvider.future);
+      await pumpEventQueue();
+
+      api.lists.last.add(
+        wire.ChatListEvent(
+          kind: wire.ChatListEventKind.agents,
+          agents: [
+            for (final agent in codexKeepingGoals.all) wireDescriptorOf(agent),
+          ],
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        (
+          app.read(agentProvider(AgentKind.codex)).can.contains(AgentCan.goals),
+          api.descriptorReads,
+        ),
+        (true, 1),
+      );
+    },
+  );
+
+  test("Given the server's registry, whose Codex sets a goal on Second alone, "
+      'when the app reads it, '
+      'then its Codex keeps a goal on Second, and none on Main.', () {
+    final codex = agentsOf([
+      for (final agent in codexKeepingGoalsOn(const {'Second'}).all)
+        wireDescriptorOf(agent),
+    ]).of(AgentKind.codex);
+
+    expect(
+      [
+        for (final account in ['Main', 'Second'])
+          codex.canOn(account).contains(AgentCan.goals),
+      ],
+      [false, true],
+    );
+  });
 
   group(
     "Given the server's registry, Claude first, which hasn't answered yet, and a new chat opened in /home/you/kestrel,",

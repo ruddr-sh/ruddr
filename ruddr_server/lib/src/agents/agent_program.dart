@@ -22,7 +22,7 @@ import '../projects/agent_keeps.dart';
 import 'server_hc.dart';
 import 'settings_file.dart';
 import 'shortcut_part.dart';
-import '../transcripts/goal_book.dart' show GoalFact;
+import '../transcripts/goal_book.dart' show GoalFact, GoalStands;
 
 /// How many columns an agent's terminal needs for the readers of its
 /// screen (S228; terminal.md, *Its size*): the parts below that read it,
@@ -76,9 +76,10 @@ abstract base class AgentProgram {
   /// ([shortcuts]), each of a role's keys its launch leaves out what it
   /// names by ([leftOutOf] of a role that sets them all, S386), where
   /// a pick saves your default ([switchSavesDefault],
-  /// [launchSavesDefault]), its goal and loop ([keepsGoals],
-  /// [keepsLoops]; S531), its sign-in's menu ([signInAsksHow]; A449), and
-  /// that it takes a chat over from another agent, as each does (S656).
+  /// [launchSavesDefault]), its loop ([keepsLoops]; S531), its sign-in's
+  /// menu ([signInAsksHow]; A449), and that it takes a chat over from another
+  /// agent, as each does (S656). Its goal, which its account's models may
+  /// take from it, is its [descriptorFor] them.
   @nonVirtual
   Set<AgentCan> get can => {
     if (hasAllowHook) AgentCan.allowHook,
@@ -96,7 +97,6 @@ abstract base class AgentProgram {
     ...leftOutOf(_everyKey).keysTaken,
     if (switchSavesDefault) AgentCan.switchSavesDefault,
     if (launchSavesDefault) AgentCan.launchSavesDefault,
-    if (keepsGoals) AgentCan.goals,
     if (keepsLoops) AgentCan.loops,
     AgentCan.takesOver,
   };
@@ -112,16 +112,25 @@ abstract base class AgentProgram {
     featuresOff: const ['x'],
   );
 
-  /// The descriptor of it the app reads (`agents.descriptors`).
-  AgentDescriptor get descriptor => AgentDescriptor(
+  /// The descriptor of it the app reads (`agents.descriptors`), its Main
+  /// listing [models], null for a list never read: what it [can] do, and
+  /// whether its goal is set there ([setsGoals]; S534); with the accounts whose
+  /// chats set one, [goalsOn], for one whose goal goes by each one's models
+  /// (ModelReads.goalsOn).
+  AgentDescriptor descriptorFor(
+    List<ReadModel>? models, {
+    List<String>? goalsOn,
+  }) => AgentDescriptor(
     kind: kind,
     name: name,
     program: productName,
     mark: mark,
     can: [
       for (final each in AgentCan.values)
-        if (can.contains(each)) each,
+        if (each == AgentCan.goals ? setsGoals(models) : can.contains(each))
+          each,
     ],
+    goalsOn: goalsOn,
     compactsWhenIdle: compactsWhenIdle,
     skillMark: shortcuts == null ? null : skillMark,
     commandMark: shortcuts == null ? null : commandMark,
@@ -332,9 +341,28 @@ abstract base class AgentProgram {
   /// that tells nothing of them.
   List<GoalFact> goalFactsOf(String line) => const [];
 
+  /// The rule [goalFactsOf] reads by, raised as it tells what it didn't
+  /// before, so a transcript read by another is read anew (S534).
+  int get goalFactsRule => 0;
+
   /// Whether it keeps a goal Ruddr reads, its facts [goalFactsOf] tells
-  /// (S531; AgentCan.goals): Claude's and Grok's. Codex's is S534's.
+  /// (S531): Claude's, Grok's and Codex's.
   bool get keepsGoals => false;
+
+  /// Whether its `/goal` sets one where its account lists [models], null for
+  /// a list never read (S534; AgentCan.goals): Codex's sets none where one of
+  /// them has its persistent mode. A goal it keeps already shows all the same.
+  bool setsGoals(List<ReadModel>? models) => keepsGoals;
+
+  /// Whether [setsGoals] goes by the models, so each of its accounts' own are
+  /// read (S534; ModelReads.followAccounts): Codex's.
+  bool get goalsByModels => false;
+
+  /// The goal of its session [session], as its own store in [home], its
+  /// home, holds it now (S534): one of a null state for none. Null for an
+  /// agent whose lines alone tell its goal, and where its store can't be
+  /// read.
+  GoalStands? goalHeldIn(String home, String session) => null;
 
   /// Whether it keeps a loop Ruddr reads, its facts [goalFactsOf] tells
   /// (S531; AgentCan.loops): Claude's and Grok's.
@@ -362,6 +390,11 @@ abstract base class AgentProgram {
   /// resume puts back going with its `/goal resume` (S541; S530's probe):
   /// Grok's. Its goal's pause by you stays as it was.
   bool get endPausesGoal => false;
+
+  /// Whether the stop of its turn, with its [stopKey], pauses its goal, which
+  /// the resume after a pause of Ruddr's puts back going with its `/goal
+  /// resume` (S534): Codex's.
+  bool get stopPausesGoal => false;
 
   /// A reader of the choices its transcript names it last ran with, from
   /// the transcript's end (launchNamedIn).
@@ -666,6 +699,23 @@ abstract base class AgentProgram {
   /// one of them draws, never by a box missing, which a new version may draw
   /// another way; null for an agent whose panels Ruddr doesn't know.
   bool Function(String screen)? get panelOn => null;
+
+  /// The keys that answer the question of its own [screen] shows, by hc's
+  /// names, where Ruddr has its answer (S534), as Codex's of a paused goal on a
+  /// resume, which its [panelOn] tells as a panel; null for any other. That
+  /// goal goes on where Ruddr puts it back going ([resumesGoal]), and stays
+  /// paused otherwise; and one Ruddr set ([setsGoal]) takes the place of the
+  /// goal that stood, while one you set in its terminal is yours to answer for.
+  List<String>? ownAnswer(
+    String screen, {
+    bool resumesGoal = false,
+    bool setsGoal = false,
+  }) => null;
+
+  /// Whether it asks one of its goal, standing [state], as it resumes the
+  /// session that has it (S534; [ownAnswer]): drawn a moment after hc calls it
+  /// at rest, so what's for it waits that moment.
+  bool asksOnResume(ChatGoalState state) => false;
 
   /// How Up takes its queued messages back into its input box (S57;
   /// QueuePulls); null for an agent whose queue isn't verified, and Up

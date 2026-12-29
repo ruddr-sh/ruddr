@@ -1,0 +1,23 @@
+### A goal of a chat's that its agent met, and that only its agent's own store
+### says so of (S534; goals.md, The thread tells each step), as Codex's where
+### its script prints no answer of its goal tool's: its line in the chat's
+### thread, from the server's records, as that store holds the latest goal
+### alone. One its transcript says met has no row: its own line draws it.
+class: MetGoal
+serverOnly: true
+table: met_goal
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### When its store says it was met, in UTC, which tells it from the chat's
+  ### others.
+  metAt: DateTime
+  ### Its line's time, in UTC: the end of the turn that met it, or [metAt].
+  at: DateTime
+  ### How long its agent worked toward it, and its tokens, as its store
+  ### counted them; null for what it doesn't tell.
+  durationMs: int?
+  tokens: int?
+indexes:
+  met_goal_chat_idx:
+    fields: chatId, metAt
+    unique: true

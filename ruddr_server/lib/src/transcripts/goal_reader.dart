@@ -53,6 +53,12 @@ final class _GoalTold implements TranscriptReading {
   /// stand as its whole transcript tells them.
   static const rule = 2;
 
+  /// The rule [agent]'s own lines are read by beside it: one kept under
+  /// another is read anew, no other agent's with it (S534;
+  /// AgentProgram.goalFactsRule).
+  static int _linesRule(AgentKind agent) =>
+      programOf(agent)?.goalFactsRule ?? 0;
+
   /// How far it reads on before its file keeps where it read to, though
   /// its book holds what its file kept: a start reads on from there.
   static const _keptEvery = 1024 * 1024;
@@ -76,7 +82,8 @@ final class _GoalTold implements TranscriptReading {
     Duration Function(DateTime at) offsetAt,
     AgentKind agent,
   ) => switch (json) {
-    {'rule': rule, 'readTo': final int readTo, 'book': final Object? book} =>
+    {'rule': rule, 'readTo': final int readTo, 'book': final Object? book}
+        when (json['lines'] ?? 0) == _linesRule(agent) =>
       _GoalTold._(
         GoalBook.fromJson(book, offsetAt: offsetAt),
         agent,
@@ -88,6 +95,7 @@ final class _GoalTold implements TranscriptReading {
   @override
   Map<String, Object?> toJson() => {
     'rule': rule,
+    if (_linesRule(agent) case final lines when lines > 0) 'lines': lines,
     'readTo': readTo,
     'book': book.toJson(),
   };
@@ -123,21 +131,29 @@ final class ChatGoalReader {
   /// stands in its session alone, and a loop a `/clear` carried, its new
   /// session's transcript tells (L461); the goal with what it takes from
   /// the strip as it stands, its agent's, that transcript's
-  /// (AgentProgram.goalActionsOf). A chat's readings run one at a time.
+  /// (AgentProgram.goalActionsOf). Where that agent's own store tells its goal
+  /// too, [held] reads it, once its lines are read (S534; GoalBook.standOver).
+  /// A chat's readings run one at a time.
   Future<GoalStand> read(
     int chatId,
     AgentKind kind,
     List<String> paths, {
     Map<String, AgentKind> agents = const {},
+    GoalStands? Function(AgentProgram program)? held,
   }) => _readings.read(chatId, kind, paths, agents: agents, (readings) {
     final newest = readings.lastOrNull;
-    final (:goal, :loop) = newest?.book.stand ?? (goal: null, loop: null);
+    final program = newest == null ? null : programOf(newest.agent);
+    final stand =
+        newest?.book.standOver(program == null ? null : held?.call(program)) ??
+        noGoalStand;
+    final goal = stand.goal;
     return (
       goal: goal?.copyWith(
-        actions:
-            programOf(newest!.agent)?.goalActionsOf(goal.state) ?? const [],
+        actions: program?.goalActionsOf(goal.state) ?? const [],
       ),
-      loop: loop,
+      loop: stand.loop,
+      heldAt: stand.heldAt,
+      met: stand.met,
     );
   });
 

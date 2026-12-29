@@ -194,6 +194,9 @@ final class CommandLedger {
   void take(TranscriptEntry entry, {required int at}) {
     if (at < readTo) return;
     readTo = at + 1;
+    if (entry case ItemEntry(endsCall: final output?)) {
+      _outputOf(output, at: at);
+    }
     switch (entry) {
       // A poll: a step that names the command it waits on, after which
       // that command's record stands for it. Its script may run on as a
@@ -252,34 +255,8 @@ final class CommandLedger {
           ),
           polls: false,
         ));
-      case CallEnded(:final callId, :final session, :final cell):
-        final output = _pending.remove(callId);
-        if (output == null) return;
-        final (:script, cell: waited) = output;
-        _ranAs(script, cell, waited: waited);
-        final (:command, :polls) = script;
-        // A poll's names the command it polls alone.
-        if (polls) return;
-        // Its call's own script runs on, or ended with this wait's output.
-        if (waited == null && cell != null) {
-          _callOf(command).ranOn = true;
-        } else if (waited != null && cell == null) {
-          _callOf(command).scriptEndedAt = at;
-          _scriptEnds
-            ..remove(callId)
-            ..[callId] = command.call;
-          if (_scriptEnds.length > _keptEnds) {
-            _scriptEnds.remove(_scriptEnds.keys.first);
-          }
-        }
-        if (session == null || _open.containsKey(session)) return;
-        // Its record landed after the call: one it ran, that ended.
-        if ((_ended[session] ?? -1) > command.callAt) return;
-        final opened = command.session == null ? command : command.another();
-        opened.session = session;
-        _open[session] = opened;
-        _callOf(opened).commands.add(opened);
-        return;
+      case final CallEnded output:
+        return _outputOf(output, at: at);
       default:
     }
     if (_steps(entry)) {
@@ -287,6 +264,39 @@ final class CommandLedger {
         command.passed = true;
       }
     }
+  }
+
+  /// Takes [output], the output of a call that waits for it ([_pend]), whose
+  /// line starts at [at]: what it left running, and what of an earlier one's
+  /// it says ended.
+  void _outputOf(CallEnded output, {required int at}) {
+    final CallEnded(:callId, :session, :cell) = output;
+    final pending = _pending.remove(callId);
+    if (pending == null) return;
+    final (:script, cell: waited) = pending;
+    _ranAs(script, cell, waited: waited);
+    final (:command, :polls) = script;
+    // A poll's names the command it polls alone.
+    if (polls) return;
+    // Its call's own script runs on, or ended with this wait's output.
+    if (waited == null && cell != null) {
+      _callOf(command).ranOn = true;
+    } else if (waited != null && cell == null) {
+      _callOf(command).scriptEndedAt = at;
+      _scriptEnds
+        ..remove(callId)
+        ..[callId] = command.call;
+      if (_scriptEnds.length > _keptEnds) {
+        _scriptEnds.remove(_scriptEnds.keys.first);
+      }
+    }
+    if (session == null || _open.containsKey(session)) return;
+    // Its record landed after the call: one it ran, that ended.
+    if ((_ended[session] ?? -1) > command.callAt) return;
+    final opened = command.session == null ? command : command.another();
+    opened.session = session;
+    _open[session] = opened;
+    _callOf(opened).commands.add(opened);
   }
 
   /// The call that started [command], as it links it.

@@ -9,6 +9,7 @@ import '../transcripts/launch_reads.dart' show VersionNamed, jsonTimeOf;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
 import 'codex_failures.dart';
+import 'codex_goals.dart';
 
 /// A Codex call's kind, by its call's name or its item's type, as Codex's
 /// cell of the contract's row names it (S424; other-agents.md, *A call's
@@ -53,7 +54,8 @@ bool codexWordsAreCode(String? name) => switch (name) {
 /// Codex's rollout lines (SPEC §9.5), as Codex 0.167 writes them. The chat
 /// comes from the typed items of `event_msg/item_completed`; `response_item`
 /// lines only mark a call running until its output, since their user
-/// messages carry injected context such as AGENTS.md.
+/// messages carry injected context such as AGENTS.md, but for its goal's
+/// steps, which nothing else tells (S534; codex_goals.dart).
 final class CodexAdapter implements TranscriptAdapter {
   const CodexAdapter({this.toolLimit = toolTextLimit});
 
@@ -65,7 +67,8 @@ final class CodexAdapter implements TranscriptAdapter {
   @override
   List<String> get queueHints => const [];
 
-  /// A message that went in, the agent's words, a turn's end, or one
+  /// A message that went in, your goal and a turn toward it among them, the
+  /// agent's words, a turn's end, or one
   /// stopped short; and a call it makes, which ends the words of its
   /// progress note before it (S321; ChatTail.words), never a call's
   /// output.
@@ -74,21 +77,35 @@ final class CodexAdapter implements TranscriptAdapter {
       line.contains('"task_complete"') ||
       line.contains('"turn_aborted"') ||
       line.contains('"UserMessage"') ||
+      line.contains('"thread_goal_updated"') ||
+      line.contains('codex_internal_context') ||
       line.contains('"AgentMessage"') ||
       line.contains('"custom_tool_call"') ||
       line.contains('"function_call"');
 
-  /// A message that went in, the agent's words, or a command that writes to
-  /// another agent ([mayWrite]).
+  /// A message that went in, your goal among them (S534), the agent's words,
+  /// or a command that writes to another agent ([mayWrite]).
   @override
   bool maySay(String line) =>
       line.contains('"UserMessage"') ||
+      line.contains('"thread_goal_updated"') ||
       line.contains('"AgentMessage"') ||
       mayWrite(line);
 
-  /// Its id, as its line writes it.
+  /// Its id, as its line writes it, or the time of a goal's line that
+  /// carries none ([_idOf]).
   @override
-  String lineMarkOf(String itemId) => itemId;
+  String lineMarkOf(String itemId) =>
+      itemId.startsWith(_goalAt) ? itemId.substring(_goalAt.length) : itemId;
+
+  /// The id of the item a line of its goal's, [json], draws: its [payload]'s
+  /// own, or for one with none, as Codex's events, its line's time.
+  static String _idOf(
+    Map<String, Object?> json,
+    Map<dynamic, dynamic> payload,
+  ) => stringOf(payload['id']) ?? '$_goalAt${json['timestamp']}';
+
+  static const _goalAt = 'goal@';
 
   /// Its session's `session_meta` `cli_version`, the only line that names
   /// it, which a resume doesn't write again (S147's probe).
@@ -118,6 +135,12 @@ final class CodexAdapter implements TranscriptAdapter {
       },
       ('event_msg', 'token_count') => _context(payload['info'], at),
       ('event_msg', 'turn_aborted') => TurnAborted(at: at),
+      ('event_msg', 'thread_goal_updated') =>
+        codexGoalSet(payload, id: _idOf(json, payload), at: at) ??
+            const Skipped(),
+      ('response_item', 'message') =>
+        codexGoalNote(payload, id: _idOf(json, payload), at: at) ??
+            const Skipped(),
       ('event_msg', 'thread_settings_applied') =>
         switch (payload['thread_settings']) {
           {
@@ -145,17 +168,29 @@ final class CodexAdapter implements TranscriptAdapter {
         'custom_tool_call_output' || 'function_call_output',
       ) =>
         switch (payload['call_id']) {
-          final String id => CallEnded(
-            id,
-            session: sessionOf(payload['output']),
-            cell: runningCellOf(payload['output']),
-            at: at,
+          final String id => _outputOf(
+            CallEnded(
+              id,
+              session: sessionOf(payload['output']),
+              cell: runningCellOf(payload['output']),
+              at: at,
+            ),
+            codexGoalMet(
+              payload['output'],
+              id: _idOf(json, payload),
+              at: at,
+            ),
           ),
           _ => const Skipped(),
         },
       _ => const Skipped(),
     };
   }
+
+  /// A call's output, which ends it as [ended] says, and draws the goal it
+  /// [met], if any.
+  static TranscriptEntry _outputOf(CallEnded ended, ChatItem? met) =>
+      met == null ? ended : ItemEntry(met, endsCall: ended);
 
   /// The context a `token_count` tells (SPEC §22): its last request's
   /// input tokens, cached ones included, against the model's window. The

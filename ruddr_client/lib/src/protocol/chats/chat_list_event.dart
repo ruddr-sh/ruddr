@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/agent_descriptor.dart' as _idanqucb;
 import '../chats/chat_list_event_kind.dart' as _iy8x36s4;
 import '../chats/chat_list_row.dart' as _ir2wytmm;
 
@@ -24,6 +25,7 @@ abstract class ChatListEvent
     this.rows,
     this.row,
     this.chatId,
+    this.agents,
   });
 
   factory ChatListEvent({
@@ -31,6 +33,7 @@ abstract class ChatListEvent
     List<_ir2wytmm.ChatListRow>? rows,
     _ir2wytmm.ChatListRow? row,
     int? chatId,
+    List<_idanqucb.AgentDescriptor>? agents,
   }) = _ChatListEventImpl;
 
   factory ChatListEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +52,11 @@ abstract class ChatListEvent
               jsonSerialization['row'],
             ),
       chatId: jsonSerialization['chatId'] as int?,
+      agents: jsonSerialization['agents'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_idanqucb.AgentDescriptor>>(
+              jsonSerialization['agents'],
+            ),
     );
   }
 
@@ -63,6 +71,10 @@ abstract class ChatListEvent
   /// removed: the chat that left.
   int? chatId;
 
+  /// agents: each agent as its descriptor says it now, all of them, in the
+  /// registry's order (S534).
+  List<_idanqucb.AgentDescriptor>? agents;
+
   /// Returns a shallow copy of this [ChatListEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -72,6 +84,8 @@ abstract class ChatListEvent
         const _isc.$UndefinedList<_ir2wytmm.ChatListRow>(),
     _ir2wytmm.ChatListRow? row = const _UndefinedChatListEvent$row(),
     int? chatId,
+    List<_idanqucb.AgentDescriptor>? agents =
+        const _isc.$UndefinedList<_idanqucb.AgentDescriptor>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -81,6 +95,8 @@ abstract class ChatListEvent
       if (rows != null) 'rows': rows?.toJson(valueToJson: (v) => v.toJson()),
       if (row != null) 'row': row?.toJson(),
       if (chatId != null) 'chatId': chatId,
+      if (agents != null)
+        'agents': agents?.toJson(valueToJson: (v) => v.toJson()),
     };
   }
 
@@ -93,6 +109,8 @@ abstract class ChatListEvent
         'rows': rows?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (row != null) 'row': row?.toJsonForProtocol(),
       if (chatId != null) 'chatId': chatId,
+      if (agents != null)
+        'agents': agents?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
 
@@ -115,11 +133,13 @@ class _ChatListEventImpl extends ChatListEvent {
     List<_ir2wytmm.ChatListRow>? rows,
     _ir2wytmm.ChatListRow? row,
     int? chatId,
+    List<_idanqucb.AgentDescriptor>? agents,
   }) : super._(
          kind: kind,
          rows: rows,
          row: row,
          chatId: chatId,
+         agents: agents,
        );
 
   /// Returns a shallow copy of this [ChatListEvent]
@@ -132,6 +152,8 @@ class _ChatListEventImpl extends ChatListEvent {
         const _isc.$UndefinedList<_ir2wytmm.ChatListRow>(),
     _ir2wytmm.ChatListRow? row = const _UndefinedChatListEvent$row(),
     Object? chatId = _Undefined,
+    List<_idanqucb.AgentDescriptor>? agents =
+        const _isc.$UndefinedList<_idanqucb.AgentDescriptor>(),
   }) {
     return ChatListEvent(
       kind: kind ?? this.kind,
@@ -140,6 +162,9 @@ class _ChatListEventImpl extends ChatListEvent {
           : rows,
       row: row is _isc.UndefinedSentinel ? this.row?.copyWith() : row,
       chatId: chatId is int? ? chatId : this.chatId,
+      agents: agents is _isc.UndefinedSentinel
+          ? this.agents?.map((e0) => e0.copyWith()).toList()
+          : agents,
     );
   }
 }

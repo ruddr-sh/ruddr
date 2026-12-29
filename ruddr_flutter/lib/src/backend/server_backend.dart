@@ -275,6 +275,10 @@ final class ServerBackend implements Backend {
           rows[row.chatId] = _seenIn(row);
         case wire.ChatListEventKind.removed:
           rows.remove(event.chatId);
+        // What each agent can do, told anew (S534): no chat's row moved.
+        case wire.ChatListEventKind.agents:
+          if (event.agents case final described?) _describe(described);
+          return;
         case wire.ChatListEventKind.unknown:
           return;
       }
@@ -1961,6 +1965,18 @@ final class ServerBackend implements Backend {
     _agentsRead.add(null);
     return agents;
   }
+
+  /// Takes [described], the server's agents as it told them anew (S534), in
+  /// place of those read.
+  void _describe(List<wire.AgentDescriptor> described) {
+    _agents = agentsOf(described);
+    _agentsHeard = reach.heardAgain.value;
+    _agentsRead.add(null);
+    agentsMoved.value++;
+  }
+
+  @override
+  final ValueNotifier<int> agentsMoved = ValueNotifier(0);
 
   @override
   Future<List<AgentModels>> agentModels() async => [

@@ -30,6 +30,7 @@ abstract class AgentDescriptor
     this.skillMark,
     this.commandMark,
     this.fileMark,
+    this.goalsOn,
   });
 
   factory AgentDescriptor({
@@ -42,6 +43,7 @@ abstract class AgentDescriptor
     String? skillMark,
     String? commandMark,
     String? fileMark,
+    List<String>? goalsOn,
   }) = _AgentDescriptorImpl;
 
   factory AgentDescriptor.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -59,6 +61,11 @@ abstract class AgentDescriptor
       skillMark: jsonSerialization['skillMark'] as String?,
       commandMark: jsonSerialization['commandMark'] as String?,
       fileMark: jsonSerialization['fileMark'] as String?,
+      goalsOn: jsonSerialization['goalsOn'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['goalsOn'],
+            ),
     );
   }
 
@@ -96,6 +103,12 @@ abstract class AgentDescriptor
 
   String? fileMark;
 
+  /// The names of its accounts whose chats' `/goal` sets a goal (S534), Main
+  /// among them, for an agent whose goal an account's models may take: Codex's,
+  /// whose [can] holds goals as its Main does. Null for any other agent, whose
+  /// [can] holds on each, and from a server before S534.
+  List<String>? goalsOn;
+
   /// Returns a shallow copy of this [AgentDescriptor]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -109,6 +122,7 @@ abstract class AgentDescriptor
     String? skillMark,
     String? commandMark,
     String? fileMark,
+    List<String>? goalsOn = const _isc.$UndefinedList<String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -123,6 +137,7 @@ abstract class AgentDescriptor
       if (skillMark != null) 'skillMark': skillMark,
       if (commandMark != null) 'commandMark': commandMark,
       if (fileMark != null) 'fileMark': fileMark,
+      if (goalsOn != null) 'goalsOn': goalsOn?.toJson(),
     };
   }
 
@@ -139,6 +154,7 @@ abstract class AgentDescriptor
       if (skillMark != null) 'skillMark': skillMark,
       if (commandMark != null) 'commandMark': commandMark,
       if (fileMark != null) 'fileMark': fileMark,
+      if (goalsOn != null) 'goalsOn': goalsOn?.toJson(),
     };
   }
 
@@ -161,6 +177,7 @@ class _AgentDescriptorImpl extends AgentDescriptor {
     String? skillMark,
     String? commandMark,
     String? fileMark,
+    List<String>? goalsOn,
   }) : super._(
          kind: kind,
          name: name,
@@ -171,6 +188,7 @@ class _AgentDescriptorImpl extends AgentDescriptor {
          skillMark: skillMark,
          commandMark: commandMark,
          fileMark: fileMark,
+         goalsOn: goalsOn,
        );
 
   /// Returns a shallow copy of this [AgentDescriptor]
@@ -187,6 +205,7 @@ class _AgentDescriptorImpl extends AgentDescriptor {
     Object? skillMark = _Undefined,
     Object? commandMark = _Undefined,
     Object? fileMark = _Undefined,
+    List<String>? goalsOn = const _isc.$UndefinedList<String>(),
   }) {
     return AgentDescriptor(
       kind: kind ?? this.kind,
@@ -198,6 +217,9 @@ class _AgentDescriptorImpl extends AgentDescriptor {
       skillMark: skillMark is String? ? skillMark : this.skillMark,
       commandMark: commandMark is String? ? commandMark : this.commandMark,
       fileMark: fileMark is String? ? fileMark : this.fileMark,
+      goalsOn: goalsOn is _isc.UndefinedSentinel
+          ? this.goalsOn?.map((e0) => e0).toList()
+          : goalsOn,
     );
   }
 }

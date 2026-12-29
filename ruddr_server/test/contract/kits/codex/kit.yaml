@@ -46,6 +46,8 @@ recordings:
   models.jsonl: {cli: 0.179.0, sha256: 14373c99283a8690fe9c04852b4d591452765a4211c9d591c24505a1e0a5c896}
   pick.json: {cli: 0.179.0, sha256: a32e285509336ed697ae9ddf29af20bb350d1cc14b061b2de320d0f7eb4eea2f}
   resume.json: {cli: 0.179.0, sha256: 036d34023350382eea5f2d8acca11c84957137018cbc68be82fd75c92929eab7}
+  screens/goal_replace.json: {cli: 0.180.0, sha256: 6e6dcdb0a0fd8e860958636650f82b2a11eb3bb02167594ffd97d56f3cc8a07f}
+  screens/goal_resume.json: {cli: 0.180.0, sha256: cb4894e09ff02bc6c1c4e95a7c8e201c1aabe896d97177eb016ae7f85864edf5}
   screens/permission.json: {cli: 0.179.0, sha256: 1bda1158e81bfb07401953132225367fe263a8fe6fde6992f8a2ed93c4f1c344}
   session_index.jsonl: {cli: 0.169.0, sha256: f0d30464c34aa7cd48a590e5d2cfdc5f172550adbe5d113cb452ed53ee26ea03}
   shortcuts.jsonl: {cli: 0.179.0, sha256: 7189dc870fb175f200d16583720fd3c1765b2473c3ab4aa9d4a1761d888620d2}
@@ -59,7 +61,10 @@ recordings:
   transcripts/connection_wait.jsonl: {cli: 0.169.0, sha256: 5120b35320708a8cdff82cb0bfed44722553fac363431e1d715b8bc92b1fdc87}
   transcripts/end_before_output.jsonl: {cli: 0.167.0, sha256: 9638243c9786cda44eb7d3102b73e66e3144524d2412ca31729540cc681edbc0}
   transcripts/from_agents.jsonl: {cli: 0.167.0, sha256: e0638f334ce56c7b06190918b5e007c0f17964ccf1a4f380e578a220e44d40a1}
-  transcripts/goal.jsonl: {cli: 0.169.0, sha256: e15aec701e7f732a9d6021d710afec83e16c2ba7dc8854fe7aa3bd4e45a50bb2}
+  transcripts/goal.jsonl: {cli: 0.169.0, sha256: c04ef796036f65c401d2310c548a11237665fbb68137109e6f85668fd7cd35af}
+  transcripts/goal_replaced.jsonl: {cli: 0.180.0, sha256: 16118f2c4c88b48396b69385e0bb28f2df0367256f736e41cf8b7cbdb9a352f7}
+  transcripts/goal_resumed.jsonl: {cli: 0.180.0, sha256: c47f4f106310f9ff65ca0e8ee288f2e025917de1232f9f301854251fda859607}
+  transcripts/goal_turns.jsonl: {cli: 0.180.0, sha256: 41919dd66d5f4009b916a9d8c05faff87b3d88c1d65a8f195cd6694277375b7c}
   transcripts/image.jsonl: {cli: 0.179.0, sha256: 1d8ce846c40a20e78e7a5754fd55e82bcb024b7d8e70e7165700f365cc7a4643}
   transcripts/image_paragraphs.jsonl: {cli: 0.167.0, sha256: 09c5883f076f5b22094348172b0ffc7f4a74fa845f06aa5aea05e82f48a45acd}
   transcripts/image_paths.jsonl: {cli: 0.167.0, sha256: 5f9b40e7c7e66a9561f66ba7cdaa6e99f01f34a218332c9dd32b4f86caaaa338}

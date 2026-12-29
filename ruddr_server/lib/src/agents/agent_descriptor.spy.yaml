@@ -28,3 +28,8 @@ fields:
   skillMark: String?
   commandMark: String?
   fileMark: String?
+  ### The names of its accounts whose chats' `/goal` sets a goal (S534), Main
+  ### among them, for an agent whose goal an account's models may take: Codex's,
+  ### whose [can] holds goals as its Main does. Null for any other agent, whose
+  ### [can] holds on each, and from a server before S534.
+  goalsOn: List<String>?

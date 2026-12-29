@@ -16,6 +16,7 @@ wire.AgentDescriptor wireDescriptorOf(AgentDescriptor agent) =>
       ],
       program: agent.program,
       compactsWhenIdle: agent.compactsWhenIdle,
+      goalsOn: agent.goalsOn?.toList(),
     );
 
 /// When Retry fix's chat was made.

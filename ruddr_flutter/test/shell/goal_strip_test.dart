@@ -159,6 +159,43 @@ void main() {
     },
   );
 
+  testWidgets("Given Search's goal as Codex holds it, its agent blocked, "
+      'when Search opens, '
+      'then its strip reads Stalled, with Resume and Clear.', (tester) async {
+    await openSearchWith(
+      tester,
+      goal: const ChatGoal(
+        objective: _words,
+        state: GoalState.blocked,
+        workedMs: 3 * 60 * 1000,
+        tokens: 41000,
+        actions: [GoalAction.resume, GoalAction.clear],
+      ),
+    );
+
+    expect(stripSays(tester), '$_words · Stalled Resume Clear');
+  });
+
+  testWidgets(
+    "Given Search's goal as Codex holds it, 12,508 tokens in on a budget of 4,000, "
+    'when Search opens, '
+    'then its strip reads "12.5k of 4k tokens", with Clear.',
+    (tester) async {
+      await openSearchWith(
+        tester,
+        goal: const ChatGoal(
+          objective: _words,
+          state: GoalState.overBudget,
+          tokens: 12508,
+          budget: 4000,
+          actions: [GoalAction.clear],
+        ),
+      );
+
+      expect(stripSays(tester), '$_words · 12.5k of 4k tokens Clear');
+    },
+  );
+
   testWidgets("Given Search's loop every 5 minutes, its next firing at 14:40, "
       'when Search opens, '
       'then its strip reads "Every 5 minutes, next at 14:40", with Stop.', (

@@ -5,7 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../model/agents.dart' show agentOn;
+import '../model/agents.dart' show AgentCan, agentOn;
 import '../model/chat.dart';
 import '../model/goals.dart' show GoalLine;
 import '../model/shortcuts.dart';
@@ -20,6 +20,7 @@ import 'composer.dart';
 import 'context_donut.dart';
 import 'goal_box.dart';
 import 'goal_strip.dart';
+import 'machine_state.dart' show machineProvider;
 import 'new_chat.dart';
 import 'pause_all.dart';
 import 'staged.dart';
@@ -28,11 +29,15 @@ import 'thread_state.dart';
 
 /// What a chat's composer draws of it: its name, in its hint; the agent its
 /// next message goes to, its own or another that waits to take it over
-/// (A458); whether its stop key goes to an open turn; and whether the line
-/// of Pause all and its context's donut stand.
+/// (A458), whether it [moves] there, and the account that one runs on, by its
+/// name, none for another with none picked (S534); whether its stop key goes
+/// to an open turn; and whether the line of Pause all and its context's donut
+/// stand.
 typedef _BoxDraws = ({
   String name,
   AgentKind kind,
+  bool moves,
+  String? account,
   bool stops,
   bool paused,
   bool context,
@@ -41,6 +46,11 @@ typedef _BoxDraws = ({
 _BoxDraws _boxDrawsOf(Chat chat) => (
   name: chat.name,
   kind: chat.nextAgent?.kind ?? chat.kind,
+  moves: chat.nextAgent != null,
+  account: switch (chat.nextAgent) {
+    final next? => next.subscription,
+    null => chat.subscription,
+  },
   // Only to an agent whose turn is open, as its Stop does ([Chat.turnOpen];
   // A162), and never cutting the turn end a pause waits on.
   stops: chat.turnOpen && !chat.pausing && !chat.paused,
@@ -123,6 +133,18 @@ class ChatComposer extends HookConsumerWidget {
     final kind = draft == null
         ? row?.kind
         : agentOn(draft.kind, ref.watch(agentsProvider).value);
+    // On the account it runs on, or will start on, as whether its agent sets a
+    // goal may go by that account (S534).
+    final starts = kind == null || (draft == null && !(row?.moves ?? false))
+        ? null
+        : ref.watch(
+            machineProvider.select(
+              (machine) => machine.value?.newChatsOn(kind)?.name,
+            ),
+          );
+    final can = kind == null
+        ? const <AgentCan>{}
+        : ref.watch(agentProvider(kind)).canOn(row?.account ?? starts);
     // Its goal and its loop, as each stands, on its box's head (goals.md,
     // *It stands on the box's head*): a new chat has neither.
     final (goal, loop) = draft == null
@@ -177,10 +199,7 @@ class ChatComposer extends HookConsumerWidget {
       // new chat's as its first message, which starts its agent, as the
       // agent it starts on keeps it ([aimOf]).
       onSend: (text, images, chips) {
-        final aim = aimOf(ref.read(boxAimsProvider)[known], switch (kind) {
-          final kind? => ref.read(agentProvider(kind)).can,
-          null => const {},
-        });
+        final aim = aimOf(ref.read(boxAimsProvider)[known], can);
         ref.read(boxAimsProvider.notifier).clear(known);
         final aimed = aimedWords(aim, text, chips);
         final sending = send(
@@ -238,10 +257,7 @@ class ChatComposer extends HookConsumerWidget {
       // Its ◎, which sets a goal or a loop, and its chip, beside the clip
       // (design page 96, rules 1 and 2): a new chat's too, for the agent
       // its first message starts.
-      tools: switch (kind) {
-        final kind? => GoalTools(box: known, kind: kind),
-        null => null,
-      },
+      tools: kind == null ? null : GoalTools(box: known, can: can),
     );
   }
 }

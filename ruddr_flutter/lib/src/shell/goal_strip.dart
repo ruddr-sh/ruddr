@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/goals.dart';
+import '../model/review.dart' show linesLabel;
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
@@ -25,8 +26,9 @@ typedef StripSays = ({String lead, String strong, bool bad});
 /// Where [goal] stands, as its strip says it (design page 96, *Each
 /// agent's, as it stands*; goals.md, *It stands on the box's head*): Set,
 /// before Claude's first check; checked and not met, with how many times;
-/// waiting for your message after a resume; Grok's working with its time
-/// and tokens, paused, or stalled when its agent paused it itself. None
+/// waiting for your message after a resume; Grok's and Codex's working with
+/// its time and tokens, or paused; stalled, when Grok paused it itself or
+/// Codex can't go on; Codex's past its budget, its tokens against it. None
 /// for a state this app doesn't know.
 StripSays? goalSays(ChatGoal goal) => switch (goal.state) {
   null => null,
@@ -44,6 +46,16 @@ StripSays? goalSays(ChatGoal goal) => switch (goal.state) {
     bad: true,
   ),
   GoalState.paused => (lead: '', strong: 'Paused', bad: false),
+  GoalState.blocked => (lead: '', strong: 'Stalled', bad: true),
+  // To the tenth of a thousand, as a goal ends just past its budget.
+  GoalState.overBudget => switch ((goal.tokens, goal.budget)) {
+    (final tokens?, final budget?) => (
+      lead: '',
+      strong: '${linesLabel(tokens)} of ${linesLabel(budget)} tokens',
+      bad: true,
+    ),
+    _ => null,
+  },
 };
 
 /// Where [loop] stands, as its strip says it (design page 96, rule 8):

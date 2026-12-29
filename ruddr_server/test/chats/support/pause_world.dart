@@ -307,6 +307,7 @@ final class PauseWorld {
       typedByRuddr: agents.typedQueued,
       // Its proven sends' ids, as the server's (S307).
       withSendId: agents.sendOnce.withSendId,
+      homes: homes,
       pager: pager,
     );
     agents.launchInTranscript = switch (launchReadWait) {

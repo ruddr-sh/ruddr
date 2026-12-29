@@ -18,6 +18,11 @@ enum ChatListEventKind implements _is.SerializableModel {
   added,
   changed,
   removed,
+
+  /// What an agent can do changed, as its list of models did (S534): each
+  /// agent's descriptor, as `agents.descriptors` reads it. An app from
+  /// before it takes none, and reads them as it next connects.
+  agents,
   unknown;
 
   static ChatListEventKind fromJson(String name) {
@@ -30,6 +35,8 @@ enum ChatListEventKind implements _is.SerializableModel {
         return ChatListEventKind.changed;
       case 'removed':
         return ChatListEventKind.removed;
+      case 'agents':
+        return ChatListEventKind.agents;
       case 'unknown':
         return ChatListEventKind.unknown;
       default:

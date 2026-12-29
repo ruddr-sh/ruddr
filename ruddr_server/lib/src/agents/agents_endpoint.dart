@@ -50,10 +50,9 @@ class AgentsEndpoint extends Endpoint {
   /// Each agent's descriptor (S180; other-agents.md, *The contract*): its
   /// kind, its name, its mark and what it can do of what an agent may
   /// lack, in the registry's order, which the app reads once as it starts
-  /// (A147).
-  Future<List<AgentDescriptor>> descriptors(Session session) async => [
-    for (final program in agentPrograms) program.descriptor,
-  ];
+  /// (A147), and `chats.watchList` tells again as they change (S534).
+  Future<List<AgentDescriptor>> descriptors(Session session) async =>
+      descriptorsOf(RuddrServices.modelsIfSet?.reads);
 
   /// Your sessions no chat holds, by repository, running or not (S100;
   /// agents.md, A first start shows your running agents): each with its

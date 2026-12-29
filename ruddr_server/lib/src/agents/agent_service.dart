@@ -51,7 +51,7 @@ import '../transcripts/chat_tail.dart'
     show QueuedMessage, TailDequeued, TailEvent, TailItems, TailNoteIn;
 import '../transcripts/file_tail.dart' show FileTail;
 import '../transcripts/goal_book.dart'
-    show goalResumeCommand, loopCommandOf, typedGoalOf;
+    show GoalStands, goalResumeCommand, loopCommandOf, typedGoalOf;
 import '../transcripts/handover_note.dart' show NotedTranscript, handoverNote;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/said_files.dart' show SaidMark;
@@ -256,6 +256,7 @@ final class AgentService {
         },
       _ => null,
     },
+    answerOn: _ownAnswer,
     onChange: (agentId) {
       if (_closed) return;
       if (gateway.terminals[agentId] case final terminal?) {
@@ -1859,6 +1860,113 @@ final class AgentService {
     }
   }
 
+  /// The keys that answer the question [agentId]'s own [screen] asks
+  /// (AgentProgram.ownAnswer; [AgentPanels.answerOn]); null for none Ruddr has
+  /// the answer to. Its goal goes on where its `/goal resume` is what's going
+  /// in ([_resumesGoal]), whose place that answer takes; and one is replaced by
+  /// a goal Ruddr typed ([_goalTyped]), never by one you set in its terminal.
+  List<String>? _ownAnswer(String agentId, String screen) {
+    final view = _views[agentId];
+    if (view == null) return null;
+    final resumes = _resumesAt.containsKey(agentId);
+    final keys = programOf(view.kind)?.ownAnswer(
+      screen,
+      resumesGoal: resumes,
+      setsGoal: _goalTyped(view.chatId),
+    );
+    if (keys != null && resumes) _resumesAt[agentId] = true;
+    return keys;
+  }
+
+  /// Whether a goal Ruddr typed into chat [chatId]'s agent, this server or the
+  /// one before it, has no line of its own yet (S534).
+  bool _goalTyped(int chatId) {
+    final words = _programOf(chatId)?.goalWords ?? const <String>{};
+    return _moves.recordOf(chatId)?.asks.any((ask) {
+          if (!ask.open || !ask.isTurn || ask.takenAt != null) return false;
+          final text =
+              _typedIn[chatId]?[ask.id]?.text ??
+              _heldAs(chatId, ask) ??
+              _sentTexts[ask.send];
+          return text != null &&
+              typedGoalOf(text, ownWords: words)?.line.loop == false;
+        }) ??
+        false;
+  }
+
+  /// The terminals a `/goal resume` of Ruddr's is going into ([_resumesGoal]),
+  /// each with whether its agent's own question took it.
+  final _resumesAt = <String, bool>{};
+
+  /// The terminals whose agent was looked at for a question of its goal's as
+  /// it first came to rest here (S534; [_lookAtGoal]): each once.
+  final _goalLooked = <String>{};
+
+  /// Looks at [terminal]'s agent for a question of its goal's (S534;
+  /// [AgentPanels.expect]) as hc first tells it at rest, its session in, before
+  /// anything goes into it: one that just resumed a session whose goal stands
+  /// paused may be about to ask. [asStarting], as this server first hears of
+  /// it, whatever it does: one asked while the server before this one ran asks
+  /// still.
+  void _lookAtGoal(HcTerminal terminal, {bool asStarting = false}) {
+    final chatId = chatIdOf(terminal);
+    if (chatId == null || !terminal.live || _isLoading(terminal)) return;
+    final rests = turnEnded(
+      AgentState.fromJson(terminal.word?.state ?? 'unknown'),
+    );
+    final first = rests && _goalLooked.add(terminal.address);
+    if (!first && !asStarting) return;
+    final goal = _goalHeldNow(chatId);
+    if (goal == null) return;
+    final rested = statusSince(terminal);
+    if (first &&
+        (_programOf(chatId)?.asksOnResume(goal.state!) ?? false) &&
+        !(asStarting &&
+            rested != null &&
+            _now().difference(rested) > _panels.drawnWithin)) {
+      // The goal its try puts back going is its question's to take
+      // ([_resumesGoal]).
+      final tried =
+          _moves.recordOf(chatId)?.openMove?.kind == m.MoveKind.tryAgain &&
+          _goalPastLimit(chatId);
+      _panels.expect(terminal.address, looks: !tried);
+      return;
+    }
+    unawaited(
+      _panels
+          .look(terminal.address)
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              _log('could not look at ${terminal.address}: $error');
+            },
+          ),
+    );
+  }
+
+  /// The goal of chat [chatId]'s session that isn't over, as its agent's own
+  /// store holds it now (S534; AgentProgram.goalHeldIn); null for none, and
+  /// for an agent with no such store.
+  GoalStands? _goalHeldNow(int chatId) {
+    final chat = _chats[chatId];
+    final home = homes[chat?.agentKind];
+    final session = chat?.sessionId;
+    if (home == null || session == null) return null;
+    final held = programOf(chat!.agentKind)?.goalHeldIn(home, session);
+    return held?.state == null ? null : held;
+  }
+
+  /// When the goal of chat [chatId]'s session that isn't over last changed in
+  /// its agent's own store, as it holds it now (S534; ChatGoals); null as
+  /// [_goalHeldNow] is.
+  DateTime? goalHeldAt(int chatId) => _goalHeldNow(chatId)?.at;
+
+  /// Whether its account's limit stopped the goal of chat [chatId]'s session,
+  /// and that limit is over, or its chat moved to an account with room (S534):
+  /// nobody paused it, so it goes on as its chat does.
+  bool _goalPastLimit(int chatId) =>
+      (_goalHeldNow(chatId)?.outOfUsage ?? false) && !_subscriptionOut(chatId);
+
   /// The transcripts chat [chatId]'s agent wrote in the process it runs in
   /// now, by path, in the order it was on them, as its sessions' labels name
   /// them ([transcriptsIn]); none with no agent that runs.
@@ -1886,6 +1994,7 @@ final class AgentService {
     final chat = _chats[chatId];
     final projectId = chat?.projectId;
     final coordinator = chat?.coordinatorChatId;
+    final goal = _goalHeldNow(chatId);
     return m.AgentWorld(
       now: now,
       readTo: placeOf?.call(chatId),
@@ -1919,6 +2028,10 @@ final class AgentService {
       subscriptionOut: _subscriptionOut(chatId),
       windows: chat == null ? null : _windowSettingsOf(chat)?.windows,
       model: chat == null ? null : _windowModelOf(chat),
+      goalGoing:
+          (_programOf(chatId)?.stopPausesGoal ?? false) &&
+          goal?.state == ChatGoalState.working,
+      goalOutOfUsage: goal?.outOfUsage ?? false,
       waits: _waits,
     );
   }
@@ -3118,12 +3231,10 @@ final class AgentService {
             }
           case m.Typing.resumeNote:
             // Its try waits for it ([tryAgain]), as before.
-            final typing = _typeAsked(
-              chatId,
-              terminal,
-              resumeNoteOf(_resumeLineOf(chatId)),
-              ask: ask,
-            );
+            final line = _resumeLineOf(chatId);
+            final typing = line == resumeLine && _goalPastLimit(chatId)
+                ? _typeGoalOn(chatId, terminal, ask: ask)
+                : _typeAsked(chatId, terminal, resumeNoteOf(line), ask: ask);
             _tries[chatId] = typing;
             await typing;
             _tries.removeWhere((id, it) => id == chatId && it == typing);
@@ -3356,9 +3467,11 @@ final class AgentService {
     String? send,
   }) async {
     try {
-      await _inLane(
+      await _inLane<void>(
         terminal,
-        () => _send(terminal, text),
+        () => text == goalResumeCommand
+            ? _resumesGoal(terminal)
+            : _send(terminal, text),
         ask: ask,
         form: _sentForm(chatId, text),
         send: send,
@@ -3471,7 +3584,10 @@ final class AgentService {
   /// step resumed, proves it typed (S529, D2) and draws with no actor,
   /// never yours. A chat whose transcripts tell no such goal now, as one
   /// you paused, which stays paused, or a send that can't be kept, types
-  /// nothing: its ask didn't go in.
+  /// nothing: its ask didn't go in. An agent with a store of its own owes one
+  /// only where a pause of Ruddr's stopped its goal, or its account's limit,
+  /// over since, which that store tells ([_goalStopped], [_goalPastLimit];
+  /// S534).
   Future<void> _typeGoal(
     int chatId,
     String terminal, {
@@ -3481,17 +3597,72 @@ final class AgentService {
     final String send;
     try {
       await mirrorCaughtUp?.call(terminal);
-      if (await goalActiveAtEnd?.call(chatId) == null) {
+      if (!_goalStopped(chatId, terminal) &&
+          !_goalPastLimit(chatId) &&
+          await goalActiveAtEnd?.call(chatId) == null) {
         _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
         return;
       }
       send = await sendOnce.goalResumed(chatId);
     } on Object catch (error) {
       _log('chat $chatId: could not resume its goal: $error');
-      _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+      _report(chatId, m.NotTyped(terminal, ask: ask));
       return;
     }
     await _typeAsked(chatId, terminal, goalResumeCommand, ask: ask, send: send);
+  }
+
+  /// Types `/goal resume` into [terminal] for chat [chatId]'s record's [ask], in
+  /// place of its resume's own line (S534; the coordinator's answer 2): its
+  /// account's limit stopped its goal, which nobody paused, so its goal going on
+  /// is its chat going on. It goes as [_typeGoal]'s does, the server's own send.
+  /// Returns whether it goes in.
+  Future<bool> _typeGoalOn(
+    int chatId,
+    String terminal, {
+    required int? ask,
+  }) async {
+    final String send;
+    try {
+      send = await sendOnce.goalResumed(chatId);
+    } on Object catch (error) {
+      _log('chat $chatId: could not go on with its goal: $error');
+      if (ask != null) _report(chatId, m.NotTyped(terminal, ask: ask));
+      return false;
+    }
+    return _typeAsked(
+      chatId,
+      terminal,
+      goalResumeCommand,
+      ask: ask,
+      send: send,
+    );
+  }
+
+  /// Puts the goal of [terminal]'s agent back going, in its lane: the answer to
+  /// its own question of that goal, where it asks it, as Codex does on a resume
+  /// (S534), whose lines then are those of a `/goal resume`; else that command.
+  Future<void> _resumesGoal(String terminal) async {
+    _resumesAt[terminal] = false;
+    try {
+      await _panels.look(terminal);
+      if (_resumesAt[terminal]!) return;
+    } finally {
+      _resumesAt.remove(terminal);
+    }
+    await _send(terminal, goalResumeCommand);
+  }
+
+  /// Whether the goal of chat [chatId], whose agent's own store tells it, stands
+  /// as a pause of Ruddr's that stopped its turn left it (S534;
+  /// [m.PauseRec.goalGoing]): paused, and changed by nobody since its agent came
+  /// back in [terminal].
+  bool _goalStopped(int chatId, String terminal) {
+    final goal = _goalHeldNow(chatId);
+    final back = gateway.terminals[terminal]?.createdMs;
+    return goal?.state == ChatGoalState.paused &&
+        back != null &&
+        goal!.at.millisecondsSinceEpoch < back;
   }
 
   /// Types into [terminal], for chat [chatId]'s record's [ask], its
@@ -4971,6 +5142,7 @@ final class AgentService {
     String typable(String text) => program?.typable(text) ?? text;
     final entered = Completer<void>();
     var waited = false;
+    final replaces = sender == null && _replacesGoal(agentId, text);
     try {
       final sent = await _wordsIn.send(
         agentId,
@@ -4985,6 +5157,7 @@ final class AgentService {
           await inBox?.call();
         },
       );
+      if (replaces) _panels.expect(agentId);
       if (handover != null) await _noted(handover);
       if (owed != null) await owed.given();
       return sent;
@@ -5001,6 +5174,16 @@ final class AgentService {
         }
       }
     }
+  }
+
+  /// Whether [text] sets [agentId]'s agent a goal while one it keeps isn't
+  /// over (S534): its agent asks which to keep, as Codex does ([_panels]).
+  bool _replacesGoal(String agentId, String text) {
+    final chatId = _views[agentId]?.chatId;
+    if (chatId == null) return false;
+    final words = _programOf(chatId)?.goalWords ?? const <String>{};
+    return typedGoalOf(text, ownWords: words)?.line.loop == false &&
+        _goalHeldNow(chatId) != null;
   }
 
   /// Types [text] into [agentId] for what answers its dialog, as every
@@ -8009,6 +8192,7 @@ final class AgentService {
           final kind = record!.kind;
           if (_hasLoaded(terminal, kind, session)) {
             _update(terminal);
+            _lookAtGoal(terminal);
             _reportTerminal(terminal);
             return;
           }
@@ -12497,6 +12681,12 @@ final class AgentService {
           where: (t) => t.chatId.inSet(ids),
           transaction: tx,
         );
+        // Its goals met that only its agent's own store said so of (S534).
+        await MetGoal.db.deleteWhere(
+          db,
+          where: (t) => t.chatId.inSet(ids),
+          transaction: tx,
+        );
         // Its log (S167); the row's record goes with the rest of it.
         await AgentLog.db.deleteWhere(
           db,
@@ -16089,6 +16279,9 @@ final class AgentService {
         }
         _fleet.add(_snapshot());
         terminals.values.forEach(_lookAtTrust);
+        for (final terminal in terminals.values) {
+          _lookAtGoal(terminal, asStarting: true);
+        }
         for (final chatId in _chats.keys.toList()) {
           _settleGoing(chatId);
         }
@@ -16106,6 +16299,7 @@ final class AgentService {
         _update(terminal);
         _keepWorked(terminal);
         _lookAtTrust(terminal);
+        _lookAtGoal(terminal);
         _reportTerminal(terminal);
       case HcChanged(:final before, :final terminal, :final type):
         _tellMoved(before, terminal);
@@ -16116,10 +16310,12 @@ final class AgentService {
         _update(terminal);
         _keepWorked(terminal);
         _lookAtTrust(terminal);
+        _lookAtGoal(terminal);
         _reportTerminal(terminal, status: type == 'status');
       case HcRemoved(:final terminal):
         _drop(terminal.address);
         _trustLooked.remove(terminal.address);
+        _goalLooked.remove(terminal.address);
         _sessionSeen.remove(terminal.address);
         _sessionsNamed.remove(terminal.address);
         _stoppingSeconds.remove(terminal.address);
@@ -16598,6 +16794,7 @@ final class AgentService {
     _sessionsNamed.removeWhere((address, _) => unlisted(address));
     _strangers.removeWhere(unlisted);
     _trustLooked.removeWhere(unlisted);
+    _goalLooked.removeWhere(unlisted);
     _ownEnds.removeWhere((address, _) => unlisted(address));
     _endsItsOwn.removeWhere(unlisted);
     _approvals.removeWhere((address, _) => unlisted(address));
@@ -19391,8 +19588,8 @@ final class AgentService {
   }
 
   /// [text], held for [chatId]'s agent, as the goal or the loop it sets
-  /// ([typedGoalOf]), where its agent keeps goals or loops (S531); null for
-  /// any other, and for an agent that keeps neither, as Codex until S534.
+  /// ([typedGoalOf]), where its agent sets goals on the account it runs on
+  /// ([AgentProgram.setsGoals]; S534) or keeps loops (S531); null for any other.
   ({String words, GoalLine line})? _goalHeld(int chatId, String text) {
     final program = switch (_chats[chatId]?.agentKind) {
       final kind? => programOf(kind),
@@ -19401,7 +19598,15 @@ final class AgentService {
     final typed = typedGoalOf(text, ownWords: program?.goalWords ?? const {});
     return switch (typed?.line.loop) {
       true when program?.keepsLoops ?? false => typed,
-      false when program?.keepsGoals ?? false => typed,
+      false
+          when program?.setsGoals(
+                models?.reads?.of(
+                  program.kind,
+                  subscription: _chats[chatId]?.subscriptionId,
+                ),
+              ) ??
+              false =>
+        typed,
       _ => null,
     };
   }

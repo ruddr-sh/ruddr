@@ -234,7 +234,21 @@ const codexGoals = {
   'payload.goal.tokenBudget',
   'payload.goal.tokensUsed',
   'payload.goal.timeUsedSeconds',
+  'payload.goal.createdAt',
+  'payload.goal.updatedAt',
   'payload.turn_attribution.turn_trigger',
+};
+
+/// The fields of a note Codex writes of its goal (S534; codexGoalNote), a user
+/// message whose whole text is that note, and of the output that met it: any
+/// other message's words are what the session loaded.
+const codexGoalNotes = {
+  'payload.id',
+  'payload.role',
+  'payload.content',
+  'payload.content[]',
+  'payload.content[].type',
+  'payload.content[].text',
 };
 
 /// The fields that tell why Codex's turn ended short (S146;
@@ -408,6 +422,16 @@ String sanitizeLine(AgentKind kind, String line) {
     {'type': 'goal_status'} => claudeGoals,
     _ => const <String>{},
   };
+  final note = switch (json['payload']) {
+    {
+      'type': 'message',
+      'role': 'user',
+      'content': [{'text': final String text}],
+    } =>
+      text.startsWith('<codex_internal_context source="user_goal">') ||
+          text.startsWith('<codex_internal_context source="goal">'),
+    _ => entry is ItemEntry && entry.item.goalLine != null,
+  };
   final loop = switch (json) {
     {'subtype': 'scheduled_task_fire'} ||
     {'scheduledTaskId': String()} ||
@@ -426,8 +450,14 @@ String sanitizeLine(AgentKind kind, String line) {
           ...codexGoals,
           ...codexFailures,
           ...codexRunsOn,
+          if (note) ...codexGoalNotes,
         },
-        (true, false) => {...codexClassified, ...codexCommands, ...codexGoals},
+        (true, false) => {
+          ...codexClassified,
+          ...codexCommands,
+          ...codexGoals,
+          if (note) ...codexGoalNotes,
+        },
         (false, true) => {
           ...claudeDrawn,
           ...claudeTasks,

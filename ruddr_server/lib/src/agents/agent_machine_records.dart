@@ -488,7 +488,10 @@ final class TerminalRec extends AgentRec {
   /// ended (S541; goals.md, A resume brings each back as it ran): Grok
   /// pauses its active goal as its process ends, so a launch that resumes
   /// its session owes it (AgentProgram.endPausesGoal), its transcript
-  /// telling whether that goal stood so as it's typed ([Typing.goal]).
+  /// telling whether that goal stood so as it's typed ([Typing.goal]). So
+  /// does one after a pause of Ruddr's that stopped the turn of an agent whose
+  /// goal was under way, which paused it (S534; [PauseRec.goalGoing]), as
+  /// Codex's.
   /// Owed until its line proves it typed; asked once here, and one that
   /// didn't go in is owed by the next resume.
   final bool owesGoal;
@@ -2219,6 +2222,7 @@ final class PauseRec extends AgentRec {
     this.cutAt,
     this.cutIn,
     this.cutCalls = const {},
+    this.goalGoing = false,
   });
 
   final int attempt;
@@ -2300,6 +2304,11 @@ final class PauseRec extends AgentRec {
   final Place? cutIn;
   final Set<String> cutCalls;
 
+  /// Whether its goal was under way as this pause stopped its turn, which
+  /// paused the goal (S534; [AgentWorld.goalGoing]): its resume puts it back
+  /// going, as its session ran ([TerminalRec.owesGoal]).
+  final bool goalGoing;
+
   /// Whether what comes for its agent from any other than you waits until
   /// it's back (S685), as for a paused one: from its pull on. Not the
   /// weekly pause's, which nobody pulled: a turn calls it off.
@@ -2372,6 +2381,7 @@ final class PauseRec extends AgentRec {
     int? cutAt,
     Place? cutIn,
     Set<String>? cutCalls,
+    bool? goalGoing,
   }) => PauseRec(
     id,
     attempt: attempt,
@@ -2397,6 +2407,7 @@ final class PauseRec extends AgentRec {
     cutAt: cutAt ?? this.cutAt,
     cutIn: cutIn ?? this.cutIn,
     cutCalls: cutCalls ?? this.cutCalls,
+    goalGoing: goalGoing ?? this.goalGoing,
     goal: goal ?? this.goal,
     step: step ?? this.step,
     compacts: identical(compacts, _keep) ? this.compacts : compacts as bool?,
@@ -2445,6 +2456,7 @@ final class PauseRec extends AgentRec {
     'cutAt': ?cutAt,
     'cutIn': ?cutIn?.toJson(),
     if (cutCalls.isNotEmpty) 'cutCalls': [...cutCalls],
+    if (goalGoing) 'goalGoing': true,
   };
 
   static PauseRec fromJson(Map<String, Object?> json) => PauseRec(
@@ -2483,6 +2495,7 @@ final class PauseRec extends AgentRec {
     cutAt: json['cutAt'] as int?,
     cutIn: Place.fromJson(json['cutIn']),
     cutCalls: {...?(json['cutCalls'] as List?)?.cast<String>()},
+    goalGoing: json['goalGoing'] == true,
   );
 }
 

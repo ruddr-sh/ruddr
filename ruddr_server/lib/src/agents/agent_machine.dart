@@ -62,10 +62,20 @@ final class AgentWorld {
     this.subscriptionOut = false,
     this.windows,
     this.model,
+    this.goalGoing = false,
+    this.goalOutOfUsage = false,
     this.waits = const AgentWaits(),
   });
 
   final DateTime now;
+
+  /// Whether its session has a goal under way that its turn's stop would
+  /// pause, as Codex's (S534; AgentProgram.stopPausesGoal).
+  final bool goalGoing;
+
+  /// Whether its session's goal stands stopped by its account's limit, which
+  /// nobody paused (S534; GoalStands.outOfUsage).
+  final bool goalOutOfUsage;
 
   /// Where its chat's transcript was read to (S674): where what a move does
   /// stands among its lines, and a report no line of it tells. Null while

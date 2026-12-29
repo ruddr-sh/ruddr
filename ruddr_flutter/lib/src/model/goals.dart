@@ -13,11 +13,19 @@ enum GoalState {
   /// only within a turn something else starts, "Waits for your message".
   waiting,
 
-  /// Grok's: active, its agent taking turns toward it.
+  /// Grok's and Codex's: active, its agent taking turns toward it.
   working,
 
-  /// Grok's: paused, by you or by itself ([ChatGoal.pausedBy]).
+  /// Grok's and Codex's: paused, by you or by itself ([ChatGoal.pausedBy]).
   paused,
+
+  /// Codex's: stopped short of its end (S534), as its agent can't go on, or
+  /// its account ran out of usage. It resumes as a paused one does.
+  blocked,
+
+  /// Codex's: ended there, its tokens past its budget (S534;
+  /// [ChatGoal.budget]).
+  overBudget,
 }
 
 /// Who took a step of a goal's or a loop's (S531): you, with its command;
@@ -43,10 +51,11 @@ class ChatGoal {
     this.pausedBy,
     this.workedMs,
     this.tokens,
+    this.budget,
     this.actions = const [],
   });
 
-  /// Its words: Claude's condition, Grok's objective.
+  /// Its words: Claude's condition, Grok's and Codex's objective.
   final String objective;
 
   /// Where it stands; null for a state this app doesn't know, from a later
@@ -66,9 +75,13 @@ class ChatGoal {
   final GoalActor? pausedBy;
 
   /// The time its agent has worked toward it, and the tokens it took, as
-  /// Grok's goal counts them; null where its agent counts none.
+  /// Grok's and Codex's goals count them; null where its agent counts none.
   final int? workedMs;
   final int? tokens;
+
+  /// The tokens it may take, where it was given a budget, as Codex's may be
+  /// (S534); null for none.
+  final int? budget;
 
   /// What its strip offers, in order, as its agent takes them now.
   final List<GoalAction> actions;
@@ -86,6 +99,7 @@ class ChatGoal {
       other.pausedBy == pausedBy &&
       other.workedMs == workedMs &&
       other.tokens == tokens &&
+      other.budget == budget &&
       listEquals(other.actions, actions);
 
   @override
@@ -98,6 +112,7 @@ class ChatGoal {
     pausedBy,
     workedMs,
     tokens,
+    budget,
     Object.hashAll(actions),
   );
 }

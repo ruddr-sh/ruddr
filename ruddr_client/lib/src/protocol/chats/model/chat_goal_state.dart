@@ -26,11 +26,20 @@ enum ChatGoalState implements _isc.SerializableModel {
   /// message".
   waiting,
 
-  /// Grok's: active, its agent taking turns toward it.
+  /// Grok's and Codex's: active, its agent taking turns toward it.
   working,
 
-  /// Grok's: paused, by you or by itself (ChatGoal.pausedBy).
+  /// Grok's and Codex's: paused, by you or by itself (ChatGoal.pausedBy).
   paused,
+
+  /// Codex's: stopped short of its end, "Stalled" (S534): its agent can't
+  /// go on, as its reply says why, or its account ran out of usage. It
+  /// resumes as a paused one does.
+  blocked,
+
+  /// Codex's: its tokens went over its budget (S534; ChatGoal.budget),
+  /// which ends it there.
+  overBudget,
   unknown;
 
   static ChatGoalState fromJson(String name) {
@@ -45,6 +54,10 @@ enum ChatGoalState implements _isc.SerializableModel {
         return ChatGoalState.working;
       case 'paused':
         return ChatGoalState.paused;
+      case 'blocked':
+        return ChatGoalState.blocked;
+      case 'overBudget':
+        return ChatGoalState.overBudget;
       case 'unknown':
         return ChatGoalState.unknown;
       default:
