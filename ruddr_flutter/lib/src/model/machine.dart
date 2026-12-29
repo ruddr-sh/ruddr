@@ -705,6 +705,7 @@ class Subscription {
     this.lookingSince,
     this.lookedAt,
     this.unconfirmedSince,
+    this.broughtAt,
   });
 
   /// Its agent, whose subscription it is, as Claude.
@@ -760,6 +761,7 @@ class Subscription {
     lookingSince: lookingSince,
     lookedAt: lookedAt,
     unconfirmedSince: unconfirmedSince,
+    broughtAt: broughtAt,
   );
 
   /// How many chats run on it.
@@ -825,8 +827,8 @@ class Subscription {
   final DateTime? lookingSince;
 
   /// When Ruddr's last look at it with no message ended, while that look
-  /// brought no windows and none came since (S663), which the tip of its
-  /// "read N min ago" says; null otherwise.
+  /// brought no windows and none came since (S663), which its row says for
+  /// a minute (L660), and the tip of its "read N min ago"; null otherwise.
   final DateTime? lookedAt;
 
   /// Since when its token waits for its agent to confirm it (S779; wire's
@@ -834,6 +836,12 @@ class Subscription {
   /// answer, which its row says as "not confirmed yet"; null once it's
   /// confirmed, for Main, and from a server before S779.
   final DateTime? unconfirmedSince;
+
+  /// When Ruddr's last look at it with no message ended, while that look
+  /// brought its windows, the same figures or others (L660; wire's
+  /// ProviderSubscription.broughtAt), which its row says as "read just
+  /// now" for a minute; null otherwise, and from a server before L660.
+  final DateTime? broughtAt;
 
   /// What its week weighs in its agent's combined one, in its first plan's,
   /// Pro's or Plus's: its plan's ([weighedBy]), and the first's until it
@@ -884,6 +892,7 @@ class Subscription {
     lookingSince: lookingSince,
     lookedAt: lookedAt,
     unconfirmedSince: unconfirmedSince,
+    broughtAt: broughtAt,
   );
 
   /// It with [windows] as given, and [stale] those a failed read left
@@ -911,6 +920,7 @@ class Subscription {
     lookingSince: lookingSince,
     lookedAt: lookedAt,
     unconfirmedSince: unconfirmedSince,
+    broughtAt: broughtAt,
   );
 
   @override
@@ -934,7 +944,8 @@ class Subscription {
       listEquals(other.stale, stale) &&
       other.lookingSince == lookingSince &&
       other.lookedAt == lookedAt &&
-      other.unconfirmedSince == unconfirmedSince;
+      other.unconfirmedSince == unconfirmedSince &&
+      other.broughtAt == broughtAt;
 
   @override
   int get hashCode => Object.hash(
@@ -956,7 +967,7 @@ class Subscription {
     startsNew,
     plan,
     Object.hashAll(stale),
-    Object.hash(lookingSince, lookedAt, unconfirmedSince),
+    Object.hash(lookingSince, lookedAt, unconfirmedSince, broughtAt),
   );
 }
 

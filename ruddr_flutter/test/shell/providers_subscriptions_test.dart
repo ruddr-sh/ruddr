@@ -25,6 +25,13 @@ final claudeHead = inProvidersPanel(find.text('Claude'));
 Finder inAdding(Finder finder) =>
     find.descendant(of: find.byType(AddSubscription), matching: finder);
 
+/// What Providers' heads say of a reading or of a look of Ruddr's, Second's
+/// alone where Main's reading is minutes old, as the page draws it.
+List<String> secondSays(WidgetTester tester) => [
+  for (final words in providersWords(tester))
+    if (words.startsWith('read') || words.startsWith('nothing')) words,
+];
+
 /// Claude's subscription [name] on [plan], its week alone, [used] percent
 /// used and resetting at [resetsAt], read at [readAt]; new chats starting
 /// on it while [startsNew].
@@ -584,6 +591,203 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given Ruddr's look at Second, which brought the figures it had, ended at 14:30:30, 30 seconds ago,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final ended = SubscriptionsDrawn.now.subtract(
+          const Duration(seconds: 30),
+        );
+        backend = FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: ended,
+              broughtAt: ended,
+            ),
+          ),
+        );
+      });
+
+      testWidgets('when you click Claude and then its head, '
+          'then Second says it was read just now (L660).', (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, claudeMark);
+
+        await tapInProviders(tester, claudeHead);
+
+        expect(secondSays(tester), ['read just now']);
+      });
+
+      testWidgets(
+        'when you click Claude and its head, and the look is a minute old, '
+        'then Second says no more of when it was read (L660).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, claudeMark);
+          await tapInProviders(tester, claudeHead);
+          final before = secondSays(tester);
+
+          await tester.pump(const Duration(seconds: 31));
+
+          expect(
+            (before.join(), secondSays(tester).join()),
+            ('read just now', ''),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Second read 2 minutes ago, and Ruddr's last look at it, which brought no figures, ended at 14:30:30, 30 seconds ago,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: SubscriptionsDrawn.now.subtract(
+                const Duration(minutes: 2),
+              ),
+              lookedAt: SubscriptionsDrawn.now.subtract(
+                const Duration(seconds: 30),
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets('when you click Claude and then its head, '
+          'then Second says the look brought nothing new (L660).', (
+        tester,
+      ) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, claudeMark);
+
+        await tapInProviders(tester, claudeHead);
+
+        expect(secondSays(tester), ['nothing new']);
+      });
+
+      testWidgets(
+        'when you click Claude and its head, and rest the pointer on Second\'s "nothing new", '
+        'then its tip says Ruddr looked at 14:30 and Claude gave no figures (L660).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, claudeMark);
+          await tapInProviders(tester, claudeHead);
+          final says = inProvidersPanel(
+            find.text('nothing new', findRichText: true),
+          );
+
+          await restOn(tester, says);
+
+          expect(
+            tipSays(says, 'Ruddr looked at 14:30, and Claude gave no figures.'),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'when you click Claude and its head, and the look is a minute old, '
+        'then Second says no more of the look (L660).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, claudeMark);
+          await tapInProviders(tester, claudeHead);
+          final before = secondSays(tester);
+
+          await tester.pump(const Duration(seconds: 31));
+
+          expect(
+            (before.join(), secondSays(tester).join()),
+            ('nothing new', ''),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Second read 2 h ago, and Ruddr's last look at it, which brought no figures, ended at 14:30:30, 30 seconds ago,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: SubscriptionsDrawn.now.subtract(const Duration(hours: 2)),
+              lookedAt: SubscriptionsDrawn.now.subtract(
+                const Duration(seconds: 30),
+              ),
+            ),
+          ),
+        );
+      });
+
+      testWidgets(
+        'when you click Claude and then its head, '
+        'then Second says the look brought nothing new, and still that it was read 2 h ago (L660).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, claudeMark);
+
+          await tapInProviders(tester, claudeHead);
+
+          expect(secondSays(tester), ['nothing new · read 2 h ago']);
+        },
+      );
+
+      testWidgets(
+        'when you click Claude and its head, and the look is a minute old, '
+        'then Second says only that it was read 2 h ago (L660).',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, claudeMark);
+          await tapInProviders(tester, claudeHead);
+          final before = secondSays(tester);
+
+          await tester.pump(const Duration(seconds: 31));
+
+          expect(
+            (before.join(), secondSays(tester).join()),
+            ('nothing new · read 2 h ago', 'read 2 h ago'),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Second's figures come from its chat 30 seconds ago, with no look of Ruddr's, "
+    'when you click Claude and then its head, '
+    'then Second says nothing of when it was read (L660).',
+    (tester) async {
+      await showDesktop(
+        tester,
+        FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: SubscriptionsDrawn.now.subtract(
+                const Duration(seconds: 30),
+              ),
+            ),
+          ),
+        ),
+      );
+      await openProvidersPanel(tester, claudeMark);
+
+      await tapInProviders(tester, claudeHead);
+
+      expect(secondSays(tester), isEmpty);
     },
   );
 

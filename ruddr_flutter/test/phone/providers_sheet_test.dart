@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -674,6 +675,176 @@ void main() {
             findsOneWidget,
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr's look at Second, which brought the figures it had, ended 30 seconds ago, "
+    "when you tap the vendors' half of Home's foot and then Claude's head, "
+    'then Second says it was read just now, as on the desktop (L660).',
+    (tester) async {
+      final ended = SubscriptionsDrawn.now.subtract(
+        const Duration(seconds: 30),
+      );
+      await showPhone(
+        tester,
+        FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: ended,
+              broughtAt: ended,
+            ),
+          ),
+        ),
+      );
+      await openProvidersSheet(tester);
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      expect(providersWords(tester), contains('read just now'));
+    },
+  );
+
+  testWidgets(
+    "Given Second read 2 h ago, and Ruddr's last look at it, which brought no figures, ended 30 seconds ago, "
+    "when you tap the vendors' half of Home's foot and then Claude's head, "
+    'then Second says both, whole, as on the desktop (L660).',
+    (tester) async {
+      await showPhone(
+        tester,
+        FakeBackend(
+          machine: SubscriptionsDrawn.machineWith(
+            second: SubscriptionsDrawn.secondWith(
+              readAt: SubscriptionsDrawn.now.subtract(const Duration(hours: 2)),
+              lookedAt: SubscriptionsDrawn.now.subtract(
+                const Duration(seconds: 30),
+              ),
+            ),
+          ),
+        ),
+      );
+      await openProvidersSheet(tester);
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      final says = inProvidersPanel(
+        find.text('nothing new · read 2 h ago', findRichText: true),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(says).didExceedMaxLines,
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Second on Max, out until Sun 02:31, and Ruddr's look at it, which brought its figures, ended 30 seconds ago, "
+    "when you tap the vendors' half of Home's foot and then Claude's head, "
+    'then its name and "read just now" both stand whole (L660).',
+    (tester) async {
+      final ended = PlansDrawn.now.subtract(const Duration(seconds: 30));
+      await showPhone(
+        tester,
+        FakeBackend(
+          machine: ProvidersDrawn.machine.copyWith(
+            subscriptions: [
+              PlansDrawn.mainWith(weekUsed: 7),
+              PlansDrawn.secondOutWith(readAt: ended, broughtAt: ended),
+            ],
+          ),
+        ),
+      );
+      await openProvidersSheet(tester);
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      bool cut(String words) => tester
+          .renderObject<RenderParagraph>(
+            inProvidersPanel(find.text(words, findRichText: true)),
+          )
+          .didExceedMaxLines;
+      expect(
+        (name: cut('Second'), says: cut('read just now')),
+        (name: false, says: false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a subscription named after its studio, its token not confirmed yet, and Ruddr's look at it under way, "
+    "when you tap the vendors' half of Home's foot and then Claude's head, "
+    "then its row still says that it isn't confirmed (S779).",
+    (tester) async {
+      final now = PlansDrawn.now;
+      await showPhone(
+        tester,
+        FakeBackend(
+          machine: ProvidersDrawn.machine.copyWith(
+            subscriptions: [
+              PlansDrawn.mainWith(weekUsed: 7),
+              Subscription(
+                vendor: AgentKind.claude,
+                id: 2,
+                name: 'The harbor studio, second account',
+                plan: SubscriptionPlan.max,
+                unconfirmedSince: now.subtract(const Duration(minutes: 5)),
+                lookingSince: now.subtract(const Duration(seconds: 2)),
+              ),
+            ],
+          ),
+        ),
+      );
+      await openProvidersSheet(tester);
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      final says = inProvidersPanel(
+        find.textContaining('not confirmed yet', findRichText: true),
+      );
+      final row = tester.renderObject<RenderParagraph>(says);
+      expect(
+        (row.text.toPlainText(), row.didExceedMaxLines),
+        ('reading… · not confirmed yet', false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a subscription named after its studio, its token not confirmed yet, and Ruddr's look at it, which brought no figures, ended 30 seconds ago, "
+    "when you tap the vendors' half of Home's foot and then Claude's head, "
+    "then its row still says that it isn't confirmed (S779).",
+    (tester) async {
+      final now = PlansDrawn.now;
+      await showPhone(
+        tester,
+        FakeBackend(
+          machine: ProvidersDrawn.machine.copyWith(
+            subscriptions: [
+              PlansDrawn.mainWith(weekUsed: 7),
+              Subscription(
+                vendor: AgentKind.claude,
+                id: 2,
+                name: 'The harbor studio, second account',
+                plan: SubscriptionPlan.max,
+                unconfirmedSince: now.subtract(const Duration(minutes: 5)),
+                lookedAt: now.subtract(const Duration(seconds: 30)),
+              ),
+            ],
+          ),
+        ),
+      );
+      await openProvidersSheet(tester);
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      final says = inProvidersPanel(
+        find.textContaining('not confirmed yet', findRichText: true),
+      );
+      final row = tester.renderObject<RenderParagraph>(says);
+      expect(
+        (row.text.toPlainText(), row.didExceedMaxLines),
+        ('nothing new · not confirmed yet', false),
       );
     },
   );

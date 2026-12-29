@@ -2782,6 +2782,7 @@ Subscription? subscriptionOf(
     lookingSince: subscription.lookingSince,
     lookedAt: subscription.lookedAt,
     unconfirmedSince: subscription.unconfirmedSince,
+    broughtAt: subscription.broughtAt,
   );
 }
 

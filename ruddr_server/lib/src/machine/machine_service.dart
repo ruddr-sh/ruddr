@@ -2361,13 +2361,15 @@ $out.Flush()
         startsNew: false,
         plan: plan,
         // Ruddr's look at it with no message (S663): one under way, and
-        // the last one's end while it brought no windows newer than these.
+        // the last one's end, while it brought no windows newer than these,
+        // or while it brought some (L660).
         lookingSince: id == null ? null : tokenReads?.lookingSince(id),
         lookedAt: switch (id == null ? null : tokenReads?.lookedBare(id)) {
           final at? when reading == null || at.isAfter(reading.at) => at,
           _ => null,
         },
         unconfirmedSince: unconfirmedSince,
+        broughtAt: id == null ? null : tokenReads?.lookedWell(id),
       );
     }
 
