@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
+import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectList;
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
@@ -71,6 +72,23 @@ void main() {
       await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
 
       final builds = await buildsOf<ChatList>(
+        () => showView(tester, 'Projects'),
+      );
+
+      expect(builds, 1);
+    },
+  );
+
+  testWidgets(
+    'Given the chats of five projects and their teams in a desktop window, none open, '
+    'when you click Projects, '
+    'then the projects at its foot build once, '
+    'and not again as the views above them open (A580).',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+
+      final builds = await buildsOf<ProjectList>(
         () => showView(tester, 'Projects'),
       );
 

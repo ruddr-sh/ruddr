@@ -543,13 +543,6 @@ class _ViewsOf extends HookConsumerWidget {
     ref.listen(openNumbersProvider, (_, _) {});
     final choices = ref.watch(railChoicesProvider);
     final scroll = useViewsScroll(ref, view: rail.view, lens: choices.lens);
-    // Projects' Find, over the projects at the foot; Chats' lists over it all
-    // ([RailFound]).
-    final finds = ref.watch(
-      railFindProvider.select(
-        (find) => find?.view == RailView.projects ? find : null,
-      ),
-    );
     final listed = listedIn(
       chats,
       projects: projects,
@@ -665,13 +658,8 @@ class _ViewsOf extends HookConsumerWidget {
                               constraints: BoxConstraints(
                                 maxHeight: below.maxHeight / 2,
                               ),
-                              child: GlideScrollView(
-                                child: ProjectList(
-                                  find: finds?.view == RailView.projects
-                                      ? ref.watch(projectsFindProvider)
-                                      : '',
-                                  picked: finds?.project,
-                                ),
+                              child: const GlideScrollView(
+                                child: _ProjectsFoot(),
                               ),
                             ),
                           ],
@@ -683,6 +671,27 @@ class _ViewsOf extends HookConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The projects at the rail's foot, and while Projects' Find looks, those it
+/// finds; Chats' lists over the views ([RailFound]). It reads Find by
+/// itself, so that the layouts around it place it frame after frame, and
+/// never build it (A181).
+class _ProjectsFoot extends ConsumerWidget {
+  const _ProjectsFoot();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final find = ref.watch(
+      railFindProvider.select(
+        (find) => find?.view == RailView.projects ? find : null,
+      ),
+    );
+    return ProjectList(
+      find: find == null ? '' : ref.watch(projectsFindProvider),
+      picked: find?.project,
     );
   }
 }
