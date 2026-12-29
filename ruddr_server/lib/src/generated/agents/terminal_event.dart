@@ -29,6 +29,7 @@ abstract class TerminalEvent
     this.bytes,
     this.reason,
     this.exitCode,
+    this.endedAt,
   });
 
   factory TerminalEvent({
@@ -39,6 +40,7 @@ abstract class TerminalEvent
     _idt.ByteData? bytes,
     String? reason,
     int? exitCode,
+    DateTime? endedAt,
   }) = _TerminalEventImpl;
 
   factory TerminalEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -56,6 +58,9 @@ abstract class TerminalEvent
           : _is.ByteDataJsonExtension.fromJson(jsonSerialization['bytes']),
       reason: jsonSerialization['reason'] as String?,
       exitCode: jsonSerialization['exitCode'] as int?,
+      endedAt: jsonSerialization['endedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['endedAt']),
     );
   }
 
@@ -82,6 +87,10 @@ abstract class TerminalEvent
 
   int? exitCode;
 
+  /// ended: when, as hc keeps it, of a program that ended before this watch
+  /// opened (A627); null for one that ends while it's watched, now.
+  DateTime? endedAt;
+
   /// Returns a shallow copy of this [TerminalEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -93,6 +102,7 @@ abstract class TerminalEvent
     _idt.ByteData? bytes,
     String? reason,
     int? exitCode,
+    DateTime? endedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -105,6 +115,7 @@ abstract class TerminalEvent
       if (bytes != null) 'bytes': bytes?.toJson(),
       if (reason != null) 'reason': reason,
       if (exitCode != null) 'exitCode': exitCode,
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
     };
   }
 
@@ -119,6 +130,7 @@ abstract class TerminalEvent
       if (bytes != null) 'bytes': bytes?.toJson(),
       if (reason != null) 'reason': reason,
       if (exitCode != null) 'exitCode': exitCode,
+      if (endedAt != null) 'endedAt': endedAt?.toJson(),
     };
   }
 
@@ -139,6 +151,7 @@ class _TerminalEventImpl extends TerminalEvent {
     _idt.ByteData? bytes,
     String? reason,
     int? exitCode,
+    DateTime? endedAt,
   }) : super._(
          kind: kind,
          cols: cols,
@@ -147,6 +160,7 @@ class _TerminalEventImpl extends TerminalEvent {
          bytes: bytes,
          reason: reason,
          exitCode: exitCode,
+         endedAt: endedAt,
        );
 
   /// Returns a shallow copy of this [TerminalEvent]
@@ -161,6 +175,7 @@ class _TerminalEventImpl extends TerminalEvent {
     Object? bytes = _Undefined,
     Object? reason = _Undefined,
     Object? exitCode = _Undefined,
+    DateTime? endedAt = const _is.$UndefinedDateTime(),
   }) {
     return TerminalEvent(
       kind: kind ?? this.kind,
@@ -170,6 +185,7 @@ class _TerminalEventImpl extends TerminalEvent {
       bytes: bytes is _idt.ByteData? ? bytes : this.bytes?.clone(),
       reason: reason is String? ? reason : this.reason,
       exitCode: exitCode is int? ? exitCode : this.exitCode,
+      endedAt: endedAt is _is.UndefinedSentinel ? this.endedAt : endedAt,
     );
   }
 }

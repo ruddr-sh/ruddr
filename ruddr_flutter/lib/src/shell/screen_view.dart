@@ -8,13 +8,14 @@ import 'package:xterm2/xterm.dart' as xterm;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
-import '../model/live_terminal.dart' show AgentTerminal, TerminalOf;
+import '../model/live_terminal.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
@@ -27,13 +28,17 @@ import '../widgets/state_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'chat_composer.dart';
+import 'chat_terminals.dart' show chatTerminalsProvider;
 import 'composer.dart';
 import 'copy_button.dart';
 import 'input_while_shown.dart';
 import 'keys_place.dart' show useKeysTerminal;
 import 'live_terminal.dart';
+import 'on_its_way.dart' show onItsWayAfter, useOnItsWay;
 import 'open_chat.dart';
+import 'project_terminals.dart' show endedWords;
 import 'terminal_links.dart';
+import 'time.dart';
 import 'window_bar.dart';
 import 'window_keys.dart';
 
@@ -391,41 +396,110 @@ class BoxSliver extends StatelessWidget {
   }
 }
 
-/// The muted notes at the terminal's top right, right-aligned, taking no
-/// click: first the narrow line while the terminal is [narrow] (n21, n32),
-/// standing at once as the terminal's first size tells it and fading as
-/// that changes later, then, while your keys go to it, the keys note
-/// ([KeysNote]), whose second line says how they come back, [giveBack],
-/// where something gives them back. Where its place is narrower than its
-/// line, as on the phone with its text larger, each is drawn as large as
-/// that holds it, over no more of the terminal's lines (A496).
-class TerminalNotes extends StatelessWidget {
+/// The muted notes at [terminal]'s top right, right-aligned, taking no
+/// click: first the narrow line while it's narrow (n21, n32), standing at
+/// once as the terminal's first size tells it and fading as that changes
+/// later, then what stands of its keys, one line in another's place
+/// ([KeysNote]; A627):
+/// - while your [keys] go to it, that they do, and how they come back,
+///   [giveBack], where something gives them back;
+/// - while it takes none, its screen not drawn again since a drop, that it
+///   doesn't, in the first's place, once that has held [onItsWayAfter], so
+///   that a short drop changes nothing;
+/// - once it ended, whether they're yours or not, when it did, and that its
+///   PC's restart ended it where it did: one of yours whenever you open it,
+///   an agent's where it ended with its view open, a drop between included.
+///   A sign-in says its end itself.
+///
+/// Where its place is narrower than its line, as on the phone with its text
+/// larger, each is drawn as large as that holds it, over no more of the
+/// terminal's lines (A496).
+class TerminalNotes extends HookConsumerWidget {
   const TerminalNotes({
     super.key,
-    required this.narrow,
+    required this.terminal,
     required this.keys,
     required this.giveBack,
   });
 
-  /// Whether the terminal is narrow; null until its size is told.
-  final bool? narrow;
+  final TerminalOf terminal;
   final bool keys;
   final String? giveBack;
 
+  /// What the keys' note says while they go to the terminal, and while it
+  /// takes none.
+  static const _goes = 'Your keys go to the terminal as you type.';
+  static const _takesNone = "The terminal takes no keys until it's back.";
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (narrow, end) = ref.watch(
+      liveTerminalProvider(
+        terminal,
+      ).select((screen) => (screen.narrow, screen.end)),
+    );
+    final away = useTerminalAway(ref, terminal);
+    // One of yours as the server lists it, which says when it ended.
+    final (:ran, :endedAt) = switch (terminal) {
+      YourTerminal(:final address, :final chat) => ref.watch(
+        chatTerminalsProvider(chat).select((listed) {
+          final yours = listed.value
+              ?.where((each) => each.address == address)
+              .firstOrNull;
+          return (ran: !(yours?.running ?? true), endedAt: yours?.endedAt);
+        }),
+      ),
+      _ => (ran: false, endedAt: end?.at),
+    };
+    final at = endedAt;
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => at == null ? null : stampLabelChanges(at, now),
+    );
+    final ended = (ran || end != null) && terminal is! SignInTerminal
+        ? [
+            endedWords(at, now),
+            if (end?.restarted ?? false) 'as your PC restarted',
+          ].join(', ')
+        : null;
+    // As its agent comes back in a terminal of its own, it goes as it stood.
+    final said = useAsItStood(ended, leaving: ended == null);
     return IgnorePointer(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (narrow case final narrow?) NarrowNote(shown: narrow),
-          KeysNote(shown: keys, giveBack: giveBack),
+          Stack(
+            alignment: Alignment.topRight,
+            children: [
+              KeysNote(
+                shown: keys && !away && ended == null,
+                lines: [_goes, ?giveBack],
+              ),
+              KeysNote(
+                shown: keys && away && ended == null,
+                lines: [_takesNone, ?giveBack],
+              ),
+              KeysNote(shown: ended != null, lines: [?said]),
+            ],
+          ),
         ],
       ),
     );
   }
 }
+
+/// Whether [terminal]'s screen isn't drawn again since a drop, once that has
+/// held [onItsWayAfter] (loading.md): what says that it takes no keys then
+/// says so, as a shorter one goes unsaid ([LiveScreen.away]).
+bool useTerminalAway(WidgetRef ref, TerminalOf terminal) =>
+    useOnItsWay(
+      ref.watch(liveTerminalProvider(terminal).select((screen) => screen.away))
+          ? true
+          : null,
+    ) ??
+    false;
 
 /// The muted line at the terminal's top right while it's narrower than the
 /// agent's screen's readers need, [shown] (`.narrow`; terminal.md, *Its
@@ -467,34 +541,32 @@ class NarrowNote extends StatelessWidget {
   }
 }
 
-/// The muted note at the terminal's top right while your keys go to it
-/// (`.kmute`; terminal.md, n25), right-aligned on two lines: the second
-/// says how they come back, [giveBack], where something gives them back;
-/// with nothing to, as the phone's sheet of your terminals, which has no
-/// box (A257), the first alone. It fades in as the terminal takes the keys
-/// and out as it gives them back, and takes no click.
+/// A muted note at the terminal's top right on what stands of its keys
+/// (`.kmute`; terminal.md, n25), its [lines] right-aligned: that they go to
+/// it, then how they come back, where something gives them back; with
+/// nothing to, as the phone's sheet of your terminals, which has no box
+/// (A257), the first alone. It fades in, as the terminal takes the keys, and
+/// out as it gives them back, and takes no click.
 class KeysNote extends StatelessWidget {
-  const KeysNote({super.key, required this.shown, required this.giveBack});
+  const KeysNote({super.key, required this.shown, required this.lines});
 
   final bool shown;
-  final String? giveBack;
+  final List<String> lines;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return IgnorePointer(
-      child: StateFade(
-        on: shown,
-        builder: (context, t, note) =>
-            t == 0 ? const SizedBox.shrink() : Opacity(opacity: t, child: note),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            ['Your keys go to the terminal as you type.', ?giveBack].join('\n'),
-            textAlign: TextAlign.right,
-            softWrap: false,
-            style: TextStyle(fontSize: 11.5, height: 1.5, color: palette.ink3),
-          ),
+    return StateFade(
+      on: shown,
+      builder: (context, t, note) =>
+          t == 0 ? const SizedBox.shrink() : Opacity(opacity: t, child: note),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          lines.join('\n'),
+          textAlign: TextAlign.right,
+          softWrap: false,
+          style: TextStyle(fontSize: 11.5, height: 1.5, color: palette.ink3),
         ),
       ),
     );
@@ -681,6 +753,123 @@ final _standsFor = {
   PhysicalKeyboardKey.slash: '/',
 };
 
+/// What each key of a real keyboard does in a terminal whose keys are yours
+/// (terminal.md, *The message box and the keys*), the same on the desktop
+/// and in the phone's view, a window as narrow as a phone or a keyboard
+/// attached to one (A627):
+/// - Ctrl+C with something selected, ⌘C on the Mac, copies it ([copy]);
+/// - Ctrl+` gives the keys back, [giveBack], and never reaches the program,
+///   as in VS Code's own terminal;
+/// - every key held with Ctrl and Shift, and Ctrl with Tab, Enter or 1 to 4,
+///   is the app's, as a key held with Meta, which a terminal has none for;
+/// - Ctrl+V, Shift+Insert or ⌘V pastes the clipboard's text, [paste];
+/// - any other is pressed, as a terminal sends it ([keyOf]; A356), [press].
+///
+/// While Ctrl+C asks, [asking], Enter gives your yes and Esc takes it back,
+/// [answer] hearing it, and no other reaches the program; and none does
+/// while the terminal takes no keys, [takes].
+final class TerminalKeyboard {
+  const TerminalKeyboard({
+    required this.onPhone,
+    required this.takes,
+    required this.copy,
+    required this.giveBack,
+    required this.press,
+    required this.paste,
+    this.asking = false,
+    this.answer,
+    this.typesInField = false,
+  });
+
+  /// Whether the app stands on a phone, which has no Ctrl+/ of its own.
+  final bool onPhone;
+
+  /// Whether what you press reaches the program now
+  /// ([LiveScreen.takesKeys]).
+  final bool Function() takes;
+
+  /// Copies what's selected; false with nothing selected.
+  final bool Function() copy;
+
+  final VoidCallback giveBack;
+  final void Function(TerminalPress key) press;
+
+  /// Pastes the clipboard's text, as it comes.
+  final void Function(Future<String?> text) paste;
+
+  final bool asking;
+  final void Function(bool send)? answer;
+
+  /// Whether a field under it types what a key types, Backspace and Enter
+  /// too, in the order you typed, an accent joined to its letter
+  /// (`KeyboardKeys`): those go on to it.
+  final bool typesInField;
+
+  /// Whether [event] is Ctrl+C, ⌘C on the Mac, with something selected,
+  /// which it copies.
+  bool copies(KeyEvent event) =>
+      event is KeyDownEvent &&
+      event.logicalKey == LogicalKeyboardKey.keyC &&
+      heldAsIn(primaryKey(LogicalKeyboardKey.keyC)) &&
+      copy();
+
+  KeyEventResult hears(KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (copies(event)) return KeyEventResult.handled;
+    final keyboard = HardwareKeyboard.instance;
+    if (Keys.terminal.accepts(event, keyboard)) {
+      giveBack();
+      return KeyEventResult.handled;
+    }
+    // Ctrl+Tab is the window's, back through the chats opened (A370), as
+    // Ctrl+Shift+Tab is, by the rule for Ctrl and Shift below.
+    if (Keys.olderChat.accepts(event, keyboard)) return KeyEventResult.ignored;
+    // Ctrl+/ is the window's too, Keys (A394), where a program would read it
+    // as Ctrl+_: on a desktop alone, as the window binds it.
+    if (!onPhone && Keys.showKeys.accepts(event, keyboard)) {
+      return KeyEventResult.ignored;
+    }
+    // A paste goes as the terminal pastes, bracketed once the program asks
+    // for it, before what you type after it.
+    if (!asking && _pastes(event, keyboard)) {
+      paste(Clipboard.getData(Clipboard.kTextPlain).then((data) => data?.text));
+      return KeyEventResult.handled;
+    }
+    // The terminal presses no key with Meta, and one held with it never goes
+    // without it.
+    if (keyboard.isMetaPressed) return KeyEventResult.ignored;
+    // A key with Ctrl and Shift is the app's.
+    if (keyboard.isControlPressed &&
+        keyboard.isShiftPressed &&
+        !keyboard.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = keyOf(
+      event,
+      shifted: keyboard.isShiftPressed,
+      ctrl: keyboard.isControlPressed,
+      alt: keyboard.isAltPressed,
+    );
+    if (asking) {
+      if (key == _enter) answer?.call(true);
+      if (key == _esc) answer?.call(false);
+      return KeyEventResult.handled;
+    }
+    if (key == null) return KeyEventResult.ignored;
+    if (!takes()) return KeyEventResult.handled;
+    if (typesInField && _typed(key)) return KeyEventResult.ignored;
+    press(key);
+    return KeyEventResult.handled;
+  }
+
+  /// Whether a field types [key] itself: what types a character, and
+  /// Backspace and Enter alone.
+  static bool _typed(TerminalPress key) =>
+      key.text != null && !key.ctrl && !key.alt ||
+      key == _enter ||
+      key == _backspace;
+}
+
 /// The keys of [terminal] (terminal.md, *The message box and the keys*): its
 /// [focus], which only [take] lets it have, as a click in it does, so that
 /// a drag, which only selects, never takes it ([TakenFocusNode]); and
@@ -705,20 +894,17 @@ final _standsFor = {
 
 /// A terminal, [terminal], on the chat's ground, edge to edge
 /// ([TerminalScreen]), whose lines never wrap. A click in it, [onClick],
-/// takes the keys, and then each key goes to it but Ctrl+`, which gives
-/// them back, [onGiveBack], and Ctrl+V, Shift+Insert or ⌘V, which paste the
-/// clipboard's text, [onPaste]; a drag only selects. A click with Ctrl held
-/// on a link opens it instead. What you select, Ctrl+C copies, the keys
+/// takes the keys, and then each key goes to it as [TerminalKeyboard] says:
+/// [onKey], but Ctrl+`, which gives them back, [onGiveBack], and what pastes
+/// the clipboard's text, [onPaste]; a drag only selects. A click with Ctrl
+/// held on a link opens it instead. What you select, Ctrl+C copies, the keys
 /// yours or not, a wrapped address as one line ([copyTerminalSelection]):
 /// it goes to the terminal only with nothing selected (terminal.md, *Ctrl+C
-/// copies what you selected*). The narrow line stands at its top right
-/// while the terminal is narrow, and the keys note while they're yours.
+/// copies what you selected*). Its notes stand at its top right
+/// ([TerminalNotes]).
 ///
-/// The agent's and yours take each key with Ctrl or Alt alike, as a
-/// terminal sends it ([keyOf]; A356), and leave to the app every key held
-/// with Ctrl and Shift, whose keys they are, as Ctrl+Shift+` and
-/// Ctrl+Shift+N (A257), and Ctrl with Enter or 1 to 4. The agent's asks
-/// first on Ctrl+C ([asking]); yours sends it, as a shell is no agent.
+/// The agent's and yours take each key alike. The agent's asks first on
+/// Ctrl+C ([asking]); yours sends it, as a shell is no agent.
 class KeyedTerminal extends HookConsumerWidget {
   const KeyedTerminal({
     super.key,
@@ -753,9 +939,6 @@ class KeyedTerminal extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final keys = useListenable(focus).hasFocus;
     final onPhone = ref.watch(onPhoneProvider);
-    final narrow = ref.watch(
-      liveTerminalProvider(terminal).select((screen) => screen.narrow),
-    );
     useValueListenable(KeyLayout.now);
     final selection = useTerminalController();
     // What you select with the keys not yours takes the focus of its own,
@@ -774,79 +957,26 @@ class KeyedTerminal extends HookConsumerWidget {
       selection.addListener(moved);
       return () => selection.removeListener(moved);
     }, [selection, focus]);
-    // Ctrl+C, ⌘C on the Mac, copies what's selected, if anything is.
-    bool copied(KeyEvent event) {
-      if (event is! KeyDownEvent ||
-          event.logicalKey != LogicalKeyboardKey.keyC ||
-          !heldAsIn(primaryKey(LogicalKeyboardKey.keyC))) {
-        return false;
-      }
-      return copyTerminalSelection(
-        ref.read(liveTerminalProvider(terminal)).terminal,
-        selection,
-      );
-    }
+    LiveScreen screen() => ref.read(liveTerminalProvider(terminal));
+    final keyboard = TerminalKeyboard(
+      onPhone: onPhone,
+      takes: () => screen().takesKeys,
+      copy: () => copyTerminalSelection(screen().terminal, selection),
+      giveBack: onGiveBack,
+      press: onKey,
+      paste: onPaste,
+      asking: asking,
+      answer: onAnswer,
+    );
 
     return Focus(
       focusNode: selected,
-      onKeyEvent: (node, event) =>
-          copied(event) ? KeyEventResult.handled : KeyEventResult.ignored,
+      onKeyEvent: (node, event) => keyboard.copies(event)
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored,
       child: Focus(
         focusNode: focus,
-        onKeyEvent: (node, event) {
-          if (event is KeyUpEvent) return KeyEventResult.ignored;
-          if (copied(event)) return KeyEventResult.handled;
-          final keyboard = HardwareKeyboard.instance;
-          // Ctrl+` gives the keys back, and never reaches the agent, as in
-          // VS Code's own terminal.
-          if (Keys.terminal.accepts(event, keyboard)) {
-            onGiveBack();
-            return KeyEventResult.handled;
-          }
-          // Ctrl+Tab is the window's, back through the chats opened (A370),
-          // as Ctrl+Shift+Tab is, by the rule for Ctrl and Shift below.
-          if (Keys.olderChat.accepts(event, keyboard)) {
-            return KeyEventResult.ignored;
-          }
-          // Ctrl+/ is the window's too, Keys (A394), where a program would
-          // read it as Ctrl+_: on a desktop alone, as the window binds it.
-          if (!onPhone && Keys.showKeys.accepts(event, keyboard)) {
-            return KeyEventResult.ignored;
-          }
-          // A paste goes as the terminal pastes, bracketed once the program
-          // asks for it, before what you type after it.
-          if (!asking && _pastes(event, keyboard)) {
-            onPaste(
-              Clipboard.getData(
-                Clipboard.kTextPlain,
-              ).then((data) => data?.text),
-            );
-            return KeyEventResult.handled;
-          }
-          // The terminal presses no key with Meta, and one held with it
-          // never goes without it.
-          if (keyboard.isMetaPressed) return KeyEventResult.ignored;
-          // A key with Ctrl and Shift is the app's.
-          if (keyboard.isControlPressed &&
-              keyboard.isShiftPressed &&
-              !keyboard.isAltPressed) {
-            return KeyEventResult.ignored;
-          }
-          final key = keyOf(
-            event,
-            shifted: keyboard.isShiftPressed,
-            ctrl: keyboard.isControlPressed,
-            alt: keyboard.isAltPressed,
-          );
-          if (asking) {
-            if (key == _enter) onAnswer?.call(true);
-            if (key == _esc) onAnswer?.call(false);
-            return KeyEventResult.handled;
-          }
-          if (key == null) return KeyEventResult.ignored;
-          onKey(key);
-          return KeyEventResult.handled;
-        },
+        onKeyEvent: (node, event) => keyboard.hears(event),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -862,7 +992,7 @@ class KeyedTerminal extends HookConsumerWidget {
               top: 8,
               right: 12,
               child: TerminalNotes(
-                narrow: narrow,
+                terminal: terminal,
                 keys: keys,
                 giveBack:
                     'Press ${keyName(Keys.terminal)} to give the input back.',
@@ -875,7 +1005,7 @@ class KeyedTerminal extends HookConsumerWidget {
   }
 }
 
-/// Enter and Esc alone, which answer Ctrl+C's question.
+/// Enter, Esc and Backspace alone: the first two answer Ctrl+C's question.
 const TerminalPress _enter = (
   key: xterm.TerminalKey.enter,
   ctrl: false,
@@ -885,6 +1015,14 @@ const TerminalPress _enter = (
 );
 const TerminalPress _esc = (
   key: xterm.TerminalKey.escape,
+  ctrl: false,
+  alt: false,
+  shift: false,
+  text: null,
+);
+
+const TerminalPress _backspace = (
+  key: xterm.TerminalKey.backspace,
   ctrl: false,
   alt: false,
   shift: false,

@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:xterm2/xterm.dart' as xterm;
 
 import '../backend/backend.dart';
+import '../backend/clock.dart' show clockProvider;
 import '../model/chat.dart';
 import '../model/live_terminal.dart';
 import '../theme/palette.dart';
@@ -46,7 +47,7 @@ final liveTerminalProvider = NotifierProvider.autoDispose
 /// menu and Ctrl+` ask (A124): one in hc, whose program hasn't exited, while
 /// it isn't paused; or one that starts as it's opened, at rest with no
 /// process ([Chat.asleep], [OpenScreen.open]). The server keeps an exited
-/// agent's terminal id, and refuses to watch it.
+/// agent's terminal id, and gives its last screen and its end alone.
 bool hasLiveTerminal(Chat chat) =>
     chat.asleep ||
     chat.agentId != null && chat.stop != AgentStop.exited && !chat.paused;
@@ -60,6 +61,8 @@ class LiveScreen {
     required this.terminal,
     this.cols = 0,
     this.narrow,
+    this.away = false,
+    this.end,
     this.over = false,
     this.refusal,
   });
@@ -74,6 +77,14 @@ class LiveScreen {
   /// says; null until its stream told its size.
   final bool? narrow;
 
+  /// Whether its watch dropped and its screen isn't drawn again yet: what
+  /// shows is from before.
+  final bool away;
+
+  /// Its program's end, once its watch told it: when, and whether its PC's
+  /// restart ended it ([TerminalEnded]).
+  final ({DateTime at, bool restarted})? end;
+
   /// Whether its watch ended, as a sign-in's does once its subscription
   /// was kept (S411), or was refused ([refusal]).
   final bool over;
@@ -81,6 +92,19 @@ class LiveScreen {
   /// What its watch was refused with, its end, as a sign-in that kept
   /// nothing ends; none while it runs, or once it ended done.
   final Object? refusal;
+
+  /// Whether what you type in it reaches its program.
+  bool get takesKeys => !away && end == null && !over;
+
+  /// It with its screen drawn again: no longer [away].
+  LiveScreen drawnAgain() => LiveScreen(
+    terminal: terminal,
+    cols: cols,
+    narrow: narrow,
+    end: end,
+    over: over,
+    refusal: refusal,
+  );
 }
 
 /// [terminal], a chat's agent's or a terminal of yours, watched as soon as
@@ -89,11 +113,11 @@ class LiveScreen {
 /// ([tellSize]): each output written into its emulator as it comes, a
 /// character split between two kept whole, and how much of it was drawn
 /// told back once a frame has drawn it. After a drop it is watched again by
-/// the backend, in a terminal of its own from the new watch's first event,
+/// the backend, in a terminal of its own from the new watch's first output,
 /// which paints the screen whole, so what showed until then stays until it
-/// does. Its program's end ends it, and a refusal leaves what it showed. A
-/// new agent in the chat, as when it resumes, is a new terminal of the
-/// agent's.
+/// does ([LiveScreen.away]). Its program's end ends it, and a refusal
+/// leaves what it showed. A new agent in the chat, as when it resumes, is a
+/// new terminal of the agent's.
 ///
 /// What you type goes to it as bytes, as a terminal sends them, in the
 /// program's modes ([press], [paste]; terminal.md, *Your keys reach the
@@ -102,7 +126,9 @@ class LiveScreen {
 /// set ([KittyFlags]), each terminal's from its watch's paint on, as hc
 /// paints them. It all goes in the order you typed it, a paste
 /// whose text the clipboard hasn't given yet holding what you typed after
-/// it; once the watch ends, what still waits goes nowhere.
+/// it; once the watch drops or ends, what still waits goes nowhere, and so
+/// does what you type before its screen is drawn again: it would answer
+/// what you haven't seen ([LiveScreen.takesKeys]; A627).
 class LiveTerminal extends Notifier<LiveScreen> {
   LiveTerminal(this.of);
 
@@ -127,8 +153,17 @@ class LiveTerminal extends Notifier<LiveScreen> {
   var _written = 0;
   var _telling = false;
 
-  /// Whether the watch's next event starts a terminal of its own.
+  /// Whether its watch dropped and has brought no output since: its next
+  /// starts a terminal of its own, at the size the new watch told, if any.
   var _anew = false;
+  TerminalSized? _anewAt;
+
+  /// Whether its watch ever brought output: an agent's that ended before you
+  /// opened it, as one at rest that starts as you do, has no end to say.
+  var _seen = false;
+
+  /// Told as you press a key in it, or paste ([presses]).
+  final _presses = _Presses();
 
   /// What you typed behind a paste whose text hasn't come yet, in the order
   /// you typed it: each a [_Paste], or what you typed, as its bytes go.
@@ -151,6 +186,8 @@ class LiveTerminal extends Notifier<LiveScreen> {
     }
     _written = 0;
     _anew = false;
+    _anewAt = null;
+    _seen = false;
     _sized = null;
     final screen = LiveScreen(terminal: _terminal());
     final view = _view = StreamController<TerminalViewEvent>();
@@ -216,10 +253,14 @@ class LiveTerminal extends Notifier<LiveScreen> {
     _view?.add(sized);
   }
 
+  /// Told as you press a key in it, or paste, that it takes: what you
+  /// selected in it goes then ([TerminalScreen]).
+  Listenable get presses => _presses;
+
   /// Types [data] into the terminal, as its bytes, after any paste still
-  /// waiting for its text.
+  /// waiting for its text; nowhere while it takes no keys.
   void type(String data) {
-    if (data.isEmpty) return;
+    if (data.isEmpty || !state.takesKeys) return;
     if (_waiting.isNotEmpty) {
       _waiting.add(data);
       return;
@@ -240,6 +281,8 @@ class LiveTerminal extends Notifier<LiveScreen> {
   /// Ctrl+← `CSI 1;5D` (A356). A character none of them sends types itself,
   /// but with Ctrl held.
   void pressKey(TerminalPress key) {
+    if (!state.takesKeys) return;
+    _presses.tell();
     final terminal = state.terminal;
     final alternate = terminal.isUsingAltBuffer;
     final sent = terminal.inputHandler?.call(
@@ -267,6 +310,8 @@ class LiveTerminal extends Notifier<LiveScreen> {
   /// bracketed once the program asked for it, as a terminal pastes: before
   /// what you type after it, and nothing when it comes empty or fails.
   void paste(Future<String?> text) {
+    if (!state.takesKeys) return;
+    _presses.tell();
     final paste = _Paste();
     _waiting.add(paste);
     unawaited(
@@ -299,30 +344,62 @@ class LiveTerminal extends Notifier<LiveScreen> {
   }
 
   void _heard(TerminalEvent event) {
-    if (_anew && event is! TerminalDropped) {
-      _anew = false;
-      state = LiveScreen(terminal: _terminal());
-    }
     switch (event) {
       case TerminalDropped():
         // The watch again counts its own output, from 0.
-        _anew = true;
         _written = 0;
-      case TerminalSized(:final cols, :final rows, :final narrow):
-        state.terminal.resize(cols, rows);
+        _anew = true;
+        _anewAt = null;
+        _waiting.clear();
         state = LiveScreen(
           terminal: state.terminal,
-          cols: cols,
-          narrow: narrow,
+          cols: state.cols,
+          narrow: state.narrow,
+          away: true,
         );
+      case TerminalSized() when _anew:
+        _anewAt = event;
+      case TerminalSized():
+        _sizeAt(event, state.terminal);
       case TerminalOutput(:final bytes):
+        // hc keeps no screen of one its PC's restart ended.
+        if (bytes.isEmpty) return;
+        _seen = true;
+        if (_anew) {
+          _anew = false;
+          final terminal = _terminal();
+          switch (_anewAt) {
+            case final size?:
+              _sizeAt(size, terminal);
+            case null:
+              state = LiveScreen(terminal: terminal, away: true);
+          }
+        }
         _decoder?.add(bytes);
         _written += bytes.length;
         _tellDrawn();
-      case TerminalEnded():
+      case TerminalEnded(:final at, :final restarted):
         _decoder?.close();
         _decoder = null;
+        if (of is AgentTerminal && !_seen) return;
+        state = LiveScreen(
+          terminal: state.terminal,
+          cols: state.cols,
+          narrow: state.narrow,
+          end: (at: at ?? ref.read(clockProvider).now(), restarted: restarted),
+        );
     }
+  }
+
+  /// Shows [terminal] at [size], as its watch told it.
+  void _sizeAt(TerminalSized size, xterm.Terminal terminal) {
+    terminal.resize(size.cols, size.rows);
+    state = LiveScreen(
+      terminal: terminal,
+      cols: size.cols,
+      narrow: size.narrow,
+      away: state.away,
+    );
   }
 
   /// Its watch ended, refused with [refusal] or done: what it showed stays.
@@ -332,13 +409,15 @@ class LiveTerminal extends Notifier<LiveScreen> {
       terminal: state.terminal,
       cols: state.cols,
       narrow: state.narrow,
+      end: state.end,
       over: true,
       refusal: refusal,
     );
   }
 
   /// Tells the watch open how much of its output was drawn, once the frame
-  /// that draws what came has: one telling a frame, however much came.
+  /// that draws what came has: one telling a frame, however much came. After
+  /// a drop, it takes your keys again from then on.
   void _tellDrawn() {
     if (_telling) return;
     _telling = true;
@@ -347,6 +426,7 @@ class LiveTerminal extends Notifier<LiveScreen> {
         _telling = false;
         if (_view case final view? when !view.isClosed) {
           view.add(TerminalDrawn(_written));
+          if (state.away && !_anew) state = state.drawnAgain();
         }
       })
       ..scheduleFrame();
@@ -513,6 +593,11 @@ final class _Flagged implements xterm.TerminalState {
   bool get graphemeClusterMode => _of.graphemeClusterMode;
   @override
   int get modifyOtherKeysMode => _of.modifyOtherKeysMode;
+}
+
+/// What tells that you pressed a key ([LiveTerminal.presses]).
+final class _Presses extends ChangeNotifier {
+  void tell() => notifyListeners();
 }
 
 /// A paste in a terminal, waiting for the clipboard's [text] until it
@@ -814,7 +899,8 @@ xterm.TerminalTheme _themeOn(
 /// with a tap on a touch screen; an address written over several lines
 /// read whole, and one its program marked as a link (OSC 8) opening its
 /// target ([terminalLinkAt]). Any other click or tap in it is [onClick]'s.
-/// What you select in it, [controller]'s, is what its screen view copies.
+/// What you select in it, [controller]'s, is what its screen view copies,
+/// until it's copied or you press a key in it ([LiveTerminal.presses]).
 class TerminalScreen extends HookConsumerWidget {
   const TerminalScreen({
     super.key,
@@ -878,6 +964,10 @@ class TerminalScreen extends HookConsumerWidget {
       () => terminal.mouseMode.reportScroll,
     );
     final pointer = controller;
+    useEffect(() {
+      live.presses.addListener(controller.clearSelection);
+      return () => live.presses.removeListener(controller.clearSelection);
+    }, [live, controller]);
     // The view, whose cells a click opens a link at.
     final shown = useMemoized(GlobalKey<xterm.TerminalViewState>.new);
     // Whether the mouse rests on a link with the primary key held, which
@@ -1220,9 +1310,11 @@ class TerminalScreen extends HookConsumerWidget {
 }
 
 /// A touch's pan of a terminal, which takes the drag once the finger moved
-/// as far as a drag one way takes to win, rather than twice that, as a pan
-/// does: so a drag up or down in a terminal standing in the phone's sheet
-/// is the terminal's, never the sheet's swipe.
+/// as far across, or as far up or down, as a drag one way takes to win,
+/// rather than twice that, as a pan does: so a drag up or down in a terminal
+/// standing in the phone's sheet is the terminal's, never the sheet's swipe.
+/// Its slant counts for nothing, so an iPhone's swipe from the edge, which
+/// counts what goes across alone, goes back over it (A627).
 class _TerminalPan extends PanGestureRecognizer {
   _TerminalPan({super.supportedDevices});
 
@@ -1247,13 +1339,11 @@ class _TerminalPan extends PanGestureRecognizer {
   bool hasSufficientGlobalDistanceToAccept(
     PointerDeviceKind pointerDeviceKind,
     double? deviceTouchSlop,
-  ) =>
-      super.hasSufficientGlobalDistanceToAccept(
-        pointerDeviceKind,
-        deviceTouchSlop,
-      ) ||
-      (_at - (_from ?? _at)).distance >
-          computeHitSlop(pointerDeviceKind, gestureSettings);
+  ) {
+    final moved = _at - (_from ?? _at);
+    return math.max(moved.dx.abs(), moved.dy.abs()) >
+        computeHitSlop(pointerDeviceKind, gestureSettings);
+  }
 }
 
 /// A live terminal's controller, for [TerminalScreen.controller]: what you

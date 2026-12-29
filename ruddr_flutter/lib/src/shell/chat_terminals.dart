@@ -22,7 +22,6 @@ import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'on_show.dart' show OnShow;
 import 'open_chat.dart' show openChatIdProvider, typeInProvider;
 import 'screen_view.dart' show KeyedTerminal, useTerminalKeys;
-import 'terminal_links.dart' show copyTerminalSelection;
 import 'window_bar.dart' show WindowFrameRegion;
 import 'window_keys.dart' show Keys;
 
@@ -633,16 +632,7 @@ class PhoneYourTerminal extends HookConsumerWidget {
     final selection = useTerminalController();
     // The terminal and its keys: a tap on either keeps the input there.
     final keysGroup = useMemoized(Object.new);
-    void press(String key) {
-      if (key == 'ctrl+c' &&
-          copyTerminalSelection(
-            ref.read(liveTerminalProvider(terminal)).terminal,
-            selection,
-          )) {
-        return;
-      }
-      live().press(key);
-    }
+    void press(TerminalPress key) => live().pressKey(key);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -657,7 +647,6 @@ class PhoneYourTerminal extends HookConsumerWidget {
               terminal: terminal,
               selection: selection,
               typing: typing,
-              waiting: false,
               onKey: press,
               // No box gives the keys back: the keyboard going down does.
               giveBack: null,
@@ -673,7 +662,11 @@ class PhoneYourTerminal extends HookConsumerWidget {
               10,
               _keysFoot + MediaQuery.paddingOf(context).bottom,
             ),
-            child: TerminalKeysRow(onKey: press),
+            child: TerminalKeysRow(
+              terminal: terminal,
+              selection: selection,
+              onKey: press,
+            ),
           ),
         ),
       ],

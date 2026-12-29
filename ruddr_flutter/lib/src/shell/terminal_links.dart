@@ -56,9 +56,11 @@ String? terminalTextIn(
 }
 
 /// Puts what [selection] holds of [terminal]'s screen on the clipboard
-/// ([terminalTextIn]), as Ctrl+C does with something selected; false, and
-/// nothing copied, with nothing selected, when Ctrl+C goes to the program
-/// (terminal.md, *Ctrl+C copies what you selected*).
+/// ([terminalTextIn]), as Ctrl+C does with something selected, and lets go
+/// of it, so that the next Ctrl+C goes to the program, as in VS Code's own
+/// terminal on Windows; false, and nothing copied, with nothing selected,
+/// when Ctrl+C goes to the program (terminal.md, *Ctrl+C copies what you
+/// selected*).
 bool copyTerminalSelection(
   xterm.Terminal terminal,
   xterm.TerminalController selection,
@@ -66,6 +68,7 @@ bool copyTerminalSelection(
   final text = terminalTextIn(terminal, selection);
   if (text == null) return false;
   unawaited(Clipboard.setData(ClipboardData(text: text)));
+  selection.clearSelection();
   return true;
 }
 

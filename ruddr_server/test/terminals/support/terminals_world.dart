@@ -238,6 +238,46 @@ final class TerminalsWorld {
     _stops.clear();
   }
 
+  /// Restarts the PC, as this server and hc's real core find it: the server
+  /// stopped, each process of the scratch core ended at once by its pid, as
+  /// a power cut ends them, and a core started again on what it kept, then
+  /// the server.
+  Future<void> pcRestarts() async {
+    await serverStops();
+    for (final process in _coresProcesses()) {
+      Process.killPid(process, ProcessSignal.sigkill);
+    }
+    await until(
+      () => _coresProcesses().isEmpty,
+      what: "the scratch core's processes to end",
+    );
+    core.pid = (await core.hc(['server', 'start']))['pid'] as int?;
+    await serverStarts();
+  }
+
+  /// The scratch core's processes, its holder's and its terminals' among
+  /// them, by the state folder each was started with, no other core's.
+  List<int> _coresProcesses() {
+    final state = 'XDG_STATE_HOME=${Directory(home).parent.path}/';
+    return [
+      for (final entry in Directory('/proc').listSync())
+        if (int.tryParse(entry.path.split('/').last) case final process?
+            when process != pid && _startedWith(process, state))
+          process,
+    ];
+  }
+
+  static bool _startedWith(int process, String variable) {
+    try {
+      return String.fromCharCodes(
+        File('/proc/$process/environ').readAsBytesSync(),
+      ).split('\x00').any((each) => each.startsWith(variable));
+    } on FileSystemException {
+      // It ended meanwhile, or is another user's.
+      return false;
+    }
+  }
+
   /// [terminals]'s stream, followed, cancelled after the test or group
   /// that opened it.
   TerminalsSeen watching(Stream<TerminalsEvent> terminals) {
