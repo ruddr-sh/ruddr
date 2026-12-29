@@ -10,7 +10,14 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart' show ProjectId;
 import '../widgets/leaving.dart';
-import 'team.dart' show interruptedMarks, membersOf, teamMarkOf, teamNameOf;
+import 'team.dart'
+    show
+        chatsOf,
+        interruptedMarks,
+        memberNeedsYou,
+        membersOf,
+        teamMarkOf,
+        teamNameOf;
 import 'time.dart';
 
 // What a row, a face or a head draws of its chat (A507). Each is handed a
@@ -86,6 +93,52 @@ ProviderListenable<ChatIds> workingOf(ChatId id) =>
                 if (member.works) member.id,
             ]);
     });
+
+/// The faces that stand for [team] in its chat's header, [most] of them at
+/// most (small-r8/p1 D; shell.md, *A long team shows eight faces*): the whole
+/// team where it has no more. Else those that need you come first
+/// ([memberNeedsYou]), then those that work ([Chat.works]), then the rest,
+/// each in the team's own order, so that they keep their places as others
+/// start and end. Null while the window has none of the team.
+ProviderListenable<ChatIds?> headFacesOf(ChatIds team, {required int most}) =>
+    chatsProvider.select((chats) {
+      if (team.ids.length <= most) return team;
+      final members = chatsOf(team.ids, chats.value ?? const []);
+      if (members.isEmpty) return null;
+      int rankOf(Chat member) => switch (member) {
+        _ when memberNeedsYou(member) => 0,
+        Chat(works: true) => 1,
+        _ => 2,
+      };
+      return ChatIds(
+        [
+          for (final rank in [0, 1, 2])
+            for (final member in members)
+              if (rankOf(member) == rank) member.id,
+        ].take(most).toList(),
+      );
+    });
+
+/// How many of a [team] longer than [most] work ([Chat.works]), and how many
+/// don't; null for a shorter one, and while the window has none of them.
+ProviderListenable<({int atWork, int atRest})?> workOf(
+  ChatIds team, {
+  required int most,
+}) => chatsProvider.select((chats) {
+  if (team.ids.length <= most) return null;
+  final members = chatsOf(team.ids, chats.value ?? const []);
+  if (members.isEmpty) return null;
+  final atWork = members.where((member) => member.works).length;
+  return (atWork: atWork, atRest: members.length - atWork);
+});
+
+/// Those of [team] whose faces wear a dot ([teamMarkOf]).
+ProviderListenable<ChatIds> dottedOf(ChatIds team) => chatsProvider.select(
+  (chats) => ChatIds([
+    for (final member in chatsOf(team.ids, chats.value ?? const []))
+      if (teamMarkOf(member, const []) != null) member.id,
+  ]),
+);
 
 /// Every chat as its list places it: for what holds the list, which builds
 /// once a row comes, goes, moves or stands in another group, and not for what

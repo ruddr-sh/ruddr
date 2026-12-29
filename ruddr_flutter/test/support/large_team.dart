@@ -9,6 +9,8 @@ import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
 import 'app.dart';
+import 'builds.dart';
+import 'face_dots.dart';
 import 'motion.dart';
 import 'phone.dart';
 
@@ -61,11 +63,15 @@ Chat largeTeamLead({required bool atWork, required Iterable<int> members}) =>
       ],
     );
 
-/// The team, of which the first [atWork] members work, its coordinator too
-/// when [leadAtWork].
-List<Chat> largeTeam({required int atWork, required bool leadAtWork}) => [
-  largeTeamLead(atWork: leadAtWork, members: Iterable.generate(26)),
-  for (var i = 0; i < 26; i++) largeTeamMember(i, atWork: i < atWork),
+/// The team, 26 members or [of] them, of which the first [atWork] work, its
+/// coordinator too when [leadAtWork].
+List<Chat> largeTeam({
+  required int atWork,
+  required bool leadAtWork,
+  int of = 26,
+}) => [
+  largeTeamLead(atWork: leadAtWork, members: Iterable.generate(of)),
+  for (var i = 0; i < of; i++) largeTeamMember(i, atWork: i < atWork),
 ];
 
 /// Opens the coordinator's chat among [chats] in a window that fills a large
@@ -107,10 +113,121 @@ Future<void> tellChat(
   await deliver(tester);
 }
 
+/// Tells [backend] that the member [id] changed as [change] makes it anew, and
+/// lets the head's faces come to rest with it.
+Future<void> changeTeam(
+  WidgetTester tester,
+  FakeBackend backend,
+  ChatId id,
+  Chat Function(Chat member) change,
+) async {
+  await tellChat(tester, backend, id, change);
+  await tester.pump(motionLimit);
+  // Those that folded away go in the frame after.
+  await tester.pump();
+}
+
+/// The seeds of the faces the head's team button built while [during] ran,
+/// new ones and those it built again, one for each build. The head fades those
+/// at rest, where the list's rows don't.
+Future<String> headBuilds(Future<void> Function() during) async => [
+  for (final avatar in await builtOf<MemberAvatar>(during))
+    if (avatar.dim) avatar.face.seed,
+].join(' ');
+
 /// The seeds of the faces the head's team button shows, in their order.
 List<String> headFaces(WidgetTester tester) => [
-  for (final face in tester.widgetList<Avatar>(
-    find.descendant(of: find.byType(TeamButton), matching: find.byType(Avatar)),
-  ))
-    face.seed,
+  for (final face in _inHead(tester)) face.seed,
 ];
+
+Iterable<Avatar> _inHead(WidgetTester tester) => tester.widgetList<Avatar>(
+  find.descendant(of: find.byType(TeamButton), matching: find.byType(Avatar)),
+);
+
+/// What the head's team button shows: which of its members' faces, in their
+/// order, by their places in the team; which of them move, stand faded and
+/// have a dot drawn on them, and which dot; and the words after them.
+({String faces, String moving, String faded, String dots, String words})
+headShows(WidgetTester tester) {
+  String of(bool Function(Avatar face) shows) => [
+    for (final face in _inHead(tester))
+      if (shows(face)) face.seed.substring('seed'.length),
+  ].join(' ');
+  return (
+    faces: of((_) => true),
+    moving: of((face) => face.working),
+    faded: of((face) => face.dim),
+    dots: [
+      for (final dot in dotsIn(tester, find.byType(TeamButton)))
+        dot.replaceFirst('seed', ''),
+    ].join(' '),
+    words: [
+      for (final text in tester.widgetList<Text>(
+        find.descendant(
+          of: find.byType(TeamButton),
+          matching: find.byType(Text),
+        ),
+      ))
+        text.data!,
+    ].join(' '),
+  );
+}
+
+/// What a screen reader says of the head's team button.
+String teamSays(WidgetTester tester) => tester
+    .getSemantics(
+      find.descendant(
+        of: find.byType(TeamButton),
+        matching: find.byType(TeamAvatars),
+      ),
+    )
+    .label;
+
+/// Where the face of the member at [index] stands in the head's team button.
+Rect headFaceAt(WidgetTester tester, int index) => tester.getRect(
+  find.descendant(
+    of: find.byType(TeamButton),
+    matching: find.byWidgetPredicate(
+      (widget) => widget is Avatar && widget.seed == 'seed$index',
+    ),
+  ),
+);
+
+/// [member] with its turn ended.
+Chat ended(Chat member) =>
+    member.copyWith(state: AgentState.idle, word: 'idle', machineAtWork: false);
+
+/// [member] on a turn of its own.
+Chat started(Chat member) => member.copyWith(
+  state: AgentState.working,
+  word: 'working',
+  machineAtWork: true,
+);
+
+/// [member] stopped on an error, which its coordinator [forwarded] to you
+/// with its note, else has to deal with itself.
+Chat stopped(Chat member, {required String? forwarded}) => member.copyWith(
+  state: AgentState.stopped,
+  word: 'error',
+  machineAtWork: false,
+  stop: AgentStop.error,
+  stopForward: forwarded,
+);
+
+/// [member] waiting at an Allow?, which its coordinator [forwarded] to you
+/// with its note, else has to answer itself.
+Chat asking(Chat member, {required String? forwarded}) => member.copyWith(
+  word: 'blocked',
+  approvals: [
+    Approval(
+      id: 'ask',
+      summary: 'git push',
+      requestedAt: largeTeamAt,
+      forward: forwarded,
+    ),
+  ],
+);
+
+/// [member] at rest, its Allow? answered.
+Chat answered(Chat member) =>
+    member.copyWith(word: 'idle', approvals: const []);
