@@ -18,6 +18,7 @@ import 'control.dart';
 import 'escape_order.dart';
 import 'floating.dart';
 import 'glyph.dart';
+import 'held_here.dart';
 import 'hover_rest.dart';
 import 'lent_keys.dart';
 import 'pointer_gate.dart';
@@ -308,8 +309,8 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// The keys, lent to it while it's open by what had them as it opened.
   late final _lent = LentKeys(within: () => _keys);
 
-  /// Leaves [EscapeOrder], which it joins while it is open; null while it
-  /// isn't in it.
+  /// Leaves [EscapeOrder] and [HeldHere], which it joins while it is open;
+  /// null while it isn't in them.
   VoidCallback? _leaveEscapes;
 
   /// Whether it shows as the phone's sheet.
@@ -722,15 +723,22 @@ class _PopoverState extends State<Popover> implements TickerProvider {
 
   /// Joins [EscapeOrder] as it opens, as the last to: Escape closes it
   /// first, wherever the focus is, and the phone's sheet once its control has
-  /// gone too.
+  /// gone too; and [HeldHere], but for one that only tells of what the
+  /// pointer is on.
   void _joinEscapes() {
     _leaveEscapeOrder();
     final sheet = _asSheet ? _sheet : null;
-    _leaveEscapes = EscapeOrder.join(() {
-      if (!(sheet?.open ?? _open)) return false;
+    bool open() => sheet?.open ?? _open;
+    final leaveOrder = EscapeOrder.join(() {
+      if (!open()) return false;
       (sheet?._close ?? _close)();
       return true;
     });
+    final leaveHeld = widget.hover ? null : HeldHere.join(open);
+    _leaveEscapes = () {
+      leaveOrder();
+      leaveHeld?.call();
+    };
   }
 
   void _leaveEscapeOrder() {
@@ -1467,7 +1475,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
   }
 
   /// The keys it gives back as it closes, and what takes it out of
-  /// [EscapeOrder], both its own once its control has gone ([outlive]).
+  /// [EscapeOrder] and [HeldHere], both its own once its control has gone ([outlive]).
   LentKeys? _lent;
   VoidCallback? _leaveEscapes;
 

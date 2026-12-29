@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "asking_channel.cpp"
   "call_notifications.cpp"
+  "clock_icon.cpp"
   "flutter_window.cpp"
   "keeps_in.cpp"
   "main.cpp"

@@ -9,6 +9,8 @@ import 'package:ruddr_client/call_words.dart' show notifiedTitleOf;
 
 import '../app.dart' show appName;
 import '../model/call.dart';
+import 'clock_icon.dart';
+import 'goes_on_closed.dart' show ClosedNote;
 import 'mentions.dart' show ChatNames;
 import 'windows_package.dart';
 
@@ -27,6 +29,19 @@ abstract interface class SystemNotifications {
   /// The call and item of each notification you opened, by its Open or a
   /// click on it.
   Stream<OpenedCall> get opened;
+}
+
+/// Notifications whose click the system gives back by a number of its own, as
+/// a Linux desktop does, and not by what they keep, as Windows and a Mac do:
+/// only this start knows which is which, so it hands them to the version that
+/// takes its place.
+abstract interface class HandsOverNotifications {
+  /// What each is handed over by, among what Ruddr starts with.
+  static const flag = '--notified=';
+
+  /// What that version starts with, before its view, to know each of those
+  /// that stand.
+  List<String> get handedOver;
 }
 
 /// A notification you opened: its [call]'s id and its [item].
@@ -58,6 +73,42 @@ String toastXml(Call call, {ChatNames chats = ChatNames.none}) {
       '</toast>';
 }
 
+/// What Windows' notification says as you first close the window (design page
+/// 129): Ruddr goes on, and where it is and how to quit it. Quit Ruddr quits
+/// it, and a click on it opens it.
+String closedToastXml() {
+  String picks(ClockPick pick) => escapedMarkup(closedPayload(pick));
+  return '<toast launch="${picks(ClockPick.open)}">'
+      '<visual><binding template="ToastGeneric">'
+      '<text>${ClosedNote.title}</text>'
+      "<text>It's under ^ by the clock. Quit is there too.</text>"
+      '</binding></visual>'
+      '<actions>'
+      '<action content="${ClockIcon.quit}" '
+      'arguments="${picks(ClockPick.quit)}" activationType="foreground"/>'
+      '<action content="Dismiss" arguments="dismiss" activationType="system"/>'
+      '</actions>'
+      '</toast>';
+}
+
+/// What the first closing's notification keeps of [pick], which its
+/// activation gives back ([closedPickOf]).
+String closedPayload(ClockPick pick) => jsonEncode({'ruddr': pick.name});
+
+/// What you picked on [closedToastXml]'s notification, as its activation gave
+/// it back; null for anything else.
+ClockPick? closedPickOf(String? payload) {
+  if (payload == null) return null;
+  try {
+    if (jsonDecode(payload) case {'ruddr': final String pick}) {
+      return ClockPick.values.asNameMap()[pick];
+    }
+  } on FormatException {
+    // Not its.
+  }
+  return null;
+}
+
 /// [call]'s title as a system notification says it, which draws no marks
 /// ([notifiedTitleOf]): words its agent wrote as their first line's words,
 /// as their bubble reads them (A69), each chat [chats] lists written by its
@@ -76,8 +127,11 @@ String escapedMarkup(String text) => text
 
 /// What [call]'s notification keeps, which its click gives back
 /// ([openedOf]): its call's id and its item.
-String openedPayload(Call call) =>
-    jsonEncode({'call': '${call.id}', ...call.item.data});
+String openedPayload(Call call) => payloadOf((call: call.id, item: call.item));
+
+/// The same, of one you opened, or would.
+String payloadOf(OpenedCall opened) =>
+    jsonEncode({'call': '${opened.call}', ...opened.item.data});
 
 /// The call a notification's activation gave back, or null for anything
 /// else, as Dismiss's.
@@ -117,7 +171,7 @@ void reportNotifying(Object error, StackTrace stack, String doing) =>
 /// An app that runs from a package has the ID its package gives it, and its
 /// manifest names [activator] (`windows/package/AppxManifest.xml`), so a
 /// click once the app has gone, as in the notification centre, starts it.
-final class WindowsNotifications implements SystemNotifications {
+final class WindowsNotifications implements SystemNotifications, ClosedNote {
   WindowsNotifications._(this._app);
 
   /// The app's own ID with Windows with no package, the same in every
@@ -170,6 +224,8 @@ final class WindowsNotifications implements SystemNotifications {
         onDidReceiveNotificationResponse: (response) {
           if (openedOf(response.payload) case final opened?) {
             notifications._open(opened);
+          } else if (closedPickOf(response.payload) case final pick?) {
+            notifications._closedPicked.add(pick);
           }
         },
       );
@@ -192,6 +248,22 @@ final class WindowsNotifications implements SystemNotifications {
 
   @override
   Future<void> remove(Call call) => _call('remove', {'tag': '${call.id}'});
+
+  final _closedPicked = StreamController<ClockPick>.broadcast();
+
+  @override
+  Stream<ClockPick> get closedPicked => _closedPicked.stream;
+
+  /// What the first closing's notification is taken down by, which no call's
+  /// id is.
+  static const _closedTag = 'closed';
+
+  @override
+  Future<void> showClosed() =>
+      _call('show', {'tag': _closedTag, 'xml': closedToastXml()});
+
+  @override
+  Future<void> takeClosedDown() => _call('remove', {'tag': _closedTag});
 
   Future<void> _call(String method, Map<String, String> arguments) async {
     try {

@@ -77,9 +77,15 @@ void StoreUpdates::Handle(
     } else if (method == "download") {
       Download(result);
     } else if (method == "install") {
-      const auto* asking =
-          call.arguments() ? std::get_if<bool>(call.arguments()) : nullptr;
-      Install(asking && *asking, result);
+      const auto* asked =
+          std::get_if<flutter::EncodableMap>(call.arguments());
+      if (!asked) {
+        result->Error("store", "It takes whether to ask, and arguments.");
+        return;
+      }
+      Install(std::get<bool>(asked->at(flutter::EncodableValue("asking"))),
+              std::get<std::string>(asked->at(flutter::EncodableValue("args"))),
+              result);
     } else {
       result->NotImplemented();
     }
@@ -113,11 +119,13 @@ void StoreUpdates::Download(const Result& result) {
   });
 }
 
-void StoreUpdates::Install(bool asking, const Result& result) {
+void StoreUpdates::Install(bool asking, const std::string& arguments,
+                           const Result& result) {
   // Windows opens again an app it ends for an update only when the app asked
   // for it before.
   winrt::check_hresult(::RegisterApplicationRestart(
-      nullptr, RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT));
+      winrt::to_hstring(arguments).c_str(),
+      RESTART_NO_CRASH | RESTART_NO_HANG | RESTART_NO_REBOOT));
   try {
     const auto installing =
         asking

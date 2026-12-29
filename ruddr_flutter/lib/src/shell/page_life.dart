@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../model/page.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/held_here.dart';
 import '../widgets/primary_key.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
@@ -259,6 +260,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     : super(_web.surface) {
     _hear();
     editing.addListener(_edited);
+    _leaveHeld = HeldHere.join(() => editing.holds || editing.saving);
   }
 
   /// Your edit of the page where you read it, a Markdown page's (A268):
@@ -270,6 +272,9 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// (page_views.dart).
   final editing = PageEditing();
   var _holdsEdits = false;
+
+  /// Leaves [HeldHere], which it joins for your changes to its page.
+  late final VoidCallback _leaveHeld;
   var _editDress = (on: false, saves: false);
 
   void _edited() {
@@ -836,6 +841,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       unawaited(heard.cancel());
     }
     unawaited(_events.close());
+    _leaveHeld();
     editing
       ..removeListener(_edited)
       ..dispose();

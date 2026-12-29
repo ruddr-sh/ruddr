@@ -446,6 +446,15 @@ class _Frame implements WindowFrame {
   void close() {}
 
   @override
+  void quit() {}
+
+  @override
+  set goesOn(bool goesOn) {}
+
+  @override
+  final ValueListenable<bool> closed = ValueNotifier(false);
+
+  @override
   final SideWidths sideWidths = const SideWidths(
     rail: 331.1,
     panel: 1514.7,

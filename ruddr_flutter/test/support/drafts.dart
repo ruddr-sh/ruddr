@@ -113,6 +113,23 @@ class HangingDraft extends FakeBackend {
   void isLost() => _hangs.complete(false);
 }
 
+/// A backend a picture reaches once the test lets it through, as one on a
+/// slow connection does; the words beside it go at once.
+class HeldPictures extends FakeBackend {
+  HeldPictures({super.chats});
+
+  final _gate = Completer<void>();
+
+  @override
+  Future<String> putUpImage(YourImage image) async {
+    await _gate.future;
+    return super.putUpImage(image);
+  }
+
+  /// Lets the pictures through.
+  void letThrough() => _gate.complete();
+}
+
 /// A backend whose draft writes fail while it is out of reach, as a
 /// server's do while it restarts, and go through again once it is back.
 class UnreachableDrafts extends FakeBackend {

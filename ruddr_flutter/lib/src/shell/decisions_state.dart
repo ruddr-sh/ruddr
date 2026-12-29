@@ -15,6 +15,7 @@ import '../model/page.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/shortcuts.dart' show MessageChip, trimmedWithChips;
+import '../widgets/held_here.dart';
 import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
 import 'box_lists.dart' show givenPicksProvider;
 import 'composer.dart' show composerDraftsProvider, composerNotSentProvider;
@@ -2782,6 +2783,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
   DecisionField build() {
     final box = decisionDraft(id);
     ref
+      ..onDispose(HeldHere.join(_holds))
       ..listen(
         composerDraftsProvider.select((all) => all[box] ?? ''),
         (_, words) => state = state.copyWith(words: words),
@@ -2795,6 +2797,16 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       ref.read(boxBesideProvider)[box],
     );
   }
+
+  /// Whether it holds picks that only this window has, for a decision that
+  /// still waits for them: its box keeps them beside what you write in it,
+  /// and with nothing there, keeps none ([BoxDraft.holds]).
+  bool _holds() =>
+      state.picked.isNotEmpty &&
+      !ref.read(draftSyncProvider).holds(decisionDraft(id)).holds &&
+      (ref.read(decisionsProvider).value ?? const <Decision>[]).any(
+        (decision) => decision.id == id && decision.open && !decision.locked,
+      );
 
   /// [field] with the picks and the pin its box keeps, [beside].
   static DecisionField _beside(

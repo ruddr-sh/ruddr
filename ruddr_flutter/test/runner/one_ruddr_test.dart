@@ -119,6 +119,60 @@ void main() {
     expect(runs, '2 in front');
   });
 
+  group('Given Ruddr goes on once its window is closed,', () {
+    test('when you close it, '
+        'then it runs on, hidden.', () {
+      final runs = after(['open', 'goes-on', 'close', 'closed']);
+
+      expect(runs, '1 hidden');
+    });
+
+    test('when you close it and open it again just then, '
+        'then it alone runs, shown and in front.', () {
+      final runs = after(['open', 'goes-on', 'close', 'open', 'closed']);
+
+      expect(runs, '1 in front');
+    });
+
+    test('when Windows ends it for an update and asks it to close, '
+        'then it closes.', () {
+      final runs = after(['open', 'goes-on', 'windows-ends', 'close']);
+
+      expect(runs, '1 closes');
+    });
+  });
+
+  test('Given Ruddr goes on with its window closed, '
+      'when it is asked to close once more, as another program does, '
+      'then it closes.', () {
+    final runs = after(['open', 'goes-on', 'close', 'close']);
+
+    expect(runs, '1 closes');
+  });
+
+  group('Given Ruddr, its window closed, takes a new version by itself,', () {
+    test('when the new one is drawn, '
+        'then it alone runs, hidden.', () {
+      final runs = after(['open', 'reopen:--closed', 'drawn']);
+
+      expect(runs, '2 hidden, given --closed');
+    });
+
+    test('when you open it before it is drawn, '
+        'then it alone runs, in front once it is.', () {
+      final runs = after(['open', 'reopen:--closed', 'open', 'drawn']);
+
+      expect(runs, '2 in front, given --closed');
+    });
+
+    test('when you open it after it is drawn, '
+        'then it alone runs, shown and in front.', () {
+      final runs = after(['open', 'reopen:--closed', 'drawn', 'open']);
+
+      expect(runs, '2 in front, given --closed');
+    });
+  });
+
   group('Given Ruddr runs and hangs,', () {
     test('when you open it again, '
         'then a new one opens after 5 seconds.', () {

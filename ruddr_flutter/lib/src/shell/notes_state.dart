@@ -17,6 +17,7 @@ import '../model/shortcuts.dart' show ChipKind, MessageChip;
 import '../model/thread.dart';
 import '../model/unposted.dart';
 import 'box_lists.dart' show givenPicksProvider;
+import '../widgets/held_here.dart';
 import 'composer.dart' show composerDraftsProvider;
 import 'composer_images.dart';
 import 'draft_sync.dart';
@@ -187,6 +188,7 @@ class NotesNotifier extends Notifier<Notes> {
       },
     );
     ref
+      ..onDispose(HeldHere.join(() => _kept != null))
       // After the life-cycle's call, in which the notes can neither be kept
       // nor shown.
       ..onCancel(() => scheduleMicrotask(_gone))

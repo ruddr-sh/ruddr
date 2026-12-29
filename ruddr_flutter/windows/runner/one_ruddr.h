@@ -85,7 +85,7 @@ struct AskedWindow {
   // Whether it's on its way to close.
   std::function<bool()> closes;
 
-  // Whether it has shown yet. One that hasn't shows by itself, once drawn.
+  // Whether it can show now. One not drawn yet shows by itself, once it is.
   std::function<bool()> shown;
 
   // Whether it's minimized.
