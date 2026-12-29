@@ -30,6 +30,10 @@ abstract class TeamMemberView
     this.queue,
     this.contextTokens,
     this.roleFile,
+    this.subscription,
+    this.subscriptionPick,
+    this.pinnedAt,
+    this.pinnedBy,
   });
 
   factory TeamMemberView({
@@ -43,6 +47,10 @@ abstract class TeamMemberView
     List<String>? queue,
     int? contextTokens,
     String? roleFile,
+    String? subscription,
+    String? subscriptionPick,
+    DateTime? pinnedAt,
+    String? pinnedBy,
   }) = _TeamMemberViewImpl;
 
   factory TeamMemberView.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -63,6 +71,12 @@ abstract class TeamMemberView
             ),
       contextTokens: jsonSerialization['contextTokens'] as int?,
       roleFile: jsonSerialization['roleFile'] as String?,
+      subscription: jsonSerialization['subscription'] as String?,
+      subscriptionPick: jsonSerialization['subscriptionPick'] as String?,
+      pinnedAt: jsonSerialization['pinnedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['pinnedAt']),
+      pinnedBy: jsonSerialization['pinnedBy'] as String?,
     );
   }
 
@@ -100,6 +114,23 @@ abstract class TeamMemberView
   /// project's; null with no role, or one whose file can't be read.
   String? roleFile;
 
+  /// The subscription its agent's process runs on, by its name (S777;
+  /// subscriptions.md, Pin a subscription), as its card's row shows it
+  /// (ChatListRow.subscription): null with Main alone for its agent, for
+  /// one ended, and from a server before it.
+  String? subscription;
+
+  /// The one picked for it to move to at its next rest, by its name; null
+  /// with none waiting.
+  String? subscriptionPick;
+
+  /// When it was pinned to its subscription, the one picked for it that
+  /// waits included; null while unpinned.
+  DateTime? pinnedAt;
+
+  /// Who pinned it: `coordinator` for its coordinator; null for the owner.
+  String? pinnedBy;
+
   /// Returns a shallow copy of this [TeamMemberView]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -114,6 +145,10 @@ abstract class TeamMemberView
     List<String>? queue = const _isc.$UndefinedList<String>(),
     int? contextTokens,
     String? roleFile,
+    String? subscription,
+    String? subscriptionPick,
+    DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
+    String? pinnedBy,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -129,6 +164,10 @@ abstract class TeamMemberView
       if (queue != null) 'queue': queue?.toJson(),
       if (contextTokens != null) 'contextTokens': contextTokens,
       if (roleFile != null) 'roleFile': roleFile,
+      if (subscription != null) 'subscription': subscription,
+      if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
+      if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
+      if (pinnedBy != null) 'pinnedBy': pinnedBy,
     };
   }
 
@@ -146,6 +185,10 @@ abstract class TeamMemberView
       if (queue != null) 'queue': queue?.toJson(),
       if (contextTokens != null) 'contextTokens': contextTokens,
       if (roleFile != null) 'roleFile': roleFile,
+      if (subscription != null) 'subscription': subscription,
+      if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
+      if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
+      if (pinnedBy != null) 'pinnedBy': pinnedBy,
     };
   }
 
@@ -169,6 +212,10 @@ class _TeamMemberViewImpl extends TeamMemberView {
     List<String>? queue,
     int? contextTokens,
     String? roleFile,
+    String? subscription,
+    String? subscriptionPick,
+    DateTime? pinnedAt,
+    String? pinnedBy,
   }) : super._(
          name: name,
          chatId: chatId,
@@ -180,6 +227,10 @@ class _TeamMemberViewImpl extends TeamMemberView {
          queue: queue,
          contextTokens: contextTokens,
          roleFile: roleFile,
+         subscription: subscription,
+         subscriptionPick: subscriptionPick,
+         pinnedAt: pinnedAt,
+         pinnedBy: pinnedBy,
        );
 
   /// Returns a shallow copy of this [TeamMemberView]
@@ -197,6 +248,10 @@ class _TeamMemberViewImpl extends TeamMemberView {
     List<String>? queue = const _isc.$UndefinedList<String>(),
     Object? contextTokens = _Undefined,
     Object? roleFile = _Undefined,
+    Object? subscription = _Undefined,
+    Object? subscriptionPick = _Undefined,
+    DateTime? pinnedAt = const _isc.$UndefinedDateTime(),
+    Object? pinnedBy = _Undefined,
   }) {
     return TeamMemberView(
       name: name ?? this.name,
@@ -211,6 +266,12 @@ class _TeamMemberViewImpl extends TeamMemberView {
           : queue,
       contextTokens: contextTokens is int? ? contextTokens : this.contextTokens,
       roleFile: roleFile is String? ? roleFile : this.roleFile,
+      subscription: subscription is String? ? subscription : this.subscription,
+      subscriptionPick: subscriptionPick is String?
+          ? subscriptionPick
+          : this.subscriptionPick,
+      pinnedAt: pinnedAt is _isc.UndefinedSentinel ? this.pinnedAt : pinnedAt,
+      pinnedBy: pinnedBy is String? ? pinnedBy : this.pinnedBy,
     );
   }
 }

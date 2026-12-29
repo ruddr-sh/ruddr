@@ -13330,12 +13330,24 @@ final class AgentService {
   /// it, `coordinator` for its member's; null for you. Its line says it:
   /// "Moves to `Main` subscription at its next rest · by you, 11:12".
   ///
+  /// With [pin], it's pinned there too (S777), from now, its move still to
+  /// come included, as [pinSubscription] pins it; one there already is
+  /// only pinned. The pick and the pin are one write, so no limit decides
+  /// it between them.
+  ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have, or a subscription it doesn't keep; `invalid` for an agent that
   /// takes no subscription, and for a subscription with no week left, or
   /// month for Grok's (S319), its windows read first where none are known
-  /// yet, with when it resets; `stopped` for a chat that ended.
-  Future<void> pickSubscription(int chatId, int? id, {String? by}) async {
+  /// yet, with when it resets, and for a coordinator's pick or pin against
+  /// your own choice ([_keepYourPin], [_keepYourUnpin]); `stopped` for a
+  /// chat that ended.
+  Future<void> pickSubscription(
+    int chatId,
+    int? id, {
+    String? by,
+    bool pin = false,
+  }) async {
     await loaded;
     final chat = _chats[chatId];
     if (chat == null) {
@@ -13362,50 +13374,196 @@ final class AgentService {
         message: 'no subscription $id',
       );
     }
+    void keepYours() {
+      if (_goesOnWith(chatId).id != id) _keepYourPin(chatId, by);
+      if (pin) _keepYourUnpin(chatId, by);
+    }
+
+    keepYours();
     final name = _subscriptionName(chat.agentKind, id);
     final waiting = subscriptionPickWaiting(chatId);
-    // The same pick again: its move may be under way already.
-    if (waiting != null && waiting.id == id) return;
-    if (id == subscriptionRunning(chatId)) {
+    // The same pick again, its move under way already maybe, or one of
+    // where it runs with none waiting: it moves nothing.
+    if (_goesOnWith(chatId).id == id) {
+      if (pin) await pinSubscription(chatId, pinned: true, by: by);
+      return;
+    }
+    if (waiting != null && id == subscriptionRunning(chatId)) {
       // Back to where it runs: the one waiting goes, and so does its
-      // relaunch.
-      if (waiting == null) return;
-      await _writeRow(
-        chatId,
-        (chat) => chat.copyWith(subscriptionId: id, subscriptionPickedAt: null),
-        (t) => [t.subscriptionId, t.subscriptionPickedAt],
-      );
+      // relaunch. A pin holds it here from now, and its line says so where
+      // the last named the one that waited, as whose pin it is, whoever
+      // picked: your unpin of it is read by that line ([_keepYourUnpin]).
+      await _subscriptionChoices.run(chatId, () async {
+        keepYours();
+        await _chooseSubscription(
+          chatId,
+          id: id,
+          pickedAt: null,
+          pin: pin,
+          by: by,
+        );
+        if (_chats[chatId] case Chat(
+          pinnedAt: _?,
+          :final pinnedBy,
+        ) when !pin && _pinSaidOf(chatId) != name) {
+          await _keepPinLine(
+            chatId,
+            pinned: true,
+            at: _now().toUtc(),
+            by: pinnedBy,
+          );
+        }
+      });
       if (_chats[chatId] case final now?) _announce(now);
       await _moves.ask(chatId, const m.DropRelaunch());
       _log('chat $chatId\'s subscription pick taken away: it runs on $name');
+      if (pin && !_pins.isClosed) _pins.add(chatId);
       return;
     }
     // Its room as its agent's windows read it, read first where none are
     // known yet, as a new chat's start reads them (S319).
     await _refuseNoWeek(chat.agentKind, id);
     final at = _now().toUtc();
-    await _keepSwitch(
-      ChatSwitch(
-        chatId: chatId,
-        at: at,
-        ranOut: false,
-        subscription: name,
-        picked: true,
+    await _subscriptionChoices.run(chatId, () async {
+      keepYours();
+      await _keepSwitch(
+        ChatSwitch(
+          chatId: chatId,
+          at: at,
+          ranOut: false,
+          subscription: name,
+          picked: true,
+          by: by,
+        ),
+      );
+      await _chooseSubscription(
+        chatId,
+        id: id,
+        pickedAt: at,
+        pin: pin,
         by: by,
-      ),
-    );
-    await _writeRow(
-      chatId,
-      (chat) => chat.copyWith(subscriptionId: id, subscriptionPickedAt: at),
-      (t) => [t.subscriptionId, t.subscriptionPickedAt],
-    );
+      );
+    });
     if (_chats[chatId] case final now?) _announce(now);
-    _log('chat $chatId moves to $name at its next rest, as picked');
+    _log(
+      'chat $chatId moves to $name at its next rest, as picked'
+      '${pin ? ', pinned there' : ''}',
+    );
     // At its next rest its record relaunches it on its session, which
     // takes the row's subscription; one paused or held takes it otherwise.
     await _moves.ask(chatId, const m.Relaunch(m.RelaunchCause.subscription));
     if (!_subscriptionPicks.isClosed) _subscriptionPicks.add(chatId);
   }
+
+  /// Writes chat [chatId]'s subscription, [id] picked at [pickedAt], null
+  /// for one taken back, in one write with its pin there by [by] when
+  /// [pin] (S777), the pin's line after it. One of [_subscriptionChoices].
+  Future<void> _chooseSubscription(
+    int chatId, {
+    required int? id,
+    required DateTime? pickedAt,
+    required bool pin,
+    required String? by,
+  }) async {
+    final at = pickedAt ?? _now().toUtc();
+    await _writeRow(
+      chatId,
+      (row) => row.copyWith(
+        subscriptionId: id,
+        subscriptionPickedAt: pickedAt,
+        pinnedAt: pin ? at : row.pinnedAt,
+        pinnedBy: pin ? by : row.pinnedBy,
+      ),
+      (t) => [
+        t.subscriptionId,
+        t.subscriptionPickedAt,
+        if (pin) ...[t.pinnedAt, t.pinnedBy],
+      ],
+    );
+    if (pin) await _keepPinLine(chatId, pinned: true, at: at, by: by);
+  }
+
+  /// What is chosen of a chat's subscription, its picks and its pins, as
+  /// each is written, one after another for each chat (S777): a
+  /// coordinator's never goes over yours that came first.
+  final _subscriptionChoices = KeyedSerial<int>('subscription choices');
+
+  /// The subscription chat [chatId] goes on with, null its id for Main's:
+  /// the one picked for it while that waits, else the one it runs on. A pin
+  /// holds it there.
+  ({int? id, String name}) _goesOnWith(int chatId) =>
+      subscriptionPickWaiting(chatId) ??
+      (
+        id: subscriptionRunning(chatId),
+        name: switch (_chats[chatId]) {
+          final chat? => _runningName(chat),
+          null => Subscriptions.main,
+        },
+      );
+
+  /// Refuses what [by], its coordinator, does to chat [chatId]'s pin where
+  /// it's your own (S777; subscriptions.md, Pin a subscription): you alone
+  /// move it elsewhere or unpin it. Your own, null, is never refused.
+  void _keepYourPin(int chatId, String? by) {
+    final chat = _chats[chatId];
+    if (by == null || chat?.pinnedAt == null || chat?.pinnedBy != null) return;
+    throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message:
+          'the owner pinned ${_nameInTeam(chatId)} to '
+          '${_goesOnWith(chatId).name}: only they move or unpin it',
+    );
+  }
+
+  /// Refuses a pin of [by]'s, its coordinator, on chat [chatId] where you
+  /// unpinned the last one a coordinator made (S777): yours stands until
+  /// you pin it yourself. Your unpin of your own pin releases it alone.
+  void _keepYourUnpin(int chatId, String? by) {
+    if (by == null) return;
+    final pins = [
+      for (final each in _switches[chatId] ?? const <ChatSwitch>[])
+        if (each.pinned != null) each,
+    ];
+    if (pins.length < 2) return;
+    final [taken, last] = pins.sublist(pins.length - 2);
+    if (last.pinned! || last.by != null || taken.by == null) return;
+    throw AgentException(
+      kind: AgentErrorKind.invalid,
+      message:
+          'the owner unpinned ${_nameInTeam(chatId)}: only they pin it now',
+    );
+  }
+
+  /// The subscription chat [chatId]'s last line of a pin named; null for a
+  /// chat never pinned.
+  String? _pinSaidOf(int chatId) => (_switches[chatId] ?? const <ChatSwitch>[])
+      .where((each) => each.pinned ?? false)
+      .lastOrNull
+      ?.subscription;
+
+  /// Chat [chatId] as a refusal to its coordinator names it: its name in
+  /// the team, else its number.
+  String _nameInTeam(int chatId) =>
+      _chats[chatId]?.memberName ?? 'chat $chatId';
+
+  /// Keeps chat [chatId]'s line of its pin, or, with [pinned] false, of its
+  /// unpin, at [at] by [by], naming the subscription it holds it on, one
+  /// picked for it that waits included.
+  Future<void> _keepPinLine(
+    int chatId, {
+    required bool pinned,
+    required DateTime at,
+    required String? by,
+  }) => _keepSwitch(
+    ChatSwitch(
+      chatId: chatId,
+      at: at,
+      ranOut: false,
+      subscription: _goesOnWith(chatId).name,
+      pinned: pinned,
+      by: by,
+    ),
+  );
 
   /// Pins chat [chatId] to the subscription its process runs on, or, with
   /// [pinned] false, unpins it (S221; subscriptions.md, Pin a
@@ -13414,10 +13572,16 @@ final class AgentService {
   /// decide again at once ([pins]). Its row keeps when and by whom; its
   /// line says it: "Pinned to `Second` subscription · by you, 11:12",
   /// "Unpinned from `Second` subscription · by you, 11:14". A pin of a
-  /// pinned chat, or an unpin of an unpinned one, changes nothing.
+  /// pinned chat, or an unpin of an unpinned one, changes nothing, but
+  /// yours of one its coordinator pinned, which makes the pin yours.
+  ///
+  /// [by] names who, `coordinator` for its member's (S777); null for you.
+  /// Yours always wins over a coordinator's: it neither unpins your pin
+  /// ([_keepYourPin]) nor pins again what you unpinned ([_keepYourUnpin]).
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
-  /// have; `invalid` for an agent that takes no subscription.
+  /// have; `invalid` for an agent that takes no subscription, and for a
+  /// coordinator's against yours.
   Future<void> pinSubscription(
     int chatId, {
     required bool pinned,
@@ -13437,30 +13601,34 @@ final class AgentService {
         message: '${programNameOf(chat.agentKind)} takes no subscription',
       );
     }
-    if ((chat.pinnedAt != null) == pinned) return;
-    final at = _now().toUtc();
-    await _writeRow(
-      chatId,
-      (row) => row.copyWith(
-        pinnedAt: pinned ? at : null,
-        pinnedBy: pinned ? by : null,
-      ),
-      (t) => [t.pinnedAt, t.pinnedBy],
-    );
-    if (_chats[chatId] case final now?) _announce(now);
-    await _keepSwitch(
-      ChatSwitch(
-        chatId: chatId,
-        at: at,
-        ranOut: false,
-        subscription: _runningName(chat),
-        pinned: pinned,
-        by: by,
-      ),
-    );
+    final changed = await _subscriptionChoices.run(chatId, () async {
+      final now = _chats[chatId];
+      if (now == null) return false;
+      final held = now.pinnedAt != null;
+      if (!pinned) {
+        if (!held) return false;
+        _keepYourPin(chatId, by);
+      } else {
+        if (held && (now.pinnedBy == null || now.pinnedBy == by)) return false;
+        _keepYourUnpin(chatId, by);
+      }
+      final at = _now().toUtc();
+      await _writeRow(
+        chatId,
+        (row) => row.copyWith(
+          pinnedAt: pinned ? at : null,
+          pinnedBy: pinned ? by : null,
+        ),
+        (t) => [t.pinnedAt, t.pinnedBy],
+      );
+      if (_chats[chatId] case final now?) _announce(now);
+      await _keepPinLine(chatId, pinned: pinned, at: at, by: by);
+      return true;
+    });
+    if (!changed) return;
     _log(
       pinned
-          ? 'chat $chatId pinned to ${_runningName(chat)}'
+          ? 'chat $chatId pinned to ${_goesOnWith(chatId).name}'
           : 'chat $chatId unpinned',
     );
     if (!_pins.isClosed) _pins.add(chatId);

@@ -1147,6 +1147,142 @@ void main() {
   );
 
   test(
+    "Given a member to move to the Second subscription and be pinned there, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "--subscription", "Second", "--pin"],
+        replies: [
+          "reviewer moves to Second at its next rest, pinned there, chat 12",
+        ],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out":
+            "reviewer moves to Second at its next rest, pinned there, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/pinSubscription",
+            "body": {
+              "token": "test-token",
+              "name": "reviewer",
+              "subscription": "Second",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a member whose pin its coordinator takes off, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "--no-pin"],
+        replies: ["reviewer is unpinned from Second, chat 12"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "reviewer is unpinned from Second, chat 12\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/unpinSubscription",
+            "body": {"token": "test-token", "name": "reviewer"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given agent pick with a pin and no subscription, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "--pin"],
+        replies: [],
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "pick"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given agent pick with a model and a pin, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "sol", "--pin"],
+        replies: [],
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "pick"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given agent pick with a subscription and no pin on it, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "--subscription", "Second", "--no-pin"],
+        replies: [],
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "pick"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given agent pick with another agent and no pin, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "--agent", "codex", "--no-pin"],
+        replies: [],
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "pick"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given agent pick with a model and no pin, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
+    () async {
+      final result = await cli.run(
+        ["agent", "pick", "reviewer", "sol", "--no-pin"],
+        replies: [],
+      );
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("agent", "pick"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
     "Given agent pick with a model and a subscription, when the command line is invalid, then the help of agent pick is printed with exit code 2.",
     () async {
       final result = await cli.run(

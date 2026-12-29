@@ -221,6 +221,28 @@ class TeamEndpoint extends Endpoint {
     String subscription,
   ) => RuddrServices.team.pickSubscription(token, name, subscription);
 
+  /// `ruddr agent pick --subscription --pin`: moves the caller's member
+  /// [name] to [subscription], as [pickSubscription] does, and pins it
+  /// there (S777), as the owner's pin on its card does; one there already
+  /// is only pinned. Returns the CLI's line, as `reviewer moves to Second
+  /// at its next rest, pinned there, chat 18`, or `reviewer is pinned to
+  /// Second, chat 18`.
+  Future<String> pinSubscription(
+    Session session,
+    String token,
+    String name,
+    String subscription,
+  ) => RuddrServices.team.pinSubscription(token, name, subscription);
+
+  /// `ruddr agent pick --no-pin`: unpins the caller's member [name] from
+  /// its subscription, moving nothing (S777). Returns the CLI's line, as
+  /// `reviewer is unpinned from Second, chat 18`.
+  Future<String> unpinSubscription(
+    Session session,
+    String token,
+    String name,
+  ) => RuddrServices.team.unpinSubscription(token, name);
+
   /// `ruddr agent pick --agent`: moves the caller's member [name] to
   /// [agent], `codex`, with its next message, on [model] and [effort], each
   /// the server's choice when left out (S650), as the owner's pick on its

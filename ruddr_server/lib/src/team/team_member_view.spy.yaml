@@ -27,3 +27,16 @@ fields:
   ### `roles/<role>.md`, yours, or `.agents/roles/<role>.md`, its
   ### project's; null with no role, or one whose file can't be read.
   roleFile: String?
+  ### The subscription its agent's process runs on, by its name (S777;
+  ### subscriptions.md, Pin a subscription), as its card's row shows it
+  ### (ChatListRow.subscription): null with Main alone for its agent, for
+  ### one ended, and from a server before it.
+  subscription: String?
+  ### The one picked for it to move to at its next rest, by its name; null
+  ### with none waiting.
+  subscriptionPick: String?
+  ### When it was pinned to its subscription, the one picked for it that
+  ### waits included; null while unpinned.
+  pinnedAt: DateTime?
+  ### Who pinned it: `coordinator` for its coordinator; null for the owner.
+  pinnedBy: String?

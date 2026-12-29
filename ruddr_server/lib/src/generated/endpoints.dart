@@ -10468,6 +10468,62 @@ class Endpoints extends _is.EndpointDispatch {
                     params['subscription'],
                   ),
         ),
+        'pinSubscription': _is.MethodConnector(
+          name: 'pinSubscription',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'subscription': _is.ParameterDescription(
+              name: 'subscription',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['team'] as _i0haph79.TeamEndpoint).pinSubscription(
+                    session,
+                    params['token'],
+                    params['name'],
+                    params['subscription'],
+                  ),
+        ),
+        'unpinSubscription': _is.MethodConnector(
+          name: 'unpinSubscription',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint)
+                  .unpinSubscription(
+                    session,
+                    params['token'],
+                    params['name'],
+                  ),
+        ),
         'pickAgent': _is.MethodConnector(
           name: 'pickAgent',
           params: {

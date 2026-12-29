@@ -146,6 +146,13 @@ final class AgentCommand extends RuddrFamily {
                 'queue:${queue.join(',')}',
               if (member.contextTokens case final tokens?)
                 'context:${(tokens / 1000).round()}k',
+              // What it runs on, where it moves at its next rest, and its
+              // pin, by whom, where its agent has more than one (S777).
+              if (member.subscription case final subscription?)
+                'subscription:$subscription',
+              if (member.subscriptionPick case final next?) 'moves:$next',
+              if (member.pinnedAt != null)
+                'pinned:${member.pinnedBy ?? 'owner'}',
               if (member.message case final message? when message.isNotEmpty)
                 message.replaceAll(RegExp(r'\s+'), ' ').trim(),
             ].join(' '),
@@ -179,9 +186,9 @@ final class AgentCommand extends RuddrFamily {
       const ArgumentShape(positional: ['name', 'role']),
       (client, token, args) => client.team.role(token, args[0], args[1]),
     );
-    // pick takes a model and its effort, a subscription alone (S221), or
-    // another agent, with a model and an effort if you name them (S650),
-    // one at a time.
+    // pick takes a model and its effort, a subscription alone (S221), with
+    // or without a pin there, or no pin alone (S777), or another agent,
+    // with a model and an effort if you name them (S650), one at a time.
     action(
       'pick',
       ArgumentShape(
@@ -193,15 +200,25 @@ final class AgentCommand extends RuddrFamily {
           'agent': CliOption.value,
           'model': CliOption.value,
           'effort': CliOption.value,
+          'pin': CliOption.flag,
+          'no-pin': CliOption.flag,
         },
         validate: (raw, args) {
           final rest = args.tail(1).length;
           final named =
               args.value('model') != null || args.value('effort') != null;
-          requireArguments(switch ((
-            args.value('agent'),
-            args.value('subscription'),
-          )) {
+          final subscription = args.value('subscription');
+          requireArguments(!args.flag('pin') || subscription != null);
+          if (args.flag('no-pin')) {
+            requireArguments(
+              rest == 0 &&
+                  !named &&
+                  subscription == null &&
+                  args.value('agent') == null,
+            );
+            return;
+          }
+          requireArguments(switch ((args.value('agent'), subscription)) {
             (_?, _?) => false,
             (_?, null) => rest == 0,
             (null, _?) => rest == 0 && !named,
@@ -213,6 +230,12 @@ final class AgentCommand extends RuddrFamily {
         args.value('agent'),
         args.value('subscription'),
       )) {
+        _ when args.flag('no-pin') => client.team.unpinSubscription(
+          token,
+          args[0],
+        ),
+        (null, final subscription?) when args.flag('pin') =>
+          client.team.pinSubscription(token, args[0], subscription),
         (final agent?, _) => client.team.pickAgent(
           token,
           args[0],
