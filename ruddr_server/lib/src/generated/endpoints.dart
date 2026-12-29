@@ -50,6 +50,8 @@ import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
     as _i5yo7ogr;
 import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
+import 'package:ruddr_server/src/generated/projects/note_place.dart'
+    as _ivib2mdu;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/reviews/review_box.dart'
@@ -6778,6 +6780,190 @@ class Endpoints extends _is.EndpointDispatch {
                 images: params['images'],
                 box: params['box'],
               ),
+        ),
+        'setTitle': _is.MethodConnector(
+          name: 'setTitle',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'title': _is.ParameterDescription(
+              name: 'title',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
+            'typedAgo': _is.ParameterDescription(
+              name: 'typedAgo',
+              type: _is.getType<Duration?>(),
+              nullable: true,
+            ),
+            'typedOver': _is.ParameterDescription(
+              name: 'typedOver',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['notes'] as _ihmy47b3.NotesEndpoint).setTitle(
+                    session,
+                    params['id'],
+                    params['projectId'],
+                    params['title'],
+                    box: params['box'],
+                    typedAgo: params['typedAgo'],
+                    typedOver: params['typedOver'],
+                  ),
+        ),
+        'setWords': _is.MethodConnector(
+          name: 'setWords',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'places': _is.ParameterDescription(
+              name: 'places',
+              type: _is.getType<List<_ivib2mdu.NotePlace>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
+            'typedAgo': _is.ParameterDescription(
+              name: 'typedAgo',
+              type: _is.getType<Duration?>(),
+              nullable: true,
+            ),
+            'typedOver': _is.ParameterDescription(
+              name: 'typedOver',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['notes'] as _ihmy47b3.NotesEndpoint).setWords(
+                    session,
+                    params['id'],
+                    params['projectId'],
+                    params['words'],
+                    places: params['places'],
+                    chips: params['chips'],
+                    box: params['box'],
+                    typedAgo: params['typedAgo'],
+                    typedOver: params['typedOver'],
+                  ),
+        ),
+        'addPicture': _is.MethodConnector(
+          name: 'addPicture',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'placement': _is.ParameterDescription(
+              name: 'placement',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'image': _is.ParameterDescription(
+              name: 'image',
+              type: _is.getType<_iq5rt0mt.ChatImage>(),
+              nullable: false,
+            ),
+            'after': _is.ParameterDescription(
+              name: 'after',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['notes'] as _ihmy47b3.NotesEndpoint).addPicture(
+                    session,
+                    params['id'],
+                    params['projectId'],
+                    params['placement'],
+                    params['image'],
+                    after: params['after'],
+                    box: params['box'],
+                  ),
+        ),
+        'takePicture': _is.MethodConnector(
+          name: 'takePicture',
+          params: {
+            'id': _is.ParameterDescription(
+              name: 'id',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'placement': _is.ParameterDescription(
+              name: 'placement',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['notes'] as _ihmy47b3.NotesEndpoint).takePicture(
+                    session,
+                    params['id'],
+                    params['placement'],
+                  ),
         ),
         'delete': _is.MethodConnector(
           name: 'delete',

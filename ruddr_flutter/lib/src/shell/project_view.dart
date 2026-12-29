@@ -4,7 +4,6 @@ import 'dart:ui' show BoxWidthStyle;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -54,6 +53,7 @@ import 'kept_views.dart' show KeptSwitcher;
 import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_images.dart';
 import 'message_text.dart';
+import 'note_boxes.dart' show NoteWordsBox;
 import 'notes_state.dart';
 import 'open_chat.dart';
 import 'pause.dart' show startingLabel;
@@ -77,7 +77,6 @@ import 'send_note.dart';
 import 'team.dart';
 import 'unposted_state.dart';
 import 'chat_acts.dart' show chatActLateProvider;
-import 'kept_boxes.dart';
 import 'time.dart';
 import 'window_bar.dart';
 import 'on_its_way.dart';
@@ -2178,10 +2177,10 @@ class NoteCard extends HookConsumerWidget {
     final refused = useState<String?>(null);
     // Those the server never takes, which its foot says at rest too (A585).
     final never = refusedAmong([for (final image in note.images) ?image.image]);
-    // What the server says of a note you aren't writing in shows; its text
-    // comes into its box as it changes ([_NoteText]).
-    if (!open) {
-      if (title.text != note.title) title.text = note.title;
+    // What another device writes in it shows, its title as its text does, but
+    // where you've typed one since ([NoteTitleBox]).
+    if (title.text != note.title) {
+      title.value = takenIn(title.value, note.title, focus: titleFocus);
     }
     useEffect(() {
       if (focused) {
@@ -2385,7 +2384,7 @@ class NoteCard extends HookConsumerWidget {
                                   action: TextInputAction.next,
                                   onDone: textFocus.requestFocus,
                                   onChanged: (value) =>
-                                      notifier.write(note.id, title: value),
+                                      notifier.writeTitle(note.id, value),
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -2418,8 +2417,7 @@ class NoteCard extends HookConsumerWidget {
                           // (A70), in a note's look: Markdown styled as you
                           // type, and Enter starting a new line.
                           MessageBox(
-                            draft: OwnWordsBox(noteDraftOf(note.id)),
-                            words: _NoteText(note.project, note.id),
+                            draft: NoteWordsBox(note.project, note.id),
                             // Its hint shows while it is open and empty, as
                             // a new note's does.
                             hint: open ? 'Note' : '',
@@ -2530,32 +2528,4 @@ class _NoteShots extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Where a note's text keeps as you write it in its box: in its project's
-/// notes, which save it a moment after you stop ([NotesNotifier.writeWords]),
-/// with the images whose marks it holds. What the box holds already, as its
-/// caret moves, isn't written again.
-class _NoteText implements BoxWords {
-  const _NoteText(this.project, this.id);
-
-  final ProjectId project;
-  final String id;
-
-  String? _of(Notes notes) =>
-      notes.words[id] ??
-      notes.notes.where((note) => note.id == id).firstOrNull?.text;
-
-  @override
-  String read(WidgetRef ref) => _of(ref.read(notesProvider(project))) ?? '';
-
-  @override
-  void write(WidgetRef ref, String text) {
-    if (read(ref) == text) return;
-    ref.read(notesProvider(project).notifier).writeWords(id, text);
-  }
-
-  @override
-  ProviderListenable<String> get kept =>
-      notesProvider(project).select((notes) => _of(notes) ?? '');
 }

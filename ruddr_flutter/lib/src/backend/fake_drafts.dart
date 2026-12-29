@@ -7,16 +7,26 @@ import '../model/thread.dart' show YourImage;
 import 'backend.dart' show Refused;
 
 /// When what a box takes was typed, by the server's clock, which reads [now]:
-/// then, or as long ago as [typed] says; null where [held], the draft that
-/// stands, was typed or cleared after it on another device, and stays, as the
-/// server has it.
-DateTime? typedWhen(ChatDraft? held, DraftTyped? typed, DateTime now) {
+/// then, or as long ago as [typed] says; null where what [stands], typed or
+/// cleared at its time and at that version, was after it on another device, and
+/// stays, as the server has it.
+DateTime? typedWhen(
+  ({int version, DateTime at})? stands,
+  DraftTyped? typed,
+  DateTime now,
+) {
   if (typed == null) return now;
   final then = now.subtract(typed.ago);
-  final stands = held?.at;
-  if (held == null || stands == null || !stands.isAfter(then)) return then;
-  return held.version > (typed.over ?? 0) ? null : stands;
+  if (stands == null || !stands.at.isAfter(then)) return then;
+  return stands.version > (typed.over ?? 0) ? null : stands.at;
 }
+
+/// When what [held] holds was typed or cleared, and its version; null for none,
+/// or one that doesn't say.
+({int version, DateTime at})? clockOf(ChatDraft? held) => switch (held) {
+  ChatDraft(:final version, :final at?) => (version: version, at: at),
+  _ => null,
+};
 
 /// Your boxes' drafts and their pictures, as the server keeps them (S748):
 /// each box's by its place, all numbered by one count, and each picture by
@@ -118,7 +128,7 @@ class FakeDrafts {
       }
     }
     final stands = _held[place] ?? _emptied[place];
-    final at = typedWhen(stands, typed, _now());
+    final at = typedWhen(clockOf(stands), typed, _now());
     if (at == null) return stands!;
     final holds = draft.holds || draft.newChat != null;
     final stored = ChatDraft.of(

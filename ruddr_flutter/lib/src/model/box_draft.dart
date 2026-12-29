@@ -89,6 +89,8 @@ final class DraftPlace {
 final class DraftImage {
   const DraftImage({required this.id, required this.name, this.at});
 
+  /// The server's for it; in a note's words, which of its pictures it is
+  /// ([YourImage.placement]; A608).
   final String id;
   final String name;
   final int? at;

@@ -128,9 +128,10 @@ abstract class ProjectView
   /// device; null until you do. The flags filed after it are new.
   DateTime? flagsSeenAt;
 
-  /// When a note last moved into it or out of it (S501), as this server
-  /// keeps it since it started; null for none since. A device that shows
-  /// its Notes reads them again as it changes, though its count stays.
+  /// When a note of its last changed (A608), or moved into it or out of it
+  /// (S501), as this server keeps it since it started; null for none since.
+  /// A device that shows its Notes reads them again as it changes, though its
+  /// count stays.
   DateTime? notesMovedAt;
 
   /// Returns a shallow copy of this [ProjectView]

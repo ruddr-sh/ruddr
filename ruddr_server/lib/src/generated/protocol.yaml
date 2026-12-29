@@ -246,6 +246,10 @@ pairing:
 notes:
   - list:
   - save:
+  - setTitle:
+  - setWords:
+  - addPicture:
+  - takePicture:
   - delete:
   - move:
   - openFlags:

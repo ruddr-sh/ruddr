@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show NoteGone, Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -113,11 +114,11 @@ void main() {
         Object? refusal;
         try {
           await backend.saveNote(NotesState.forks.copyWith(text: 'Late.'));
-        } on StateError catch (error) {
+        } on Refused catch (error) {
           refusal = error;
         }
 
-        expect(refusal, isStateError);
+        expect(refusal, isA<NoteGone>());
       },
     );
   });

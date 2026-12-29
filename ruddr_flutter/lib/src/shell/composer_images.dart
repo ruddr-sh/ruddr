@@ -93,9 +93,11 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
       final held = had
           .where(
             (each) =>
-                image.id != null &&
-                each.image.id == image.id &&
-                !laid.containsKey(each.mark),
+                !laid.containsKey(each.mark) &&
+                switch (image.placement) {
+                  final placement? => each.image.placement == placement,
+                  null => image.id != null && each.image.id == image.id,
+                },
           )
           .firstOrNull;
       final marked =
@@ -159,6 +161,25 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
   bool refusedFor(Object? chat, String mark, String why) =>
       _turns(chat, mark, (image) => image.refusedFor(why));
 
+  /// [mark]'s image in [chat]'s composer, a note's words' box, is its picture
+  /// [placement] (A608).
+  void placedAs(Object? chat, String mark, String placement) =>
+      _turns(chat, mark, (image) => image.placedAs(placement));
+
+  /// The picture [placement] in [chat], a note's words' box, turns [into]
+  /// another, as once the server has it, if the box holds it (A608).
+  void becomes(
+    Object? chat,
+    String placement,
+    YourImage Function(YourImage image) into,
+  ) {
+    for (final MarkedImage(:mark, :image) in [...?state[chat]]) {
+      if (image.placement == placement && !identical(into(image), image)) {
+        _turns(chat, mark, into);
+      }
+    }
+  }
+
   /// Turns [mark]'s image in [chat]'s composer [into] another; whether the
   /// composer still holds it.
   bool _turns(
@@ -189,18 +210,23 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
   /// A draft from another device takes [chat]'s composer's words, [before],
   /// for [after]: each image whose mark [before] held and [after] doesn't
   /// waits on, loose, after the words, since only you drop one of this
-  /// device's images.
+  /// device's images. A note's goes, as its words' box says each it holds
+  /// (A608).
   void loosen(Object? chat, String before, String after) {
     final images = state[chat];
     if (images == null) return;
     final placed = {for (final image in placedIn(before, images)) image.mark};
     final kept = {for (final image in placedIn(after, images)) image.mark};
-    if (placed.difference(kept).isEmpty) return;
+    bool goes(MarkedImage image) =>
+        image.image.placement == null &&
+        placed.contains(image.mark) &&
+        !kept.contains(image.mark);
+    if (!images.any(goes)) return;
     state = {
       ...state,
       chat: List.unmodifiable([
         for (final image in images)
-          placed.contains(image.mark) && !kept.contains(image.mark)
+          goes(image)
               ? MarkedImage(image.mark, image.image, loose: true)
               : image,
       ]),

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/agent_machine.dart' show Ended;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/disk_writes.dart';
+import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -11,6 +12,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/filling_disk.dart';
+import '../projects/support/folders.dart';
 import '../support/sessions.dart';
 import 'support/box_world.dart';
 import 'support/pause_chats.dart';
@@ -164,6 +166,42 @@ void main() {
           },
         );
       });
+
+      test(
+        'Given the project tide, and "Fit a new belt" in the box of its new note, '
+        'when a note is made of those words, the disk fills before its box is emptied, and the server restarts, '
+        'then the box is empty.',
+        () async {
+          final boxes = await BoxWorld.start(builder);
+          final projects = ProjectService(
+            withSession: boxes.world.chats.withSession,
+          );
+          await projects.start();
+          final tide = (await projects.projectFor(
+            await scratchFolder('tide'),
+          ))!;
+          final box = DraftPlace(
+            kind: DraftPlaceKind.project,
+            id: tide,
+            key: 'note',
+          );
+          await boxes.drafts.set(box, 'Fit a new belt');
+
+          await RuddrServices.sentFrom(box, null, () async {
+            final note = await projects.setWords(
+              '2a9c8d3e-4f50-4a61-8b7c-9d0e1f2a3b02',
+              tide,
+              'Fit a new belt',
+            );
+            await disk.fills();
+            return note;
+          });
+          await boxes.restart();
+          await disk.hasRoom();
+
+          expect((await boxes.device()).boxAt(box)?.text ?? '', '');
+        },
+      );
 
       test('Given a chat with the draft "Fix the parser", '
           'when you send it, the draft\'s own clear is refused by a full disk, and the server restarts, '

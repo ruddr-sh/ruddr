@@ -41,6 +41,7 @@ import 'package:flutter/foundation.dart'
         setEquals;
 import 'package:ruddr_client/message_words.dart'
     show lineWordsOf, startedNameOf, titleTextsOf, writtenMentions;
+import 'package:ruddr_client/note_words.dart' show placementsFor;
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
@@ -71,6 +72,7 @@ import '../model/routine.dart';
 import '../model/machine.dart';
 import '../model/named_file.dart';
 import '../model/markdown_edits.dart';
+import '../model/note_parts.dart';
 import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/pause_all.dart';
@@ -3232,7 +3234,7 @@ class FakeBackend implements Backend {
     DraftTyped? typed,
   }) {
     final stands = _drafts[chat];
-    final when = at ?? typedWhen(stands, typed, _clock.now());
+    final when = at ?? typedWhen(clockOf(stands), typed, _clock.now());
     if (when == null) return stands!;
     final draft = ChatDraft.of(
       box.holds ? box : BoxDraft.none,
@@ -6789,8 +6791,13 @@ class FakeBackend implements Backend {
   /// The ids of the notes deleted, which a save is refused as gone.
   final _gone = <String>{};
 
-  /// Each save of a note asked for, as asked.
+  /// Each change of a note's title, words or pictures that the server took,
+  /// from any device, as the note stood after it.
   final savedNotes = <Note>[];
+
+  /// The revision each note's title and its words were last written at, and
+  /// when, by the note's id: an older one's, as it was last saved.
+  final _noteClocks = <String, _NoteClock>{};
 
   /// Each note deleted, by its id, in order.
   final deletedNotes = <String>[];
@@ -6801,7 +6808,7 @@ class FakeBackend implements Backend {
   @override
   Future<List<Note>> notes(ProjectId project) async => [
     for (final note in [...?_notes[project]])
-      if (_flagStands(note)) note,
+      if (_flagStands(note)) _asTold(note),
   ]..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
 
   /// Whether [note] stands: yours always, a flag while its chat's state
@@ -6914,50 +6921,238 @@ class FakeBackend implements Backend {
       if (owner == note) id,
   ];
 
-  /// Saves [note] as the server does: new, or over the one with its id,
-  /// dated by the clock; one deleted is refused. A new one counts in its
-  /// project's notes. Its new images are kept by ids of their own, named as
-  /// the server names them, and one it kept that the note no longer names
-  /// goes (L114).
+  static int _revisionOf(Note note) =>
+      note.rev ?? _dateOf(note).millisecondsSinceEpoch;
+
+  /// [note] as the server tells it, with its revision and which of its pictures
+  /// each is, read off one that no app has changed since they came.
+  static Note _asTold(Note note) {
+    final placements = NoteParts.placementsOf(note);
+    return note.copyWith(
+      rev: _revisionOf(note),
+      images: [
+        for (final (index, image) in note.images.indexed)
+          switch (image.id) {
+            final id? => NoteImage.kept(
+              id,
+              image: image.image,
+              placement: placements[index],
+            ),
+            null => image,
+          },
+      ],
+    );
+  }
+
+  /// Takes [change], one of the note [note]'s this app makes, as it gets here:
+  /// a server that's slow, or out of reach, takes it another way in a test.
+  @protected
+  Future<Note> takesNoteChange(String note, Future<Note> Function() change) =>
+      change();
+
+  /// Writes the note [id]'s title as the server does (A608): over one typed
+  /// after it on another device, by [typed], the note stays as it is.
   @override
-  Future<Note> saveNote(Note note, {DraftPlace? box}) =>
-      _from(box, null, () async {
-        savedNotes.add(note);
-        if (_gone.contains(note.id)) {
-          throw StateError('note ${note.id} was deleted');
-        }
-        // Its new images go up first, as the server's do.
-        for (final NoteImage(:id, :image) in note.images) {
-          if (id == null && image != null && image.id == null) {
-            await putUpImage(image);
-          }
-        }
-        final at = _clock.now();
-        final images = [
-          for (final image in note.images)
-            switch (image) {
-              NoteImage(:final id?) => NoteImage.kept(id),
-              NoteImage(:final image?) => NoteImage.kept(
-                _keepNoteImage(note.id, at, image),
-              ),
-              _ => throw StateError('an image with neither id nor bytes'),
-            },
-        ];
-        final named = {for (final image in images) image.id};
-        _noteImages.removeWhere(
-          (key, _) => key.$1 == note.id && !named.contains(key.$2),
+  Future<Note> setNoteTitle(
+    String id,
+    ProjectId project,
+    String title, {
+    DraftPlace? box,
+    DraftTyped? typed,
+  }) => takesNoteChange(
+    id,
+    () => _from(
+      box,
+      null,
+      () async => _changeNote(id, project, (note, clock, now) {
+        final at = typedWhen(clock.title, typed, now);
+        if (at == null || note.title == title) return null;
+        return (note: note.copyWith(title: title), title: at, words: null);
+      }),
+    ),
+  );
+
+  /// Writes the note [id]'s words as [setNoteTitle] does its title.
+  @override
+  Future<Note> setNoteWords(
+    String id,
+    ProjectId project,
+    BoxDraft words, {
+    DraftPlace? box,
+    DraftTyped? typed,
+  }) => takesNoteChange(
+    id,
+    () => _from(
+      box,
+      null,
+      () async => _changeNote(id, project, (note, clock, now) {
+        final at = typedWhen(clock.words, typed, now);
+        if (at == null) return null;
+        final written = note.withWords(
+          words.text,
+          chips: words.chips,
+          places: [
+            for (final DraftImage(id: placement, :at) in words.images)
+              (placement: placement, at: at ?? words.text.length),
+          ],
         );
-        final saved = note.copyWith(images: images, updatedAt: at);
-        final notes = _notes.putIfAbsent(note.project, () => []);
-        final index = notes.indexWhere((each) => each.id == note.id);
-        if (index < 0) {
-          notes.add(saved);
-          _count(note.project);
-        } else {
-          notes[index] = saved;
-        }
-        return saved.copyWith(images: keptImagesOf(note, images));
-      });
+        if (_readsAs(written, note)) return null;
+        return (note: written, title: null, words: at);
+      }),
+    ),
+  );
+
+  static bool _readsAs(Note one, Note other) =>
+      one.text == other.text &&
+      listEquals(one.chips, other.chips) &&
+      listEquals(NoteParts.placementsOf(one), NoteParts.placementsOf(other));
+
+  /// Puts [image] in the note [id] as the server does, once it's up.
+  @override
+  Future<Note> addNotePicture(
+    String id,
+    ProjectId project,
+    String placement,
+    YourImage image, {
+    required String after,
+    DraftPlace? box,
+  }) => takesNoteChange(id, () async {
+    final up = image.id == null ? await putUpImage(image) : null;
+    return _from(
+      box,
+      null,
+      () async => _changeNote(id, project, (note, clock, now) {
+        if (NoteParts.placementsOf(note).contains(placement)) return null;
+        final kept = NoteImage.kept(
+          _keepNoteImage(
+            id,
+            now,
+            image.read ? image.withId(null) : image.withId(up ?? image.id),
+          ),
+          placement: placement,
+        );
+        return (
+          note: note.withPicture(placement, kept, after: after),
+          title: null,
+          words: null,
+        );
+      }),
+    );
+  });
+
+  @override
+  Future<Note> takeNotePicture(String id, String placement) => takesNoteChange(
+    id,
+    () async => _changeNote(id, null, (note, clock, now) {
+      if (!NoteParts.placementsOf(note).contains(placement)) return null;
+      return (note: note.withoutPicture(placement), title: null, words: null);
+    }),
+  );
+
+  /// The note [id] as [change] leaves it, with when its title and its words
+  /// were typed, null for one it didn't write; as it was where it gives none.
+  /// One that isn't there starts empty in [startsIn], and one deleted is gone.
+  Note _changeNote(
+    String id,
+    ProjectId? startsIn,
+    ({Note note, DateTime? title, DateTime? words})? Function(
+      Note note,
+      _NoteClock clock,
+      DateTime now,
+    )
+    change,
+  ) {
+    if (_gone.contains(id)) throw const NoteGone('That note was deleted.');
+    final now = _clock.now();
+    final had = _notes.values
+        .expand((notes) => notes)
+        .where((note) => note.id == id)
+        .firstOrNull;
+    if (had == null &&
+        (startsIn == null || !_projects.any((each) => each.id == startsIn))) {
+      throw const Refused('That project is gone.');
+    }
+    final note = had == null
+        ? Note(
+            id: id,
+            project: startsIn!,
+            updatedAt: now,
+            rev: now.millisecondsSinceEpoch,
+          )
+        : _asTold(had);
+    final typed = had == null
+        ? (version: 0, at: DateTime.fromMillisecondsSinceEpoch(0))
+        : (version: note.rev!, at: _dateOf(note));
+    final clock = _noteClocks[id] ??= (title: typed, words: typed);
+    final changed = change(note, clock, now);
+    if (changed == null && had != null) return note;
+    final rev = note.rev! + 1;
+    final kept = (changed?.note ?? note).copyWith(updatedAt: now, rev: rev);
+    _noteClocks[id] = (
+      title: switch (changed?.title) {
+        final at? => (version: rev, at: at),
+        null => clock.title,
+      },
+      words: switch (changed?.words) {
+        final at? => (version: rev, at: at),
+        null => clock.words,
+      },
+    );
+    final named = {for (final image in kept.images) image.id};
+    _noteImages.removeWhere(
+      (key, _) => key.$1 == id && !named.contains(key.$2),
+    );
+    final notes = _notes.putIfAbsent(kept.project, () => []);
+    final index = notes.indexWhere((each) => each.id == id);
+    if (index < 0) {
+      notes.add(kept);
+    } else {
+      notes[index] = kept;
+    }
+    _tellNotes([kept.project]);
+    savedNotes.add(kept);
+    return kept;
+  }
+
+  /// Saves [note] whole as the server does, from an app of before A608 on
+  /// another device: new, or over the one with its id, dated by the clock; one
+  /// deleted is refused. A title or words that differ are typed now. Its new
+  /// images are kept by ids of their own, named as the server names them, and
+  /// one it kept that the note no longer names goes (L114).
+  Future<Note> saveNote(Note note) async {
+    // Its new images go up first, as the server's do.
+    for (final NoteImage(:id, :image) in note.images) {
+      if (id == null && image != null && image.id == null) {
+        await putUpImage(image);
+      }
+    }
+    final saved = _changeNote(note.id, note.project, (had, clock, now) {
+      final ids = [
+        for (final image in note.images)
+          switch (image) {
+            NoteImage(:final id?) => id,
+            NoteImage(:final image?) => _keepNoteImage(note.id, now, image),
+            _ => throw StateError('an image with neither id nor bytes'),
+          },
+      ];
+      final placements = placementsFor(ids, NoteParts.of(had).pictures);
+      final whole = had.copyWith(
+        title: note.title,
+        text: note.text,
+        chips: note.chips,
+        images: [
+          for (final (index, id) in ids.indexed)
+            NoteImage.kept(id, placement: placements[index]),
+        ],
+      );
+      return (
+        note: whole,
+        title: whole.title == had.title ? null : now,
+        words: _readsAs(whole, had) ? null : now,
+      );
+    });
+    return saved.copyWith(images: keptImagesOf(note, saved.images));
+  }
 
   /// Keeps [image] with note [note]'s, as of [at], and returns its id.
   String _keepNoteImage(String note, DateTime at, YourImage image) {
@@ -6986,7 +7181,7 @@ class FakeBackend implements Backend {
       if (gone == null) continue;
       notes.removeWhere((note) => note.id == id);
       _dropFlagOf(gone);
-      _count(project);
+      _tellNotes([project]);
     }
   }
 
@@ -7005,28 +7200,38 @@ class FakeBackend implements Backend {
       final notes = _notes[from]!;
       final note = notes.where((each) => each.id == id).firstOrNull;
       if (note == null) continue;
-      if (from == project) return note;
+      if (from == project) return _asTold(note);
       notes.removeWhere((each) => each.id == id);
-      final moved = note.copyWith(project: project);
+      final moved = _asTold(
+        note,
+      ).copyWith(project: project, rev: _revisionOf(note) + 1);
+      final typed = (version: _revisionOf(note), at: _dateOf(note));
+      _noteClocks[id] ??= (title: typed, words: typed);
       _notes.putIfAbsent(project, () => []).add(moved);
-      final at = _clock.now();
-      projects = [
-        for (final each in _projects)
-          each.id == from || each.id == project
-              ? each.withNotes(_notes[each.id]?.length ?? 0).withNoteMoved(at)
-              : each,
-      ];
+      _tellNotes([from, project]);
       return moved;
     }
     throw const Refused('That note is gone.');
   }
 
-  /// Counts [project]'s notes again in its project's row.
-  void _count(ProjectId project) {
-    final count = _notes[project]?.length ?? 0;
+  /// Tells the [changed] projects as the server does once notes of theirs
+  /// changed, came or went: with their count, and when that was, each time
+  /// later than the one before.
+  void _tellNotes(List<ProjectId> changed) {
+    final at = _clock.now();
     projects = [
       for (final each in _projects)
-        each.id == project ? each.withNotes(count) : each,
+        if (changed.contains(each.id))
+          each.withNotes(_notes[each.id]?.length ?? 0).withNoteMoved(
+            switch (each.notesMovedAt) {
+              final last? when !at.isAfter(last) => last.add(
+                const Duration(microseconds: 1),
+              ),
+              _ => at,
+            },
+          )
+        else
+          each,
     ];
   }
 
@@ -11000,7 +11205,7 @@ class FakeBackend implements Backend {
     DraftTyped? typed,
   }) {
     final issue = _issueOf(project, number);
-    final when = typedWhen(issue.draft, typed, _clock.now());
+    final when = typedWhen(clockOf(issue.draft), typed, _clock.now());
     if (when == null) return issue.draft!;
     final draft = ChatDraft(
       text: text,
@@ -14991,3 +15196,10 @@ class FakeFind {
     unawaited(_told.close());
   }
 }
+
+/// The revision a note's title and its words were each last written at, and
+/// when.
+typedef _NoteClock = ({
+  ({int version, DateTime at}) title,
+  ({int version, DateTime at}) words,
+});

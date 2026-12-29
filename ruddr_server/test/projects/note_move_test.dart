@@ -141,7 +141,7 @@ void main() {
             () {
               expect(
                 moved.toJson(),
-                saved.copyWith(projectId: ruddr).toJson(),
+                saved.copyWith(projectId: ruddr, rev: saved.rev! + 1).toJson(),
               );
             },
           );
@@ -215,7 +215,10 @@ void main() {
           });
 
           test('then the second answers with the note in ruddr.', () {
-            expect(again.toJson(), saved.copyWith(projectId: ruddr).toJson());
+            expect(
+              again.toJson(),
+              saved.copyWith(projectId: ruddr, rev: saved.rev! + 1).toJson(),
+            );
           });
 
           test('then ruddr\'s notes hold it once.', () {

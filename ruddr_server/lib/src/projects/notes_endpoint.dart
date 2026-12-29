@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart';
 
+import '../chats/box_drafts.dart' show draftTyped;
 import '../generated/protocol.dart';
 import '../services.dart';
 import '../pairing/pairing.dart' show Pairing;
@@ -19,8 +20,10 @@ class NotesEndpoint extends Endpoint {
   Future<List<NoteView>> list(Session session, int projectId) =>
       RuddrServices.projects.notes(projectId);
 
-  /// Saves [note], new or over the one with its id, a UUID v4 the app made;
-  /// the last save wins. A note deleted since is refused as `gone`. Its
+  /// Saves [note] whole, new or over the one with its id, a UUID v4 the app
+  /// made, for an app before A608; the last save wins. An app since says only
+  /// what changed ([setTitle], [setWords], [addPicture], [takePicture]). A
+  /// note deleted since is refused as `gone`. Its
   /// new [images] go with it (L114), one for each empty id it names, as a
   /// message's do (S72); an app built before L114 calls without them. The
   /// skills and files you picked in it are kept as [NoteView.chips], which
@@ -37,6 +40,94 @@ class NotesEndpoint extends Endpoint {
     () => RuddrServices.projects.save(note, images: images ?? const []),
   );
 
+  /// Writes note [id]'s [title], and nothing else of it (A608); saved, it
+  /// empties the [box] it was written in, as [save] does. A note that isn't
+  /// there yet, whose id is a UUID v4 the app made, starts in project
+  /// [projectId], which is read for that alone. What a device held while it
+  /// couldn't reach the server says how long ago you typed it, [typedAgo], and
+  /// over which revision of the note ([NoteView.rev]), [typedOver]: one typed
+  /// after it on another device stays (A589). Returns the note as it stands; a
+  /// note deleted since is refused as `gone`.
+  Future<NoteView> setTitle(
+    Session session,
+    String id,
+    int projectId,
+    String title, {
+    DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) => RuddrServices.sentFrom(
+    box,
+    null,
+    () => RuddrServices.projects.setTitle(
+      id,
+      projectId,
+      title,
+      typed: draftTyped(typedAgo, typedOver),
+    ),
+  );
+
+  /// Writes note [id]'s [words], with none of its pictures' tokens in them, and
+  /// the [chips] picked there, where they stand in them, as [setTitle] writes
+  /// its title (A608). [places] says where the app shows each of the note's
+  /// pictures in them: one it doesn't name stands where it did while the words
+  /// before it are the same, else after them all, and one named that the note
+  /// no longer has stays out of it.
+  Future<NoteView> setWords(
+    Session session,
+    String id,
+    int projectId,
+    String words, {
+    List<NotePlace>? places,
+    List<MessageChip>? chips,
+    DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) => RuddrServices.sentFrom(
+    box,
+    null,
+    () => RuddrServices.projects.setWords(
+      id,
+      projectId,
+      words,
+      places: places ?? const [],
+      chips: chips ?? const [],
+      typed: draftTyped(typedAgo, typedOver),
+    ),
+  );
+
+  /// Puts [image], as a message carries one, in note [id] (A608), [after] the
+  /// words that stood before it in its box, or after them all once they
+  /// changed; it touches no word. [placement] is the app's id for it: a
+  /// picture that's there already, as one that goes again, changes nothing.
+  /// A note that isn't there yet starts with it in project [projectId].
+  /// Returns the note as it stands; a note deleted since is refused as `gone`.
+  Future<NoteView> addPicture(
+    Session session,
+    String id,
+    int projectId,
+    String placement,
+    ChatImage image, {
+    required String after,
+    DraftPlace? box,
+  }) => RuddrServices.sentFrom(
+    box,
+    null,
+    () => RuddrServices.projects.addPicture(
+      id,
+      projectId,
+      placement,
+      image,
+      after: after,
+    ),
+  );
+
+  /// Takes the picture [placement] out of note [id] ([NoteView.placements];
+  /// A608); nothing for one that isn't there. Returns the note as it stands; a
+  /// note deleted since is refused as `gone`.
+  Future<NoteView> takePicture(Session session, String id, String placement) =>
+      RuddrServices.projects.takePicture(id, placement);
+
   /// Deletes note [id]; its id is never used again. A flag's goes out of
   /// its chat's state too (S150).
   Future<void> delete(Session session, String id) =>
@@ -44,9 +135,10 @@ class NotesEndpoint extends Endpoint {
 
   /// Moves note [id] to project [projectId] (S501), as it stands: its id,
   /// title, words, pictures, author and time kept. `projects.watch` tells
-  /// both projects, with their notes' counts and when a note last moved in
-  /// or out of each (`notesMovedAt`). A move to the project it's
-  /// in already answers with the note, so a move sent again moves it once.
+  /// both projects, with their notes' counts and when that was
+  /// (`notesMovedAt`), as it tells a note's own project of each change of it.
+  /// A move to the project it's in already answers with the note, so a move
+  /// sent again moves it once.
   /// `notFound` for no such note or project; `gone` for a note deleted.
   Future<NoteView> move(Session session, String id, int projectId) =>
       RuddrServices.projects.move(id, projectId);

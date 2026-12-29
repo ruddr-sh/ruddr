@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/composer_images.dart';
@@ -21,7 +20,7 @@ import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
 import 'notes_test.dart'
-    show UnreachableNotes, noteCard, reportedWhile, textField;
+    show UnreachableNotes, noteCard, refusal, reportedWhile, textField;
 import 'quick_note_test.dart'
     show inCorner, keepNote, noteBox, openNoteDialog, writeNote;
 import '../support/keys.dart' show findTip;
@@ -116,12 +115,15 @@ class _HeldNotes extends FakeBackend {
   var _held = false;
 
   @override
-  Future<Note> saveNote(Note note, {DraftPlace? box}) async {
+  Future<Note> takesNoteChange(
+    String note,
+    Future<Note> Function() change,
+  ) async {
     if (!_held) {
       _held = true;
       await release.future;
     }
-    return super.saveNote(note, box: box);
+    return change();
   }
 }
 
@@ -440,13 +442,7 @@ void main() {
       await typeInField(tester, textField(card), ' Soon.');
       await letItSave(tester);
 
-      expect(failures, [
-        isA<StateError>().having(
-          (e) => e.message,
-          'reason',
-          "the server can't be reached",
-        ),
-      ]);
+      expect(failures, allOf(isNotEmpty, everyElement(refusal)));
       expect(await keptFor(backend, NotesState.reviews.id), [picture]);
     },
   );

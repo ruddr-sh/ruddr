@@ -13,7 +13,6 @@ import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/composer_images.dart';
 import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 
@@ -23,6 +22,7 @@ import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/keys.dart' show findTip;
 import '../support/motion.dart';
+import '../support/notes.dart';
 import '../support/picture_server.dart';
 import 'note_images_test.dart'
     show keptFor, letItSave, openAtEnd, openNotes, shotsIn, textsOn;
@@ -32,11 +32,11 @@ import 'pictures_cross_once_test.dart' show inTheBox, noPicture;
 import 'quick_note_test.dart'
     show inCorner, keepNote, noteBox, openNoteDialog, writeNote;
 
-// A note is saved with its pictures, once they're up, and goes without one the
-// server never takes, so that no word is lost (A585): that one stands in the
-// note's box, dimmed, its clip saying why, as in a message's, and the words stay
-// the server's newest beside it. Notes show at once, each picture as it's
-// drawn, as large as its place.
+// A note's pictures go in it once they're up, beside its words, which wait for
+// none (A608). One the server never takes stands in the note's box, dimmed, its
+// clip saying why, as in a message's, and the words stay the server's newest
+// beside it (A585). Notes show at once, each picture as it's drawn, as large as
+// its place.
 
 /// The belt's picture, as you paste it.
 final belt = searchScreen(width: 320, height: 160);
@@ -55,7 +55,7 @@ FakeBackend kestrels() => FakeBackend(
 );
 
 /// kestrel's three notes on a server from before S748, which takes a picture
-/// only in the save it goes with; [refusing] says why it never takes one.
+/// only in the note it goes in; [refusing] says why it never takes one.
 final class OlderServer extends FakeBackend {
   OlderServer({this.refusing})
     : super(
@@ -70,13 +70,23 @@ final class OlderServer extends FakeBackend {
   Future<String?> putUpImage(YourImage image) async => null;
 
   @override
-  Future<Note> saveNote(Note note, {DraftPlace? box}) async {
-    if (refusing case final why?
-        when note.images.any((image) => image.id == null)) {
-      throw Refused(why);
-    }
-    return super.saveNote(note, box: box);
-  }
+  Future<Note> addNotePicture(
+    String id,
+    ProjectId project,
+    String placement,
+    YourImage image, {
+    required String after,
+    DraftPlace? box,
+  }) async => refusing == null
+      ? await super.addNotePicture(
+          id,
+          project,
+          placement,
+          image,
+          after: after,
+          box: box,
+        )
+      : throw Refused(refusing!);
 }
 
 /// kestrel's three notes on a server that never takes the belt's picture, and
@@ -146,11 +156,12 @@ ProviderContainer appOver(Backend backend) {
   return container;
 }
 
-/// Opens kestrel's Notes in the app of [container], until [leaveNotes].
+/// Opens [project]'s Notes in the app of [container], until [leaveNotes].
 Future<ProviderSubscription<Notes>> openNotesIn(
-  ProviderContainer container,
-) async {
-  final open = container.listen(notesProvider(Projects.kestrel.id), (_, _) {});
+  ProviderContainer container, [
+  Project project = Projects.kestrel,
+]) async {
+  final open = container.listen(notesProvider(project.id), (_, _) {});
   await pumpEventQueue();
   return open;
 }
@@ -187,16 +198,15 @@ Future<void> writeAround(
   required List<int> bytes,
   required String after,
 }) async {
-  final id = NotesState.reviews.id;
   final notes = container.read(notesProvider(Projects.kestrel.id).notifier)
-    ..open(id);
-  final [marked] = container.read(composerImagesProvider.notifier).mark(
-    noteDraftOf(id),
-    [YourImage(name: 'belt.png', bytes: Uint8List.fromList(bytes))],
+    ..open(NotesState.reviews.id);
+  final mark = pasteIn(
+    container,
+    NotesState.reviews,
+    YourImage(name: 'belt.png', bytes: Uint8List.fromList(bytes)),
   );
-  notes
-    ..writeWords(id, '$before ${marked.mark} $after')
-    ..leave(id);
+  writeWordsIn(container, NotesState.reviews, '$before $mark $after');
+  notes.leave(NotesState.reviews.id);
   await pumpEventQueue();
 }
 
@@ -245,7 +255,7 @@ void main() {
 
           test('then the server keeps the words alone.', () async {
             expect(await reviewsIn(backend, Projects.kestrel), (
-              'Like this: Soon.',
+              'Like this:  Soon.',
               0,
             ));
           });
@@ -306,7 +316,7 @@ void main() {
               expect(
                 [reviewsShownIn(phone).text, refusedInReviews(phone)],
                 [
-                  'Beside the chats. [image 1]',
+                  'Beside the chats.[image 1]',
                   [why],
                 ],
               );
@@ -330,14 +340,11 @@ void main() {
           await rewriteOnThePc(backend, 'Beside the chats.');
           await openNotesIn(phone);
 
-          final id = NotesState.reviews.id;
-          final words = phone
-              .read(notesProvider(Projects.kestrel.id))
-              .words[id]!;
-          phone.read(notesProvider(Projects.kestrel.id).notifier)
-            ..open(id)
-            ..writeWords(id, '$words Settled.')
-            ..leave(id);
+          final words = wordsIn(phone, NotesState.reviews);
+          final notes = phone.read(notesProvider(Projects.kestrel.id).notifier)
+            ..open(NotesState.reviews.id);
+          writeWordsIn(phone, NotesState.reviews, '$words Settled.');
+          notes.leave(NotesState.reviews.id);
           await pumpEventQueue();
 
           expect(await reviewsIn(backend, Projects.kestrel), (
@@ -408,7 +415,7 @@ void main() {
 
       test(
         'when you move it to Basalt upkeep, and the server then refuses the picture, '
-        "then it stays in kestrel's Notes with why.",
+        "then Basalt upkeep's Notes have it, the picture where you put it with why.",
         () async {
           backend.boxDrafts.neverTakes = why;
           container
@@ -418,15 +425,16 @@ void main() {
           there.complete();
           await pumpEventQueue();
 
+          await openNotesIn(container, Projects.basalt);
+
+          final moved = shownIn(
+            container,
+            NotesState.reviews,
+            project: Projects.basalt.id,
+          )!;
           expect(
-            [
-              await reviewsIn(backend, Projects.kestrel),
-              refusedInReviews(container),
-            ],
-            [
-              ('Like this: Soon.', 0),
-              [why],
-            ],
+            [moved.text, moved.images.single.image!.refused],
+            ['Like this: [image 1] Soon.', why],
           );
         },
       );
@@ -487,16 +495,19 @@ void main() {
       final id = NotesState.reviews.id;
       final notes = container.read(notesProvider(Projects.kestrel.id).notifier)
         ..open(id);
-      final [first, second] = container
-          .read(composerImagesProvider.notifier)
-          .mark(noteDraftOf(id), [
-            YourImage(name: 'belt.png', bytes: belt),
-            YourImage(name: 'dial.png', bytes: dial),
-          ]);
+      final first = pasteIn(
+        container,
+        NotesState.reviews,
+        YourImage(name: 'belt.png', bytes: belt),
+      );
+      final second = pasteIn(
+        container,
+        NotesState.reviews,
+        YourImage(name: 'dial.png', bytes: dial),
+      );
 
-      notes
-        ..writeWords(id, 'Belt: ${first.mark} Dial: ${second.mark}')
-        ..leave(id);
+      writeWordsIn(container, NotesState.reviews, 'Belt: $first Dial: $second');
+      notes.leave(id);
       await pumpEventQueue();
 
       expect(
@@ -506,7 +517,7 @@ void main() {
           refusedInReviews(container),
         ],
         [
-          ('Belt: Dial: [image 1]', 1),
+          ('Belt:  Dial: [image 1]', 1),
           [dial],
           [why, null],
         ],
@@ -515,7 +526,7 @@ void main() {
   );
 
   test(
-    "Given Where the reviews page goes in kestrel's Notes, on a server that takes a picture only in the save it goes with, "
+    "Given Where the reviews page goes in kestrel's Notes, on a server that takes a picture only in the note it goes in, "
     "when you write Like this:, the belt's picture and Soon., and leave it, "
     'then the server keeps the note with the picture.',
     () async {
@@ -543,7 +554,7 @@ void main() {
   );
 
   test(
-    "Given Where the reviews page goes in kestrel's Notes, on a server that refuses the belt's picture only in the save it goes with, "
+    "Given Where the reviews page goes in kestrel's Notes, on a server that refuses the belt's picture only in the note it goes in, "
     'when you write Like this:, the picture and Soon., and leave it, '
     'then the server keeps the words, and the note the picture, with why.',
     () async {
@@ -563,7 +574,7 @@ void main() {
           refusedInReviews(container),
         ],
         [
-          ('Like this: Soon.', 0),
+          ('Like this:  Soon.', 0),
           [why],
         ],
       );

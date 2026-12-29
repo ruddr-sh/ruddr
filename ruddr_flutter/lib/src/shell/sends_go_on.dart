@@ -23,6 +23,7 @@ import 'kept_boxes.dart';
 import 'kept_sends.dart';
 import 'mentions.dart' show mentionMarksProvider;
 import 'new_chat.dart' show newChatDraftsProvider;
+import 'note_boxes.dart' show noteSyncProvider;
 import 'page_pane.dart' show replyDraft, resolvingHere;
 import 'pages_state.dart';
 import 'review_conversation.dart' show summaryAsk;
@@ -263,6 +264,9 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       ),
       final ToFileLines to => alone(to),
       final ToIssue to => _issueNoteGoes(ref, kept, to, from),
+      final ToNote to => Future.sync(
+        () => ref.read(noteSyncProvider.notifier).goOn(kept, to),
+      ),
     };
     await going;
   } on Refused catch (refused) {

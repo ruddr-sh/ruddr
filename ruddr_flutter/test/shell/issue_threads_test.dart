@@ -38,6 +38,7 @@ import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show WebPagePane;
 
 import '../support/app.dart' show deliver;
 import '../support/builds.dart' show buildsUnder;
+import '../support/cut_off.dart' show SendsOnDevice, cutOffStart;
 import '../support/fixtures.dart';
 import '../support/issues.dart';
 import '../support/moment.dart';
@@ -1098,6 +1099,34 @@ void main() {
       await settle(tester);
 
       expect(talk.pixels - from, 100);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 opened in the Issues' place, its connection gone, and On it. typed in its box, "
+    'when you click ‹ and the connection is back, '
+    "then the server keeps it as #6150's box's draft.",
+    (tester) async {
+      final backend = cutOffHarbor();
+      await openLocalDatabase(
+        tester,
+        backend,
+        overrides: cutOffStart(backend, sends: SendsOnDevice()),
+      );
+      backend.goAway();
+      await tester.pump(const Duration(seconds: 5));
+      await writeInBox(tester, 'On it.');
+      await tester.pump(draftPause);
+
+      await tester.tap(find.byType(BackButtonGhost));
+      await settle(tester);
+      backend.comeBack();
+      await deliver(tester);
+      await settle(tester);
+
+      expect(backend.issueDraftsWritten, [
+        (MadeUp.harbor.id, number, 'On it.', false),
+      ]);
     },
   );
 

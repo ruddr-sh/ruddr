@@ -35,6 +35,8 @@ import 'package:ruddr_server/src/generated/github/issue_found.dart'
     as _it08che0;
 import 'package:ruddr_server/src/generated/pages/markdown_change.dart'
     as _i5yo7ogr;
+import 'package:ruddr_server/src/generated/projects/note_place.dart'
+    as _ivib2mdu;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/projects/project_folder.dart'
@@ -341,6 +343,7 @@ import 'projects/folder_work_view.dart' as _iarn4dbw;
 import 'projects/github_fork.dart' as _i2wxef9x;
 import 'projects/note.dart' as _iiahb00e;
 import 'projects/note_author.dart' as _i2vbbbi4;
+import 'projects/note_place.dart' as _iu8v5227;
 import 'projects/note_view.dart' as _ihroa95k;
 import 'projects/posted_issue.dart' as _ibn6w34i;
 import 'projects/project.dart' as _il77500d;
@@ -807,6 +810,7 @@ export 'projects/folder_work_view.dart';
 export 'projects/github_fork.dart';
 export 'projects/note.dart';
 export 'projects/note_author.dart';
+export 'projects/note_place.dart';
 export 'projects/note_view.dart';
 export 'projects/posted_issue.dart';
 export 'projects/project.dart';
@@ -1288,6 +1292,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2wxef9x.GitHubFork>,
           _is.getType<_iiahb00e.Note>,
           _is.getType<_i2vbbbi4.NoteAuthor>,
+          _is.getType<_iu8v5227.NotePlace>,
           _is.getType<_ihroa95k.NoteView>,
           _is.getType<_ibn6w34i.PostedIssue>,
           _is.getType<_il77500d.Project>,
@@ -1755,6 +1760,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2wxef9x.GitHubFork?>,
           _is.getType<_iiahb00e.Note?>,
           _is.getType<_i2vbbbi4.NoteAuthor?>,
+          _is.getType<_iu8v5227.NotePlace?>,
           _is.getType<_ihroa95k.NoteView?>,
           _is.getType<_ibn6w34i.PostedIssue?>,
           _is.getType<_il77500d.Project?>,
@@ -2165,6 +2171,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i5yo7ogr.MarkdownChange>>,
           _is.getType<List<_it08che0.IssueFound>>,
           _is.getType<List<_i0g739lz.NoteView>>,
+          _is.getType<List<_ivib2mdu.NotePlace>>,
+          _is.getType<List<_ivib2mdu.NotePlace>?>,
           _is.getType<List<_i5opgst2.ProjectView>>,
           _is.getType<List<_im1p91kr.ArtifactLink>>,
           _is.getType<List<_iy62xirw.RepositoryPulls>>,
@@ -2466,6 +2474,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'GitHubFork',
           'Note',
           'NoteAuthor',
+          'NotePlace',
           'NoteView',
           'PostedIssue',
           'Project',
@@ -6670,10 +6679,46 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'List<protocol:MessageChip>?',
         ),
         _isp.ColumnDefinition(
+          name: 'placements',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
           name: 'updatedAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: false,
           dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'rev',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'titleRev',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'titleAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wordsRev',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wordsAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
         ),
         _isp.ColumnDefinition(
           name: 'deletedAt',
@@ -11589,6 +11634,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i2vbbbi4.NoteAuthor) {
       return _i2vbbbi4.NoteAuthor.fromJson(data) as T;
     }
+    if (t == _iu8v5227.NotePlace) {
+      return _iu8v5227.NotePlace.fromJson(data) as T;
+    }
     if (t == _ihroa95k.NoteView) {
       return _ihroa95k.NoteView.fromJson(data) as T;
     }
@@ -13128,6 +13176,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i2vbbbi4.NoteAuthor?>()) {
       return (data != null ? _i2vbbbi4.NoteAuthor.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iu8v5227.NotePlace?>()) {
+      return (data != null ? _iu8v5227.NotePlace.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ihroa95k.NoteView?>()) {
       return (data != null ? _ihroa95k.NoteView.fromJson(data) : null) as T;
@@ -15272,6 +15323,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ivib2mdu.NotePlace>) {
+      return (data as List)
+              .map((e) => deserialize<_ivib2mdu.NotePlace>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_ivib2mdu.NotePlace>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ivib2mdu.NotePlace>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i5opgst2.ProjectView>) {
       return (data as List)
               .map((e) => deserialize<_i5opgst2.ProjectView>(e))
@@ -15653,6 +15718,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i2wxef9x.GitHubFork => 'GitHubFork',
       _iiahb00e.Note => 'Note',
       _i2vbbbi4.NoteAuthor => 'NoteAuthor',
+      _iu8v5227.NotePlace => 'NotePlace',
       _ihroa95k.NoteView => 'NoteView',
       _ibn6w34i.PostedIssue => 'PostedIssue',
       _il77500d.Project => 'Project',
@@ -16418,6 +16484,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'Note';
       case _i2vbbbi4.NoteAuthor():
         return 'NoteAuthor';
+      case _iu8v5227.NotePlace():
+        return 'NotePlace';
       case _ihroa95k.NoteView():
         return 'NoteView';
       case _ibn6w34i.PostedIssue():
@@ -17653,6 +17721,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'NoteAuthor') {
       return deserialize<_i2vbbbi4.NoteAuthor>(data['data']);
+    }
+    if (dataClassName == 'NotePlace') {
+      return deserialize<_iu8v5227.NotePlace>(data['data']);
     }
     if (dataClassName == 'NoteView') {
       return deserialize<_ihroa95k.NoteView>(data['data']);

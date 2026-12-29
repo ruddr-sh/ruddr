@@ -66,13 +66,17 @@ final class BoxDrafts<K> {
     final before = held();
     final now = toMillis(_now());
     final DateTime at;
-    if (typed case (:final ago, :final over)) {
-      final then = ago.isNegative ? now : toMillis(now.subtract(ago));
-      final later = then.isBefore(before.at);
-      if (later && before.version > (over ?? 0)) return before;
-      at = later ? before.at : then;
+    if (typed == null && asTyped) {
+      at = before.at;
     } else {
-      at = asTyped ? before.at : now;
+      final when = typedWhen(
+        typed,
+        version: before.version,
+        at: before.at,
+        now: now,
+      );
+      if (when == null) return before;
+      at = when;
     }
     final version = number?.call() ?? before.version + 1;
     final holds = change(before, at, version);
@@ -126,6 +130,25 @@ final class BoxDrafts<K> {
     ])
       image.id,
   };
+}
+
+/// What a write that says when it was [typed] is dated by, over what stands,
+/// numbered [version] and typed [at]: when it was typed, or [now] where it
+/// says nothing. Null where what stands was typed or cleared after it on
+/// another device, and stays: of two devices' words, those typed last win
+/// (A589). Over what the device knew it is taken, and keeps the later time.
+/// A box's draft and a note's title and words are each dated so (A608).
+DateTime? typedWhen(
+  DraftTyped? typed, {
+  required int version,
+  required DateTime at,
+  required DateTime now,
+}) {
+  if (typed == null) return now;
+  final (:ago, :over) = typed;
+  final then = ago.isNegative ? now : BoxDrafts.toMillis(now.subtract(ago));
+  if (!then.isBefore(at)) return then;
+  return version > (over ?? 0) ? null : at;
 }
 
 /// When a device typed what it writes in a box, as it held it for a while

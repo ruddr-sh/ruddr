@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/note_words.dart' show placeAfter;
 
 import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
@@ -1299,6 +1300,26 @@ typedef BoxSendVia =
       List<MessageChip> chips,
     );
 
+/// A field that held [had] as it takes [text], which you didn't type there, as
+/// another device's words: while you're in it, its caret stays after the words
+/// before it, where they still stand, and is else at the end.
+TextEditingValue takenIn(
+  TextEditingValue had,
+  String text, {
+  required FocusNode focus,
+}) {
+  final caret = had.selection.extentOffset;
+  final isWithin = focus.hasFocus && caret >= 0 && caret < had.text.length;
+  return TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(
+      offset: isWithin
+          ? placeAfter(had.text.substring(0, caret), text)
+          : text.length,
+    ),
+  );
+}
+
 /// What a box lends its foot ([MessageBox.foot]): its clip's pick, a block
 /// put in at its caret, its send through another of its place's calls,
 /// whether it holds anything to send, and its words.
@@ -2277,10 +2298,7 @@ class MessageBox extends HookConsumerWidget {
       if (text == mentions.writtenOut(controller.text)) return;
       final field = chipsApartIn(marked(text));
       if (field == controller.text) return;
-      controller.value = TextEditingValue(
-        text: field,
-        selection: TextSelection.collapsed(offset: field.length),
-      );
+      controller.value = takenIn(controller.value, field, focus: focus);
     });
 
     // Stage (design page 22, 1): what the box holds goes onto the chat's

@@ -149,6 +149,8 @@ import 'package:ruddr_client/src/protocol/pairing/phone_pairing_event.dart'
     as _idxo8lgz;
 import 'package:ruddr_client/src/protocol/projects/artifacts_event.dart'
     as _inw4y115;
+import 'package:ruddr_client/src/protocol/projects/note_place.dart'
+    as _iz38zo9x;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
 import 'package:ruddr_client/src/protocol/projects/posted_issue.dart'
     as _i85zhc66;
@@ -4680,8 +4682,10 @@ class EndpointNotes extends _isc.EndpointRef {
         {'projectId': projectId},
       );
 
-  /// Saves [note], new or over the one with its id, a UUID v4 the app made;
-  /// the last save wins. A note deleted since is refused as `gone`. Its
+  /// Saves [note] whole, new or over the one with its id, a UUID v4 the app
+  /// made, for an app before A608; the last save wins. An app since says only
+  /// what changed ([setTitle], [setWords], [addPicture], [takePicture]). A
+  /// note deleted since is refused as `gone`. Its
   /// new [images] go with it (L114), one for each empty id it names, as a
   /// message's do (S72); an app built before L114 calls without them. The
   /// skills and files you picked in it are kept as [NoteView.chips], which
@@ -4701,6 +4705,105 @@ class EndpointNotes extends _isc.EndpointRef {
     },
   );
 
+  /// Writes note [id]'s [title], and nothing else of it (A608); saved, it
+  /// empties the [box] it was written in, as [save] does. A note that isn't
+  /// there yet, whose id is a UUID v4 the app made, starts in project
+  /// [projectId], which is read for that alone. What a device held while it
+  /// couldn't reach the server says how long ago you typed it, [typedAgo], and
+  /// over which revision of the note ([NoteView.rev]), [typedOver]: one typed
+  /// after it on another device stays (A589). Returns the note as it stands; a
+  /// note deleted since is refused as `gone`.
+  _ida.Future<_i0459iad.NoteView> setTitle(
+    String id,
+    int projectId,
+    String title, {
+    _isp1h15t.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) => caller.callServerEndpoint<_i0459iad.NoteView>(
+    'notes',
+    'setTitle',
+    {
+      'id': id,
+      'projectId': projectId,
+      'title': title,
+      'box': box,
+      'typedAgo': typedAgo,
+      'typedOver': typedOver,
+    },
+  );
+
+  /// Writes note [id]'s [words], with none of its pictures' tokens in them, and
+  /// the [chips] picked there, where they stand in them, as [setTitle] writes
+  /// its title (A608). [places] says where the app shows each of the note's
+  /// pictures in them: one it doesn't name stands where it did while the words
+  /// before it are the same, else after them all, and one named that the note
+  /// no longer has stays out of it.
+  _ida.Future<_i0459iad.NoteView> setWords(
+    String id,
+    int projectId,
+    String words, {
+    List<_iz38zo9x.NotePlace>? places,
+    List<_ib9qcymk.MessageChip>? chips,
+    _isp1h15t.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) => caller.callServerEndpoint<_i0459iad.NoteView>(
+    'notes',
+    'setWords',
+    {
+      'id': id,
+      'projectId': projectId,
+      'words': words,
+      'places': places,
+      'chips': chips,
+      'box': box,
+      'typedAgo': typedAgo,
+      'typedOver': typedOver,
+    },
+  );
+
+  /// Puts [image], as a message carries one, in note [id] (A608), [after] the
+  /// words that stood before it in its box, or after them all once they
+  /// changed; it touches no word. [placement] is the app's id for it: a
+  /// picture that's there already, as one that goes again, changes nothing.
+  /// A note that isn't there yet starts with it in project [projectId].
+  /// Returns the note as it stands; a note deleted since is refused as `gone`.
+  _ida.Future<_i0459iad.NoteView> addPicture(
+    String id,
+    int projectId,
+    String placement,
+    _invvmr0o.ChatImage image, {
+    required String after,
+    _isp1h15t.DraftPlace? box,
+  }) => caller.callServerEndpoint<_i0459iad.NoteView>(
+    'notes',
+    'addPicture',
+    {
+      'id': id,
+      'projectId': projectId,
+      'placement': placement,
+      'image': image,
+      'after': after,
+      'box': box,
+    },
+  );
+
+  /// Takes the picture [placement] out of note [id] ([NoteView.placements];
+  /// A608); nothing for one that isn't there. Returns the note as it stands; a
+  /// note deleted since is refused as `gone`.
+  _ida.Future<_i0459iad.NoteView> takePicture(
+    String id,
+    String placement,
+  ) => caller.callServerEndpoint<_i0459iad.NoteView>(
+    'notes',
+    'takePicture',
+    {
+      'id': id,
+      'placement': placement,
+    },
+  );
+
   /// Deletes note [id]; its id is never used again. A flag's goes out of
   /// its chat's state too (S150).
   _ida.Future<void> delete(String id) => caller.callServerEndpoint<void>(
@@ -4711,9 +4814,10 @@ class EndpointNotes extends _isc.EndpointRef {
 
   /// Moves note [id] to project [projectId] (S501), as it stands: its id,
   /// title, words, pictures, author and time kept. `projects.watch` tells
-  /// both projects, with their notes' counts and when a note last moved in
-  /// or out of each (`notesMovedAt`). A move to the project it's
-  /// in already answers with the note, so a move sent again moves it once.
+  /// both projects, with their notes' counts and when that was
+  /// (`notesMovedAt`), as it tells a note's own project of each change of it.
+  /// A move to the project it's in already answers with the note, so a move
+  /// sent again moves it once.
   /// `notFound` for no such note or project; `gone` for a note deleted.
   _ida.Future<_i0459iad.NoteView> move(
     String id,

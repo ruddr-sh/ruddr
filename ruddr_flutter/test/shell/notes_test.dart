@@ -38,13 +38,16 @@ class UnreachableNotes extends FakeBackend {
         notes: {Projects.kestrel.id: NotesState.notes},
       );
 
-  /// Whether a save reaches the server.
+  /// Whether a change of a note reaches the server.
   var reaches = false;
 
   @override
-  Future<Note> saveNote(Note note, {DraftPlace? box}) async {
+  Future<Note> takesNoteChange(
+    String note,
+    Future<Note> Function() change,
+  ) async {
     if (!reaches) throw StateError("the server can't be reached");
-    return super.saveNote(note, box: box);
+    return change();
   }
 }
 
@@ -733,10 +736,10 @@ void main() {
         await tester.pump();
       });
 
-      final refusedAgain = await reportedWhile(
-        () => showChat(tester, ChatState.search.id),
-      );
-      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
+      final refusedAgain = await reportedWhile(() async {
+        await showChat(tester, ChatState.search.id);
+        await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
+      });
 
       expect(refused, [refusal]);
       expect(refusedAgain, allOf(isNotEmpty, everyElement(refusal)));
@@ -825,4 +828,78 @@ void main() {
     );
     expect(fold.sizeFactor.value, 1);
   });
+
+  testWidgets(
+    "Given kestrel's Notes open on the desktop, your caret after Once chats in a note's words, "
+    'when a line is added to them on your phone, '
+    'then the desktop shows it, your caret where it was.',
+    (tester) async {
+      final reviews = NotesState.reviews;
+      setDesktopDrawingSize(tester);
+      final backend = kestrelsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
+      await tester.tap(textField(noteCard(reviews.title)));
+      await settle(tester);
+      await tester.showKeyboard(textField(noteCard(reviews.title)));
+      final words =
+          tester
+              .widget<EditableText>(textField(noteCard(reviews.title)))
+              .controller
+            ..selection = TextSelection.collapsed(offset: 'Once chats'.length);
+
+      await backend.setNoteWords(
+        reviews.id,
+        reviews.project,
+        BoxDraft(text: '${reviews.text}\nIt does.'),
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        (words.text, words.selection),
+        (
+          '${reviews.text}\nIt does.',
+          TextSelection.collapsed(offset: 'Once chats'.length),
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's Notes open on the desktop, your caret after Where in the title Where the reviews page goes, "
+    'when its title becomes Where the reviews page goes now on your phone, '
+    'then the desktop shows that, your caret where it was.',
+    (tester) async {
+      final reviews = NotesState.reviews;
+      setDesktopDrawingSize(tester);
+      final backend = kestrelsNotes();
+      await pumpApp(tester, backend: backend);
+      await showProject(tester, Projects.kestrel.id, page: ProjectPage.notes);
+      await tester.tap(titleField(noteCard(reviews.title)));
+      await settle(tester);
+      await tester.showKeyboard(titleField(noteCard(reviews.title)));
+      final title =
+          tester
+              .widget<EditableText>(titleField(noteCard(reviews.title)))
+              .controller
+            ..selection = TextSelection.collapsed(offset: 'Where'.length);
+
+      await backend.setNoteTitle(
+        reviews.id,
+        reviews.project,
+        'Where the reviews page goes now',
+      );
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        (title.text, title.selection),
+        (
+          'Where the reviews page goes now',
+          TextSelection.collapsed(offset: 'Where'.length),
+        ),
+      );
+    },
+  );
 }

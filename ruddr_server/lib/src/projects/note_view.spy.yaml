@@ -16,8 +16,15 @@ fields:
   ### from an app built before S757 names none: the ones it had stay while
   ### its text does.
   chips: List<MessageChip>?
+  ### Which of its pictures each of [images] is (A608), by the id the app gave
+  ### it as you put it in; null for a note with none. What a save sends is
+  ### ignored.
+  placements: List<String>?
   ### When the server last saved it; what a save sends is ignored.
   updatedAt: DateTime?
+  ### Its revision (A608), which only rises, one more with each change: what a
+  ### device typed over is the last it knew. What a save sends is ignored.
+  rev: int?
   ### The chat that flagged it, for a flag (S150; flags.md); null for a
   ### note you wrote. What a save sends is ignored.
   by: NoteAuthor?

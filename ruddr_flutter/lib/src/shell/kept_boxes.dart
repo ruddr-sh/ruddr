@@ -9,6 +9,7 @@ import '../backend/backend.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart' show ChatDraft, ChatId;
 import 'draft_sync.dart';
+import 'image_marks.dart' show KeptPicture, picturesOf;
 
 // A box you write in, by the place it stands in (S748; chat.md, *Your draft
 // follows you*): what every message box is known by, so that what you've
@@ -43,6 +44,25 @@ abstract class KeptBox {
   /// now, and answers with what the server stored; none while the server
   /// has nowhere to keep it.
   KeepsDraft? keeper(Ref ref);
+
+  /// Whether each of its pictures goes by a send of its own, as a note's does
+  /// (A608): none goes up with its draft, which names each by
+  /// [YourImage.placement].
+  bool get sendsPictures => false;
+
+  /// Whether nothing tells it what the server has but the place it stands in,
+  /// as a note's or an issue's: what you typed there goes once the server is
+  /// heard again, that place open or not.
+  bool get goesUntold => false;
+
+  /// Whether this device keeps what you typed in it while the server doesn't
+  /// have it.
+  bool keepsHere(Ref ref) => true;
+
+  /// The pictures it lays as it takes [draft]: [kept], where this device kept
+  /// them, else as the server has them.
+  List<KeptPicture> lays(Ref ref, BoxDraft draft, List<KeptPicture>? kept) =>
+      kept ?? picturesOf(draft);
 
   /// You typed in it.
   void typed(Ref ref) {}
@@ -97,9 +117,8 @@ final class ChatBox extends KeptBox {
 }
 
 /// A box whose words aren't begun and waiting to go, as [MessageBox] knows
-/// it, by [known]: a note's own text in Notes, which Notes saves as you write
-/// it, and an answer's own words that Send feedback quotes. Any box you write
-/// a message in is kept, by its place ([PlaceBox]).
+/// it, by [known]: an answer's own words that Send feedback quotes. Any box you
+/// write in is kept, by its place ([PlaceBox]).
 final class OwnWordsBox extends KeptBox {
   const OwnWordsBox(Object this.known);
 

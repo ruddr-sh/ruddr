@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:ruddr_client/note_words.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
@@ -1558,8 +1559,18 @@ class FakeApi implements ServerApi {
   @override
   Future<List<wire.NoteView>> notes(int projectId) async {
     calls.add(['notes', projectId]);
-    return [...?noteViews[projectId]];
+    final views = [...?noteViews[projectId]];
+    final held = holdsNotes;
+    holdsNotes = null;
+    await held?.future;
+    return views;
   }
+
+  /// What the next read of a project's notes waits on, once they're read.
+  Completer<void>? holdsNotes;
+
+  /// What the next save of a note whole waits on before it's answered.
+  Completer<void>? holdsNoteSave;
 
   /// The images each save of a note carried, in order, as
   /// [saveNote] got them (L114).
@@ -1592,6 +1603,9 @@ class FakeApi implements ServerApi {
     ]);
     savedNoteImages.add([for (final image in images) _withBytes(image)]);
     savedNoteChips.add(note.chips);
+    final held = holdsNoteSave;
+    holdsNoteSave = null;
+    await held?.future;
     if (noteRefusal case final refusal?) throw refusal;
     var next = 0;
     return note.copyWith(
@@ -1603,6 +1617,151 @@ class FakeApi implements ServerApi {
             ],
       updatedAt: DateTime.utc(2026, 11, 9, 14, 5),
     );
+  }
+
+  /// Whether the server is one from before A608, which takes a note whole alone
+  /// ([saveNote]).
+  var takesNotesWhole = false;
+
+  /// The images [addNotePicture] got, in order.
+  final addedNoteImages = <wire.ChatImage>[];
+
+  /// The note [id] of [noteViews] as [change] leaves it, a new one in project
+  /// [projectId], one revision on.
+  wire.NoteView _changeNote(
+    String id,
+    int? projectId,
+    wire.NoteView Function(wire.NoteView note) change,
+  ) {
+    if (takesNotesWhole) throw wire.ServerpodClientNotFound();
+    if (noteRefusal case final refusal?) throw refusal;
+    final (at, had) = noteViews.entries
+        .expand((each) => each.value.map((note) => (each.key, note)))
+        .firstWhere(
+          (each) => each.$2.id == id,
+          orElse: () => (
+            projectId!,
+            wire.NoteView(id: id, projectId: projectId, title: '', text: ''),
+          ),
+        );
+    final now = change(had);
+    final note = now.copyWith(
+      rev: (had.rev ?? 0) + 1,
+      updatedAt: DateTime.utc(2026, 11, 9, 14, 5),
+    );
+    noteViews[at] = [
+      for (final each in noteViews[at] ?? const <wire.NoteView>[])
+        if (each.id != id) each,
+      note,
+    ];
+    return note;
+  }
+
+  @override
+  Future<wire.NoteView> setNoteTitle(
+    String id,
+    int projectId,
+    String title, {
+    wire.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) async {
+    calls.add(['setNoteTitle', id, projectId, title]);
+    return _changeNote(id, projectId, (note) => note.copyWith(title: title));
+  }
+
+  @override
+  Future<wire.NoteView> setNoteWords(
+    String id,
+    int projectId,
+    String words, {
+    List<wire.NotePlace> places = const [],
+    List<wire.MessageChip> chips = const [],
+    wire.DraftPlace? box,
+    Duration? typedAgo,
+    int? typedOver,
+  }) async {
+    calls.add([
+      'setNoteWords',
+      id,
+      projectId,
+      words,
+      for (final place in places) '${place.placement}@${place.at}',
+      ...?chipsNamed(chips),
+    ]);
+    return _changeNote(id, projectId, (note) {
+      final had = note.images ?? const <String>[];
+      final (words: was, :at) = noteWordsIn(note.text, had.length);
+      final pictures = picturesUnder(
+        words,
+        was: was,
+        pictures: [
+          for (final (index, id) in had.indexed)
+            (placement: note.placements![index], id: id, at: at[index]),
+        ],
+        places: [
+          for (final place in places)
+            (placement: place.placement, at: place.at),
+        ],
+      );
+      return note.copyWith(
+        text: noteTextOf(words, [for (final each in pictures) each.at]),
+        images: [for (final each in pictures) each.id],
+        placements: [for (final each in pictures) each.placement],
+        chips: chips,
+      );
+    });
+  }
+
+  @override
+  Future<wire.NoteView> addNotePicture(
+    String id,
+    int projectId,
+    String placement,
+    wire.ChatImage image, {
+    required String after,
+    wire.DraftPlace? box,
+  }) async {
+    calls.add(['addNotePicture', id, projectId, placement, image.name, after]);
+    addedNoteImages.add(_withBytes(image));
+    return _changeNote(id, projectId, (note) {
+      final had = note.images ?? const <String>[];
+      final (:words, :at) = noteWordsIn(note.text, had.length);
+      final pictures = picturesWith(
+        words,
+        [
+          for (final (index, id) in had.indexed)
+            (placement: note.placements![index], id: id, at: at[index]),
+        ],
+        placement: placement,
+        id: image.id ?? '20261109T140500.000Z-${image.name}',
+        after: after,
+      );
+      return note.copyWith(
+        text: noteTextOf(words, [for (final each in pictures) each.at]),
+        images: [for (final each in pictures) each.id],
+        placements: [for (final each in pictures) each.placement],
+      );
+    });
+  }
+
+  @override
+  Future<wire.NoteView> takeNotePicture(String id, String placement) async {
+    calls.add(['takeNotePicture', id, placement]);
+    return _changeNote(id, null, (note) {
+      final had = note.images ?? const <String>[];
+      final (:words, :at) = noteWordsIn(note.text, had.length);
+      final left = [
+        for (final (index, id) in had.indexed)
+          if (note.placements![index] != placement)
+            (placement: note.placements![index], id: id, at: at[index]),
+      ];
+      return note.copyWith(
+        text: noteTextOf(words, [for (final each in left) each.at]),
+        images: [for (final each in left) each.id],
+        placements: [for (final each in left) each.placement],
+      );
+    });
   }
 
   @override

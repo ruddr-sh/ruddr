@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
 
@@ -32,6 +33,7 @@ Map<String, Object?> imageToJson(YourImage image) => {
   if (image.read) 'bytes': base64Encode(image.bytes),
   'id': ?image.id,
   'refused': ?image.refused,
+  'placement': ?image.placement,
 };
 
 /// The image [json] holds; null for none.
@@ -41,6 +43,14 @@ YourImage? imageFromJson(Object? json) => switch (json) {
     bytes: base64Decode(bytes),
     id: json['id'] as String?,
     refused: json['refused'] as String?,
+    placement: json['placement'] as String?,
+  ),
+  // One of a note's words', which its own send keeps the bytes of (A608).
+  {'name': final String name, 'placement': final String placement} => YourImage(
+    name: name,
+    bytes: Uint8List(0),
+    id: json['id'] as String?,
+    placement: placement,
   ),
   {'name': final String name, 'id': final String id} => YourImage.kept(
     id: id,
