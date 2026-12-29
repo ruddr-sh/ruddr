@@ -427,6 +427,9 @@ final class ReviewService {
   /// What you haven't posted on GitHub (S709).
   late final _unposted = _Unposted(this);
 
+  /// Which of a review's commits aren't on GitHub yet (S793).
+  late final _onGitHub = _OnGitHub(this);
+
   /// What you haven't posted in project [projectId], or in every one with
   /// none, as `unposted.watch` streams it (S709; [_Unposted]): a snapshot
   /// of its rows, then each as it changes, comes or goes.
@@ -858,6 +861,7 @@ final class ReviewService {
     await _issuePages.close();
     await _issueBoxes.close();
     await _unposted.close();
+    await _onGitHub.close();
     await _views.close();
     await _cards.close();
   }
@@ -2063,7 +2067,7 @@ final class ReviewService {
             final snapshot = ReviewEvent(
               kind: ReviewEventKind.snapshot,
               view: await _located(pageId, read.view),
-              state: await _stateOf(pageId),
+              state: await _stateOf(pageId, opens: true),
             );
             if (cancelled) return;
             told = snapshot.state;
@@ -2091,6 +2095,7 @@ final class ReviewService {
             if (!tellsOpened) _openedBy[pageId] = (_openedBy[pageId] ?? 0) + 1;
             _look(pageId);
             _readNotes(pageId);
+            _onGitHub.follow(pageId);
             if (row.source == ReviewSource.pr && row.closed == null) {
               _github.read(pageId);
               _checks.read(pageId);
@@ -2108,6 +2113,7 @@ final class ReviewService {
           // Its language servers stay warm, for their quiet (S161).
           if ((_viewers[pageId] = _viewers[pageId]! - 1) == 0) {
             _viewers.remove(pageId);
+            _onGitHub.left(pageId);
           }
           if (!tellsOpened &&
               (_openedBy[pageId] = _openedBy[pageId]! - 1) == 0) {
@@ -3435,6 +3441,12 @@ final class ReviewService {
       _lanes.draftsMoved(pageId);
       _unposted.pageMoved(pageId);
     }
+    _stateMoved(pageId);
+  }
+
+  /// Review [pageId]'s state moved: it's told again, once for all that came
+  /// meanwhile, to every device that follows it.
+  void _stateMoved(int pageId) {
     if (_closed || !_views.hasListener || !_stateQueued.add(pageId)) return;
     unawaited(
       _inReview(pageId, () async {
@@ -9312,7 +9324,10 @@ final class ReviewService {
   /// before, from the notes' record. What isn't is read once it's told
   /// ([_readNotes]); until then a note stands as its thread puts it, one
   /// written on an older commit in no place.
-  Future<ReviewState> _stateOf(int pageId) async {
+  ///
+  /// Which of its commits GitHub lacks ([_OnGitHub]) is counted for a device
+  /// alone: one that views it, or one it [opens] for.
+  Future<ReviewState> _stateOf(int pageId, {bool opens = false}) async {
     final read = _read[pageId]!;
     final kept = await _decisions.withSession(
       (session) =>
@@ -9438,6 +9453,9 @@ final class ReviewService {
       ],
       parts: parts,
       since: since,
+      notOnGitHub: opens || _viewers.containsKey(pageId)
+          ? await _onGitHub.lackedIn(pageId, read)
+          : null,
       files: [
         for (final file in read.view.files)
           if ([for (final change in file.changes) change.id] case final changes)
@@ -10583,6 +10601,10 @@ final class _ReadReview {
   /// Each test file's tests as sentences ([ReviewService._testsOf]; S518),
   /// by its path in the review, read once as asked.
   final tests = <String, Future<ReviewTestFile?>>{};
+
+  /// Which of its commits GitHub lacks ([_OnGitHub.lackedIn]; S793), counted
+  /// once as asked; null until then, and once what says so moved.
+  Future<_Lacked>? lacked;
 }
 
 /// A file's read in a review (S224; [ReviewService._readOfFile]): its diff,

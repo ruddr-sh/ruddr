@@ -1453,7 +1453,8 @@ class PagePhoneBar extends ConsumerWidget {
   final String? detail;
 
   /// What a review says waits, [CommitWaits], after its [detail], which is
-  /// cut short before it; null while none does.
+  /// cut short before it, and its [kept]: short of room for both whole, it's
+  /// its dot alone. Null while none does.
   final Widget? waits;
 
   /// What its ← does: null where it leaves the page's screen.
@@ -1499,26 +1500,49 @@ class PagePhoneBar extends ConsumerWidget {
       color: palette.ink3,
     );
     final detail = this.detail;
-    final kept = this.kept;
+    final keptAfter = switch (kept) {
+      final kept? when detail != null && detail.isNotEmpty => ' · $kept',
+      final kept => kept,
+    };
     final waits = this.waits;
+    const waitsGap = 8.0;
     final Widget? under = switch (detail) {
       final detail? when waits != null => WidthBuilder(
         builder: (context, room) => CutRow(
           mainAxisSize: MainAxisSize.min,
-          spacing: 8,
+          spacing: waitsGap,
           children: [
-            if (detail.isNotEmpty)
+            if (keptAfter != null)
+              Flexible(
+                child: EndCut(detail, kept: keptAfter, style: underStyle),
+              )
+            else if (detail.isNotEmpty)
               Flexible(child: Text(detail, style: underStyle)),
             ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: room),
+              // What's left beside what's kept, whole: its words, else its
+              // dot alone.
+              constraints: BoxConstraints(
+                maxWidth: keptAfter == null
+                    ? room
+                    : math.max(
+                        CommitWaits.least,
+                        room -
+                            waitsGap -
+                            lineWidthOf(
+                              context,
+                              detail.isEmpty ? keptAfter : '…$keptAfter',
+                              style: underStyle,
+                            ).ceilToDouble(),
+                      ),
+              ),
               child: DefaultTextStyle.merge(style: underStyle, child: waits),
             ),
           ],
         ),
       ),
-      final detail? when kept != null => EndCut(
+      final detail? when keptAfter != null => EndCut(
         detail,
-        kept: detail.isEmpty ? kept : ' · $kept',
+        kept: keptAfter,
         style: underStyle,
       ),
       final detail? when detail.isNotEmpty => Text(detail, style: underStyle),

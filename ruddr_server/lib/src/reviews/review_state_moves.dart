@@ -52,6 +52,7 @@ ReviewStateMove headStateMoveOf(ReviewState before, ReviewState after) {
     commits: _movedRows(before.commits, after.commits),
     seen: _movedWhole(before.seen, after.seen),
     since: _movedWhole(before.since, after.since),
+    notOnGitHub: _movedWhole(before.notOnGitHub, after.notOnGitHub),
     changed: _movedWhole(before.changed, after.changed),
     lines: _movedWhole(before.lines, after.lines),
     resolvedBases: _movedWhole(before.resolvedBases, after.resolvedBases),
@@ -74,6 +75,7 @@ bool movesNothing(ReviewState before, ReviewStateMove move) =>
     move.commits.isEmpty &&
     move.seen == null &&
     move.since == null &&
+    move.notOnGitHub == null &&
     move.changed == null &&
     move.lines == null &&
     move.resolvedBases == null;

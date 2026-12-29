@@ -30,6 +30,7 @@ fields:
   ### As [ReviewState]'s, each whole where it moved, null where it didn't.
   seen: List<ReviewSeen>?
   since: List<String>?
+  notOnGitHub: List<String>?
   changed: List<String>?
   lines: List<ReviewNoteLines>?
   resolvedBases: List<String>?

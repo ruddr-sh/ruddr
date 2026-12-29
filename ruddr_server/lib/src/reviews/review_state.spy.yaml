@@ -33,6 +33,13 @@ fields:
   ### The commits since your review, oldest first: those the head you
   ### last looked at doesn't hold; none before your first Seen.
   since: List<String>
+  ### The commits no branch on GitHub holds (S793; review.md, *Commits as
+  ### they land*), oldest first, by their keys as [since]'s: a chat's work's
+  ### and a local branch's, told again as a push or a fetch moves what the
+  ### repository keeps of its GitHub remotes. None for a branch not there
+  ### itself, for a PR's own review, read from GitHub, and for a team's.
+  ### Null from a server before S793, as none.
+  notOnGitHub: List<String>?
   ### Each file, in the review's order, with its group.
   files: List<ReviewRow>
   ### Each commit, oldest first, with its group.

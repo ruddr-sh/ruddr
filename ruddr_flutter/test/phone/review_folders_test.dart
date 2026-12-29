@@ -165,9 +165,9 @@ void main() {
               screen: 1,
               listed:
                   '4 changes to review / Files / Threads / Commits / In the review / 4 files · +4 −0 / '
-                  'kestrel · projects / · where it started · not committed / '
+                  'kestrel · projects / where it started · not committed / '
                   'docs / 1 / SAVINGS.md / 1 / '
-                  'kestrel-optimizer · measure-tokens / · a worktree it made · 2 commits / '
+                  'kestrel-optimizer · measure-tokens / 2 commits · a worktree it made / '
                   'ruddr_server / 3 / lib/src/team / 1 / usage.dart / 1 / '
                   'test/tool / 1 / measure_tokens_test.dart / 1 / '
                   'tool / 1 / measure_tokens.dart / 1',

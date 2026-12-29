@@ -43,6 +43,7 @@ abstract class ReviewStateMove
     required this.commits,
     this.seen,
     this.since,
+    this.notOnGitHub,
     this.changed,
     this.lines,
     this.resolvedBases,
@@ -63,6 +64,7 @@ abstract class ReviewStateMove
     required List<_ioryf38l.ReviewRow> commits,
     List<_ihazdymi.ReviewSeen>? seen,
     List<String>? since,
+    List<String>? notOnGitHub,
     List<String>? changed,
     List<_ii5wahqj.ReviewNoteLines>? lines,
     List<String>? resolvedBases,
@@ -107,6 +109,11 @@ abstract class ReviewStateMove
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
               jsonSerialization['since'],
+            ),
+      notOnGitHub: jsonSerialization['notOnGitHub'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['notOnGitHub'],
             ),
       changed: jsonSerialization['changed'] == null
           ? null
@@ -161,6 +168,8 @@ abstract class ReviewStateMove
 
   List<String>? since;
 
+  List<String>? notOnGitHub;
+
   List<String>? changed;
 
   List<_ii5wahqj.ReviewNoteLines>? lines;
@@ -186,6 +195,7 @@ abstract class ReviewStateMove
     List<_ihazdymi.ReviewSeen>? seen =
         const _isc.$UndefinedList<_ihazdymi.ReviewSeen>(),
     List<String>? since = const _isc.$UndefinedList<String>(),
+    List<String>? notOnGitHub = const _isc.$UndefinedList<String>(),
     List<String>? changed = const _isc.$UndefinedList<String>(),
     List<_ii5wahqj.ReviewNoteLines>? lines =
         const _isc.$UndefinedList<_ii5wahqj.ReviewNoteLines>(),
@@ -209,6 +219,7 @@ abstract class ReviewStateMove
       'commits': commits.toJson(valueToJson: (v) => v.toJson()),
       if (seen != null) 'seen': seen?.toJson(valueToJson: (v) => v.toJson()),
       if (since != null) 'since': since?.toJson(),
+      if (notOnGitHub != null) 'notOnGitHub': notOnGitHub?.toJson(),
       if (changed != null) 'changed': changed?.toJson(),
       if (lines != null) 'lines': lines?.toJson(valueToJson: (v) => v.toJson()),
       if (resolvedBases != null) 'resolvedBases': resolvedBases?.toJson(),
@@ -234,6 +245,7 @@ abstract class ReviewStateMove
       if (seen != null)
         'seen': seen?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (since != null) 'since': since?.toJson(),
+      if (notOnGitHub != null) 'notOnGitHub': notOnGitHub?.toJson(),
       if (changed != null) 'changed': changed?.toJson(),
       if (lines != null)
         'lines': lines?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -265,6 +277,7 @@ class _ReviewStateMoveImpl extends ReviewStateMove {
     required List<_ioryf38l.ReviewRow> commits,
     List<_ihazdymi.ReviewSeen>? seen,
     List<String>? since,
+    List<String>? notOnGitHub,
     List<String>? changed,
     List<_ii5wahqj.ReviewNoteLines>? lines,
     List<String>? resolvedBases,
@@ -283,6 +296,7 @@ class _ReviewStateMoveImpl extends ReviewStateMove {
          commits: commits,
          seen: seen,
          since: since,
+         notOnGitHub: notOnGitHub,
          changed: changed,
          lines: lines,
          resolvedBases: resolvedBases,
@@ -308,6 +322,7 @@ class _ReviewStateMoveImpl extends ReviewStateMove {
     List<_ihazdymi.ReviewSeen>? seen =
         const _isc.$UndefinedList<_ihazdymi.ReviewSeen>(),
     List<String>? since = const _isc.$UndefinedList<String>(),
+    List<String>? notOnGitHub = const _isc.$UndefinedList<String>(),
     List<String>? changed = const _isc.$UndefinedList<String>(),
     List<_ii5wahqj.ReviewNoteLines>? lines =
         const _isc.$UndefinedList<_ii5wahqj.ReviewNoteLines>(),
@@ -332,6 +347,9 @@ class _ReviewStateMoveImpl extends ReviewStateMove {
       since: since is _isc.UndefinedSentinel
           ? this.since?.map((e0) => e0).toList()
           : since,
+      notOnGitHub: notOnGitHub is _isc.UndefinedSentinel
+          ? this.notOnGitHub?.map((e0) => e0).toList()
+          : notOnGitHub,
       changed: changed is _isc.UndefinedSentinel
           ? this.changed?.map((e0) => e0).toList()
           : changed,

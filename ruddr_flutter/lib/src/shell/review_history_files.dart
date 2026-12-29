@@ -1284,6 +1284,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
                 commit: commit,
                 standing: standing,
                 changes: standings.countedOf(commit),
+                lacked: review.state.notOnGitHub.contains(commit.key),
                 now: now,
                 first: first,
                 last: last,

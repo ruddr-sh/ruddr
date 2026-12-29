@@ -70,7 +70,12 @@ interface class Repositories {
   /// repository with no remote. Null when git couldn't read them, as for a
   /// folder that isn't there now, or a git that doesn't start, which says
   /// nothing of what the repository holds (S673).
-  Future<Set<String>?> remotesOf(String folder) async {
+  Future<Set<String>?> remotesOf(String folder) async =>
+      (await remotesByName(folder))?.values.expand((urls) => urls).toSet();
+
+  /// [folder]'s repository's remotes by their names, each with its
+  /// addresses as [remotesOf] gives them, the one it fetches from first.
+  Future<Map<String, List<String>>?> remotesByName(String folder) async {
     final read = await _git(
       folder,
       ['config', '--get-regexp', r'^remote\..*\.url$'],
@@ -79,12 +84,18 @@ interface class Repositories {
       noneAt: 1,
     );
     if (read == null) return null;
-    return {
-      for (final line in read.split('\n'))
-        if (line.trim().split(RegExp(r'\s+')) case [_, final url, ...])
-          remoteKey(url),
-    };
+    final remotes = <String, List<String>>{};
+    for (final line in read.split('\n')) {
+      if (_remoteUrl.firstMatch(line.trim()) case final match?) {
+        (remotes[match[1]!] ??= []).add(remoteKey(match[2]!));
+      }
+    }
+    return remotes;
   }
+
+  /// A remote's address as `git config --get-regexp` lists it: its name,
+  /// then the address.
+  static final _remoteUrl = RegExp(r'^remote\.(.+)\.url\s+(\S+)');
 
   /// [folder]'s repository on GitHub, as `owner/name` (S150), as gh would
   /// take it: the one `gh repo set-default` chose, kept on a remote as

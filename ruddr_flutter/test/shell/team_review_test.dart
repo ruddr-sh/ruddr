@@ -424,7 +424,7 @@ void main() {
               'In the review',
               '7 files · +8 −0',
               'pebble_sync · sync-v2',
-              '· landed since main · 1 commit',
+              '1 commit · landed since main',
               'lib/sync',
               '1',
               'retry.dart',
