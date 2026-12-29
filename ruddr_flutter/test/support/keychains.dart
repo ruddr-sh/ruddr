@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
@@ -13,10 +14,19 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 /// [holdingClears], a token's clear never ends,
 /// as in an app that stops before its keychain forgot the token. While
 /// [failsAnywhereKeeps], keeping where Anywhere's server stands fails.
+/// While [refuses], it fails whatever it's asked of the token, as one
+/// that's locked, or that isn't there (A537).
 final class SlowKeychain implements TokenKeep {
   SlowKeychain([String? token, PairedPc? pc]) : _kept = MemoryTokens(token, pc);
 
   final MemoryTokens _kept;
+
+  /// Whether it fails whatever it's asked of the token.
+  var refuses = false;
+
+  void _opens() {
+    if (refuses) throw PlatformException(code: 'KeyringLocked');
+  }
 
   /// Whether reads wait for the test.
   var holdingReads = false;
@@ -32,6 +42,7 @@ final class SlowKeychain implements TokenKeep {
 
   @override
   Future<String?> read() async {
+    _opens();
     final now = await _kept.read();
     if (!holdingReads) return now;
     final release = Completer<void>();
@@ -42,6 +53,7 @@ final class SlowKeychain implements TokenKeep {
 
   @override
   Future<void> write(String token) async {
+    _opens();
     if (holdingWrites) {
       final release = Completer<void>();
       heldWrites.add(release);
@@ -67,7 +79,8 @@ final class SlowKeychain implements TokenKeep {
   var clears = 0;
 
   @override
-  Future<void> clear() {
+  Future<void> clear() async {
+    _opens();
     clears++;
     return holdingClears ? Completer<void>().future : _kept.clear();
   }
@@ -76,7 +89,10 @@ final class SlowKeychain implements TokenKeep {
   Future<bool> told() => _kept.told();
 
   @override
-  Future<void> tell() => _kept.tell();
+  Future<void> tell() async {
+    _opens();
+    await _kept.tell();
+  }
 
   @override
   Future<PairedPc?> readPc() => _kept.readPc();

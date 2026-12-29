@@ -193,6 +193,17 @@ void main() {
           },
         );
 
+        test(
+          'when the Pixel 9 asks to be paired in your desktop\'s place, on the Wi-Fi, then it is refused as never taken there (A537).',
+          () async {
+            final refusal = await failureOf(
+              () => pixel.client.pairing.claimInstead(DevicePlatform.windows),
+            );
+
+            expect(refusal, isA<ServerpodClientForbidden>());
+          },
+        );
+
         group(
           'when the Pixel 9 asks for the list of your phones and to unpair the iPhone, on your tailnet,',
           () {

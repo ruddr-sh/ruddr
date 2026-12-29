@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
@@ -280,12 +282,151 @@ void main() {
       expect(at, isNull);
     },
   );
+
+  // A Linux desktop's keyring, or the file that stands in for it (A537).
+  group(
+    'Given a Linux desktop with no keyring that opens, and nothing kept,',
+    () {
+      late File file;
+      late _Keyring keyring;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('ruddr-keep.');
+        addTearDown(() => folder.delete(recursive: true));
+        file = File('${folder.path}/ruddr/pairing.json');
+        keyring = _Keyring({}, opens: false);
+      });
+
+      group('when the app is paired with "token-1",', () {
+        late String? again;
+        late String mode;
+        late int asked;
+
+        setUp(() async {
+          final keep = KeychainTokens.onLinux(file, keyring);
+          await keep.read();
+          await keep.write('token-1');
+          await keep.tell();
+          asked = keyring.asked;
+          again = await KeychainTokens.onLinux(file, keyring).read();
+          mode = file.statSync().modeString();
+        });
+
+        test('then its next start reads "token-1".', () {
+          expect(again, 'token-1');
+        });
+
+        test('then you alone can read the file that keeps it.', () {
+          expect(mode, 'rw-------');
+        });
+
+        test('then the keyring was asked once in that run.', () {
+          expect(asked, 1);
+        });
+      });
+
+      test(
+        'when the app is paired with "token-1", and its server takes it no more, then its next start reads no token.',
+        () async {
+          final keep = KeychainTokens.onLinux(file, keyring);
+          await keep.write('token-1');
+
+          await keep.clear();
+          final again = await KeychainTokens.onLinux(file, keyring).read();
+
+          expect(again, isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Linux desktop whose keyring keeps "old-token" and was left locked, and the app paired meanwhile with "new-token", which the file keeps,',
+    () {
+      late File file;
+      late _Keyring keyring;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('ruddr-keep.');
+        addTearDown(() => folder.delete(recursive: true));
+        file = File('${folder.path}/ruddr/pairing.json');
+        keyring = _Keyring({'ruddr.pairing.token': 'old-token'}, opens: false);
+        await KeychainTokens.onLinux(file, keyring).write('new-token');
+      });
+
+      test(
+        'when the app starts again, and the keyring is left locked again, then it reads "new-token".',
+        () async {
+          final kept = await KeychainTokens.onLinux(file, keyring).read();
+
+          expect(kept, 'new-token');
+        },
+      );
+
+      group('when the app starts again, and the keyring is opened,', () {
+        late String? kept;
+
+        setUp(() async {
+          keyring.opens = true;
+          kept = await KeychainTokens.onLinux(file, keyring).read();
+        });
+
+        test('then it reads "new-token".', () {
+          expect(kept, 'new-token');
+        });
+
+        test('then the keyring keeps "new-token".', () {
+          expect(keyring.entries['ruddr.pairing.token'], 'new-token');
+        });
+
+        test('then the file is gone.', () {
+          expect(file.existsSync(), isFalse);
+        });
+      });
+    },
+  );
+
+  test('Given a Linux desktop whose keyring opens, '
+      'when the app is paired with "token-1", '
+      'then the keyring keeps it, and no file does.', () async {
+    final folder = await Directory.systemTemp.createTemp('ruddr-keep.');
+    addTearDown(() => folder.delete(recursive: true));
+    final file = File('${folder.path}/ruddr/pairing.json');
+    final keyring = _Keyring({});
+
+    await KeychainTokens.onLinux(file, keyring).write('token-1');
+
+    expect(
+      (keyring.entries['ruddr.pairing.token'], file.existsSync()),
+      ('token-1', false),
+    );
+  });
+
+  test(
+    'Given a Linux desktop whose keyring opens, '
+    'when the app is paired with "token-1", and the keyring refuses to keep it, as a new one whose password you cancel, '
+    'then its next start reads "token-1", the keyring left locked.',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('ruddr-keep.');
+      addTearDown(() => folder.delete(recursive: true));
+      final file = File('${folder.path}/ruddr/pairing.json');
+      final keyring = _Keyring({});
+      final keep = KeychainTokens.onLinux(file, keyring);
+      await keep.read();
+
+      keyring.opens = false;
+      await keep.write('token-1');
+      final again = await KeychainTokens.onLinux(file, keyring).read();
+
+      expect(again, 'token-1');
+    },
+  );
 }
 
 /// A keychain whose [entries] the test holds: each write and delete is
 /// one, and once [stopsAfter] of them are done, the next stops, as a phone
 /// killed between them.
-final class _Entries extends FlutterSecureStorage {
+class _Entries extends FlutterSecureStorage {
   _Entries(this.entries, {this.stopsAfter});
 
   final Map<String, String> entries;
@@ -340,6 +481,38 @@ final class _Entries extends FlutterSecureStorage {
     _one();
     entries.remove(key);
   }
+}
+
+/// A Linux desktop's keyring over [entries], which fails each ask while it
+/// doesn't [opens], as one left locked does, or none at all, and counts how
+/// often it was [asked].
+final class _Keyring extends _Entries {
+  _Keyring(super.entries, {this.opens = true});
+
+  bool opens;
+  var asked = 0;
+
+  void _ask() {
+    asked++;
+    if (!opens) throw PlatformException(code: 'KeyringLocked');
+  }
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _ask();
+    return super.read(key: key);
+  }
+
+  @override
+  void _one() => _ask();
 }
 
 /// What a keychain that stopped throws.

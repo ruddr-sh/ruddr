@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ruddr_client/push_note.dart';
 
 import '../model/phone_pairing.dart';
+import '../shell/window_place.dart' show writeWhole;
 import 'phone_key.dart';
 
 /// Where this app keeps the token it was given at pairing (S269;
@@ -87,20 +90,28 @@ typedef AnywhereAt = ({List<String> relays, List<String> directs});
 
 /// The token in this device's own keychain, through flutter_secure_storage:
 /// Android's Keystore, an iPhone's and the Mac's Keychain, Windows'
-/// Credential Manager and Linux's Secret Service. No agent is given it, and the server keeps its
+/// Credential Manager and Linux's Secret Service, or, on a Linux where that
+/// one doesn't open, a file you alone can read ([KeyringOrFile]). No agent is
+/// given it, and the server keeps its
 /// hash alone. A phone's PC and its token are one entry, written at once,
 /// and what's tidied after a write never undoes it.
 final class KeychainTokens implements TokenKeep {
   KeychainTokens([FlutterSecureStorage? storage])
-    : _storage =
-          storage ??
-          const FlutterSecureStorage(
-            // The login keychain, which needs no entitlement an unsigned
-            // build lacks: another app asks you before it reads it.
-            mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-          );
+    : _storage = Keychain(storage ?? deviceKeychain);
 
-  final FlutterSecureStorage _storage;
+  /// The token in the Secret Service of a Linux desktop, or in [file] while
+  /// that one doesn't open (A537).
+  KeychainTokens.onLinux(File file, [FlutterSecureStorage? storage])
+    : _storage = KeyringOrFile(storage ?? deviceKeychain, file);
+
+  /// This device's own keychain.
+  static const deviceKeychain = FlutterSecureStorage(
+    // The login keychain, which needs no entitlement an unsigned
+    // build lacks: another app asks you before it reads it.
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
+
+  final KeptEntries _storage;
 
   /// A token with no PC, a desktop's or a phone's at its build's address.
   static const _token = 'ruddr.pairing.token';
@@ -274,6 +285,148 @@ final class KeychainTokens implements TokenKeep {
       'directs': at.directs,
     }),
   );
+}
+
+/// What a device keeps for this app out of others' sight, each entry by its
+/// key.
+abstract interface class KeptEntries {
+  Future<String?> read({required String key, IOSOptions? iOptions});
+
+  Future<void> write({
+    required String key,
+    required String value,
+    IOSOptions? iOptions,
+  });
+
+  Future<void> delete({required String key});
+}
+
+/// The entries of the device's keychain.
+final class Keychain implements KeptEntries {
+  const Keychain(this._storage);
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read({required String key, IOSOptions? iOptions}) =>
+      _storage.read(key: key, iOptions: iOptions);
+
+  @override
+  Future<void> write({
+    required String key,
+    required String value,
+    IOSOptions? iOptions,
+  }) => _storage.write(key: key, value: value, iOptions: iOptions);
+
+  @override
+  Future<void> delete({required String key}) => _storage.delete(key: key);
+}
+
+/// The entries of a Linux desktop's keyring, or of [_file], which you alone
+/// can read, as `gh` keeps its own, while the keyring doesn't open (A537;
+/// platform.md, *Answering as you*): the machine has none, or yours is
+/// locked and you cancelled its question.
+///
+/// Which of the two it is, it asks once a run, with its first entry: a
+/// keyring you left locked asks for your password at each ask, so a run asks
+/// nothing more of one that didn't open. What the file holds goes into the
+/// keyring at the first run that opens it, over what that one held, which is
+/// older, and the file goes.
+final class KeyringOrFile implements KeptEntries {
+  KeyringOrFile(this._keyring, this._file);
+
+  final FlutterSecureStorage _keyring;
+  final File _file;
+
+  /// Done once it's known which of the two keeps the entries.
+  late final Future<void> _found = _look();
+
+  /// What the file holds, as this run keeps it: none while it's the keyring
+  /// that keeps the entries.
+  Map<String, String>? _filed;
+
+  /// The file's writes, one at a time.
+  var _writing = Future<void>.value();
+
+  Future<void> _look() async {
+    final filed = await _readFile();
+    try {
+      // Any entry opens it, or asks you to.
+      await _keyring.read(key: KeychainTokens._token);
+      for (final MapEntry(:key, :value) in filed.entries) {
+        await _keyring.write(key: key, value: value);
+      }
+    } on PlatformException {
+      _filed = filed;
+      return;
+    }
+    if (filed.isNotEmpty) await _write(const {});
+  }
+
+  Future<Map<String, String>> _readFile() async {
+    try {
+      return {
+        for (final MapEntry(:key, :value)
+            in (jsonDecode(await _file.readAsString()) as Map<String, Object?>)
+                .entries)
+          if (value is String) key: value,
+      };
+    } on Object {
+      // None there, or not one it wrote: it holds nothing.
+      return {};
+    }
+  }
+
+  /// Does [inKeyring], or, where the keyring didn't open, or doesn't any
+  /// more, [inFile] with what the file holds.
+  Future<T> _either<T>(
+    Future<T> Function() inKeyring,
+    Future<T> Function(Map<String, String> filed) inFile,
+  ) async {
+    await _found;
+    if (_filed case final filed?) return inFile(filed);
+    try {
+      return await inKeyring();
+    } on PlatformException {
+      return inFile(_filed ??= {});
+    }
+  }
+
+  /// Writes what the file holds now, or removes it where that's nothing. A
+  /// file that can't be written keeps nothing past this run, whose entries
+  /// stand all the same.
+  Future<void> _write(Map<String, String> filed) =>
+      _writing = _writing.then((_) async {
+        try {
+          if (filed.isNotEmpty) {
+            await writeWhole(_file, jsonEncode(filed), yoursAlone: true);
+          } else if (await _file.exists()) {
+            await _file.delete();
+          }
+        } on FileSystemException {
+          // As a disk that's full, or a folder that isn't yours.
+        }
+      });
+
+  @override
+  Future<String?> read({required String key, IOSOptions? iOptions}) =>
+      _either(() => _keyring.read(key: key), (filed) async => filed[key]);
+
+  @override
+  Future<void> write({
+    required String key,
+    required String value,
+    IOSOptions? iOptions,
+  }) => _either(() => _keyring.write(key: key, value: value), (filed) {
+    filed[key] = value;
+    return _write(filed);
+  });
+
+  @override
+  Future<void> delete({required String key}) =>
+      _either(() => _keyring.delete(key: key), (filed) async {
+        if (filed.remove(key) != null) await _write(filed);
+      });
 }
 
 /// A PC paired with on the Wi-Fi and the token it gave, as the keychain

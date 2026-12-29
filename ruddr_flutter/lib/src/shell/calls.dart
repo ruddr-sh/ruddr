@@ -315,6 +315,7 @@ void _usePush(
     AppPairing.paired || AppPairing.unknown => true,
     AppPairing.waiting ||
     AppPairing.held ||
+    AppPairing.heldHere ||
     AppPairing.unpaired ||
     AppPairing.reading => false,
   };

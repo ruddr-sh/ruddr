@@ -30,6 +30,7 @@ abstract class PairedDevice
     this.endpointId,
     this.model,
     this.lastHereAt,
+    this.claimHash,
   });
 
   factory PairedDevice({
@@ -41,6 +42,7 @@ abstract class PairedDevice
     String? endpointId,
     String? model,
     DateTime? lastHereAt,
+    String? claimHash,
   }) = _PairedDeviceImpl;
 
   factory PairedDevice.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -59,6 +61,7 @@ abstract class PairedDevice
       lastHereAt: jsonSerialization['lastHereAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['lastHereAt']),
+      claimHash: jsonSerialization['claimHash'] as String?,
     );
   }
 
@@ -96,6 +99,13 @@ abstract class PairedDevice
   /// that hasn't been here since.
   DateTime? lastHereAt;
 
+  /// The SHA-256 of the secret its claim named (A537), in hex, never the
+  /// secret, while no call came with its token yet: the claim asked again
+  /// with that secret, its answer lost on the way, is given a token of its
+  /// own again. Null from the first call that carries its token on, and for
+  /// a claim that named none.
+  String? claimHash;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -111,6 +121,7 @@ abstract class PairedDevice
     String? endpointId,
     String? model,
     DateTime? lastHereAt = const _is.$UndefinedDateTime(),
+    String? claimHash,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -124,6 +135,7 @@ abstract class PairedDevice
       if (endpointId != null) 'endpointId': endpointId,
       if (model != null) 'model': model,
       if (lastHereAt != null) 'lastHereAt': lastHereAt?.toJson(),
+      if (claimHash != null) 'claimHash': claimHash,
     };
   }
 
@@ -139,6 +151,7 @@ abstract class PairedDevice
       if (endpointId != null) 'endpointId': endpointId,
       if (model != null) 'model': model,
       if (lastHereAt != null) 'lastHereAt': lastHereAt?.toJson(),
+      if (claimHash != null) 'claimHash': claimHash,
     };
   }
 
@@ -182,6 +195,7 @@ class _PairedDeviceImpl extends PairedDevice {
     String? endpointId,
     String? model,
     DateTime? lastHereAt,
+    String? claimHash,
   }) : super._(
          id: id,
          tokenHash: tokenHash,
@@ -191,6 +205,7 @@ class _PairedDeviceImpl extends PairedDevice {
          endpointId: endpointId,
          model: model,
          lastHereAt: lastHereAt,
+         claimHash: claimHash,
        );
 
   /// Returns a shallow copy of this [PairedDevice]
@@ -206,6 +221,7 @@ class _PairedDeviceImpl extends PairedDevice {
     Object? endpointId = _Undefined,
     Object? model = _Undefined,
     DateTime? lastHereAt = const _is.$UndefinedDateTime(),
+    Object? claimHash = _Undefined,
   }) {
     return PairedDevice(
       id: id is int? ? id : this.id,
@@ -218,6 +234,7 @@ class _PairedDeviceImpl extends PairedDevice {
       lastHereAt: lastHereAt is _is.UndefinedSentinel
           ? this.lastHereAt
           : lastHereAt,
+      claimHash: claimHash is String? ? claimHash : this.claimHash,
     );
   }
 }
@@ -265,6 +282,11 @@ class PairedDeviceUpdateTable extends _is.UpdateTable<PairedDeviceTable> {
         table.lastHereAt,
         value,
       );
+
+  _is.ColumnValue<String, String> claimHash(String? value) => _is.ColumnValue(
+    table.claimHash,
+    value,
+  );
 }
 
 class PairedDeviceTable extends _is.Table<int?> {
@@ -300,6 +322,10 @@ class PairedDeviceTable extends _is.Table<int?> {
       'lastHereAt',
       this,
     );
+    claimHash = _is.ColumnString(
+      'claimHash',
+      this,
+    );
   }
 
   late final PairedDeviceUpdateTable updateTable;
@@ -331,6 +357,13 @@ class PairedDeviceTable extends _is.Table<int?> {
   /// that hasn't been here since.
   late final _is.ColumnDateTime lastHereAt;
 
+  /// The SHA-256 of the secret its claim named (A537), in hex, never the
+  /// secret, while no call came with its token yet: the claim asked again
+  /// with that secret, its answer lost on the way, is given a token of its
+  /// own again. Null from the first call that carries its token on, and for
+  /// a claim that named none.
+  late final _is.ColumnString claimHash;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -341,6 +374,7 @@ class PairedDeviceTable extends _is.Table<int?> {
     endpointId,
     model,
     lastHereAt,
+    claimHash,
   ];
 }
 

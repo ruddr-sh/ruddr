@@ -2,3 +2,8 @@
 class: PairingState
 fields:
   stand: PairingStand
+  ### With `held`, whether this app, on its server's own computer, can be
+  ### paired in the place of the one that holds the open claim
+  ### (`pairing.claimInstead`; A537). Null with any other stand, and for a
+  ### phone.
+  pairsHere: bool?
