@@ -455,8 +455,7 @@ void main() {
           expect(historyHeadShown(tester), [
             'fix',
             'Keep the picked model once',
-            'app-implementer · Nov 6, 13:30 · c2c2c2c · ',
-            '2 files · +6 −0',
+            'app-implementer · Nov 6, 13:30 · c2c2c2c · 2 files · +6 −0',
             'Picking the model you have keeps nothing.',
             'Review its changes · 3',
           ]);
@@ -3197,7 +3196,9 @@ void main() {
 
           expect(
             (
-              read: historyHeadShown(tester).contains('2 files · +6 −0'),
+              read: commitFactLines(
+                tester,
+              ).single.endsWith(' · 2 files · +6 −0'),
               failed: inHistory(
                 find.text("Couldn't read its files"),
               ).evaluate().length,
@@ -3222,7 +3223,7 @@ void main() {
 
       expect(
         (
-          files: historyHeadShown(tester).contains('2 files'),
+          files: commitFactLines(tester).single.endsWith(' · 2 files'),
           reading: inHistory(find.text('Reading its files…')).evaluate().length,
         ),
         (files: true, reading: 1),
