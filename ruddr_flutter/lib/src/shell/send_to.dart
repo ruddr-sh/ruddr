@@ -1045,6 +1045,7 @@ final class KeptSend {
     this.chips = const [],
     this.box,
     this.draft,
+    this.writing,
     this.beside,
     this.notSent = false,
   });
@@ -1064,6 +1065,10 @@ final class KeptSend {
   /// words; null with none told.
   final int? draft;
 
+  /// The write of that draft not answered as it went, by what it reads as
+  /// ([DraftAsSent.writing]); null with none.
+  final String? writing;
+
   /// What that box kept beside them, as its draft does ([BoxDraft.extra]):
   /// an answer's picks, or what a new note is on.
   final String? beside;
@@ -1079,24 +1084,27 @@ final class KeptSend {
   /// Why one older than that comes back to its box.
   static const tooOld = 'it waited over a day';
 
-  /// It with [draft], its box's as it first went.
-  KeptSend wroteAs(int? draft) => _as(images: images, draft: draft);
+  /// It with [draft], its box's as it first went, and the [writing] of it
+  /// not answered then.
+  KeptSend wroteAs(int? draft, {String? writing}) =>
+      _as(images: images, draft: draft, writing: writing);
 
   /// It, standing Not sent.
   KeptSend standingNotSent() =>
-      _as(images: images, draft: draft, notSent: true);
+      _as(images: images, draft: draft, writing: writing, notSent: true);
 
   /// It with [images], its own once the server keeps them.
   KeptSend withImages(List<YourImage> images) =>
-      _as(images: images, draft: draft);
+      _as(images: images, draft: draft, writing: writing);
 
   /// It with [chips], those of its own that its agent takes.
   KeptSend withChips(List<MessageChip> chips) =>
-      _as(images: images, chips: chips, draft: draft);
+      _as(images: images, chips: chips, draft: draft, writing: writing);
 
   KeptSend _as({
     required List<YourImage> images,
     required int? draft,
+    required String? writing,
     List<MessageChip>? chips,
     bool? notSent,
   }) => KeptSend(
@@ -1108,6 +1116,7 @@ final class KeptSend {
     chips: chips ?? this.chips,
     box: box,
     draft: draft,
+    writing: writing,
     beside: beside,
     notSent: notSent ?? this.notSent,
   );
@@ -1122,6 +1131,7 @@ final class KeptSend {
     if (chips.isNotEmpty) 'chips': [for (final chip in chips) chipToJson(chip)],
     if (box case final box?) 'box': placeToJson(box),
     'draft': ?draft,
+    'writing': ?writing,
     'beside': ?beside,
     if (notSent) 'notSent': true,
   };
@@ -1157,6 +1167,7 @@ final class KeptSend {
           (_, ToChat(thread: null), final int draft) when box == null => draft,
           _ => null,
         },
+        writing: json['writing'] as String?,
         beside: json['beside'] as String?,
         notSent: json['notSent'] == true,
       );

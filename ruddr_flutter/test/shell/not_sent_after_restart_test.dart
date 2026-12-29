@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
@@ -8,7 +9,12 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart'
     show BoxDraft, DraftPlace;
 import 'package:ruddr_flutter/src/model/machine.dart' show Machine;
+import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadBox;
+import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
+import 'package:ruddr_flutter/src/shell/kept_boxes.dart' show PlaceBox, noteOn;
+import 'package:ruddr_flutter/src/shell/review_state.dart' show ReviewNoteBox;
+import 'package:ruddr_flutter/src/shell/thread_state.dart' show threadDraft;
 
 import '../support/app.dart';
 import '../support/captures.dart' show desktopDrawing;
@@ -18,19 +24,25 @@ import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
 import '../support/phone.dart' show setWindowSize;
 import '../support/pull_review_fixtures.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart' show pillOf, startThreaded, threadsTime;
 import 'answer_on_its_way_test.dart' show boxOfP8;
 import 'answer_unreached_test.dart' show alone, showBesideItsCard;
 import 'chat_acts_test.dart' show chooseInOpenChat;
-import 'composer_test.dart' show written;
+import 'composer_test.dart' show field, written;
 import 'new_chat_acts_test.dart' show openNewChat, sendFirst, words;
 import 'new_chat_draft_test.dart' show reopenDraft;
 import 'on_its_way_test.dart' show send;
+import 'page_margin_test.dart' show newNoteCard;
+import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked;
 import 'queue_test.dart' as queue;
+import 'review_note_card_test.dart' show clickInNewNote, newNoteBox;
 import 'single_comment_once_test.dart'
     show addSingle, leftOf, openPicker, writeComment;
 
@@ -38,6 +50,8 @@ import 'single_comment_once_test.dart'
 // send it*): what a server older than the app never got, which goes no more by
 // itself, stands Not sent after a restart of the app too, with Send again and
 // Edit, until you press one; and what you wrote elsewhere is back in its box.
+// Nor do a message's words come back into its box beside it, where the server
+// got the box's draft with no answer heard (A607).
 
 final _search = ChatState.search.id;
 
@@ -74,6 +88,27 @@ Future<void> _start(
   }
   await deliver(tester);
   await settle(tester);
+}
+
+/// Presses Send on [words], typed in [box] a second before the connection
+/// drops, so that the write of its draft still hangs in it, and closes Ruddr
+/// two seconds later.
+Future<void> _sendWithDraftOnItsWay(
+  WidgetTester tester,
+  CutOff backend, {
+  required Finder box,
+  required String words,
+}) async {
+  backend.holdsBoxes = Completer<void>();
+  await tester.enterText(box, words);
+  await tester.pump(draftPause);
+  backend.goAway();
+  await ctrlEnter(tester);
+  await tester.pump(const Duration(seconds: 2));
+  await closeWindow(tester);
+  backend
+    ..holdsBoxes = null
+    ..comeBack();
 }
 
 /// Lets the 10 s pass in which a send's message can still come, and the
@@ -590,6 +625,364 @@ void main() {
         why:
             "Not sent: GitHub hadn't answered before Ruddr closed, so it may have taken it",
       ));
+    },
+  );
+
+  group(
+    'Given "B it is." sent in Search as the connection dropped, its draft still on its way to the server, and Ruddr closed two seconds later,',
+    () {
+      late CutOff backend;
+      late SendsOnDevice sends;
+
+      setUp(() {
+        backend = _atRest();
+        sends = SendsOnDevice();
+      });
+
+      Future<void> sendAndClose(WidgetTester tester) async {
+        await _start(tester, backend, sends: sends, server: _same);
+        await _sendWithDraftOnItsWay(
+          tester,
+          backend,
+          box: field,
+          words: 'B it is.',
+        );
+      }
+
+      testWidgets(
+        'when the server has the draft after all, and Ruddr starts again, '
+        'then Search has the message once, and its box is empty, on the server too.',
+        (tester) async {
+          await sendAndClose(tester);
+
+          await backend.setDraft(_search, 'B it is.');
+          await _start(tester, backend, sends: sends, server: _same);
+
+          expect(
+            (
+              reached: backend.reached.join(' / '),
+              shown: _shown('B it is.'),
+              box: written(tester),
+              draft: backend.draftOf(_search)?.text,
+            ),
+            (reached: 'B it is.', shown: 1, box: '', draft: ''),
+          );
+        },
+      );
+
+      testWidgets(
+        'when a server older than Ruddr has the draft after all, and Ruddr starts again with it, '
+        'then the message stands Not sent, and its box is empty, on the server too.',
+        (tester) async {
+          await sendAndClose(tester);
+
+          await backend.setDraft(_search, 'B it is.');
+          await _start(tester, backend, sends: sends, server: _older);
+          await _waitForItsFate(tester);
+
+          expect(
+            (
+              reached: backend.reached.length,
+              says: linesSaying('Not sent · '),
+              box: written(tester),
+              draft: backend.draftOf(_search)?.text,
+            ),
+            (reached: 0, says: 1, box: '', draft: ''),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the server has the draft after all, "Ask them first." is written over it on another device, and Ruddr starts again, '
+        'then Search has the message once, and its box holds "Ask them first.", on the server too.',
+        (tester) async {
+          await sendAndClose(tester);
+
+          await backend.setDraft(_search, 'B it is.');
+          await backend.setDraft(_search, 'Ask them first.');
+          await _start(tester, backend, sends: sends, server: _same);
+
+          expect(
+            (
+              reached: backend.reached.join(' / '),
+              box: written(tester),
+              draft: backend.draftOf(_search)?.text,
+            ),
+            (
+              reached: 'B it is.',
+              box: 'Ask them first.',
+              draft: 'Ask them first.',
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the server has the draft after all, Ruddr starts again, and "B it is." is then written on another device, '
+        'then the box holds "B it is.".',
+        (tester) async {
+          await sendAndClose(tester);
+          await backend.setDraft(_search, 'B it is.');
+          await _start(tester, backend, sends: sends, server: _same);
+
+          await backend.setDraft(_search, 'B it is.');
+          await deliver(tester);
+          await settle(tester);
+
+          expect(written(tester), 'B it is.');
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given "Both, please." sent in Design pages\' thread "A context with no window" as the connection dropped, its draft still on its way to the server, and Ruddr closed two seconds later, '
+    'when the server has the draft after all, and Ruddr starts again and the thread is opened, '
+    "then the reply stands there once, and the thread's box is empty, on the server too.",
+    (tester) async {
+      final place = (threadDraft(Threaded.context.id) as PlaceBox).place;
+      final backend = CutOff(
+        chats: [Threaded.chat],
+        threads: {Threaded.chat.id: Threaded.items},
+        chatThreads: {Threaded.chat.id: Threaded.threads},
+        threadItems: Threaded.threadItems,
+        clock: drawingClock(threadsTime),
+      );
+      final sends = SendsOnDevice();
+      final box = find.descendant(
+        of: find.byType(ThreadBox),
+        matching: find.byType(EditableText),
+      );
+      await startThreaded(
+        tester,
+        backend,
+        overrides: cutOffStart(backend, sends: sends),
+      );
+      await tester.tap(pillOf(Threaded.context));
+      await settle(tester);
+      await _sendWithDraftOnItsWay(
+        tester,
+        backend,
+        box: box,
+        words: 'Both, please.',
+      );
+
+      await backend.setBoxDraft(place, const BoxDraft(text: 'Both, please.'));
+      await startThreaded(
+        tester,
+        backend,
+        overrides: cutOffStart(backend, sends: sends),
+      );
+      await tester.tap(pillOf(Threaded.context));
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        (
+          reached: backend.reached.join(' / '),
+          box: tester.widget<EditableText>(box).controller.text,
+          draft: backend.boxDrafts.heldAt(place)?.text,
+        ),
+        (reached: 'Both, please.', box: '', draft: null),
+      );
+    },
+  );
+
+  group(
+    "Given \"Check the margins.\" noted on P8 as the connection dropped, its box's draft still on its way to the server, and Ruddr closed two seconds later,",
+    () {
+      final box = DraftPlace.decision(DecisionsPage.p8.id);
+      late FakeBackend backend;
+      late SendsOnDevice sends;
+
+      setUp(() {
+        backend = alone(DecisionsPage.p8, DecisionsPage.p8Card);
+        sends = SendsOnDevice();
+      });
+
+      Future<void> open(WidgetTester tester) => showBesideItsCard(
+        tester,
+        backend,
+        DecisionsPage.p8,
+        overrides: cutOffStart(backend, sends: sends),
+      );
+
+      Future<void> noteAndClose(WidgetTester tester) async {
+        await open(tester);
+        backend.boxDrafts.setsWait.add(Completer<void>().future);
+        await writeInDecision(tester, 'Check the margins.');
+        await tester.pump(draftPause);
+        cutOff(backend);
+        await clickFoot(tester, 'Send');
+        await tester.pump(const Duration(seconds: 2));
+        await closeWindow(tester);
+      }
+
+      testWidgets(
+        'when the server has the draft after all, and Ruddr starts again, '
+        'then the server has the note once, and the box is empty, on the server too.',
+        (tester) async {
+          await noteAndClose(tester);
+
+          backend.boxDrafts.write(
+            box,
+            const BoxDraft(text: 'Check the margins.'),
+          );
+          reachAgain(backend);
+          await open(tester);
+          await settle(tester);
+
+          expect(
+            (
+              notes: [
+                for (final (_, entry) in backend.decided) entry.text,
+              ].join(' / '),
+              box: boxOfP8(tester),
+              draft: backend.boxDrafts.heldAt(box)?.text,
+            ),
+            (notes: 'Check the margins.', box: '', draft: null),
+          );
+        },
+      );
+
+      testWidgets(
+        'when "Check the margins." is written on its option A on another device, and Ruddr starts again, '
+        'then the server has the note once, and the box holds "Check the margins.", on A.',
+        (tester) async {
+          await noteAndClose(tester);
+
+          backend.boxDrafts.write(
+            box,
+            const BoxDraft(text: 'Check the margins.', extra: '{"pin":"A"}'),
+          );
+          reachAgain(backend);
+          await open(tester);
+          await settle(tester);
+
+          expect(
+            (
+              notes: [
+                for (final (_, entry) in backend.decided) entry.text,
+              ].join(' / '),
+              box: boxOfP8(tester),
+              on: backend.boxDrafts.heldAt(box)?.box.extra,
+            ),
+            (
+              notes: 'Check the margins.',
+              box: 'Check the margins.',
+              on: '{"pin":"A"}',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given \"Too hard for real projects?\" noted on the decisions page's P7 as the connection dropped, its box's draft still on its way to the server, and Ruddr closed two seconds later, "
+    'when the server has the draft after all, and Ruddr starts again on the page, '
+    'then the server has the note once, and its box is gone, from the server too.',
+    (tester) async {
+      final box = DraftPlace.page(PagesPage.id);
+      final onP7 = ruleClicked();
+      final backend = PagesPage.backend();
+      final sends = SendsOnDevice();
+      final web = FakePageWeb();
+      await startWithPage(
+        tester,
+        backend,
+        web,
+        overrides: cutOffStart(backend, sends: sends),
+      );
+      await openPageIn(tester);
+      web.shown.tell(onP7);
+      await letPageSettle(tester);
+      backend.boxDrafts.setsWait.add(Completer<void>().future);
+      await tester.enterText(pageWords, 'Too hard for real projects?');
+      await tester.pump(draftPause);
+      cutOff(backend);
+      await tester.tap(pageSend);
+      await tester.pump(const Duration(seconds: 2));
+      await closeWindow(tester);
+
+      backend.boxDrafts.write(
+        box,
+        BoxDraft(
+          text: 'Too hard for real projects?',
+          extra: jsonEncode({noteOn: onP7.toKept()}),
+        ),
+      );
+      reachAgain(backend);
+      await startWithPage(
+        tester,
+        backend,
+        FakePageWeb(),
+        overrides: cutOffStart(backend, sends: sends),
+      );
+      await openPageIn(tester);
+      await settle(tester);
+
+      expect(
+        (
+          notes: [
+            for (final (_, entry) in backend.pageNotes) entry.words,
+          ].join(' / '),
+          boxes: newNoteCard.evaluate().length,
+          draft: backend.boxDrafts.heldAt(box)?.text,
+        ),
+        (notes: 'Too hard for real projects?', boxes: 0, draft: null),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a review of PR #212 started with \"Keep it once.\" on line 44 as the connection dropped, its box's draft still on its way to the server, and Ruddr closed two seconds later, "
+    'when the server has the draft after all, and Ruddr starts again on the review, '
+    'then the server has the comment once, and its box is gone, from the server too.',
+    (tester) async {
+      final box = DraftPlace.page(ReviewPage.id);
+      final onLine44 = ReviewNoteBox(
+        lines: (
+          file: ReviewPage.picker,
+          first: 44,
+          last: 44,
+          side: CodeSide.head,
+        ),
+        at: ReviewPage.second,
+      );
+      final backend = PullReview.backend();
+      final sends = SendsOnDevice();
+      await openPicker(tester, backend, sends);
+      backend.boxDrafts.setsWait.add(Completer<void>().future);
+      await writeComment(tester, 'Keep it once.');
+      await tester.pump(draftPause);
+      cutOff(backend);
+      await clickInNewNote(tester, 'Start a review');
+      await tester.pump(const Duration(seconds: 2));
+      await closeWindow(tester);
+
+      backend.boxDrafts.write(
+        box,
+        BoxDraft(
+          text: 'Keep it once.',
+          extra: jsonEncode({noteOn: onLine44.toKept()}),
+        ),
+      );
+      reachAgain(backend);
+      await openPicker(tester, backend, sends);
+      await settle(tester);
+
+      expect(
+        (
+          comments: [
+            for (final (_, _, _, words, now: _) in backend.reviewLineComments)
+              words,
+          ].join(' / '),
+          boxes: newNoteBox.evaluate().length,
+          draft: backend.boxDrafts.heldAt(box)?.text,
+        ),
+        (comments: 'Keep it once.', boxes: 0, draft: null),
+      );
     },
   );
 

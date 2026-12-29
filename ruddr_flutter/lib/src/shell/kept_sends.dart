@@ -212,11 +212,11 @@ class KeepsSends {
   }
 
   /// The box each of them was written in, with the draft of it they went by.
-  List<(DraftPlace, int)> draftsLeft(String pairing) {
+  List<(DraftPlace, DraftAsSent)> draftsLeft(String pairing) {
     _paired(pairing);
     return [
-      for (final KeptSend(:box, :draft) in _left)
-        if (box != null && draft != null) (box, draft),
+      for (final send in _left)
+        if (send.box case final box?) (box, DraftAsSent.kept(send)),
     ];
   }
 
@@ -366,7 +366,7 @@ class KeepsSends {
     }
     void keeps() {
       if (!kept || !_ref.mounted) return;
-      keep(send.wroteAs(draft?.version));
+      keep(send.wroteAs(draft?.version, writing: draft?.writing));
       // Its words are the send's to keep now.
       if (from != null) _ref.read(draftSyncProvider).went(from);
     }
@@ -478,7 +478,7 @@ class KeepsSends {
         ? null
         : sync.sending(
             from,
-            waited: waited ? DraftAsSent(send.draft) : null,
+            waited: waited ? DraftAsSent.kept(send) : null,
             wentBefore: wentBefore,
           );
     if (sends != null && waited) sync.goesOn(from, sends.draft);

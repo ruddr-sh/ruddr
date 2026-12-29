@@ -2951,7 +2951,7 @@ class ThreadNotifier extends Notifier<Thread> {
     )) {
       return sends.letGo(kept.sendId);
     }
-    final draft = DraftAsSent(kept.draft);
+    final draft = DraftAsSent.kept(kept);
     if (!to.keepsDraft) {
       ref
           .read(draftSyncProvider)
