@@ -40,7 +40,7 @@ import 'package:flutter/foundation.dart'
         protected,
         setEquals;
 import 'package:ruddr_client/message_words.dart'
-    show startedNameOf, titleTextsOf, writtenMentions;
+    show lineWordsOf, startedNameOf, titleTextsOf, writtenMentions;
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
@@ -2347,9 +2347,10 @@ class FakeBackend implements Backend {
     for (final threads in _chatThreads.values) ...threads,
   ].where((each) => each.id == id).firstOrNull;
 
-  /// Names a thread with no title by your first words, as the server does.
-  static String _firstWords(String words) {
-    final line = words.trim().split('\n').first.trim();
+  /// Names a thread with no title by your first words, or with none by their
+  /// [pictures], as the server does.
+  static String _firstWords(String words, [int pictures = 0]) {
+    final line = lineWordsOf(words, pictures).trim().split('\n').first.trim();
     return line.isEmpty
         ? 'Thread'
         : line.length > 80
@@ -2389,6 +2390,7 @@ class FakeBackend implements Backend {
       _inAgentsForm(chat, text, chips),
       topic: topic,
       fromItem: fromItem,
+      images: images,
       words: quoted,
       sendId: _carried(sendId),
     );
@@ -2425,6 +2427,7 @@ class FakeBackend implements Backend {
     String text, {
     String? topic,
     String? fromItem,
+    List<YourImage> images = const [],
     QuotedWords? words,
     FilesLines? lines,
     String? sendId,
@@ -2440,7 +2443,7 @@ class FakeBackend implements Backend {
       number:
           threadsOf(chat).fold(0, (most, each) => math.max(most, each.number)) +
           1,
-      topic: title.isNotEmpty ? title : _firstWords(text),
+      topic: title.isNotEmpty ? title : _firstWords(text, images.length),
       openedAt: now,
       fromItem: from < 0 ? null : fromItem,
       fromAt: from < 0 ? null : items[from].at,
@@ -2614,7 +2617,7 @@ class FakeBackend implements Backend {
     final first = threadItemsOf(thread)
         .map(
           (item) => switch (item) {
-            YourMessage(:final text) ||
+            final YourMessage yours => yours.lineText,
             AgentMessage(progress: false, :final text) => text,
             _ => null,
           },
@@ -12733,6 +12736,7 @@ class FakeBackend implements Backend {
       answers,
       _inAgentsForm(answers, text, chips),
       topic: topic,
+      images: images,
       lines: (folder: worktree, path: path, first: first, last: last),
       sendId: _carried(sendId),
     );

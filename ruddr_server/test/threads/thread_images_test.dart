@@ -460,6 +460,83 @@ void main() {
         },
       );
 
+      group('Given a Claude chat with no threads, its images kept,', () {
+        late ThreadWorld world;
+        late ThreadChat chat;
+
+        setUp(() async {
+          (world, _) = await imagesWorld();
+          chat = await world.claudeChat();
+        });
+
+        test('when you start a thread with gauge.png alone, '
+            'then it is titled Picture.', () async {
+          final thread = await world.threads.begin(
+            chat.chatId,
+            '',
+            images: [ChatImage(name: 'gauge.png', bytes: png)],
+          );
+
+          expect(thread.topic, 'Picture');
+        });
+
+        test('when you start a thread with gauge.png and dial.png alone, '
+            'then it is titled 2 pictures.', () async {
+          final thread = await world.threads.begin(
+            chat.chatId,
+            '',
+            images: [
+              ChatImage(name: 'gauge.png', bytes: png),
+              ChatImage(name: 'dial.png', bytes: png),
+            ],
+          );
+
+          expect(thread.topic, '2 pictures');
+        });
+      });
+
+      group(
+        'Given your thread "Drive", started with gauge.png alone, which its Claude took,',
+        () {
+          late ThreadWorld world;
+          late ChatThread thread;
+
+          setUpAll(() async {
+            final (started, images) = await imagesWorld();
+            world = started;
+            final chat = await world.claudeChat();
+            thread = await world.threads.begin(
+              chat.chatId,
+              '',
+              topic: 'Drive',
+              images: [ChatImage(name: 'gauge.png', bytes: png)],
+            );
+            await world.write(chat, [
+              claudeImagePrompt(
+                'p1',
+                '[Image #1][thread t1 · Drive]',
+                at(1),
+                images: 1,
+                prompt: 'pr1',
+              ),
+              claudeImageSources(
+                'p1m',
+                ['$images/${chat.chatId}/$gauge'],
+                at(1),
+                prompt: 'pr1',
+              ),
+            ], read: () => world.toldSpanOf(chat, thread.id!));
+          });
+
+          test('when you retitle it blank, '
+              'then it is titled Picture.', () async {
+            final retitled = await world.threads.retitle(thread.id!, '');
+
+            expect(retitled.topic, 'Picture');
+          });
+        },
+      );
+
       group(
         'Given a Claude chat in no thread, its images kept, and its stream watched,',
         () {

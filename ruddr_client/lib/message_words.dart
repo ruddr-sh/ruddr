@@ -279,6 +279,14 @@ ShortcutChip pickIn(md.Element element) => ShortcutChip(
 /// from the clipboard.
 String picturesLine(int count) => count == 1 ? 'Picture' : '$count pictures';
 
+/// What a line that stands for [text], words that carry [pictures], says
+/// (L682, L684): the words, or with none but the pictures' own tokens,
+/// [picturesLine].
+String lineWordsOf(String text, int pictures) =>
+    pictures > 0 && text.replaceAll(imageTokens, '').trim().isEmpty
+    ? picturesLine(pictures)
+    : text;
+
 /// The tag a message's parse gives an image's token ([parseMessage]), its
 /// number its words, which the bubble draws as the image's numbered marker:
 /// the number is [imageIn]'s.

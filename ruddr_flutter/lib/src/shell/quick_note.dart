@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/message_words.dart' show lineWordsOf;
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
@@ -82,14 +83,15 @@ bool _isNote(Object? box) => switch (box) {
 const _projectBeside = 'project';
 
 /// A note the dialog kept, which its notification shows: where it went, its
-/// title and text, and the words its dialog kept them by.
+/// title and what its text's line says ([lineWordsOf]), and the words its
+/// dialog kept them by.
 @immutable
 class KeptNote {
   const KeptNote({
     required this.project,
     required this.id,
     required this.title,
-    required this.text,
+    required this.line,
     required this.draft,
   });
 
@@ -99,7 +101,7 @@ class KeptNote {
   final String id;
 
   final String title;
-  final String text;
+  final String line;
   final PlaceBox draft;
 }
 
@@ -291,7 +293,7 @@ class QuickNotes extends Notifier<QuickNote> {
         project: project,
         id: id,
         title: title,
-        text: text,
+        line: lineWordsOf(text, images.length),
         draft: state.draft,
       ),
     );
@@ -923,7 +925,7 @@ class _KeptToast extends ConsumerWidget {
                   style: words,
                 )
               : MessageLine(
-                  kept.text,
+                  kept.line,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: words,

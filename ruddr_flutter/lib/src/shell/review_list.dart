@@ -1959,7 +1959,7 @@ class _ThreadRow extends ConsumerWidget {
       // GitHub's first comment's, its author's before it.
       text: switch (github?.comments.firstOrNull) {
         final comment? => '${comment.who}: ${comment.body}',
-        null => note?.words ?? '',
+        null => note?.lineText ?? '',
       },
       latest: note?.thread
           .where((entry) => entry.kind == PageEntryKind.reply)

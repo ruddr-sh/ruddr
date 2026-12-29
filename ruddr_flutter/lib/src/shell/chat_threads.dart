@@ -2094,6 +2094,7 @@ Future<void> _starts(
     chat,
     at: at,
     text: text,
+    pictures: images.length,
     title: title,
     known: container.read(chatModelsProvider)[chat]?.threads ?? const [],
     sendId: sendId,

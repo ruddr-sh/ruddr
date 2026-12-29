@@ -194,7 +194,7 @@ class _NoteRow extends ConsumerWidget {
     return ThreadRow(
       order: ThreadOrder.wordsFirst,
       glyph: Glyphs.thread,
-      text: note.words,
+      text: note.lineText,
       end: ThreadEnd.of(threadSaysOf(ref, page, ReviewThread.ofNote(note))),
       on: onLineOf(element, rest),
       faded: !note.open || ref.watch(pageReadingProvider(page)).gone(note.id),

@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:ruddr_client/message_words.dart' show LineRun, titleRunsOf;
+import 'package:ruddr_client/message_words.dart'
+    show LineRun, lineWordsOf, titleRunsOf;
 import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 import 'package:ruddr_client/standing.dart';
 
@@ -993,6 +994,10 @@ class PageNote {
   /// Its words as the note has them: yours, or its agent's in its own
   /// (S333).
   String get words => first.words ?? '';
+
+  /// What a line that stands for it says: its [words], or with none that
+  /// it's a picture, or how many (L684).
+  String get lineText => lineWordsOf(words, first.images.length);
 
   @override
   bool operator ==(Object other) =>

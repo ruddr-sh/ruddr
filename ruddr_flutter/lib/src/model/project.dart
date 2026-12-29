@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/message_words.dart' show lineWordsOf;
 
 import 'chat.dart';
 import 'shortcuts.dart' show MessageChip;
@@ -432,6 +433,10 @@ class Note {
 
   /// The images its [text] carries, image N the Nth (L114).
   final List<NoteImage> images;
+
+  /// What a line that stands for its [text] says: its words, or with none
+  /// that it's a picture, or how many (L684).
+  String get lineText => lineWordsOf(text, images.length);
 
   /// What you picked in its [text] with $ and #, where each stands in it,
   /// kept for the message it's sent to an agent in (S757).

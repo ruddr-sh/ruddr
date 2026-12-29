@@ -572,7 +572,7 @@ class ReviewGoTo extends HookConsumerWidget {
         for (final each in [
           if (thread.github?.comments.firstOrNull case final first?)
             '${first.who}: ${first.body}',
-          ?thread.note?.words,
+          ?thread.note?.lineText,
         ])
           messageLineSpans(each, palette: palette, fontSize: FontSizes.s),
       ];

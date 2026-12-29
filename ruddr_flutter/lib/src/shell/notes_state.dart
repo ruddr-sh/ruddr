@@ -1383,7 +1383,7 @@ class NoteToast extends Notifier<NoteToastShown?> {
   static String _lineOf(Note note) {
     final title = note.title.trim();
     if (title.isNotEmpty) return title;
-    return note.text
+    return note.lineText
         .split('\n')
         .map((line) => line.trim())
         .firstWhere((line) => line.isNotEmpty, orElse: () => '');
