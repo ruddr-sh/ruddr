@@ -58,9 +58,10 @@ enum PauseAllStep {
   resuming,
 }
 
-/// Pause all as it stands: its [step], the chats it [held], as their
-/// rows hold it ([Chat.inPauseAll]), and those its step [counted], with
-/// which of them are [done].
+/// Pause all as it stands: its [step], the chats it [held], as the server
+/// tells them ([PauseAllTold.holds]), or on one from before S771 as their rows
+/// do ([Chat.inPauseAll]), and those its step [counted], with which of them
+/// are [done].
 @immutable
 class PauseAll {
   const PauseAll({
@@ -121,34 +122,46 @@ class PauseAll {
   );
 }
 
-/// Whether [chat]'s agent is one Pause all pauses: live, and not paused.
-bool pausable(Chat chat) => chat.agentId != null && !chat.paused;
+/// The chats whose agents Pause all takes, pulled now: whom the server names
+/// ([PauseAllTold.takes]; A561), so that what asks counts whom it stops. One
+/// from before S771 names none: there, each chat whose row has an agent that
+/// isn't paused, one that has ended among them.
+final pauseTakesProvider = Provider<List<Chat>>((ref) {
+  final takes = ref.watch(
+    pauseAllToldProvider.select((told) => told.value?.takes),
+  );
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  return [
+    for (final chat in chats)
+      if (takes?.contains(chat.id) ?? (chat.agentId != null && !chat.paused))
+        chat,
+  ];
+});
 
 /// Whether [chat]'s agent, one Resume all brings back, is back: its
 /// terminal joined, so that it is paused no more, nor resuming, nor still
 /// pausing on its way back.
 bool cameBack(Chat chat) => !chat.paused && !chat.resuming && !chat.pausing;
 
-/// The live agents of [chats] that keep Pause all from starting, as the
+/// The agents of those Pause all [takes] that keep it from starting, as the
 /// server tells them (S95): one with an Allow?, whoever it goes to, or
 /// stopped at its own dialog.
-List<Chat> pauseBlockers(List<Chat> chats) => [
-  for (final chat in chats)
-    if (pausable(chat) &&
-        (chat.approvals.isNotEmpty || chat.stop == AgentStop.ownDialog))
-      chat,
+List<Chat> pauseBlockers(List<Chat> takes) => [
+  for (final chat in takes)
+    if (chat.approvals.isNotEmpty || chat.stop == AgentStop.ownDialog) chat,
 ];
 
 /// What blocks Pause all as Needs you lists it (the shell page, pausewait,
-/// note 2): each live agent's Allow? and stop at its own dialog that reach
-/// you, in Needs you's order.
-List<Need> pauseBlockingNeeds(List<Chat> chats) => [
-  for (final need in needsOf(chats))
-    if (need.entries.isEmpty &&
-        pausable(need.chat) &&
-        (need.approval != null || need.chat.stop == AgentStop.ownDialog))
-      need,
-];
+/// note 2): the Allow? of each agent it [takes], and its stop at its own
+/// dialog, that reach you, in Needs you's order among [chats].
+List<Need> pauseBlockingNeeds(List<Chat> chats, {required List<Chat> takes}) =>
+    [
+      for (final need in needsOf(chats))
+        if (need.entries.isEmpty &&
+            takes.any((chat) => chat.id == need.chat.id) &&
+            (need.approval != null || need.chat.stop == AgentStop.ownDialog))
+          need,
+    ];
 
 /// Whether Pause all waits for [chat]'s agent, its turn or its compaction
 /// still running, so that its sheet shows what it waits for.
@@ -228,11 +241,9 @@ final pauseAllAsksProvider = NotifierProvider<PauseAllAsks, PauseAllAsked>(
 class PauseAllAsks extends Notifier<PauseAllAsked> {
   @override
   PauseAllAsked build() {
-    ref.listen(
-      chatsProvider,
-      (_, chats) => _settle(chats.value ?? const <Chat>[]),
-    );
+    ref.listen(chatsProvider, (_, _) => _settle());
     ref.listen(pauseAllToldProvider, (_, told) {
+      _settle();
       if (told.value?.returning.isEmpty ?? true) return;
       if (state.resuming == null) return;
       state = (hurried: state.hurried, resuming: null);
@@ -240,10 +251,15 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
     return (hurried: false, resuming: null);
   }
 
-  /// What you asked of it that [chats] say is done: Pause now once it
-  /// holds no chat, and Resume all once each chat it brings back is back.
-  void _settle(List<Chat> chats) {
-    final hurried = state.hurried && chats.any((chat) => chat.inPauseAll);
+  /// What you asked of it that's done: Pause now once it holds no chat, as
+  /// the server tells it, before the first row does, or one from before S771
+  /// as the rows do; and Resume all once each chat it brings back is back.
+  void _settle() {
+    final chats = ref.read(chatsProvider).value ?? const <Chat>[];
+    final holds = ref.read(pauseAllToldProvider).value?.holds;
+    final hurried =
+        state.hurried &&
+        (holds?.isNotEmpty ?? chats.any((chat) => chat.inPauseAll));
     final resuming = switch (state.resuming) {
       final ids? when returningOf(ids, chats).any((chat) => !cameBack(chat)) =>
         ids,
@@ -302,7 +318,7 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
       final back = await ref.read(backendProvider).resumeAll();
       if (!ref.mounted || state.resuming == null) return;
       state = (hurried: state.hurried, resuming: back);
-      _settle(ref.read(chatsProvider).value ?? const <Chat>[]);
+      _settle();
     } catch (error, stack) {
       if (ref.mounted) state = (hurried: state.hurried, resuming: null);
       _report(error, stack, 'while resuming all');
@@ -331,9 +347,11 @@ final pauseAllProvider = NotifierProvider<PauseAllStands, PauseAll>(
   PauseAllStands.new,
 );
 
-/// Reads Pause all off the chats' rows. On a server that stops each agent at
-/// its step, what it counts only grows, whatever a row says for a moment
-/// (the owner, 2026-12-24: "Instead of the number of agents paused only
+/// Reads how Pause all stands: whom it holds and brings back as the server
+/// tells them, and how each of them stands off the chats' rows (A561); on a
+/// server from before S771, all of it off the rows. On one that stops each
+/// agent at its step, what it counts only grows, whatever a row says for a
+/// moment (the owner, 2026-12-24: "Instead of the number of agents paused only
 /// increasing, it sometimes decreased"): an agent that stopped counts as
 /// stopped until its pause ends, though you resume it by itself while the
 /// others still stop, and one that's back counts as back until all are.
@@ -370,11 +388,13 @@ class PauseAllStands extends Notifier<PauseAll> {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final asked = ref.watch(pauseAllAsksProvider);
     final told = ref.watch(pauseAllToldProvider).value;
+    final holds = told?.holds;
     final held = [
       for (final chat in chats)
-        if (chat.inPauseAll) chat,
+        if (holds?.contains(chat.id) ?? chat.inPauseAll) chat,
     ];
-    _readReturn(told, chats, holds: held.isNotEmpty);
+    final heldIds = {for (final chat in held) chat.id};
+    _readReturn(told, chats, heldIds);
     final returning = returningOf(
       _returning.isEmpty ? asked.resuming ?? const [] : _returning,
       chats,
@@ -420,7 +440,7 @@ class PauseAllStands extends Notifier<PauseAll> {
     final counted = pausing
         ? [
             for (final chat in chats)
-              if (chat.inPauseAll || stopped.contains(chat.id)) chat,
+              if (heldIds.contains(chat.id) || stopped.contains(chat.id)) chat,
           ]
         : held;
     return PauseAll(
@@ -436,12 +456,9 @@ class PauseAllStands extends Notifier<PauseAll> {
 
   /// Reads whom a return brings back, as the server [told] it; or as
   /// [chats]' rows alone say it, before it's told and after: let go of and
-  /// resuming, once Pause all [holds] none any more.
-  void _readReturn(
-    PauseAllTold? told,
-    List<Chat> chats, {
-    required bool holds,
-  }) {
+  /// resuming, once Pause all holds none any more, [held] being whom it does.
+  void _readReturn(PauseAllTold? told, List<Chat> chats, Set<ChatId> held) {
+    final holds = held.isNotEmpty;
     bool onItsWay(Chat chat) => chat.resuming && !chat.inPauseAll;
     switch (told) {
       case null:
@@ -450,6 +467,8 @@ class PauseAllStands extends Notifier<PauseAll> {
         _returning = returning;
         _restartedAt = told.restartedAt;
       // Pulled again since, though one it brings back is still on its way.
+      case PauseAllTold(holds: _?) when holds:
+        _returning = const [];
       case PauseAllTold(:final stopsBy?) when holds && stopsBy != _stopsBy:
         _returning = const [];
       // One that compacts first says no time.
@@ -465,7 +484,9 @@ class PauseAllStands extends Notifier<PauseAll> {
     if (_returning.isEmpty) _restartedAt = null;
     _held = [
       for (final chat in chats)
-        if (chat.inPauseAll || _held.contains(chat.id) && onItsWay(chat))
+        if (held.contains(chat.id) ||
+            // Let go of, as the server tells it, or as its row does yet.
+            _held.contains(chat.id) && (chat.inPauseAll || onItsWay(chat)))
           chat.id,
     ];
   }
@@ -568,8 +589,8 @@ class PauseAllPopovers extends HookConsumerWidget {
 
     // The agents it takes; none while one is blocked, which then shows.
     List<Chat> takes() {
-      final chats = ref.read(chatsProvider).value ?? const <Chat>[];
-      if (pauseBlockers(chats).isEmpty) return chats.where(pausable).toList();
+      final takes = ref.read(pauseTakesProvider);
+      if (pauseBlockers(takes).isEmpty) return takes;
       waitOpens.value++;
       return const [];
     }
@@ -680,8 +701,9 @@ class PauseWaits extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final needs = pauseBlockingNeeds(chats);
-    final blocked = math.max(1, pauseBlockers(chats).length);
+    final takes = ref.watch(pauseTakesProvider);
+    final needs = pauseBlockingNeeds(chats, takes: takes);
+    final blocked = math.max(1, pauseBlockers(takes).length);
     final listed = useRef(false);
     if (needs.isNotEmpty) listed.value = true;
     final cleared = listed.value && needs.isEmpty;
@@ -791,20 +813,15 @@ class PausingSheet extends HookConsumerWidget {
     final phone = Popover.inSheet(context);
     final all = ref.watch(pauseAllProvider);
     final asked = ref.watch(pauseAllAsksProvider);
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final takes = ref.watch(pauseTakesProvider);
     final projects = ref.watch(projectsProvider).value ?? const <Project>[];
     final interrupted = ref.watch(interruptedProvider);
     final older = ref.watch(olderVersionProvider);
     // Each agent as its descriptor names it, in the registry's order (A147).
     final agents = ref.watch(agentsProvider).value ?? Agents.none;
     // What it pauses: what it holds, or until the rows say so, what it
-    // takes, the live agents.
-    final rows = all.held.isNotEmpty
-        ? all.held
-        : [
-            for (final chat in chats)
-              if (pausable(chat)) chat,
-          ];
+    // takes.
+    final rows = all.held.isNotEmpty ? all.held : takes;
     final seen = useRef(false);
     if (all.held.isNotEmpty) seen.value = true;
     final paused = seen.value && all.step != PauseAllStep.pausing;
@@ -844,7 +861,7 @@ class PausingSheet extends HookConsumerWidget {
         !returned &&
         (all.step != PauseAllStep.none || !seen.value) &&
         // Asking, once no agent is left to pause, there's nothing to ask.
-        (!asking || chats.any(pausable));
+        (!asking || takes.isNotEmpty);
     final cleared =
         !steps && !pausing && !resuming && (interrupted.isEmpty || asking);
     useEffect(() {

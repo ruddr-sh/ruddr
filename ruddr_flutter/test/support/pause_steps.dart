@@ -53,6 +53,11 @@ class LateReturn extends FakeBackend {
       pauseAllTold = pauseAllTold!.bringing(const []);
     }
   }
+
+  /// The terminals of all of [paused] joined, none having reported yet: their
+  /// rows say they run, and the server that each is still on its way.
+  void joins(List<Chat> paused) =>
+      chats = returnedOf(paused, back: {for (final chat in paused) chat.id});
 }
 
 /// What Pause all's sheet reads as [words].
@@ -164,6 +169,11 @@ Future<T> showSteps<T extends FakeBackend>(
   List<Chat> chats, {
   required T Function(List<Chat> chats, Clock clock) backend,
 }) async => await showPauseAll(tester, chats, backend: backend) as T;
+
+/// [chat] once its agent's program exited, its row naming its terminal still,
+/// as the server lists it.
+Chat exited(Chat chat) =>
+    chat.copyWith(state: AgentState.stopped, stop: AgentStop.exited);
 
 /// Tells what [change] makes of [backend]'s chat [id], as a row the server
 /// sends, and lets it reach the window, nothing else waited for.

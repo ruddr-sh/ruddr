@@ -650,7 +650,7 @@ class FakeBackend implements Backend {
   /// answers.
   void listChats() {
     holdsChats = false;
-    _changes.add(_chats);
+    _tellRows();
   }
 
   /// Each chat's threads where its agent answered words of yours and you
@@ -704,7 +704,7 @@ class FakeBackend implements Backend {
     final (rows, moved) = _answeredOn(_chats);
     if (moved.isEmpty) return;
     _chats = rows;
-    _changes.add(_chats);
+    _tellRows();
     for (final chat in moved) {
       _answeredChanged.add(chat);
     }
@@ -823,7 +823,7 @@ class FakeBackend implements Backend {
     _endGone(chats);
     if (!_answeredFollowed) {
       _chats = _withThreads(chats, _chatThreads, _routines);
-      _changes.add(_chats);
+      _tellRows();
       return;
     }
     // Each row names where its agent answered you, as it stands (S356).
@@ -831,10 +831,17 @@ class FakeBackend implements Backend {
       _withThreads(chats, _chatThreads, _routines),
     );
     _chats = rows;
-    _changes.add(_chats);
+    _tellRows();
     for (final chat in moved) {
       _answeredChanged.add(chat);
     }
+  }
+
+  /// Tells the rows as they stand, whom Pause all holds and would take first,
+  /// as the server does.
+  void _tellRows() {
+    _tellPauseAll();
+    _changes.add(_chats);
   }
 
   /// Forwards [chat]'s Allow? [item] to you with [note], or its stop when
@@ -864,6 +871,7 @@ class FakeBackend implements Backend {
   void relist(List<Chat> chats) {
     _endGone(chats);
     _chats = _withThreads(chats, _chatThreads, _routines);
+    _tellPauseAll();
     _changes.add(ChatListing(_chats, resync: true));
   }
 
@@ -2215,7 +2223,7 @@ class FakeBackend implements Backend {
       return;
     }
     _chats = rows;
-    _changes.add(_chats);
+    _tellRows();
   }
 
   /// [chats] each saying whether it has threads, and how many of them wait
@@ -2373,7 +2381,7 @@ class FakeBackend implements Backend {
     _writes.add((thread.chat, ThreadChange(gone: [line])));
     _threadsChanged.add(thread.chat);
     _chats = _withThreads(_chats, _chatThreads, _routines);
-    _changes.add(_chats);
+    _tellRows();
   }
 
   /// Starts the thread numbered next in [chat], as [startThread] does, on
@@ -3998,7 +4006,7 @@ class FakeBackend implements Backend {
     ].every((same) => same);
     if (same) return;
     _chats = rows;
-    _changes.add(_chats);
+    _tellRows();
   }
 
   Future<void> _takesRoutineCall() async {
@@ -5755,20 +5763,55 @@ class FakeBackend implements Backend {
   PauseAllTold? _pauseAllTold;
   final _pauseAllChanges = StreamController<PauseAllTold?>.broadcast();
 
+  /// Whether that server names whom Pause all holds and would take (S771), as
+  /// its chats stand; one from before it leaves both to the rows.
+  var namesWhom = true;
+
+  /// What it told last, to tell each change once.
+  PauseAllTold? _pauseAllSaid;
+
+  void _tellPauseAll() {
+    final told = pauseAllTold;
+    if (told == _pauseAllSaid) return;
+    _pauseAllSaid = told;
+    _pauseAllChanges.add(told);
+  }
+
+  /// Whether Pause all takes [chat]'s agent: one that runs, never one whose
+  /// program exited, though its row names its terminal still.
+  static bool _pauseTakes(Chat chat) =>
+      chat.agentId != null && !chat.paused && chat.stop != AgentStop.exited;
+
   @override
   Stream<PauseAllTold?> watchPauseAll() => Stream.multi((listener) {
-    listener.add(_pauseAllTold);
+    listener.add(pauseAllTold);
     final changes = _pauseAllChanges.stream.listen(listener.add);
     listener.onCancel = changes.cancel;
   });
 
-  /// What the server tells of Pause all now.
-  PauseAllTold? get pauseAllTold => _pauseAllTold;
+  /// What the server tells of Pause all now: as a test had it, or as its chats
+  /// stand, whom it holds and would take.
+  PauseAllTold? get pauseAllTold {
+    final told = _pauseAllTold;
+    if (told == null || !namesWhom || told.holds != null) return told;
+    final holds = [
+      for (final chat in _chats)
+        if (chat.inPauseAll && !told.returning.contains(chat.id)) chat.id,
+    ];
+    return told.naming(
+      holds: holds,
+      takes: [
+        if (holds.isEmpty)
+          for (final chat in _chats)
+            if (_pauseTakes(chat)) chat.id,
+      ],
+    );
+  }
 
   /// Tells each watch of Pause all what the server says now.
   set pauseAllTold(PauseAllTold? told) {
     _pauseAllTold = told;
-    _pauseAllChanges.add(told);
+    _tellPauseAll();
   }
 
   /// Each turn of the switch the window asked for, in order; and what each
@@ -5810,7 +5853,7 @@ class FakeBackend implements Backend {
   Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
     pauseAlls.add(now);
     pauseAllsCompactFirst.add(compactFirst);
-    bool live(Chat chat) => chat.agentId != null && !chat.paused;
+    bool live(Chat chat) => _pauseTakes(chat);
     final blocks = [
       for (final chat in _chats)
         if (live(chat) &&

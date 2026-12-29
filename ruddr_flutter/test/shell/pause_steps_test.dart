@@ -733,6 +733,24 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when the PC restarts with the sheet open, and its server names nobody yet as it starts, '
+        'then the sheet stays at All paused, sixteen of sixteen stopped.',
+        (tester) async {
+          final backend = await showPausedOnDesktop(tester);
+          await tester.tap(barSays('Paused at 18:42 · 16 agents in 8 chats'));
+          await opens(tester);
+
+          backend.namesWhom = false;
+          backend.pauseAllTold = const PauseAllTold();
+          await deliver(tester);
+          await settle(tester);
+
+          expect(onSheet('All paused'), findsOneWidget);
+          expect(countOnSheet(tester), '16 of 16 stopped');
+        },
+      );
+
       testWidgets('when you resume one agent by itself with the sheet open, '
           'then the sheet stays at All paused.', (tester) async {
         final backend = await showPausedOnDesktop(tester);

@@ -104,6 +104,7 @@ class PauseSteps extends HookConsumerWidget {
     final palette = Palette.of(context);
     final phone = Popover.inSheet(context);
     final stands = ref.watch(pauseAllProvider);
+    final takes = ref.watch(pauseTakesProvider);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final projects = ref.watch(projectsProvider).value ?? const <Project>[];
     // Whether Cancel sends it away, drawn as it stood.
@@ -134,13 +135,13 @@ class PauseSteps extends HookConsumerWidget {
           told: shown.told,
           asking: shown.asking,
         ),
-        // As it asks, and as pulled, before the rows say whom it holds: whom
-        // it takes.
+        // As it asks, and as pulled, before it's told whom it holds: whom it
+        // takes.
         (PauseAllStep.none, _) => (
           all: PauseAll(
             step: PauseAllStep.pausing,
             held: const [],
-            counted: chats.where(pausable).toList(),
+            counted: takes,
           ),
           told: told,
           asking: asking,

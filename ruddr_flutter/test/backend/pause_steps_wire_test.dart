@@ -74,6 +74,20 @@ void main() {
       },
     );
 
+    test(
+      'when the server tells that it holds chats 2 and 21 and would take none, '
+      'then the window reads both.',
+      () async {
+        await api.tellPauseAll(
+          wire.PauseAllTold(returning: [], holds: [2, 21], takes: []),
+        );
+
+        expect(told.said, [
+          const PauseAllTold(holds: [ChatId(2), ChatId(21)], takes: []),
+        ]);
+      },
+    );
+
     test('when the server tells the switch is off, '
         'then the window reads it off.', () async {
       await api.tellPauseAll(

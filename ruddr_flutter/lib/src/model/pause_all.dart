@@ -8,12 +8,24 @@ import 'chat.dart';
 @immutable
 final class PauseAllTold {
   const PauseAllTold({
+    this.holds,
+    this.takes,
     this.stopsBy,
     this.returning = const [],
     this.restartedAt,
     this.resumesAfterRestart,
     this.compactFirst,
   });
+
+  /// The chats Pause all holds (S771), all of them from its pull, before the
+  /// first row says so, until they're let go; null from a server that leaves
+  /// it to the rows ([Chat.inPauseAll]), and while one starts.
+  final List<ChatId>? holds;
+
+  /// The chats Pause all would take, pulled now, never one whose agent has
+  /// ended, those on their way back among them; none while it holds any. Null
+  /// as [holds] is.
+  final List<ChatId>? takes;
 
   /// While it pauses, when its last agent stops at the latest: new at each
   /// pull, and null once all have stopped; and null for a pause that
@@ -59,8 +71,24 @@ final class PauseAllTold {
         compactFirst: compactFirst == null ? null : false,
       );
 
+  /// This, naming whom it [holds], and whom it [takes].
+  PauseAllTold naming({
+    required List<ChatId> holds,
+    required List<ChatId> takes,
+  }) => PauseAllTold(
+    holds: holds,
+    takes: takes,
+    stopsBy: stopsBy,
+    returning: returning,
+    restartedAt: restartedAt,
+    resumesAfterRestart: resumesAfterRestart,
+    compactFirst: compactFirst,
+  );
+
   /// This, its switch turned to [resumes].
   PauseAllTold resumingAfterRestart(bool resumes) => PauseAllTold(
+    holds: holds,
+    takes: takes,
     stopsBy: stopsBy,
     returning: returning,
     restartedAt: restartedAt,
@@ -71,6 +99,8 @@ final class PauseAllTold {
   @override
   bool operator ==(Object other) =>
       other is PauseAllTold &&
+      listEquals(other.holds, holds) &&
+      listEquals(other.takes, takes) &&
       other.stopsBy == stopsBy &&
       listEquals(other.returning, returning) &&
       other.restartedAt == restartedAt &&
@@ -79,6 +109,8 @@ final class PauseAllTold {
 
   @override
   int get hashCode => Object.hash(
+    Object.hashAll(holds ?? const []),
+    Object.hashAll(takes ?? const []),
     stopsBy,
     Object.hashAll(returning),
     restartedAt,
@@ -88,7 +120,8 @@ final class PauseAllTold {
 
   @override
   String toString() =>
-      'PauseAllTold(stopsBy: $stopsBy, returning: $returning, '
+      'PauseAllTold(holds: $holds, takes: $takes, stopsBy: $stopsBy, '
+      'returning: $returning, '
       'restartedAt: $restartedAt, resumesAfterRestart: $resumesAfterRestart, '
       'compactFirst: $compactFirst)';
 }

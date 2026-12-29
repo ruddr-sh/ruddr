@@ -7,7 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
-import '../model/chat.dart';
 import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../shell/bar_panel.dart';
@@ -516,13 +515,10 @@ class _MachineHold extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(pauseAllProvider);
     String agents(int count) => '· $count ${count == 1 ? 'agent' : 'agents'}';
-    final live = [
-      for (final chat in ref.watch(chatsProvider).value ?? const <Chat>[])
-        if (pausable(chat)) chat,
-    ];
+    final takes = ref.watch(pauseTakesProvider);
     // One pausing counts out of work from its first pausing row, its turn
     // going on (S379).
-    final working = live.where((chat) => chat.atWork && !chat.pausing).length;
+    final working = takes.where((chat) => chat.atWork && !chat.pausing).length;
     return switch (all.step) {
       PauseAllStep.none => HoldButton(
         label: pulls.ask == null ? 'Hold to pause all' : 'Pause all',
@@ -530,7 +526,7 @@ class _MachineHold extends ConsumerWidget {
         tip: 'Hold for a second to pause every agent',
         glyph: Glyphs.pause,
         detail: [
-          agents(live.length),
+          agents(takes.length),
           if (working > 0) '($working working)',
         ].join(' '),
         large: true,
