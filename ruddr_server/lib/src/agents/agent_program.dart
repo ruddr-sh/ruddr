@@ -225,6 +225,13 @@ abstract base class AgentProgram {
   /// its `ruddr unit` verbs and its sends with no approval (S107, L161).
   Future<void> prepareHome(String home, void Function(String line) log) async {}
 
+  /// Takes what Ruddr wrote of its own in its [home] back out of it, as Ruddr
+  /// is removed (L709), logging to [log] what went, and what couldn't and
+  /// why: Codex's alone, as the others are given all of Ruddr's at their
+  /// launch. What you chose through Ruddr, as a model, or a folder it trusts,
+  /// is yours, and stays.
+  Future<void> leaveHome(String home, void Function(String line) log) async {}
+
   /// What [role]'s agents leave out on it (S121, S124, S386): of a role's
   /// keys, those it has a switch for, each through it; a key it has none
   /// for leaves out nothing, and its descriptor says it can't ([can]).

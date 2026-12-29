@@ -228,8 +228,9 @@ final class _PackageFolder {
 }
 
 /// What a server does once the app it goes with is gone (A539, A554), in this
-/// order: its agents end, each as Pause all pauses it; its command goes; the
-/// server stops, as a planned stop does; it forgets the boot it ran in
+/// order: its agents end, each as Pause all pauses it; what Ruddr wrote in the
+/// agents' own files comes out of them ([leaveAgents]; L709); its command goes;
+/// the server stops, as a planned stop does; it forgets the boot it ran in
 /// ([forgetBoot]); and the system lets go of its service ([letGo]), so that
 /// nothing starts it for an app that isn't there. Your data stays, for the
 /// day Ruddr is put in again, and the pairing with it. hc, its core and your
@@ -248,6 +249,7 @@ final class _PackageFolder {
 Future<bool> leaveWithApp({
   required Future<void> Function() stopAgents,
   required Future<bool> Function() isBack,
+  required Future<void> Function() leaveAgents,
   required String cli,
   required Future<void> Function() stop,
   required Future<void> Function() forgetBoot,
@@ -267,6 +269,7 @@ Future<bool> leaveWithApp({
     log('Ruddr is back, so its server stays, its agents held');
     return false;
   }
+  await step("taking Ruddr's lines out of the agents' files", leaveAgents);
   await step('taking $cli away', () async {
     final file = File(cli);
     if (await file.exists()) await file.delete();

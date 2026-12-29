@@ -29,6 +29,7 @@ import 'codex_slash_commands.dart';
 import 'codex_hooks.dart';
 import 'codex_homes.dart';
 import 'codex_keeps.dart';
+import 'codex_leaves.dart' show leaveCodexHome;
 import 'codex_left_out.dart';
 import 'codex_reads.dart';
 import 'codex_sessions.dart';
@@ -158,6 +159,11 @@ final class CodexProgram extends AgentProgram {
       );
     }
   }
+
+  /// Its hooks and their trust, and the rules above ([leaveCodexHome]).
+  @override
+  Future<void> leaveHome(String home, void Function(String line) log) =>
+      leaveCodexHome(home, log);
 
   @override
   bool get takesSkillsAsText => true;

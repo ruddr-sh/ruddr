@@ -5,6 +5,9 @@
 # it (S575), what an install that stopped short staged, a backup or a
 # restore cut short left, and this script, restore.sh and install.sh; and the
 # agents' CLI on PATH, ~/.local/bin/ruddr, with nothing else there touched.
+# What the server wrote of its own in the agents' files, as its hooks in
+# Codex's hooks.json, its own binary takes out first, before it goes (L709;
+# lib/src/codex/codex_leaves.dart): the rest of those files is yours, and stays.
 # The data folder keeps what is yours: the database, ruddr.db, with the
 # chats, and its copy from before the last update (S814), the roles in
 # roles/ and the record of what they were shipped as, the team's workflow,
@@ -45,6 +48,11 @@ if [ -e "$unit_dir/$unit" ]; then
   "$systemctl" --user daemon-reload
 fi
 rm -f "$unit_dir/$unit.new"
+# It says what it took out, and what it couldn't, in a line each.
+if [ -x "$service_dir/bundle/bin/main" ]; then
+  "$service_dir/bundle/bin/main" --leave-agents ||
+    printf '%s\n' "uninstall.sh: Ruddr's hooks may still be in Codex's hooks.json" >&2
+fi
 # The install, and what an install that stopped short left: build.new/, the
 # set it staged, build.old/, the one it was swapping out, and archive.new/,
 # the bundle it unpacked; and backup.new/ and restore.new/, what a backup or

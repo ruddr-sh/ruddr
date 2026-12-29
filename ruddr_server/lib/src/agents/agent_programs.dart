@@ -35,6 +35,34 @@ AgentProgram? programNamed(String name) {
   return null;
 }
 
+/// Each agent's home, as it finds it itself from [environment], the server's
+/// user's [home] beside it (AgentProgram.homeIn); none for one with neither.
+Map<AgentKind, String> agentHomesIn(
+  Map<String, String> environment,
+  String? home,
+) => {
+  for (final program in agentPrograms)
+    program.kind: ?program.homeIn(environment, home),
+};
+
+/// Takes what Ruddr wrote of its own in each agent's home of [homes] back out
+/// of it, as Ruddr is removed (L709; AgentProgram.leaveHome).
+Future<void> leaveAgentHomes(
+  Map<AgentKind, String> homes,
+  void Function(String line) log,
+) async {
+  for (final program in agentPrograms) {
+    if (homes[program.kind] case final home?) {
+      await program.leaveHome(home, log);
+    }
+  }
+}
+
+/// The argument that runs the server's binary as uninstall.sh's taking of
+/// Ruddr's own lines out of the agents' files (L709; [leaveAgentHomes]):
+/// `--leave-agents` alone, serving nothing.
+const leaveAgentsArgument = '--leave-agents';
+
 /// The agents' names on the wire, as a role's file and a command name
 /// them, in words: `claude or codex`.
 String get agentNames {

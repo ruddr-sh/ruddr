@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:ruddr_client/local_server.dart' show installedDataFolder;
 import 'package:ruddr_server/server.dart';
+import 'package:ruddr_server/src/agents/agent_programs.dart'
+    show agentHomesIn, leaveAgentHomes, leaveAgentsArgument;
 import 'package:ruddr_server/src/backups/kept_once.dart';
 import 'package:ruddr_server/src/backups/way_back.dart';
 import 'package:ruddr_server/src/grok/grok_sdk.dart';
@@ -23,6 +25,8 @@ import 'package:ruddr_server/src/units/land_runner.dart';
 /// no room for the copy an update keeps, both for install.sh too (S814;
 /// [WayBack]). With `--put-kept <unpacked> <backups folder>`, it puts back
 /// what a backup keeps beside it, for restore.sh (S841; [putKeptBack]). With
+/// `--leave-agents`, it takes Ruddr's own lines out of the agents' files for
+/// uninstall.sh (L709; [leaveAgentHomes]), prints what it did, and ends. With
 /// `--land-run`
 /// first, it runs a land's command as its runner (S164; [runLand]) and ends
 /// with its exit. With `--starts` alone, [run] makes it the server's
@@ -42,6 +46,15 @@ Future<void> main(List<String> args) async {
   if (args case [keepGrokSdkArgument, final folder]) {
     await GrokSdk.keepInstalled(folder, log: stderr.writeln);
     await stderr.flush();
+    exit(0);
+  }
+  if (args case [leaveAgentsArgument]) {
+    final environment = Platform.environment;
+    await leaveAgentHomes(
+      agentHomesIn(environment, environment['HOME']),
+      stdout.writeln,
+    );
+    await stdout.flush();
     exit(0);
   }
   if (args case [answersArgument, final folder]) {
