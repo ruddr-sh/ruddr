@@ -62,6 +62,7 @@ import '../reviews/test_outline.dart';
 import '../languages/language_servers.dart';
 import '../server_clock.dart';
 import '../units/review_worktrees.dart';
+import '../units/team_settings.dart' show LandGenerator;
 import '../units/team_units.dart';
 import '../team/member_asks.dart';
 import 'owed_lines.dart';

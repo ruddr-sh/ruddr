@@ -11,6 +11,7 @@ import '../starts/starts.dart';
 import '../worktree_turns.dart';
 import 'migration_remake.dart';
 import 'patch_apply.dart';
+import 'team_settings.dart' show LandGenerator;
 import 'tests_patch.dart' show patchWithout;
 
 /// A repository's main folder, and its common git folder, which its
@@ -27,6 +28,7 @@ final class ReviewWorktreeException implements Exception {
     this.message, {
     this.patch,
     this.files = const [],
+    this.unmade = false,
     this.output,
   });
 
@@ -36,6 +38,7 @@ final class ReviewWorktreeException implements Exception {
         error.message,
         patch: error.refused ? patch : null,
         files: error.files,
+        unmade: error.unmade,
         output: error.output,
       );
 
@@ -43,8 +46,13 @@ final class ReviewWorktreeException implements Exception {
   final String? patch;
   final List<String> files;
 
-  /// What the tool that couldn't make [patch]'s migration again printed,
-  /// whole (L540; [PatchConflict.output]); null when none failed.
+  /// Whether [patch]'s sources merge, and it's what's made from them that
+  /// couldn't be made again ([PatchConflict.unmade]).
+  final bool unmade;
+
+  /// What the tool that couldn't make [patch]'s migration or its generated
+  /// code again printed, whole (L540; [PatchConflict.output]); null when
+  /// none failed.
   final String? output;
 
   @override
@@ -62,10 +70,11 @@ final class ReviewWorktreeException implements Exception {
 /// its branch's tip, the patches applied to its index too (S80). Each patch applies
 /// three-way (S298, [applyPatch]), so one whose lines only moved under it
 /// applies, and only a real conflict doesn't, by git's own merge, so it
-/// applies exactly its changes (S325). One whose one conflict is its
-/// Serverpod server package's migration registry, as a sibling's land
-/// leaves a unit's, has its migration made again, or sorted, as each
-/// caller says (S496; [MigrationRemake]), by [remakes].
+/// applies exactly its changes (S325). One that conflicts in nothing but
+/// its Serverpod server package's migration registry (S496) and the files
+/// that its project's generators write, which each caller names (S759), as a
+/// sibling's land leaves a unit's, has them made again, or is sorted, as
+/// each caller says ([MigrationRemake]), by [remakes].
 ///
 /// What git fails at for a reason of its own, no patch's, is done once
 /// more, then thrown in git's words with no patch named (S703;
@@ -96,7 +105,8 @@ final class ReviewWorktrees {
   /// project's rename waits on (S129).
   final FolderWork work;
 
-  /// Where a patch's migration is made again (S496).
+  /// Where a patch's migration (S496) and its generated code (S759) are
+  /// made again.
   final MigrationRemakes remakes;
 
   /// The work on scratch indexes, as a done's check or a reviewer's tests'
@@ -132,10 +142,12 @@ final class ReviewWorktrees {
   /// scratch index: nothing in [cwd] changes. It's counted as [what]: a
   /// unit's done, its review's, or a land's. Once they apply, [onApplied]
   /// is handed that index's path before it goes, to read what they change
-  /// there (S243), and the tree each patch left, in their order, written
-  /// to the repository's objects, to read what each changes (S373). A
-  /// patch whose one conflict is its migration registry is taken as
-  /// [migrations] says (S496).
+  /// there (S243), the tree each patch left, in their order, written
+  /// to the repository's objects, to read what each changes (S373), and the
+  /// generated files they conflict in, which a sorted patch leaves as they
+  /// were (S759). A patch that conflicts in nothing but its migration
+  /// registry (S496) and what [generators], its project's, write is taken
+  /// as [migrations] says.
   ///
   /// Throws [ReviewWorktreeException] for a failure of git's own, which
   /// says nothing of them (S703).
@@ -145,7 +157,13 @@ final class ReviewWorktrees {
     String at = 'HEAD',
     required FolderWorkView what,
     MigrationRemake migrations = MigrationRemake.none,
-    Future<void> Function(String index, List<String> trees)? onApplied,
+    List<LandGenerator> generators = const [],
+    Future<void> Function(
+      String index,
+      List<String> trees,
+      List<String> generated,
+    )?
+    onApplied,
   }) async {
     final conflict = await conflictOf(
       cwd,
@@ -153,6 +171,7 @@ final class ReviewWorktrees {
       at: at,
       what: what,
       migrations: migrations,
+      generators: generators,
       onApplied: onApplied,
     );
     if (conflict != null && conflict.patch == null) throw conflict;
@@ -166,15 +185,22 @@ final class ReviewWorktrees {
   /// a new tip as its own check will apply it (S443). They apply from the
   /// top of [cwd]'s work tree, as git applies nothing outside the folder
   /// it runs in, whatever folder of it [cwd] is, each as [migrations] says
-  /// of one whose one conflict is its migration registry (S496). One that
-  /// names no patch is git's own failure (S703).
+  /// of one that conflicts in nothing but its migration registry (S496) and
+  /// what [generators] write (S759). One that names no patch is git's own
+  /// failure (S703).
   Future<ReviewWorktreeException?> conflictOf(
     String cwd,
     List<String> patches, {
     String at = 'HEAD',
     required FolderWorkView what,
     MigrationRemake migrations = MigrationRemake.none,
-    Future<void> Function(String index, List<String> trees)? onApplied,
+    List<LandGenerator> generators = const [],
+    Future<void> Function(
+      String index,
+      List<String> trees,
+      List<String> generated,
+    )?
+    onApplied,
   }) async {
     try {
       await _applied(
@@ -183,6 +209,7 @@ final class ReviewWorktrees {
         at: at,
         what: what,
         migrations: migrations,
+        generators: generators,
         onApplied: onApplied,
       );
       return null;
@@ -198,7 +225,13 @@ final class ReviewWorktrees {
     required String at,
     required FolderWorkView what,
     required MigrationRemake migrations,
-    required Future<void> Function(String index, List<String> trees)? onApplied,
+    required List<LandGenerator> generators,
+    required Future<void> Function(
+      String index,
+      List<String> trees,
+      List<String> generated,
+    )?
+    onApplied,
   }) => _onScratch(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
@@ -220,9 +253,10 @@ final class ReviewWorktrees {
       );
       if (read.exitCode != 0) throw ReviewWorktreeException(_words(read));
       final trees = <String>[];
+      final generated = <String>[];
       for (final (nth, patch) in patches.indexed) {
         try {
-          await applyPatch(
+          final applied = await applyPatch(
             (args, {index}) =>
                 _git(top, args, {'GIT_INDEX_FILE': index ?? scratchIndex}),
             patch,
@@ -230,8 +264,10 @@ final class ReviewWorktrees {
             cached: true,
             migrations: migrations,
             remakes: folderOfRemakes,
+            generators: generators,
             under: patches.sublist(0, nth),
           );
+          generated.addAll(applied.remade?.generated ?? const []);
         } on PatchConflict catch (error) {
           throw ReviewWorktreeException.of(error, patch);
         }
@@ -239,7 +275,7 @@ final class ReviewWorktrees {
           trees.add(await _treeOf(top, index: scratchIndex));
         }
       }
-      await onApplied?.call(scratchIndex, trees);
+      await onApplied?.call(scratchIndex, trees, generated);
     } finally {
       await scratch.delete(recursive: true);
     }
@@ -267,7 +303,8 @@ final class ReviewWorktrees {
   /// name written to the repository's objects; with either, no patch. So a
   /// migration of [own]'s is its member's still, after the one it was made
   /// over: this check makes none again, nor keeps a name of its own making
-  /// (S719). Counted as [what].
+  /// (S719); and so is what [generators], its project's, write, its caller
+  /// naming none of it in [files] (S759). Counted as [what].
   ///
   /// Throws [ReviewWorktreeException] with git's words, naming the patch
   /// that doesn't apply, [tests] for one that doesn't where it's read, or
@@ -287,6 +324,7 @@ final class ReviewWorktrees {
     required String tests,
     required List<String> files,
     ({String tree, String head})? reviewed,
+    List<LandGenerator> generators = const [],
     required FolderWorkView what,
   }) => _onScratch(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-tests.');
@@ -320,6 +358,7 @@ final class ReviewWorktrees {
               cached: true,
               migrations: migrations,
               remakes: folderOfRemakes,
+              generators: generators,
             );
           } on PatchConflict catch (error) {
             throw ReviewWorktreeException.of(error, patch);
@@ -500,10 +539,11 @@ final class ReviewWorktrees {
 
   /// Unit [unit]'s review worktree for [cwd]'s repository, made or reset
   /// detached at [cwd]'s HEAD, with [patches] applied in order, each one's
-  /// migration made again over HEAD when its registry is its one conflict
-  /// (S496). Returns its path, the commit it's at, the tree each patch left
-  /// there, in their order, and what was made of each one's migration, in
-  /// theirs: null for one that applied.
+  /// migration (S496) and what [generators], its project's, write of it
+  /// (S759) made again over HEAD when it conflicts in nothing else. Returns
+  /// its path, the commit it's at, the tree each patch left there, in their
+  /// order, and what was made again of each, in theirs: null for one that
+  /// applied.
   ///
   /// Throws [ReviewWorktreeException] with git's words when a patch doesn't
   /// apply, or the worktree can't be made.
@@ -512,10 +552,15 @@ final class ReviewWorktrees {
       String path,
       String head,
       List<String> trees,
-      List<RemadeMigration?> migrations,
+      List<RemadePatch?> remade,
     })
   >
-  prepare(String cwd, String unit, List<String> patches) => _onTree(
+  prepare(
+    String cwd,
+    String unit,
+    List<String> patches, {
+    List<LandGenerator> generators = const [],
+  }) => _onTree(
     cwd,
     _reviewTreeOf(unit),
     reviewOf([unit]),
@@ -530,12 +575,13 @@ final class ReviewWorktrees {
         patches,
         home: home,
         migrations: MigrationRemake.remake,
+        generators: generators,
       );
       return (
         path: prepared.path,
         head: head,
         trees: prepared.trees,
-        migrations: prepared.migrations,
+        remade: prepared.remade,
       );
     },
   );
@@ -566,9 +612,10 @@ final class ReviewWorktrees {
   /// in that one. Returns its path, those of [patches] that applied three-way,
   /// not as they stood (S298, [applyPatch]), in their order, the tree
   /// each patch left, in theirs, to read what each lands (S373), and what
-  /// was made of each one's migration, made again over the tree it
-  /// applied to when its registry was its one conflict (S496), in theirs,
-  /// null for one that applied. [home], [cwd]'s repository as
+  /// was made again of each, its migration (S496) and what [generators],
+  /// its project's, write of it (S759), over the tree it applied to when it
+  /// conflicted in nothing else, in theirs, null for one that applied.
+  /// [home], [cwd]'s repository as
   /// [landPathOf] found it, spares finding it again.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
@@ -577,7 +624,7 @@ final class ReviewWorktrees {
       String path,
       List<String> threeWay,
       List<String> trees,
-      List<RemadeMigration?> migrations,
+      List<RemadePatch?> remade,
     })
   >
   prepareLand(
@@ -587,6 +634,7 @@ final class ReviewWorktrees {
     String at,
     List<String> patches, {
     GitHome? home,
+    List<LandGenerator> generators = const [],
   }) {
     final name = worktree.substring(worktree.lastIndexOf('/') + 1);
     return _onTree(
@@ -601,6 +649,7 @@ final class ReviewWorktrees {
         index: true,
         home: home,
         migrations: MigrationRemake.remake,
+        generators: generators,
       ),
     );
   }
@@ -608,8 +657,9 @@ final class ReviewWorktrees {
   /// The worktree a PR's review reads its code in (S115), as
   /// `<repository>/.ruddr/<name>` in the server's clone [cwd], made or
   /// reset detached at [at], with [patches] applied in order to its files,
-  /// as a team's review's unit's is (S131), one whose one conflict is its
-  /// migration registry sorted, its own migration as written (S496).
+  /// as a team's review's unit's is (S131), one that conflicts in nothing
+  /// but its migration registry (S496) and what [generators], its project's,
+  /// write (S759) sorted, its own migration as written.
   /// Returns its path. It's counted as [what]: a review, of its unit when
   /// it has one.
   ///
@@ -619,6 +669,7 @@ final class ReviewWorktrees {
     String name,
     String at, {
     List<String> patches = const [],
+    List<LandGenerator> generators = const [],
     required FolderWorkView what,
   }) => _onTree(
     cwd,
@@ -630,6 +681,7 @@ final class ReviewWorktrees {
       at,
       patches,
       migrations: MigrationRemake.sort,
+      generators: generators,
     )).path,
   );
 
@@ -790,7 +842,8 @@ final class ReviewWorktrees {
   /// as `git apply` alone left them before S298. Returns its path, those
   /// of [patches] that applied three-way, in their order, the tree each
   /// left, in theirs, written to the repository's objects (S373), and what
-  /// was made of each one's migration, as [migrations] says (S496), in
+  /// was made of each that conflicted in nothing but its migration registry
+  /// (S496) and what [generators] write (S759), as [migrations] says, in
   /// theirs. [home] is [cwd]'s repository when its caller found it
   /// already.
   ///
@@ -803,7 +856,7 @@ final class ReviewWorktrees {
       String path,
       List<String> threeWay,
       List<String> trees,
-      List<RemadeMigration?> migrations,
+      List<RemadePatch?> remade,
     })
   >
   _prepare(
@@ -814,6 +867,7 @@ final class ReviewWorktrees {
     bool index = false,
     GitHome? home,
     MigrationRemake migrations = MigrationRemake.none,
+    List<LandGenerator> generators = const [],
   }) async {
     final (:repository, :common) = home ?? await _repositoryOf(cwd);
     // In a turn, as two worktrees' may come at once and each writes it whole.
@@ -857,9 +911,9 @@ final class ReviewWorktrees {
     }
     final threeWay = <String>[];
     final trees = <String>[];
-    final made = <RemadeMigration?>[];
+    final remade = <RemadePatch?>[];
     if (patches.isEmpty) {
-      return (path: path, threeWay: threeWay, trees: trees, migrations: made);
+      return (path: path, threeWay: threeWay, trees: trees, remade: remade);
     }
     final indexFile =
         indexFileOf(path, environment: environment) ??
@@ -872,10 +926,11 @@ final class ReviewWorktrees {
           index: indexFile,
           migrations: migrations,
           remakes: remakes.of(repository),
+          generators: generators,
           under: patches.sublist(0, nth),
         );
         if (applied.threeWay) threeWay.add(patch);
-        made.add(applied.migration);
+        remade.add(applied.remade);
       } on PatchConflict catch (error) {
         throw ReviewWorktreeException.of(error, patch);
       }
@@ -890,7 +945,7 @@ final class ReviewWorktrees {
         throw ReviewWorktreeException(_words(unstaged));
       }
     }
-    return (path: path, threeWay: threeWay, trees: trees, migrations: made);
+    return (path: path, threeWay: threeWay, trees: trees, remade: remade);
   }
 
   /// The tree the index file [index] holds, written to [cwd]'s

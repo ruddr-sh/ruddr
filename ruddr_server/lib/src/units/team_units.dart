@@ -1,4 +1,5 @@
 import '../generated/protocol.dart';
+import 'team_settings.dart' show LandGenerator;
 
 /// A coordinator's team's units as its review reads them (S131; review.md,
 /// Round 3): the units' own ([Units]).
@@ -43,6 +44,11 @@ abstract interface class TeamUnits {
   Future<Map<String, List<({TeamUnit unit, String patch})>>> landedIn(
     Set<String> commits,
   );
+
+  /// What writes the files of coordinator [chatId]'s team's units that no
+  /// patch's are merged into (S759; [LandGenerator]), as its project's
+  /// settings list it; none for no such chat.
+  Future<List<LandGenerator>> generatorsOf(int chatId);
 
   /// The folder coordinator [chatId]'s team's units are checked at, their
   /// reviews made at and landed from (S134): its worktree when its

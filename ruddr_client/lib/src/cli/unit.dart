@@ -6,6 +6,12 @@ import 'command.dart';
 /// `ruddr unit` (S79): a coordinator's units, their files and their
 /// handing on.
 final class UnitCommand extends RuddrFamily {
+  /// How long a call waits where the server may make a patch's generated
+  /// code and its migration again: one of a large package can take four
+  /// minutes on a busy machine, and a unit built over others waits for one
+  /// each, and for any other's in its repository.
+  static const _remakes = Duration(minutes: 30);
+
   UnitCommand(super.context) {
     action(
       'add',
@@ -136,8 +142,9 @@ final class UnitCommand extends RuddrFamily {
       'next',
       const ArgumentShape(),
       (client, token, args) => client.units.next(token),
-      // A review's worktree is made and its patches applied first.
-      timeout: (_) => const Duration(minutes: 2),
+      // A review's worktree is made and its patches applied first, and what
+      // a generator writes of them made again.
+      timeout: (_) => _remakes,
     );
     action(
       'done',
@@ -154,8 +161,9 @@ final class UnitCommand extends RuddrFamily {
         File(args.value('patch')!).absolute.path,
         await context.textOf(args),
       ),
-      // Its patch is tried on the coordinator's HEAD first.
-      timeout: (_) => const Duration(minutes: 2),
+      // Its patch is tried on the coordinator's HEAD first, where what a
+      // generator writes of it may be made again.
+      timeout: (_) => _remakes,
     );
     action(
       'try',

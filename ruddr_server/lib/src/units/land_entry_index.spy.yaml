@@ -20,7 +20,8 @@ fields:
   patch: String
   ### The commit it made, once committed.
   commit: String?
-  ### Its patch with its migration made again over its land's tip (S496).
+  ### Its patch with its migration (S496) or its generated code (S759) made
+  ### again over its land's tip.
   remade: LandRemade?
 indexes:
   land_entry_index_land_idx:

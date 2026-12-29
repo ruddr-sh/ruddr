@@ -12,6 +12,7 @@ import '../git_folder.dart';
 import '../starts/starts.dart';
 import '../units/migration_remake.dart';
 import '../units/patch_apply.dart';
+import '../units/team_settings.dart' show LandGenerator;
 import '../worktree_turns.dart';
 import 'git_batch.dart';
 import 'review_diff.dart';
@@ -1957,8 +1958,9 @@ final class ReviewGit {
   /// team's unit's round as its review reads it, with [message],
   /// written by [author], its member. Nothing is written in [folder]'s
   /// repository: its index is a scratch one, and its objects go in
-  /// [store]. [folder] is its working tree's top, which the patches' paths
-  /// run from.
+  /// [store]. What [generators], its project's, write that it conflicts in
+  /// is left as it was there (S759). [folder] is its working tree's top,
+  /// which the patches' paths run from.
   ///
   /// Throws [ReviewGitException] with git's words, as for a patch that
   /// doesn't apply there.
@@ -1966,6 +1968,7 @@ final class ReviewGit {
     String folder,
     String at,
     List<String> patches, {
+    List<LandGenerator> generators = const [],
     required String store,
     required String message,
     required String author,
@@ -1991,9 +1994,10 @@ final class ReviewGit {
       for (final patch in patches) {
         try {
           // Each of its writes with the copy whole, as the rest (S283).
-          // One whose one conflict is its migration registry, sorted, its
-          // own migration as written (S496), as its review's worktree for
-          // its code reads it.
+          // One that conflicts in nothing but its migration registry and
+          // what its project's generators write, sorted, its own migration
+          // as written (S496; S759), as its review's worktree for its code
+          // reads it.
           await applyPatch(
             (args, {index}) => _run(
               folder,
@@ -2004,6 +2008,7 @@ final class ReviewGit {
             index: copy.path,
             cached: true,
             migrations: MigrationRemake.sort,
+            generators: generators,
             remakes: _remakes.of(
               Directory(
                 _commonOf[folder] ??= await commonDirOf(folder),

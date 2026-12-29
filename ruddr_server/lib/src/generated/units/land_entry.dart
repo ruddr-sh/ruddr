@@ -91,7 +91,8 @@ abstract class LandEntry
   /// one that applied as it stood, or one from before S298.
   bool? threeWay;
 
-  /// Its patch with its migration made again over its land's tip (S496),
+  /// Its patch with its migration (S496) or its generated code (S759) made
+  /// again over its land's tip,
   /// which its land applies from then on in place of [patch]; null for
   /// one whose patch applies as its pass named it.
   _ixdqm1gk.LandRemade? remade;

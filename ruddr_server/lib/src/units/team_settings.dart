@@ -87,8 +87,10 @@ enum LaneSource {
 /// lands.md): a team on a branch of its own takes it no more than its
 /// push; [prsAtOnce] of them run their CI at once on a branch, the rest
 /// queued behind them (S670), as `prs_at_once` says, else
-/// [prsAtOnceUnlessNamed]. Its [nightly] runs every test at its branch's tip each night
-/// (S473; [LandNightly]), none when it names none.
+/// [prsAtOnceUnlessNamed]. Its [generators] write files of its own that no
+/// patch's are merged into (S759; [LandGenerator]). Its [nightly] runs every
+/// test at its branch's tip each night (S473; [LandNightly]), none when it
+/// names none.
 typedef ProjectLand = ({
   String branch,
   List<String> push,
@@ -97,6 +99,7 @@ typedef ProjectLand = ({
   String? after,
   Map<String, TeamLand> teams,
   List<LandPartSetting> parts,
+  List<LandGenerator> generators,
   List<LandChecker> checkers,
   bool prs,
   int prsAtOnce,
@@ -126,6 +129,15 @@ typedef LandTries = ({String workflow, int machines});
 /// How many machines GitHub runs at once for a project that names no other
 /// number (S692): its free plan's 20, where its Team plan runs 60.
 const tryMachines = 20;
+
+/// A generator of a project's (S759): its name, a word of letters, digits
+/// and `-`; the [paths] of the files it alone writes, as a part's
+/// ([LandPartSetting]), which the project says and Ruddr never guesses; and
+/// its [run], a shell's script run from the repository's root, which writes
+/// them all from the sources there, the packages it reads fetched by it
+/// too. Where a unit's patch conflicts with what it lands on in those files
+/// alone, its sources are merged, and this writes the files again.
+typedef LandGenerator = ({String name, List<String> paths, String run});
 
 /// A project's nightly (S473; lands-speed/p5 C): every test its lands
 /// leave out, run each night at its branch's tip, in a worktree of its
@@ -359,6 +371,8 @@ final class TeamWorkflow {
 ///       generated: { paths: [ruddr_server/lib/src/generated/, 'ruddr_server/lib/src/**/*.spy.yaml'], check: … }
 ///       client: { paths: [ruddr_client/], check: … }
 ///       app: { paths: [ruddr_flutter/], check: …, reads: [client], guard: … }
+///     generators: # what writes files no patch's are merged into, run again where two units meet in them
+///       serverpod: { paths: [ruddr_server/lib/src/generated/, ruddr_client/lib/src/protocol/], run: 'cd ruddr_server && dart pub get --offline && dart run serverpod_cli --no-analytics generate' }
 ///     checkers: # a pool, each taking the oldest land it can check
 ///       here-1: { cores: 6, jobs: 8 }
 ///       here-2: { cores: 6, jobs: 8, parts: [server, client] }
@@ -450,15 +464,16 @@ final class TeamSettingsException implements Exception {
 /// 1000000000, a project with no branch, a branch, its own, a team's or
 /// pushed, that isn't one's name, a team's worktree that isn't a path
 /// from the repository's parent, a part that reads none of its project's
-/// other parts, a checker whose cores or jobs aren't a whole number from
-/// 1, or that takes none of its project's parts, or a project's checkers
-/// of which none takes all its parts (S280); a checker's host that isn't
-/// an SSH destination, a host with no folder, one whose folder holds a
-/// quote or a backslash, a host with no load, a folder or a load with no
-/// host, a load that isn't a number above 0, guard words that aren't a
-/// word, or a checker on a host with no guard words, its own or its
-/// project's, or whose guard words set a setting its idle rule reads
-/// after a command or by what only a shell gives (S281).
+/// other parts, a generator with no paths or no `run`, a checker whose
+/// cores or jobs aren't a whole number from 1, or that takes none of its
+/// project's parts, or a project's checkers of which none takes all its
+/// parts (S280); a checker's host that isn't an SSH destination, a host
+/// with no folder, one whose folder holds a quote or a backslash, a host
+/// with no load, a folder or a load with no host, a load that isn't a
+/// number above 0, guard words that aren't a word, or a checker on a host
+/// with no guard words, its own or its project's, or whose guard words set
+/// a setting its idle rule reads after a command or by what only a shell
+/// gives (S281).
 TeamWorkflow parseTeamWorkflow(String text) {
   final Object? document;
   try {
@@ -726,6 +741,7 @@ ProjectLand _project(YamlNode node, String name) {
     'check',
     'after',
     'parts',
+    'generators',
     'teams',
     'checkers',
     'prs',
@@ -780,6 +796,15 @@ ProjectLand _project(YamlNode node, String name) {
       }
     }
   }
+  final generators = <LandGenerator>[];
+  if (fields.nodes['generators'] case final node?) {
+    for (final MapEntry(:key, :value) in _map(
+      node,
+      'project $name\'s generators',
+    ).nodes.entries) {
+      generators.add(_generator(value, _name(key, 'generator', 'serverpod')));
+    }
+  }
   final checkers = <LandChecker>[];
   if (fields.nodes['checkers'] case final node?) {
     for (final MapEntry(:key, :value) in _map(
@@ -825,6 +850,7 @@ ProjectLand _project(YamlNode node, String name) {
     after: command('after'),
     teams: teams,
     parts: parts,
+    generators: generators,
     checkers: checkers,
     prs: switch (fields.nodes['prs']) {
       null => false,
@@ -1162,6 +1188,55 @@ String _name(Object? node, String kind, String example) {
   return name;
 }
 
+/// The paths [node]'s [fields] list, [whose], as a part's: each a file, a
+/// folder, or a folder's files by how their names end, from the
+/// repository's root ([partHas]).
+List<String> _paths(YamlMap fields, YamlNode node, String whose) {
+  final listed = fields.nodes['paths'];
+  if (listed is! YamlList || listed.nodes.isEmpty) {
+    throw TeamSettingsException(
+      '${_at(listed ?? node)}: $whose\'s paths are a list: '
+      '[ruddr_server/]',
+    );
+  }
+  return [
+    for (final item in listed.nodes)
+      switch (_text(item, 'a path')) {
+        final path
+            when path.startsWith('/') || path.split('/').contains('..') =>
+          throw TeamSettingsException(
+            '${_at(item)}: $whose\'s paths are from the repository\'s '
+            'root, as ruddr_server/, not $path',
+          ),
+        final path when path.contains('*') && !partFilesEnding.hasMatch(path) =>
+          throw TeamSettingsException(
+            '${_at(item)}: $whose\'s paths name a folder\'s files by how '
+            'their names end, as ruddr_server/lib/src/**/*.spy.yaml, not '
+            '$path',
+          ),
+        final path => path,
+      },
+  ];
+}
+
+/// Generator [name], as its line under its project's `generators:` gives
+/// it (S759).
+LandGenerator _generator(YamlNode node, String name) {
+  final fields = _map(node, 'generator $name');
+  _known(fields, const {'paths', 'run'});
+  return (
+    name: name,
+    paths: _paths(fields, node, 'generator $name'),
+    run: switch (fields.nodes['run']) {
+      final run? => _text(run, 'generator $name\'s run'),
+      null => throw TeamSettingsException(
+        '${_at(node)}: generator $name names what writes its files: run: '
+        'cd ruddr_server && dart run serverpod_cli --no-analytics generate',
+      ),
+    },
+  );
+}
+
 /// Part [name], as its line under its project's `parts:` gives it (S227).
 LandPartSetting _part(YamlNode node, String name) {
   final fields = _map(node, 'part $name');
@@ -1175,31 +1250,7 @@ LandPartSetting _part(YamlNode node, String name) {
     'reads',
     'guard',
   });
-  final listed = fields.nodes['paths'];
-  if (listed is! YamlList || listed.nodes.isEmpty) {
-    throw TeamSettingsException(
-      '${_at(listed ?? node)}: part $name\'s paths are a list: '
-      '[ruddr_server/]',
-    );
-  }
-  final paths = [
-    for (final item in listed.nodes)
-      switch (_text(item, 'a path')) {
-        final path
-            when path.startsWith('/') || path.split('/').contains('..') =>
-          throw TeamSettingsException(
-            '${_at(item)}: part $name\'s paths are from the repository\'s '
-            'root, as ruddr_server/, not $path',
-          ),
-        final path when path.contains('*') && !partFilesEnding.hasMatch(path) =>
-          throw TeamSettingsException(
-            '${_at(item)}: part $name\'s paths name a folder\'s files by how '
-            'their names end, as ruddr_server/lib/src/**/*.spy.yaml, not '
-            '$path',
-          ),
-        final path => path,
-      },
-  ];
+  final paths = _paths(fields, node, 'part $name');
   String? text(String key) => switch (fields.nodes[key]) {
     final node? => _text(node, 'part $name\'s $key'),
     null => null,

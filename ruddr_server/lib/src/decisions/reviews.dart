@@ -4243,6 +4243,9 @@ final class ReviewService {
         _unitTree(row.pageId, unit.name),
         at,
         patches: patches,
+        generators: await _decisions.teamUnits!.generatorsOf(
+          unit.coordinatorChatId,
+        ),
         base: base,
         what: ReviewWorktrees.reviewOf([unit.name]),
       );
@@ -4302,12 +4305,14 @@ final class ReviewService {
         await teamUnits.landingPatchOf(each, round, sha: sha),
     ];
     final own = await teamUnits.landingPatchOf(unit, round);
+    final generators = await teamUnits.generatorsOf(unit.coordinatorChatId);
     final base = over.isEmpty
         ? at
         : await _git.patched(
             folder,
             at,
             under,
+            generators: generators,
             store: _store,
             message:
                 '${[for (final (unit: each, round: _, sha: _) in over) each.name].join(' and ')}, '
@@ -4318,6 +4323,7 @@ final class ReviewService {
       folder,
       base,
       [own],
+      generators: generators,
       store: _store,
       message: '${unit.name} round $round: ${unit.title}',
       author: unit.member,
@@ -6165,7 +6171,8 @@ final class ReviewService {
   }
 
   /// Head folder [name] of [folder]'s repository, prepared at [at] with
-  /// [patches] ([ReviewWorktrees.prepareAt]) and configured for its
+  /// [patches], what [generators] write of them left as it was where they
+  /// conflict (S759; [ReviewWorktrees.prepareAt]), and configured for its
   /// languages' servers ([_configure]). One whose put-back failed isn't
   /// used: it's made again as prepared, with nothing run there, and its
   /// servers answer from the files they open, as after a failed run.
@@ -6174,6 +6181,7 @@ final class ReviewService {
     String name,
     String at, {
     List<String> patches = const [],
+    List<LandGenerator> generators = const [],
     required String base,
     required FolderWorkView what,
   }) async {
@@ -6182,6 +6190,7 @@ final class ReviewService {
       name,
       at,
       patches: patches,
+      generators: generators,
       what: what,
     );
     if (await _configure(made, base)) return made;
@@ -6191,6 +6200,7 @@ final class ReviewService {
       name,
       at,
       patches: patches,
+      generators: generators,
       what: what,
     );
   }

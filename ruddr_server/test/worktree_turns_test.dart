@@ -147,7 +147,7 @@ void main() {
               :path,
               head: _,
               trees: _,
-              migrations: _,
+              remade: _,
             ) = await _reviewWorktrees(
               git,
             ).prepare(atlas, 'S1', const []).timeout(hangAfter);

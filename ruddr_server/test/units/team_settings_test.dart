@@ -544,6 +544,58 @@ projects:
   );
 
   test(
+    'Given a team.yaml whose project kestrel names a generator, serverpod, its files and what writes them, '
+    'when the server reads it, then kestrel has that generator.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    generators:
+      serverpod: { paths: [server/lib/src/generated/, 'client/**/*.g.dart'], run: cd server && dart run serverpod_cli generate }
+''');
+
+      final kestrel = TeamSettings(path: path).current.projects['kestrel'];
+
+      expect(
+        [
+          for (final each in kestrel?.generators ?? const [])
+            [each.name, each.paths, each.run],
+        ],
+        [
+          [
+            'serverpod',
+            ['server/lib/src/generated/', 'client/**/*.g.dart'],
+            'cd server && dart run serverpod_cli generate',
+          ],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose generator serverpod names no line that writes its files, '
+    'when the server reads it, then it is refused on that line, naming run.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  kestrel:
+    branch: projects
+    generators:
+      serverpod: { paths: [server/lib/src/generated/] }
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 5: generator serverpod names what writes its files: run: cd '
+        'ruddr_server && dart run serverpod_cli --no-analytics generate',
+      );
+    },
+  );
+
+  test(
     'Given a team.yaml whose checker here-2 takes part web, which kestrel hasn\'t, '
     'when the server reads it, then it is refused on that line, naming kestrel\'s parts.',
     () async {

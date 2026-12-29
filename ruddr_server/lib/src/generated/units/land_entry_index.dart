@@ -83,7 +83,8 @@ abstract class LandEntryIndex
   /// The commit it made, once committed.
   String? commit;
 
-  /// Its patch with its migration made again over its land's tip (S496).
+  /// Its patch with its migration (S496) or its generated code (S759) made
+  /// again over its land's tip.
   _ixdqm1gk.LandRemade? remade;
 
   @override
@@ -285,7 +286,8 @@ class LandEntryIndexTable extends _is.Table<int?> {
   /// The commit it made, once committed.
   late final _is.ColumnString commit;
 
-  /// Its patch with its migration made again over its land's tip (S496).
+  /// Its patch with its migration (S496) or its generated code (S759) made
+  /// again over its land's tip.
   late final _is.ColumnSerializable<_ixdqm1gk.LandRemade> remade;
 
   @override
