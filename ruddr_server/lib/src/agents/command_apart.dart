@@ -46,14 +46,14 @@ String? commandApart(String text, AgentProgram program) {
 }
 
 /// The command's name [text] starts with, its mark first, and the white space
-/// after it, as `/goal `; null for none, for a path, as `/etc/hosts`, which goes
-/// on where a name ends, and for a command alone.
+/// after it, as `/goal `; null for none ([MessageChips.commandOf]), and for a
+/// command alone.
 String? _startOf(String text, AgentProgram program) {
   final name = MessageChips.commandOf(text, program);
   if (name == null) return null;
   final command = '${program.commandMark}$name';
   final words = text.trimLeft().substring(command.length);
-  if (words.trim().isEmpty || words.trimLeft() == words) return null;
+  if (words.trim().isEmpty) return null;
   // One white space, never the blank lines after it: some boxes fold those.
   return '$command${words[0]}';
 }

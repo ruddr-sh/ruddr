@@ -968,6 +968,11 @@ abstract base class AgentProgram {
   /// and `/goal <words>` sets one.
   Set<String> keptAlone(String? version) => const {};
 
+  /// Whether its CLI, on [version], takes the command [name] as its agent works,
+  /// to run it then or once its turn ends (S791). One it refuses then, as Codex's
+  /// `/plan`, waits in its chat's line until its agent is at rest.
+  bool takesAtWork(String name, String? version) => true;
+
   /// Of [keptCommands], those its card does (picker.md): typed whole, they
   /// open the card.
   Set<String> get cardCommands => const {};

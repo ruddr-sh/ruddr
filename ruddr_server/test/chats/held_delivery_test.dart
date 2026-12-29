@@ -11,6 +11,7 @@ import '../team/support/team_support.dart' show teamRoles, tokenOf;
 import '../transcripts/support/fixtures.dart';
 import 'held_messages_test.dart' show teamOf;
 import 'support/pause_world.dart';
+import 'support/relaunch_fixtures.dart' show codexIn;
 
 void main() {
   withServerpod('Delivering held messages', (builder, _) {
@@ -106,6 +107,32 @@ void main() {
             expect(held, isEmpty);
           });
         });
+      },
+    );
+
+    test(
+      'Given a paused Codex chat, '
+      'when you send it "/plan Make the build green", which Codex refuses as it works, and it comes back at rest, '
+      'then it is typed that command, once.',
+      () async {
+        final world = await PauseWorld.start(builder);
+        final agent = await codexIn(
+          world,
+          session: 's791-${DateTime.now().microsecondsSinceEpoch}',
+          state: 'idle',
+        );
+        await world.pauses.pause(agent.chatId);
+
+        await world.agents.sendToChat(
+          agent.chatId,
+          '/plan Make the build green',
+        );
+        final back = await world.readyResumed(agent);
+        await untilHeld(builder, agent.chatId, [
+          ('/plan Make the build green', HeldState.typed),
+        ]);
+
+        expect(world.typedInto(back.id), ['/plan Make the build green']);
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

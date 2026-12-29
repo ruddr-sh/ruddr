@@ -183,16 +183,16 @@ abstract final class MessageChips {
   /// The command [text] starts with, typed whole, by its name, as
   /// [program] takes one at a message's start: `/config` and
   /// `/model opus`' `config` and `model`; null for a message that starts
-  /// with none.
+  /// with none, as one with a path, `/etc/hosts`, which goes on where a name
+  /// ends (S791).
   static String? commandOf(String text, AgentProgram program) {
     final words = text.trimLeft();
     final mark = program.commandMark;
     if (!words.startsWith(mark)) return null;
-    final name = RegExp(r'^[A-Za-z0-9][\w:.-]*').stringMatch(
-      words.substring(mark.length),
-    );
-    return name;
+    return _name.stringMatch(words.substring(mark.length));
   }
+
+  static final _name = RegExp(r'^[A-Za-z0-9][\w:.-]*(?!\S)');
 
   /// Refuses [text], your message for [program]'s agent, on its CLI's
   /// [version], when it starts with a command its terminal keeps (p2 A):

@@ -23,6 +23,14 @@ const _last =
     'The files as they stand are right where the two differ. Only the '
     'message below asks something of you.';
 
+/// The last line of a note that goes in by itself (S791): what asks something
+/// comes behind it, a message of its own. An agent's lone `·` ends its turn
+/// with no line in the chat (quiet.md; isQuietEnd).
+const _alone =
+    'The files as they stand are right where the two differ. Read what was '
+    'said now, and answer with nothing but `·`: the next message is the one '
+    'that asks something of you.';
+
 /// How each note starts: one taking a chat over, one getting it back.
 const _over = 'You take this chat over from ';
 const _back = 'You have this chat back from ';
@@ -38,7 +46,8 @@ const _back = 'You have this chat back from ';
 /// [NotedSaid.line]; then each agent's own transcript in [transcripts], one
 /// line each, oldest first; and its last line. With no [said], it names the
 /// transcripts as the place to search for what was said (the page's
-/// `#gets-b`).
+/// `#gets-b`). With no [message], it goes in by itself, and asks for what was
+/// said to be read (S791).
 String handoverNote({
   required bool back,
   required String from,
@@ -47,7 +56,7 @@ String handoverNote({
   required String? ended,
   required NotedSaid? said,
   required List<NotedTranscript> transcripts,
-  required String message,
+  required String? message,
 }) {
   final lines = <String>[
     '${back ? _back : _over}$from${runsOn == null ? '' : ' ($runsOn)'}, '
@@ -90,9 +99,12 @@ String handoverNote({
   }
   lines
     ..add('')
-    ..add(_last)
-    ..add('')
-    ..add(message);
+    ..add(message == null ? _alone : _last);
+  if (message != null) {
+    lines
+      ..add('')
+      ..add(message);
+  }
   return lines.join('\n');
 }
 
