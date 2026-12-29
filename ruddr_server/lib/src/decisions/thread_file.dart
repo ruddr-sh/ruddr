@@ -1,6 +1,8 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+
+import '../chats/box_drafts.dart' show BoxSend;
 import '../timing/call_timing.dart';
 
 /// A thread's file: a JSON line for each of its entries, in order, as a
@@ -75,6 +77,13 @@ final class ThreadFile {
     List<Map<String, Object?>> entries,
     DateTime at,
   ) async {
+    for (final entry in entries) {
+      if (entry['sendId'] case final String sendId) {
+        if (BoxSend.keeping(sendId, path: path) case final marked?) {
+          await marked;
+        }
+      }
+    }
     final (:before, :stamped) = await CallTiming.timed(
       CallPart.files,
       () => _add(entries, at),
@@ -101,6 +110,18 @@ final class ThreadFile {
     await part.writeAsString('$before$lines', flush: true);
     await part.rename(path);
     return (before: before, stamped: stamped);
+  }
+
+  /// Whether [entries], a thread's, hold what the app sent as [sendId], and
+  /// didn't take it back since.
+  static bool keeps(List<Map<String, Object?>> entries, String sendId) {
+    final gone = {
+      for (final entry in entries)
+        if (entry['kind'] == 'delete') entry['deletes'],
+    };
+    return entries.any(
+      (entry) => entry['sendId'] == sendId && !gone.contains(entry['id']),
+    );
   }
 
   /// The thread at [path], read at once, for an isolate of its own

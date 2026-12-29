@@ -79,6 +79,21 @@ final class LoginFolders {
         : null;
   }
 
+  /// Where [file], [kind]'s login as its subscription keeps it, is now: one in
+  /// a folder of [make]'s is named by that folder, and read in [root], wherever
+  /// it was kept, as a backup brought back under another name or on another PC
+  /// left it (S802). Any other as it is.
+  String here(AgentKind kind, String file) {
+    final parts = file.split('/');
+    if (parts.length < 4) return file;
+    final [agents, agent, folder, name] = parts.sublist(parts.length - 4);
+    return agents == root.split('/').last &&
+            agent == kind.name &&
+            _named.hasMatch(folder)
+        ? '${of(kind)}/$folder/$name'
+        : file;
+  }
+
   /// Removes [folder], one of [make]'s, and all it holds: a link in it
   /// goes, never what it names. Nothing for none, a link, or a folder that
   /// isn't one of [make]'s.

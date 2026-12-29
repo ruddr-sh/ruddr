@@ -107,6 +107,20 @@ void main() {
             },
           );
 
+          test(
+            'when its message is sent again after you wrote "And the pulley", and the server restarts, '
+            'then the box holds "And the pulley" still (S802).',
+            () async {
+              await writes(threadId, 'Fit a new one', box: box, sendId: 's-9');
+              await boxes.drafts.set(box, 'And the pulley');
+              await writes(threadId, 'Fit a new one', box: box, sendId: 's-9');
+
+              await boxes.restart();
+
+              expect((await boxes.device()).boxAt(box)?.text, 'And the pulley');
+            },
+          );
+
           group(
             'when you send it, then "And the pulley", and the first is sent again, its answer lost, after you wrote "And the axle",',
             () {

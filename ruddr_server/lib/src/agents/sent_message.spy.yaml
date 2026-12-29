@@ -48,6 +48,11 @@ fields:
   ### went, its fate is canceled, which another of your devices tells from
   ### a refusal, and a send of its id again goes as a first.
   canceled: bool, default=false
+  ### The number of its chat's draft as the server took it, which it empties
+  ### (S802; [Chat.draftVersion]): kept with what it gives, so a start that
+  ### finds that draft still there, its own write refused by a full disk,
+  ### empties it. Null for one that empties none.
+  draftVersion: int?
   ### Whether it stops its chat's loop, a send of `Stop the loop "<its
   ### words>".` from the strip's Stop (S531; goals.md): its own line draws
   ### nothing, neither your message nor a line. Kept as long as its chat,

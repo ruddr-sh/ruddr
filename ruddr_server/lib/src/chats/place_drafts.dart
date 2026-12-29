@@ -4,8 +4,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:serverpod/serverpod.dart' show Session;
 
 import '../agents/agent_service.dart';
+import '../agents/send_once.dart';
+import '../decisions/thread_file.dart';
 import '../generated/protocol.dart';
 import '../kept_then_told.dart';
 import '../server_clock.dart';
@@ -101,11 +104,16 @@ final class PlaceDrafts {
   var _number = 0;
   int? _storing;
 
+  /// The boxes whose words are going in a message now, once for each: what you
+  /// write in one meanwhile keeps its mark ([_mark]).
+  final _going = <_Place>[];
+
   Timer? _cleaning;
 
   /// Reads the drafts, then looks for the pictures nothing holds, now and
   /// every [cleanEvery]. A new chat whose chat started as the server stopped
-  /// is emptied, as its launch would have done.
+  /// is emptied, as its launch would have done, and so is a box whose message
+  /// was kept, its own write cut or refused ([_left]).
   Future<void> start() async {
     final rows = await withSession(BoxDraft.db.find);
     for (final row in rows) {
@@ -113,6 +121,9 @@ final class PlaceDrafts {
       _number = math.max(_number, row.version);
     }
     agents.draftBecomes = _becomes;
+    for (final MapEntry(key: at, value: row) in [..._rows.entries]) {
+      if (row.leaving case final leaving?) await _left(at, leaving);
+    }
     _read.complete();
     for (final at in [..._rows.keys]) {
       if (at.kind == DraftPlaceKind.newChat && _holds(at)) {
@@ -210,7 +221,13 @@ final class PlaceDrafts {
   /// taken, the box is emptied, after the writes that came before and before
   /// it answers, so that a write after it stays. The same message sent
   /// again, by its [sendId], empties nothing more, whatever went from the box
-  /// since. One refused leaves the box as it is.
+  /// since. One refused leaves the box as it is, and so do words written in it
+  /// since the send began, which it didn't take ([_emptied]).
+  ///
+  /// Both are kept, or neither (S802): the box is marked as leaving with the
+  /// message just before that's kept ([BoxSend]), and one the disk refuses to
+  /// mark is refused whole. Once it's taken the box is empty, whatever the disk
+  /// takes, and a start that finds the mark empties it ([_left]).
   Future<T> sending<T>(
     DraftPlace place,
     String? sendId,
@@ -218,20 +235,131 @@ final class PlaceDrafts {
   ) async {
     final at = _placeOf(place);
     await _read.future;
-    final sent = await send();
-    _inTurn(
-      () => _write(
-        at,
-        sentAs: sendId,
-        (row) => switch ((row, sendId)) {
-          (null, null) => null,
-          (BoxDraft(:final sentAs?), final id?) when sentAs.contains(id) =>
-            null,
-          _ => const BoxHeld.nothing(),
-        },
+    final box = at;
+    // The draft it takes: the one that stands once the writes before are kept.
+    int? taken;
+    await _drafts.after(_line, () async => taken = _rows[at]?.version);
+    final going = BoxSend(
+      sendId,
+      ({String? path, String? note, DateTime? at}) => _mark(
+        box,
+        sendId: sendId,
+        jsonEncode({
+          'draft': ?taken,
+          'id': ?sendId,
+          'path': ?path,
+          'note': ?note,
+          'at': ?at?.toIso8601String(),
+        }),
       ),
     );
+    final T sent;
+    _going.add(at);
+    try {
+      sent = await going.run(send);
+    } on Object {
+      // Its words stay: a mark the disk keeps all the same names a message
+      // the next start finds none of.
+      if (_rows[at]?.leaving != null) _inTurn(() => _mark(at, null));
+      rethrow;
+    } finally {
+      _going.remove(at);
+    }
+    _inTurn(() => _emptied(at, sendId, taken));
     return sent;
+  }
+
+  /// Empties the box at [at] of the draft numbered [taken], which went in the
+  /// message [sendId]: once, however often that's sent. A newer one stays, and
+  /// the box keeps only that the message went.
+  Future<void> _emptied(_Place at, String? sendId, int? taken) async {
+    var isNewer = false;
+    await _write(at, sentAs: sendId, sent: true, (row) {
+      if (row == null && sendId == null) return null;
+      if (row?.sentAs?.contains(sendId) ?? false) return null;
+      isNewer = row?.version != taken;
+      return isNewer ? null : const BoxHeld.nothing();
+    });
+    if (!isNewer) return;
+    await _drafts.after(_line, () async {
+      final row = _rows[at]!;
+      final told = _rows[at] = row.copyWith(
+        sentAs: _sentAs(row.sentAs, sendId),
+        leaving: null,
+      );
+      await withSession(
+        (session) => BoxDraft.db.updateRow(
+          session,
+          told,
+          columns: (t) => [t.sentAs, t.leaving],
+        ),
+      );
+    });
+  }
+
+  /// Marks the box at [at], in its turn, as [leaving] with a message
+  /// ([BoxDraft.leaving]), or with none for null; nothing for one that holds
+  /// nothing, nor for the message [sendId] sent again, which emptied the box
+  /// before what it holds now.
+  Future<void> _mark(
+    _Place at,
+    String? leaving, {
+    String? sendId,
+  }) => _drafts.after(
+    _line,
+    () async {
+      final row = _rows[at];
+      if (row?.id == null || !_holds(at)) return;
+      if (sendId != null && (row!.sentAs?.contains(sendId) ?? false)) return;
+      final marked = row!.copyWith(leaving: leaving);
+      await withSession(
+        (session) => BoxDraft.db.updateRow(
+          session,
+          marked,
+          columns: (t) => [t.leaving],
+        ),
+      );
+      _rows[at] = marked;
+    },
+  );
+
+  /// The box at [at] was [leaving] with a message as the server stopped: it's
+  /// emptied where that message was kept, and keeps its words where it wasn't,
+  /// or can't be read.
+  Future<void> _left(_Place at, String leaving) async {
+    try {
+      final message = jsonDecode(leaving) as Map<String, Object?>;
+      final id = message['id'] as String?;
+      final kept = switch (message) {
+        {'path': final String path} => ThreadFile.keeps(
+          await ThreadFile(path).read(),
+          id!,
+        ),
+        {'note': final String note, 'at': final String savedAt} =>
+          await withSession(
+            (session) async =>
+                await Note.db.count(
+                  session,
+                  where: (t) =>
+                      t.uuid.equals(note) &
+                      t.updatedAt.equals(DateTime.parse(savedAt)),
+                ) >
+                0,
+          ),
+        _ =>
+          id != null &&
+              await withSession(
+                (Session session) => SendOnce.keeps(session, id),
+              ),
+      };
+      if (kept) {
+        await _emptied(at, id, message['draft'] as int?);
+      } else {
+        _rows[at] = _rows[at]!.copyWith(leaving: null);
+      }
+    } on Object catch (error) {
+      _log('could not tell whether a box\'s message went: $error');
+    }
   }
 
   /// What [launch] gives, the start of the chat whose draft's key is
@@ -293,19 +421,21 @@ final class PlaceDrafts {
     Set<String> pictures = const {},
   }) async {
     final ids = chatIds.toSet();
-    // Before the boxes are emptied, which counts as a use of theirs.
-    if (pictures.isNotEmpty) {
-      images?.dropUnheld(
-        await _held(butOf: ids),
-        after: inUseFor,
-        ids: pictures,
-      );
-    }
+    // Told before the boxes are emptied, which counts as a use of theirs, and
+    // gone after, so that none names one that's gone (S802).
+    final unused = images?.unused(pictures, since: inUseFor);
     await _read.future;
     for (final MapEntry(key: at, value: row) in [..._rows.entries]) {
       if (ids.contains(row.chatId)) {
         await _write(at, (_) => const BoxHeld.nothing());
       }
+    }
+    if (unused?.isNotEmpty ?? false) {
+      images!.dropUnheld(
+        await _held(butOf: ids),
+        after: Duration.zero,
+        ids: unused,
+      );
     }
   }
 
@@ -360,6 +490,7 @@ final class PlaceDrafts {
     await _write(
       at,
       sentAs: words,
+      sent: true,
       number: math.max(_rows[at]!.version, chat.draftVersion),
       (row) {
         final sentAs = row?.sentAs;
@@ -397,19 +528,53 @@ final class PlaceDrafts {
 
   /// Writes the box at [at] in its turn: [change] gives what it holds from
   /// its row then, or null to leave it as it is; [sentAs] is the message
-  /// that empties it, and [typed] when a device that held the words typed
-  /// them. [held] reads the current draft when the caller also needs to see
-  /// whether the box became a chat in the meantime. Returns the draft stored,
-  /// or the one that stands.
+  /// that empties it, one [sent], and kept, already ([BoxDrafts.write]), and
+  /// [typed] when a device that held the words typed them. [held] reads the
+  /// current draft when the caller also needs to see whether the box became a
+  /// chat in the meantime. Returns the draft stored, or the one that stands.
   Future<ChatDraft> _write(
     _Place at,
     BoxHeld? Function(BoxDraft? row) change, {
     int? chatId,
     String? sentAs,
+    bool sent = false,
     int? number,
     DraftTyped? typed,
     ChatDraft Function()? held,
   }) async {
+    BoxDraft rowOf(ChatDraft draft) =>
+        (_rows[at] ??
+                BoxDraft(
+                  kind: at.kind,
+                  placeId: at.id,
+                  key: at.key,
+                  text: '',
+                  at: draft.at,
+                  version: draft.version,
+                ))
+            .copyWith(
+              chatId: chatId ?? _rows[at]?.chatId,
+              text: draft.text,
+              title: draft.title,
+              images: _orNull(draft.images),
+              chips: _orNull(draft.chips),
+              newChat: draft.newChat,
+              extra: draft.extra,
+              at: draft.at,
+              version: draft.version,
+              sentAs: _sentAs(_rows[at]?.sentAs, sentAs),
+              leaving: !sent && _going.contains(at) ? _rows[at]?.leaving : null,
+            );
+    void hold(BoxDraft row) {
+      _rows[at] = row;
+      _storing = null;
+      if (!_changes.isClosed) {
+        _changes.add(
+          DraftsEvent(kind: DraftsEventKind.changed, draft: _told(at)),
+        );
+      }
+    }
+
     try {
       return await _drafts.write(
         _line,
@@ -421,40 +586,16 @@ final class PlaceDrafts {
           return _storing = given;
         },
         change: (_, _, _) => change(_rows[at]),
+        unkept: sent ? (draft) => hold(rowOf(draft)) : null,
         store: (draft) async {
-          final row =
-              (_rows[at] ??
-                      BoxDraft(
-                        kind: at.kind,
-                        placeId: at.id,
-                        key: at.key,
-                        text: '',
-                        at: draft.at,
-                        version: draft.version,
-                      ))
-                  .copyWith(
-                    chatId: chatId ?? _rows[at]?.chatId,
-                    text: draft.text,
-                    title: draft.title,
-                    images: _orNull(draft.images),
-                    chips: _orNull(draft.chips),
-                    newChat: draft.newChat,
-                    extra: draft.extra,
-                    at: draft.at,
-                    version: draft.version,
-                    sentAs: _sentAs(_rows[at]?.sentAs, sentAs),
-                  );
-          _rows[at] = await withSession(
-            (session) => row.id == null
-                ? BoxDraft.db.insertRow(session, row)
-                : BoxDraft.db.updateRow(session, row),
+          final row = rowOf(draft);
+          hold(
+            await withSession(
+              (session) => row.id == null
+                  ? BoxDraft.db.insertRow(session, row)
+                  : BoxDraft.db.updateRow(session, row),
+            ),
           );
-          _storing = null;
-          if (!_changes.isClosed) {
-            _changes.add(
-              DraftsEvent(kind: DraftsEventKind.changed, draft: _told(at)),
-            );
-          }
         },
       );
     } finally {
@@ -465,6 +606,8 @@ final class PlaceDrafts {
   /// [before], the messages that emptied a box, with [now] at their end, the
   /// last [sentKept] of them.
   static List<String>? _sentAs(List<String>? before, String? now) => now == null
+      ? before
+      : before?.lastOrNull == now
       ? before
       : [...?before?.reversed.take(sentKept - 1).toList().reversed, now];
 
@@ -537,8 +680,10 @@ final class PlaceDrafts {
 
   /// Runs [work], which no call waits for: its failure is logged.
   void _inTurn(Future<void> Function() work) => unawaited(
-    work().catchError(
-      (Object error) => _log('could not keep a draft: $error'),
+    // A write's future is of its draft, which no handler here gives.
+    work().then<void>(
+      (_) {},
+      onError: (Object error) => _log('could not keep a draft: $error'),
     ),
   );
 }

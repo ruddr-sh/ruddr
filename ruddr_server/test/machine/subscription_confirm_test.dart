@@ -386,6 +386,7 @@ void main() {
           late Subscriptions store;
           late Completer<void> signedOut;
           late Future<void> removing;
+          late int second;
 
           setUp(() async {
             signedOut = Completer<void>();
@@ -400,25 +401,25 @@ void main() {
               },
             );
             final folder = (await scratchFolder()).path;
-            final second = await store.addLogin(
+            second = (await store.addLogin(
               AgentKind.grok,
               'Second',
               '$folder/auth.json',
-            );
-            removing = store.remove(second.id!);
+            )).id!;
+            removing = store.remove(second);
             await untilDone(signingOut.future, 'its sign-out to start');
           });
 
           test(
             'when Claude\'s Third is added in another window, '
-            'then it\'s kept at once, the sign-out still going (S779).',
+            'then it\'s kept at once beside no Second, the sign-out still going (S779; S802).',
             () async {
               await untilDone(store.add('Third', token), 'the add');
               final kept = [for (final row in store.all) row.name];
               signedOut.complete();
               await removing;
 
-              expect(kept, ['Second', 'Third']);
+              expect(kept, ['Third']);
             },
           );
 
@@ -426,7 +427,7 @@ void main() {
             'when you remove it again, and its sign-out ends, '
             'then both removals are done, and none is kept.',
             () async {
-              final again = store.remove(store.all.single.id!);
+              final again = store.remove(second);
               signedOut.complete();
               await untilDone(Future.wait([removing, again]), 'the removals');
 

@@ -308,9 +308,10 @@ void main() {
           'then its one line says Second is removed and that it runs on Main from its next launch, its pin gone.',
           () async {
             await on.subscriptions.remove(on.subscriptions.all.single.id!);
+            // Its line comes first, then its pin goes.
             await until(
-              () => saidOf(on.chats, on.chatId).length > 1,
-              what: 'its line',
+              () => on.chats.chats.agents.chat(on.chatId)?.pinnedAt == null,
+              what: 'its pin to go',
             );
 
             expect(saidOf(on.chats, on.chatId), [
@@ -331,9 +332,10 @@ void main() {
           'then its one line says Second is removed and that it runs on Main from its next launch, its pin gone.',
           () async {
             await on.subscriptions.remove(on.subscriptions.all.single.id!);
+            // Its line comes first, then its pin goes.
             await until(
-              () => saidOf(on.chats, on.chatId).length > 1,
-              what: 'its line',
+              () => on.chats.chats.agents.chat(on.chatId)?.pinnedAt == null,
+              what: 'its pin to go',
             );
 
             expect(saidOf(on.chats, on.chatId), [

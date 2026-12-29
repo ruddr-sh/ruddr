@@ -2955,6 +2955,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'List<String>?',
         ),
+        _isp.ColumnDefinition(
+          name: 'leaving',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -8615,6 +8621,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: false,
           dartType: 'bool',
           columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'draftVersion',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
         ),
         _isp.ColumnDefinition(
           name: 'stopsLoop',

@@ -7,6 +7,7 @@ import 'package:serverpod/serverpod.dart' show Column, ColumnOrderingOperations;
 
 import '../agents/agent_service.dart';
 import '../agents/send_once.dart';
+import '../chats/box_drafts.dart' show BoxSend;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
@@ -174,7 +175,8 @@ final class ProjectService {
   /// that comes as the server starts never finds a project missing.
   final _read = Completer<void>();
 
-  /// Reads the projects kept.
+  /// Reads the projects kept, and removes the images of the notes that no row
+  /// names, which a stop or the disk left (S802).
   Future<void> start() async {
     try {
       final rows = await withSession(
@@ -183,10 +185,33 @@ final class ProjectService {
       _projects
         ..clear()
         ..addAll(rows);
+      await _sweepImages();
       if (!_read.isCompleted) _read.complete();
     } on Object catch (error, stack) {
       if (!_read.isCompleted) _read.completeError(error, stack);
       rethrow;
+    }
+  }
+
+  /// Removes each note's folder of images that no note kept names, before any
+  /// is saved. What can't be read or removed is logged, for the next start.
+  Future<void> _sweepImages() async {
+    try {
+      final folders = await images?.noteFolders() ?? const [];
+      if (folders.isEmpty) return;
+      final kept = await withSession(
+        (session) => Note.db.find(
+          session,
+          where: (t) => t.uuid.inSet({...folders}) & t.deletedAt.equals(null),
+        ),
+      );
+      for (final id in folders.toSet().difference({
+        for (final note in kept) note.uuid,
+      })) {
+        await images!.forgetIn(ImageFolder.note(id));
+      }
+    } on Object catch (error) {
+      _log('could not remove the images of notes that are gone: $error');
     }
   }
 
@@ -1292,6 +1317,9 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       final chips = picked == null || picked.isEmpty ? null : picked;
       final Note row;
       try {
+        if (BoxSend.keeping(null, note: note.id, at: at) case final marked?) {
+          await marked;
+        }
         row = kept == null
             ? await Note.db.insertRow(
                 session,

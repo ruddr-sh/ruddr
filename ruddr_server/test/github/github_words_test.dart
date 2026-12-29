@@ -24,8 +24,9 @@ void main() {
 
     /// Harbor with PR #11 by mira, which writes lib/dock.dart, tove's comment
     /// 901 on its first line, and issue #5 by mira; and its review, read by a
-    /// device.
-    Future<({HarborPulls harbor, int review})> harborOnGitHub() async {
+    /// device, with the folder its server keeps it in.
+    Future<({HarborPulls harbor, int review, String folder})>
+    harborOnGitHub() async {
       final harbor = await harborPulls(sessionBuilder);
       await harbor.put([
         HarborPull(
@@ -64,10 +65,8 @@ void main() {
           ),
           modified: updated,
         );
-      final review = (await harbor.world.reviews.openPull(
-        harbor.projectId,
-        11,
-      )).id!;
+      final page = await harbor.world.reviews.openPull(harbor.projectId, 11);
+      final review = page.id!;
       final reviewing = await harbor.world.reviewViewing(review);
       await until(
         () => reviewing.any(
@@ -75,7 +74,11 @@ void main() {
         ),
         what: 'tove\'s thread read',
       );
-      return (harbor: harbor, review: review);
+      return (
+        harbor: harbor,
+        review: review,
+        folder: '${harbor.world.directory}/${page.folder}',
+      );
     }
 
     /// The whole path of [name], a file at the top of project tide, made
@@ -93,18 +96,14 @@ void main() {
       return (await File('${folder.path}/$name').create()).path;
     }
 
-    /// Writes [to] in place of [from] in [review]'s thread as [harbor]'s
-    /// server keeps it on the disk.
+    /// Writes [to] in place of [from] in the thread of the review kept in
+    /// [folder], as its server keeps it on the disk.
     Future<void> rewriteThread(
-      HarborPulls harbor,
-      int review, {
+      String folder, {
       required String from,
       required String to,
     }) async {
-      final page = await Page.db.findById(sessionBuilder.build(), review);
-      final thread = File(
-        '${harbor.world.directory}/${page!.folder}/thread.jsonl',
-      );
+      final thread = File('$folder/thread.jsonl');
       await thread.writeAsString(
         (await thread.readAsString()).replaceFirst(from, to),
       );
@@ -120,12 +119,13 @@ void main() {
       () {
         late HarborPulls harbor;
         late int review;
+        late String folder;
         late String picked;
         const said =
             'See `lib/dock.dart`, `tide/tide.dart` and `plan.md`, by Night watch.';
 
         setUp(() async {
-          (:harbor, :review) = await harborOnGitHub();
+          (:harbor, :review, :folder) = await harborOnGitHub();
           picked =
               'See #${harbor.checkout}/lib/dock.dart, '
               '#${await fileOfTide(harbor, 'tide.dart')} and '
@@ -210,7 +210,7 @@ void main() {
           () async {
             final asked = await harbor.world.reviews.askSummary(review, '');
             await harbor.world.reviews.editDraft(review, asked.id!, 'Old.');
-            await rewriteThread(harbor, review, from: 'Old.', to: picked);
+            await rewriteThread(folder, from: 'Old.', to: picked);
             await harbor.restart();
             final reviews = harbor.world.reviews;
             final sheet = await reviews.postSheet(review);

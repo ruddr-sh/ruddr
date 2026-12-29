@@ -338,6 +338,22 @@ final class DiskWrites {
     await file.delete();
   }
 
+  /// Runs [work], what the disk refused, once the server's disk takes writes:
+  /// at once where it does now. Nothing with no disk known, as the next start
+  /// finds what's left.
+  static Future<void> onceBack(Future<void> Function() work) async {
+    final disk = here;
+    if (disk == null) return;
+    if (!await disk.look()) {
+      final back = await disk.moves
+          .where((_) => disk.stop == null)
+          .map((_) => true)
+          .firstWhere((_) => true, orElse: () => false);
+      if (!back) return;
+    }
+    await work();
+  }
+
   Future<void> close() async {
     _closed = true;
     _again?.cancel();

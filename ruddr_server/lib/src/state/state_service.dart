@@ -11,6 +11,7 @@ import 'package:serverpod/serverpod.dart'
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../agents/message_chips.dart';
+import '../chats/box_drafts.dart' show BoxSend;
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';
 import '../decisions/decision_service.dart';
@@ -2507,6 +2508,7 @@ final class StateService {
     );
     final path = '$directory/${row.folder}/thread.jsonl';
     try {
+      if (BoxSend.keeping(sendId, path: path) case final marked?) await marked;
       final file = File(path);
       final before = await file.exists() ? await file.readAsString() : '';
       await _writeWhole(
@@ -2522,7 +2524,7 @@ final class StateService {
           'sendId': ?entry.sendId,
         })}\n',
       );
-    } on FileSystemException {
+    } on Object {
       this.images?.dropIds(row.chatId, kept);
       rethrow;
     }

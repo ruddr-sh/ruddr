@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import '../generated/protocol.dart';
+import '../machine/disk_writes.dart';
 import '../serial.dart' show KeyedSerial;
 import 'chat_images.dart';
 
@@ -44,6 +47,11 @@ final class BoxDrafts<K> {
   /// device, and else theirs is dated by then. With [asTyped], what the box
   /// holds isn't yours typed again, as you discard a message staged from it,
   /// and its time stays.
+  ///
+  /// With [unkept], it empties the box of a message that's kept already
+  /// (S802): one the disk refuses stands all the same, as [unkept] holds and
+  /// tells it, and is stored once the disk takes writes again. A server that
+  /// starts before then empties the box by what the message kept ([BoxSend]).
   Future<ChatDraft> write(
     K key, {
     required ChatDraft Function() held,
@@ -52,6 +60,7 @@ final class BoxDrafts<K> {
     int Function()? number,
     DraftTyped? typed,
     bool asTyped = false,
+    void Function(ChatDraft draft)? unkept,
   }) => _writes.run(key, () async {
     // The answer is what the database stores.
     final before = held();
@@ -84,9 +93,26 @@ final class BoxDrafts<K> {
       final has = picturesOf(draft);
       images.used({...had.difference(has), ...has.difference(had)});
     }
-    await store(draft);
+    try {
+      await store(draft);
+    } on AgentException catch (error) {
+      if (unkept == null || !DiskWrites.isRefusal(error)) rethrow;
+      unkept(draft);
+      unawaited(
+        DiskWrites.onceBack(
+          () => _writes.run(key, () async {
+            // One written since is stored already.
+            if (held().version == version) await store(held());
+          }),
+        ).catchError((Object _) {}),
+      );
+    }
     return draft;
   });
+
+  /// Runs [work] on box [key] itself, once its writes before are stored.
+  Future<void> after(K key, Future<void> Function() work) =>
+      _writes.run(key, work);
 
   /// Done once every write under way ended.
   Future<void> get idle => _writes.idle;
@@ -112,6 +138,54 @@ typedef DraftTyped = ({Duration ago, int? over});
 /// it: null for one typed now, as from an app that says neither.
 DraftTyped? draftTyped(Duration? ago, int? over) =>
     ago == null ? null : (ago: ago, over: over);
+
+/// A send of the words in a box, under way (S802): the message and the box it
+/// empties are kept together or not at all, though the message is kept in a
+/// file or a row of its own. What keeps it says so first ([keeping]), which
+/// marks the box as leaving with it; so a server that starts with a box still
+/// marked looks whether that message was kept, and empties the box, or leaves
+/// its words there.
+final class BoxSend {
+  BoxSend(this.sendId, this._marks);
+
+  /// The app's id for the message; null for one with none.
+  final String? sendId;
+
+  final Future<void> Function({String? path, String? note, DateTime? at})
+  _marks;
+
+  var _over = false;
+
+  static const _key = #ruddr.box;
+
+  /// Runs [send], this one.
+  Future<T> run<T>(Future<T> Function() send) async {
+    try {
+      return await runZoned(send, zoneValues: {_key: this});
+    } finally {
+      _over = true;
+    }
+  }
+
+  /// The message [sendId] is about to be kept: in the thread's file at
+  /// [path], or by its id among the database's; or as the project's [note],
+  /// saved [at]. Null where no box sends it, and nothing is to wait for.
+  ///
+  /// Fails as the disk refuses the mark, and then nothing is to be kept.
+  static Future<void>? keeping(
+    String? sendId, {
+    String? path,
+    String? note,
+    DateTime? at,
+  }) => switch (Zone.current[_key]) {
+    final BoxSend send
+        when !send._over &&
+            send.sendId == sendId &&
+            (sendId != null || note != null) =>
+      send._marks(path: path, note: note, at: at),
+    _ => null,
+  };
+}
 
 /// What a box holds: its words, [text], the pictures and chips in them, and
 /// what the app keeps beside them; a new thread's title, a new chat's

@@ -238,6 +238,36 @@ void main() {
       });
     });
 
+    test(
+      'Given a deleted note whose image stayed on the disk, as a stop left it, beside a kept note with an image, '
+      'when the server starts, '
+      'then the deleted note\'s folder is gone, and the kept one\'s stays (S802).',
+      () async {
+        const deleted = '0b7f6a1e-2c3d-4e5f-8a9b-0c1d2e3f4b08';
+        const kept = '0b7f6a1e-2c3d-4e5f-8a9b-0c1d2e3f4b09';
+        final images = await scratchFolder('images');
+        final projects = await serving(images);
+        final projectId = (await projects.projectFor(
+          await scratchFolder('swept'),
+        ))!;
+        for (final id in [deleted, kept]) {
+          await projects.save(
+            note(id, projectId, '[image 1]', images: ['']),
+            images: [pngImage('one.png')],
+          );
+        }
+        await projects.delete(deleted);
+        await File('$images/notes/$deleted/one.png').create(recursive: true);
+
+        await serving(images);
+
+        expect(
+          (filesOf(images, deleted).length, filesOf(images, kept).length),
+          (0, 1),
+        );
+      },
+    );
+
     group('Given a project, served,', () {
       late String images;
       late ProjectService projects;
