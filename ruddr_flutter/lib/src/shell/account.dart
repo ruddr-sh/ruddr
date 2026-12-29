@@ -573,7 +573,7 @@ class _Waits extends ConsumerWidget {
       children: [
         const _Head(
           'Finish in your browser',
-          line: "Ruddr goes on by itself once you're in",
+          line: "Ruddr continues automatically once you're in",
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 0, 2, 4),

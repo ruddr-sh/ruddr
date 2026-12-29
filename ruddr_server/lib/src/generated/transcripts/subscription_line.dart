@@ -120,7 +120,9 @@ abstract class SubscriptionLine
   /// runs on for room.
   _izyc8b3z.LimitWait? waitsFor;
 
-  /// A wait's: when it goes on, or moves; null for none known.
+  /// A wait's: the minute its agent resumes at, Ruddr's try past the reset
+  /// it waits for, or that reset where its question was answered (L619);
+  /// null for none known.
   DateTime? goesOnAt;
 
   /// The limit's or a wait's, with a [window] of `model` (S502): the model

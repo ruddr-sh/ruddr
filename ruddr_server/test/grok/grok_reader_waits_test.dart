@@ -176,7 +176,7 @@ void main() {
               'said': [
                 'it waits for Cursor\'s SDK, which reads it, on its way from npm',
                 'it waits for Cursor\'s SDK, which reads it and didn\'t come from npm: '
-                    '${registry.authority} answered 503 for zod. Ruddr tries again by itself',
+                    '${registry.authority} answered 503 for zod. Ruddr tries again automatically',
               ],
               'ended': false,
             },

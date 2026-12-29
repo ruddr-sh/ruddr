@@ -992,10 +992,10 @@ class PausingSheet extends HookConsumerWidget {
       );
       return (
         title: 'Interrupted',
-        // Each that a usage limit holds goes on at its reset, or as it
+        // Each that a usage limit holds resumes at its reset, or as it
         // moves (A165; the limits page's `#wait`).
         intro: interrupted.every((chat) => chat.limitWait != null)
-            ? '$count. Each goes on by itself as its limit resets.'
+            ? '$count. Each resumes automatically as its limit resets.'
             : '$count. Ruddr tries each again on its own.',
         body: [
           for (final (index, (cause, answered, chats)) in _byCause(
@@ -1154,7 +1154,7 @@ class PausingSheet extends HookConsumerWidget {
 
 /// What the Interrupted part says beside a usage limit's cause once Ruddr
 /// answered its question for its agents (S182; design page 29, pin 3).
-const answeredLimitNote = 'answered: wait, then go on';
+const answeredLimitNote = 'answered: wait, then resume';
 
 /// [chats], the interrupted, by cause, in its words with its agent's name
 /// as [agents] give it, as "Claude is at capacity", or those a usage limit
@@ -1345,16 +1345,17 @@ class PausingRow extends HookConsumerWidget {
     final palette = Palette.of(context);
     final coordinator = this.coordinator;
     final since = chat.sessionSince;
-    // A usage limit's wait says when it goes on, which changes at midnight.
+    // A usage limit's wait says when it resumes ([limitWaitChange]).
     final wait = says == PausingRowSays.nextTry ? chat.limitWait : null;
     // A chat a limit holds, in a wait or a move waiting to try again, can
     // go on at once, as after a plan's change no reading shows (S219's
     // ruling 5; A165): its Resume tries it alone, which Resume all now
     // leaves out.
     final resumes = says == PausingRowSays.nextTry && chat.heldByLimit;
-    // Its next try's words change as its day does, a restart's "goes on at
-    // Sat 00:01" reading "goes on at 00:01" from midnight (A180), as its row
-    // and the bar's do ([interruptionWordsChange]).
+    // Its next try's words change as its day does, a restart's "resumes at
+    // Sat 00:01" reading "resumes at 00:01" from midnight (A180), and once
+    // its minute is over, as its row and the bar's do
+    // ([interruptionWordsChange]).
     final next = says == PausingRowSays.nextTry ? chat.interrupted : null;
     final now = useTime(
       ref.watch(clockProvider),
@@ -1389,7 +1390,7 @@ class PausingRow extends HookConsumerWidget {
       ),
     );
     final Widget step = switch (chat) {
-      // When a usage limit's wait goes on (A165): "goes on 11:00".
+      // When a usage limit's wait resumes (A165): "resumes 11:01".
       _ when wait != null => Text(
         limitWaitWhen(wait, now) ?? '',
         maxLines: 1,

@@ -263,12 +263,20 @@ void main() {
         });
 
         group('when the day\'s read comes on Dec 8 at 12:00,', () {
+          late List<String?> says;
+
           setUpAll(() async {
             world.clock.moveTo(DateTime.utc(2026, 12, 8, 12));
             await until(
               () => world.decisions!.decisionIn(projectId, 'login/c1') != null,
               what: 'its check',
             );
+            final check = world.decisions!.decisionIn(projectId, 'login/c1')!;
+            final version = (await untilDone(
+              world.decisions!.get(check.id!).first,
+              'its check\'s words',
+            )).version!;
+            says = [for (final block in version.blocks) block.text];
           });
 
           test(
@@ -290,6 +298,19 @@ void main() {
                   null,
                 ),
               );
+            },
+          );
+
+          test(
+            'then its check says that each agent it stopped resumes where it stopped.',
+            () {
+              expect(says, [
+                'Log Claude in',
+                'Claude\'s login is out, and Ruddr can\'t log in for you. '
+                    'Run `claude` in a terminal and type `/login`. '
+                    'Once it works again, each agent it stopped resumes where it stopped, '
+                    'and this check settles itself.',
+              ]);
             },
           );
 

@@ -247,7 +247,7 @@ final class GrokAdapter implements TranscriptAdapter {
       ),
       {'taskReason': 'project_session_message'} =>
         'Another agent of the project sent a message',
-      {'reason': 'GOAL_CONTINUATION'} => 'Grok goes on toward its goal',
+      {'reason': 'GOAL_CONTINUATION'} => 'Grok continues toward its goal',
       {'reason': 'PLAN_EXECUTION'} => 'Grok carries out its plan',
       _ => 'A background task ended',
     };

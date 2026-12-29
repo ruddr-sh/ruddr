@@ -1925,9 +1925,16 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             // picked, by whom and when; what a limit's hold waited for, and
             // when it went on; and where it went on, on what; its agent by its
             // descriptor's name (A147).
-            SwitchLine(:final item) => Consumer(
+            SwitchLine(:final item) => HookConsumer(
               builder: (context, ref, _) {
                 final agent = ref.watch(agentProvider(widget.writer));
+                // The wait that holds its chat, whose line follows the
+                // minute it resumes at (L619).
+                final wait = widget.chat.atWork ? null : widget.chat.limitWait;
+                final now = useTime(
+                  ref.watch(clockProvider),
+                  (now) => subscriptionDetailChanges(item, now, wait: wait),
+                );
                 // A member's coordinator by its chat's name (L539).
                 final coordinator = ref.watch(
                   chatsProvider.select(
@@ -1944,8 +1951,9 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                   code: subscriptionCode(item),
                   detail: switch (subscriptionDetail(
                     item,
-                    widget.now,
+                    now,
                     coordinator: coordinator,
+                    wait: wait,
                   )) {
                     final detail? => InfoDetail.plain(detail),
                     null => null,

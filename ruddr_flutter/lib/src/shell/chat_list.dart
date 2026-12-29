@@ -1044,7 +1044,12 @@ Widget latestOf(
   Chat(line: final SubscriptionChange change) => Text(
     [
       subscriptionLabel(change, agent.name),
-      ?subscriptionDetail(change, now ?? change.at, coordinator: coordinator),
+      ?subscriptionDetail(
+        change,
+        now ?? change.at,
+        coordinator: coordinator,
+        wait: chat.atWork ? null : chat.limitWait,
+      ),
     ].join(' '),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
@@ -1403,8 +1408,8 @@ class ChatRow extends HookConsumerWidget {
         : chat.runsInBackground
         ? chat.commandSince
         : null;
-    // A usage limit's wait says when it goes on in its time's place
-    // (A165; the limits page's `#desk`), which changes at midnight.
+    // A usage limit's wait says when it resumes in its time's place
+    // (A165; the limits page's `#desk`), until that minute is over (L619).
     final wait = chat.state == AgentState.idle ? chat.limitWait : null;
     // What waits on you there, and in Focus's waiting parts, since when it
     // has waited, which its time says.
@@ -1431,14 +1436,14 @@ class ChatRow extends HookConsumerWidget {
             // A limit's line at rest names its reset's day, as its thread
             // does, which changes at midnight.
             if (chat.line case final SubscriptionChange change)
-              subscriptionDetailChanges(change, now),
+              subscriptionDetailChanges(change, now, wait: wait),
           ].nonNulls.fold<DateTime?>(
             null,
             (soonest, at) =>
                 soonest == null || at.isBefore(soonest) ? at : soonest,
           ),
     );
-    final goesOn = wait == null ? null : limitWaitTime(wait, now);
+    final resumes = wait == null ? null : limitWaitTime(wait, now);
     // A new chat whose start has been on its way past its wait says so in
     // its time's place (A425's answer 2), as does a chat with an act of
     // yours on it as long (A426's answer 1).
@@ -1450,7 +1455,7 @@ class ChatRow extends HookConsumerWidget {
       _ when reads != RowReads.news =>
         waited == null ? '' : waitLabel(waited, now),
       (final archived?, _) => archivedLabel(archived, now),
-      _ when goesOn != null => goesOn,
+      _ when resumes != null => resumes,
       (null, final at?) => whenLabel(at, now),
       (null, null) => '',
     };

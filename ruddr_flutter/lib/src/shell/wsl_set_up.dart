@@ -77,8 +77,8 @@ enum WslStop {
   notAllowed(
     heading: "This PC's rules don't allow it",
     sentence:
-        "Whoever manages it can install WSL. Ruddr goes on by itself once "
-        "it's there.",
+        'Whoever manages it can install WSL. Ruddr continues automatically '
+        "once it's there.",
     begun: false,
   ),
 
@@ -88,7 +88,7 @@ enum WslStop {
     heading: 'Update Windows first',
     sentence:
         'WSL needs a newer Windows than this one. Windows Update has it, and '
-        "Ruddr goes on from here once it's in.",
+        "Ruddr continues from here once it's in.",
     link: (words: 'Windows Update', opens: 'ms-settings:windowsupdate'),
     begun: false,
   ),
@@ -133,7 +133,7 @@ enum WslStop {
     heading: 'Ruddr needs WSL 2',
     sentence:
         '$_yours runs on WSL 1. This command converts it, in a few minutes, '
-        'and Ruddr goes on by itself: $_converts',
+        'and Ruddr continues automatically: $_converts',
     press: 'Copy the command',
   ),
 
@@ -141,8 +141,8 @@ enum WslStop {
   withoutSystemd(
     heading: 'Ruddr needs a Linux with systemd',
     sentence:
-        '$_yours has none. Once another is there, such as Ubuntu, Ruddr goes '
-        'on by itself.',
+        '$_yours has none. Once another is there, such as Ubuntu, Ruddr '
+        'continues automatically.',
   );
 
   const WslStop({
@@ -164,8 +164,8 @@ enum WslStop {
       "It's Windows' own Linux, where your agents run. Windows asks for your "
       'permission, and may need a restart.';
   static const _finishes =
-      'Windows finishes WSL as it starts. Ruddr opens again by itself, and '
-      'goes on.';
+      'Windows finishes WSL as it starts. Ruddr opens again '
+      'automatically, and continues.';
 
   final String heading;
   final String sentence;

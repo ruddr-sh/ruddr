@@ -246,7 +246,7 @@ void main() {
             );
 
             test(
-              'then its lines say you pinned it to Second, Second\'s five hours ran out, it waited for them until 14:00, you unpinned it from Second, then it switched to Main.',
+              'then its lines say you pinned it to Second, Second\'s five hours ran out, it waited for them to resume at 14:01, you unpinned it from Second, then it switched to Main.',
               () {
                 expect(
                   [
@@ -283,7 +283,7 @@ void main() {
                       null,
                       null,
                       LimitWait.itsReset,
-                      fiveHoursBack,
+                      fiveHoursBack.add(const Duration(minutes: 1)),
                     ),
                     (
                       ChatItemKind.subscriptionChoice,

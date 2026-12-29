@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/agent_name.dart';
 import 'package:ruddr_client/efforts.dart';
 import 'package:ruddr_client/message_words.dart' show ChatId;
+import 'package:ruddr_client/resume_minute.dart';
 
 import 'answered_thread.dart';
 import 'chat_thread.dart';
@@ -685,19 +686,19 @@ class Interruption {
   /// Whether it waits for your Resume, past its 6 hours.
   bool get waitsForYou => waitsForYouSince != null;
 
-  /// Whether Ruddr answered its limit's question, so its agent goes on at
+  /// Whether Ruddr answered its limit's question, so its agent resumes at
   /// the reset by itself.
   bool get answered => answeredAt != null;
 
-  /// When its agent goes on, as of [now]: at the reset while it's ahead,
-  /// once its limit's question was [answered], else at Ruddr's next try.
-  /// A usage limit's wait goes on as the server decided it ([waitsUntil]),
-  /// or at Ruddr's next try while it knows no time.
-  DateTime? goesOnAt(DateTime now) => switch (resetsAt) {
-    _ when waitsFor != null => waitsUntil ?? nextTryAt,
-    final reset? when answered && reset.isAfter(now) => reset,
-    _ => nextTryAt,
-  };
+  /// When its agent resumes, as every place says it ([resumeMinute]; L619):
+  /// at Ruddr's next try, or at its limit's reset once its question was
+  /// [answered]. A wait whose try is going in keeps the reset it waited for.
+  DateTime? get resumesAt => resumeMinute(
+    until: waitsUntil ?? resetsAt,
+    nextTryAt: nextTryAt,
+    answeredAt: answeredAt,
+    moves: waitsFor == LimitWait.moveAt,
+  );
 
   @override
   bool operator ==(Object other) =>

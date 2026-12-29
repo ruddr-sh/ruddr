@@ -118,7 +118,7 @@ void main() {
               Interruption(
                 cause: InterruptionCause.usageLimit,
                 since: at(14, 20),
-                nextTryAt: at(16, 5),
+                nextTryAt: at(16, 1),
                 window: UsageWindowKind.fiveHours,
                 waitsFor: LimitWait.itsReset,
                 waitsOn: 'Second',
@@ -132,13 +132,13 @@ void main() {
 
       testWidgets(
         'when its strip opens, '
-        "then the prototyper's row reads waits · 16:00 and Waits for Second's 5 hours, never error.",
+        "then the prototyper's row reads waits · 16:01 and Waits for Second's 5 hours, never error.",
         (tester) async {
           await openStrip(tester, TeamState.search.id, backend: backend);
 
           expect(
             [
-              inStripRow('prototyper', 'waits · 16:00'),
+              inStripRow('prototyper', 'waits · 16:01'),
               inStripRow('prototyper', "Waits for Second's 5 hours"),
               inStripRow('prototyper', 'error'),
             ].map((finder) => finder.evaluate().length),
@@ -173,7 +173,7 @@ void main() {
               Interruption(
                 cause: InterruptionCause.usageLimit,
                 since: at(14, 20),
-                nextTryAt: at(16, 5),
+                nextTryAt: at(16, 1),
                 window: UsageWindowKind.fiveHours,
                 waitsFor: LimitWait.itsReset,
                 waitsOn: 'Second',
@@ -194,7 +194,7 @@ void main() {
               .renderObject<RenderParagraph>(
                 find.descendant(
                   of: stripRowOf('prototyper'),
-                  matching: find.text('waits · 16:00'),
+                  matching: find.text('waits · 16:01'),
                 ),
               )
               .didExceedMaxLines,
@@ -234,7 +234,7 @@ void main() {
               Interruption(
                 cause: InterruptionCause.usageLimit,
                 since: at(14, 20),
-                nextTryAt: at(16, 5),
+                nextTryAt: at(16, 1),
                 window: UsageWindowKind.fiveHours,
                 waitsFor: LimitWait.itsReset,
                 waitsOn: 'Second',
@@ -248,7 +248,7 @@ void main() {
 
       testWidgets(
         'when the rail shows, '
-        "then its row says Waits for Second's 5 hours, and goes on 16:00 in its time's place.",
+        "then its row says Waits for Second's 5 hours, and resumes 16:01 in its time's place.",
         (tester) async {
           await pumpApp(tester, backend: backend);
           await deliver(tester);
@@ -256,7 +256,7 @@ void main() {
           expect(
             [
               rowSays("Waits for Second's 5 hours"),
-              rowSays('goes on 16:00'),
+              rowSays('resumes 16:01'),
             ].map((finder) => finder.evaluate().length),
             [1, 1],
           );
@@ -314,7 +314,7 @@ void main() {
   testWidgets(
     "Given Design pages held by Claude's usage limit with no subscription that has room, until Sunday at 01:00, "
     'when the rail shows, '
-    "then its row says No subscription has room, and Sun 01:00 in its time's place.",
+    "then its row says No subscription has room, and Sun 01:01 in its time's place.",
     (tester) async {
       final backend = FakeBackend(
         chats: withChat(
@@ -324,7 +324,7 @@ void main() {
             Interruption(
               cause: InterruptionCause.usageLimit,
               since: at(14, 20),
-              nextTryAt: DateTime(2026, 11, 8, 1, 5),
+              nextTryAt: DateTime(2026, 11, 8, 1, 1),
               window: UsageWindowKind.week,
               waitsFor: LimitWait.room,
               waitsUntil: DateTime(2026, 11, 8, 1, 0),
@@ -340,7 +340,7 @@ void main() {
       expect(
         [
           rowSays('No subscription has room'),
-          rowSays('Sun 01:00'),
+          rowSays('Sun 01:01'),
         ].map((finder) => finder.evaluate().length),
         [1, 1],
       );
@@ -356,7 +356,7 @@ void main() {
         Interruption secondsFiveHours() => Interruption(
           cause: InterruptionCause.usageLimit,
           since: at(14, 20),
-          nextTryAt: at(16, 5),
+          nextTryAt: at(16, 1),
           window: UsageWindowKind.fiveHours,
           waitsFor: LimitWait.itsReset,
           waitsOn: 'Second',
@@ -383,14 +383,14 @@ void main() {
 
       testWidgets(
         "when the bar's count is clicked, "
-        "then the panel lists both under Claude's 5 hours ran out on Second, each going on at 16:00.",
+        "then the panel lists both under Claude's 5 hours ran out on Second, each resuming at 16:01.",
         (tester) async {
           setDesktopDrawingSize(tester);
           await pumpApp(tester, backend: backend);
           await deliver(tester);
 
           await tester.tap(
-            barSays('2 interrupted · next try 16:00'),
+            barSays('2 interrupted · next try 16:01'),
             kind: PointerDeviceKind.mouse,
           );
           await opens(tester);
@@ -402,15 +402,15 @@ void main() {
             ],
             [
               1,
-              'Search · Larch | goes on 16:00',
-              'prototyper · Larch | goes on 16:00',
+              'Search · Larch | resumes 16:01',
+              'prototyper · Larch | resumes 16:01',
             ],
           );
         },
       );
 
       testWidgets("when the bar's count is clicked, "
-          'then the panel says each goes on by itself as its limit resets.', (
+          'then the panel says each resumes automatically as its limit resets.', (
         tester,
       ) async {
         setDesktopDrawingSize(tester);
@@ -418,14 +418,14 @@ void main() {
         await deliver(tester);
 
         await tester.tap(
-          barSays('2 interrupted · next try 16:00'),
+          barSays('2 interrupted · next try 16:01'),
           kind: PointerDeviceKind.mouse,
         );
         await opens(tester);
 
         expect(
           inPanel(
-            '2 agents in 1 chat. Each goes on by itself as its limit resets.',
+            '2 agents in 1 chat. Each resumes automatically as its limit resets.',
           ),
           findsOneWidget,
         );
@@ -438,7 +438,7 @@ void main() {
         await deliver(tester);
 
         await tester.tap(
-          barSays('2 interrupted · next try 16:00'),
+          barSays('2 interrupted · next try 16:01'),
           kind: PointerDeviceKind.mouse,
         );
         await opens(tester);
@@ -453,7 +453,7 @@ void main() {
         await deliver(tester);
 
         await tester.tap(
-          barSays('2 interrupted · next try 16:00'),
+          barSays('2 interrupted · next try 16:01'),
           kind: PointerDeviceKind.mouse,
         );
         await opens(tester);
@@ -472,7 +472,7 @@ void main() {
           await pumpApp(tester, backend: backend);
           await deliver(tester);
           await tester.tap(
-            barSays('2 interrupted · next try 16:00'),
+            barSays('2 interrupted · next try 16:01'),
             kind: PointerDeviceKind.mouse,
           );
           await opens(tester);
@@ -487,7 +487,7 @@ void main() {
   );
 
   group(
-    "Given Search held by Claude's usage limit on Second, which goes on at 16:00, and Design pages at Claude's capacity, its next try at 14:36,",
+    "Given Search held by Claude's usage limit on Second, which resets at 16:00, and Design pages at Claude's capacity, its next try at 14:36,",
     () {
       late FakeBackend backend;
 
@@ -501,7 +501,7 @@ void main() {
                 Interruption(
                   cause: InterruptionCause.usageLimit,
                   since: at(14, 20),
-                  nextTryAt: at(16, 5),
+                  nextTryAt: at(16, 1),
                   window: UsageWindowKind.fiveHours,
                   waitsFor: LimitWait.itsReset,
                   waitsOn: 'Second',
@@ -629,7 +629,7 @@ void main() {
               Interruption(
                 cause: InterruptionCause.usageLimit,
                 since: at(14, 20),
-                nextTryAt: DateTime(2026, 11, 8, 12, 5),
+                nextTryAt: DateTime(2026, 11, 8, 12, 1),
                 window: UsageWindowKind.model,
                 model: 'Fable',
                 waitsFor: LimitWait.itsReset,
@@ -666,7 +666,7 @@ void main() {
           await deliver(tester);
 
           await tester.tap(
-            barSays('1 interrupted · next try Sun 12:00'),
+            barSays('1 interrupted · next try Sun 12:01'),
             kind: PointerDeviceKind.mouse,
           );
           await opens(tester);
@@ -708,7 +708,7 @@ void main() {
           await tester.tap(
             find.descendant(
               of: machineFoot,
-              matching: find.text('1 interrupted · next try Sun 12:00'),
+              matching: find.text('1 interrupted · next try Sun 12:01'),
             ),
           );
           await opens(tester);

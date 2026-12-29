@@ -226,7 +226,7 @@ void main() {
             Interruption(
               cause: InterruptionCause.usageLimit,
               since: DateTime(2026, 11, 27, 6, 7),
-              nextTryAt: DateTime(2026, 11, 29, 1, 5),
+              nextTryAt: DateTime(2026, 11, 29, 1, 1),
               window: UsageWindowKind.week,
               waitsFor: LimitWait.room,
               waitsUntil: DateTime(2026, 11, 29, 1),

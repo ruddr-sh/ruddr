@@ -27,7 +27,7 @@ import 'team_test.dart' show withMember;
 Interruption secondsFiveHours() => Interruption(
   cause: InterruptionCause.usageLimit,
   since: at(14, 20),
-  nextTryAt: at(16, 5),
+  nextTryAt: at(16, 1),
   window: UsageWindowKind.fiveHours,
   waitsFor: LimitWait.itsReset,
   waitsOn: 'Second',
@@ -38,7 +38,7 @@ Interruption secondsFiveHours() => Interruption(
 Interruption noRoom() => Interruption(
   cause: InterruptionCause.usageLimit,
   since: at(14, 20),
-  nextTryAt: DateTime(2026, 11, 8, 1, 5),
+  nextTryAt: DateTime(2026, 11, 8, 1, 1),
   window: UsageWindowKind.week,
   waitsFor: LimitWait.room,
   waitsUntil: DateTime(2026, 11, 8, 1, 0),
@@ -199,7 +199,7 @@ void main() {
       );
 
       await tester.tap(
-        barSays('5 interrupted · next try 16:00'),
+        barSays('5 interrupted · next try 16:01'),
         kind: PointerDeviceKind.mouse,
       );
       await opens(tester);
@@ -226,7 +226,7 @@ void main() {
       );
 
       await tester.tap(
-        barSays('5 interrupted · next try 16:00'),
+        barSays('5 interrupted · next try 16:01'),
         kind: PointerDeviceKind.mouse,
       );
       await opens(tester);

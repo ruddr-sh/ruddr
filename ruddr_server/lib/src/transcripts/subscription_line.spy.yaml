@@ -33,7 +33,9 @@ fields:
   ### its reset, the one it moves to as its 5 hours reset, and the one it
   ### runs on for room.
   waitsFor: LimitWait?
-  ### A wait's: when it goes on, or moves; null for none known.
+  ### A wait's: the minute its agent resumes at, Ruddr's try past the reset
+  ### it waits for, or that reset where its question was answered (L619);
+  ### null for none known.
   goesOnAt: DateTime?
   ### The limit's or a wait's, with a [window] of `model` (S502): the model
   ### whose own week it is, by the name that week goes by, "its Fable

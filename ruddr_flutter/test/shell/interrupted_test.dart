@@ -701,7 +701,7 @@ void main() {
 
       testWidgets(
         "when the bar's count is clicked, "
-        "then the panel's limit group says it was answered, wait, then go on, beside its cause.",
+        "then the panel's limit group says it was answered, wait, then resume, beside its cause.",
         (tester) async {
           setDesktopDrawingSize(tester);
           await pumpApp(tester, backend: backend);
@@ -716,7 +716,7 @@ void main() {
           expect(
             find.descendant(
               of: pausingSheet,
-              matching: find.text('answered: wait, then go on'),
+              matching: find.text('answered: wait, then resume'),
             ),
             findsOneWidget,
           );
@@ -742,8 +742,8 @@ void main() {
       });
 
       testWidgets(
-        'when the bar shows at 14:31, and the clock passes the reset at 15:10 with nothing new from the fleet, '
-        "then the bar's next try is Ruddr's own, at 15:15.",
+        'when the bar shows at 14:31, and the clock comes to 15:11 past the reset with nothing new from the fleet, '
+        "then the bar says they're resuming.",
         (tester) async {
           setDesktopDrawingSize(tester);
           await pumpApp(tester, backend: backend);
@@ -751,7 +751,7 @@ void main() {
 
           await tester.pump(const Duration(minutes: 40));
 
-          expect(barSays('2 interrupted · next try 15:15'), findsOneWidget);
+          expect(barSays('2 interrupted · Resuming\u2026'), findsOneWidget);
         },
       );
     },

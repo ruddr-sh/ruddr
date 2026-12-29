@@ -12709,19 +12709,36 @@ final class AgentService {
     String? line,
     String? model,
   }) async {
-    final kept = _switches[chatId];
-    final index = kept?.lastIndexWhere((each) => each.ranOut) ?? -1;
-    if (kept == null || index < 0) return;
-    final corrected = kept[index].copyWith(
-      window: window,
-      resetsAt: resetsAt?.toUtc(),
-      line: line ?? kept[index].line,
-      model: window == UsageWindowKind.model ? model : null,
+    await _correct(
+      chatId,
+      'limit',
+      (each) => each.ranOut,
+      (limit) => limit.copyWith(
+        window: window,
+        resetsAt: resetsAt?.toUtc(),
+        line: line ?? limit.line,
+        model: window == UsageWindowKind.model ? model : null,
+      ),
     );
+  }
+
+  /// Keeps the latest of chat [chatId]'s switch lines that [which] tells, its
+  /// [name] line, as [corrects] has it, and tells its watchers it, and its
+  /// old one gone where its id changed.
+  Future<void> _correct(
+    int chatId,
+    String name,
+    bool Function(ChatSwitch line) which,
+    ChatSwitch Function(ChatSwitch line) corrects,
+  ) async {
+    final kept = _switches[chatId];
+    final index = kept?.lastIndexWhere(which) ?? -1;
+    if (kept == null || index < 0) return;
+    final corrected = corrects(kept[index]);
     try {
       await withSession((db) => ChatSwitch.db.updateRow(db, corrected));
     } on Object catch (error) {
-      _log('could not correct chat $chatId\'s limit line: $error');
+      _log('could not correct chat $chatId\'s $name line: $error');
       return;
     }
     final was = _switchLine(kept[index]).id;
@@ -12839,14 +12856,14 @@ final class AgentService {
   /// rules decided it now (S221; the limits page's `#desk`): [waitsFor],
   /// the subscription it names, [waitsOn], none for room, the [window] it
   /// waits for there, none for room or while not known, [model]'s own week
-  /// for a window of `model` (S502), and when it goes on, [goesOnAt]. Its
-  /// line stays in its run once it goes on or moves: "Waits for `Second`'s
-  /// 5 hours · goes on at 11:00". Tells its watchers its line.
+  /// for a window of `model` (S502), and the minute its agent resumes at,
+  /// [resumesAt]. Its line stays in its run once it goes on or moves: "Waits
+  /// for `Second`'s 5 hours · resumes at 11:01". Tells its watchers its line.
   Future<void> limitWaits(
     int chatId, {
     required LimitWait waitsFor,
     required String? waitsOn,
-    required DateTime? goesOnAt,
+    required DateTime? resumesAt,
     required UsageWindowKind? window,
     String? model,
   }) async {
@@ -12865,10 +12882,24 @@ final class AgentService {
         window: window,
         model: window == UsageWindowKind.model ? model : null,
         waitsFor: waitsFor,
-        goesOnAt: goesOnAt?.toUtc(),
+        goesOnAt: resumesAt?.toUtc(),
       ),
     );
   }
+
+  /// Has chat [chatId]'s latest wait's line say the minute its agent resumes
+  /// at now, [resumesAt], as its wait is the same and that minute alone moved
+  /// (L619): its limit's question was answered, or you resumed it. Tells its
+  /// watchers its line; adds none.
+  Future<void> limitWaitMoved(
+    int chatId, {
+    required DateTime resumesAt,
+  }) => _correct(
+    chatId,
+    'wait',
+    (each) => each.waitsFor != null,
+    (wait) => wait.copyWith(goesOnAt: resumesAt.toUtc()),
+  );
 
   /// Has chat [chatId]'s agent move to subscription [id], Main's for null,
   /// at its next rest (S221; subscriptions.md, Pin a subscription), its

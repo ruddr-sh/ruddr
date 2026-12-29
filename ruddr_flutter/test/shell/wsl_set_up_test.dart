@@ -43,8 +43,8 @@ const installing = [
 
 const restartIt = [
   'Restart your PC',
-  'Windows finishes WSL as it starts. Ruddr opens again by itself, and goes '
-      'on.',
+  'Windows finishes WSL as it starts. Ruddr opens again '
+      'automatically, and continues.',
   'Restart',
 ];
 
@@ -57,8 +57,8 @@ const cannotRun = [
 
 const notAllowed = [
   "This PC's rules don't allow it",
-  "Whoever manages it can install WSL. Ruddr goes on by itself once it's "
-      'there.',
+  'Whoever manages it can install WSL. Ruddr continues automatically once '
+      "it's there.",
 ];
 
 const onArm = [
@@ -70,7 +70,7 @@ const onArm = [
 const updateFirst = [
   'Update Windows first',
   'WSL needs a newer Windows than this one. Windows Update has it, and Ruddr '
-      "goes on from here once it's in.",
+      "continues from here once it's in.",
 ];
 
 void main() {
@@ -116,14 +116,14 @@ void main() {
           'version1': (
             'Ruddr needs WSL 2',
             'Ubuntu-22.04 runs on WSL 1. This command converts it, in a few '
-                'minutes, and Ruddr goes on by itself: wsl --set-version '
+                'minutes, and Ruddr continues automatically: wsl --set-version '
                 'Ubuntu-22.04 2',
             'Copy the command',
           ),
           'withoutSystemd': (
             'Ruddr needs a Linux with systemd',
             'Ubuntu-22.04 has none. Once another is there, such as Ubuntu, '
-                'Ruddr goes on by itself.',
+                'Ruddr continues automatically.',
             null,
           ),
         },

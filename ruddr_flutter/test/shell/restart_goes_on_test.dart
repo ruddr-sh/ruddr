@@ -64,7 +64,7 @@ void main() {
       });
 
       testWidgets('when the window shows, '
-          'then its row reads Goes on at 14:36.', (tester) async {
+          'then its row reads Resumes at 14:36.', (tester) async {
         await pumpApp(
           tester,
           backend: backend,
@@ -72,7 +72,7 @@ void main() {
         );
         await deliver(tester);
 
-        expect(rowLine('Goes on at 14:36'), findsOneWidget);
+        expect(rowLine('Resumes at 14:36'), findsOneWidget);
       });
 
       testWidgets('when the window shows, '
@@ -105,7 +105,7 @@ void main() {
       );
 
       testWidgets('when the window shows, '
-          'then the status bar says 1 goes on at 14:36.', (tester) async {
+          'then the status bar says 1 resumes at 14:36.', (tester) async {
         setDesktopDrawingSize(tester);
         await pumpApp(
           tester,
@@ -114,7 +114,7 @@ void main() {
         );
         await deliver(tester);
 
-        expect(barSays('1 goes on at 14:36'), findsOneWidget);
+        expect(barSays('1 resumes at 14:36'), findsOneWidget);
       });
 
       testWidgets(
@@ -130,14 +130,14 @@ void main() {
           await deliver(tester);
 
           await tester.tap(
-            barSays('1 goes on at 14:36'),
+            barSays('1 resumes at 14:36'),
             kind: PointerDeviceKind.mouse,
           );
           await opens(tester);
 
           expect(panelHead('Stopped by a restart'), findsOneWidget);
           expect(sheetRows(tester), [
-            'Design pages · kestrel | goes on at 14:36',
+            'Design pages · kestrel | resumes at 14:36',
           ]);
         },
       );
@@ -154,7 +154,7 @@ void main() {
           );
           await deliver(tester);
           await tester.tap(
-            barSays('1 goes on at 14:36'),
+            barSays('1 resumes at 14:36'),
             kind: PointerDeviceKind.mouse,
           );
           await opens(tester);
@@ -171,7 +171,7 @@ void main() {
 
       testWidgets(
         'when its chat opens, '
-        'then its thread ends on its pause, Paused at 14:33 · WSL restarted, over its line reading Goes on at 14:36.',
+        'then its thread ends on its pause, Paused at 14:33 · WSL restarted, over its line reading Resumes at 14:36.',
         (tester) async {
           await pumpApp(
             tester,
@@ -185,10 +185,10 @@ void main() {
           expect(
             (
               pause: lineSaying(tester, 'Paused at 14:33').detail?.text,
-              line: onLine('Goes on at 14:36').evaluate().length,
+              line: onLine('Resumes at 14:36').evaluate().length,
               over:
                   tester.getRect(threadLine('Paused at 14:33')).bottom <=
-                  tester.getRect(onLine('Goes on at 14:36')).top,
+                  tester.getRect(onLine('Resumes at 14:36')).top,
             ),
             (pause: '· WSL restarted', line: 1, over: true),
           );
@@ -298,7 +298,7 @@ void main() {
       );
 
       testWidgets('when the window shows, '
-          'then the status bar counts nothing that goes on.', (tester) async {
+          'then the status bar counts nothing that resumes.', (tester) async {
         setDesktopDrawingSize(tester);
         await pumpApp(
           tester,
@@ -309,10 +309,10 @@ void main() {
 
         expect(
           (
-            goesOn: find.textContaining('goes on').evaluate().length,
+            resumes: find.textContaining('resumes at').evaluate().length,
             interrupted: find.textContaining('interrupted').evaluate().length,
           ),
-          (goesOn: 0, interrupted: 0),
+          (resumes: 0, interrupted: 0),
         );
       });
     },
@@ -389,7 +389,7 @@ void main() {
           );
           expect(sheetRows(tester), [
             'Search · Larch | trying again at 14:40',
-            'Design pages · kestrel | goes on at 14:36',
+            'Design pages · kestrel | resumes at 14:36',
           ]);
         },
       );
@@ -399,7 +399,7 @@ void main() {
   testWidgets(
     "Given Design pages and Search stopped in their turns by WSL's restart, going on by themselves at 14:36 and 14:37, the clock at 14:35, "
     'when the window shows, '
-    'then the status bar says 2 go on at 14:36.',
+    'then the status bar says 2 resume at 14:36.',
     (tester) async {
       final backend =
           FakeBackend(
@@ -432,7 +432,7 @@ void main() {
       await pumpApp(tester, backend: backend, clock: drawingClock(at(14, 35)));
       await deliver(tester);
 
-      expect(barSays('2 go on at 14:36'), findsOneWidget);
+      expect(barSays('2 resume at 14:36'), findsOneWidget);
     },
   );
 
@@ -454,7 +454,7 @@ void main() {
               interruption: Interruption(
                 cause: InterruptionCause.usageLimit,
                 since: at(14, 0),
-                nextTryAt: at(15, 10),
+                nextTryAt: at(15, 11),
                 window: UsageWindowKind.fiveHours,
                 waitsFor: LimitWait.itsReset,
                 waitsOn: 'Main',
@@ -465,7 +465,7 @@ void main() {
 
       testWidgets(
         'when the window shows, '
-        "then its row says its wait goes on at 15:10, its avatar wearing the gray dot, as before the restart.",
+        "then its row says it resumes at 15:11, its avatar wearing the gray dot, as before the restart.",
         (tester) async {
           await pumpApp(
             tester,
@@ -479,7 +479,7 @@ void main() {
               time: find
                   .descendant(
                     of: designPagesRow,
-                    matching: find.text('goes on 15:10'),
+                    matching: find.text('resumes 15:11'),
                   )
                   .evaluate()
                   .length,
@@ -492,7 +492,7 @@ void main() {
 
       testWidgets(
         'when the window shows, '
-        'then the status bar counts it among the interrupted, its next try 15:10.',
+        'then the status bar counts it among the interrupted, its next try 15:11.',
         (tester) async {
           setDesktopDrawingSize(tester);
           await pumpApp(
@@ -502,7 +502,7 @@ void main() {
           );
           await deliver(tester);
 
-          expect(barSays('1 interrupted · next try 15:10'), findsOneWidget);
+          expect(barSays('1 interrupted · next try 15:11'), findsOneWidget);
         },
       );
     },
@@ -588,7 +588,7 @@ void main() {
   testWidgets(
     "Given Design pages stopped in its turn by WSL's restart at 23:58, going on by itself at Saturday's 00:01, the clock at 23:59 on Friday, its Interrupted panel open, "
     'when midnight passes, '
-    'then its row there says it goes on at 00:01, no longer naming the day.',
+    'then its row there says it resumes at 00:01, no longer naming the day.',
     (tester) async {
       final backend =
           FakeBackend(
@@ -609,7 +609,7 @@ void main() {
       await pumpApp(tester, backend: backend, clock: drawingClock(at(23, 59)));
       await deliver(tester);
       await tester.tap(
-        barSays('1 goes on at Sat 00:01'),
+        barSays('1 resumes at Sat 00:01'),
         kind: PointerDeviceKind.mouse,
       );
       await opens(tester);
@@ -617,7 +617,7 @@ void main() {
       await tester.pump(const Duration(minutes: 1, seconds: 1));
       await tester.pump();
 
-      expect(sheetRows(tester), ['Design pages · kestrel | goes on at 00:01']);
+      expect(sheetRows(tester), ['Design pages · kestrel | resumes at 00:01']);
     },
   );
 
