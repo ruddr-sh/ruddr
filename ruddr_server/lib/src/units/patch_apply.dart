@@ -56,7 +56,7 @@ final class PatchConflict implements Exception {
   String toString() => message;
 }
 
-/// Applies [patch] through [git] (S298), to the index alone with
+/// Applies [patch] through [there] (S298), to the index alone with
 /// [cached], else to the files and the index: three-way, as git's
 /// `--3way` does, from the blobs it names, which the members' worktrees
 /// share with the repository. It merges first, so a patch whose lines
@@ -73,7 +73,12 @@ final class PatchConflict implements Exception {
 /// changes as written, in its place, and anything else is a conflict. A driver such as
 /// mergiraf merges your own rebases still.
 ///
-/// [index] is the index file [git] applies it to. A copy of it from
+/// To the index alone, it touches nothing in the folder [there] runs in
+/// (S812): git tries it in folders of its own ([_apart]), so that folder's
+/// files and index stay as they were, whatever comes of it, and what
+/// stands there, changed or missing, changes nothing of its answer.
+///
+/// [index] is the index file [there] applies it to. A copy of it from
 /// before the patch, taken as a file, is what the patch applies to as it
 /// stands, once it merged, and what one that doesn't apply puts back
 /// (S312): no tree written before it, and nothing to read back between
@@ -103,7 +108,7 @@ final class PatchConflict implements Exception {
 /// ([PatchConflict.refused]). Its index, and applied to files and index, its
 /// files too, are put back as they were before it, so nothing of it stays.
 Future<AppliedPatch> applyPatch(
-  PatchGit git,
+  PatchGit there,
   String patch, {
   required String index,
   bool cached = false,
@@ -116,9 +121,11 @@ Future<AppliedPatch> applyPatch(
     return (threeWay: false, remade: null);
   }
   final into = cached ? '--cached' : '--index';
-  final exact = await _asWritten(git);
   final scratch = await Directory.systemTemp.createTemp('ruddr-apply.');
   try {
+    final apart = await _apart(there, scratch.path);
+    final git = cached ? apart : there;
+    final exact = await _asWritten(git);
     final before = '${scratch.path}/index';
     await File(index).copy(before);
     final misplaced = await _misplacedOf(git, patch);
@@ -144,7 +151,7 @@ Future<AppliedPatch> applyPatch(
             _ => 'conflicts in ${wordList(conflicts)}',
           },
           files: conflicts.isEmpty
-              ? await _refusing(git, exact, patch, before, scratch.path)
+              ? await _refusing(apart, exact, patch, before, scratch.path)
               : conflicts,
         );
       }
@@ -189,6 +196,42 @@ Future<AppliedPatch> applyPatch(
   } finally {
     await scratch.delete(recursive: true);
   }
+}
+
+/// [git], each of its runs in a new, empty folder of [scratch], its work
+/// tree, on the same repository and index (S812). Git's three-way apply
+/// reads a file that a patch adds, and its index holds already, from its
+/// work tree, even applied to the index alone (`--cached`): it writes there
+/// one that's missing, and leaves it, and refuses the patch for one that
+/// stands there otherwise than its index knows. In a folder of its own, it
+/// has the index's, whatever stands in the one [git] runs in. And it hands
+/// a merge driver, as [_asWritten]'s, its files in the folder it runs in.
+///
+/// Throws [PatchConflict] with git's words when it can't say whose
+/// repository that is.
+Future<PatchGit> _apart(PatchGit git, String scratch) async {
+  final repository = await _gitDirOf(git);
+  return (args, {index}) async {
+    final tree = (await Directory(scratch).createTemp('tree.')).path;
+    return _within(git, repository, tree)(args, index: index);
+  };
+}
+
+/// [git], each of its runs in the folder [tree], its work tree, on
+/// [repository] ([_gitDirOf]).
+PatchGit _within(PatchGit git, String repository, String tree) =>
+    (args, {index}) => git([
+      ...['-C', tree, '--git-dir=$repository', '--work-tree=$tree'],
+      ...args,
+    ], index: index);
+
+/// The folder of the repository [git] runs in, `.git` or a worktree's own.
+///
+/// Throws [PatchConflict] with git's words for none.
+Future<String> _gitDirOf(PatchGit git) async {
+  final found = await git(['rev-parse', '--absolute-git-dir']);
+  if (found.exitCode != 0) throw PatchConflict.ofGit(_words(found));
+  return '${found.stdout}'.trim();
 }
 
 /// Whether [applied], an apply of [patch] that failed, is a failure of
@@ -881,25 +924,52 @@ Future<String?> _lastIn(PatchGit git, String registry) async {
   return lines.lastOrNull;
 }
 
-/// The tree [head] squashed onto [onto] leaves, commits of [git]'s
+/// The tree [head] squashed onto [onto] leaves, commits of [there]'s
 /// repository (S670), as GitHub squashes a pull request: its changes from
 /// where the two meet, merged by git's own line merge ([_asWritten]), as no
-/// driver of this machine's runs there; null when they conflict.
+/// driver of this machine's runs there; null when they conflict. It touches
+/// nothing in the folder [there] runs in (S812): git writes what it hands a
+/// driver in the folder it runs in, so it runs in one of its own, which holds
+/// the attributes files of [onto] alone, as this merge reads what they say of
+/// a file, such as `-merge`, from its work tree and never from its commits.
 ///
 /// Throws [PatchConflict] with git's words when it can't be read.
-Future<String?> squashedTree(PatchGit git, String onto, String head) async {
-  final merged = await git([
-    ...await _asWritten(git),
-    'merge-tree',
-    '--write-tree',
-    '--no-messages',
-    onto,
-    head,
-  ]);
-  // 1 is a merge that conflicts, its tree written with its markers.
-  if (merged.exitCode == 1) return null;
-  if (merged.exitCode != 0) throw PatchConflict.ofGit(_words(merged));
-  return '${merged.stdout}'.split('\n').first.trim();
+Future<String?> squashedTree(PatchGit there, String onto, String head) async {
+  final scratch = await Directory.systemTemp.createTemp('ruddr-squash.');
+  try {
+    final tree = '${scratch.path}/tree';
+    await Directory(tree).create();
+    final git = _within(there, await _gitDirOf(there), tree);
+    final index = '${scratch.path}/index';
+    Future<String> read(List<String> args) async {
+      final ran = await git(args, index: index);
+      if (ran.exitCode != 0) throw PatchConflict.ofGit(_words(ran));
+      return '${ran.stdout}';
+    }
+
+    await read(['read-tree', onto]);
+    final attributes = [
+      for (final path in (await read(['ls-files', '-z'])).split('\x00'))
+        if (path.split('/').last == '.gitattributes') path,
+    ];
+    if (attributes.isNotEmpty) {
+      await read(['checkout-index', '-f', '--', ...attributes]);
+    }
+    final merged = await git([
+      ...await _asWritten(git),
+      'merge-tree',
+      '--write-tree',
+      '--no-messages',
+      onto,
+      head,
+    ]);
+    // 1 is a merge that conflicts, its tree written with its markers.
+    if (merged.exitCode == 1) return null;
+    if (merged.exitCode != 0) throw PatchConflict.ofGit(_words(merged));
+    return '${merged.stdout}'.split('\n').first.trim();
+  } finally {
+    await scratch.delete(recursive: true);
+  }
 }
 
 /// What [git] applies a patch with so it applies exactly its changes
@@ -976,10 +1046,10 @@ Future<void> _back(
 /// words that name no file unmerged, as when a file it changes is gone:
 /// each file's changes applied alone, three-way, with [exact] as the
 /// patch was ([_asWritten]), on a copy of [before], the index from before
-/// it, in [scratch]; a rename's or a copy's both paths, its old one
-/// first. Git stops a patch at the first file its index can't take and
-/// says so in words alone, so each file is tried by git's own apply,
-/// never read from its words.
+/// it, in [scratch], [git] run apart ([_apart]); a rename's or a copy's
+/// both paths, its old one first. Git stops a patch at the first file its
+/// index can't take and says so in words alone, so each file is tried by
+/// git's own apply, never read from its words.
 Future<List<String>> _refusing(
   PatchGit git,
   List<String> exact,
