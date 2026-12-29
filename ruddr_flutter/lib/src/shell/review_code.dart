@@ -2856,7 +2856,8 @@ final class CodeLineAt extends CodeRowKey {
 /// among its change's rows, which the row that takes its place keeps
 /// ([CodeChangeRowAt]); any other row by its own ([CodeRowOf]). The one
 /// way a row is kept in the view, held under the bar as Whole file opens
-/// ([holdCodeRow]) or at its top as lines come ([CodeLayout.landingAt]).
+/// ([holdCodeRow]) or where you read it as the rows around it change
+/// ([CodeLayout.staysBy]).
 CodeRowKey codeRowKeyOf(List<CodeRow> rows, int at) => switch (rows[at]) {
   final CodeLine line => CodeLineAt.of(line),
   final CodeFold fold => CodeLineAt.firstOf(fold),
@@ -4620,7 +4621,7 @@ class _ReviewCodeState extends State<ReviewCode>
                             if (end.depth == 0) _stops.value++;
                             return false;
                           },
-                          child: list,
+                          child: CodeRestsOn(layout: layout, child: list),
                         ),
                       );
                     },
@@ -4775,6 +4776,9 @@ class _ReviewCodeState extends State<ReviewCode>
     final scopes = top?.scopes ?? const <CodeSymbol>[];
     _keptHeight = scopes.length * codeLineHeight;
     cursor?.keptOver = _keptHeight;
+    widget.layout.keptOver = scopes.isEmpty
+        ? 0
+        : widget.metrics.top + _keptHeight;
     final text = top?.text;
     if (top == null || text == null || scopes.isEmpty) {
       return const SizedBox.shrink();
@@ -9253,17 +9257,20 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   onNote: widget.onNote,
                   child: NotificationListener<UserScrollNotification>(
                     onNotification: _userScrolled,
-                    child: CustomScrollView(
-                      controller: widget.scroll,
-                      semanticChildCount: rows.length,
-                      slivers:
-                          widget.around?.call(
-                            _rowsSliver(rows, column, palette),
-                          ) ??
-                          [
-                            _rowsSliver(rows, column, palette),
-                            CodeRoomPast(layout, covered: _covered),
-                          ],
+                    child: CodeRestsOn(
+                      layout: layout,
+                      child: CustomScrollView(
+                        controller: widget.scroll,
+                        semanticChildCount: rows.length,
+                        slivers:
+                            widget.around?.call(
+                              _rowsSliver(rows, column, palette),
+                            ) ??
+                            [
+                              _rowsSliver(rows, column, palette),
+                              CodeRoomPast(layout, covered: _covered),
+                            ],
+                      ),
                     ),
                   ),
                 ),

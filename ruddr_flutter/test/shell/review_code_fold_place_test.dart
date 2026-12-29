@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -127,6 +128,26 @@ void main() {
       );
 
       testWidgets(
+        'when you mark it reviewed on your phone, '
+        'then the line over it stands where it was on every frame as they fold away.',
+        (tester) async {
+          final backend = _trims(under: 3);
+          await _openCode(tester, backend);
+          await _scrollToChange(tester, reviewCode, codeLine(_first));
+          final stood = tester.getRect(codeLine(_over)).top;
+
+          await backend.markReview(ReviewPage.id, ['t1'], true);
+          final frames = await framesAsItMoves(
+            tester,
+            codeLine(_over),
+            held: codeLine(_first),
+          );
+
+          expect(frames, foldsUnderARowAt(stood));
+        },
+      );
+
+      testWidgets(
         'when its box is clicked under reduced motion, '
         'then the line over it stands where it was on every frame, they gone from the first.',
         (tester) async {
@@ -192,7 +213,7 @@ void main() {
 
   testWidgets(
     "Given a reviewed change that turns a file's first line, log(1), into log(2), its diff folded away, given the window, "
-    'when show diff is clicked, '
+    'when the mouse clicks show diff, '
     'then log(1) opens in view, where log(2) stood.',
     (tester) async {
       final backend = _reviewOf(
@@ -218,7 +239,10 @@ void main() {
       await _openCode(tester, backend);
       final stood = tester.getRect(codeLine('log(2);')).top;
 
-      await tester.tap(inReviewCode(find.bySemanticsLabel('show diff')));
+      await tester.tap(
+        inReviewCode(find.bySemanticsLabel('show diff')),
+        kind: PointerDeviceKind.mouse,
+      );
       await letPageSettle(tester);
 
       expect(tester.getRect(codeLine('log(1);')).top, moreOrLessEquals(stood));

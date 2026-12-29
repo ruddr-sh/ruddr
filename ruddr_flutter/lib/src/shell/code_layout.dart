@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 
 import '../model/review.dart' show ReviewChange, ReviewFile, ReviewLineKind;
 import '../theme/motion.dart';
+import '../widgets/still_read.dart';
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'code_wrap.dart';
 import 'review_code.dart';
@@ -45,20 +46,25 @@ import 'review_code.dart';
 typedef CodeCursorRoom = ({Object id, double room, double lead});
 
 /// The row the code's view's top stands in ([CodeLayout.landingAt]): its
-/// id, [row]; what finds it, or the row that takes its place, once its
-/// file's lines come, [into] ([codeRowKeyOf]): for a row of a change whose
-/// lines are on their way, the row of its change it stood for, whatever
-/// the folds around it open to as they come; how far above the view's top its top stands, [at], and that
-/// as a share of its height, [share]; how many rows of lines on their way
-/// stood then, [coming]; and at which of its wraps its lines stood then,
-/// [wrapped].
-typedef CodeLanding = ({
-  Object row,
-  CodeRowKey into,
-  double at,
-  double share,
+/// id, [row]; how far above the view's top its top stands, as a [share] of
+/// its height; and at which of its wraps its lines stood then, [wrapped].
+typedef CodeLanding = ({Object row, double share, int wrapped});
+
+/// The code's rows as its view last laid them out ([CodeRowsSliver]): all
+/// of them, [rows], and of those it laid out, in order, the index [at]
+/// among them, and where each stood down the code, its [top]
+/// ([CodeLayout.offsetOf]), and how [tall]; where the code started down its
+/// scroll, [start] ([CodeLayout.startsAt]), where the scroll stood,
+/// [pixels], and its view, [view] tall; how many rows of lines on their way
+/// stood then, [coming]; and whether some of them were moving, [moves].
+typedef CodeStood = ({
+  List<CodeRow> rows,
+  List<({int at, double top, double tall})> laid,
+  double start,
+  double pixels,
+  double view,
   int coming,
-  int wrapped,
+  bool moves,
 });
 
 /// The room what a line says at its end takes past its text, in a line's
@@ -292,13 +298,143 @@ class CodeLayout extends ChangeNotifier {
   /// The row the code's view holds where it stands ([holdCodeRow]), its
   /// leading edge [CodeHeld.at] down the view, as its rows move and stand
   /// anew: laid out there by the code's rows ([CodeRowsSliver]) each time
-  /// they're laid out, in place of the row its view's top stands in, which
+  /// they're laid out, in place of the row you read ([staysBy]), which
   /// they keep otherwise; none while none is held. Read as they're laid
   /// out, never heard: a row is held where it stands, and let go where the
   /// rows last laid it out, so that neither moves a row, and a hold let go
   /// as a scroll starts in the view's own layout, or after the code has
   /// gone, lays nothing out again.
   CodeHeld? held;
+
+  /// Which of its rows stays where it stands in the view as those over it
+  /// change, by its id: the one under the pointer or your finger, the one
+  /// you tapped, or the first you read ([StillRead]; A575), told by what
+  /// draws the code ([CodeRestsOn]).
+  final reading = StillRead<Object>();
+
+  /// How far down the view what the code keeps over its rows reaches, as
+  /// the scopes around its top line: what stands under it isn't in sight.
+  double keptOver = 0;
+
+  /// The rows as the view last laid them out; none before.
+  CodeStood? stood;
+
+  /// Whether the row you read stayed as the rows were last laid out
+  /// ([staysBy]), so that its scroll keeps the room it stands in.
+  bool _stayed = false;
+  bool get stayed => _stayed;
+
+  /// The row that stays in the view, [pixels] down its scroll, as the rows
+  /// were last laid out ([stood]): its index among those rows. As a new
+  /// note's box opens, the line it's on, whatever the pointer rests on: it's
+  /// what you're about to write about. Null for none.
+  int? staysAt(double pixels) {
+    final stood = this.stood;
+    if (stood == null) return null;
+    final (:rows, :laid, :start, pixels: was, :view, coming: _, :moves) = stood;
+    if ((pixels - was).abs() > precisionErrorTolerance) reading.scrolled();
+    final down = pixels - start;
+    if (_notedAs(stood, down) case final noted?) return noted;
+    final atTop = down <= _metrics.top;
+    // Where still bars fill the view's top and their lines come, the line in
+    // the place of the top one stays, however many rows it wraps into.
+    final first = keptOver + down;
+    final top = laid.where((each) => each.top + each.tall > first).firstOrNull;
+    final cameAtTop =
+        top != null && rows[top.at] is CodeComing && _coming != stood.coming;
+    final stays = reading.stays(
+      [
+        // One growing open from nothing among them, as the first line of the
+        // fold you click does, which stays as it grows.
+        for (final (:at, :top, :tall) in laid)
+          if (tall > 0 || moves)
+            (
+              what: rows[at].id,
+              top: top - down,
+              foot: top + tall - down,
+              leaves: cameAtTop || _leaves(rows, at),
+            ),
+      ],
+      from: keptOver,
+      to: view,
+      atTop: atTop,
+      under: (on) => _stoodUnder(on, pixels),
+      moves: moves,
+    );
+    if (stays == null) {
+      // With no row in sight to read, what takes the top one's place.
+      return atTop || top == null || top.top >= down + view ? null : top.at;
+    }
+    return laid.where((each) => rows[each.at].id == stays).firstOrNull?.at;
+  }
+
+  /// The line a new note's box opens under ([CodeThread]), its index among
+  /// the rows as they [stood], the view [down] them: from the first layout
+  /// that has the box there until it stands open. Null for none in sight.
+  int? _notedAs(CodeStood stood, double down) {
+    final at = indexOf(const ('thread', null));
+    if (at == null) return null;
+    final CodeThread(:growth, :under) = _rows[at] as CodeThread;
+    if (growth.isDismissed || growth is CodeMotion && growth.falls) return null;
+    int? line;
+    for (final (at: each, :top, :tall) in stood.laid) {
+      final row = stood.rows[each];
+      if (row is CodeThread && row.note == null) {
+        if (row.under == under && !stood.moves) return null;
+      } else if (row.id == under &&
+          top + tall - down > keptOver &&
+          top - down < stood.view) {
+        line = each;
+      }
+    }
+    return line;
+  }
+
+  /// The row you read ([staysAt]) among its rows as they stand; null for
+  /// none, as at the code's top, or once they were laid out anew.
+  int? readAt(double pixels) =>
+      identical(stood?.rows, _rows) ? staysAt(pixels) : null;
+
+  /// The row that stood at [on], down the view [pixels] down its scroll;
+  /// null under what's kept over the rows, and past them.
+  Object? _stoodUnder(Offset on, double pixels) {
+    final stood = this.stood;
+    if (stood == null || on.dy < keptOver || on.dy >= stood.view) return null;
+    final down = pixels - stood.start + on.dy;
+    for (final (:at, :top, :tall) in stood.laid) {
+      if (down >= top && down < top + tall) return stood.rows[at].id;
+    }
+    return null;
+  }
+
+  /// You let go of what the pointer or your finger rests on, a pointer that
+  /// [hovers] still resting there.
+  void lifts({required bool hovers}) => reading.lifts(
+    (on) => _stoodUnder(on, stood?.pixels ?? 0),
+    hovers: hovers,
+  );
+
+  /// Whether row [at] of [was], the rows as they stood, has nothing you go
+  /// on reading: a line's still bars, or a row gone, or gone once the rows
+  /// that move come to rest; not a fold that opened, which its first line
+  /// stands for.
+  bool _leaves(List<CodeRow> was, int at) {
+    final row = was[at];
+    if (row is CodeComing) return true;
+    final now = indexOf(row.id);
+    if (now == null) {
+      return row is! CodeFold || codeRowKeyOf(was, at).indexIn(this) == null;
+    }
+    // By its motions now, which start as it's told to go.
+    if (!_moves || _rows[now].motions.isEmpty) return false;
+    final index = _settledIndex ??= _RowIndex.placed(_settled);
+    return index.of(row.id, _settled) == null;
+  }
+
+  _RowIndex? _settledIndex;
+
+  /// Whether some of its rows move, those at rest not standing yet.
+  bool get _moves => !identical(_rows, _settled);
 
   /// How many lines it has measured as its pane wraps them, and asides'
   /// words ([CodeAside.words]), each once for each wrap (A164): those within
@@ -676,6 +812,7 @@ class CodeLayout extends ChangeNotifier {
     }
     _settled = settled ?? rows;
     _settledOffsets = null;
+    _settledIndex = null;
     _motions = {
       if (!identical(rows, _settled))
         for (final row in rows) ...row.motions,
@@ -1139,40 +1276,80 @@ class CodeLayout extends ChangeNotifier {
     return extent;
   }
 
-  /// The row of a change whose lines are on their way that the code's
-  /// view's top stands in, [top] down the code, as its lines' coming keeps
-  /// it where it stands ([landedAt]); none while the view's top stands in
-  /// no such row (review.md, *Round 5*'s *Loading*: what comes paints the
-  /// rows that stand).
+  /// The row the code's view's top stands in, [top] down the code, as its
+  /// lines wrapping anew keeps it there ([rewrappedAt]); none with no rows.
   CodeLanding? landingAt(double top) {
     final at = rowAt(top);
     if (at == null) return null;
-    final row = _rows[at];
     final down = top - offsetOf(at);
     final tall = offsetOf(at + 1) - offsetOf(at);
     return (
-      row: row.id,
-      into: codeRowKeyOf(_rows, at),
-      at: -down,
+      row: _rows[at].id,
       share: tall > 0 ? down / tall : 0,
-      coming: _coming,
       wrapped: _wrapped,
     );
   }
 
-  /// Where the code's view's top stands now so that [landing]'s row, or
-  /// the one that took its place once its file's lines came, stands where
-  /// it stood, as lines on their way came or more went on their way above
-  /// it or in its place (review.md, *Round 5*'s *Loading*: nothing above
-  /// what you're reading moves as they come), whatever the folds above it
-  /// opened to as they came; none while the same rows of lines stand on
-  /// their way, or with its row and the one taking its place gone.
-  double? landedAt(CodeLanding landing) {
-    if (_coming == landing.coming) return null;
-    if ((indexOf(landing.row) ?? landing.into.indexIn(this)) case final at?) {
-      return offsetOf(at) - landing.at;
+  /// How far the view goes, [pixels] down its scroll, for the row that
+  /// stays ([staysAt]) to stand where it stood, whatever the rows over it
+  /// became; null for none. A row that starts over the view and shrinks
+  /// keeps its last line in sight, as a thread folding into its own.
+  /// Never over the scroll's start, [least], but as lines on their way
+  /// come, which stand where they'll stand from the start (review.md,
+  /// *Round 5*'s *Loading*).
+  double? staysBy(double pixels, {required double least}) {
+    final stood = this.stood;
+    final at = staysAt(pixels);
+    if (stood == null || at == null) return null;
+    final was = stood.laid.firstWhere((each) => each.at == at);
+    final now = _nowAt(stood.rows, at);
+    _stayed = true;
+    var by = now.top - was.top;
+    if ((by != 0 || _moves) && now.at < _rows.length) {
+      reading.keeps(_rows[now.at].id);
     }
-    return null;
+    final over = keptOver + pixels - stood.start - was.top;
+    if (over > 0 && now.tall < was.tall) {
+      final shown = math.min(was.tall - over, math.min(now.tall, _lastShown));
+      by -= math.max(0, over + shown - now.tall);
+    }
+    if (by < 0 && _coming == stood.coming) {
+      by = math.max(by, math.min(0, least - pixels));
+    }
+    if (by != 0) {
+      // Where it stands once the view has gone as far, for the layout that
+      // comes after.
+      this.stood = (
+        rows: _rows,
+        laid: [if (now.at < _rows.length) now],
+        start: startsAt,
+        pixels: pixels + by,
+        view: stood.view,
+        coming: _coming,
+        moves: _moves,
+      );
+    }
+    return by;
+  }
+
+  /// How much of a row that shrinks over the view's top stays in sight: a
+  /// folded thread's line.
+  static const _lastShown = threadFoldHeight;
+
+  /// Where row [at] of [was], the rows as they stood, stands now, and how
+  /// tall: found as [codeRowKeyOf] finds it; with it gone, what took its
+  /// place, under the row over it.
+  ({int at, double top, double tall}) _nowAt(List<CodeRow> was, int at) {
+    ({int at, double top, double tall}) stands(int at) =>
+        (at: at, top: offsetOf(at), tall: heightAt(at));
+    if (identical(was, _rows)) return stands(at);
+    if (codeRowKeyOf(was, at).indexIn(this) case final now?) return stands(now);
+    for (var over = at - 1; over >= 0; over--) {
+      if (indexOf(was[over].id) case final now?) {
+        return (at: now + 1, top: offsetOf(now + 1), tall: 0);
+      }
+    }
+    return (at: 0, top: offsetOf(0), tall: 0);
   }
 
   /// Where the code's view's top stands now so that it stands in
@@ -1426,6 +1603,17 @@ final class _Sums {
 /// line's index as far past its run's first as its number stands past
 /// theirs; the rest of its rows, few, by their ids.
 final class _RowIndex {
+  _RowIndex();
+
+  /// Each of [rows], placed.
+  factory _RowIndex.placed(List<CodeRow> rows) {
+    final index = _RowIndex();
+    for (final (at, row) in rows.indexed) {
+      row is CodeLine ? index.line(at, row) : index.other(at, row);
+    }
+    return index..done();
+  }
+
   final _others = <Object, int>{};
 
   /// Each run's first row's index and number, and how many rows it holds;
@@ -1680,6 +1868,24 @@ final class CodeHeld {
   final bool past;
 }
 
+/// Tells [layout] where the pointer or your finger rests on [child], its
+/// code's view, for the row there to stay ([CodeLayout.reading]).
+class CodeRestsOn extends StatelessWidget {
+  const CodeRestsOn({super.key, required this.layout, required this.child});
+
+  final CodeLayout layout;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RestsOn(
+    onRests: (event) => layout.reading.restsAt(event.localPosition),
+    onPresses: layout.reading.presses,
+    onLifts: layout.lifts,
+    onLeaves: layout.reading.restsNowhere,
+    child: child,
+  );
+}
+
 /// The code's rows, each where [layout] places it and as tall as it has it
 /// (A367): their lookups are the layout's, where a row starts
 /// ([CodeLayout.offsetOf]) and which row stands at a place
@@ -1696,9 +1902,9 @@ final class CodeHeld {
 /// under the room above the code's first row its padding gives, the
 /// layout's metrics' top.
 ///
-/// As heights above its view's top change, lines measured as the view comes
-/// near them or rows moving, it keeps the row the view's top stood in as
-/// they were last laid out where it stood, as the code's list always has;
+/// Whatever changes among them, a thread over what you read growing, lines
+/// measured as the view comes near them or rows moving, it keeps the row you
+/// read where it stood as they were last laid out ([CodeLayout.staysBy]);
 /// while the view holds a row ([CodeLayout.held]), that row where it's
 /// held, never above the scroll's start.
 class CodeRowsSliver extends SliverMultiBoxAdaptorWidget {
@@ -1735,7 +1941,6 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor {
       _hear(value);
     }
     _layout = value;
-    _placed = const [];
     markNeedsLayout();
   }
 
@@ -1812,11 +2017,6 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor {
   /// it's cards among them.
   static const _passes = 3;
 
-  /// Each row it laid out last, by its id, and where it stood among its
-  /// places, and how tall: what keeps the row its view's top stood in where
-  /// it stood ([_kept]).
-  List<({Object id, double at, double tall})> _placed = const [];
-
   /// Whether it's laying its rows out now.
   var _layingOut = false;
 
@@ -1859,12 +2059,10 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor {
     // A thread whose card it lays out taller or shorter than it stood
     // stands so at once ([CodeLayout.measured]): its rows laid out again in
     // the same frame, the thread as tall as it stands now, the rows under
-    // it where it leaves them and the row its view's top stands in kept
-    // where it stood, as a list laying its rows out one under the other
-    // has them.
+    // it where it leaves them and the row you read kept where it stood
+    // ([CodeLayout.staysBy]).
     for (var pass = 0; ; pass++) {
       if (_kept() case final by? when by.abs() > _drawsNone) {
-        _placed = const [];
         geometry = SliverGeometry(scrollOffsetCorrection: by);
         return;
       }
@@ -1886,49 +2084,51 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor {
     }
     final rows = layout.rows;
     // Where the layout places each, the place [_kept] reads it at again.
-    _placed = [
-      for (var child = firstChild; child != null; child = childAfter(child))
-        if (indexOf(child) < rows.length)
-          (
-            id: rows[indexOf(child)].id,
-            at: layout.offsetOf(indexOf(child)) - _top,
-            tall: paintExtentOf(child),
-          ),
-    ];
+    layout.stood = (
+      rows: rows,
+      laid: [
+        for (var child = firstChild; child != null; child = childAfter(child))
+          if (indexOf(child) < rows.length)
+            (
+              at: indexOf(child),
+              top: layout.offsetOf(indexOf(child)),
+              tall: paintExtentOf(child),
+            ),
+      ],
+      start: layout.startsAt,
+      pixels: _pixels ?? 0,
+      view: constraints.viewportMainAxisExtent,
+      coming: layout._coming,
+      moves: layout._moves,
+    );
   }
+
+  /// Its view's scroll; null in none.
+  ViewportOffset? get _offset => switch (RenderAbstractViewport.maybeOf(this)) {
+    final RenderViewportBase viewport => viewport.offset,
+    _ => null,
+  };
+  double? get _pixels => _offset?.pixels;
 
   /// How far its view's top moves for the row it keeps to stand where it
   /// stood: the row the view holds ([CodeLayout.held]) where it's held,
-  /// never above the scroll's start; else the row the view's top stands in,
-  /// as its rows were last laid out, where it stood then, as heights above
-  /// it changed. None for no such row, as where the view's top stands over
-  /// the first.
+  /// never above the scroll's start; else the row you read, as its rows were
+  /// last laid out ([CodeLayout.staysBy]). None for no such row.
   double? _kept() {
     final layout = _layout;
+    final offset = _offset;
+    if (offset == null) return null;
+    final least = offset is ScrollPosition && offset.hasContentDimensions
+        ? offset.minScrollExtent
+        : 0.0;
+    layout._stayed = false;
     if (layout.held case final held?) {
+      layout.reading.scrolled();
       final index = held.key.indexIn(layout);
-      final viewport = RenderAbstractViewport.maybeOf(this);
-      if (index == null || viewport is! RenderViewportBase) return null;
-      final offset = viewport.offset;
-      var to = layout.scrollFor(index, held.at);
-      if (offset is ScrollPosition && offset.hasContentDimensions) {
-        to = math.max(to, offset.minScrollExtent);
-      }
-      return to - offset.pixels;
+      if (index == null) return null;
+      return math.max(layout.scrollFor(index, held.at), least) - offset.pixels;
     }
-    // None where the view's top stands over its rows, none of them above
-    // it: what changes among them moves only what's under it.
-    final top = constraints.scrollOffset;
-    if (top <= 0) return null;
-    for (final placed in _placed) {
-      if (placed.at + placed.tall <= top) continue;
-      // None where the view's top stands in no row it laid out, as after a
-      // jump.
-      if (placed.at > top) return null;
-      final index = layout.indexOf(placed.id);
-      return index == null ? null : layout.offsetOf(index) - _top - placed.at;
-    }
-    return null;
+    return layout.staysBy(offset.pixels, least: least);
   }
 }
 
@@ -2125,6 +2325,10 @@ class CodeMotion extends Animation<double>
   @override
   AnimationStatus get status => _status;
 
+  /// Whether it goes down, as a thread folding away does: its [status] says
+  /// forward all the same.
+  bool get falls => _to < _start;
+
   /// Ends once it moves no more: at rest, or as another takes its place
   /// ([CodeClock.move]).
   Future<void> get rested => _rested.future;
@@ -2161,19 +2365,16 @@ class CodeMotion extends Animation<double>
       '${_clock._motions.length} moving)';
 }
 
-/// The scroll of a review's code, whose wheel glides ([WheelGlidePosition]),
-/// which keeps what its view shows as files' lines come, by [layout]
-/// (review.md, *Round 5*'s *Loading*: what comes paints the rows that stand,
-/// and the scroll never stops for it): as files' lines come, above its
-/// view's top or where it stands, the row its top stands in, or the one
-/// that takes its place, stays where it stood ([CodeLayout.landingAt]),
-/// their lines wrapping or not; and as its lines wrap anew at another
-/// width, the row its top stands in stays at its top, the same share of
-/// it above (A353); and while the view holds a row a click opens or folds
-/// ([CodeHeld.past]; A416), as rows fold away under it, that row stays:
-/// even where that takes the view above the code's start or past its end:
-/// the room it stands in there goes as a later scroll or jump takes it back
-/// into the code.
+/// The scroll of a review's code, whose wheel glides
+/// ([WheelGlidePosition]), which gives what stays in its view the room it
+/// stands in, by [layout]: the row you read ([CodeLayout.staysBy]; A575), as
+/// files' lines come (review.md, *Round 5*'s *Loading*: what comes paints
+/// the rows that stand, and the scroll never stops for it) and as rows go
+/// from around it; the row the view holds as a click opens or folds it
+/// ([CodeHeld.past]; A416); and as its lines wrap anew at another width, the
+/// row its top stands in, the same share of it above (A353): even where
+/// that takes the view above the code's start or past its end. That room
+/// goes as a later scroll or jump takes the view back into the code.
 class CodeScrollController extends ScrollController {
   CodeScrollController(this.layout);
 
@@ -2209,12 +2410,16 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
 
   final CodeLayout layout;
 
-  /// The row its view's top stood in as it was last laid out.
+  /// The row its view's top stood in as it was last laid out; how tall its
+  /// view was, and how far the code's rows took it since ([correctBy]).
   CodeLanding? _landing;
+  double? _viewed;
+  double _taken = 0;
 
   /// The room above the code's start and past its end its view stands in,
-  /// kept as a file's lines came, or as rows folded away under the one it
-  /// holds, each going as the view comes back into the code.
+  /// kept for the row you read as a file's lines came or rows went under
+  /// it, or for the one it holds as rows folded away, each going as the view
+  /// comes back into the code.
   double _above = 0;
   double _past = 0;
 
@@ -2225,17 +2430,21 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
   double get maxScrollExtent => super.maxScrollExtent + _past;
 
   @override
+  void correctBy(double correction) {
+    _taken += correction;
+    super.correctBy(correction);
+  }
+
+  @override
   bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
     if (hasPixels) {
       if (_landing case final landing?) {
-        // Lines came, or its lines wrapped anew, as a review given the
-        // window or docked again does (A353): its top row stands where it
-        // stood, in the room past the code's ends where the code ends short
-        // of it, as a short file given the window fits it whole; as it
-        // stands by the same share of that row, wrapped back it stands
-        // where it did.
-        if (layout.landedAt(landing) ?? layout.rewrappedAt(landing)
-            case final down?) {
+        // Its lines wrapped anew, as a review given the window or docked
+        // again does (A353): it stands by the same share of its top row, in
+        // the room past the code's ends where the code ends short of it, as
+        // a short file given the window fits it whole; wrapped back it
+        // stands where it did.
+        if (layout.rewrappedAt(landing) case final down?) {
           final to = layout.startsAt + down;
           _landing = null;
           _above = math.max(0, minScrollExtent - to);
@@ -2246,10 +2455,20 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
           }
         }
       }
-      // The row it holds stands where it's held, though the rows that fold
-      // away under it leave the code's end over the view's foot.
       if (layout.held?.past ?? false) {
+        // The row it holds stands where it's held, though the rows that fold
+        // away under it leave the code's end over the view's foot.
         _past = math.max(_past, pixels - maxScrollExtent);
+      } else if (layout.stayed &&
+          hasContentDimensions &&
+          _viewed == viewportDimension) {
+        // So does the row you read, whatever became of those around it; but
+        // for as far as you had scrolled past the code's ends.
+        final stood = pixels - _taken;
+        final over = math.max(0.0, this.minScrollExtent - stood);
+        final under = math.max(0.0, stood - this.maxScrollExtent);
+        _above = math.max(_above, minScrollExtent - pixels - over);
+        _past = math.max(_past, pixels - under - maxScrollExtent);
       }
       _above = clampDouble(minScrollExtent - pixels, 0, _above);
       _past = clampDouble(pixels - maxScrollExtent, 0, _past);
@@ -2260,6 +2479,8 @@ class _CodeScrollPosition extends ScrollPositionWithSingleContext
     );
     if (applied && hasPixels) {
       _landing = layout.landingAt(pixels - layout.startsAt);
+      _viewed = viewportDimension;
+      _taken = 0;
     }
     return applied;
   }

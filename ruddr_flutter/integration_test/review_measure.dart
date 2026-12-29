@@ -17,6 +17,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart' show AgentPageView;
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/state.dart' show UnitStatus;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
@@ -98,6 +99,10 @@ FakeBackend measuredBackend(Map<String, dynamic> fixture) {
         TeamReview.chat.id: [TeamReview.card],
       },
       pages: [TeamReview.row],
+      // Its notes, none, which its code waits for as well.
+      pageViews: const {
+        TeamReview.id: AgentPageView(page: TeamReview.id, version: 0, file: ''),
+      },
       reviews: {
         TeamReview.id: TeamReview.reviewOf(
           folders: const [

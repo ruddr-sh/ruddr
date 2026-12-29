@@ -375,6 +375,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       commit: review.endsOf(file.path).head,
       blob: file.blobAt(line.side),
       text: review.linesAt(file, line.side),
+      file: file,
       whole: _whole.contains(file.path) && _wholeLeaving != file.path,
       folds: {
         for (final MapEntry(:key, :value) in _foldsOpen.entries)
@@ -386,6 +387,34 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             if (_unfolded.contains(change.id)) change.id,
       },
     );
+  }
+
+  /// The review and what of it the code's rows were last laid out for.
+  ({Review? review, ReviewShows? shows}) _laid = (review: null, shows: null);
+
+  /// [review], about to be laid out as [shows] shows it, has another text of
+  /// the file you read, as a commit came in under you: the line you read
+  /// stands where it stands ([_standBack]), wherever the commit moved it. Not
+  /// at the code's top, which stays there, nor as the view goes elsewhere.
+  void _movesUnder(Review? review, ReviewShows? shows, int goes) {
+    final (review: was, shows: showed) = _laid;
+    if (review == null ||
+        was == null ||
+        shows == null ||
+        shows != showed ||
+        _back != null ||
+        identical(review.files, was.files) ||
+        !_scroll.hasClients ||
+        _layout.held != null ||
+        _layout.readAt(_scroll.position.pixels) == null) {
+      return;
+    }
+    final spot = _spotOf(_layout, was, shows, goes);
+    final file = spot == null ? null : _fileHolding(spot.line, review);
+    if (spot == null || file == null) return;
+    if (file.blobAt(spot.line.side) == spot.blob) return;
+    _back = spot;
+    if (spot.text == null) unawaited(_readThen(spot));
   }
 
   /// Stands the code where you left it ([_back]), the line you read as far
@@ -402,7 +431,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (wentElsewhere) return _dropBack();
     final file = _fileHolding(spot.line, review);
     if (file == null) return _dropBack();
-    if (file.linesComing) return;
+    if (file.linesComing) return _holdsAsItIs(spot.at);
     final text = review.linesAt(file, spot.line.side);
     final index = codeRowShowing(
       _rows,
@@ -432,6 +461,24 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       if (whole) _dropBack();
       _showBox();
     });
+  }
+
+  /// Holds the code as it is until the lines of the file you read come, by
+  /// what stands [at] down its view, so that a scroll of yours meanwhile
+  /// goes where it takes it, not back to that line ([_standBack]).
+  void _holdsAsItIs(double at) {
+    if (_backHeld != null || !_scroll.hasClients) return;
+    final pixels = _scroll.position.pixels;
+    final index = _layout.rowInView(at, pixels);
+    if (index == null) return;
+    _held?.release();
+    _held = _backHeld = holdCodeRow(
+      _layout,
+      _scroll,
+      codeRowKeyOf(_rows, index),
+      at: _layout.inView(index, pixels),
+      until: (_backStands ??= Completer()).future,
+    );
   }
 
   /// The code stands where you left it, or went elsewhere.
@@ -2378,11 +2425,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       if (foldsIn(row, lines)) row,
   ];
 
-  /// Opens each of [rows], so that all the lines they fold show.
+  /// Opens each of [rows], so that all the lines they fold show, the diffs
+  /// among them as one.
   void _openAll(List<CodeRow> rows) {
+    final diffs = <ReviewChange>[];
     for (final row in rows) {
-      unawaited(_open(row));
+      if (_diffOn(row) case final change?) {
+        diffs.add(change);
+      } else {
+        unawaited(_open(row));
+      }
     }
+    _showDiffs(diffs, true);
   }
 
   /// How the list stands with the code, by the room the review has and as
@@ -3532,6 +3586,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// here: what moves its progress next is yours (A135's ruling).
   var _yourMarks = 0;
 
+  /// How many of them its code had heard of as its marks last changed
+  /// ([_marksCame]).
+  var _marksHeard = 0;
+
   /// In how many places each same change of [review] stands (S201;
   /// [sameCountsOf]), worked out once for each of its lists of files, so
   /// that a build that doesn't change them reads them as they were.
@@ -3552,17 +3610,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// divider or the line of its check, showing its diff again. One being
   /// read, or open at this head, stays as it is.
   Future<void> _open(CodeRow row) async {
+    if (_diffOn(row) case final change?) return _showDiffs([change], true);
     switch (row) {
       case CodeFold():
         return _openFold(row, CodeFoldOpen.all);
-      case CodeReviewed(:final change) ||
-          CodeLine(first: true, accepted: true, :final ReviewChange change):
-        _showDiff(change, true);
       case CodeFoldedFile(:final file):
         return _openFolded(file);
       default:
     }
   }
+
+  /// The accepted change whose diff [row] shows again, its divider or the
+  /// line of its check; null for any other row.
+  static ReviewChange? _diffOn(CodeRow row) => switch (row) {
+    CodeReviewed(:final change) ||
+    CodeLine(first: true, accepted: true, :final ReviewChange change) => change,
+    _ => null,
+  };
 
   /// Opens folded [file] (S160, S202), growing its lines open from its
   /// divider: its one change's lines read from the server first, the
@@ -3668,6 +3732,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         null => null,
       };
 
+  /// What waits for the lines of a file on their way, by its path, until
+  /// they stand ([_linesCame]).
+  final _linesWaited = <String, Completer<void>>{};
+
+  /// Ends once the lines of the file at [path] are here.
+  Future<void> _linesInOf(String path) {
+    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    if (!(review?.fileAt(path)?.linesComing ?? false)) return Future.value();
+    return (_linesWaited[path] ??= Completer()).future;
+  }
+
   /// Times each file of [sections] whose lines are on their way to their
   /// still bars showing, as [onItsWayAfter] does; and as the lines of each
   /// come, they fade in where its bars stood (S224; review.md, *Round 5*'s
@@ -3686,6 +3761,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         );
         continue;
       }
+      _linesWaited.remove(path)?.complete();
       final came = _readingTimers.remove(path)?..cancel();
       // What the code went to in them, once they stand.
       if (_onceRead case (
@@ -4097,7 +4173,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     (whole ? _foldIn.forward(from: 0) : _foldIn.reverse(from: 1))
         .whenCompleteOrCancel(moved.complete);
     final read = whole ? _readWhole(path) : Future<void>.value();
-    _holdUnderTheBar(hold, until: Future.wait([moved.future, read]));
+    _holdUnderTheBar(
+      hold,
+      until: Future.wait([moved.future, read, _linesInOf(path)]),
+    );
   }
 
   /// The row the code's view holds where it stood as Whole file opens or
@@ -4131,38 +4210,64 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
-  /// Holds [under], the row under the bar, where it stands in the code's
-  /// view until [until] ends ([holdCodeRow]), in place of what it held;
-  /// with [past], in the room that leaves past the code's end too.
+  /// Holds [under], the row under the bar or another, where it stands in the
+  /// code's view until [until] ends ([holdCodeRow]), in place of what it
+  /// held.
   void _holdUnderTheBar(
     ({CodeRowKey key, double at})? under, {
     required Future<void> until,
-    bool past = false,
   }) {
     _held?.release();
     _held = under == null || !_scroll.hasClients
         ? null
-        : holdCodeRow(
-            _layout,
-            _scroll,
-            under.key,
-            at: under.at,
-            until: until,
-            past: past,
-          );
+        : holdCodeRow(_layout, _scroll, under.key, at: under.at, until: until);
   }
 
-  /// Holds [under], the row under the bar, where it stands as [diffs] fold
-  /// away, and once they have, however little code they leave under it
-  /// (A416): the change you click stays under your pointer. A diff opening
-  /// back needs none: its lines come in at their place, in view, and take no
-  /// room from the code's end. Not while the view goes elsewhere, as Space's
-  /// to the next change.
-  void _holdAsDiffsFold(
-    ({CodeRowKey key, double at})? under,
+  /// The row over the first in sight of [changes] whose removed lines you
+  /// open back, as [_underTheBarNow] tells one: what stays as they open in
+  /// their place, in view, since what answers your press shows; at the
+  /// code's first row, the change itself, which opens from there. None with
+  /// none in sight.
+  ({CodeRowKey key, double at})? _overDiffs(Set<String> changes) {
+    if (!_scroll.hasClients) return null;
+    final position = _scroll.position;
+    final rows = _layout.rows;
+    final first = _layout.rowInView(
+      _layout.metrics.top + _cursor.keptOver,
+      position.pixels,
+    );
+    for (var at = first ?? rows.length; at < rows.length; at++) {
+      if (_layout.inView(at, position.pixels) >= position.viewportDimension) {
+        return null;
+      }
+      final change = switch (rows[at]) {
+        CodeLine(first: true, :final change?) ||
+        CodeReviewed(:final change) => change.id,
+        _ => null,
+      };
+      if (change == null || !changes.contains(change)) continue;
+      final over = math.max(0, at - 1);
+      return (
+        key: at == 0
+            ? CodeChangeRow(rows[at].file.path, change)
+            : codeRowKeyOf(rows, over),
+        at: _layout.inView(over, position.pixels),
+      );
+    }
+    return null;
+  }
+
+  /// Holds [over], the row over the [diffs] you opened back ([_overDiffs]),
+  /// until they stand open. In any other case what you read stays, whatever
+  /// opens or folds around it, a diff you fold away under your pointer among
+  /// them (A416; A575). Not while the view goes elsewhere, as Space's to the
+  /// next change.
+  void _holdAsDiffsOpen(
+    ({CodeRowKey key, double at})? over,
     Iterable<CodeMotion> diffs,
   ) {
-    if (diffs.isEmpty ||
+    if (over == null ||
+        diffs.isEmpty ||
         !_scroll.hasClients ||
         _scroll.position.isScrollingNotifier.value) {
       return;
@@ -4170,9 +4275,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // A landing holds the row it lands on, for its last frame.
     if (_layout.held != null && !(_held?.held ?? false)) return;
     _holdUnderTheBar(
-      under,
+      over,
       until: Future.wait([for (final diff in diffs) diff.rested]),
-      past: true,
     );
   }
 
@@ -4241,8 +4345,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final taken = before.difference(after);
     if (added.isEmpty && taken.isEmpty) return;
     final motion = Motion.of(context);
-    final under = _underTheBarNow();
-    final folding = <CodeMotion>[];
+    final yours = _yourMarks != _marksHeard;
+    _marksHeard = _yourMarks;
+    final over = yours ? _overDiffs(taken) : null;
+    final opening = <CodeMotion>[];
     setState(() {
       for (final change in taken) {
         _clock.move(
@@ -4254,7 +4360,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _markingNow.add(change);
         final shown = _unfolded.remove(change);
         if (!shown || _clock.of(('fold', change)) != null) {
-          _foldDiff(change, to: 0, duration: motion.medium);
+          opening.add(_foldDiff(change, to: 0, duration: motion.medium));
         }
       }
       for (final change in added) {
@@ -4266,32 +4372,35 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           duration: motion.short,
         );
         _markingNow.add(change);
-        folding.add(_foldDiff(change, to: 1, duration: motion.medium));
+        _foldDiff(change, to: 1, duration: motion.medium);
       }
       _rowsVersion++;
     });
-    _holdAsDiffsFold(under, folding);
+    _holdAsDiffsOpen(over, opening);
   }
 
-  /// Shows accepted [change]'s diff again, or folds it away, as [shows]
-  /// says: its removed lines opening in place, or folding away, as its
-  /// added lines leave the band or come back to it (motion.md, *The
+  /// Shows the diffs of [changes], accepted ones, again, or folds them away,
+  /// as [shows] says: their removed lines opening in place, or folding away,
+  /// as their added lines leave the band or come back to it (motion.md, *The
   /// review*). Under reduced motion, at once.
-  void _showDiff(ReviewChange change, bool shows) {
-    if (_unfolded.contains(change.id) == shows) return;
+  void _showDiffs(Iterable<ReviewChange> changes, bool shows) {
+    final moved = {
+      for (final change in changes)
+        if (_unfolded.contains(change.id) != shows) change.id,
+    };
+    if (moved.isEmpty) return;
     final motion = Motion.of(context);
-    final under = _underTheBarNow();
-    late final CodeMotion diff;
+    final over = shows ? _overDiffs(moved) : null;
+    late final List<CodeMotion> diffs;
     setState(() {
-      if (shows) {
-        _unfolded.add(change.id);
-      } else {
-        _unfolded.remove(change.id);
-      }
-      diff = _foldDiff(change.id, to: shows ? 0 : 1, duration: motion.medium);
+      shows ? _unfolded.addAll(moved) : _unfolded.removeAll(moved);
+      diffs = [
+        for (final change in moved)
+          _foldDiff(change, to: shows ? 0 : 1, duration: motion.medium),
+      ];
       _rowsVersion++;
     });
-    if (!shows) _holdAsDiffsFold(under, [diff]);
+    _holdAsDiffsOpen(over, diffs);
   }
 
   /// Moves [change]'s diff on the code's clock, from where it stands, to
@@ -4827,7 +4936,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _ => null,
     };
     if (peekHeld != null && peek == null) dropPeek();
+    _movesUnder(review, shows, place.goes);
     _layOut(sections, shows, marked, peek, review, _sameIn(review));
+    _laid = (review: review, shows: shows);
     _standBack();
     final rows = _rows;
     final standing = standingIn(counted, marked, place.at);
@@ -5217,7 +5328,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             },
             onDiff: (change, shows) {
               _codeFocus.requestFocus();
-              _showDiff(change, shows);
+              _showDiffs([change], shows);
             },
             onNote: (lines) {
               _codeFocus.requestFocus();
@@ -5914,7 +6025,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       },
                       takenKind: _kindOf(review),
                       onMark: (change, marked) => _mark([change.id], marked),
-                      onDiff: _showDiff,
+                      onDiff: (change, shows) => _showDiffs([change], shows),
                       onNote: _startNote,
                       onThread: _openThread,
                       onOpen: (fold) => unawaited(_open(fold)),
