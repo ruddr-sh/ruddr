@@ -13,8 +13,6 @@ import 'package:ruddr_flutter/src/shell/mentions.dart' show ChatNames;
 import 'package:ruddr_flutter/src/shell/pc_presence.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 
-import 'calls.dart' show CallsPage;
-
 /// Who on a desktop tells how long since its last input, as each names
 /// itself on D-Bus.
 enum IdleTeller {
@@ -196,7 +194,7 @@ class LinuxDesktop {
         notifications = _RealTimeNotifications(next, _time);
         // What it's asked waits until it listens, and the bus answers its ping
         // once it knows so.
-        await next.remove(CallsPage.screenCheck);
+        await next.remove(0);
         await _clients.last.ping();
       });
 
@@ -279,7 +277,10 @@ class _RealTimeNotifications
       _time.ask(() => _of.show(call, chats: chats));
 
   @override
-  Future<void> remove(Call call) => _time.ask(() => _of.remove(call));
+  Future<List<NotifiedCall>> showing() => _of.showing();
+
+  @override
+  Future<void> remove(int id) => _time.ask(() => _of.remove(id));
 
   @override
   Stream<OpenedCall> get opened => _of.opened;

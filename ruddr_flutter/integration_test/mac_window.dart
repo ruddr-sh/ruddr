@@ -75,7 +75,10 @@ class _ToldCalls implements SystemNotifications {
   }
 
   @override
-  Future<void> remove(Call call) async {}
+  Future<List<NotifiedCall>> showing() async => const [];
+
+  @override
+  Future<void> remove(int id) async {}
 
   @override
   Stream<OpenedCall> get opened => const Stream.empty();

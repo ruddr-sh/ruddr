@@ -138,10 +138,23 @@ final class MacNotifications implements SystemNotifications, NotifyingDevice {
   Future<bool> askAgain() async => false;
 
   @override
-  Future<void> remove(Call call) async {
-    _waiting.remove(call.id);
+  Future<List<NotifiedCall>> showing() async {
     try {
-      await _plugin.cancel(id: call.id);
+      return [
+        for (final shown in await _plugin.getActiveNotifications())
+          ?notifiedOf(shown.payload),
+      ];
+    } catch (error, stack) {
+      reportNotifying(error, stack, 'while reading macOS notifications');
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> remove(int id) async {
+    _waiting.remove(id);
+    try {
+      await _plugin.cancel(id: id);
     } catch (error, stack) {
       reportNotifying(error, stack, 'as macOS was to remove a notification');
     }

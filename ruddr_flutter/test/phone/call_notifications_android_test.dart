@@ -23,24 +23,114 @@ void main() {
 
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-  test("Given Search's decision posted as a notification on Android, "
-      'when the app reads the notifications showing, which Android lists with no payload, '
-      "then it finds Search's decision, posted when it was.", () async {
-    FakeAndroidNotifications(messenger);
+  test(
+    "Given Search's decision posted as a notification on Android, "
+    'when the app reads the notifications showing, which Android lists with no payload, '
+    "then it finds Search's decision and a tap can still read when it was posted.",
+    () async {
+      final android = FakeAndroidNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+      await postPushed(
+        notifications,
+        CallsPage.searchDecision,
+        posted: CallsPage.at,
+      );
+
+      final showing = await notifications.showing();
+      final deliveredPayload = android.shown.values.single['payload'] as String;
+
+      expect(
+        [for (final shown in showing) (shown.id, shown.item)],
+        [(42, pushedAs(42, CallsPage.searchDecision.item))],
+      );
+      expect(pushedOf(deliveredPayload)?.posted, CallsPage.at);
+    },
+  );
+
+  test(
+    "Given Retry fix's numbered Allow? already showing on Android while Ruddr is behind, "
+    'when the same numbered push is delivered again a second later, '
+    'then Android shows one notification for it.',
+    () async {
+      final android = FakeAndroidNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+      await postPushed(
+        notifications,
+        CallsPage.retryPush,
+        posted: CallsPage.at,
+      );
+
+      await postPushed(
+        notifications,
+        CallsPage.retryPush,
+        posted: CallsPage.at.add(const Duration(seconds: 1)),
+      );
+
+      expect(android.shown.keys.map((key) => key.$2), [43]);
+    },
+  );
+
+  test(
+    "Given Search's two numbered replies showing on Android with the words 'First reply' and 'Second reply', "
+    'when the first reply is posted again with words changed twice, '
+    'then Android shows its newest words and still shows the second reply.',
+    () async {
+      final android = FakeAndroidNotifications(messenger);
+      final notifications = CallNotifications(
+        FlutterLocalNotificationsPlugin(),
+      );
+      await notifications.start();
+      final first = pushedAs(46, CallsPage.searchReply.item);
+      final second = pushedAs(47, CallsPage.searchSecondReply.item);
+      await notifications.post(first, (
+        title: 'Reply',
+        body: 'First reply',
+      ), posted: CallsPage.at);
+      await notifications.post(second, (
+        title: 'Reply',
+        body: 'Second reply',
+      ), posted: CallsPage.at);
+
+      await notifications.post(first, (
+        title: 'Reply',
+        body: 'First edit',
+      ), posted: CallsPage.at.add(const Duration(seconds: 1)));
+      await notifications.post(first, (
+        title: 'Reply',
+        body: 'Second edit',
+      ), posted: CallsPage.at.add(const Duration(seconds: 2)));
+
+      expect([
+        for (final MapEntry(key: (_, id), value: note) in android.shown.entries)
+          (id, note['body']),
+      ], unorderedEquals([(46, 'Second edit'), (47, 'Second reply')]));
+    },
+  );
+
+  test("Given Search's decision showing on Android from an unnumbered push, "
+      'when the same decision is pushed as call 42, '
+      'then only the numbered notification shows.', () async {
+    final android = FakeAndroidNotifications(messenger);
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
     await notifications.start();
+    await notifications.post(CallsPage.searchDecision.item, (
+      title: 'Decision',
+      body: null,
+    ), posted: CallsPage.at);
+
     await postPushed(
       notifications,
       CallsPage.searchDecision,
-      posted: CallsPage.at,
+      posted: CallsPage.at.add(const Duration(seconds: 1)),
     );
 
-    final showing = await notifications.showing();
-
-    expect(
-      [for (final shown in showing) (shown.id, shown.item, shown.posted)],
-      [(42, pushedAs(42, CallsPage.searchDecision.item), CallsPage.at)],
-    );
+    expect(android.shown.keys.map((key) => key.$2), [42]);
   });
 
   test("Given Search's decision's notification showing on Android, "

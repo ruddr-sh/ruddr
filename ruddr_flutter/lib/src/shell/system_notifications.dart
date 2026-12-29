@@ -23,9 +23,12 @@ abstract interface class SystemNotifications {
   /// number in the title `@name`.
   Future<void> show(Call call, {ChatNames chats = ChatNames.none});
 
-  /// Takes [call]'s notification down, once its item no longer waits or
+  /// The calls' notifications already delivered to this desktop.
+  Future<List<NotifiedCall>> showing();
+
+  /// Takes the notification of [id] down, once its item no longer waits or
   /// you open it.
-  Future<void> remove(Call call);
+  Future<void> remove(int id);
 
   /// The call and item of each notification you opened, by its Open or a
   /// click on it.
@@ -47,6 +50,13 @@ abstract interface class HandsOverNotifications {
 
 /// A notification you opened: its [call]'s id and its [item].
 typedef OpenedCall = ({int call, CallItem item});
+
+/// A call standing in the notification center. Older notifications do not
+/// carry the time the call was made.
+typedef NotifiedCall = ({int id, CallItem item, DateTime? at});
+
+NotifiedCall notifiedCallOf(Call call) =>
+    (id: call.id, item: call.item, at: call.at);
 
 /// The desktop's notifications, which `main` sets on one; with none, a call
 /// behind the window shows nowhere on this device.
@@ -128,21 +138,32 @@ String escapedMarkup(String text) => text
 
 /// What [call]'s notification keeps, which its click gives back
 /// ([openedOf]): its call's id and its item.
-String openedPayload(Call call) => payloadOf((call: call.id, item: call.item));
+String openedPayload(Call call) => notifiedPayload(notifiedCallOf(call));
 
-/// The same, of one you opened, or would.
-String payloadOf(OpenedCall opened) =>
-    jsonEncode({'call': '${opened.call}', ...opened.item.data});
+/// What a delivered notification keeps, including when the call was made.
+String notifiedPayload(NotifiedCall call) => jsonEncode({
+  'call': '${call.id}',
+  ...call.item.data,
+  if (call.at case final at?) 'at': at.toUtc().toIso8601String(),
+});
 
 /// The call a notification's activation gave back, or null for anything
 /// else, as Dismiss's.
-OpenedCall? openedOf(String? payload) {
+OpenedCall? openedOf(String? payload) => switch (notifiedOf(payload)) {
+  (:final id, :final item, at: _) => (call: id, item: item),
+  null => null,
+};
+
+/// The call named by a delivered notification's payload.
+NotifiedCall? notifiedOf(String? payload) {
   if (payload == null) return null;
   try {
     if (jsonDecode(payload) case final Map<String, Object?> data) {
       final call = int.tryParse('${data['call']}');
       final item = CallItem.fromData(data);
-      if (call != null && item != null) return (call: call, item: item);
+      if (call != null && item != null) {
+        return (id: call, item: item, at: DateTime.tryParse('${data['at']}'));
+      }
     }
   } on FormatException {
     // Not a call's.
@@ -249,7 +270,23 @@ final class WindowsNotifications
       _call('show', {'tag': '${call.id}', 'xml': toastXml(call, chats: chats)});
 
   @override
-  Future<void> remove(Call call) => _call('remove', {'tag': '${call.id}'});
+  Future<List<NotifiedCall>> showing() async {
+    try {
+      final payloads = await _channel.invokeListMethod<String>('showing', {
+        'app': _app,
+      });
+      return [
+        for (final payload in payloads ?? const <String>[])
+          ?notifiedOf(payload),
+      ];
+    } on PlatformException catch (error, stack) {
+      reportNotifying(error, stack, 'while reading Windows notifications');
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> remove(int id) => _call('remove', {'tag': '$id'});
 
   /// Whether Windows shows what calls you: with notifications on, and
   /// Ruddr's own switch among them. Do not disturb leaves both on.

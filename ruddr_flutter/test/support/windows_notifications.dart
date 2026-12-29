@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xml/xml.dart';
 
 /// Windows as the app's notifications reach it, in place of
 /// flutter_local_notifications' Windows side, which registers the app and
@@ -61,10 +62,19 @@ class FakeWindowsToasts extends FlutterLocalNotificationsPlatform
       if (notifies == null) throw PlatformException(code: 'windows');
       return notifies;
     }
-    final toast = (given['app']! as String, given['tag']! as String);
+    final app = given['app']! as String;
+    if (call.method == 'showing') {
+      return [
+        for (final (owner, tag) in showing)
+          if (owner == app)
+            XmlDocument.parse(xml[tag]!).rootElement.getAttribute('launch') ??
+                '',
+      ];
+    }
+    final toast = (app, given['tag']! as String);
     switch (call.method) {
       case 'show':
-        showing.add(toast);
+        if (!showing.contains(toast)) showing.add(toast);
         xml[toast.$2] = given['xml']! as String;
       case 'remove':
         showing.remove(toast);

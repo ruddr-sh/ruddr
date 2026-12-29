@@ -41,16 +41,17 @@ void main() {
     'then it reads its chat and kind over its title, with Open giving back its call and its item, and Windows\' own Dismiss.',
     () {
       final xml = toastXml(CallsPage.searchDecision);
+      final at = CallsPage.at.toUtc().toIso8601String();
 
       expect(
         xml,
-        '<toast launch="{&quot;call&quot;:&quot;42&quot;,&quot;type&quot;:&quot;decision&quot;,&quot;chatId&quot;:&quot;2&quot;,&quot;decisionId&quot;:&quot;20&quot;}">'
+        '<toast launch="{&quot;call&quot;:&quot;42&quot;,&quot;type&quot;:&quot;decision&quot;,&quot;chatId&quot;:&quot;2&quot;,&quot;decisionId&quot;:&quot;20&quot;,&quot;at&quot;:&quot;$at&quot;}">'
         '<visual><binding template="ToastGeneric">'
         '<text>Search · Decision</text>'
         '<text>Search: empty state</text>'
         '</binding></visual>'
         '<actions>'
-        '<action content="Open" arguments="{&quot;call&quot;:&quot;42&quot;,&quot;type&quot;:&quot;decision&quot;,&quot;chatId&quot;:&quot;2&quot;,&quot;decisionId&quot;:&quot;20&quot;}" activationType="foreground"/>'
+        '<action content="Open" arguments="{&quot;call&quot;:&quot;42&quot;,&quot;type&quot;:&quot;decision&quot;,&quot;chatId&quot;:&quot;2&quot;,&quot;decisionId&quot;:&quot;20&quot;,&quot;at&quot;:&quot;$at&quot;}" activationType="foreground"/>'
         '<action content="Dismiss" arguments="dismiss" activationType="system"/>'
         '</actions>'
         '</toast>',

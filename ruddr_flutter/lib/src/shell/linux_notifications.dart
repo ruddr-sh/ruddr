@@ -47,8 +47,8 @@ final class LinuxNotifications
       final handed = _handed.firstMatch(arg);
       if (handed == null) continue;
       final id = int.parse(handed[1]!);
-      if (openedOf(handed[2]) case final opened?) {
-        _shown[id] = opened;
+      if (notifiedOf(handed[2]) case final call?) {
+        _shown[id] = call;
       } else if (closedPickOf(handed[2]) != null) {
         _closed = id;
       }
@@ -64,8 +64,8 @@ final class LinuxNotifications
 
   @override
   List<String> get handedOver => [
-    for (final MapEntry(key: id, value: opened) in _shown.entries)
-      '${HandsOverNotifications.flag}$id:${payloadOf(opened)}',
+    for (final MapEntry(key: id, value: call) in _shown.entries)
+      '${HandsOverNotifications.flag}$id:${notifiedPayload(call)}',
     if (_closed case final id?)
       '${HandsOverNotifications.flag}$id:${closedPayload(ClockPick.open)}',
   ];
@@ -87,7 +87,12 @@ final class LinuxNotifications
 
   /// The call and item of each notification the desktop has, by the desktop's
   /// id.
-  final _shown = <int, OpenedCall>{};
+  final _shown = <int, NotifiedCall>{};
+
+  /// The D-Bus notification service has no list of delivered notifications.
+  /// The app can still take down those its previous process handed over.
+  @override
+  Future<List<NotifiedCall>> showing() async => _shown.values.toList();
 
   /// The token of the click under way.
   String? _token;
@@ -139,7 +144,9 @@ final class LinuxNotifications
           when id == _closed:
         unawaited(_pick(action.asString()));
       case ('ActionInvoked', [DBusUint32(value: final id), _]):
-        if (_shown[id] case final opened?) unawaited(_open(opened));
+        if (_shown[id] case final call?) {
+          unawaited(_open((call: call.id, item: call.item)));
+        }
       // One whose time was up may stay in the desktop's history, until it's
       // taken down.
       case (
@@ -249,19 +256,20 @@ final class LinuxNotifications
           title: call.heading,
           body: notifiedTitle(call, chats: chats) ?? '',
         );
-        _shown[id] = (call: call.id, item: call.item);
+        _shown[id] = notifiedCallOf(call);
       });
 
   @override
-  Future<void> remove(Call call) =>
+  Future<void> remove(int call) =>
       _inTurn('as the desktop was to remove a notification', (service) async {
-        final id = _shown.entries
-            .where((shown) => shown.value.call == call.id)
-            .firstOrNull
-            ?.key;
-        if (id == null) return;
-        _shown.remove(id);
-        await _takeDown(service, id);
+        final ids = [
+          for (final MapEntry(:key, :value) in _shown.entries)
+            if (value.id == call) key,
+        ];
+        for (final id in ids) {
+          _shown.remove(id);
+          await _takeDown(service, id);
+        }
       });
 
   /// The last thing asked of the service, which the next one waits for: a

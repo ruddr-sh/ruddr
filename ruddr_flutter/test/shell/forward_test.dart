@@ -117,7 +117,7 @@ void main() {
 
         expect(
           stillWaits(
-            captureCall,
+            notifiedCallOf(captureCall),
             containerOf(tester).read(chatsProvider).value,
             containerOf(tester).read(decisionsProvider).value,
           ),
