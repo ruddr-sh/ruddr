@@ -2407,7 +2407,8 @@ abstract interface class Backend {
 
   /// Whether one of the phone's ways in to [pairedPc] answered as Ruddr's
   /// at its last look (phone.md, *On your own Wi-Fi*; A315): false once a
-  /// look found none, as when the PC moved; true on the desktop.
+  /// look found none, as when the PC moved; true on the desktop, and while
+  /// the phone has no network to look on (L673).
   ValueListenable<bool> get pcAnswers;
 
   /// The key the server at [host] offers on [port], the SHA-256 of its

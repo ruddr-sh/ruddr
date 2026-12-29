@@ -369,7 +369,7 @@ void main() {
       keep: MemoryTokens('phone-token', null),
       built: null,
     );
-    final moves = StreamController<void>(sync: true);
+    final moves = StreamController<PhoneMove>(sync: true);
     final reach = Reach();
     ways.hear(moves.stream, reach);
     addTearDown(ways.end);
@@ -381,10 +381,87 @@ void main() {
       now: () => tried++,
     );
 
-    moves.add(null);
+    moves.add(PhoneMove.front);
 
     expect(tried, 1);
   });
+
+  group(
+    'Given a phone that keeps Studio-PC, which answers at none of its ways in, listening to its runner,',
+    () {
+      late StreamController<PhoneMove> moves;
+      late PhoneWays ways;
+
+      setUp(() async {
+        final [port] = await freePorts(1);
+        ways = await PhoneWays.start(
+          keep: MemoryTokens(
+            'phone-token',
+            PairedPc(
+              addresses: const ['127.0.0.2', '127.0.0.1'],
+              port: port,
+              key: testPcKey,
+              name: 'Studio-PC',
+            ),
+          ),
+          built: null,
+        );
+        addTearDown(ways.end);
+        moves = StreamController(sync: true);
+        addTearDown(moves.close);
+        ways.hear(moves.stream, Reach());
+      });
+
+      test("when it has a network and looks for its PC, "
+          "then it says the PC isn't there.", () async {
+        await ways.server.lookAgain();
+
+        expect(ways.answers.value, isFalse);
+      });
+
+      test('when it hears it has no network, as it starts on a plane, '
+          "then it no longer says the PC isn't there.", () {
+        moves.add(PhoneMove.offline);
+
+        expect(ways.answers.value, isTrue);
+      });
+
+      test('when it has no network, comes to the front and looks again, '
+          "then it still doesn't say the PC isn't there.", () async {
+        moves
+          ..add(PhoneMove.offline)
+          ..add(PhoneMove.front);
+        await ways.server.lookAgain();
+
+        expect(ways.answers.value, isTrue);
+      });
+
+      test(
+        'when its network comes back after it had none, before it looked over it, '
+        "then it doesn't say the PC isn't there yet.",
+        () {
+          moves
+            ..add(PhoneMove.offline)
+            ..add(PhoneMove.network);
+
+          expect(ways.answers.value, isTrue);
+        },
+      );
+
+      test(
+        'when a Wi-Fi comes after it had no network, and it looks for its PC there, '
+        "then it says the PC isn't there.",
+        () async {
+          moves
+            ..add(PhoneMove.offline)
+            ..add(PhoneMove.network);
+          await ways.server.lookAgain();
+
+          expect(ways.answers.value, isFalse);
+        },
+      );
+    },
+  );
 
   group(
     "Given the phone keeping the PC Studio-PC, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1 on one port, the PC answering at the tailnet's, "

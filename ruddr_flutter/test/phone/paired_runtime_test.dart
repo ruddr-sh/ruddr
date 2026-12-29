@@ -6,7 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
-import 'package:ruddr_flutter/src/backend/phone_ways.dart' show PhoneWays;
+import 'package:ruddr_flutter/src/backend/phone_ways.dart'
+    show PhoneMove, PhoneWays;
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -891,7 +892,7 @@ void main() {
 
       test("when the phone's network changes, "
           'then it asks its ways in again (A435).', () async {
-        outside.moves.add(null);
+        outside.moves.add(PhoneMove.network);
         await until(() => outside.looks > looks, what: 'a look');
 
         expect(outside.looks - looks, 1);
@@ -901,7 +902,7 @@ void main() {
         "when the phone's network changes, "
         'then Anywhere is dialled at its next look, whatever a relay said (A441).',
         () async {
-          outside.moves.add(null);
+          outside.moves.add(PhoneMove.network);
           await pumpEventQueue();
 
           expect(outside.anywhere.triedNow, 1);
@@ -922,7 +923,7 @@ void main() {
           'then nothing asks its ways in (A435).', () async {
         await runtime.end();
 
-        outside.moves.add(null);
+        outside.moves.add(PhoneMove.network);
         await pumpEventQueue();
 
         expect(

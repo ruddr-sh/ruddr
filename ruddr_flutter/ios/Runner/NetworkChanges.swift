@@ -3,10 +3,13 @@ import Network
 
 /// Tells the app, while it listens, each time the phone's network changes
 /// (A435), as MainActivity's tells it on Android: another Wi-Fi, mobile data
-/// in a Wi-Fi's place or a Wi-Fi in its, a tailnet coming up. While the
-/// phone has no network it tells nothing, as nothing answers there.
+/// in a Wi-Fi's place or a Wi-Fi in its, a tailnet coming up; and that it
+/// has no network at all (L673), as the app starts to listen or since.
 final class NetworkChanges: NSObject, FlutterStreamHandler {
   private static let channel = "ruddr/network"
+
+  /// What it tells of a phone with no network; each change tells nil.
+  private static let none = "none"
 
   private var monitor: NWPathMonitor?
 
@@ -27,6 +30,10 @@ final class NetworkChanges: NSObject, FlutterStreamHandler {
     monitor.pathUpdateHandler = { path in
       let was = at
       at = path
+      if path.status == .unsatisfied {
+        if was?.status != .unsatisfied { events(NetworkChanges.none) }
+        return
+      }
       guard let was, path != was, path.status == .satisfied else { return }
       events(nil)
     }

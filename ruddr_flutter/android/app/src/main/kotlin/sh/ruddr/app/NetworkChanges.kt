@@ -16,7 +16,8 @@ import io.flutter.plugin.common.EventChannel
  * (A566), as mobile data whose signal went in a lift, or a Wi-Fi whose
  * router lost the internet. Android says more of a network than that, as
  * each change of its signal or its speed, many a minute on mobile data, and
- * none of it is told, nor that it went.
+ * none of it is told. That the phone has no network at all is ([NONE];
+ * L673): as the app starts to listen, or as its last one went.
  */
 class NetworkChanges(context: Context) : EventChannel.StreamHandler {
     private val networks = context.getSystemService(ConnectivityManager::class.java)
@@ -42,9 +43,11 @@ class NetworkChanges(context: Context) : EventChannel.StreamHandler {
 
             override fun onLost(network: Network) {
                 at = null
+                main.post { if (hearing === this) events.success(NONE) }
             }
         }
         hearing = hears
+        if (first == null) events.success(NONE)
         networks.registerDefaultNetworkCallback(hears)
     }
 
@@ -65,6 +68,9 @@ class NetworkChanges(context: Context) : EventChannel.StreamHandler {
 
     companion object {
         const val CHANNEL = "ruddr/network"
+
+        /** What it tells of a phone with no network; each change tells null. */
+        private const val NONE = "none"
 
         private val TRANSPORTS = listOf(
             NetworkCapabilities.TRANSPORT_WIFI,

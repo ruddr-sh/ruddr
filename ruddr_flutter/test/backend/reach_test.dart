@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart'
     show serverReachProvider;
+import 'package:ruddr_flutter/src/shell/sent_once.dart' show sendOnce;
 
 import 'reconnecting_test.dart' show Server;
 
@@ -457,4 +459,92 @@ void main() {
       );
     },
   );
+
+  group("Given one of the app's streams open and heard, at rest,", () {
+    testWidgets('when the phone is left with no network, '
+        'then the server is lost since that moment.', (tester) async {
+      final server = Server(tester.binding.clock);
+      final reach = Reach(clock: tester.binding.clock);
+      final streams = Streams([server], reach);
+      server.say(1);
+      await tester.pump(const Duration(seconds: 3));
+      final went = tester.binding.clock.now();
+
+      reach.offline();
+      final since = reach.value.since;
+      await streams.close(tester);
+
+      expect(since, went);
+    });
+
+    testWidgets(
+      'when the phone is left with no network and its stream hears the server still, '
+      'then the server is reached.',
+      (tester) async {
+        final server = Server(tester.binding.clock);
+        final reach = Reach(clock: tester.binding.clock);
+        final streams = Streams([server], reach);
+        await tester.pump();
+
+        reach.offline();
+        server.say(1);
+        await tester.pump();
+        final lost = reach.value.lost;
+        await streams.close(tester);
+
+        expect(lost, false);
+      },
+    );
+
+    testWidgets(
+      'when the network goes, a send of yours is lost on its way, and the network is back before the stream drops, '
+      'then it goes again, and the server has it.',
+      (tester) async {
+        final server = Server(tester.binding.clock);
+        final reach = Reach(clock: tester.binding.clock);
+        final streams = Streams([server], reach);
+        server.say(1);
+        await tester.pump();
+        var network = false;
+        var taken = 0;
+
+        reach.offline();
+        final sent = sendOnce(reach, () async {
+          if (!network) throw const SocketException('Network is unreachable');
+          taken++;
+        });
+        await tester.pump();
+        network = true;
+        reach.online();
+        await tester.pump();
+        final has = taken;
+        // Goes on whatever came of it, so that none waits past the test.
+        reach.gaps.value++;
+        await sent;
+        await streams.close(tester);
+
+        expect(has, 1);
+      },
+    );
+
+    testWidgets(
+      'when the network goes, the stream drops, and the network is back, the server not heard yet, '
+      'then the server is still lost.',
+      (tester) async {
+        final server = Server(tester.binding.clock);
+        final reach = Reach(clock: tester.binding.clock);
+        final streams = Streams([server], reach);
+        await tester.pump();
+
+        reach.offline();
+        server.goAway();
+        await tester.pump();
+        reach.online();
+        final lost = reach.value.lost;
+        await streams.close(tester);
+
+        expect(lost, true);
+      },
+    );
+  });
 }

@@ -36,7 +36,7 @@ void main() {
       late DateTime now;
       late int port;
       late StandInRuddrSh ruddrSh;
-      late StreamController<void> networkChanges;
+      late StreamController<PhoneMove> networkChanges;
       late IrohAnywhere anywhere;
       late PhoneWays ways;
 
@@ -176,7 +176,7 @@ void main() {
       test('when its network changes, and it looks for its PC at 10:00:10, '
           'then it dials Anywhere again.', () async {
         now = DateTime(2026, 12, 23, 10, 0, 10);
-        networkChanges.add(null);
+        networkChanges.add(PhoneMove.network);
         await ways.server.lookAgain();
 
         expect(dials(), 2);

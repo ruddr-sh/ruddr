@@ -5924,7 +5924,7 @@ final class ServerBackend implements Backend {
   static final _noPc = ValueNotifier<PairedPc?>(null);
 
   @override
-  ValueListenable<bool> get pcAnswers => _ways?.server.finds ?? _answers;
+  ValueListenable<bool> get pcAnswers => _ways?.answers ?? _answers;
 
   /// What a desktop, or a phone with no ways, says of its PC's ways in:
   /// that they answer, as it has none to look at.

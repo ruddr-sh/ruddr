@@ -204,6 +204,19 @@ final class PinnedHttps extends HttpOverrides {
   }
 }
 
+/// What the phone's ways in hear of the phone ([PhoneWays.hear]).
+enum PhoneMove {
+  /// Its network changed, or came back (A435, A566): it has one.
+  network,
+
+  /// The app came to the front, whatever network the phone has.
+  front,
+
+  /// It has no network at all, as on a plane (L673): as the app starts
+  /// listening, or since.
+  offline,
+}
+
 /// How long the phone's look waits for its PC's Wi-Fi's way in once its
 /// tailnet's answered (the coordinator, on A315): at home the Wi-Fi's
 /// answers within a few milliseconds and wins; away from home, the phone
@@ -306,6 +319,7 @@ final class PhoneWays {
       nearer: ways._nearer,
       onFound: ways._goesBy,
     );
+    ways.server.finds.addListener(ways._tellAnswers);
     return ways;
   }
 
@@ -348,10 +362,26 @@ final class PhoneWays {
   /// and each stream of [reach] that waits to open again opens, its waits
   /// beginning anew ([Reach.tryAnew]). And [reach] is told as any bytes of
   /// the PC's come ([PinnedHttps.heard]).
-  void hear(Stream<void> changes, Reach reach) {
+  ///
+  /// With no network ([PhoneMove.offline]) it asks nothing: no way in can
+  /// answer, so that none did says nothing of the PC ([answers]; L673), and
+  /// [reach] is lost until there's a network again.
+  void hear(Stream<PhoneMove> changes, Reach reach) {
     if (_ended) return;
     pins.heard = reach.hears;
-    _changes = changes.listen((_) {
+    _changes = changes.listen((move) {
+      switch (move) {
+        case PhoneMove.offline:
+          _offline = true;
+          _unasked = true;
+          _tellAnswers();
+          reach.offline();
+          return;
+        case PhoneMove.network:
+          _offline = false;
+          reach.online();
+        case PhoneMove.front:
+      }
       _back.add(null);
       _anywhere?.networkChanged();
       reach.tryAnew();
@@ -363,7 +393,23 @@ final class PhoneWays {
   /// wait for ([AnywhereWay.tryNow]; A441), as you ask for the PC again.
   void tryNow() => _anywhere?.tryNow();
 
-  StreamSubscription<void>? _changes;
+  StreamSubscription<PhoneMove>? _changes;
+
+  /// Whether the phone has no network, as it last heard ([hear]).
+  var _offline = false;
+
+  /// Whether no look asked the ways in over a network since the phone had
+  /// none: the last look's end says nothing of the PC then.
+  var _unasked = false;
+
+  /// Whether the PC answers at one of its ways in, as far as the phone can
+  /// tell: false once a look the phone had a network for found none, as
+  /// when the PC moved, which Home's foot says with Scan again; true while
+  /// it has no network, and until a look over the next one ends (L673).
+  ValueListenable<bool> get answers => _answers;
+  late final ValueNotifier<bool> _answers = ValueNotifier(server.found);
+
+  void _tellAnswers() => _answers.value = server.found || _unasked;
 
   /// Tells the look under way each change [hear] hears, at once.
   final _back = StreamController<void>.broadcast(sync: true);
@@ -472,6 +518,11 @@ final class PhoneWays {
     final backs = _back.stream.listen((_) => ask(() => _firstOf(pc.ways)));
     final way = await found.future;
     unawaited(backs.cancel());
+    if (!_offline) {
+      _unasked = false;
+      // One that found it says so as the server takes it.
+      if (way == null) _tellAnswers();
+    }
     return way;
   }
 
