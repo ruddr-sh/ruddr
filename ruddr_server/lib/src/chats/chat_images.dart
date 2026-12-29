@@ -7,6 +7,7 @@ import 'package:ruddr_client/pictures.dart';
 import '../generated/protocol.dart';
 import '../machine/libc.dart';
 import '../server_clock.dart';
+import '../transcripts/adapter.dart' show imageMark;
 import '../transcripts/transcript_order.dart';
 import '../transcripts/transcript_place.dart';
 
@@ -83,6 +84,22 @@ final class ChatImages {
 
   /// Whether [id] is named as an image's id is.
   static bool isId(String id) => _id.hasMatch(id);
+
+  /// [text], a message of yours as any reader gives it, without the lines
+  /// that stand for its images, their paths and [imageMark]s, and how many
+  /// those are.
+  static ({String words, int images}) apart(String text) {
+    var images = 0;
+    final kept = <String>[];
+    for (final line in text.split('\n')) {
+      if (line == imageMark || isId(line.trim().split('/').last)) {
+        images++;
+      } else {
+        kept.add(line);
+      }
+    }
+    return (words: kept.join('\n'), images: images);
+  }
 
   /// What an image's own name keeps.
   static final _unsafe = RegExp(r'[^A-Za-z0-9._-]+');

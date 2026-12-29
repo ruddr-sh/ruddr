@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/shell/image_marks.dart'
     show withoutImageMarks;
 import 'package:ruddr_flutter/src/shell/staged_tab.dart';
 
+import '../support/semantics.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
@@ -88,7 +89,13 @@ Future<void> stageFromThePhone(FakeBackend backend, YourImage picture) async {
   );
 }
 
+/// What a screen reader says of a row that [words] are a line of, its time
+/// another.
+RegExp _reads(String words) => RegExp('^$words\$', multiLine: true);
+
 void main() {
+  readsSemantics();
+
   group(
     'Given Search open on the desktop, its box holding gauge.png and no words,',
     () {
@@ -401,6 +408,36 @@ void main() {
           ..stageElsewhere(ChatState.search.id, '', images: both)
           ..stageElsewhere(ChatState.search.id, '', images: [both.first]);
       });
+
+      testWidgets(
+        'when it opens, '
+        'then a screen reader says 2 pictures and Picture for the two with no words (L682).',
+        (tester) async {
+          await openSearch(tester, backend);
+
+          await restOnTheTab(tester);
+
+          expect(
+            (
+              both: find
+                  .descendant(
+                    of: find.byType(StagedList),
+                    matching: find.bySemanticsLabel(_reads('2 pictures')),
+                  )
+                  .evaluate()
+                  .length,
+              one: find
+                  .descendant(
+                    of: find.byType(StagedList),
+                    matching: find.bySemanticsLabel(_reads('Picture')),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (both: 1, one: 1),
+          );
+        },
+      );
 
       testWidgets('when it is captured in the light theme, '
           'then the capture is the size of a desktop drawing.', (tester) async {

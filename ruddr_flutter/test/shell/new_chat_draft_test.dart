@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/composer_images.dart' show AttachButton;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
@@ -666,6 +667,152 @@ void main() {
       );
     },
   );
+
+  group('Given Search open and harbor.png to attach,', () {
+    /// Opens a new chat with + and attaches harbor.png with its clip.
+    Future<void> newChatWithPicture(WidgetTester tester) async {
+      await startOnSearch(
+        tester,
+        overrides: [
+          GivenImages(
+            files: [YourImage(name: 'harbor.png', bytes: searchScreen())],
+          ).override,
+        ],
+      );
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.tap(find.byType(AttachButton));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('when a new chat is left with it and no words, '
+        'then its row reads Draft: Picture (L682).', (tester) async {
+      await newChatWithPicture(tester);
+
+      await showChatIn(tester, ChatState.search.id);
+
+      expect(draftLines(tester), ['Draft: Picture']);
+    });
+
+    testWidgets(
+      'when a new chat is left with it and no words, and opened from its row, '
+      'then its box holds harbor.png again (L682).',
+      (tester) async {
+        await newChatWithPicture(tester);
+        await showChatIn(tester, ChatState.search.id);
+
+        await reopenDraft(tester, 'Picture');
+
+        expect(
+          [for (final image in imagesHeld(tester)) image.name],
+          ['harbor.png'],
+        );
+      },
+    );
+
+    testWidgets(
+      'when a new chat is left with it and no words, opened from its row, its × clicked, and Search opened, '
+      "then the list holds the chats' rows alone (L682).",
+      (tester) async {
+        await newChatWithPicture(tester);
+        await showChatIn(tester, ChatState.search.id);
+        await reopenDraft(tester, 'Picture');
+
+        await tester.tap(
+          find.descendant(
+            of: chipOf('harbor.png'),
+            matching: findGlyph(Glyphs.x),
+          ),
+        );
+        await tester.pump();
+        await showChatIn(tester, ChatState.search.id);
+
+        expect(focusLines(tester), unorderedEquals(restingRows));
+      },
+    );
+
+    testWidgets('when a new chat is left with it and "Compare the two.", '
+        'then its row reads Draft: Compare the two. (L682).', (tester) async {
+      await newChatWithPicture(tester);
+      await typeInComposer(tester, 'Compare the two.');
+
+      await showChatIn(tester, ChatState.search.id);
+
+      expect(draftLines(tester), ['Draft: Compare the two.']);
+    });
+
+    testWidgets(
+      "when a new chat is left with it and no words, its row's menu asked with a right click and Discard the draft chosen, "
+      "then the list holds the chats' rows alone (L682).",
+      (tester) async {
+        await newChatWithPicture(tester);
+        await showChatIn(tester, ChatState.search.id);
+
+        await rightClick(tester, draftRow('Picture'));
+        await tester.pump(motionLimit);
+        await tester.tap(find.widgetWithText(MenuItem, 'Discard the draft'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+        await tester.pump(motionLimit);
+
+        expect(focusLines(tester), unorderedEquals(restingRows));
+      },
+    );
+  });
+
+  testWidgets(
+    'Given a new chat with harbor.png in its box and no words, and its start held, '
+    'when its first message is sent and you open Search, '
+    'then its row reads Picture (L682).',
+    (tester) async {
+      await startOnSearch(
+        tester,
+        backend: HeldStarts(chats: ChatState.atRest),
+        overrides: [
+          GivenImages(
+            files: [YourImage(name: 'harbor.png', bytes: searchScreen())],
+          ).override,
+        ],
+      );
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.tap(find.byType(AttachButton));
+      await tester.pump();
+      await tester.pump();
+
+      await ctrlEnter(tester);
+      await tester.pump();
+      await showChatIn(tester, ChatState.search.id);
+
+      expect(rowReads(tester, 'New chat').line, 'Picture');
+    },
+  );
+
+  testWidgets('Given Search open and harbor.png and tide.png to attach, '
+      'when a new chat is left with both and no words, '
+      'then its row reads Draft: 2 pictures (L682).', (tester) async {
+    await startOnSearch(
+      tester,
+      overrides: [
+        GivenImages(
+          files: [
+            YourImage(name: 'harbor.png', bytes: searchScreen()),
+            YourImage(name: 'tide.png', bytes: searchScreen(dark: true)),
+          ],
+        ).override,
+      ],
+    );
+    await tapPlus(tester);
+    await tester.pump(motionLimit);
+    await tester.tap(find.byType(AttachButton));
+    await tester.pump();
+    await tester.pump();
+
+    await showChatIn(tester, ChatState.search.id);
+
+    expect(draftLines(tester), ['Draft: 2 pictures']);
+  });
 
   testWidgets(
     'Given a new chat left with "Compare the two." and an image pasted after it at 14:31, opened from its row at 14:36, '

@@ -274,6 +274,11 @@ ShortcutChip pickIn(md.Element element) => ShortcutChip(
   element.textContent,
 );
 
+/// What a line that stands for a message, or a draft, of [count] pictures and
+/// no words says (L682): never their names, which nobody chose on a phone or
+/// from the clipboard.
+String picturesLine(int count) => count == 1 ? 'Picture' : '$count pictures';
+
 /// The tag a message's parse gives an image's token ([parseMessage]), its
 /// number its words, which the bubble draws as the image's numbered marker:
 /// the number is [imageIn]'s.

@@ -14,7 +14,7 @@ import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../tells_in_order.dart';
 import '../transcripts/adapter.dart';
-import '../transcripts/answered.dart' show isRowWords;
+import '../transcripts/answered.dart' show isRowWords, rowTextOf;
 import '../transcripts/chat_links.dart' show tellsArtifact;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/last_words.dart';
@@ -1375,7 +1375,7 @@ final class ChatList {
     final headline = state?.headlineOf(chatId);
     if (headline == null ||
         (newestAt != null && !headline.at.isAfter(newestAt))) {
-      return newest;
+      return newest?.copyWith(text: rowTextOf(newest));
     }
     return ChatItem(
       id: 'now:v${headline.version}',
@@ -2280,7 +2280,7 @@ final class ChatList {
                     (stands(SummaryPart.message) ||
                         (place == null && item.at == next.latestMessageAt)):
               next = next.copyWith(
-                latestMessage: item.text,
+                latestMessage: rowTextOf(item),
                 latestMessageAt: item.at,
               );
             // A poll shows the command it waits on, not itself (S58), as
@@ -3024,7 +3024,7 @@ final class ChatList {
         chat.id!,
         _withContext(chat.id!, row).copyWith(
           name: _nameOf(chat.id!),
-          latestMessage: newer ? message.text : row.latestMessage,
+          latestMessage: newer ? rowTextOf(message) : row.latestMessage,
           latestMessageAt: newer ? message.at : row.latestMessageAt,
           latestLineAt:
               lineAt != null &&

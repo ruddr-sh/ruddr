@@ -9,6 +9,7 @@ import '../support/app.dart';
 import '../support/bring_in.dart' show letBringInCome;
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/fake_api.dart';
+import '../support/focus.dart' show rowReads;
 import '../support/wire_fixtures.dart';
 import 'bring_in_test.dart' show bringInRow, railRowOf;
 
@@ -502,6 +503,28 @@ void main() {
           at: DateTime.utc(2026, 11, 6, 15, 24),
         ),
       );
+    },
+  );
+
+  testWidgets(
+    "Given a server that says none of a message's words where it's a picture alone, "
+    'when it lists Retry fix, your message of one picture its line, '
+    "then Retry fix's row reads Picture (L682).",
+    (tester) async {
+      await showRow(
+        tester,
+        FakeApi(),
+        retryFixAtRest(
+          lastWords: '',
+          line: lineOf(
+            wire.ChatItemKind.userText,
+            DateTime.utc(2026, 11, 6, 15, 20),
+            text: '',
+          ).copyWith(images: ['20261106T152000.000Z-harbor.png']),
+        ),
+      );
+
+      expect(rowReads(tester, 'Retry fix').line, 'Picture');
     },
   );
 }

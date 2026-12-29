@@ -718,16 +718,7 @@ final class FindScan {
   /// words, `[image 1]`, is one where your bubble draws the image there
   /// ([markedImagesIn]): in code, or past its images, it stays as written.
   static String _withoutImages(String text) {
-    var images = 0;
-    final kept = <String>[];
-    for (final line in text.split('\n')) {
-      if (line == imageMark || ChatImages.isId(_nameAt(line.trim()))) {
-        images++;
-      } else {
-        kept.add(line);
-      }
-    }
-    final words = kept.join('\n');
+    final (:words, :images) = ChatImages.apart(text);
     final marked = markedImagesIn(words, images);
     if (marked.isEmpty) return words;
     return words.replaceAllMapped(

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/focus.dart';
+import '../support/images.dart' show gifDot, insertFromKeyboard;
 import '../support/motion.dart';
 import '../support/phone.dart';
 
@@ -109,6 +110,26 @@ void main() {
             .text,
         'Next: the empty state for Search.',
       );
+    },
+  );
+
+  testWidgets(
+    'Given a new chat on the phone, a GIF its keyboard inserted in its box and no words, '
+    "when Android's Back takes you to Home, "
+    'then its row there reads Draft: Picture (L682).',
+    (tester) async {
+      await newChatOnPhoneWith(tester, '');
+      await tester.showKeyboard(composerField);
+      await insertFromKeyboard(
+        tester,
+        mimeType: 'image/gif',
+        bytes: gifDot,
+        uri: 'content://com.google.android.inputmethod.latin/sticker.gif',
+      );
+
+      await backToHome(tester);
+
+      expect(rowReads(tester, 'New chat').line, 'Draft: Picture');
     },
   );
 }
