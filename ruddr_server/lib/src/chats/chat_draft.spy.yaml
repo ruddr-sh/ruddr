@@ -1,6 +1,7 @@
-### A chat's draft (SPEC §6, §12.2): what you're writing in its composer,
-### as the server last stored it, from any device, with the messages you
-### staged beside it (S118).
+### What you're writing in a box, as the server last stored it, from any
+### device: a chat's composer (SPEC §6, §12.2), with the messages you staged
+### beside it (S118), an issue's (S591), or any other's by its place (S748;
+### [PlaceDraft]).
 class: ChatDraft
 fields:
   ### Its text; empty when there's none.
@@ -9,9 +10,24 @@ fields:
   ### draftAt), by its own clock; for a chat never written to, when the
   ### chat was created.
   at: DateTime
-  ### Its number (the chat's draftVersion): one more each write or clear,
-  ### and each stage, bring back or discard, 0 for a chat never written to.
+  ### Its number: one more each write or clear of the box, and each stage,
+  ### bring back or discard, 0 for one never written to. A chat's is its
+  ### draftVersion; the boxes of drafts.watch count as one, so that each
+  ### one's number only rises.
   version: int
   ### The chat's staged messages at [version], the newest first (S118):
   ### the server always sends them, empty for none.
   staged: List<StagedMessage>?
+  ### The pictures you pasted into it, in their places (S748), and the
+  ### skills, commands, files and names you picked in it, as a message's
+  ### are. The server always sends both, empty for none.
+  images: List<DraftImage>?
+  chips: List<MessageChip>?
+  ### The title you gave a thread you're starting (S748); null for none.
+  title: String?
+  ### What a new chat you haven't started is set to (S748); null for any
+  ### other box.
+  newChat: NewChatDraft?
+  ### What the app keeps beside the words, as what the box's ◎ set, in a form
+  ### of its own that the server never reads (S748); null for none.
+  extra: String?

@@ -228,6 +228,7 @@ class FilesEndpoint extends Endpoint {
   /// there, titled [topic], else by your first words. Returns the thread. An agent's process is refused (§20, Only
   /// the app speaks for you). With the app's [sendId] for it, it starts its
   /// thread once, as `threads.start` does (S629).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<ChatThread> note(
     Session session,
     int projectId,
@@ -241,19 +242,24 @@ class FilesEndpoint extends Endpoint {
     List<ChatImage>? images,
     List<MessageChip>? chips,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.files.note(
-      projectId,
-      worktree,
-      path,
-      first,
-      last,
-      text,
-      topic: topic,
-      chatId: chatId,
-      images: images ?? const [],
-      chips: chips ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.files.note(
+        projectId,
+        worktree,
+        path,
+        first,
+        last,
+        text,
+        topic: topic,
+        chatId: chatId,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 

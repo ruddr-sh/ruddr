@@ -63,6 +63,7 @@ import 'src/chats/not_seen_lines.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/chats/pauses.dart';
 import 'src/chats/picks.dart';
+import 'src/chats/place_drafts.dart';
 import 'src/chats/relaunches.dart';
 import 'src/chats/skill_lines.dart';
 import 'src/decisions/decision_service.dart';
@@ -1606,6 +1607,18 @@ Future<Serverpod> _start(
     folderMoved: RuddrServices.files.moved,
     log: (message) => stderr.writeln('projects: $message'),
   );
+  // What you're writing in every box but a chat's own and an issue's, and
+  // all the boxes' pictures, each gone once nothing has held it for a day
+  // (S748).
+  final drafts = RuddrServices.drafts = PlaceDrafts(
+    withSession: sessionsOf('drafts'),
+    agents: agents,
+    chatOfThread: threads.chatOf,
+    issuePictures: decisions.reviews.issuePictures,
+    images: images,
+    log: (message) => stderr.writeln('drafts: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Drafts', drafts.close);
   // Delete: each service forgets the chat (S101).
   RuddrServices.deletes = ChatDeletes(
     agents: agents,
@@ -1619,6 +1632,7 @@ Future<Serverpod> _start(
     saves: saves,
     said: said,
     routines: routines,
+    drafts: drafts,
     decisions: decisions,
   );
   // Undo of New reviewer deletes the chat it started (S567).
@@ -2004,6 +2018,9 @@ Future<Serverpod> _start(
   // as its Pages reads and keeps it.
   chatList.readArtifacts();
   warming.start();
+  // Your drafts, once the threads they're in are read (S748): each call for
+  // them waits for this.
+  await drafts.start();
   compactor.start();
   await calling;
   // After the chats and the decisions, which its questions open in.

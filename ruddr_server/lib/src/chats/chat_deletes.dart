@@ -11,6 +11,7 @@ import '../transcripts/transcript_service.dart';
 import '../units/units.dart';
 import '../units/wakes.dart';
 import 'chat_list.dart';
+import 'place_drafts.dart';
 
 /// Delete (S101; agents.md, A chat's menu, Delete, p3 A): Ruddr forgets a
 /// chat, any chat, archived or not: its messages, its name and its face,
@@ -24,7 +25,8 @@ import 'chat_list.dart';
 /// drop what goes with it, its images but its decisions' and pages', then
 /// the rail's row, its transcripts, threads, state, units, asks, asks
 /// to be woken, the lines your saves owe it (S408), the file of what was
-/// said in it (S649) and its routines (S682). A
+/// said in it (S649), its routines (S682), and what you were writing in it,
+/// its pictures too (S748). A
 /// service this server doesn't run keeps nothing to forget.
 final class ChatDeletes {
   ChatDeletes({
@@ -40,6 +42,7 @@ final class ChatDeletes {
     this.saves,
     this.said,
     this.routines,
+    this.drafts,
   });
 
   final AgentService agents;
@@ -57,6 +60,7 @@ final class ChatDeletes {
   final SaveLines? saves;
   final SaidFiles? said;
   final Routines? routines;
+  final PlaceDrafts? drafts;
 
   /// Deletes chat [chatId], a coordinator's members first, as Delete does.
   /// Completes once each service has forgotten them. Returns the chats it
@@ -74,6 +78,7 @@ final class ChatDeletes {
         message: 'no chat $chatId',
       );
     }
+    final pictures = drafts?.picturesOfChats(ids);
     await agents.forget(
       ids,
       keepImages: {for (final id in ids) id: await decisions.imagesOf(id)},
@@ -91,6 +96,7 @@ final class ChatDeletes {
     }
     await routines?.forgetChats(ids);
     await decisions.forgetChats(ids);
+    await drafts?.forgetChats(ids, pictures: pictures!);
     return ids;
   }
 }

@@ -1,0 +1,245 @@
+{
+  "__className__": "serverpod.DatabaseMigration",
+  "actions": [
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "createTable",
+      "createTable": {
+        "__className__": "serverpod.TableDefinition",
+        "name": "box_draft",
+        "dartName": "BoxDraft",
+        "module": "ruddr",
+        "schema": "public",
+        "columns": [
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "id",
+            "fieldName": "id",
+            "columnType": 6,
+            "isNullable": false,
+            "columnDefault": "serial",
+            "dartType": "int?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "kind",
+            "fieldName": "kind",
+            "columnType": 0,
+            "isNullable": false,
+            "dartType": "protocol:DraftPlaceKind"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "placeId",
+            "fieldName": "placeId",
+            "columnType": 6,
+            "isNullable": false,
+            "dartType": "int"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "key",
+            "fieldName": "key",
+            "columnType": 0,
+            "isNullable": false,
+            "dartType": "String"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "chatId",
+            "fieldName": "chatId",
+            "columnType": 6,
+            "isNullable": true,
+            "dartType": "int?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "text",
+            "fieldName": "text",
+            "columnType": 0,
+            "isNullable": false,
+            "dartType": "String"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "title",
+            "fieldName": "title",
+            "columnType": 0,
+            "isNullable": true,
+            "dartType": "String?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "images",
+            "fieldName": "images",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:DraftImage>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "chips",
+            "fieldName": "chips",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:MessageChip>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "newChat",
+            "fieldName": "newChat",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "protocol:NewChatDraft?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "extra",
+            "fieldName": "extra",
+            "columnType": 0,
+            "isNullable": true,
+            "dartType": "String?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "at",
+            "fieldName": "at",
+            "columnType": 4,
+            "isNullable": false,
+            "dartType": "DateTime"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "version",
+            "fieldName": "version",
+            "columnType": 6,
+            "isNullable": false,
+            "dartType": "int"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "sentAs",
+            "fieldName": "sentAs",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<String>?"
+          }
+        ],
+        "foreignKeys": [],
+        "indexes": [
+          {
+            "__className__": "serverpod.IndexDefinition",
+            "indexName": "box_draft_idx",
+            "elements": [
+              {
+                "__className__": "serverpod.IndexElementDefinition",
+                "type": 0,
+                "definition": "kind"
+              },
+              {
+                "__className__": "serverpod.IndexElementDefinition",
+                "type": 0,
+                "definition": "placeId"
+              },
+              {
+                "__className__": "serverpod.IndexElementDefinition",
+                "type": 0,
+                "definition": "key"
+              }
+            ],
+            "type": "btree",
+            "isUnique": true,
+            "isPrimary": false
+          }
+        ],
+        "managed": true
+      }
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "alterTable",
+      "alterTable": {
+        "__className__": "serverpod.TableMigration",
+        "name": "chat",
+        "schema": "public",
+        "addColumns": [
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "draftImages",
+            "fieldName": "draftImages",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:DraftImage>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "draftChips",
+            "fieldName": "draftChips",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:MessageChip>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "draftExtra",
+            "fieldName": "draftExtra",
+            "columnType": 0,
+            "isNullable": true,
+            "dartType": "String?"
+          }
+        ],
+        "deleteColumns": [],
+        "modifyColumns": [],
+        "addIndexes": [],
+        "deleteIndexes": [],
+        "addForeignKeys": [],
+        "deleteForeignKeys": [],
+        "warnings": []
+      }
+    },
+    {
+      "__className__": "serverpod.DatabaseMigrationAction",
+      "type": "alterTable",
+      "alterTable": {
+        "__className__": "serverpod.TableMigration",
+        "name": "issue_yours",
+        "schema": "public",
+        "addColumns": [
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "draftImages",
+            "fieldName": "draftImages",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:DraftImage>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "draftChips",
+            "fieldName": "draftChips",
+            "columnType": 8,
+            "isNullable": true,
+            "dartType": "List<protocol:MessageChip>?"
+          },
+          {
+            "__className__": "serverpod.ColumnDefinition",
+            "name": "draftExtra",
+            "fieldName": "draftExtra",
+            "columnType": 0,
+            "isNullable": true,
+            "dartType": "String?"
+          }
+        ],
+        "deleteColumns": [],
+        "modifyColumns": [],
+        "addIndexes": [],
+        "deleteIndexes": [],
+        "addForeignKeys": [],
+        "deleteForeignKeys": [],
+        "warnings": []
+      }
+    }
+  ],
+  "warnings": [],
+  "migrationApiVersion": 1
+}

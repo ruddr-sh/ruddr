@@ -10,24 +10,33 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/message_chip.dart' as _ilm8ku4h;
+import '../chats/draft_image.dart' as _idf2zsro;
 
 /// A message you staged in a chat (S118; chat.md, Stage a message, send
 /// another, bring it back): the box's words, set aside on the chat's
-/// staged list until you bring it back or discard it. Its images stay on
-/// the device that staged it, as the draft's do (A66).
+/// staged list until you bring it back or discard it, its pictures and
+/// its chips as the draft's were (S748).
 abstract class StagedMessage
     implements _is.SerializableModel, _is.ProtocolSerialization {
   StagedMessage._({
     required this.id,
     required this.text,
     required this.at,
+    this.images,
+    this.chips,
+    this.extra,
   });
 
   factory StagedMessage({
     required int id,
     required String text,
     required DateTime at,
+    List<_idf2zsro.DraftImage>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
+    String? extra,
   }) = _StagedMessageImpl;
 
   factory StagedMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -35,6 +44,17 @@ abstract class StagedMessage
       id: jsonSerialization['id'] as int,
       text: jsonSerialization['text'] as String,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      images: jsonSerialization['images'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_idf2zsro.DraftImage>>(
+              jsonSerialization['images'],
+            ),
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
+            ),
+      extra: jsonSerialization['extra'] as String?,
     );
   }
 
@@ -48,6 +68,14 @@ abstract class StagedMessage
   /// When the server staged it, by its own clock.
   DateTime at;
 
+  /// Its pictures, its chips and what the app keeps beside them, as
+  /// [ChatDraft]'s; null for none, as in one staged before S748.
+  List<_idf2zsro.DraftImage>? images;
+
+  List<_ilm8ku4h.MessageChip>? chips;
+
+  String? extra;
+
   /// Returns a shallow copy of this [StagedMessage]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -55,6 +83,11 @@ abstract class StagedMessage
     int? id,
     String? text,
     DateTime? at,
+    List<_idf2zsro.DraftImage>? images =
+        const _is.$UndefinedList<_idf2zsro.DraftImage>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    String? extra,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -63,6 +96,10 @@ abstract class StagedMessage
       'id': id,
       'text': text,
       'at': at.toJson(),
+      if (images != null)
+        'images': images?.toJson(valueToJson: (v) => v.toJson()),
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
+      if (extra != null) 'extra': extra,
     };
   }
 
@@ -73,6 +110,11 @@ abstract class StagedMessage
       'id': id,
       'text': text,
       'at': at.toJson(),
+      if (images != null)
+        'images': images?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (extra != null) 'extra': extra,
     };
   }
 
@@ -82,15 +124,23 @@ abstract class StagedMessage
   }
 }
 
+class _Undefined {}
+
 class _StagedMessageImpl extends StagedMessage {
   _StagedMessageImpl({
     required int id,
     required String text,
     required DateTime at,
+    List<_idf2zsro.DraftImage>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
+    String? extra,
   }) : super._(
          id: id,
          text: text,
          at: at,
+         images: images,
+         chips: chips,
+         extra: extra,
        );
 
   /// Returns a shallow copy of this [StagedMessage]
@@ -101,11 +151,23 @@ class _StagedMessageImpl extends StagedMessage {
     int? id,
     String? text,
     DateTime? at,
+    List<_idf2zsro.DraftImage>? images =
+        const _is.$UndefinedList<_idf2zsro.DraftImage>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
+    Object? extra = _Undefined,
   }) {
     return StagedMessage(
       id: id ?? this.id,
       text: text ?? this.text,
       at: at ?? this.at,
+      images: images is _is.UndefinedSentinel
+          ? this.images?.map((e0) => e0.copyWith()).toList()
+          : images,
+      chips: chips is _is.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
+      extra: extra is String? ? extra : this.extra,
     );
   }
 }

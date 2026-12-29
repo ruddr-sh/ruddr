@@ -322,6 +322,7 @@ class PagesEndpoint extends Endpoint {
   /// taken before writes nothing, and is answered with that one's entry, as
   /// a chat's send is (S301); an app built before S491 calls without. An
   /// agent's process is refused (§20, Only the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> note(
     Session session,
     int pageId,
@@ -334,18 +335,23 @@ class PagesEndpoint extends Endpoint {
     List<MessageChip>? chips,
     QuotedWords? words,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.pages.note(
-      pageId,
-      version: version,
-      path: path,
-      element: element,
-      address: address,
-      words: words,
-      text: text,
-      images: images ?? const [],
-      chips: chips ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.pages.note(
+        pageId,
+        version: version,
+        path: path,
+        element: element,
+        address: address,
+        words: words,
+        text: text,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 
@@ -353,6 +359,7 @@ class PagesEndpoint extends Endpoint {
   /// (S84), its [chips] (S230) and its [sendId] (S491), as [note] takes
   /// them. Returns its entry. An agent's process is refused (§20, Only the
   /// app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> write(
     Session session,
     int pageId,
@@ -361,14 +368,19 @@ class PagesEndpoint extends Endpoint {
     List<ChatImage>? images,
     List<MessageChip>? chips,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.pages.write(
-      pageId,
-      note,
-      text,
-      images: images ?? const [],
-      chips: chips ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.pages.write(
+        pageId,
+        note,
+        text,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 
@@ -405,6 +417,7 @@ class PagesEndpoint extends Endpoint {
   /// nothing, and is answered with the edit that one made, as
   /// [this.note]'s is (S491); an app built before S497 calls without. An
   /// agent's process is refused (§20, Only the app speaks for you).
+  /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> edit(
     Session session,
     int pageId,
@@ -413,14 +426,19 @@ class PagesEndpoint extends Endpoint {
     List<ChatImage>? images,
     List<MessageChip>? chips,
     String? sendId,
+    DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.pages.edit(
-      pageId,
-      note,
-      text,
-      images: images ?? const [],
-      chips: chips ?? const [],
-      sendId: sendId,
+    return RuddrServices.sentFrom(
+      box,
+      sendId,
+      () => RuddrServices.pages.edit(
+        pageId,
+        note,
+        text,
+        images: images ?? const [],
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 
