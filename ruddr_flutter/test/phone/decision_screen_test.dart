@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
+import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
@@ -1762,6 +1763,39 @@ void main() {
         expect(answer.options, ['1', '3']);
         expect(answer.text, 'Both.');
       });
+
+      testWidgets(
+        "when you write Which is cheaper? on the question's page, send it and swipe back to 3, "
+        'then 3 reads Ticked, over Answer 1, 3.',
+        (tester) async {
+          await tickOneAndThree(tester);
+
+          await swipeRight(tester);
+          await swipeRight(tester);
+          await swipeRight(tester);
+          await tester.enterText(decisionField, 'Which is cheaper?');
+          await tester.pump(draftPause);
+          await deliver(tester);
+          await tapAndSettle(tester, onDecision(find.byType(SendButton)));
+          await deliver(tester);
+          await swipeLeft(tester);
+          await swipeLeft(tester);
+          await swipeLeft(tester);
+
+          expect(
+            (
+              notes: [
+                for (final (_, note) in backend.decided) note.text,
+              ].join(),
+              ticked: onDecision(buttonSaying('Ticked')).evaluate().length,
+              answers: onDecision(
+                buttonSaying('Answer 1, 3'),
+              ).evaluate().length,
+            ),
+            (notes: 'Which is cheaper?', ticked: 1, answers: 1),
+          );
+        },
+      );
 
       testWidgets(
         "when you tap Answer, its agent replies, and you open P3 again at 3's page, "

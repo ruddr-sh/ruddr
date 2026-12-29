@@ -141,16 +141,17 @@ class DecisionFoot extends HookConsumerWidget {
 
     // ↑: your words, as a note on what the pin says: what an answer that
     // didn't go left picked stays out of it, and on the phone, which has no
-    // pin, it goes on the question. The phone's keyboard goes as it does, as
+    // pin, it goes on the question, what you picked staying as its options'
+    // own pages show it (A553). The phone's keyboard goes as it does, as
     // the composer's Send puts it away (phone.md, *Send puts the keyboard
     // away*; L129, L174).
     void send() {
       final field = ref.read(decisionFieldProvider(id));
       if (field.words.trim().isEmpty) return;
-      if (field.picked.isNotEmpty) notifier.pickJust(const []);
+      if (!phone && field.picked.isNotEmpty) notifier.pickJust(const []);
       if (phone && field.pin != 'q') notifier.pinTo('q');
       if (onPhone) focus.unfocus();
-      unawaited(notifier.give(decision, view));
+      unawaited(notifier.give(decision, view, note: phone));
     }
 
     // What answers: the foot passes on as [whenGiven] says, in the frame
@@ -408,19 +409,11 @@ FootAnswer? listAnswerOf(
   DecisionGiving? going,
 }) {
   if (decision.kind == DecisionKind.check) return null;
-  final given = switch (going) {
-    DecisionGiving(note: false, :final options) => options,
-    _ => null,
-  };
-  final options =
-      given ??
-      [
-        for (final option in view.options)
-          if (picked.contains(option.id)) option.id,
-      ];
+  final given = going != null && !going.note;
+  final options = answeredWith(view, picked: picked, going: going);
   if (options.isNotEmpty) return FootAnswer.of(options);
   return decision.kind == DecisionKind.several &&
-          (given != null || repicked || !decision.answerWaits)
+          (given || repicked || !decision.answerWaits)
       ? const FootAnswer(
           key: 'none',
           options: [],

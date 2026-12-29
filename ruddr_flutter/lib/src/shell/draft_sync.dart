@@ -817,7 +817,7 @@ class DraftSync {
     writes.pause = null;
     final keep = _keeperOf(key);
     if (keep == null) return;
-    final held = holds(key);
+    final held = holds(key).kept;
     // What the server has already, or a box no one wrote in, which it knows
     // nothing of.
     if (writes.writing == 0 &&

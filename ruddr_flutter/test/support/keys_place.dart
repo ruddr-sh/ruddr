@@ -6,10 +6,12 @@ import 'package:ruddr_flutter/src/shell/chat_threads.dart'
     show ReplyCard, ThreadBox;
 import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
+import 'package:ruddr_flutter/src/shell/file_threads.dart' show NewFileNote;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 
 import 'app.dart' show deliver;
+import 'images.dart' show drawnInField;
 import 'motion.dart';
 
 /// A window with room for a chat and its side panel, one with room for one
@@ -33,7 +35,16 @@ Future<void> resizeTo(WidgetTester tester, Size to) async {
 }
 
 /// What a box is of, as far as where the keys stand.
-enum BoxOf { chat, decision, thread, newThread, review, page, another }
+enum BoxOf {
+  chat,
+  decision,
+  thread,
+  newThread,
+  review,
+  page,
+  fileNote,
+  another,
+}
 
 /// The box the keys stand in, with what's written in it and how far in it
 /// your cursor stands; null while they stand in none.
@@ -57,12 +68,24 @@ enum BoxOf { chat, decision, thread, newThread, review, page, another }
         ? BoxOf.review
         : within<PagePane>()
         ? BoxOf.page
+        : within<NewFileNote>()
+        ? BoxOf.fileNote
         : within<DecisionPane>()
         ? BoxOf.decision
         : BoxOf.another,
     words: value.text,
     cursor: value.selection.extentOffset,
   );
+}
+
+/// The box the keys stand in, with what it draws: its words, each picture in
+/// its place as its number, as `<1>`; null while they stand in none.
+({BoxOf of, String draws})? boxDrawnWithKeys(WidgetTester tester) {
+  final box = boxWithKeys(tester);
+  if (box == null) return null;
+  final field = FocusManager.instance.primaryFocus!.context!
+      .findAncestorStateOfType<EditableTextState>()!;
+  return (of: box.of, draws: drawnInField(tester, find.byWidget(field.widget)));
 }
 
 /// Types [word], its letters small, where the keys are: a box takes it at your

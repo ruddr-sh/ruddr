@@ -43,7 +43,6 @@ import 'named_files.dart' show SaidIn, saidIn;
 import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
-import 'phone_decision.dart' show phoneTicksProvider;
 import 'side_panel.dart';
 import 'margin.dart' show useUnreadMarks;
 import 'thread_landing.dart';
@@ -325,12 +324,16 @@ class DecisionPages {
   const DecisionPages({
     required this.decision,
     required this.options,
+    required this.picked,
     required this.page,
     required this.foot,
   });
 
   final Decision decision;
   final List<DecisionBlock> options;
+
+  /// The options you picked, by id ([picksOf]).
+  final List<String> picked;
 
   /// The page at an index, the question's 0, whose options each go to theirs
   /// with [go].
@@ -420,6 +423,9 @@ class _Decision extends HookConsumerWidget {
         decision.open &&
         (decision.answered == null || decision.answerWaits) &&
         decision.kind != DecisionKind.check;
+    final yourPicks = picks
+        ? picksOf(decision, picked: picked, repicked: repicked, going: going)
+        : const <String>[];
     final agent = ref.watch(agentNameProvider(decision.chat));
     // Your latest answer, and what of yours its agent replied to last
     // (design page 2's round 2).
@@ -469,9 +475,7 @@ class _Decision extends HookConsumerWidget {
       read: read,
       shape: shape,
       // On the phone's pages an option is ticked at its own page's foot.
-      picked: picks && layout != DecisionLayout.pages
-          ? picksOf(decision, picked: picked, repicked: repicked, going: going)
-          : const [],
+      picked: layout == DecisionLayout.pages ? const [] : yourPicks,
       pageStandsAt: onPage ? pageStandsAt : null,
       onPick: picks ? (option) => field.pick(decision, option.id) : null,
       patched: patched,
@@ -598,6 +602,7 @@ class _Decision extends HookConsumerWidget {
           DecisionPages(
             decision: decision,
             options: options,
+            picked: yourPicks,
             page: (at, go) => at == 0
                 // At its foot, its thread's, which stands well clear of its
                 // box (L94), it follows what comes in (L69), and goes there
@@ -3332,8 +3337,8 @@ class _RenderOptionRoom extends RenderBox
 /// option, as `Answer B`, and answers with it and your words at once, or of
 /// several, its tick beside Answer, which names what you ticked, as
 /// `Answer A, C`, and answers with that. The box stays as you swipe,
-/// your words and the keys with it. Once the server takes an answer, what
-/// you ticked is unticked.
+/// your words and the keys with it. What you tick is what you picked in the
+/// decision's box, on any device ([decisionFieldProvider]; A553).
 class _PageFoot extends ConsumerWidget {
   const _PageFoot({
     required this.look,
@@ -3351,20 +3356,21 @@ class _PageFoot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final _Look(:decision, :view) = look;
-    final ticks = ref.watch(phoneTicksProvider(decision.id));
+    final id = decision.id;
+    final picked = ref.watch(
+      decisionFieldProvider(id).select((field) => field.picked),
+    );
+    final going = ref.watch(answersGoingProvider.select((all) => all[id]));
     // What the page's Answer answers with: its option, or of several, what
-    // you ticked, in the decision's order; none until you tick, as your
-    // answer that waits for Send notes shows as the ticks until you tick
-    // again (L218).
+    // you ticked; none until you tick, as your answer that waits for Send
+    // notes shows as the ticks until you tick again (L218).
     final answer = switch (option) {
       null => null,
       final option when decision.kind == DecisionKind.several => FootAnswer.of(
-        ticks == null || ticks.isEmpty
-            ? null
-            : [
-                for (final each in view.options)
-                  if (ticks.contains(each.id)) each.id,
-              ],
+        switch (answeredWith(view, picked: picked, going: going)) {
+          [] => null,
+          final options => options,
+        },
         // The page's, so that its tick stays in place as you tick it.
         key: option.id,
         beside: _TickButton(decision: decision, option: option),
@@ -3376,17 +3382,7 @@ class _PageFoot extends ConsumerWidget {
       view: view,
       shown: look.shown,
       answer: answer,
-      // What you ticked is unticked as it passes on, or as the server
-      // takes it.
-      whenGiven: () {
-        final given = whenGiven();
-        final ticks = ref.read(phoneTicksProvider(decision.id).notifier);
-        return (answer, {required leaves}) {
-          final passed = given(answer, leaves: leaves);
-          if (passed || leaves) ticks.clear();
-          return passed;
-        };
-      },
+      whenGiven: whenGiven,
     );
   }
 }
@@ -3403,17 +3399,29 @@ class _TickButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = decision.id;
+    final (:picked, :repicked) = ref.watch(
+      decisionFieldProvider(
+        id,
+      ).select((field) => (picked: field.picked, repicked: field.repicked)),
+    );
+    final going = ref.watch(answersGoingProvider.select((all) => all[id]));
+    final given = going != null && !going.note;
     // Your answer that waits for Send notes shows as the ticks until you
-    // tick again (L218).
-    final ticks =
-        ref.watch(phoneTicksProvider(id)) ?? decision.waitingPicks ?? const [];
+    // tick again (L218), and one on its way as it gave them, taking no press
+    // (L197).
+    final ticks = given
+        ? going.options
+        : picksOf(decision, picked: picked, repicked: repicked);
     final ticked = ticks.contains(option.id);
     return Button(
       label: ticked ? 'Ticked' : 'Tick ${option.id}',
       glyph: ticked ? Glyphs.check : null,
       wide: true,
-      onPressed: () =>
-          ref.read(phoneTicksProvider(id).notifier).tick(decision, option.id),
+      onPressed: given
+          ? null
+          : () => ref
+                .read(decisionFieldProvider(id).notifier)
+                .pick(decision, option.id),
     );
   }
 }
