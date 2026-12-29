@@ -378,6 +378,10 @@ abstract base class AgentProgram {
   /// whose lines alone tell its goal, and where its store can't be read.
   GoalStands? goalHeldIn(String home, String session, {String? logins}) => null;
 
+  /// Whether its own store tells its goal as it stands ([goalHeldIn]), its
+  /// lines only who changed it (S534): Codex's.
+  bool get storeTellsGoal => false;
+
   /// Whether it keeps a loop Ruddr reads, its facts [goalFactsOf] tells
   /// (S531; AgentCan.loops): Claude's and Grok's.
   bool get keepsLoops => false;
@@ -407,8 +411,14 @@ abstract base class AgentProgram {
 
   /// Whether the stop of its turn, with its [stopKey], pauses its goal, which
   /// the resume after a pause of Ruddr's puts back going with its `/goal
-  /// resume` (S534): Codex's.
+  /// resume` (S534): Codex's and Grok's; or, with none, with a line of
+  /// Ruddr's (S787; [resumesGoalByCommand]): Claude's, which waits for a
+  /// message once its turn is stopped (L182).
   bool get stopPausesGoal => false;
+
+  /// Whether its `/goal resume` puts its goal back going. Claude has none: a
+  /// turn goes on toward its goal, whatever starts it (L182).
+  bool get resumesGoalByCommand => true;
 
   /// A reader of the choices its transcript names it last ran with, from
   /// the transcript's end (launchNamedIn).

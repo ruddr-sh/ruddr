@@ -209,6 +209,21 @@ final class ChatGoalReader {
     agents: agents,
   );
 
+  /// Chat [chatId]'s goal that nothing works toward, read as [activeAtEnd]
+  /// reads its own (S787; [GoalBook.stopped]). Null for none.
+  Future<StoppedGoal?> stopped(
+    int chatId,
+    AgentKind kind,
+    List<String> paths, {
+    Map<String, AgentKind> agents = const {},
+  }) => _readings.read(
+    chatId,
+    kind,
+    paths,
+    (readings) => readings.lastOrNull?.book.stopped,
+    agents: agents,
+  );
+
   /// Forgets what chat [chatId]'s readings kept, its file too (S101;
   /// Delete).
   Future<void> forget(int chatId) => _readings.forget(chatId);

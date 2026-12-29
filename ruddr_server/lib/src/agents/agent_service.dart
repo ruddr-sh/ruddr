@@ -55,7 +55,13 @@ import '../transcripts/chat_tail.dart'
     show QueuedMessage, TailDequeued, TailEvent, TailItems, TailNoteIn;
 import '../transcripts/file_tail.dart' show FileTail;
 import '../transcripts/goal_book.dart'
-    show GoalStands, goalResumeCommand, loopCommandOf, typedGoalOf;
+    show
+        GoalStand,
+        GoalStands,
+        StoppedGoal,
+        goalResumeCommand,
+        loopCommandOf,
+        typedGoalOf;
 import '../transcripts/handover_note.dart' show NotedTranscript, handoverNote;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/packed_transcript.dart';
@@ -2060,7 +2066,7 @@ final class AgentService {
       model: chat == null ? null : _windowModelOf(chat),
       goalGoing:
           (_programOf(chatId)?.stopPausesGoal ?? false) &&
-          goal?.state == ChatGoalState.working,
+          _goalUnderWay(chatId, held: goal),
       goalOutOfUsage: goal?.outOfUsage ?? false,
       waits: _waits,
     );
@@ -3566,6 +3572,35 @@ final class AgentService {
   /// The list's, set once it's made; none without it.
   Future<ChatGoal?> Function(int chatId)? goalActiveAtEnd;
 
+  /// Chat `chatId`'s goal as it was last read (S787; ChatGoals.standOf): how
+  /// it stands as a pause finds it, for an agent with no store of its own that
+  /// tells it. The server's, set as it starts; none without it.
+  ChatGoal? Function(int chatId)? goalOf;
+
+  /// Whether chat `chatId`'s goal was read since this server started (S787;
+  /// ChatGoals.standOf): until then [goalOf] knows of none, and what its
+  /// record kept stands. The server's, set as it starts; read without it.
+  bool Function(int chatId)? goalWasRead;
+
+  /// Chat `chatId`'s goal that nothing works toward, as its transcripts tell it
+  /// now (S787; TranscriptService.goalStopped). The list's,
+  /// set once it's made; none without it.
+  Future<StoppedGoal?> Function(int chatId)? goalStopped;
+
+  /// Chat `chatId`'s goal and loop, read from its transcripts now (S787;
+  /// TranscriptService.goals). The list's, set once it's made; none without it.
+  Future<GoalStand> Function(int chatId)? goalNow;
+
+  /// Reads chat `chatId`'s goal again, as what its lines tell since its last
+  /// read, and has it told ([goalMoved]) before it's done (S787;
+  /// ChatGoals.readNow). Set where the server reads them; none without it.
+  Future<void> Function(int chatId)? goalRead;
+
+  /// Whether a read of chat `chatId`'s goal is under way (S787;
+  /// ChatGoals.reading), so that [goalOf] may be older than its lines. Set
+  /// where the server reads them; none is without it.
+  bool Function(int chatId)? goalReading;
+
   /// Resolves once the transcript the server writes for the session of hc
   /// terminal `terminal` holds what its agent keeps of it now (S541;
   /// TranscriptMirrors.caughtUp): Grok's, whose store tells how its goal
@@ -3634,7 +3669,8 @@ final class AgentService {
   /// nothing: its ask didn't go in. An agent with a store of its own owes one
   /// only where a pause of Ruddr's stopped its goal, or its account's limit,
   /// over since, which that store tells ([_goalStopped], [_goalPastLimit];
-  /// S534).
+  /// S534). Claude's, which has no such command, goes on with the turn of
+  /// "Continue where you stopped.", Ruddr's own line (S787).
   Future<void> _typeGoal(
     int chatId,
     String terminal, {
@@ -3644,10 +3680,14 @@ final class AgentService {
     final String send;
     try {
       await mirrorCaughtUp?.call(terminal);
-      if (!_goalStopped(chatId, terminal) &&
+      if (!await _goalStopped(chatId, terminal) &&
           !_goalPastLimit(chatId) &&
           await goalActiveAtEnd?.call(chatId) == null) {
         _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
+        return;
+      }
+      if (!(_programOf(chatId)?.resumesGoalByCommand ?? true)) {
+        await _typeAsked(chatId, terminal, resumeNoteOf(resumeLine), ask: ask);
         return;
       }
       send = await sendOnce.goalResumed(chatId);
@@ -3700,16 +3740,80 @@ final class AgentService {
     await _send(terminal, goalResumeCommand);
   }
 
-  /// Whether the goal of chat [chatId], whose agent's own store tells it, stands
-  /// as a pause of Ruddr's that stopped its turn left it (S534;
-  /// [m.PauseRec.goalGoing]): paused, and changed by nobody since its agent came
-  /// back in [terminal].
-  bool _goalStopped(int chatId, String terminal) {
-    final goal = _goalHeldNow(chatId);
+  /// Whether chat [chatId]'s goal is under way (S534, S787): as its agent's own
+  /// store holds it, or, for one with none, as its transcripts were last read,
+  /// Claude's between its checks too, and not one that waits for your message.
+  /// [held] is what that store holds, read once for all a step asks of it.
+  /// One that no server has read since it started stands as its record kept it:
+  /// an agent at rest writes no line that would have it read.
+  bool _goalUnderWay(int chatId, {required GoalStands? held}) {
+    if (_programOf(chatId)?.storeTellsGoal ?? false) {
+      return _underWay(held?.state);
+    }
+    if (!(goalWasRead?.call(chatId) ?? true)) {
+      return _moves.recordOf(chatId)?.liveTerminal?.goalGoing ?? false;
+    }
+    return _underWay(goalOf?.call(chatId)?.state);
+  }
+
+  /// Whether a goal that stands [state] is under way: not one paused, stalled
+  /// or waiting for your message, nor none.
+  static bool _underWay(ChatGoalState? state) => switch (state) {
+    ChatGoalState.working ||
+    ChatGoalState.unchecked ||
+    ChatGoalState.checking => true,
+    _ => false,
+  };
+
+  /// Whether chat [chatId]'s goal was under way as its agent's process ended,
+  /// as its store or its transcripts tell it now (S787): one that end paused,
+  /// as Grok's does, among them. Null where neither can be read: its record's
+  /// word stands.
+  Future<bool?> _goalLeftGoing(int chatId) async {
+    final program = _programOf(chatId);
+    if (!(program?.stopPausesGoal ?? false)) return false;
+    if (program!.storeTellsGoal) {
+      return _underWay(_goalHeldNow(chatId)?.state);
+    }
+    final read = goalNow;
+    if (read == null) return null;
+    try {
+      return _underWay((await read(chatId)).goal?.state) ||
+          (program.endPausesGoal &&
+              await goalActiveAtEnd?.call(chatId) != null);
+    } on Object catch (error) {
+      _log('chat $chatId\'s goal wasn\'t read: $error');
+      return null;
+    }
+  }
+
+  /// Tells chat [chatId]'s record that its goal moved (S787;
+  /// ChatGoals.moved), which an agent at rest hears by no line of its turn's.
+  void goalMoved(int chatId) {
+    if (_moves.recordOf(chatId)?.liveTerminal == null) return;
+    _report(chatId, const m.GoalMoved());
+  }
+
+  /// Whether the goal of chat [chatId] stands as a pause of Ruddr's that stopped
+  /// its turn left it (S534; [m.PauseRec.goalGoing]), touched by nobody since its
+  /// agent came back in [terminal]: paused before that in its agent's own store;
+  /// or, for one with none, where its record says a pause of Ruddr's stopped it
+  /// (S787; [m.TerminalRec.goalStopped]), with no turn since, which goes on
+  /// toward it by itself, whether yours or that of Ruddr's own line.
+  Future<bool> _goalStopped(int chatId, String terminal) async {
     final back = gateway.terminals[terminal]?.createdMs;
-    return goal?.state == ChatGoalState.paused &&
-        back != null &&
-        goal!.at.millisecondsSinceEpoch < back;
+    if (back == null) return false;
+    if (_programOf(chatId)?.storeTellsGoal ?? false) {
+      final goal = _goalHeldNow(chatId);
+      return goal?.state == ChatGoalState.paused &&
+          goal!.at.millisecondsSinceEpoch < back;
+    }
+    final live = _moves.recordOf(chatId)?.liveTerminal;
+    if (live?.address != terminal || !live!.goalStopped) return false;
+    final stopped = await goalStopped?.call(chatId);
+    if (stopped == null) return false;
+    final began = stopped.turnBeganAt;
+    return began == null || began.millisecondsSinceEpoch < back;
   }
 
   /// Types into [terminal], for chat [chatId]'s record's [ask], its
@@ -4048,6 +4152,18 @@ final class AgentService {
       // typed and hasn't taken: it waits for its resume.
       if (record?.openPause?.by != null) {
         await _takeUntakenAlong(chatId, terminal);
+      }
+      // A turn that met its goal, or gave it up, ends as it's told so: its
+      // record has that before its terminal goes, whose word stands then. So
+      // with a read of its goal under way: one begun before you stopped that
+      // goal could tell it going as the terminal ends, and the read after it,
+      // which tells it stopped, come once no terminal is there to take it.
+      if (record?.openPause != null &&
+          ((record?.latestTerminal?.goalGoing ?? false) ||
+              (goalReading?.call(chatId) ?? false))) {
+        await goalRead?.call(chatId);
+        // Told here too: a first read that finds no goal tells of no change.
+        goalMoved(chatId);
       }
       // Gone meanwhile, as its end asked again ended it (hc back): nothing
       // left to end.
@@ -4676,6 +4792,12 @@ final class AgentService {
             ended: record?.latestTerminal,
           )
         : const <String>{};
+    // Read again only for one its record had under way, as it may have been met
+    // while the server was down: a goal's first read reads its transcript whole.
+    final goalGoing =
+        waits && lost != null && (record?.latestTerminal?.goalGoing ?? false)
+        ? await _goalLeftGoing(chatId)
+        : null;
     await _told(
       chatId,
       m.TranscriptsRead(
@@ -4684,6 +4806,7 @@ final class AgentService {
         turnIn: turnIn,
         left: left,
         calls: calls,
+        goalGoing: goalGoing,
         forLoss: waits,
       ),
     );

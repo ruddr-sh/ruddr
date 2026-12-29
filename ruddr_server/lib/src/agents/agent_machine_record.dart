@@ -1035,7 +1035,9 @@ final class AgentRecord {
       pausedAtRest && held == 0 && !workWaits;
 
   /// Whether Pause all took its agent at rest (S783): its turn was over as
-  /// its terminal ended, and it had left nothing running, nor waited on you.
+  /// its terminal ended, and it had left nothing running, its goal among it
+  /// ([TerminalRec.leftRunning]), nor waited on you, nor did its pause stop
+  /// that goal, which its resume puts back going (S787).
   /// Nothing of its own is left to come back to; what came for it since
   /// [nothingToResume] tells.
   bool get pausedAtRest => switch ((openPause ?? donePause, latestTerminal)) {
@@ -1050,6 +1052,7 @@ final class AgentRecord {
           !pause.tookTry &&
           !pause.cuts &&
           !pause.cut &&
+          !pause.goalGoing &&
           t.session &&
           !t.lossUnread &&
           !t.inTurn &&
@@ -1063,8 +1066,8 @@ final class AgentRecord {
   };
 
   /// Whether its agent stands at rest on its terminal with nothing under way
-  /// (S783; shell.md, A handbrake, not a button): its turn over, no command
-  /// or wake of its left running, nothing held for it, waiting on nothing.
+  /// (S783; shell.md, A handbrake, not a button): its turn over, no command,
+  /// wake or goal of its left running, nothing held for it, waiting on nothing.
   bool get restsNow =>
       settled &&
       openInterruption == null &&

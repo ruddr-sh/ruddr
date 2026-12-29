@@ -202,6 +202,14 @@ final class ClaudeProgram extends AgentProgram {
   @override
   Set<String> get goalWords => claudeGoalWords;
 
+  /// Its goal waits for a message once its turn is stopped, after a resume
+  /// too (L182): the turn of Ruddr's own line goes on with it (S787).
+  @override
+  bool get stopPausesGoal => true;
+
+  @override
+  bool get resumesGoalByCommand => false;
+
   /// Its goal cleared, however it stands: Claude's `/goal` has no pause
   /// (L182).
   @override

@@ -380,6 +380,7 @@ abstract final class AgentMachine {
     } else if (move is TeamMoved ||
         move is PauseDue ||
         move is RoomChanged ||
+        move is GoalMoved ||
         move is WindowChanged) {
       // Nothing of its own: the rules look again.
     } else if (move case TranscriptsRead(
@@ -388,6 +389,7 @@ abstract final class AgentMachine {
       :final turnIn,
       :final left,
       :final calls,
+      :final goalGoing,
       forLoss: true,
     )) {
       _readAfterLoss(
@@ -397,6 +399,7 @@ abstract final class AgentMachine {
         turnIn: turnIn,
         left: left,
         calls: calls,
+        goalGoing: goalGoing,
       );
     } else if (move is TranscriptsRead) {
       // Nothing of its own: the rules look again.
@@ -419,7 +422,8 @@ abstract final class AgentMachine {
   /// open then ([atRest]), as its record may not know, a turn ended, or
   /// begun, while the server was down, and what its agent left running
   /// past its turn there ([left]), a command that ended or a wake set
-  /// meanwhile included. Only a read made for that loss tells it
+  /// meanwhile included, and whether its goal was under way ([goalGoing];
+  /// S787). Only a read made for that loss tells it
   /// ([TranscriptsRead.forLoss]): one begun while the loss was still being
   /// stored read nothing of [left]. A read that gives no answer, either of
   /// them, goes by what its record last heard of that terminal
@@ -441,6 +445,7 @@ abstract final class AgentMachine {
     TranscriptPlace? turnIn,
     WorkLeft? left,
     Set<String> calls = const {},
+    bool? goalGoing,
   }) {
     final record = step.record;
     final heard = record.latestTerminal;
@@ -465,7 +470,7 @@ abstract final class AgentMachine {
                     left.wakes,
                     left.crons,
                   ))
-            .copyWith(lossUnread: false);
+            .copyWith(lossUnread: false, goalGoing: goalGoing);
     // One a pause ended comes back as you resume it, never by itself: its
     // resume tells what its terminal ended, a turn only a restart cut
     // (S683; [TerminalRec.owesLine]).

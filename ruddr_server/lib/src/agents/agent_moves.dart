@@ -333,7 +333,8 @@ final class AgentMoves {
     // whether its loss waits on that read, which a start makes for one a
     // server stopped before deciding. So is one
     // that opens or closes its live terminal's turn, or has it wait on you
-    // or no more, which a restart that finds it lost goes on with (S233).
+    // or no more, or whose goal comes under way or no more (S787), which a
+    // restart that finds it lost goes on with (S233).
     // So is each change to what it holds (S296): a restart that read a
     // batch open whose messages went in kept its agent at work for good.
     // And so is each step of its pause (S699): a restart that finds its
@@ -347,6 +348,8 @@ final class AgentMoves {
         before.liveTerminal?.inTurn != moved.record.liveTerminal?.inTurn ||
         before.liveTerminal?.waitedOnYou !=
             moved.record.liveTerminal?.waitedOnYou ||
+        before.liveTerminal?.goalGoing !=
+            moved.record.liveTerminal?.goalGoing ||
         // And what it waits on you for (S744).
         before.liveTerminal?.waitsFor != moved.record.liveTerminal?.waitsFor ||
         before.liveTerminal?.denied.length !=

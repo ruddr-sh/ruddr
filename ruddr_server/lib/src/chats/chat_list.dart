@@ -126,7 +126,9 @@ final class ChatList {
       ..leftRunning = transcripts.leftRunning
       ..callsAtEnd = transcripts.callsAtEnd
       ..loopDroppedOnResume = transcripts.loopDroppedOnResume
-      ..goalActiveAtEnd = transcripts.goalActiveAtEnd;
+      ..goalActiveAtEnd = transcripts.goalActiveAtEnd
+      ..goalStopped = transcripts.goalStopped
+      ..goalNow = transcripts.goals;
   }
 
   final AgentService agents;

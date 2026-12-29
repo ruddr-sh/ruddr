@@ -530,9 +530,10 @@ abstract final class _Rules {
     final tells =
         t.owesLine != null ||
         (move.kind == MoveKind.tryAgain &&
-            // A restart's that ended its agent's wakes alone asks nothing of it:
-            // its loop is set again once it rests (S532; [_loop]).
-            !(record.openInterruption?.wakesAlone ?? false) &&
+            // A restart's that ended its agent's wakes or its goal alone asks
+            // nothing of it: its loop is set again once it rests (S532;
+            // [_loop]), and its goal goes on (S787; [_goal]).
+            !(record.openInterruption?.asksNothing ?? false) &&
             // A try on another subscription (S204) goes on with the turn its
             // limit stopped, whose terminal went with its turns, on its restart
             // or on a launch after hc refused that one's; one from a restart's
@@ -2014,8 +2015,8 @@ abstract final class _Rules {
   /// What the restart that lost [t] ended of its agent's work (S452): its
   /// turn, when [turn] tells it was open, and what it left running past its
   /// turn ([TerminalRec.leftRunning]): its commands, those the terminal
-  /// before it ended and its line hadn't told yet too (S683), its wakes and
-  /// its crons.
+  /// before it ended and its line hadn't told yet too (S683), its wakes,
+  /// its crons and its goal (S787).
   static Set<RestartEnded> restartEnded(
     TerminalRec t, {
     required bool turn,
@@ -2025,6 +2026,7 @@ abstract final class _Rules {
       if (t.tasks.isNotEmpty || t.owesLine != null) RestartEnded.commands,
       if (t.wakes.isNotEmpty) RestartEnded.wakes,
       if (t.crons.isNotEmpty) RestartEnded.crons,
+      if (t.goalGoing) RestartEnded.goal,
     },
   };
 
@@ -2050,20 +2052,25 @@ abstract final class _Rules {
   }
 
   /// Its live terminal keeps whether its turn is open as hc's word and its
-  /// transcript tell it, and whether it waits on you (S233): a restart
-  /// reads what it kept, as hc's word went with the terminal. Kept only
-  /// once hc has told a word of it: a record restored at a start keeps
-  /// what it stored until hc tells again.
+  /// transcript tell it, whether it waits on you (S233), and whether its
+  /// goal is under way (S787): a restart reads what it kept, as hc's word
+  /// went with the terminal. Kept only once hc has told a word of it: a
+  /// record restored at a start keeps what it stored until hc tells again.
   static void _inTurn(_Step s) {
     final live = s.record.liveTerminal;
     if (live == null ||
         live.status == AgentState.unknown ||
         (live.inTurn == live.turnOpen &&
-            live.waitedOnYou == live.blockedOnYou)) {
+            live.waitedOnYou == live.blockedOnYou &&
+            live.goalGoing == s.world.goalGoing)) {
       return;
     }
     s.terminal(
-      live.copyWith(inTurn: live.turnOpen, waitedOnYou: live.blockedOnYou),
+      live.copyWith(
+        inTurn: live.turnOpen,
+        waitedOnYou: live.blockedOnYou,
+        goalGoing: s.world.goalGoing,
+      ),
     );
   }
 

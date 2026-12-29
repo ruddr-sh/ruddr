@@ -62,11 +62,18 @@ final class ChatGoals {
   /// its first.
   GoalStand? standOf(int chatId) => _stands[chatId];
 
+  /// Whether a read of chat [chatId]'s goal and loop is under way: what
+  /// [standOf] gives may be older than its lines.
+  bool reading(int chatId) => _reads.containsKey(chatId);
+
   /// Reads chat [chatId]'s goal and loop again, at each line its tail
-  /// reads, as [events] tell them.
+  /// reads, as [events] tell them; and once as its tail first tells anything,
+  /// as a turn under way since before this server started (S787).
   void follow(Stream<({int chatId, TailEvent event})> events) {
     _following ??= events.listen((told) {
-      if (told.event is TailWrote) unawaited(readNow(told.chatId));
+      if (told.event is TailWrote || standOf(told.chatId) == null) {
+        unawaited(readNow(told.chatId));
+      }
     });
   }
 

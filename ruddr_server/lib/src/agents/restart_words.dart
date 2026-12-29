@@ -48,7 +48,7 @@ const pausedWords = 'you were paused';
 /// of them again. The wakes it had set it names none of: those are its
 /// loop's at its own pace, which Ruddr sets again itself once it rests
 /// (S532; goals/p1 A, the coordinator's answer 2), and a restart that ended
-/// them alone types no line at all (InterruptionRec.wakesAlone):
+/// them alone types no line at all (InterruptionRec.asksNothing):
 ///
 /// - "WSL restarted at 22:17, ending the command you had running, `sleep
 ///   300`: run again what was in flight, and go on from there."
