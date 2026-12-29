@@ -139,7 +139,7 @@ void main() {
         });
 
         test('then the app is told it lacks the call.', () {
-          expect(end, isA<ServerpodClientNotFound>());
+          expect('$end', 'ServerLacks: drafts.putUp');
         });
 
         test('then none of its 300,000 bytes went.', () {

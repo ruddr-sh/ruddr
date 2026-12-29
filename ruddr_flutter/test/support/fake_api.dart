@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:ruddr_client/note_words.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/model/picture.dart';
@@ -32,6 +33,19 @@ wire.ChatModel wireModelOf(
 /// one the test drives, each page it reads is one the test set, and each
 /// call it makes stays on record.
 class FakeApi implements ServerApi {
+  /// The calls and streams it lacks, each by its endpoint and its method, as
+  /// `notes.setTitle`: the server is older than the app, and answers for each
+  /// what the app's client makes of an older one's answer (A642).
+  final lacks = <String>{};
+
+  void _has(String call) {
+    if (lacks.contains(call)) throw ServerLacks(call);
+  }
+
+  /// [call]'s stream of [events], or the end that a server without it gives.
+  Stream<T> _streamOf<T>(String call, Stream<T> events) =>
+      lacks.contains(call) ? Stream.error(ServerLacks(call)) : events;
+
   /// Each opening of the rail's rows, in order.
   final lists = <StreamController<wire.ChatListEvent>>[];
 
@@ -1265,7 +1279,8 @@ class FakeApi implements ServerApi {
   final draftsTold = StreamController<wire.DraftsEvent>.broadcast(sync: true);
 
   @override
-  Stream<wire.DraftsEvent> watchDrafts() => draftsTold.stream;
+  Stream<wire.DraftsEvent> watchDrafts() =>
+      _streamOf('drafts.watch', draftsTold.stream);
 
   /// Each box's draft written, in order.
   final boxDrafts = <wire.PlaceDraft>[];
@@ -1380,7 +1395,7 @@ class FakeApi implements ServerApi {
     calls.add(['findInChat', chatId, words]);
     final finds = StreamController<wire.ChatFound>();
     chatFinds.putIfAbsent(chatId, () => []).add(finds);
-    return finds.stream;
+    return _streamOf('chat.find', finds.stream);
   }
 
   /// Each chat's artifacts and links, by chat, which [chatLinks] gives; none
@@ -1647,10 +1662,6 @@ class FakeApi implements ServerApi {
     );
   }
 
-  /// Whether the server is one from before A608, which takes a note whole alone
-  /// ([saveNote]).
-  var takesNotesWhole = false;
-
   /// The images [addNotePicture] got, in order.
   final addedNoteImages = <wire.ChatImage>[];
 
@@ -1661,7 +1672,6 @@ class FakeApi implements ServerApi {
     int? projectId,
     wire.NoteView Function(wire.NoteView note) change,
   ) {
-    if (takesNotesWhole) throw wire.ServerpodClientNotFound();
     if (noteRefusal case final refusal?) throw refusal;
     final (at, had) = noteViews.entries
         .expand((each) => each.value.map((note) => (each.key, note)))
@@ -1695,6 +1705,7 @@ class FakeApi implements ServerApi {
     int? typedOver,
   }) async {
     calls.add(['setNoteTitle', id, projectId, title]);
+    _has('notes.setTitle');
     return _changeNote(id, projectId, (note) => note.copyWith(title: title));
   }
 
@@ -1717,6 +1728,7 @@ class FakeApi implements ServerApi {
       for (final place in places) '${place.placement}@${place.at}',
       ...?chipsNamed(chips),
     ]);
+    _has('notes.setWords');
     return _changeNote(id, projectId, (note) {
       final had = note.images ?? const <String>[];
       final (words: was, :at) = noteWordsIn(note.text, had.length);
@@ -1751,6 +1763,7 @@ class FakeApi implements ServerApi {
     wire.DraftPlace? box,
   }) async {
     calls.add(['addNotePicture', id, projectId, placement, image.name, after]);
+    _has('notes.addPicture');
     addedNoteImages.add(_withBytes(image));
     return _changeNote(id, projectId, (note) {
       final had = note.images ?? const <String>[];
@@ -1776,6 +1789,7 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.NoteView> takeNotePicture(String id, String placement) async {
     calls.add(['takeNotePicture', id, placement]);
+    _has('notes.takePicture');
     return _changeNote(id, null, (note) {
       final had = note.images ?? const <String>[];
       final (:words, :at) = noteWordsIn(note.text, had.length);
@@ -1821,7 +1835,10 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<List<String>> homeFolders() async => const ['/home/you'];
+  Future<List<String>> homeFolders() async {
+    _has('projects.homeFolders');
+    return const ['/home/you'];
+  }
 
   @override
   Future<wire.PostedIssue> postIssue(
@@ -2122,7 +2139,10 @@ class FakeApi implements ServerApi {
     String path,
     int? first,
     int? last,
-  ) => _filePart(path, first, last);
+  ) async {
+    _has('pages.filePart');
+    return _filePart(path, first, last);
+  }
 
   @override
   Future<wire.PageFilePart> filesPageFilePart(
@@ -2518,7 +2538,7 @@ class FakeApi implements ServerApi {
   Stream<wire.RoutinesEvent> watchRoutines(int? projectId) {
     final stream = StreamController<wire.RoutinesEvent>();
     (routineStreams[projectId] ??= []).add(stream);
-    return stream.stream;
+    return _streamOf('routines.watch', stream.stream);
   }
 
   @override
@@ -2604,7 +2624,7 @@ class FakeApi implements ServerApi {
   Stream<wire.UnpostedEvent> watchUnposted(int projectId) {
     final stream = StreamController<wire.UnpostedEvent>();
     (unpostedStreams[projectId] ??= []).add(stream);
-    return stream.stream;
+    return _streamOf('unposted.watch', stream.stream);
   }
 
   /// What the server refuses Delete of what isn't posted, and its Undo,
@@ -2627,6 +2647,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> seenIssue(int projectId, int number, int upTo) async {
     calls.add(['seenIssue', projectId, number, upTo]);
+    _has('issues.seen');
     if (issueRefusal case final refusal?) throw refusal;
   }
 
@@ -2658,7 +2679,7 @@ class FakeApi implements ServerApi {
   Stream<wire.IssuesEvent> watchIssues(int projectId) {
     final stream = StreamController<wire.IssuesEvent>();
     (openIssuesStreams[projectId] ??= []).add(stream);
-    return stream.stream;
+    return _streamOf('issues.watchOpen', stream.stream);
   }
 
   @override
@@ -3578,15 +3599,13 @@ class FakeApi implements ServerApi {
     return filesWorktreesOf[projectId] ?? const [];
   }
 
-  /// Who last wrote each file (S792), by project, worktree and path; and
-  /// what the next calls for it throw, as a server from before it does.
+  /// Who last wrote each file (S792), by project, worktree and path.
   final filesWriters = <(int, String, String), int>{};
-  Object? filesWriterFailure;
 
   @override
   Future<int?> filesWriter(int projectId, String worktree, String path) async {
     calls.add(['filesWriter', projectId, worktree, path]);
-    if (filesWriterFailure case final failure?) throw failure;
+    _has('files.writer');
     return filesWriters[(projectId, worktree, path)];
   }
 
@@ -3629,7 +3648,7 @@ class FakeApi implements ServerApi {
   ) {
     final controller = StreamController<wire.FilesFileEvent>();
     (fileStreams[(projectId, worktree, path)] ??= []).add(controller);
-    return controller.stream;
+    return _streamOf('files.watchFile', controller.stream);
   }
 
   @override
@@ -3735,10 +3754,8 @@ class FakeApi implements ServerApi {
         const [];
   }
 
-  /// What words name (S741), by their chat; and what the next calls for it
-  /// throw, as a server from before it does; none for none.
+  /// What words name (S741), by their chat; none for none.
   final filesNamedIn = <int, List<wire.NamedFile>>{};
-  Object? filesNamedFailure;
 
   @override
   Future<List<wire.NamedFile>> filesNamed(
@@ -3750,7 +3767,7 @@ class FakeApi implements ServerApi {
       chatId,
       for (final text in texts) ...[text.at, ...text.words],
     ]);
-    if (filesNamedFailure case final failure?) throw failure;
+    _has('files.named');
     return filesNamedIn[chatId] ?? const [];
   }
 
@@ -4174,6 +4191,7 @@ class FakeApi implements ServerApi {
     wire.SubscriptionPlan plan,
   ) async {
     calls.add(['keepSubscription', name, token, plan]);
+    _has('machine.keepSubscription');
     if (subscriptionFailure case final failure?) throw failure;
     return subscriptionKept ?? wire.ProviderSubscription(id: 2, name: name);
   }
@@ -4445,6 +4463,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> leavePairing() async {
     calls.add(['leavePairing']);
+    _has('pairing.leave');
     if (leaveAnswers.isEmpty) return;
     switch (leaveAnswers.removeAt(0)) {
       case null:

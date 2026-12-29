@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../../bin/main.dart' as main_server;
+import 'as_older.dart' as as_older;
 import 'on_a_system.dart' as on_a_system;
 import 'with_a_project.dart' as with_a_project;
 import 'with_all_servers.dart' as with_all_servers;
@@ -11,6 +12,7 @@ import 'with_all_servers.dart' as with_all_servers;
 /// file's own name (S821). A new one is a line here.
 const servers = <String, Future<void> Function(List<String> args)>{
   'bin/main.dart': main_server.main,
+  'test/fixtures/as_older.dart': as_older.main,
   'test/fixtures/on_a_system.dart': on_a_system.main,
   'test/fixtures/with_a_project.dart': with_a_project.main,
   'test/fixtures/with_all_servers.dart': with_all_servers.main,

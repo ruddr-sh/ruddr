@@ -31,8 +31,9 @@ final class StartedServer {
     this._executable,
     this._environment,
     this._inSession,
-    this.port,
-  );
+    this.port, {
+    this._lacks,
+  });
 
   final ScratchCore _core;
   final Directory _directory;
@@ -43,6 +44,9 @@ final class StartedServer {
 
   /// Whether it runs in its core's session ([start]).
   final bool _inSession;
+
+  /// What it lacks, as one older than the app; null for the server as it is.
+  Set<String>? _lacks;
   Process? _process;
   final _output = StringBuffer();
 
@@ -67,13 +71,20 @@ final class StartedServer {
   /// core there when none answers (A459), with the hooks' own
   /// `start-core.sh` run `--without-unit`, as a test's core has no user
   /// manager to keep it (S232): never one of systemd's.
+  ///
+  /// With [lacks], it's one older than the app (A642): it lacks each call and
+  /// stream these name, as `notes.setTitle`, or each whole endpoint, as
+  /// `pictures`, until its [update] (`ruddr_server/test/fixtures/as_older.dart`).
   static Future<StartedServer> start({
     required ScratchCore core,
     Map<String, String> environment = const {},
     Map<String, String> files = const {},
     bool inSession = false,
+    Set<String>? lacks,
   }) async {
-    final executable = await _compiled();
+    final executable = await _compiled(
+      lacks == null ? 'bin/main.dart' : 'test/fixtures/as_older.dart',
+    );
     final directory = await Directory.systemTemp.createTemp('ruddr_server.');
     final server = StartedServer._(
       core,
@@ -82,6 +93,7 @@ final class StartedServer {
       environment,
       inSession,
       (await freePorts(1)).single,
+      lacks: lacks,
     );
     try {
       for (final MapEntry(key: path, value: text) in files.entries) {
@@ -124,22 +136,24 @@ final class StartedServer {
     await Process.run('chmod', ['+x', start.path]);
   }
 
-  /// The compiled server, built once per test process at most.
-  static Future<String> _compiled() => _build ??= () async {
-    final dart = Platform.environment['DART_BIN'] ?? await _which('dart');
-    final built = await Process.run(
-      'sh',
-      ['$package/tool/test_server.sh'],
-      environment: {'DART_BIN': dart},
-    );
-    if (built.exitCode != 0) {
-      _build = null;
-      throw StateError('Building the server failed:\n${built.stderr}');
-    }
-    return (built.stdout as String).trim();
-  }();
+  /// The compiled server whose entry is [target], built once per test process
+  /// at most.
+  static Future<String> _compiled(String target) =>
+      _builds[target] ??= () async {
+        final dart = Platform.environment['DART_BIN'] ?? await _which('dart');
+        final built = await Process.run(
+          'sh',
+          ['$package/tool/test_server.sh', target],
+          environment: {'DART_BIN': dart},
+        );
+        if (built.exitCode != 0) {
+          _builds.remove(target)?.ignore();
+          throw StateError('Building the server failed:\n${built.stderr}');
+        }
+        return (built.stdout as String).trim();
+      }();
 
-  static Future<String>? _build;
+  static final _builds = <String, Future<String>>{};
 
   Future<void> _run() async {
     // A start or restart renews its build's mark, <build>/used beside the
@@ -159,6 +173,7 @@ final class StartedServer {
         'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
         if (_inSession) ..._core.environment else 'HC_SOCKET': _core.socketPath,
         'RUDDR_ANYWHERE_RELAYS': '',
+        'LACKS': ?_lacks?.join(','),
         ..._environment,
       },
       includeParentEnvironment: false,
@@ -167,6 +182,31 @@ final class StartedServer {
     process.stdout.transform(systemEncoding.decoder).listen(_output.write);
     process.stderr.transform(systemEncoding.decoder).listen(_output.write);
     await _untilListening(process);
+    if (_lacks != null) await _untilOlder(process);
+  }
+
+  /// Waits until [process] says that it lacks what it was told to.
+  Future<void> _untilOlder(Process process) async {
+    var exited = false;
+    unawaited(process.exitCode.then((_) => exited = true));
+    while (!_older.existsSync()) {
+      if (exited) throw StateError('The server exited:\n$output');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  }
+
+  File get _older => File('${_directory.path}/older');
+
+  /// How many times it was asked for [call], one it lacks.
+  int asksFor(String call) =>
+      output.split('\n').where((line) => line == 'lacks $call').length;
+
+  /// Its update: it restarts as the server is now, lacking nothing.
+  Future<void> update() async {
+    await _end();
+    await _older.delete();
+    _lacks = const {};
+    await _run();
   }
 
   /// Waits until [process] listens on [port], read from its own sockets, so

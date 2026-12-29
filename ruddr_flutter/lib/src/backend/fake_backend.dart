@@ -46,6 +46,7 @@ import 'package:ruddr_client/note_words.dart' show placementsFor;
 import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
+import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_client/standing.dart' show PageStanding, Standing;
 import 'package:ruddr_client/waits_for_post.dart';
 
@@ -97,6 +98,7 @@ import '../model/work.dart';
 import 'backend.dart';
 import 'fake_drafts.dart';
 import 'reach.dart';
+import 'reconnecting.dart';
 
 /// A backend held in memory, whose chats, projects, decisions and machine
 /// are whatever was last set and whose threads hold whatever was written to
@@ -495,6 +497,19 @@ class FakeBackend implements Backend {
   /// The messages refused as they start with a command their agent's
   /// terminal keeps, each by its chat, in order: ones a box let go.
   final keptRefused = <(ChatId, String)>[];
+
+  /// What the server lacks, being older than the app (A642), each by its
+  /// endpoint and its method, as `issues.watchOpen`: asked for one, it says so. A
+  /// watch opens again once the server is heard after a drop
+  /// ([Reach.heardAgain]), with what it lacks then.
+  final lacks = <String>{};
+
+  Stream<T> _orLacks<T>(String call, Stream<T> events) => lacks.contains(call)
+      ? reconnecting(
+          () => lacks.contains(call) ? Stream.error(ServerLacks(call)) : events,
+          reach: reach,
+        )
+      : events;
 
   /// The ids of the sends the server typed (S301), which it types once.
   final _sentIds = <String>{};
@@ -2781,6 +2796,9 @@ class FakeBackend implements Backend {
   @override
   Stream<ChatFound> findInChat(ChatId chat, String words) {
     chatFindsAsked.add((chat, words));
+    if (lacks.contains('chat.find')) {
+      return Stream.error(const ServerLacks('chat.find'));
+    }
     late final FakeFind find;
     final told = StreamController<ChatFound>(
       onCancel: () => chatFinds.remove(find),
@@ -10420,26 +10438,28 @@ class FakeBackend implements Backend {
   );
 
   @override
-  Stream<ProjectIssues> watchIssues(ProjectId project) =>
-      Stream.multi((listener) {
-        watchedIssues.add(project);
-        listener.add(_issuesNow(project));
-        final changes = _projectIssueChanges.stream
-            .where((changed) => changed == project)
-            .listen((_) => listener.add(_issuesNow(project)));
-        final failures = _projectIssueFailures.stream
-            .where((failed) => failed.$1 == project)
-            .listen((failed) {
-              unawaited(changes.cancel());
-              listener
-                ..addError(failed.$2)
-                ..close();
-            });
-        listener.onCancel = () {
-          unawaited(failures.cancel());
-          return changes.cancel();
-        };
-      });
+  Stream<ProjectIssues> watchIssues(ProjectId project) => _orLacks(
+    'issues.watchOpen',
+    Stream.multi((listener) {
+      watchedIssues.add(project);
+      listener.add(_issuesNow(project));
+      final changes = _projectIssueChanges.stream
+          .where((changed) => changed == project)
+          .listen((_) => listener.add(_issuesNow(project)));
+      final failures = _projectIssueFailures.stream
+          .where((failed) => failed.$1 == project)
+          .listen((failed) {
+            unawaited(changes.cancel());
+            listener
+              ..addError(failed.$2)
+              ..close();
+          });
+      listener.onCancel = () {
+        unawaited(failures.cancel());
+        return changes.cancel();
+      };
+    }),
+  );
 
   /// Tells each watch of [project]'s issues its [rows] as they are now, as
   /// the server tells each that changes, comes or goes; with [read] false,

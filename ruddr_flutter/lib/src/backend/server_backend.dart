@@ -9,6 +9,7 @@ import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
 import 'package:ruddr_client/push_note.dart' show NoteKeyPair;
 import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../model/star.dart';
 import '../model/account.dart';
@@ -704,7 +705,7 @@ final class ServerBackend implements Backend {
           passes: kind != wire.AgentErrorKind.invalid,
         ),
       };
-    } on wire.ServerpodClientNotFound {
+    } on ServerLacks {
       if (isNew && project == null) rethrow;
       return _savesWhole(id, () async {
         final before = _notes[id] ?? Note(id: id, project: project!);
@@ -2700,7 +2701,7 @@ final class ServerBackend implements Backend {
     final wire.PageFilePart? part;
     try {
       part = await _refusedIn(call);
-    } on wire.ServerpodClientNotFound {
+    } on ServerLacks {
       return null;
     }
     if (part == null) return null;
@@ -3790,9 +3791,15 @@ final class ServerBackend implements Backend {
     required String words,
   }) => _refusedIn(() => _api.postIssueReply(project.value, number, words));
 
+  /// A server from before S591 keeps no place in an issue.
   @override
-  Future<void> seenIssue(ProjectId project, int number, int upTo) =>
-      _refusedIn(() => _api.seenIssue(project.value, number, upTo));
+  Future<void> seenIssue(ProjectId project, int number, int upTo) async {
+    try {
+      await _refusedIn(() => _api.seenIssue(project.value, number, upTo));
+    } on ServerLacks {
+      return;
+    }
+  }
 
   @override
   Future<AgentPage> openIssue(ProjectId project, int number) async =>
@@ -4658,7 +4665,7 @@ final class ServerBackend implements Backend {
         final chat? => (chat: ChatId(chat)),
         null => (chat: null),
       };
-    } on wire.ServerpodClientNotFound {
+    } on ServerLacks {
       return null;
     }
   });
@@ -4683,34 +4690,21 @@ final class ServerBackend implements Backend {
       );
 
   /// What the server tells of the file, after a drop its text of then first.
-  /// One from before A625, which has no such stream, is asked once: it says
-  /// so as the stream opens.
+  /// One from before A625, which has no such stream, tells nothing.
   @override
-  Stream<String?> watchFile(ProjectId project, String worktree, String path) {
-    Stream<wire.FilesFileEvent?> open() => _api
-        .watchFile(project.value, worktree, path)
-        .cast<wire.FilesFileEvent?>()
-        .transform(
-          StreamTransformer.fromHandlers(
-            handleError: (error, stack, sink) => switch (error) {
-              wire.OpenMethodStreamException(
-                responseType: wire
-                    .OpenMethodStreamResponseType
-                    .endpointNotFound,
+  Stream<String?> watchFile(ProjectId project, String worktree, String path) =>
+      _watched(() => _api.watchFile(project.value, worktree, path))
+          .handleError((Object _) {}, test: (error) => error is ServerLacks)
+          .expand(
+            (event) => switch (event) {
+              wire.FilesFileEvent(
+                kind: wire.FilesFileEventKind.text,
+                :final hash,
               ) =>
-                sink.add(null),
-              _ => sink.addError(error, stack),
+                [hash],
+              _ => const [],
             },
-          ),
-        );
-    return _watched(open, last: (event) => event == null).expand(
-      (event) => switch (event) {
-        wire.FilesFileEvent(kind: wire.FilesFileEventKind.text, :final hash) =>
-          [hash],
-        _ => const [],
-      },
-    );
-  }
+          );
 
   /// Null from a server before S741, which can't tell.
   @override
@@ -4723,7 +4717,7 @@ final class ServerBackend implements Backend {
       told = await _api.filesNamed(chat.value, [
         for (final (:at, :words) in texts) wire.NamedText(words: words, at: at),
       ]);
-    } on wire.ServerpodClientNotFound {
+    } on ServerLacks {
       return null;
     }
     final named = [for (final _ in texts) <String, NamedFile>{}];
@@ -5117,7 +5111,7 @@ final class ServerBackend implements Backend {
         await _api.keepSubscription(name, token, on),
         vendor: AgentKind.claude,
       );
-    } on wire.ServerpodClientNotFound {
+    } on ServerLacks {
       await _api.addSubscription(name, token, on);
       return null;
     }
@@ -6112,7 +6106,7 @@ final class ServerBackend implements Backend {
       // It's unpaired already, as from the desktop a moment ago.
     } on wire.ServerpodClientUnauthorized {
       // As such.
-    } on wire.ServerpodClientNotFound {
+    } on ServerLacks {
       throw const Refused(_noLeaving);
     } on Exception {
       throw const OutOfReach();

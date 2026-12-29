@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart'
@@ -388,6 +389,54 @@ void main() {
       });
     },
   );
+
+  group('Given a stream that a server older than the app lacks,', () {
+    late Openings openings;
+    late Reach reach;
+    late List<Object> told;
+    late StreamSubscription<int> listening;
+
+    setUp(() async {
+      openings = Openings();
+      reach = Reach();
+      told = [];
+      listening = reconnecting(
+        openings.open,
+        wait: openings.wait,
+        reach: reach,
+      ).listen(told.add, onError: told.add);
+      addTearDown(listening.cancel);
+      openings.opened.single.addError(const ServerLacks('issues.watchOpen'));
+      await openings.opened.single.close();
+      await pumpEventQueue();
+    });
+
+    test('when it has said so, '
+        'then it says that once, and opens no more.', () {
+      expect(
+        ('$told', openings.opened.length),
+        ('[ServerLacks: issues.watchOpen]', 1),
+      );
+    });
+
+    test("when the server is back from its update, "
+        'then it opens again, and brings what it tells.', () async {
+      reach.heardAgain.value++;
+      openings.opened.last.add(7);
+      await pumpEventQueue();
+
+      expect((openings.opened.length, told.last), (2, 7));
+    });
+
+    test('when its listener cancels before the server is back, '
+        'then it opens no more.', () async {
+      await listening.cancel();
+      reach.heardAgain.value++;
+      await pumpEventQueue();
+
+      expect(openings.opened, hasLength(1));
+    });
+  });
 
   testWidgets('Given a stream that waits an hour to open again, '
       'when its listener cancels, '

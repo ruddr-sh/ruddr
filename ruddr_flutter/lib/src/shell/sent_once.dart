@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/acts.dart' show Acts;
 import '../backend/backend.dart';
@@ -15,6 +16,7 @@ import 'draft_sync.dart' show newSendId;
 import 'kept_boxes.dart' show KeptBox, boxBesideProvider;
 import 'kept_sends.dart';
 import 'machine_state.dart' show machineCalledProvider;
+import 'older_ruddr.dart';
 import 'pc_press.dart' show pcPressProvider;
 import 'send_to.dart';
 
@@ -34,7 +36,9 @@ Future<bool> answerLost(Future<void> Function() call) async =>
     await _lostIn(call) != null;
 
 /// What lost [call]'s answer on its way ([answerLost]), and where; null
-/// once the server answered. The server's refusal throws, as [Refused].
+/// once the server answered. The server's refusal throws, as [Refused], and
+/// so does its answer that it lacks the call, being older than the app
+/// (A642), which it would give again each time.
 Future<({Object error, StackTrace stack})?> _lostIn(
   Future<void> Function() call,
 ) async {
@@ -43,6 +47,8 @@ Future<({Object error, StackTrace stack})?> _lostIn(
     return null;
   } on Refused {
     rethrow;
+  } on ServerLacks {
+    throw Refused(olderRuddr);
   } catch (error, stack) {
     return (error: error, stack: stack);
   }

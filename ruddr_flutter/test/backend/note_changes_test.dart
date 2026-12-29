@@ -139,7 +139,10 @@ void main() {
 
       setUp(() async {
         api = FakeApi()
-          ..takesNotesWhole = true
+          ..lacks.addAll([
+            'notes.setTitle', 'notes.setWords', //
+            'notes.addPicture', 'notes.takePicture',
+          ])
           ..noteViews[_pebbleSync.value] = [_retryWindow()];
         backend = backendOver(api);
         final [note] = await backend.notes(_pebbleSync);

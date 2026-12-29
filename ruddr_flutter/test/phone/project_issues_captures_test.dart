@@ -183,6 +183,42 @@ void main() {
     expect(size, phoneScreen);
   });
 
+  testWidgets(
+    "Given harbor's Issues on a phone newer than its PC's Ruddr, in the light theme, "
+    'when the screen is captured, '
+    'then the capture is the size of the screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnIssuesPhone(
+        tester,
+        HarborIssues.backend()..lacks.add('issues.watchOpen'),
+        size: phoneScreen,
+      );
+
+      final size = await captureWindow(tester, 'phone-issues-older.light');
+
+      expect(size, phoneScreen);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's Issues on a phone newer than its PC's Ruddr, in the dark theme, "
+    'when the screen is captured, '
+    'then the capture is the size of the screen.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnIssuesPhone(
+        tester,
+        HarborIssues.backend()..lacks.add('issues.watchOpen'),
+        size: phoneScreen,
+      );
+
+      final size = await captureWindow(tester, 'phone-issues-older.dark');
+
+      expect(size, phoneScreen);
+    },
+  );
+
   testWidgets("Given harbor's issues on the phone, in the light theme, "
       "when its Community shows and the screen is captured, "
       "then the capture is the size of the phone's screen (A473).", (

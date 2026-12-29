@@ -275,7 +275,7 @@ void main() {
 
       test("when it leaves a server from before it, "
           "then it says it can't yet, still paired with its token.", () async {
-        api.leaveAnswers.add(wire.ServerpodClientNotFound());
+        api.lacks.add('pairing.leave');
 
         final failed = await leaves();
 
