@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,7 @@ import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
 import '../widgets/row_ground.dart';
@@ -33,6 +35,7 @@ import '../widgets/tip.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import 'bar_windows.dart';
 import 'bar_panel.dart';
 import 'chat_area.dart' show viewRise;
@@ -269,6 +272,10 @@ class _Vendors extends HookConsumerWidget {
         final shows = read.add(readShown);
         take(now.isBefore(shows) ? shows : waitLabelChanges(read, now));
       }
+      // How Ruddr's last look at it ended stands for its minute (L660).
+      for (final ended in [?subscription.broughtAt, ?subscription.lookedAt]) {
+        if (_justLooked(ended, now)) take(ended.add(lookShown));
+      }
     }
     return next;
   }
@@ -284,6 +291,15 @@ const tokenAnnounced = Duration(days: 7);
 /// was read (subscriptions.md, *Providers*): 10 minutes, its first words
 /// "read 10 min ago".
 const readShown = Duration(minutes: 10);
+
+/// How long a subscription's head says how Ruddr's look at it ended, "read
+/// just now" or that it brought no figures (subscriptions.md, *Each
+/// subscription's windows*; L660).
+const lookShown = Duration(minutes: 1);
+
+/// Whether a look of Ruddr's that [ended] is still said at [now].
+bool _justLooked(DateTime? ended, DateTime now) =>
+    ended != null && now.difference(ended) < lookShown;
 
 /// An agent in Providers (design page 24's `.pv`; design page 28's
 /// `#usage`): its head, with its mark, its name and when it was read, and
@@ -931,9 +947,9 @@ class _LookedTip extends StatelessWidget {
   };
 }
 
-/// What a subscription's "read N min ago" tip says once Ruddr's look at
-/// [at] brought none of [vendor]'s figures (S663): "Ruddr looked at 16:43,
-/// and Claude gave no figures."
+/// What the tip of a subscription's "nothing new" and "read N min ago"
+/// says once Ruddr's look at [at] brought none of [vendor]'s figures (S663):
+/// "Ruddr looked at 16:43, and Claude gave no figures."
 String lookedTip(String vendor, DateTime at, DateTime now) =>
     'Ruddr looked at ${sinceTimeLabel(at, now)}, and $vendor gave no figures.';
 
@@ -944,8 +960,9 @@ String lookedTip(String vendor, DateTime at, DateTime now) =>
 /// its plan, a token's a chip that changes it and Main's as its login names
 /// it, a login file's its tier as read (design page 83), with "not
 /// combined" where no plan's name names it; its token's end within its
-/// last 30 days, in the warning's ink in its last week, and when it was
-/// read once that's over 10 minutes ago; how many chats run on it, or until
+/// last 30 days, in the warning's ink in its last week, when it was read
+/// once that's over 10 minutes ago, and how Ruddr's look at it goes and
+/// ended, for a minute (L660); how many chats run on it, or until
 /// when none can, while it has no room (p3 A); and, but for Main, Remove,
 /// shown as the pointer rests on it ([_Remove]). Then its own windows,
 /// muted while it has no room, each with its eye where it's given one
@@ -988,6 +1005,9 @@ class _SubscriptionBlock extends HookWidget {
   static const _head = 24.0;
   static const _apart = 12.0;
 
+  /// The room between what stands on its head.
+  static const _spacing = 8.0;
+
   /// How much of a row's ground its own takes (design page 83's `.gs.hv`).
   static const _groundShare = .45;
 
@@ -1016,12 +1036,22 @@ class _SubscriptionBlock extends HookWidget {
     // rest: its row is there for them alone.
     final rested = resting.value || asking.value;
     final lit = rested || (sheet && refused);
+    // Ruddr's look at it with no message comes first, as it runs (S663),
+    // then how it ended (L660), for where the rest finds no room: one that
+    // brought no figures leaves the last ones' age as it was.
+    final justRead = !looking && _justLooked(subscription.broughtAt, now);
     final says = <TextSpan?>[
       if (refused)
         TextSpan(
           text: '${vendor.name} refused its token',
           style: TextStyle(color: palette.levelBad),
         ),
+      if (looking)
+        const TextSpan(text: 'reading…')
+      else if (justRead)
+        const TextSpan(text: 'read just now')
+      else if (_justLooked(subscription.lookedAt, now))
+        const TextSpan(text: 'nothing new'),
       if (subscription.unconfirmedSince != null)
         const TextSpan(text: _unconfirmed),
       if (ends != null)
@@ -1039,12 +1069,16 @@ class _SubscriptionBlock extends HookWidget {
           ),
           _ => null,
         },
-      // Ruddr's look at it with no message, as it runs (S663).
-      if (looking)
-        const TextSpan(text: 'reading…')
-      else if (readAt != null && now.difference(readAt) >= readShown)
+      if (!looking &&
+          !justRead &&
+          readAt != null &&
+          now.difference(readAt) >= readShown)
         TextSpan(text: 'read ${spanLabel(now.difference(readAt))} ago'),
     ].nonNulls.toList();
+    // Where it says that its token isn't confirmed yet, but for one its
+    // agent refused, which says that first.
+    final confirmedAt = says.indexWhere((span) => span.text == _unconfirmed);
+    final unconfirmed = !refused && confirmedAt >= 0;
     // A look that brought no figures leaves their age as it was, and its
     // tip says when it looked (S663).
     final looked = looking ? null : subscription.lookedAt;
@@ -1117,30 +1151,60 @@ class _SubscriptionBlock extends HookWidget {
     final under =
         (TextSize.larger(context) || (sheet && refused)) &&
         (chip != null || beside.isNotEmpty || said != null);
+    // The chip's ground reaches into the room before it, so that its words
+    // stand where Main's do (page 66's `.pc.gh`).
+    final named = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: _spacing - HeaderChip.bareInset,
+      children: [name, ?chip],
+    );
     final head = Row(
-      spacing: 8,
+      spacing: _spacing,
       children: [
         Expanded(
           child: under
               ? Row(children: [name])
-              : Row(
-                  spacing: 8,
-                  children: [
-                    // The chip's ground reaches into the room before it, so
-                    // that its words stand where Main's do (page 66's
-                    // `.pc.gh`).
-                    if (chip != null)
-                      Flexible(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 8 - HeaderChip.bareInset,
-                          children: [name, chip],
+              : said != null && beside.isEmpty
+              // Its name, with its chip, takes what the first of what's said
+              // after it leaves, and half at the least; what's said takes
+              // all that the name leaves (L660). While its token isn't
+              // confirmed, what's said keeps its room up to that, which
+              // stands until its agent answers (S779), and the name a
+              // quarter at the least.
+              ? WidthBuilder(
+                  builder: (context, width) {
+                    final room = math.max(0.0, width - _spacing);
+                    final whole = says.take(unconfirmed ? confirmedAt + 1 : 1);
+                    final kept = lineWidthOf(
+                      context,
+                      [
+                        whole.map((span) => span.text).join(' · '),
+                        if (whole.length < says.length) '…',
+                      ].join(),
+                      style: quiet,
+                    ).ceilToDouble();
+                    return Row(
+                      spacing: _spacing,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.max(
+                              room / (unconfirmed ? 4 : 2),
+                              room - kept,
+                            ),
+                          ),
+                          child: named,
                         ),
-                      )
-                    else ...[
-                      name,
-                      ...beside,
-                    ],
+                        Flexible(child: said),
+                      ],
+                    );
+                  },
+                )
+              : Row(
+                  spacing: _spacing,
+                  children: [
+                    if (chip != null) Flexible(child: named) else name,
+                    ...beside,
                     if (said != null) Flexible(child: said),
                   ],
                 ),

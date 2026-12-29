@@ -288,6 +288,46 @@ void main() {
     );
 
     test(
+      "when a reading comes with Claude's Second, whose last look brought figures at 14:30, and Spare, whose last look brought none at 14:29, "
+      'then the machine has when each look ended, as what it brought (L660).',
+      () async {
+        final brought = DateTime.utc(2026, 11, 6, 14, 30);
+        final bare = DateTime.utc(2026, 11, 6, 14, 29);
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              providers: [
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.claude,
+                  subscriptions: [
+                    wire.ProviderSubscription(
+                      id: 1,
+                      name: 'Second',
+                      broughtAt: brought,
+                    ),
+                    wire.ProviderSubscription(
+                      id: 2,
+                      name: 'Spare',
+                      lookedAt: bare,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.subscriptions)
+              (each.name, each.broughtAt, each.lookedAt),
+          ],
+          [('Second', brought, null), ('Spare', null, bare)],
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Claude's Main, out of its week until Mon 09:00, and Second, out of its five hours until 13:00 with its week's room, "
       'then the machine has Main out of its week until Mon 09:00, and Second out until 13:00 with its week left.',
       () async {

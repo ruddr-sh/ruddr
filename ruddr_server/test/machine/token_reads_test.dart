@@ -476,6 +476,22 @@ void main() {
               );
             },
           );
+
+          test(
+            'when Providers opens at 08:00, and again at 08:01, that read bringing the same figures, '
+            'then Second\'s row says its last read brought its windows at 08:01 (L660).',
+            () async {
+              await world.machine.readProviders();
+              now = DateTime.utc(2026, 11, 28, 8, 1);
+              await world.machine.readProviders();
+
+              final row = claudeIn(world.machine.machine).last;
+              expect(
+                (row.lookingSince, row.lookedAt, row.broughtAt),
+                (null, null, DateTime.utc(2026, 11, 28, 8, 1)),
+              );
+            },
+          );
         },
       );
 
@@ -782,10 +798,11 @@ void main() {
               () {
                 final row = claudeIn(world.machine.machine).last;
                 expect(
-                  (row.lookingSince, row.lookedAt),
+                  (row.lookingSince, row.lookedAt, row.broughtAt),
                   (
                     null,
                     DateTime.utc(2026, 11, 28, 8, 0, 30),
+                    null,
                   ),
                 );
               },

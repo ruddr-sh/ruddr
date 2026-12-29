@@ -367,13 +367,14 @@ abstract final class SubscriptionsDrawn {
   /// Second, with [tokenEnds] as given: its week with 81% left and Fable's
   /// own with 64%, read at [readAt], 3 minutes before, unless given, 8
   /// chats on it, and new chats starting on it; Ruddr's look at it under
-  /// way since [lookingSince], and its last one, which brought no figures,
-  /// ended at [lookedAt], as given (S663).
+  /// way since [lookingSince], and its last one ended at [lookedAt], which
+  /// brought no figures (S663), or at [broughtAt], which did, as given.
   static Subscription secondWith({
     DateTime? tokenEnds,
     DateTime? readAt,
     DateTime? lookingSince,
     DateTime? lookedAt,
+    DateTime? broughtAt,
   }) => Subscription(
     vendor: AgentKind.claude,
     name: 'Second',
@@ -393,6 +394,7 @@ abstract final class SubscriptionsDrawn {
     tokenEnds: tokenEnds ?? SubscriptionsDrawn.tokenEnds,
     lookingSince: lookingSince,
     lookedAt: lookedAt,
+    broughtAt: broughtAt,
   );
 
   /// Second as drawn.
@@ -476,16 +478,27 @@ abstract final class PlansDrawn {
   /// Second, the subscription with id 1, on Max, out of its week until it
   /// resets, Sun 02:31, its five hours all left, as design page 66 draws
   /// it: no chat on it.
-  static final secondOut = Subscription(
+  static final secondOut = secondOutWith();
+
+  /// [secondOut] read at [readAt], a minute before the page's figures
+  /// unless given, Ruddr's last look at it ended at [lookedAt], which
+  /// brought no figures, or at [broughtAt], which did, as given (L660).
+  static Subscription secondOutWith({
+    DateTime? readAt,
+    DateTime? lookedAt,
+    DateTime? broughtAt,
+  }) => Subscription(
     vendor: AgentKind.claude,
     name: 'Second',
     id: 1,
     plan: SubscriptionPlan.max,
     windows: [fiveHours(0), window(UsageWindowKind.week, 100, secondResets)],
-    readAt: readAt,
+    readAt: readAt ?? PlansDrawn.readAt,
     tokenEnds: now.add(const Duration(days: 365)),
     outUntil: secondResets,
     weekOutUntil: secondResets,
+    lookedAt: lookedAt,
+    broughtAt: broughtAt,
   );
 
   /// Design page 66's Second out (`#desk-folded`): Main with 93% of its

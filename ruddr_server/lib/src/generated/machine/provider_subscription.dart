@@ -39,6 +39,7 @@ abstract class ProviderSubscription
     this.lookedAt,
     this.unconfirmedSince,
     this.refusedWith,
+    this.broughtAt,
   });
 
   factory ProviderSubscription({
@@ -58,6 +59,7 @@ abstract class ProviderSubscription
     DateTime? lookedAt,
     DateTime? unconfirmedSince,
     int? refusedWith,
+    DateTime? broughtAt,
   }) = _ProviderSubscriptionImpl;
 
   factory ProviderSubscription.fromJson(
@@ -120,6 +122,9 @@ abstract class ProviderSubscription
               jsonSerialization['unconfirmedSince'],
             ),
       refusedWith: jsonSerialization['refusedWith'] as int?,
+      broughtAt: jsonSerialization['broughtAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['broughtAt']),
     );
   }
 
@@ -205,6 +210,12 @@ abstract class ProviderSubscription
   /// ProviderReading.refusedSubscriptions; null for any other.
   int? refusedWith;
 
+  /// When Ruddr's last look at it with no message ended, while that look
+  /// brought its windows, the same figures or others (L660), which
+  /// Providers says as "read just now" for a minute; null otherwise, and
+  /// from a server before L660.
+  DateTime? broughtAt;
+
   /// Returns a shallow copy of this [ProviderSubscription]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -227,6 +238,7 @@ abstract class ProviderSubscription
     DateTime? lookedAt = const _is.$UndefinedDateTime(),
     DateTime? unconfirmedSince = const _is.$UndefinedDateTime(),
     int? refusedWith,
+    DateTime? broughtAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -253,6 +265,7 @@ abstract class ProviderSubscription
       if (unconfirmedSince != null)
         'unconfirmedSince': unconfirmedSince?.toJson(),
       if (refusedWith != null) 'refusedWith': refusedWith,
+      if (broughtAt != null) 'broughtAt': broughtAt?.toJson(),
     };
   }
 
@@ -281,6 +294,7 @@ abstract class ProviderSubscription
       if (unconfirmedSince != null)
         'unconfirmedSince': unconfirmedSince?.toJson(),
       if (refusedWith != null) 'refusedWith': refusedWith,
+      if (broughtAt != null) 'broughtAt': broughtAt?.toJson(),
     };
   }
 
@@ -310,6 +324,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     DateTime? lookedAt,
     DateTime? unconfirmedSince,
     int? refusedWith,
+    DateTime? broughtAt,
   }) : super._(
          id: id,
          name: name,
@@ -327,6 +342,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
          lookedAt: lookedAt,
          unconfirmedSince: unconfirmedSince,
          refusedWith: refusedWith,
+         broughtAt: broughtAt,
        );
 
   /// Returns a shallow copy of this [ProviderSubscription]
@@ -352,6 +368,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     DateTime? lookedAt = const _is.$UndefinedDateTime(),
     DateTime? unconfirmedSince = const _is.$UndefinedDateTime(),
     Object? refusedWith = _Undefined,
+    DateTime? broughtAt = const _is.$UndefinedDateTime(),
   }) {
     return ProviderSubscription(
       id: id is int? ? id : this.id,
@@ -392,6 +409,9 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
           ? this.unconfirmedSince
           : unconfirmedSince,
       refusedWith: refusedWith is int? ? refusedWith : this.refusedWith,
+      broughtAt: broughtAt is _is.UndefinedSentinel
+          ? this.broughtAt
+          : broughtAt,
     );
   }
 }

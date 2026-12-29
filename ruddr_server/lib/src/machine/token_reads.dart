@@ -44,9 +44,9 @@ import 'subscriptions.dart';
 ///   read's start, whether it read windows or not; a read whose run hc
 ///   didn't answer counts as none. As Providers opens, [again] after the
 ///   last one ended (S663), so one you reset yourself shows at once.
-/// - **Each read under way, and each that brought no windows,** is told
-///   ([lookingSince], [lookedBare]), as Providers says it, at each one's
-///   start and end ([changes]).
+/// - **Each read under way, and whether the last one brought windows,** is
+///   told ([lookingSince], [lookedBare], [lookedWell]), as Providers says
+///   it, at each one's start and end ([changes]).
 /// - **Only its own reads run:** from [start] on, each read's terminal hc
 ///   shows that's no read under way here is stopped and removed as hc
 ///   shows it, at each connect too: one a server before left, or one whose
@@ -235,7 +235,15 @@ final class TokenReads {
     _ => null,
   };
 
-  /// Each read's start and end, [lookingSince] and [lookedBare] told anew.
+  /// When subscription [id]'s latest read ended, while it brought windows;
+  /// null while none ended, or the latest brought none.
+  DateTime? lookedWell(int id) => switch (_ended[id]) {
+    (:final at, windows: true) => at,
+    _ => null,
+  };
+
+  /// Each read's start and end, [lookingSince], [lookedBare] and
+  /// [lookedWell] told anew.
   Stream<void> get changes => _changes.stream;
 
   void _tell() {
