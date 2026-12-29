@@ -24,5 +24,14 @@ fields:
   ### session started with no model or effort named runs on, its model by
   ### its name as the card shows it. Each of the two is what the agent's
   ### own settings name, else what the latest such session first named, as
-  ### its own words told the server; null while either is unknown.
+  ### its own words told the server, else what the agent's list says
+  ### (S743); null while either is unknown.
   own: RunsOn?
+  ### The model of its own default, by its name as the card shows it and by
+  ### its id (S743), also while nothing says its effort there, [own] then
+  ### null, as Claude's and Grok's lists name their default model alone: the
+  ### card marks it, and no effort. Null while it's unknown, and for a model
+  ### no card marks as a default: one models.yaml hides, or one the agent's
+  ### plan is known to leave out.
+  ownModel: String?
+  ownModelId: String?

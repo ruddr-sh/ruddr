@@ -4,6 +4,7 @@ import '../generated/protocol.dart';
 import '../server_clock.dart';
 import 'agent_service.dart' show WithSession;
 import 'agent_programs.dart';
+import 'model_part.dart';
 import 'settings_file.dart';
 
 /// An agent's own model and effort, each null while unknown: the model by
@@ -18,7 +19,9 @@ typedef OwnDefault = ({String? model, String? effort});
 /// top-level `model` and `model_reasoning_effort` in its config;
 /// else what the latest session started with it unnamed ran on, as the
 /// session's own words told the server ([told]), kept on disk, its effort
-/// for the model it ran on alone (S716); else none.
+/// for the model it ran on alone (S716); else what the agent's own list
+/// says, the model it marks its default and the effort each model starts
+/// at (S743); else none.
 final class OwnDefaults {
   OwnDefaults({
     required this.settings,
@@ -39,6 +42,11 @@ final class OwnDefaults {
   /// What the sessions told, by agent.
   final _told = <AgentKind, OwnDefault>{};
 
+  /// Each agent whose sessions told another default ([told]), once it's in
+  /// memory: what marks it reads it again (S743; ChatList.startsOnMoved).
+  Stream<AgentKind> get changes => _changes.stream;
+  final _changes = StreamController<AgentKind>.broadcast();
+
   /// The writes, one after another.
   Future<void> _writing = Future.value();
 
@@ -53,19 +61,24 @@ final class OwnDefaults {
   }
 
   /// Waits for what was told to be on disk.
-  Future<void> close() => _writing;
+  Future<void> close() async {
+    await _writing;
+    await _changes.close();
+  }
 
   /// [agent]'s own default now: its model, then the effort its settings
   /// give that model by its id, which [idOf] finds in the agent's lists, as
   /// `claude-opus-5-6` for `opus`, else the effort a session told on that
-  /// very model: one told on another says nothing of this one (S716).
+  /// very model: one told on another says nothing of this one (S716); each
+  /// else what the agent's list says, [listed] (S743).
   OwnDefault of(
     AgentKind agent, {
     required String Function(String model) idOf,
+    ListedDefaults listed = noDefaults,
   }) {
     final told = _told[agent];
     final settings = this.settings[agent];
-    final model = settings?.model ?? told?.model;
+    final model = settings?.model ?? told?.model ?? listed.model;
     final id = model == null ? null : idOf(model);
     final toldOn = switch (told?.model) {
       final model? => idOf(model),
@@ -75,7 +88,8 @@ final class OwnDefaults {
       model: model,
       effort:
           settings?.effortOf(id) ??
-          (id != null && id == toldOn ? told?.effort : null),
+          (id != null && id == toldOn ? told?.effort : null) ??
+          listed.efforts[id],
     );
   }
 
@@ -93,6 +107,7 @@ final class OwnDefaults {
     );
     if (now == was) return;
     _told[agent] = now;
+    if (!_changes.isClosed) _changes.add(agent);
     _writing = _writing.then((_) => _write(agent, now));
   }
 

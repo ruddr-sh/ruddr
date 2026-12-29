@@ -22,6 +22,11 @@ import '../machine/provider_accounts.dart';
 /// larger one by its name and its size, Grok 4.7 500k. A bare id keeps a
 /// session's context when a session takes it, so neither goes by one.
 ///
+/// Its default's line marks the model it starts on with none named, at its
+/// first context. Its cache marks each model's default configuration too,
+/// with an effort, which nothing shows a launch that names none starts at,
+/// so it isn't read (S743).
+///
 /// Logged out, it lists `default` alone, after "You are not
 /// authenticated.", and writes no cache: the read fails, and the list kept
 /// stays.
@@ -35,7 +40,7 @@ final class GrokModels extends ModelPart {
   bool get speaksJson => false;
 
   /// A model's line, its id, its default's marked.
-  static final _line = RegExp(r'^  [-*] (\S+)(?: \(default\))?$');
+  static final _line = RegExp(r'^  [-*] (\S+)( \(default\))?$');
 
   /// What it says first, logged out.
   static const loggedOut = 'You are not authenticated.';
@@ -47,40 +52,51 @@ final class GrokModels extends ModelPart {
   List<String> get readsInHome => const [cache];
 
   @override
-  Future<List<ReadModel>> read(AccountTalk talk, {String? home}) async {
+  Future<ReadList> read(AccountTalk talk, {String? home}) async {
     final printed = await talk.printedWhole();
     if (printed.any((line) => line.trim() == loggedOut)) {
       throw const AccountException('Grok isn\'t logged in: $loggedOut');
     }
-    final ids = [
-      for (final line in printed)
-        if (_line.firstMatch(line) case final match?) match[1]!,
-    ];
-    if (ids.isEmpty) {
+    final lines = [for (final line in printed) ?_line.firstMatch(line)];
+    if (lines.isEmpty) {
       throw const AccountException('Grok\'s grok models listed no model');
     }
     final cached = _cachedIn(home);
-    return eachModelOnce([
-      for (final id in ids)
-        ...switch ((
-          textIn(cached[id]?['clientDisplayName']) ?? id,
-          effortsOf(cached[id]),
-          contextsOf(cached[id]),
-        )) {
-          (final name, final efforts, [_, _, ...] && final contexts) => [
-            for (final (index, context) in contexts.indexed)
-              (
-                id: '$id[context=$context]',
-                name: index == 0 ? name : '$name $context',
-                efforts: efforts,
-              ),
-          ],
-          (final name, final efforts, _) => [
-            (id: id, name: name, efforts: efforts),
-          ],
-        },
-    ]);
+    final byDefault = lines.where((line) => line[2] != null).firstOrNull?[1];
+    return (
+      models: eachModelOnce([
+        for (final line in lines) ..._listed(line[1]!, cached[line[1]]),
+      ]),
+      defaults: (
+        model: byDefault == null
+            ? null
+            : _listed(byDefault, cached[byDefault]).first.id,
+        efforts: const <String, String>{},
+      ),
+    );
   }
+
+  /// The model Grok prints as [id], its settings in the cache [cached], as
+  /// its list has it: one, or, for one that offers more than one context,
+  /// one for each, its default's first.
+  static List<ReadModel> _listed(String id, Map<String, Object?>? cached) =>
+      switch ((
+        textIn(cached?['clientDisplayName']) ?? id,
+        effortsOf(cached),
+        contextsOf(cached),
+      )) {
+        (final name, final efforts, [_, _, ...] && final contexts) => [
+          for (final (index, context) in contexts.indexed)
+            (
+              id: '$id[context=$context]',
+              name: index == 0 ? name : '$name $context',
+              efforts: efforts,
+            ),
+        ],
+        (final name, final efforts, _) => [
+          (id: id, name: name, efforts: efforts),
+        ],
+      };
 
   /// The contexts [model], a model of the cache, offers: the values of its
   /// `context` setting, in their order, its default first, as Grok 4.7

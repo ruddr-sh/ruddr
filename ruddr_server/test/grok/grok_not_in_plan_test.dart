@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_programs.dart' show programOf;
+import 'package:ruddr_server/src/agents/model_lists.dart';
+import 'package:ruddr_server/src/agents/own_defaults.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:test/test.dart';
 
 import '../chats/support/fake_clock.dart';
+import '../chats/support/listed_models.dart' show recordedLists;
 import '../chats/support/pick_fixtures.dart' show listing;
 import '../chats/support/resume_world.dart';
 import '../hc/support/waits.dart';
@@ -33,10 +38,10 @@ void main() {
       _,
     ) {
       /// A new world whose clock runs from now, to the second, as hc dates a
-      /// status by its own clock, with [models] listed when given, Grok's
+      /// status by its own clock, on the server's [lists] when given, Grok's
       /// home [grokHome] when given, and your picks typed in (mechanics
       /// only).
-      Future<ResumeWorld> worldNow({String? models, String? grokHome}) async =>
+      Future<ResumeWorld> worldOn(ModelLists? lists, {String? grokHome}) =>
           ResumeWorld.start(
             builder,
             clock: FakeClock(
@@ -45,9 +50,16 @@ void main() {
                 isUtc: true,
               ),
             ),
-            models: models == null ? null : await listing(models),
+            models: lists,
             homes: {AgentKind.grok: ?grokHome},
             picksWithin: const Duration(seconds: 10),
+          );
+
+      /// [worldOn] with [models] listed when given (mechanics only).
+      Future<ResumeWorld> worldNow({String? models, String? grokHome}) async =>
+          worldOn(
+            models == null ? null : await listing(models),
+            grokHome: grokHome,
           );
 
       /// [agent]'s turn, which hc says works, then stops in [words], as Grok
@@ -150,6 +162,142 @@ void main() {
           },
         );
       });
+
+      group(
+        'Given a Grok agent started with nothing named, on a server whose Grok\'s recorded list marks grok-4.7 its default, so that a new chat\'s card marks 4.7 256k,',
+        () {
+          late ModelLists lists;
+          late ResumeWorld world;
+          late _Agent agent;
+
+          setUp(() async {
+            final reads = await recordedLists([AgentKind.grok]);
+            await reads.read(AgentKind.grok);
+            lists = ModelLists(path: 'config/models.yaml', reads: reads);
+            world = await worldOn(lists);
+            agent = await world.idleAgent(
+              'grok-default-not-in-plan',
+              kind: AgentKind.grok,
+            );
+          });
+
+          test(
+            'when its turn stops, hc\'s error in Grok\'s words that Grok 4.7 is not included in your weekly usage, '
+            'then a new chat\'s card, which marked 4.7 256k, marks no model for Grok (S743).',
+            () async {
+              Future<String?> marked() async => (await lists.lists())
+                  .singleWhere((each) => each.agent == AgentKind.grok)
+                  .ownModel;
+              final before = await marked();
+
+              await stopsIn(
+                world,
+                agent,
+                'Grok 4.7 is not included in your weekly usage: '
+                'Buy credits or switch to another model to continue.',
+              );
+
+              expect([before, await marked()], ['4.7 256k', null]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat waiting to move to Grok with nothing named, on a server whose Grok\'s recorded list marks grok-4.7 its default, so that its row names 4.7 256k, and a Grok agent of another chat,',
+        () {
+          late ResumeWorld world;
+          late int waiting;
+          late _Agent grok;
+
+          setUp(() async {
+            final reads = await recordedLists([AgentKind.grok]);
+            await reads.read(AgentKind.grok);
+            world = await worldOn(
+              ModelLists(path: 'config/models.yaml', reads: reads),
+            );
+            waiting = (await world.idleAgent('atlas-waiting')).chatId;
+            await world.chats.agents.pickAgent(
+              waiting,
+              NextAgent(agentKind: AgentKind.grok),
+            );
+            grok = await world.idleAgent(
+              'harbor-not-in-plan',
+              kind: AgentKind.grok,
+            );
+          });
+
+          test(
+            'when the other chat\'s turn stops, hc\'s error in Grok\'s words that Grok 4.7 is not included in your weekly usage, '
+            'then the waiting chat\'s row, which named 4.7 256k, names no model for Grok (S743).',
+            () async {
+              String? named() =>
+                  world.chats.list.rowOf(waiting)!.nextAgent!.model;
+              final before = named();
+
+              await stopsIn(
+                world,
+                grok,
+                'Grok 4.7 is not included in your weekly usage: '
+                'Buy credits or switch to another model to continue.',
+              );
+
+              expect([before, named()], ['4.7 256k', null]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Grok agent on a server whose Grok never listed its models, its config naming gpt-6-luna, so that a new chat\'s card marks it,',
+        () {
+          late ModelLists lists;
+          late ResumeWorld world;
+          late _Agent agent;
+
+          setUp(() async {
+            final folder = (await scratchFolder()).path;
+            await File(
+              '$folder/config.toml',
+            ).writeAsString('[models]\ndefault = "gpt-6-luna"\n');
+            lists = ModelLists(
+              path: 'config/models.yaml',
+              own: OwnDefaults(
+                settings: {
+                  AgentKind.grok: programOf(
+                    AgentKind.grok,
+                  )!.settingsIn(folder),
+                },
+              ),
+            );
+            world = await worldOn(lists);
+            agent = await world.idleAgent(
+              'grok-unlisted-not-in-plan',
+              kind: AgentKind.grok,
+            );
+          });
+
+          test(
+            'when its turn stops, hc\'s error in Grok\'s words that GPT-6 Luna is not included in your weekly usage, '
+            'then a new chat\'s card, which marked gpt-6-luna, marks no model for Grok (S743).',
+            () async {
+              Future<String?> marked() async => (await lists.lists())
+                  .singleWhere((each) => each.agent == AgentKind.grok)
+                  .ownModelId;
+              final before = await marked();
+
+              await stopsIn(
+                world,
+                agent,
+                'GPT-6 Luna is not included in your weekly usage: '
+                'Buy credits or switch to another model to continue.',
+              );
+
+              expect([before, await marked()], ['gpt-6-luna', null]);
+            },
+          );
+        },
+      );
 
       group(
         'Given a Grok agent on GPT-6 Luna at low, whose turn stopped on GPT-6 Luna not in its plan, hc\'s error in Grok\'s words,',

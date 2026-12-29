@@ -71,6 +71,9 @@ final class GrokSettings implements AgentSettings {
   final SettingsFile<Map<String, String>> file;
 
   @override
+  String? get path => file.path;
+
+  @override
   String? get model => switch (settingText(file.current['default'])) {
     final model? => GrokModels.listedIdOf(model),
     null => null,

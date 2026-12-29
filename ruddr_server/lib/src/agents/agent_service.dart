@@ -214,6 +214,7 @@ final class AgentService {
     images
       ?..placeNow = placeNow
       ..comesAfter = ((chatId, line, other) => comesAfter(chatId, line, other));
+    models?.notInPlan = _modelsNotInPlan;
     leftovers = system == null || processes == null
         ? null
         : TerminalLeftovers(
@@ -4339,6 +4340,18 @@ final class AgentService {
       m.InterruptionKept(open.id, interruption, lifts: lifts),
     );
   }
+
+  /// The models [kind]'s plan is known to leave out (S743;
+  /// [ModelLists.notInPlan]), by the names the agent gives them: each one a
+  /// chat of its stands refused on ([m.AgentRecord.onModelNotInPlan]), until
+  /// you pick it another.
+  Set<String> _modelsNotInPlan(AgentKind kind) => {
+    for (final chat in _chats.values)
+      if (chat.agentKind == kind)
+        if (_moves.recordOf(chat.id!) case final record?
+            when record.onModelNotInPlan)
+          ?record.interruption?.model,
+  };
 
   /// Drops chat [chatId]'s interruption, of a turn nobody asked for (S782;
   /// [m.NobodyAsked]): its agent rests, and nothing of it is resumed.
@@ -11776,7 +11789,7 @@ final class AgentService {
         effort: next.effort,
       );
     }
-    final own = models?.ownOf(next.kind);
+    final own = models?.startsOnOf(next.kind);
     return (
       model: own?.model,
       id: own?.id,

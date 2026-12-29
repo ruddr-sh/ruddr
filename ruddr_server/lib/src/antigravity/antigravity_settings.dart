@@ -9,6 +9,9 @@ final class AntigravitySettings implements AgentSettings {
   const AntigravitySettings();
 
   @override
+  String? get path => null;
+
+  @override
   String? get model => null;
 
   @override

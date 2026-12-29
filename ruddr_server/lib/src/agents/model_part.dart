@@ -7,6 +7,18 @@ import 'shortcut_part.dart' show textIn;
 /// efforts it takes, none for a model that takes none.
 typedef ReadModel = ({String id, String name, List<String> efforts});
 
+/// What an agent's list says it starts on with nothing named (S743;
+/// picker.md, *A new chat*): the [model] it marks its default, by its id,
+/// null where it marks none it lists; and the effort each model starts at
+/// by itself, by the model's id, none for a model it names none for.
+typedef ListedDefaults = ({String? model, Map<String, String> efforts});
+
+/// The defaults of a list that names none, as Antigravity's.
+const ListedDefaults noDefaults = (model: null, efforts: {});
+
+/// An agent's list as its part reads it: its models, and its defaults.
+typedef ReadList = ({List<ReadModel> models, ListedDefaults defaults});
+
 /// How an agent is asked for its models (L274; other-agents.md, *Models
 /// from the agent*; AgentProgram.models): its own program, run headless in
 /// a folder of the reads' own, asked once for its list, each model with its
@@ -37,12 +49,13 @@ abstract base class ModelPart {
   String? latestNameOf(String family) => null;
 
   /// Its models, as it answers [talk], each once, by its id, the first
-  /// kept, in the order it gives them; with what its program keeps of
-  /// them in [home], its own folder, where it keeps their efforts apart
-  /// from its answer, as Grok's model cache.
+  /// kept, in the order it gives them, and what its answer says of its
+  /// defaults; with what its program keeps of them in [home], its own
+  /// folder, where it keeps their efforts apart from its answer, as Grok's
+  /// model cache.
   ///
   /// Throws [AccountException] when it fails or answers no list.
-  Future<List<ReadModel>> read(AccountTalk talk, {String? home});
+  Future<ReadList> read(AccountTalk talk, {String? home});
 }
 
 /// Each of [models] once, by its id, the first kept.

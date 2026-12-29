@@ -29,6 +29,9 @@ final class CodexSettings implements AgentSettings {
   final SettingsFile<Map<String, String>> file;
 
   @override
+  String? get path => file.path;
+
+  @override
   String? get model => settingText(file.current['model']);
 
   @override

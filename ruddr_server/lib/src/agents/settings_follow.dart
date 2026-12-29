@@ -8,17 +8,21 @@ import 'agent_programs.dart';
 import 'agent_service.dart';
 import 'settings_file.dart';
 
-/// The auto-compact windows each agent's settings save, followed as their
-/// file is written (S596; docs/probes/s596-probe.md), for an agent whose
-/// running session takes them only by its own command
-/// (AgentProgram.windowCommand): Claude's, whose sessions read them as they
-/// start and keep them. Each write tells its live chats' records
-/// ([AgentService.windowsChanged]), which type the window for the model
-/// each runs on at its rest where it's another than its session's, and the
-/// rows ([ChatList.windowsChanged]), whose figure says the window each
-/// session runs with.
-final class WindowFollow {
-  WindowFollow({
+/// Each agent's own settings, followed as their file is written, for what
+/// they save that shows or acts at once:
+/// - What it starts on with nothing named (S743), as a pick it saves for new
+///   sessions, from any device or its terminal, moves it: the rows' list
+///   tells each device ([ChatList.startsOnMoved]).
+/// - The auto-compact windows (S596; docs/probes/s596-probe.md), for an agent
+///   whose running session takes them only by its own command
+///   (AgentProgram.windowCommand): Claude's, whose sessions read them as they
+///   start and keep them. Each write tells its live chats' records
+///   ([AgentService.windowsChanged]), which type the window for the model
+///   each runs on at its rest where it's another than its session's, and the
+///   rows ([ChatList.windowsChanged]), whose figure says the window each
+///   session runs with.
+final class SettingsFollow {
+  SettingsFollow({
     required this.agents,
     required this.settings,
     this.list,
@@ -33,7 +37,7 @@ final class WindowFollow {
   /// Each agent's own settings, by its kind, as the server reads them.
   final Map<AgentKind, AgentSettings> settings;
 
-  /// The rows, whose figures it tells; none where no list runs.
+  /// The rows, which it tells; none where no list runs.
   final ChatList? list;
 
   /// How often a file whose folder can't be watched is read instead.
@@ -57,14 +61,10 @@ final class WindowFollow {
   /// Each agent's read, waiting for its file to be still.
   final _settles = <AgentKind, Timer>{};
 
-  /// Follows each agent's file of windows, telling its chats once as it
-  /// starts, as the file may have been written since they last read it.
+  /// Follows each agent's file, telling its chats once as it starts, as the
+  /// file may have been written since they last read it.
   Future<void> start() async {
     for (final MapEntry(key: kind, value: saved) in settings.entries) {
-      if (saved is! WindowSettings ||
-          programOf(kind)?.windowCommand('auto') == null) {
-        continue;
-      }
       final path = saved.path;
       if (path == null) continue;
       _follows.add(
@@ -73,7 +73,7 @@ final class WindowFollow {
           every: every,
           moved: () => _settling(kind),
           failed: (error) => _log(
-            'could not watch $path for its windows (${error.runtimeType}): '
+            'could not watch $path (${error.runtimeType}): '
             'it is read every ${every.inSeconds} s',
           ),
           watch: watch,
@@ -92,10 +92,15 @@ final class WindowFollow {
     });
   }
 
-  /// [kind]'s settings may save other windows now: told where they do.
+  /// [kind]'s settings may save another default now, or other windows: told
+  /// where they do.
   void _written(AgentKind kind) {
+    list?.startsOnMoved(kind);
     final saved = settings[kind];
-    if (saved is! WindowSettings) return;
+    if (saved is! WindowSettings ||
+        programOf(kind)?.windowCommand('auto') == null) {
+      return;
+    }
     final windows = saved.windows;
     if (windows == null || _read[kind] == windows) return;
     _read[kind] = windows;

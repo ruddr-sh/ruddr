@@ -10,7 +10,9 @@ import 'claude_usage.dart';
 /// names, else its `value`, as its launch takes it, by its `displayName`,
 /// with its `supportedEffortLevels`, none where it lists none, as Haiku 4.5
 /// does. Its `default` and its aliases, `opus` and the others, resolve to a
-/// model it lists by them: each model is listed once, the first kept.
+/// model it lists by them: each model is listed once, the first kept. The
+/// model its `default` resolves to is the one it starts on with none named;
+/// it names no model's own effort (S743).
 final class ClaudeModels extends ModelPart {
   const ClaudeModels();
 
@@ -25,21 +27,34 @@ final class ClaudeModels extends ModelPart {
   static final _family = RegExp(r'^claude-([a-z]+)-\*$');
 
   @override
-  Future<List<ReadModel>> read(AccountTalk talk, {String? home}) async {
+  Future<ReadList> read(AccountTalk talk, {String? home}) async {
     final initialized = await talk.control('initialize', {});
     final listed = initialized['models'];
     if (listed is! List) {
       throw AccountException('Claude\'s initialize lists no models');
     }
-    return eachModelOnce([
-      for (final model in objectsIn(listed))
-        if (textIn(model['resolvedModel']) ?? textIn(model['value'])
-            case final id?)
-          (
-            id: id,
-            name: textIn(model['displayName']) ?? id,
-            efforts: textsIn(model['supportedEffortLevels']),
-          ),
-    ]);
+    return (
+      models: eachModelOnce([
+        for (final model in objectsIn(listed))
+          if (_idOf(model) case final id?)
+            (
+              id: id,
+              name: textIn(model['displayName']) ?? id,
+              efforts: textsIn(model['supportedEffortLevels']),
+            ),
+      ]),
+      defaults: (
+        // One that resolves to none is a word, no model.
+        model: objectsIn(listed)
+            .where((model) => textIn(model['value']) == 'default')
+            .map((model) => textIn(model['resolvedModel']))
+            .firstOrNull,
+        efforts: const <String, String>{},
+      ),
+    );
   }
+
+  /// The id of [model], one of its answer's.
+  static String? _idOf(Map<String, Object?> model) =>
+      textIn(model['resolvedModel']) ?? textIn(model['value']);
 }
