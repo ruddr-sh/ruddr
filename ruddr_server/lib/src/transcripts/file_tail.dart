@@ -79,6 +79,13 @@ final class FileTail {
   /// Whether it has begun to follow the file, once it was there.
   var _follows = false;
 
+  /// Whether its start is over: its first read made, or its file one it
+  /// can't follow.
+  var _started = false;
+
+  /// What waits for its first read ([caughtUp]); null for nothing.
+  Completer<void>? _firstRead;
+
   /// Whether its file's watch failed: it's read every [safetyPoll] alone.
   var _watchFailed = false;
   var _offset = 0;
@@ -113,6 +120,7 @@ final class FileTail {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _letGo();
     _timer?.cancel();
     await _watch?.cancel();
     await _lines.close();
@@ -123,7 +131,16 @@ final class FileTail {
       await _follow();
     } on FileSystemException catch (error) {
       _log('could not follow $path: $error');
+    } finally {
+      _started = true;
+      _letGo();
     }
+  }
+
+  /// Lets go what waits for its first read.
+  void _letGo() {
+    _firstRead?.complete();
+    _firstRead = null;
   }
 
   Future<void> _follow() async {
@@ -131,6 +148,8 @@ final class FileTail {
     var appeared = false;
     while (!_closed && !await file.exists()) {
       appeared = true;
+      // Gone since it was waited for; one written since this look isn't.
+      if (!file.existsSync()) _letGo();
       await Future<void>.delayed(existsPoll);
     }
     if (_closed) return;
@@ -199,8 +218,17 @@ final class FileTail {
 
   /// Reads what the file holds now, and completes once each whole line
   /// it held is told (S219): what a reader needs read before it decides,
-  /// as hc's error on its agent. Nothing before it follows the file.
-  Future<void> caughtUp() => _follows ? _drain() : Future.value();
+  /// as hc's error on its agent. For a file that's there and that it
+  /// doesn't follow yet, that's its first read (S847). Nothing to wait for
+  /// with no file there, one it can't follow, or once it's closed: what
+  /// waits then goes on.
+  Future<void> caughtUp() {
+    if (_follows) return _drain();
+    if (_closed || _started || !transcriptAt(path).existsSync()) {
+      return Future.value();
+    }
+    return (_firstRead ??= Completer<void>()).future;
+  }
 
   /// The read under way, with the one an event during it runs after.
   Future<void> _reading = Future.value();
