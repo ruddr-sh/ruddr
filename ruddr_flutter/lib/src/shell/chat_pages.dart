@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -29,6 +30,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
+import 'chat_draws.dart';
 import 'chat_links.dart';
 import 'project_kept.dart';
 import 'chat_models.dart'
@@ -38,6 +40,7 @@ import 'list_spots.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
 import 'live_pages.dart';
+import 'mentions.dart' show ChatNames, chatNamesProvider;
 import 'message_text.dart' show openWebPage;
 import 'pages_state.dart';
 import 'time.dart';
@@ -398,9 +401,9 @@ final chatPagesProvider = Provider.autoDispose.family<ChatPages, ChatId>((
   ref,
   id,
 ) {
-  final chat = ref.watch(drawnChatOf(id)).chats.firstOrNull;
   final own = ref.watch(chatOwnPagesProvider(id));
-  final ProjectId? project = chat?.projectId ?? own.firstOrNull?.page.project;
+  final ProjectId? project =
+      ref.watch(_projectOf(id)) ?? own.firstOrNull?.page.project;
   final owned = {for (final listed in own) listed.page.id};
   final others = [
     for (final page in _projectPagesOf(
@@ -920,10 +923,9 @@ PagesInList pagesIn(WidgetRef ref, {ChatId? chat, ProjectId? project}) {
   final ChatLinks(:artifacts, :links, read: linksRead) = chat == null
       ? const ChatLinks()
       : ref.watch(chatLinksProvider(chat));
-  final ofChat = ref.watch(drawnChatOf(chat)).chats.firstOrNull;
   final ProjectId? projectId =
       project ??
-      ofChat?.projectId ??
+      ref.watch(_projectOf(chat)) ??
       own.values.firstOrNull?.firstOrNull?.page.project;
   return PagesInList(
     open: chat == null
@@ -973,13 +975,13 @@ class PagesFind extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = (chat, project);
     final find = ref.watch(pagesFindProvider(key));
-    final chats = ref.watch(drawnChats).chats;
+    final names = ref.watch(chatNamesProvider);
     final found = find.trim().isEmpty
         ? null
         // Never "found 0" while its links are still being read (loading.md).
         : switch (pagesIn(ref, chat: chat, project: project).found(
             find,
-            chatOf: (page) => chat == null ? _nameOf(chats, page.chat) : null,
+            chatOf: (page) => chat == null ? _nameIn(names, page.chat) : null,
           )) {
             PagesInList(count: 0, linksRead: false) => null,
             PagesInList(:final count) => count,
@@ -994,10 +996,16 @@ class PagesFind extends ConsumerWidget {
   }
 }
 
-/// The name of [chats]' chat [id], as a page's row names the chat that
-/// holds it.
-String? _nameOf(List<Chat> chats, ChatId? id) =>
-    chats.where((each) => each.id == id).firstOrNull?.name;
+/// The name of chat [id] in [names], as a page's row names the chat that
+/// holds it; null for none, or one the window doesn't list.
+String? _nameIn(ChatNames names, ChatId? id) =>
+    id == null ? null : names.numbered(id.value)?.name;
+
+/// The project chat [id] is in; null for none, or while the window has no such
+/// chat.
+ProviderListenable<ProjectId?> _projectOf(ChatId? id) => chatsProvider.select(
+  (chats) => chats.value?.where((each) => each.id == id).firstOrNull?.projectId,
+);
 
 /// [artifact]'s version, as its row says it.
 String? _versionOf(ArtifactLink artifact) => switch (artifact.version) {
@@ -1075,16 +1083,7 @@ class ChatPagesList extends HookConsumerWidget {
     final chat = this.chat;
     // The chat's pages as its model holds them, an archived chat's and a
     // project's as the project's kept list holds them, until they come.
-    final kept =
-        this.project ??
-        ref.watch(
-          chatsProvider.select(
-            (chats) => chats.value
-                ?.where((each) => each.id == chat)
-                .firstOrNull
-                ?.projectId,
-          ),
-        );
+    final kept = this.project ?? ref.watch(_projectOf(chat));
     final all = pagesIn(ref, chat: chat, project: this.project);
     // Once read, a project's with none says so over the face at rest
     // (github.md, *A view that holds nothing says so with its face at rest*;
@@ -1107,10 +1106,10 @@ class ChatPagesList extends HookConsumerWidget {
         ? null
         : ref.read(listSpotsProvider).foldsOf(chat);
     final othersOpen = useKept(folds?.pagesOthers, false);
-    final chats = ref.watch(drawnChats).chats;
-    final ofChat = chats.where((each) => each.id == chat).firstOrNull;
-    final project = ofChat?.project;
-    String? chatOf(AgentPage page) => _nameOf(chats, page.chat);
+    final names = ref.watch(chatNamesProvider);
+    final project = ref.watch(drawnOf(chat, (chat) => chat.project));
+    // The chat that holds a page, as its row names it.
+    String? chatOf(AgentPage page) => _nameIn(names, page.chat);
     // While Find looks, what it finds, each in its group, and every group
     // and fold open on it; as it was once Find is cleared.
     final looking = ref.watch(pagesFindProvider((chat, this.project)));
@@ -1322,7 +1321,8 @@ class ChatPagesList extends HookConsumerWidget {
       for (final part in parts) ...[
         _ChatHeading(
           key: ValueKey(('chat', part.chat)),
-          chat: chats.where((each) => each.id == part.chat).firstOrNull,
+          chat: part.chat,
+          name: _nameIn(names, part.chat),
           count: part.pages.length + part.artifacts.length,
         ),
         ...rowsOf(part.pages, look, width),
@@ -2086,25 +2086,32 @@ List<_ChatPart> _byChat(List<ListedPage> pages, List<ArtifactLink> artifacts) {
 /// artifacts the part holds, [count]; no face or name for one the window
 /// doesn't list.
 class _ChatHeading extends StatelessWidget {
-  const _ChatHeading({super.key, required this.chat, required this.count});
+  const _ChatHeading({
+    super.key,
+    required this.chat,
+    required this.name,
+    required this.count,
+  });
 
-  final Chat? chat;
+  final ChatId chat;
+
+  /// Its name; null for one the window doesn't list.
+  final String? name;
   final int count;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final chat = this.chat;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 2),
       child: Row(
         spacing: 8,
         children: [
-          if (chat != null) ...[
-            ChatAvatar(chat: chat, size: 16, dot: false, ring: palette.page),
+          if (name case final name?) ...[
+            FaceOf(chat: chat, size: 16, ring: palette.page),
             Flexible(
               child: Text(
-                chat.name,
+                name,
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
