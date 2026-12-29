@@ -1,17 +1,22 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show max;
 
 import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
 import '../machine/libc.dart';
+import '../reads_aside.dart';
 import '../server_clock.dart';
+import 'backup_stage.dart';
+import 'kept_once.dart';
 
 /// Ruddr's own data, backed up every hour while the installed server runs
 /// (S176; backup/p1 A), outside WSL's disk.
 ///
-/// A backup is one archive, `ruddr-<UTC time>.tar.gz`, holding at its top
-/// what tool/restore.sh puts back in the data folder:
+/// A backup is one archive, `ruddr-<UTC time>.tar.gz`, and the files it
+/// names in `kept/` beside it, which hold what tool/restore.sh puts back in
+/// the data folder:
 ///
 /// - **The database,** `ruddr.db`: a consistent copy through SQLite's online
 ///   backup, never a copy of its file, which a write-ahead log keeps
@@ -22,16 +27,28 @@ import '../server_clock.dart';
 ///   as the pages' versions keep theirs (KeptFiles), are one in it too, and
 ///   one again once restored (S788).
 ///
-/// It's made in [stageName] in the data folder, on WSL's disk: the database's
-/// copy, then each entry's, each file copied whole while the server writes
-/// on, then archived from there, where nothing writes, and checked whole:
-/// the archive must read back to its end, holding the database and each
-/// entry. Only then does it go into [folder]: moved in whole, or, on
-/// another disk such as Windows', copied in beside its name first and
-/// renamed once its size is the archive's, so the folder never holds half
-/// of one under its name. Then the oldest of them goes, so the folder keeps
-/// [keeps], the newest and the one before. A backup cut off anywhere leaves
-/// the two before it as they were; the next one clears what it left.
+/// What takes room is written once (S841): a file of [KeptOnce.least] bytes
+/// or more goes into `kept/` by what it holds, read back there before it
+/// counts, and each later backup names it for as long as it stands. So an
+/// hour writes what's new in it, the database and the small files. A backup
+/// with files there needs them, so its archive alone is none: to copy one
+/// aside, copy the folder. Its database goes by [KeptList.databaseName], which
+/// an older restore.sh refuses. Those in
+/// `kept/` are read back a part each hour, all of them in [every]'s day of
+/// backups; one that no longer holds what it did is said, and written again.
+///
+/// The rest is made in [stageName] in the data folder, on WSL's disk: the
+/// database's copy, then each entry's, each file copied whole while the
+/// server writes on, then archived from there, where nothing writes, and
+/// checked whole: the archive must read back to its end, holding the
+/// database and each entry. Only then does it go into [folder]: moved in
+/// whole, or, on another disk such as Windows', copied in beside its name
+/// first and renamed once its size is the archive's, so the folder never
+/// holds half of one under its name. Then the oldest of them goes, so the
+/// folder keeps [keeps], the newest and the one before, and with it each file
+/// in `kept/` that no backup named since the one before that: a restore that
+/// reads the one that goes has an hour to end. A backup cut off anywhere
+/// leaves the two before it as they were; the next one clears what it left.
 ///
 /// A failure, no room, a folder gone, a database that fails its check, a
 /// file that keeps changing as it's copied, Windows' folder not found,
@@ -153,13 +170,6 @@ final class Backups {
   /// `*.new` folders, which uninstall.sh clears too.
   static const stageName = 'backup.new';
 
-  /// The most bytes a backup's copy writes into its folder at once. WSL
-  /// reaches Windows' disk over 9p, which takes one stretch of memory for
-  /// each write: Linux keeps trying for one of up to 32 KB, the write's
-  /// header in it, and gives up on a larger one when none is free, with
-  /// "Cannot allocate memory" (S817).
-  static const piece = 28 * 1024;
-
   /// How many times a file is copied, at most, when it changes each time
   /// as it's copied, before its backup fails.
   static const copies = 3;
@@ -196,6 +206,15 @@ final class Backups {
 
   /// The program the backup under way runs, tar or dd; null between two.
   Process? _running;
+
+  /// Where the backup under way puts its files together ([stageFiles]); null
+  /// between two.
+  ReadsAside? _staging;
+
+  /// What each backup that stands keeps once, by its name, read from it once
+  /// after a start; null for one whose list can't be read: until it's gone,
+  /// nothing in `kept/` goes, as it may need it.
+  final _lists = <String, KeptList?>{};
 
   /// Done as the backups stop ([close]).
   final _stop = Completer<void>();
@@ -266,7 +285,10 @@ final class Backups {
     final at = _now().toUtc();
     final name = nameAt(at);
     final stage = Directory('$dataFolder/$stageName');
+    final aside = _staging = ReadsAside();
     String? into;
+    // What it added to those kept once.
+    var wrote = const <String>[];
     try {
       into = await _untilStopped<String>(() => _into);
       await _untilStopped(() => _clear(stage));
@@ -274,12 +296,36 @@ final class Backups {
       final copied = await _untilStopped(
         () => _copyAside(database, '${stage.path}/ruddr.db'),
       );
-      if (copied != null) throw _Failure(copied);
-      final _Staged staged = {};
-      for (final entry in entries) {
-        await _untilStopped(() => _copyIn(entry, stage.path, staged));
+      if (copied != null) throw BackupFailure(copied);
+      final last = await _lastIn(into);
+      final done = await _untilStopped(
+        () => _stageAside(
+          aside,
+          dataFolder: dataFolder,
+          stage: stage.path,
+          backups: into!,
+          last: last,
+          parts: max(1, Duration.microsecondsPerDay ~/ every.inMicroseconds),
+          link: link,
+        ),
+      );
+      wrote = done.wrote;
+      final keeps = done.keeps;
+      final leavesFiles = keeps.files.isNotEmpty;
+      if (leavesFiles) {
+        await File(
+          '${stage.path}/${KeptList.fileName}',
+        ).writeAsString(keeps.toText());
+        await File(
+          '${stage.path}/ruddr.db',
+        ).rename('${stage.path}/${KeptList.databaseName}');
       }
       final held = [
+        if (leavesFiles) ...[
+          KeptList.databaseName,
+          KeptList.fileName,
+        ] else
+          'ruddr.db',
         for (final entry in entries)
           if (FileSystemEntity.typeSync(
                 '${stage.path}/$entry',
@@ -294,7 +340,6 @@ final class Backups {
         archive.path,
         '-C',
         stage.path,
-        'ruddr.db',
         ...held,
       ]);
       final listed = await _run('reading it back', 'tar', [
@@ -306,23 +351,30 @@ final class Backups {
           if (line.isNotEmpty) line.split('/').first,
       };
       final missing = [
-        for (final entry in ['ruddr.db', ...held])
+        for (final entry in held)
           if (!tops.contains(entry)) entry,
       ];
       if (missing.isNotEmpty) {
-        throw _Failure('it read back without ${missing.join(', ')}');
+        throw BackupFailure('it read back without ${missing.join(', ')}');
       }
       _goesOn();
       await Directory(into).create(recursive: true);
       await _clearParts(into);
       final placed = await _place(archive, into, name);
-      await _dropOld(into);
+      _lists[name] = keeps;
+      _sayWrong(into, done);
+      await _dropKept(into, aside, stood: await _dropOld(into));
       return placed;
     } on _Stopped {
       return null;
     } on Object catch (error) {
       if (_closed) return null;
       final good = into == null ? null : (await _backupsIn(into)).firstOrNull;
+      // It isn't in: what it added goes with it, and leaves the folder the
+      // room it had.
+      if (into != null && wrote.isNotEmpty && !_lists.containsKey(name)) {
+        await _takeBack(aside, into, wrote);
+      }
       _log(
         'the backup of ${_shown(at)} failed: ${_why(error)}; '
         '${into == null
@@ -333,6 +385,8 @@ final class Backups {
       );
       return null;
     } finally {
+      _staging = null;
+      await aside.close();
       // One the stop cut leaves its own for the next to clear.
       if (!_closed) {
         try {
@@ -348,123 +402,128 @@ final class Backups {
 
   /// [error], a backup's failure, in words.
   static String _why(Object error) => switch (error) {
-    _Failure(:final message) => message,
+    BackupFailure(:final message) => message,
     FileSystemException(:final message, :final path, :final osError) =>
       '$message${path == null ? '' : ' ($path)'}'
           '${osError == null ? '' : ': ${osError.message}'}',
     _ => '$error',
   };
 
-  /// Copies [entry], the data folder's, into [stage] as it is there: its
-  /// folders, links and files, each file whole ([_copyFile]), and once
-  /// among those [staged]. One that went meanwhile is left out, as it's no
-  /// longer the folder's. Once the backups stop, no more of it is copied.
-  Future<void> _copyIn(String entry, String stage, _Staged staged) async {
-    final from = '$dataFolder/$entry';
-    final to = '$stage/$entry';
-    Future<void> copy(FileSystemEntity entity, String target) async {
-      _goesOn();
-      switch (entity) {
-        case Directory():
-          await Directory(target).create(recursive: true);
-          // Its own rights, as a login's folder is yours alone (S802).
-          final mode = (await entity.stat()).mode & 0x1ff;
-          // Gone meanwhile, it has none.
-          if (mode != 0) chmod(target, mode | 0x1c0);
-        case Link():
-          try {
-            await Link(target).create(await entity.target());
-          } on PathNotFoundException {
-            // Gone meanwhile.
-          }
-        case File():
-          await _copyFile(
-            entity.path,
-            target,
-            shown: '$entry${entity.path.substring(from.length)}',
-            staged: staged,
-          );
-      }
-    }
+  /// [stageFiles] on [aside], which the stop ends where it stands: sent what
+  /// it's given alone.
+  static Future<StagedFiles> _stageAside(
+    ReadsAside aside, {
+    required String dataFolder,
+    required String stage,
+    required String backups,
+    required KeptList? last,
+    required int parts,
+    required LinkFile link,
+  }) => aside.run(
+    () => stageFiles(
+      dataFolder: dataFolder,
+      stage: stage,
+      backups: backups,
+      entries: entries,
+      last: last,
+      parts: parts,
+      copies: copies,
+      link: link,
+    ),
+  );
 
-    final root = switch (await FileSystemEntity.type(
-      from,
-      followLinks: false,
-    )) {
-      FileSystemEntityType.directory => Directory(from),
-      FileSystemEntityType.link => Link(from),
-      FileSystemEntityType.notFound => null,
-      _ => File(from),
-    };
-    if (root == null) return;
-    await copy(root, to);
-    if (root is! Directory) return;
-    await for (final entity in root.list(recursive: true, followLinks: false)) {
-      await copy(entity, '$to${entity.path.substring(from.length)}');
+  /// What the newest backup in [into] keeps once, each one's list there read
+  /// first ([_lists]); null with no backup, or for a list that can't be read.
+  /// None keeps any where [into] was read and holds no `kept/`: no archive is
+  /// read then, as before the first that keeps some.
+  Future<KeptList?> _lastIn(String into) async {
+    final there = await _listed(into);
+    if (there == null) return null;
+    for (final name in there.backups) {
+      if (_lists.containsKey(name)) continue;
+      _lists[name] = there.keeps
+          ? await _listIn('$into/$name')
+          : KeptList(const []);
+    }
+    return _lists[there.backups.firstOrNull];
+  }
+
+  /// The list of the files the archive [backup] keeps once; null for one that
+  /// has none, or can't be read. dd reads it, in the pieces Windows' disk
+  /// takes ([KeptOnce.piece]).
+  Future<KeptList?> _listIn(String backup) async {
+    try {
+      return KeptList.parse(
+        await _run('reading what it keeps once', 'sh', [
+          '-c',
+          'dd if="\$1" bs=${KeptOnce.piece} 2> /dev/null | '
+              'tar -xzOf - ${KeptList.fileName} 2> /dev/null',
+          'sh',
+          backup,
+        ]),
+      );
+    } on BackupFailure {
+      return null;
+    } on FormatException {
+      return null;
     }
   }
 
-  /// Copies the file [from] to [to] whole, its time kept: copied again when
-  /// its size or its time moved as it was copied, as when a store of the
-  /// server rewrote it meanwhile, which a read can catch half written, or
-  /// when it was replaced; [copies] times at most, then the backup fails,
-  /// saying it by [shown], its path in the data folder. One that went
-  /// meanwhile is left out, and another name of a file [staged] is given to
-  /// its copy ([_stagedAs]).
-  Future<void> _copyFile(
-    String from,
-    String to, {
-    required String shown,
-    required _Staged staged,
+  /// Says which files kept once in [into] a backup read back wrong, as from a
+  /// disk with a bad sector.
+  void _sayWrong(String into, StagedFiles staged) {
+    if (staged.readWrong.isEmpty) return;
+    final again = staged.keeps.names.intersection({...staged.readWrong}).length;
+    final gone = staged.readWrong.length - again;
+    _log(
+      '${staged.readWrong.length} of the files in '
+      '$into/${KeptOnce.folderName} read back wrong, so check its disk: '
+      '$again written again'
+      '${gone == 0 ? '' : ', and $gone that only an older backup has'}',
+    );
+  }
+
+  /// Drops each file kept once in [into] that none of the backups that
+  /// [stood] there names, the one that just went among them, which a restore
+  /// may be reading. Nothing goes while the folder couldn't be read, now or as
+  /// their lists were ([_lastIn]), or one of the lists can't be: a file that
+  /// one of them alone needs would go unsaid.
+  Future<void> _dropKept(
+    String into,
+    ReadsAside aside, {
+    required List<String>? stood,
   }) async {
-    final copied = File(to);
-    await copied.parent.create(recursive: true);
-    for (var copy = 1; ; copy++) {
-      final before = await FileStat.stat(from);
-      if (before.type == FileSystemEntityType.notFound) {
-        if (await copied.exists()) await copied.delete();
-        return;
+    try {
+      if (stood != null && stood.every((name) => _lists[name] != null)) {
+        await _keepAside(aside, into, {
+          for (final list in _lists.values) ...?list?.names,
+        });
       }
-      // A socket or a pipe a login's program left holds nothing to keep.
-      if (before.type != FileSystemEntityType.file) return;
-      final alike = staged[(before.size, before.modified)] ??= [];
-      if (copy == 1 && await _stagedAs(from, to, alike)) return;
-      try {
-        await File(from).copy(to);
-        final after = await FileStat.stat(from);
-        if (after.size == before.size && after.modified == before.modified) {
-          await copied.setLastModified(before.modified);
-          alike.add((from: from, to: to));
-          return;
-        }
-      } on PathNotFoundException {
-        // It went as it was copied: the next look leaves it out.
-      }
-      if (copy == copies) {
-        throw _Failure('$shown changed each time it was copied, $copies times');
-      }
+    } on FileSystemException catch (error) {
+      _log(
+        'clearing $into/${KeptOnce.folderName} failed: '
+        '${error.osError?.message ?? error.message}',
+      );
     }
+    final standing = (await _listed(into))?.backups;
+    if (standing == null) return;
+    _lists.removeWhere((name, _) => !standing.contains(name));
   }
 
-  /// Gives the copy of the file [from] is a name of, among [alike], the name
-  /// [to] too, so tar holds its bytes once, and a restore makes one file of
-  /// them again; false where none of them is it, or the disk takes no links.
-  Future<bool> _stagedAs(
-    String from,
-    String to,
-    List<({String from, String to})> alike,
-  ) async {
-    for (final copied in alike) {
-      try {
-        if (!await FileSystemEntity.identical(copied.from, from)) continue;
-        link(copied.to, to);
-        return true;
-      } on FileSystemException {
-        // One of them went meanwhile, or it takes no more names.
-      }
-    }
-    return false;
-  }
+  static Future<void> _keepAside(
+    ReadsAside aside,
+    String into,
+    Set<String> named,
+  ) => aside.run(() => KeptOnce(into).keepOnly(named));
+
+  static Future<void> _takeBack(
+    ReadsAside aside,
+    String into,
+    List<String> wrote,
+  ) => aside
+      .run(() => KeptOnce(into).drop(wrote))
+      // No backup names them: the next that's taken drops them.
+      .onError<Object>((_, _) {});
 
   /// Runs [program], tar or dd, with [arguments], for [doing], and gives
   /// what it printed: at the lowest CPU priority, as the disk's walks run
@@ -487,7 +546,9 @@ final class Backups {
         ...arguments,
       ]);
     } on ProcessException catch (error) {
-      throw _Failure('$doing failed: $program didn\'t run: ${error.message}');
+      throw BackupFailure(
+        '$doing failed: $program didn\'t run: ${error.message}',
+      );
     }
     _running = process;
     // The stop came as it started.
@@ -499,7 +560,7 @@ final class Backups {
       _goesOn();
       final said = (await err).trim().split('\n');
       if (code == 0) return await out;
-      throw _Failure(
+      throw BackupFailure(
         '$doing failed: $program ended with $code',
         // Its own last line: dd counts what it copied after it.
         said: said.lastWhere(
@@ -531,12 +592,12 @@ final class Backups {
       await _run('its copy', 'dd', [
         'if=${archive.path}',
         'of=${part.path}',
-        'bs=$piece',
+        'bs=${KeptOnce.piece}',
       ]);
       final size = await archive.length();
       final copied = await part.length();
       if (copied != size) {
-        throw _Failure(
+        throw BackupFailure(
           'writing it into $into failed: its copy holds $copied bytes of '
           'its $size',
         );
@@ -550,11 +611,11 @@ final class Backups {
         FileSystemException(:final osError, :final message) =>
           osError?.message ?? message,
         // What dd says ends with the system's words for it.
-        _Failure(:final said?) => said.split(': ').last,
+        BackupFailure(:final said?) => said.split(': ').last,
         _ => null,
       };
       if (why == null) rethrow;
-      throw _Failure('writing it into $into failed: $why');
+      throw BackupFailure('writing it into $into failed: $why');
     }
   }
 
@@ -566,26 +627,40 @@ final class Backups {
     }
   }
 
-  /// Drops each backup in [into] past the newest [keeps].
-  Future<void> _dropOld(String into) async {
-    for (final old in (await _backupsIn(into)).skip(keeps)) {
+  /// Drops each backup in [into] past the newest [keeps]. Gives those that
+  /// stood there before, or null where the folder can't be read.
+  Future<List<String>?> _dropOld(String into) async {
+    final stood = (await _listed(into))?.backups;
+    for (final old in stood?.skip(keeps) ?? const <String>[]) {
       await File('$into/$old').delete();
     }
+    return stood;
   }
 
   /// The backups in [into], by name, the newest first; none for a folder
   /// that isn't there, or can't be read.
-  static Future<List<String>> _backupsIn(String into) async {
+  static Future<List<String>> _backupsIn(String into) async =>
+      (await _listed(into))?.backups ?? const [];
+
+  /// [_backupsIn], with whether [into] keeps files once beside them; null for a
+  /// folder that can't be read: what stands there isn't known.
+  static Future<({List<String> backups, bool keeps})?> _listed(
+    String into,
+  ) async {
     final folder = Directory(into);
+    final backups = <String>[];
+    var keeps = false;
     try {
-      if (!await folder.exists()) return const [];
-      return [
-        await for (final entity in folder.list(followLinks: false))
-          if (entity is File && timeOf(_base(entity.path)) != null)
-            _base(entity.path),
-      ]..sort((a, b) => b.compareTo(a));
+      if (await folder.exists()) {
+        await for (final entity in folder.list(followLinks: false)) {
+          final name = _base(entity.path);
+          if (name == KeptOnce.folderName) keeps = true;
+          if (entity is File && timeOf(name) != null) backups.add(name);
+        }
+      }
+      return (backups: backups..sort((a, b) => b.compareTo(a)), keeps: keeps);
     } on FileSystemException {
-      return const [];
+      return null;
     }
   }
 
@@ -624,6 +699,7 @@ final class Backups {
     _stop.complete();
     _timer?.cancel();
     _running?.kill(ProcessSignal.sigkill);
+    unawaited(_staging?.close());
     await _taking?.timeout(_within, onTimeout: () => null);
   }
 }
@@ -669,25 +745,6 @@ Future<String?> copyDatabase(String source, String target) async {
   }
 }
 
-/// The files a backup copied so far, each with its copy, by the size and the
-/// time it had, which a file has under each of its names.
-typedef _Staged = Map<(int, DateTime), List<({String from, String to})>>;
-
-/// A backup's failure, in words.
-final class _Failure implements Exception {
-  _Failure(String message, {String said = ''})
-    : message = said.isEmpty ? message : '$message, $said',
-      said = said.isEmpty ? null : said;
-
-  final String message;
-
-  /// The last line the program that failed said; null for none.
-  final String? said;
-
-  @override
-  String toString() => message;
-}
-
 /// The stop of the backups, which cut the one under way ([Backups.close]).
 final class _Stopped implements Exception {
   const _Stopped();
@@ -710,7 +767,7 @@ Future<String> backupFolder({
   if (!onWsl) return '$dataFolder/backups';
   final local = await windowsLocalAppData();
   if (local == null) {
-    throw _Failure(
+    throw BackupFailure(
       'Windows\' local app data wasn\'t found, and backups never go on '
       'WSL\'s disk',
     );

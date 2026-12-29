@@ -9,9 +9,9 @@
 # backup holds (S819). The service is stopped for the swap and started again
 # the way an install starts it. No agent runs it, as no `ruddr` call does.
 #
-# The backup is copied to the data folder's disk, checked and unpacked
-# before anything changes: one that can't be read whole, or holds no
-# ruddr.db, changes nothing. A swap that
+# The backup is copied to the data folder's disk, checked and unpacked, with
+# the files it keeps in kept/ beside it (S841), before anything changes: one
+# that can't be read whole, or holds no ruddr.db, changes nothing. A swap that
 # fails puts back what it set aside, each move it made undone, and starts
 # the server it stopped.
 #
@@ -28,6 +28,10 @@ usage: restore.sh <backup>.tar.gz
 Puts the backup in place in the data folder restore.sh is in: what it
 replaces is set aside in before-restore-<UTC time>/ there, and the service
 starts again on the backup.
+
+The folder kept/ beside the backup goes with it: it holds the files the
+backups keep once, and a backup can't be put back without them. To copy a
+backup aside, copy the whole folder it's in, kept/ with it.
 
 Around it, for your agents:
   1. Before it, Pause all in the app, so no agent works on what it replaces.
@@ -108,6 +112,21 @@ gzip -t "$copy" 2> /dev/null ||
   fail "$backup is damaged and can't be read whole, so run it again with another backup"
 tar -xzf "$copy" -C "$unpacked" || fail "unpacking $backup failed"
 rm -f "$copy"
+# What it names of the files the backups keep once, in kept/ beside them
+# (S841), read back whole and put where it had them. Its database has another
+# name there, so that a restore.sh from before that refuses it. One with no
+# such files holds everything itself.
+if [ -f "$unpacked/.kept" ]; then
+  server=$service_dir/bundle/bin/main
+  # A server from before that would take the argument for none, and serve.
+  grep -qF -e --put-kept "$server" ||
+    fail "the server installed here is older than $backup and can't read what it keeps in kept/, so update Ruddr, then run it again"
+  why=$("$server" --put-kept "$unpacked" "$(dirname -- "$backup")") ||
+    fail "unpacking $backup failed: $why"
+  mv "$unpacked/ruddr.needs-kept.db" "$unpacked/ruddr.db" ||
+    fail "unpacking $backup failed"
+  rm -f "$unpacked/.kept"
+fi
 [ -f "$unpacked/ruddr.db" ] ||
   fail "$backup is no backup of Ruddr's: it holds no ruddr.db"
 mkdir "$aside" || fail "making $aside failed"

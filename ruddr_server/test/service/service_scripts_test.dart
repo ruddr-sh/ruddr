@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 
 import '../../../tool/test/support/changelog_tool.dart';
 import '../backups/support/backup_world.dart'
-    show makeDatabase, rowsOf, writeRandom;
+    show damageByte, keptIn, makeDatabase, rowsOf, writeRandom;
 import '../support/iroh_library.dart' show irohLibraryPath;
 import '../support/put_executables.dart' show putCopy, putExecutable;
 import '../support/scratch_files.dart' show hashOf, sdkLock, writeFiles;
@@ -3315,6 +3315,313 @@ exec /usr/bin/mv "$@"
   );
 
   group(
+    'Given a service installed from a bundle, its database with your note, and a backup with its own whose 1 MiB picture, kept beside it, has a byte wrong,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore a picture damaged');
+        await scripts.installWithNote('your note');
+        await writeRandom('${scripts.root}/backed up/images/picture.png', 1);
+        backup = await scripts.backUpNote('the backup\'s note');
+        damageByte(keptIn(File(backup).parent.path).single, at: 500000);
+      });
+
+      group('when the restore.sh beside the database is run with the backup,', () {
+        late ProcessResult restored;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '${scripts.serviceDir}/restore.sh',
+            arguments: [backup],
+          );
+        });
+
+        test(
+          'then it fails, saying in one sentence which file and what to do, and that nothing changed.',
+          () {
+            expect(
+              (restored.exitCode, restored.stderr),
+              (
+                1,
+                'restore.sh: unpacking $backup failed: images/picture.png, '
+                    'kept beside it in kept, is gone or damaged, so run it '
+                    'again with another backup; nothing changed.\n',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the service was never stopped, and the database is yours, nothing set aside and no copy left.',
+          () {
+            expect(
+              [
+                scripts.systemctlCalls(),
+                rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                scripts.restoreLeft(),
+              ],
+              [
+                <String>[],
+                ['your note'],
+                <String>[],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle, its database with your note, a restore.sh from before S841, and a backup with its own note whose 1 MiB picture is kept beside it,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore by an older one');
+        await scripts.installWithNote('your note');
+        await File(
+          'test/service/fixtures/restore_before_s841.sh',
+        ).copy('${scripts.serviceDir}/restore.sh');
+        await writeRandom('${scripts.root}/backed up/images/picture.png', 1);
+        backup = await scripts.backUpNote('the backup\'s note');
+      });
+
+      group('when that restore.sh is run with the backup,', () {
+        late ProcessResult restored;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '/bin/sh',
+            arguments: ['${scripts.serviceDir}/restore.sh', backup],
+          );
+        });
+
+        test('then it fails, saying that nothing changed.', () {
+          expect(
+            (restored.exitCode, restored.stderr),
+            (
+              1,
+              'restore.sh: $backup is no backup of Ruddr\'s: it holds no '
+                  'ruddr.db; nothing changed.\n',
+            ),
+          );
+        });
+
+        test(
+          'then the service was never stopped, and the database is yours, nothing set aside and no copy left.',
+          () {
+            expect(
+              [
+                scripts.systemctlCalls(),
+                rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                scripts.restoreLeft(),
+              ],
+              [
+                <String>[],
+                ['your note'],
+                <String>[],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an installed service with your note, its server from before S841, and a backup with its own note whose 1 MiB picture is kept beside it,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+      late File served;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore on an older server');
+        await scripts.installWithNote('your note');
+        served = File('${scripts.root}/served');
+        // It serves whatever it's given that it doesn't know.
+        await putExecutable(
+          '${scripts.serviceDir}/bundle/bin/main',
+          '#!/bin/sh\n: > "${served.path}"\n',
+        );
+        await writeRandom('${scripts.root}/backed up/images/picture.png', 1);
+        backup = await scripts.backUpNote('the backup\'s note');
+      });
+
+      group('when the restore.sh beside the database is run with the backup,', () {
+        late ProcessResult restored;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '${scripts.serviceDir}/restore.sh',
+            arguments: [backup],
+          );
+        });
+
+        test(
+          'then it fails, saying in one sentence why and what to do, and that nothing changed.',
+          () {
+            expect(
+              (restored.exitCode, restored.stderr),
+              (
+                1,
+                'restore.sh: the server installed here is older than $backup '
+                    'and can\'t read what it keeps in kept/, so update Ruddr, '
+                    'then run it again; nothing changed.\n',
+              ),
+            );
+          },
+        );
+
+        test('then that server was never started.', () {
+          expect(served.existsSync(), isFalse);
+        });
+
+        test(
+          'then the service was never stopped, and the database is yours, nothing set aside and no copy left.',
+          () {
+            expect(
+              [
+                scripts.systemctlCalls(),
+                rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                scripts.restoreLeft(),
+              ],
+              [
+                <String>[],
+                ['your note'],
+                <String>[],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an installed service with your note, its server this checkout\'s own build, and a backup with its own note whose 1 MiB picture is kept beside it,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+      late List<int> picture;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore by the built server');
+        await scripts.installWithNote('your note');
+        final server = '${scripts.serviceDir}/bundle/bin/main';
+        await File(server).delete();
+        await Link(server).create(await _realServer);
+        final source = '${scripts.root}/backed up/images/picture.png';
+        await writeRandom(source, 1);
+        picture = await File(source).readAsBytes();
+        backup = await scripts.backUpNote('the backup\'s note');
+      });
+
+      group(
+        'when the restore.sh beside the database is run with the backup,',
+        () {
+          late ProcessResult restored;
+
+          setUpAll(() async {
+            restored = await scripts.runAt(
+              '${scripts.serviceDir}/restore.sh',
+              arguments: [backup],
+            );
+          });
+
+          test('then it succeeds, with nothing said to have failed.', () {
+            expect((restored.exitCode, restored.stderr), (0, ''));
+          });
+
+          test(
+            'then the data folder holds the backup\'s note and its picture whole.',
+            () {
+              final file = File('${scripts.serviceDir}/images/picture.png');
+              expect(
+                [
+                  rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                  file.readAsBytesSync(),
+                ],
+                [
+                  ['the backup\'s note'],
+                  picture,
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle, its database with your note, and a backup from before S841, one archive holding its note and a 1 MiB picture,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+      late List<int> picture;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore an older one');
+        await scripts.installWithNote('your note');
+        final data = '${scripts.root}/backed up';
+        await writeRandom('$data/images/picture.png', 1);
+        picture = await File('$data/images/picture.png').readAsBytes();
+        makeDatabase('$data/ruddr.db', const ['the backup\'s note']);
+        backup = '${scripts.root}/ruddr-2026-11-23T100000Z.tar.gz';
+        final made = await Process.run('tar', [
+          '-czf',
+          backup,
+          '-C',
+          data,
+          'ruddr.db',
+          'images',
+        ]);
+        if (made.exitCode != 0) throw StateError('tar: ${made.stderr}');
+      });
+
+      group(
+        'when the restore.sh beside the database is run with the backup,',
+        () {
+          late ProcessResult restored;
+
+          setUpAll(() async {
+            restored = await scripts.runAt(
+              '${scripts.serviceDir}/restore.sh',
+              arguments: [backup],
+            );
+          });
+
+          test('then it succeeds, with nothing said to have failed.', () {
+            expect((restored.exitCode, restored.stderr), (0, ''));
+          });
+
+          test(
+            'then the data folder holds the backup\'s note and its picture whole.',
+            () {
+              final file = File('${scripts.serviceDir}/images/picture.png');
+              expect(
+                [
+                  rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                  file.readAsBytesSync(),
+                ],
+                [
+                  ['the backup\'s note'],
+                  picture,
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a service installed from a bundle, its database with your note, a backup with its own and a workflow, and a mv that fails to move your database,',
     () {
       late _Scripts scripts;
@@ -3774,6 +4081,10 @@ usage: restore.sh <backup>.tar.gz
 Puts the backup in place in the data folder restore.sh is in: what it
 replaces is set aside in before-restore-<UTC time>/ there, and the service
 starts again on the backup.
+
+The folder kept/ beside the backup goes with it: it holds the files the
+backups keep once, and a backup can't be put back without them. To copy a
+backup aside, copy the whole folder it's in, kept/ with it.
 
 Around it, for your agents:
   1. Before it, Pause all in the app, so no agent works on what it replaces.
@@ -4925,13 +5236,14 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$out/bundle/bin" "$out/bundle/lib"
 # The bundle's server: the install's fill of the roles and team.yaml is
-# the real server's, from this checkout (S282), as is its keeping of
-# Cursor's SDK (S575); anything else is the stand-in's, build-version's when
+# the real server's, from this checkout (S282), as are its keeping of
+# Cursor's SDK (S575) and what it puts back for a restore (S841); anything
+# else is the stand-in's, build-version's when
 # there's one.
 {
   printf '#!/bin/sh\n'
   printf 'case "$1" in\n'
-  printf -- '--fill-roles | --keep-grok-sdk) exec "$REAL_SERVER" "$@" ;;\n'
+  printf -- '--fill-roles | --keep-grok-sdk | --put-kept) exec "$REAL_SERVER" "$@" ;;\n'
   printf 'esac\n'
   if [ -e "$LOGS/build-version" ]; then
     tail -n +2 "$LOGS/build-version"
