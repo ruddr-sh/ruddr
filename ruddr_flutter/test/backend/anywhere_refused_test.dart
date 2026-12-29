@@ -325,12 +325,9 @@ void main() {
           anywhere: anywhere,
         );
         addTearDown(ways.end);
-        // A redial asks again only once iroh told the phone of the refusal
-        // before it.
-        await until(
-          () => gate.asksAbout(phone) > 1,
-          what: 'the relay to refuse the phone twice',
-        );
+        // It has no direct path to Office-PC: a dial there ends as the phone
+        // hears of the refusal.
+        await anywhere.reach(officePc);
       });
 
       test(
@@ -430,20 +427,30 @@ void main() {
                 server: studio.id,
                 at: (relays: const [], directs: ['127.0.0.1:${path.port}']),
               );
+        final ruddrSh = await StandInRuddrSh.start();
+        ruddrSh.homeRelays[endpointIdHex(testServerId)!] = relay.url;
+        final anywhere = irohAnywhere(
+          keep: keep,
+          ruddrSh: ruddrSh.address,
+          relays: [relay.url],
+        );
         ways = await PhoneWays.ready(
           keep: keep,
           built: null,
-          anywhere: irohAnywhere(
-            keep: keep,
-            ruddrSh: (await StandInRuddrSh.start()).address,
-            relays: [relay.url],
-          ),
+          anywhere: anywhere,
         );
         addTearDown(ways.end);
         looking = ways.begin();
-        await until(
-          () => gate.asksAbout(key.endpointId) > 1,
-          what: 'the relay to refuse the phone twice',
+        // A dial to a PC it could reach through that relay alone ends as the
+        // phone hears of the refusal.
+        await anywhere.reach(
+          PairedPc(
+            addresses: const ['127.0.0.2', '127.0.0.1'],
+            port: port,
+            key: testPcKey,
+            name: 'Office-PC',
+            endpointId: testServerId,
+          ),
         );
       });
 

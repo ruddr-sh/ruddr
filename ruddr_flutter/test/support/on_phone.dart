@@ -84,6 +84,8 @@ final class StandingPhone {
       (keep: keep, anywhere: anywhere, stands: stands.sendPort),
       onExit: gone.sendPort,
       onError: stands.sendPort,
+      // As the app's own isolate, which an error nobody caught never ends.
+      errorsAreFatal: false,
     );
     final said = await stands.first;
     if (said is! SendPort) throw StateError('The phone never stood: $said');

@@ -321,7 +321,7 @@ void main() {
 
   group(
     "Given a relay, and an endpoint in the server's place at it, passing each stream to the test PC behind it, which answers with its build anywhere, "
-    'and ruddr.sh naming that relay its home relay, '
+    'and ruddr.sh naming that relay its home relay, one the phone doesn\'t know, as one Ruddr added since its version, '
     'and the phone keeping the PC Studio-PC with its EndpointId, and where it reached it once, which answers no more, its ways in answering at neither, '
     'and each of its dials through Anywhere waiting two seconds at most,',
     () {
@@ -346,6 +346,9 @@ void main() {
         await endpoint.untilAtItsRelay();
         ruddrSh = await StandInRuddrSh.start();
         ruddrSh.homeRelays[endpointIdHex(endpoint.id)!] = relay.url;
+        final known = await LocalRelay.start(
+          await RelayGate.admitting((_) => true),
+        );
         keep =
             MemoryTokens(
                 'phone-token',
@@ -367,7 +370,7 @@ void main() {
           anywhere: irohAnywhere(
             keep: keep,
             ruddrSh: ruddrSh.address,
-            relays: [relay.url],
+            relays: [known.url],
             dialWithin: const Duration(seconds: 2),
           ),
         );
@@ -683,7 +686,7 @@ void main() {
     "Given a relay, and an endpoint in the server's place at it, passing each stream to the test PC behind it, which answers with its build anywhere and says the phone is paired, and ruddr.sh naming that relay its home relay, "
     'and a socket at a port of 127.0.0.1 that takes what comes to it and answers nothing, '
     'and the PC\'s Wi-Fi way in at 127.0.0.2, which says the phone is paired too, answering a claim with KTF4QX with "phone-token", the server\'s EndpointId and, as its direct address alone, that socket\'s (S610), '
-    'and a phone that keeps nothing, dialing that relay, each of its dials through Anywhere waiting two seconds at most,',
+    'and a phone that keeps nothing, dialing another relay, the one it knows, each of its dials through Anywhere waiting two seconds at most,',
     () {
       late int port;
       late EndpointBehind endpoint;
@@ -739,7 +742,10 @@ void main() {
                 : null,
           },
         );
-        relays = [relay.url];
+        final known = await LocalRelay.start(
+          await RelayGate.admitting((_) => true),
+        );
+        relays = [known.url];
       });
 
       test(
