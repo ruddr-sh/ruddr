@@ -92,6 +92,34 @@ class HeaderChip extends StatefulWidget {
   /// rather than its choice's longest word.
   final bool givesWay;
 
+  /// How wide one of [label] stands at its least under [context], in a head's
+  /// size and with no outline: what stands before its label, [leading] wide,
+  /// its chevron, and its choice's first character and its …, as [givesWay]
+  /// has it.
+  static double leastWidthIn(
+    BuildContext context,
+    String label, {
+    double? leading,
+  }) =>
+      _padding.horizontal +
+      (leading == null ? 0 : leading + _afterLeading) +
+      _cutWidthOf(context, label, _wordsOf(FontSizes.s)) +
+      _toChevron +
+      _chevron;
+
+  /// The type its choice is drawn in with no outline, but for its ink.
+  static TextStyle _wordsOf(double fontSize) =>
+      TextStyle(fontSize: fontSize, fontWeight: FontWeight.w500, height: 1);
+
+  /// The room inside one with no outline, its chevron's size, and how far that
+  /// is from its choice.
+  static const _padding = EdgeInsets.fromLTRB(10, 0, 6, 0);
+  static const _chevron = 14.0;
+  static const _toChevron = 3.0;
+
+  /// The room between what stands before its label and that.
+  static const _afterLeading = 3.0;
+
   @override
   State<HeaderChip> createState() => _HeaderChipState();
 }
@@ -196,7 +224,7 @@ class _HeaderChipState extends State<HeaderChip> {
                         height: height,
                         padding: widget.large
                             ? const EdgeInsets.fromLTRB(12, 0, 8, 0)
-                            : const EdgeInsets.fromLTRB(10, 0, 6, 0),
+                            : HeaderChip._padding,
                         decoration: BoxDecoration(
                           color: Color.lerp(
                             widget.ground ?? palette.surface,
@@ -215,7 +243,7 @@ class _HeaderChipState extends State<HeaderChip> {
                       if (widget.leading case final leading?
                           when !outlined) ...[
                         leading,
-                        const SizedBox(width: 3),
+                        const SizedBox(width: HeaderChip._afterLeading),
                       ],
                       Flexible(
                         child: _CutTo(
@@ -231,12 +259,9 @@ class _HeaderChipState extends State<HeaderChip> {
                                     height: 1,
                                     color: small ? palette.ink2 : palette.ink,
                                   )
-                                : TextStyle(
-                                    fontSize: fontSize,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1,
-                                    color: palette.ink2,
-                                  ),
+                                : HeaderChip._wordsOf(
+                                    fontSize,
+                                  ).copyWith(color: palette.ink2),
                           ),
                         ),
                       ),
@@ -258,10 +283,12 @@ class _HeaderChipState extends State<HeaderChip> {
                           color: palette.ink3,
                         )
                       else ...[
-                        SizedBox(width: widget.large ? 4 : 3),
+                        SizedBox(
+                          width: widget.large ? 4 : HeaderChip._toChevron,
+                        ),
                         Glyph(
                           Glyphs.chevronDown,
-                          size: 14,
+                          size: HeaderChip._chevron,
                           color: palette.ink2,
                         ),
                       ],
@@ -299,19 +326,25 @@ class _CutTo extends SingleChildRenderObjectWidget {
   /// over [context]'s.
   double _leastIn(BuildContext context) {
     final text = child! as Text;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: '${(text.data ?? '').characters.take(1)}…',
-        style: DefaultTextStyle.of(context).style.merge(text.style),
-      ),
-      maxLines: 1,
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    final width = painter.width.ceilToDouble();
-    painter.dispose();
-    return width;
+    return _cutWidthOf(context, text.data ?? '', text.style);
   }
+}
+
+/// How wide the first character of [words] and its … stand in [style] over
+/// [context]'s type.
+double _cutWidthOf(BuildContext context, String words, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: '${words.characters.take(1)}…',
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    maxLines: 1,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout();
+  final width = painter.width.ceilToDouble();
+  painter.dispose();
+  return width;
 }
 
 class _RenderCutTo extends RenderProxyBox {
@@ -349,6 +382,7 @@ class Tabs<T> extends StatelessWidget {
     required this.labelOf,
     required this.onChosen,
     this.fill = false,
+    this.keepsChosen = false,
     this.fillsByWords = false,
     this.even = false,
     this.wraps = false,
@@ -375,6 +409,14 @@ class Tabs<T> extends StatelessWidget {
   /// over alike at every label's sides, so that a label is cut only where the
   /// row can't hold them all, the widest giving way first (L657).
   final bool fill;
+
+  /// Whether, [fill]ing a row that can't hold every label whole, the chosen
+  /// one keeps its whole label and the others share what it leaves, so that
+  /// what's chosen is read in a narrow window, as an agent's card's model is
+  /// (A649). One left less than its first letter and its … fades out at its
+  /// end in place of them, so that no tab stands empty. As another is chosen,
+  /// the one opens and the other gives way while the raised ground slides.
+  final bool keepsChosen;
 
   /// Whether, not [fill]ing, they take the row's whole width all the same,
   /// each as wide as its label needs, the room left over alike at every
@@ -557,8 +599,16 @@ class Tabs<T> extends StatelessWidget {
                 final end = this.end;
                 final width =
                     room.maxWidth - (end == null ? 0 : endWidth + _gap);
-                final row = _shareRow(
-                  [for (final value in values) _wordsWidthOf(context, value)],
+                final words = [
+                  for (final value in values) _wordsWidthOf(context, value),
+                ];
+                final cuts = [
+                  if (keepsChosen)
+                    for (final value in values)
+                      _cutWidthOf(context, labelOf(value), _labelStyle()),
+                ];
+                _Shared shared({int? keeps}) => _shareRow(
+                  words,
                   width: width,
                   gap: _gap,
                   sides: _sides,
@@ -566,7 +616,9 @@ class Tabs<T> extends StatelessWidget {
                   even: _narrowest,
                   fills: true,
                   wraps: wraps,
+                  keeps: keeps,
                 );
+                final row = shared();
                 if (row.stacks) {
                   return Wrap(
                     spacing: _gap,
@@ -581,17 +633,19 @@ class Tabs<T> extends StatelessWidget {
                     ],
                   );
                 }
-                final at = held ?? values.indexOf(chosen).toDouble();
-                final mark = at < 0 ? null : _markAt(at, row.widths);
-                return SizedBox(
+                // The tabs, [widths] wide each, the raised ground at [mark];
+                // [still], it's where it's drawn, else it slides there.
+                Widget tabs(
+                  List<double> widths,
+                  ({double left, double width})? mark, {
+                  required bool still,
+                }) => SizedBox(
                   height: height,
                   child: Stack(
                     children: [
                       if (mark != null)
                         AnimatedPositioned(
-                          duration: held == null
-                              ? motion.medium
-                              : Duration.zero,
+                          duration: still ? Duration.zero : motion.medium,
                           curve: Motion.curve,
                           left: mark.left,
                           top: 0,
@@ -604,12 +658,15 @@ class Tabs<T> extends StatelessWidget {
                         children: [
                           for (final (index, value) in values.indexed)
                             SizedBox(
-                              width: row.widths[index],
+                              width: widths[index],
                               child: _tab(
                                 context,
                                 value,
                                 raised: false,
                                 sides: row.sides,
+                                fades:
+                                    keepsChosen &&
+                                    widths[index] - 2 * row.sides < cuts[index],
                               ),
                             ),
                           if (end != null)
@@ -618,6 +675,32 @@ class Tabs<T> extends StatelessWidget {
                       ),
                     ],
                   ),
+                );
+                final at = held ?? values.indexOf(chosen).toDouble();
+                if (at < 0) return tabs(row.widths, null, still: true);
+                if (!keepsChosen) {
+                  return tabs(
+                    row.widths,
+                    _markAt(at, row.widths),
+                    still: held != null,
+                  );
+                }
+                return TweenAnimationBuilder<double>(
+                  tween: Tween(end: at),
+                  duration: motion.medium,
+                  curve: Motion.curve,
+                  builder: (context, slid, _) {
+                    // The last may go while the ground still slides from it,
+                    // as a model from ⋯ does as you pick one before it.
+                    final at = math.min(slid, values.length - 1.0);
+                    final before = shared(keeps: at.floor()).widths;
+                    final after = shared(keeps: at.ceil()).widths;
+                    final widths = [
+                      for (final (index, width) in before.indexed)
+                        lerpDouble(width, after[index], at - at.floor())!,
+                    ];
+                    return tabs(widths, _markAt(at, widths), still: true);
+                  },
                 );
               },
             )
@@ -781,13 +864,15 @@ class Tabs<T> extends StatelessWidget {
     height: 1,
   );
 
-  /// [value]'s tab: its label, and, [raised], the raised ground fading in
-  /// under it while it is chosen.
+  /// [value]'s tab: its label, which ends in … where it's cut, or [fades]
+  /// there, and, [raised], the raised ground fading in under it while it is
+  /// chosen.
   Widget _tab(
     BuildContext context,
     T value, {
     required bool raised,
     double? sides,
+    bool fades = false,
   }) {
     final palette = Palette.of(context);
     final brightness = Theme.of(context).brightness;
@@ -799,7 +884,7 @@ class Tabs<T> extends StatelessWidget {
       _wordsOf(context, value),
       maxLines: 1,
       softWrap: false,
-      overflow: TextOverflow.ellipsis,
+      overflow: fades ? TextOverflow.fade : TextOverflow.ellipsis,
       style: _labelStyle().copyWith(color: ink),
     );
     Widget label(Color ink) => glyph == null && dot == null
@@ -943,6 +1028,10 @@ class _SidesRow extends MultiChildRenderObjectWidget {
         ..wraps = wraps;
 }
 
+/// How a row of tabs is shared ([_shareRow]): how wide each is, the room at
+/// its label's sides, and whether they stack.
+typedef _Shared = ({List<double> widths, double sides, bool stacks});
+
 /// How tabs with labels [words] wide stand in a row [width] wide, [gap]
 /// apart: how wide each is, the room its label keeps at its sides, and
 /// whether they stack, some on a row under the first. Every row of tabs shares its room by this one rule (look.md,
@@ -956,12 +1045,13 @@ class _SidesRow extends MultiChildRenderObjectWidget {
 ///    room left over alike at every label's sides.
 /// 3. Where [narrowest] still can't hold every label whole, they stack,
 ///    where they [wraps]; else, where they [fills] the row, the widest labels
-///    give way first, to one width.
+///    give way first, to one width, but for the one it [keeps], which stands
+///    whole.
 ///
 /// One that [comes] or goes takes that share of its width and of the room
 /// before it; in a row they [fills], the others glide from each as wide,
 /// sharing what it leaves them.
-({List<double> widths, double sides, bool stacks}) _shareRow(
+_Shared _shareRow(
   List<double> words, {
   required double width,
   required double gap,
@@ -971,6 +1061,7 @@ class _SidesRow extends MultiChildRenderObjectWidget {
   required bool fills,
   required bool wraps,
   List<double>? comes,
+  int? keeps,
 }) {
   double comesAt(int at) => comes?[at] ?? 1;
   if (words.isEmpty || !width.isFinite) {
@@ -1018,12 +1109,21 @@ class _SidesRow extends MultiChildRenderObjectWidget {
       stacks: true,
     );
   }
-  final widest = fills && fits < narrowest
+  final cuts = fills && fits < narrowest;
+  final forWords = room - 2 * narrowest * count;
+  final keptWords = cuts && keeps != null
+      ? math.min(words[keeps], forWords)
+      : 0.0;
+  final widest = cuts
       ? _widestWithin([
-          for (final (at, each) in words.indexed) each * comesAt(at),
-        ], room - 2 * narrowest * count)
+          for (final (at, each) in words.indexed)
+            if (at != keeps) each * comesAt(at),
+        ], forWords - keptWords)
       : double.infinity;
-  final widths = [for (final each in words) math.min(each, widest) + 2 * side];
+  final widths = [
+    for (final (at, each) in words.indexed)
+      (cuts && at == keeps ? keptWords : math.min(each, widest)) + 2 * side,
+  ];
   final open = comes?.fold(1.0, math.min) ?? 1;
   if (!fills || open == 1) {
     return (widths: widths, sides: kept(fits, narrowest), stacks: false);

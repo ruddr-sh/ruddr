@@ -192,6 +192,20 @@ class FindField extends HookWidget {
   /// that's less, so that the title keeps the other half (L155).
   static double besideTitle(double room) => math.min(width, room / 2);
 
+  /// Whether [besideTitle] in [room] reads under [context]: at the text's
+  /// own size it always stands as its field (L155); with the phone's text
+  /// larger, where it holds enough of its words to say what it looks for, as
+  /// many as "Find a page", with the glass before them. A title whose Find
+  /// doesn't has it as its glass (A649).
+  static bool readsBesideTitle(BuildContext context, double room) =>
+      !TextSize.larger(context) ||
+      besideTitle(room) >=
+          _readsFrom + _readsWords * TextSize.times(context, FontSizes.s);
+
+  /// The room round the words of one that [readsBesideTitle], and the words'.
+  static const _readsFrom = 42.0;
+  static const _readsWords = 68.0;
+
   /// How wide it is at the least to show its count, its ×, and its glass
   /// with × and without, each with room for a few of your words: its
   /// room's start, the glass, the words, the count, × and its room's end.
@@ -557,7 +571,7 @@ class FindHolder extends InheritedWidget {
 
   /// Whether [context]'s Find [opens] from its glass.
   static bool opensIn(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<FindHolder>()?.opens ?? false;
+      context.dependOnInheritedWidgetOfExactType<FindHolder>()?.opens ?? false;
 
   @override
   bool updateShouldNotify(FindHolder oldWidget) =>

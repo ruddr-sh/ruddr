@@ -33,6 +33,10 @@ mixin GivesBoxAll<T extends StatefulWidget> on State<T> {
   /// Whether you write in its box, rather than elsewhere in the window.
   bool get writes => true;
 
+  /// Whether it gives its box all the room in this window: a short one, as a
+  /// phone's turned sideways is.
+  bool get givesHere => inShortWindow(context);
+
   /// Its box is [short] of room, or no longer is ([BoxRoomsShort]).
   void boxShort(bool short) {
     _short = short;
@@ -43,7 +47,7 @@ mixin GivesBoxAll<T extends StatefulWidget> on State<T> {
   void decide() {
     if (!mounted || !_short || _givesAll || !writes) return;
     if (MediaQuery.viewInsetsOf(context).bottom <= 0) return;
-    if (!inShortWindow(context)) return;
+    if (!givesHere) return;
     _givenIn = MediaQuery.sizeOf(context);
     setState(() => _givesAll = true);
     toldGivesAll?.value = true;
@@ -102,6 +106,11 @@ class _BoxFirstState extends State<BoxFirst> with GivesBoxAll {
 
   @override
   bool get writes => _focused;
+
+  /// A screen's head goes in any window its box is short in, as on a small
+  /// phone upright with its text large (A649).
+  @override
+  bool get givesHere => true;
 
   @override
   ValueNotifier<bool> get toldGivesAll => widget.givesAll;

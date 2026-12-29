@@ -1597,24 +1597,38 @@ mixin _RoomOfBox on RenderBox {
 /// the room's foot, and its top goes out of sight: what stands over its words
 /// goes before they do, and Send after them (phone.md; A418). Before any of
 /// it does, the room its place keeps under it gives way ([under]).
+///
+/// It [leaves] that much of its room to what stands over it, as the last line
+/// of the thread you answer: its own lines give way to it, down to one, and
+/// short of room for both, it says it's short ([BoxRoomsShort]; A649).
 class BoxAtFoot extends SingleChildRenderObjectWidget {
-  const BoxAtFoot({super.key, this.under = 0, required Widget super.child});
+  const BoxAtFoot({
+    super.key,
+    this.under = 0,
+    this.leaves = 0,
+    required Widget super.child,
+  });
 
   /// How tall the room its place keeps under it is.
   final double under;
 
+  /// How much of its room it leaves to what stands over it.
+  final double leaves;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderBoxAtFoot(under);
+      _RenderBoxAtFoot(under, leaves);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
-      (renderObject as _RenderBoxAtFoot).under = under;
+      (renderObject as _RenderBoxAtFoot)
+        ..under = under
+        ..leaves = leaves;
 }
 
 class _RenderBoxAtFoot extends RenderLeastHeight with _RoomOfBox {
-  _RenderBoxAtFoot(double under)
-    : super(0, alignment: Alignment.bottomCenter, under: under);
+  _RenderBoxAtFoot(double under, double leaves)
+    : super(0, alignment: Alignment.bottomCenter, under: under, leaves: leaves);
 
   /// The box's least, with the room round the box in it.
   @override
@@ -1624,7 +1638,7 @@ class _RenderBoxAtFoot extends RenderLeastHeight with _RoomOfBox {
   @override
   void performLayout() {
     super.performLayout();
-    short = constraints.maxHeight + precisionErrorTolerance < least;
+    short = constraints.maxHeight + precisionErrorTolerance < least + leaves;
     _tell();
   }
 }

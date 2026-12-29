@@ -53,13 +53,15 @@ bool hasLiveTerminal(Chat chat) =>
     chat.agentId != null && chat.stop != AgentStop.exited && !chat.paused;
 
 /// A chat's live terminal as it stands: the emulator, which tells the view
-/// that draws it as each output changes it, how many columns wide it is,
-/// and whether it's narrower than the agent's screen's readers need.
+/// that draws it as each output changes it, how many columns wide and rows
+/// tall it is, and whether it's narrower than the agent's screen's readers
+/// need.
 @immutable
 class LiveScreen {
   const LiveScreen({
     required this.terminal,
     this.cols = 0,
+    this.rows = 0,
     this.narrow,
     this.away = false,
     this.end,
@@ -69,8 +71,10 @@ class LiveScreen {
 
   final xterm.Terminal terminal;
 
-  /// Its width in cells, as its stream told it last; none before it did.
+  /// Its width and height in cells, as its stream told them last; none
+  /// before it did.
   final int cols;
+  final int rows;
 
   /// Whether its stream says it's narrower than the agent's screen's
   /// readers need (S228; terminal.md, *Its size*), which the narrow line
@@ -100,6 +104,7 @@ class LiveScreen {
   LiveScreen drawnAgain() => LiveScreen(
     terminal: terminal,
     cols: cols,
+    rows: rows,
     narrow: narrow,
     end: end,
     over: over,
@@ -354,6 +359,7 @@ class LiveTerminal extends Notifier<LiveScreen> {
         state = LiveScreen(
           terminal: state.terminal,
           cols: state.cols,
+          rows: state.rows,
           narrow: state.narrow,
           away: true,
         );
@@ -385,6 +391,7 @@ class LiveTerminal extends Notifier<LiveScreen> {
         state = LiveScreen(
           terminal: state.terminal,
           cols: state.cols,
+          rows: state.rows,
           narrow: state.narrow,
           end: (at: at ?? ref.read(clockProvider).now(), restarted: restarted),
         );
@@ -397,6 +404,7 @@ class LiveTerminal extends Notifier<LiveScreen> {
     state = LiveScreen(
       terminal: terminal,
       cols: size.cols,
+      rows: size.rows,
       narrow: size.narrow,
       away: state.away,
     );
@@ -408,6 +416,7 @@ class LiveTerminal extends Notifier<LiveScreen> {
     state = LiveScreen(
       terminal: state.terminal,
       cols: state.cols,
+      rows: state.rows,
       narrow: state.narrow,
       end: state.end,
       over: true,

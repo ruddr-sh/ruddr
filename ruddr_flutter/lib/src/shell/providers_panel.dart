@@ -34,6 +34,7 @@ import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
@@ -135,6 +136,19 @@ class ProvidersPanel extends HookConsumerWidget {
       ),
       [shows, opened.value],
     );
+    final view = ViewSwap(
+      rise: addingTo != null ? viewRise : -viewRise,
+      expand: false,
+      atOnce: atOnce.value,
+      child: addingTo != null
+          ? AddSubscription(
+              key: const ValueKey(AddSubscription),
+              vendor: addingTo.vendor,
+              again: addingTo.again,
+              onDone: () => addTo(null),
+            )
+          : vendors,
+    );
     return BarPanel(
       title: addingTo == null
           ? 'Providers'
@@ -146,21 +160,10 @@ class ProvidersPanel extends HookConsumerWidget {
       // Add a subscription comes as another view, rising from below, and
       // its ‹ brings Providers back from above (motion.md); another
       // figure's rows come in its place at once.
-      children: [
-        ViewSwap(
-          rise: addingTo != null ? viewRise : -viewRise,
-          expand: false,
-          atOnce: atOnce.value,
-          child: addingTo != null
-              ? AddSubscription(
-                  key: const ValueKey(AddSubscription),
-                  vendor: addingTo.vendor,
-                  again: addingTo.again,
-                  onDone: () => addTo(null),
-                )
-              : vendors,
-        ),
-      ],
+      // In a low window, a view taller than the room left scrolls in it: the
+      // agents whole, and Add a subscription's fields over its buttons (A649).
+      // The phone's sheet scrolls whole.
+      children: [if (Popover.inSheet(context)) view else Flexible(child: view)],
     );
   }
 }
@@ -218,7 +221,7 @@ class _Vendors extends HookConsumerWidget {
       for (final vendor in agentsShown(machine, agents))
         if (only == null || only.contains(vendor)) vendor,
     ];
-    return Column(
+    final agentsDown = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: BarPanel.gap(context),
@@ -237,6 +240,9 @@ class _Vendors extends HookConsumerWidget {
           ),
       ],
     );
+    return Popover.inSheet(context)
+        ? agentsDown
+        : GlideScrollView(bars: BarsAt.foot, child: agentsDown);
   }
 
   /// When what the panel says next changes after [now] on its own: a
@@ -1615,10 +1621,17 @@ class _SignIn extends HookConsumerWidget {
       final refusal? => ["Couldn't add it", ?whyOf(refusal)].join(' · '),
       null => null,
     };
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
+    return _AddForm(
+      foot: FootButtons(
+        children: [
+          Button(
+            label: 'Cancel',
+            look: ButtonLook.ghost,
+            tall: sheet,
+            onPressed: onDone,
+          ),
+        ],
+      ),
       children: [
         _Steps(
           vendor.can.contains(AgentCan.signInMenu)
@@ -1660,16 +1673,46 @@ class _SignIn extends HookConsumerWidget {
           'sessions stay one for all.',
           style: TextStyle(fontSize: small, height: 1.5, color: palette.ink3),
         ),
-        FootButtons(
-          children: [
-            Button(
-              label: 'Cancel',
-              look: ButtonLook.ghost,
-              tall: sheet,
-              onPressed: onDone,
-            ),
-          ],
-        ),
+      ],
+    );
+  }
+}
+
+/// Add a subscription's form: its [children], then its buttons, [foot].
+///
+/// On the desktop, where the panel has no room for all of it, as in a low
+/// window, its children scroll over its buttons, which stay in sight, a line
+/// between them while more stands below (A649). The phone's sheet scrolls
+/// whole.
+class _AddForm extends StatelessWidget {
+  const _AddForm({required this.foot, required this.children});
+
+  final Widget foot;
+  final List<Widget> children;
+
+  /// The room between its parts.
+  static const _gap = 14.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final fields = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: _gap,
+      children: children,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: _gap,
+      children: [
+        if (Popover.inSheet(context))
+          fields
+        else
+          Flexible(
+            child: GlideScrollView(bars: BarsAt.foot, child: fields),
+          ),
+        foot,
       ],
     );
   }
@@ -1893,10 +1936,36 @@ class _AddToken extends HookConsumerWidget {
       ].join(' '),
       (null, null) => null,
     };
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 14,
+    return _AddForm(
+      foot: FootButtons(
+        children: [
+          if (unconfirmed)
+            Button(
+              label: 'Done',
+              look: ButtonLook.ink,
+              tall: sheet,
+              onPressed: onDone,
+            )
+          else ...[
+            Button(
+              label: 'Cancel',
+              look: ButtonLook.ghost,
+              tall: sheet,
+              onPressed: onDone,
+            ),
+            Button(
+              label: adding.value
+                  ? 'Asking ${vendor.name}…'
+                  : refused != null
+                  ? 'Add again'
+                  : 'Add',
+              look: ButtonLook.ink,
+              tall: sheet,
+              onPressed: ready ? () => unawaited(add()) : null,
+            ),
+          ],
+        ],
+      ),
       children: [
         _Steps([
           <InlineSpan>[
@@ -2003,35 +2072,6 @@ class _AddToken extends HookConsumerWidget {
                 color: palette.ink3,
               ),
             ),
-          ],
-        ),
-        FootButtons(
-          children: [
-            if (unconfirmed)
-              Button(
-                label: 'Done',
-                look: ButtonLook.ink,
-                tall: sheet,
-                onPressed: onDone,
-              )
-            else ...[
-              Button(
-                label: 'Cancel',
-                look: ButtonLook.ghost,
-                tall: sheet,
-                onPressed: onDone,
-              ),
-              Button(
-                label: adding.value
-                    ? 'Asking ${vendor.name}…'
-                    : refused != null
-                    ? 'Add again'
-                    : 'Add',
-                look: ButtonLook.ink,
-                tall: sheet,
-                onPressed: ready ? () => unawaited(add()) : null,
-              ),
-            ],
           ],
         ),
       ],

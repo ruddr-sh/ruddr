@@ -25,9 +25,11 @@ import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart' show KeptInSight;
+import '../widgets/whole_line.dart';
 import 'app_bar.dart' show PhoneAppBar, ScreenHeading;
 import 'local_network.dart';
 import 'page_screen.dart' show ListScreen;
@@ -592,18 +594,7 @@ class ScanScreen extends HookConsumerWidget {
                       isHead: false,
                       onBack: () => PhoneRoute.of(context).back(),
                       ink: _words,
-                      title: const ScreenHeading(
-                        child: Text(
-                          'Scan the code on your PC',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            color: _words,
-                          ),
-                        ),
-                      ),
+                      title: const ScreenHeading(child: _ScanTitle()),
                     ),
                   ),
                 ],
@@ -612,6 +603,38 @@ class ScanScreen extends HookConsumerWidget {
           },
         );
   }
+}
+
+/// Scan's title, whole at any size of the phone's text (A649): on one line, as
+/// much smaller as takes it to fit ([WholeLine]), else on two at the text's
+/// own size, as tall as its bar.
+class _ScanTitle extends StatelessWidget {
+  const _ScanTitle();
+
+  static const _title = 'Scan the code on your PC';
+  static const _style = TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.w600,
+    height: 1.2,
+    color: ScanScreen._words,
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      final smaller = WholeLine.sizeIn(context, _title, _style, room.maxWidth);
+      final two =
+          smaller == null &&
+          lineWidthOf(context, _title, style: _style) > room.maxWidth;
+      return Text(
+        _title,
+        maxLines: two ? 2 : 1,
+        softWrap: two,
+        overflow: TextOverflow.ellipsis,
+        style: _style.copyWith(fontSize: smaller),
+      );
+    },
+  );
 }
 
 /// The square tells what keeps it from scanning (A594).
@@ -807,16 +830,19 @@ class _SquarePainter extends CustomPainter {
   static const _corner = 18.0;
   static const _arm = 44.0;
 
+  /// The most of a side that each of its two corners takes, in a square made
+  /// small by large text on a small phone, so that none meets the next (A649).
+  static const _most = .3;
+
   /// How far around it the camera is darkened: past any phone's edge.
   static const _dark = 4000.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     final square = Offset.zero & size;
-    final round = RRect.fromRectAndRadius(
-      square,
-      const Radius.circular(_corner),
-    );
+    final arm = math.min(_arm, size.shortestSide * _most);
+    final corner = math.min(_corner, arm);
+    final round = RRect.fromRectAndRadius(square, Radius.circular(corner));
     canvas.drawPath(
       Path()
         ..fillType = PathFillType.evenOdd
@@ -832,14 +858,14 @@ class _SquarePainter extends CustomPainter {
       (square.left, square.bottom, 1.0, -1.0),
     ]) {
       corners
-        ..moveTo(x, y + dy * _arm)
-        ..lineTo(x, y + dy * _corner)
+        ..moveTo(x, y + dy * arm)
+        ..lineTo(x, y + dy * corner)
         ..arcToPoint(
-          Offset(x + dx * _corner, y),
-          radius: const Radius.circular(_corner),
+          Offset(x + dx * corner, y),
+          radius: Radius.circular(corner),
           clockwise: dx * dy > 0,
         )
-        ..lineTo(x + dx * _arm, y);
+        ..lineTo(x + dx * arm, y);
     }
     canvas.drawPath(
       corners,

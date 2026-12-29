@@ -8,6 +8,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
@@ -513,7 +514,8 @@ class _PatchLine extends StatelessWidget {
 
 /// A line of the history (the history state's `.hrow`): what it is, as
 /// `v2` or `note`, on one line in a column that holds `answer` and `settle`
-/// whole, what happened, its time, and under them [under]. A line over it
+/// whole, what happened, its time, and under them [under]. In too narrow a
+/// place for a long word, what happened stands under its label and its time. A line over it
 /// sets it off from the one before.
 class _Line extends StatelessWidget {
   const _Line({
@@ -541,66 +543,86 @@ class _Line extends StatelessWidget {
   /// How far apart its label, what happened and its time are.
   static const _gap = 10.0;
 
+  /// The least room what happened takes beside its label and its time, for a
+  /// long word: with less, as on a narrow phone with its text large, it
+  /// stands under them (A649).
+  static const _least = 120.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final at = this.at;
+    final stamp = at == null ? null : stampLabel(at, now);
+    final stamped = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 11,
+      height: 1.4,
+      color: palette.ink3,
+    );
+    final named = Text(
+      label,
+      maxLines: 1,
+      softWrap: false,
+      style: TextStyle(
+        fontFamily: Fonts.mono,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
+        height: 1.4,
+        color: palette.ink2,
+      ),
+    );
+    final happened = Text(
+      what,
+      style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
       decoration: BoxDecoration(
         border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+      child: LayoutBuilder(
+        builder: (context, room) {
+          final beside =
+              room.maxWidth -
+              _columnIn(context) -
+              _gap -
+              (stamp == null
+                  ? 0
+                  : _gap + lineWidthOf(context, stamp, style: stamped));
+          final over = beside < _least * TextSize.times(context, FontSizes.s);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
             children: [
-              SizedBox(
-                width: _columnIn(context),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4,
-                    color: palette.ink2,
-                  ),
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  if (over)
+                    Expanded(child: named)
+                  else ...[
+                    SizedBox(width: _columnIn(context), child: named),
+                    const SizedBox(width: _gap),
+                    Expanded(child: happened),
+                  ],
+                  if (stamp != null) ...[
+                    const SizedBox(width: _gap),
+                    Text(stamp, style: stamped),
+                  ],
+                ],
               ),
-              const SizedBox(width: _gap),
-              Expanded(
-                child: Text(
-                  what,
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
-                ),
-              ),
-              if (at != null) ...[
-                const SizedBox(width: _gap),
-                Text(
-                  stampLabel(at, now),
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 11,
-                    height: 1.4,
-                    color: palette.ink3,
+              if (over) happened,
+              for (final each in under)
+                Padding(
+                  // Past its label's column, where it has one.
+                  padding: EdgeInsets.only(
+                    left: over ? 0 : _columnIn(context) + _gap,
                   ),
+                  child: each,
                 ),
-              ],
             ],
-          ),
-          for (final each in under)
-            Padding(
-              // Past its label's column.
-              padding: EdgeInsets.only(left: _columnIn(context) + _gap),
-              child: each,
-            ),
-        ],
+          );
+        },
       ),
     );
   }

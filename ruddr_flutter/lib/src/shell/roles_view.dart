@@ -29,6 +29,8 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/held_here.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
+import '../widgets/out_of_sight.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
@@ -38,8 +40,11 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import 'agent_card.dart';
+import 'bar_panel.dart' show PanelBack;
 import 'bring_in.dart';
+import 'chat_area.dart' show viewRise;
 import 'chat_avatar.dart';
 import 'chat_name.dart';
 import 'find_field.dart' show FindText, findsIn;
@@ -111,6 +116,7 @@ class RolesAndTeams {
     this.fileFailure,
     this.unsaved,
     this.editing = false,
+    this.onList = true,
   });
 
   /// Why the roles and teams couldn't be read, until they are: its pane
@@ -146,6 +152,12 @@ class RolesAndTeams {
   /// Whether the picked role's instructions are open to edit, full screen,
   /// as on the phone (agents.md, *On the phone*).
   final bool editing;
+
+  /// Whether, where the chat area doesn't hold the list and what is picked side
+  /// by side, it shows the list (A649): as it opens, until you pick one or
+  /// change what is picked, and again as ‹ brings it back or a name is given
+  /// in it.
+  final bool onList;
 
   /// The keys of the picked team template's rows, its coordinator's first,
   /// which each keeps as the others come and go; null with none picked.
@@ -190,6 +202,7 @@ class RolesAndTeams {
     Object? fileFailure = _same,
     Object? unsaved = _same,
     bool? editing,
+    bool? onList,
   }) => RolesAndTeams(
     project: project,
     roles: roles ?? this.roles,
@@ -202,6 +215,7 @@ class RolesAndTeams {
     fileFailure: identical(fileFailure, _same) ? this.fileFailure : fileFailure,
     unsaved: identical(unsaved, _same) ? this.unsaved : unsaved as Unsaved?,
     editing: editing ?? this.editing,
+    onList: onList ?? this.onList,
   );
 }
 
@@ -550,7 +564,12 @@ class RolesView extends Notifier<RolesAndTeams?> {
     unsaved: null,
     rowKeys: null,
     editing: false,
+    onList: true,
   );
+
+  /// Goes back from what is picked to the list, where one of them shows at a
+  /// time ([RolesAndTeams.onList]), as ‹ and Escape do there.
+  void toList() => state = state?.copyWith(onList: true);
 
   /// Opens the picked role's instructions to edit, full screen, as Edit
   /// does on the phone, once its file is read.
@@ -760,9 +779,15 @@ class RolesView extends Notifier<RolesAndTeams?> {
     return (listed: listed.copyWith(roles: roles, teams: teams), freed: freed);
   }
 
+  /// Picks [key], as a click on its row does, and shows it.
+  void pick(TemplateKey key) {
+    state = state?.copyWith(onList: false);
+    _pick(key);
+  }
+
   /// Picks [key], reading a role's file whole: what you wrote in it that its
   /// file doesn't hold shows at once, as it may have no file any more.
-  void pick(TemplateKey key) {
+  void _pick(TemplateKey key) {
     if (state == null) return;
     _putBackTyped();
     _flush();
@@ -855,6 +880,8 @@ class RolesView extends Notifier<RolesAndTeams?> {
   void _change(TemplateFile yours, {TemplateFile? file, List<int>? rowKeys}) {
     final shows = file ?? state?.file;
     if (shows == null) return;
+    // What you change stays in sight as the window narrows.
+    if (state!.onList) state = state!.copyWith(onList: false);
     final draft = _draftNow ?? _begin(shows);
     draft.yours = yours;
     // What you wrote may no longer meet what changed in its file.
@@ -908,7 +935,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
         for (final role in shown.roles ?? const <Role>[])
           if (role.placed == place) role,
     ].firstOrNull;
-    if (first != null) pick(_roleKeyOf(first));
+    if (first != null) _pick(_roleKeyOf(first));
   }
 
   void _show(_Draft draft, {List<int>? rowKeys}) {
@@ -1164,7 +1191,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
           await _listing;
           if (!ref.mounted) return;
           if (taken) {
-            pick(moved);
+            _pick(moved);
             return;
           }
           // Its path as the server moved it, the words you see kept; the
@@ -1197,7 +1224,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
           if (!taken) standsIn(from);
           _read();
           await _listing;
-          if (ref.mounted && state?.picked == moved) pick(picked);
+          if (ref.mounted && state?.picked == moved) _pick(picked);
         },
       ),
     );
@@ -1210,6 +1237,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
     required bool team,
     TemplateKey? copy,
   }) => state = state?.copyWith(
+    onList: true,
     naming: Naming(
       place: place,
       team: team,
@@ -1402,27 +1430,41 @@ class RolesView extends Notifier<RolesAndTeams?> {
 /// Roles and teams in the chat area's place (design page 17, Roles and
 /// teams): the list, roles then teams, each in its two places, the
 /// project's own then yours everywhere, the one of yours a project's
-/// replaces struck; and what it picked, edited where it stands.
+/// replaces struck; and what it picked, edited where it stands. In a window
+/// too narrow for both, one of the two shows at a time, as on the phone: the
+/// list, and what you pick in its place, its ‹ going back to the list (A649).
 ///
 /// Escape goes back to what you had open as it opened ([RolesView.back];
 /// navigation.md, *‹ goes up one level*; A569), a name's field that shows
-/// first.
+/// first, then what shows in the list's place.
 class RolesTeamsView extends HookConsumerWidget {
   const RolesTeamsView({super.key});
 
   /// How wide the list is, as drawn.
   static const listWidth = 240.0;
 
+  /// The least room what is picked takes beside the list.
+  static const _least = 320.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = ref.watch(rolesViewProvider);
     final route = ModalRoute.of(context);
+    // Whether the list and what is picked stand side by side, as last laid
+    // out.
+    final beside = useRef(true);
     useEffect(
       () => EscapeOrder.join(() {
         final shown = ref.read(rolesViewProvider);
         if (shown == null || !(route?.isCurrent ?? true)) return false;
         final views = ref.read(rolesViewProvider.notifier);
-        shown.naming == null ? views.back() : views.stopNaming();
+        if (shown.naming != null) {
+          views.stopNaming();
+        } else if (!beside.value && !shown.onList) {
+          views.toList();
+        } else {
+          views.back();
+        }
         return true;
       }),
       [route],
@@ -1431,51 +1473,172 @@ class RolesTeamsView extends HookConsumerWidget {
     final palette = Palette.of(context);
     return ColoredBox(
       color: palette.page,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            width: listWidth,
-            decoration: BoxDecoration(
-              color: palette.page,
-              border: PixelBorder.of(
-                context,
-                right: BorderSide(color: palette.line),
-              ),
-            ),
-            child: TemplateList(shown: shown),
-          ),
-          // Another role or team picked fades in as the one before fades
-          // out; one moved to the other place stays (motion.md, the rule).
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: Motion.of(context).medium,
-              switchInCurve: Motion.curve,
-              switchOutCurve: Motion.reverseCurve,
-              layoutBuilder: (current, previous) => Stack(
-                fit: StackFit.expand,
-                children: [...previous, ?current],
-              ),
-              child: KeyedSubtree(
-                key: ValueKey(switch (shown.picked) {
-                  final picked? => shown.knownAs(picked),
-                  null => null,
-                }),
-                child: switch (shown.picked) {
-                  // Until they're read, Ruddr's face once they've been on
-                  // their way a while, and the first role fades in as it
-                  // goes (loading.md).
-                  null => WaitsFor(
-                    wait: templatesWait(ref, shown),
-                    builder: (_) => const SizedBox(),
+      child: WidthBuilder(
+        builder: (context, width) {
+          final both = beside.value = width >= listWidth + _least;
+          final list = TemplateList(shown: shown);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: both ? listWidth : width,
+                child: _InTurn(
+                  shows: both || shown.onList,
+                  atOnce: both,
+                  rise: -viewRise,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: both
+                          ? PixelBorder.of(
+                              context,
+                              right: BorderSide(color: palette.line),
+                            )
+                          : null,
+                    ),
+                    child: list,
                   ),
-                  (team: true, name: _, place: _) => _TeamPane(shown: shown),
-                  _ => _RolePane(shown: shown),
-                },
+                ),
               ),
+              Positioned(
+                left: both ? listWidth : 0,
+                top: 0,
+                bottom: 0,
+                right: 0,
+                child: _InTurn(
+                  shows: both || !shown.onList,
+                  atOnce: both,
+                  rise: viewRise,
+                  child: _Picked(
+                    shown: shown,
+                    hidden: !both && shown.onList,
+                    onBack: both
+                        ? null
+                        : ref.read(rolesViewProvider.notifier).toList,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// What is picked in Roles and teams. Another role or team picked fades in as
+/// the one before fades out; one moved to the other place stays (motion.md, the
+/// rule). [hidden] while the list stands in its place, which [onBack] goes
+/// back to: one picked there comes in alone, the one before out of sight.
+class _Picked extends HookConsumerWidget {
+  const _Picked({
+    required this.shown,
+    required this.hidden,
+    required this.onBack,
+  });
+
+  final RolesAndTeams shown;
+  final bool hidden;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final known = switch (shown.picked) {
+      final picked? => shown.knownAs(picked),
+      null => null,
+    };
+    final before = useRef((known: known, hidden: hidden));
+    // How many were picked out of sight.
+    final alone = useRef(0);
+    if (before.value.hidden && before.value.known != known) alone.value++;
+    before.value = (known: known, hidden: hidden);
+    return AnimatedSwitcher(
+      key: ValueKey(alone.value),
+      duration: Motion.of(context).medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: KeyedSubtree(
+        key: ValueKey(known),
+        child: switch (shown.picked) {
+          // Until they're read, Ruddr's face once they've been on their way a
+          // while, and the first role fades in as it goes (loading.md).
+          null => WaitsFor(
+            wait: templatesWait(ref, shown),
+            builder: (_) => const SizedBox(),
+          ),
+          (team: true, name: _, place: _) => _TeamPane(
+            shown: shown,
+            onBack: onBack,
+          ),
+          _ => _RolePane(shown: shown, onBack: onBack),
+        },
+      ),
+    );
+  }
+}
+
+/// [child], one of two views that take each other's place, while it [shows]:
+/// it fades in, moving [rise] of its height, and only fades as it goes
+/// (motion.md, *Another view fades in*). Out of sight it's kept as it was, and
+/// it's the same view beside the other as in its place, so that what you write
+/// in it keeps its caret as the window narrows and widens. [atOnce], with both
+/// side by side, neither moves; nor as the window's width parts them.
+class _InTurn extends HookWidget {
+  const _InTurn({
+    required this.shows,
+    required this.atOnce,
+    required this.rise,
+    required this.child,
+  });
+
+  final bool shows;
+  final bool atOnce;
+  final double rise;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = useAnimationController(initialValue: shows ? 1 : 0)
+      ..duration = Motion.of(context).medium;
+    final share = useMemoized(() => Motion.curved(controller), [controller]);
+    useEffect(() => share.dispose, [share]);
+    final hidden = useState(!shows);
+    useEffect(() {
+      void ended(AnimationStatus status) => hidden.value = status.isDismissed;
+      controller.addStatusListener(ended);
+      return () => controller.removeStatusListener(ended);
+    }, [controller]);
+    final wasAtOnce = usePrevious(atOnce) ?? true;
+    useEffect(() {
+      if (atOnce || wasAtOnce) {
+        controller.value = shows ? 1 : 0;
+      } else {
+        shows ? controller.forward() : controller.reverse();
+      }
+      return null;
+    }, [shows, atOnce]);
+    return OutOfSight(
+      hidden: !shows && hidden.value,
+      leaving: !shows,
+      child: IgnorePointer(
+        ignoring: !shows,
+        child: ExcludeSemantics(
+          excluding: !shows,
+          child: FadeTransition(
+            opacity: share,
+            child: SlideTransition(
+              position: Tween(
+                begin: Offset(0, shows ? rise : 0),
+                end: Offset.zero,
+              ).animate(share),
+              child: child,
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1908,26 +2071,18 @@ class _ListItem extends HookWidget {
               spacing: phone ? 12 : 8,
               children: [
                 Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                  child: _RowWords(
+                    apart: phone ? 12 : 8,
+                    name: name,
+                    nameStyle: TextStyle(
                       fontSize: phone ? sizes.rowName : FontSizes.s,
                       fontWeight: picked ? FontWeight.w500 : FontWeight.w400,
                       color: replaced ? palette.ink3 : palette.ink,
                       decoration: replaced ? TextDecoration.lineThrough : null,
                       decorationColor: palette.ink4,
                     ),
-                  ),
-                ),
-                Flexible(
-                  flex: TextSize.larger(context) ? 1 : 0,
-                  child: Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    detail: detail,
+                    detailStyle: TextStyle(
                       fontSize: phone ? sizes.rowText : FontSizes.xs,
                       color: palette.ink3,
                     ),
@@ -1940,6 +2095,65 @@ class _ListItem extends HookWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A row's words in the list: its [name], and its [detail] at its end,
+/// [apart] from it. Short of room, the name ends in …; with the phone's text
+/// larger the detail does, the name whole while the row holds it, so that a
+/// row is cut at its end alone (A649).
+class _RowWords extends StatelessWidget {
+  const _RowWords({
+    required this.apart,
+    required this.name,
+    required this.nameStyle,
+    required this.detail,
+    required this.detailStyle,
+  });
+
+  final double apart;
+  final String name;
+  final TextStyle nameStyle;
+  final String detail;
+  final TextStyle detailStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget line(String words, TextStyle style) =>
+        Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    final named = line(name, nameStyle);
+    final detailed = line(detail, detailStyle);
+    if (!TextSize.larger(context)) {
+      return Row(
+        spacing: apart,
+        children: [
+          Expanded(child: named),
+          detailed,
+        ],
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, room) {
+        final left =
+            room.maxWidth -
+            apart -
+            lineWidthOf(context, name, style: nameStyle);
+        // With no room for a few of its letters, it says nothing.
+        final least = 2 * TextSize.line(context, detailStyle.fontSize!);
+        return Row(
+          children: [
+            Expanded(child: named),
+            if (left >= least) ...[
+              SizedBox(width: apart),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: left),
+                child: detailed,
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -2069,10 +2283,14 @@ class _NameRow extends HookWidget {
 /// even when its line cuts it short ([CutLine]). Its place's chip and
 /// Duplicate keep their presses.
 class _Head extends StatelessWidget {
-  const _Head({required this.shown, required this.path});
+  const _Head({required this.shown, required this.path, required this.onBack});
 
   final RolesAndTeams shown;
   final String? path;
+
+  /// Goes back to the list, where what is picked stands in its place; null
+  /// beside it.
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) => ReadSelection(
@@ -2081,7 +2299,16 @@ class _Head extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          TemplatePlaceLine(shown: shown, path: path),
+          Row(
+            spacing: 6,
+            children: [
+              if (onBack case final back?)
+                PanelBack(label: 'Back to the list', onPressed: back),
+              Expanded(
+                child: TemplatePlaceLine(shown: shown, path: path),
+              ),
+            ],
+          ),
           Transform.translate(
             offset: const Offset(0, -4),
             child: _Heading(shown: shown),
@@ -2239,9 +2466,10 @@ class _Heading extends ConsumerWidget {
 /// one line as an agent's avatar shows it on hover, which opens the
 /// picker's card, its instructions, edited in place, and who runs in it.
 class _RolePane extends ConsumerWidget {
-  const _RolePane({required this.shown});
+  const _RolePane({required this.shown, required this.onBack});
 
   final RolesAndTeams shown;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2254,7 +2482,7 @@ class _RolePane extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          _Head(shown: shown, path: file?.role.path),
+          _Head(shown: shown, path: file?.role.path, onBack: onBack),
           if (file != null) ...[
             Transform.translate(
               offset: const Offset(0, -4),
@@ -2746,9 +2974,10 @@ class RoleInUse extends ConsumerWidget {
 /// A team template picked: where it lives, its name, and its agents as New
 /// team draws them, each change written to its file at once.
 class _TeamPane extends ConsumerWidget {
-  const _TeamPane({required this.shown});
+  const _TeamPane({required this.shown, required this.onBack});
 
   final RolesAndTeams shown;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2759,7 +2988,7 @@ class _TeamPane extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          _Head(shown: shown, path: team?.path),
+          _Head(shown: shown, path: team?.path, onBack: onBack),
           if (team != null)
             Flexible(
               child: GlideScrollView(child: TemplateRows(shown: shown)),

@@ -415,17 +415,22 @@ class Button extends StatelessWidget {
   static const largeHeight = 52.0;
   static const _largeGap = 10.0;
 
+  /// The icon before its words, and the room after it.
+  static const _glyphSize = 14.0;
+  static const _glyphGap = 6.0;
+
   /// The icon [after] its words, and the room before it.
   static const _afterSize = 14.0;
   static const _afterGap = 4.0;
 
-  /// How wide a button of [label], with no icon before it and one [after]
-  /// it when given, is drawn under [context], small as [small]: the room a
-  /// row keeps for one that stands over it, or beside its other parts.
+  /// How wide a button of [label], with [glyph] before it and an icon
+  /// [after] it when given, is drawn under [context], small as [small]: the
+  /// room a row keeps for one that stands over it, or beside its other parts.
   static double widthOf(
     BuildContext context,
     String label, {
     bool small = false,
+    GlyphData? glyph,
     GlyphData? after,
   }) {
     var style = DefaultTextStyle.of(context).style.merge(_labelStyle(small));
@@ -441,6 +446,7 @@ class Button extends StatelessWidget {
     try {
       return painter.width +
           2 * _padding(small) +
+          (glyph == null ? 0 : _glyphSize + _glyphGap) +
           (after == null ? 0 : _afterGap + _afterSize);
     } finally {
       painter.dispose();
@@ -613,8 +619,8 @@ class Button extends StatelessWidget {
             face,
             const SizedBox(width: 6),
           ] else if (glyph case final glyph?) ...[
-            Glyph(glyph, size: large ? 18 : 14, color: ink),
-            SizedBox(width: large ? Button._largeGap : 6),
+            Glyph(glyph, size: large ? 18 : Button._glyphSize, color: ink),
+            SizedBox(width: large ? Button._largeGap : Button._glyphGap),
           ],
           // A wide one's words shrink within it where they don't fit, as on
           // a narrow phone with its largest text, never cut (L513).

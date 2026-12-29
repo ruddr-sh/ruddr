@@ -1336,6 +1336,8 @@ class ChatBody extends HookConsumerWidget {
                 key: const ValueKey(Composer),
                 child: BoxAtFoot(
                   under: Sizes.of(context).composerMargin.bottom,
+                  // The thread keeps its last line in sight over the box.
+                  leaves: draft == null ? BubbleView.lastLineIn(context) : 0,
                   child: StateFade(
                     on: inert,
                     builder: (context, t, drawn) => Opacity(
@@ -1622,7 +1624,9 @@ class _MemberName extends StatelessWidget {
 /// New chat and muted until you give one, which renames it as a chat's
 /// does ([NewChatName]; L178), its project chip, and how it will be named,
 /// until you name it. In a narrow window how it will be named gives way
-/// first, then the project chip; a long name takes half the room at most.
+/// first, then the project chip, its project's name ending in …, then its own
+/// name, so that the chip never runs over (A649); a long name takes half the
+/// room at most.
 class _NewChatHeader extends StatelessWidget {
   const _NewChatHeader({required this.draft});
 
@@ -1631,11 +1635,23 @@ class _NewChatHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    // The gaps after its name and after its chip.
+    const gap = 10.0;
+    final chip = HeaderChip.leastWidthIn(
+      context,
+      NewChatProjectChip.labelOf(draft),
+      leading: draft.inNoProject ? NewChatProjectChip.dot : null,
+    );
     return LayoutBuilder(
       builder: (context, header) => Row(
         children: [
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: header.maxWidth / 2),
+            constraints: BoxConstraints(
+              maxWidth: math.max(
+                0,
+                math.min(header.maxWidth / 2, header.maxWidth - chip - 2 * gap),
+              ),
+            ),
             child: NewChatName(
               draft: draft,
               style: TextStyle(
@@ -1646,7 +1662,7 @@ class _NewChatHeader extends StatelessWidget {
               untitled: palette.ink3,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: gap),
           Expanded(
             child: LayoutBuilder(
               builder: (context, room) => Row(
@@ -1655,12 +1671,12 @@ class _NewChatHeader extends StatelessWidget {
                   // gap after it; how it will be named, the rest.
                   ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxWidth: math.max(0.0, room.maxWidth - 10),
+                      maxWidth: math.max(0.0, room.maxWidth - gap),
                     ),
                     child: NewChatProjectChip(draft: draft),
                   ),
                   if (draft.name == null) ...[
-                    const SizedBox(width: 10),
+                    const SizedBox(width: gap),
                     Expanded(
                       child: Text(
                         'named after your first message',
@@ -1704,18 +1720,24 @@ class NewChatProjectChip extends ConsumerWidget {
   /// New chat's name there (design page 21, New chat; L128).
   final bool large;
 
+  /// How wide No project's dot is.
+  static const dot = 7.0;
+
+  /// What it says of [draft]: its project's name.
+  static String labelOf(NewChat draft) => switch (draft) {
+    NewChat(project: final project?) => project.name,
+    NewChat(inNoProject: true) => 'No project',
+    NewChat(:final folder) => projectOf(folder),
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(newChatProvider.notifier);
     return Popover(
       anchor: (context, toggle) => HeaderChip(
-        label: switch (draft) {
-          NewChat(project: final project?) => project.name,
-          NewChat(inNoProject: true) => 'No project',
-          NewChat(:final folder) => projectOf(folder),
-        },
+        label: labelOf(draft),
         leading: draft.inNoProject
-            ? const ProjectDot(ProjectPalette.noProject, size: 7)
+            ? const ProjectDot(ProjectPalette.noProject, size: dot)
             : null,
         large: large,
         onTap: toggle,

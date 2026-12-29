@@ -114,11 +114,9 @@ class _StairSliderState extends State<StairSlider> {
             ? 0.0
             : (width - 2 * sizes.inset) / (values.length - 1);
         double xOf(num stop) => sizes.inset + stop * step;
-        // Every word shows, but where the phone's text is larger, those
-        // that stand clear of the others.
-        final clear = TextSize.larger(context)
-            ? _clear(context, values, at: at, words: words, xOf: xOf)
-            : const <int>{};
+        // Every word shows, but where the row is too narrow for them, or the
+        // phone's text too large, those that stand clear of the others.
+        final clear = _clear(context, values, at: at, words: words, xOf: xOf);
         final wordsGrow =
             (TextSize.times(context, sizes.words) - 1) * sizes.words * 1.2;
         // Its track, its stair up to [thumb] and its thumb there; none for
@@ -208,7 +206,7 @@ class _StairSliderState extends State<StairSlider> {
                           },
                         ),
                         for (final (stop, value) in values.indexed)
-                          if (clear.isEmpty || clear.contains(stop))
+                          if (clear.contains(stop))
                             _word(
                               stop: stop,
                               last: values.length - 1,
@@ -244,7 +242,7 @@ class _StairSliderState extends State<StairSlider> {
 /// each other under stops at [xOf]: the one it is [at] first, then its first
 /// and its last, then the rest in their order, each where it meets none
 /// before it. A stop with no word keeps its dot, its word showing as the
-/// thumb comes to it.
+/// thumb comes to it. None with no values.
 Set<int> _clear(
   BuildContext context,
   List<String> values, {
@@ -252,6 +250,7 @@ Set<int> _clear(
   required TextStyle words,
   required double Function(num stop) xOf,
 }) {
+  if (values.isEmpty) return const {};
   final last = values.length - 1;
   final taken = <int, (double, double)>{};
   for (final stop in {?at, 0, last, ...Iterable<int>.generate(last + 1)}) {
