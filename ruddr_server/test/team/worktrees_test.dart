@@ -75,6 +75,50 @@ void main() {
       },
     );
 
+    group(
+      'and a worktree of fix-login with a commit of its own, whose folder you deleted by hand,',
+      () {
+        late String committed;
+        late String folder;
+
+        setUp(() async {
+          folder = await worktrees.add(repository, 'fix-login');
+          await File('$folder/login.txt').writeAsString('The form.');
+          await git(folder, ['add', 'login.txt']);
+          await git(folder, [
+            '-c',
+            'user.name=Test',
+            '-c',
+            'user.email=test@example.com',
+            'commit',
+            '-q',
+            '-m',
+            'Adds the form',
+          ]);
+          committed = await git(folder, ['rev-parse', 'HEAD']);
+          await Directory(folder).delete(recursive: true);
+        });
+
+        test(
+          'when a worktree is added for fix-login, '
+          'then it\'s made again, on its branch, with what was committed there.',
+          () async {
+            final again = await worktrees.add(repository, 'fix-login');
+
+            expect(
+              (
+                again,
+                await git(again, ['rev-parse', '--abbrev-ref', 'HEAD']),
+                await git(again, ['rev-parse', 'HEAD']),
+                await File('$again/login.txt').readAsString(),
+              ),
+              (folder, 'fix-login', committed, 'The form.'),
+            );
+          },
+        );
+      },
+    );
+
     test(
       'when two adds of one branch come at once, '
       'then both get the one worktree.',

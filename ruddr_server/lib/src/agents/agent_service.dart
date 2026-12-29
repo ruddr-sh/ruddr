@@ -9888,9 +9888,14 @@ final class AgentService {
         : <int>[];
     // An ended member it names wakes on the session it ran last, its
     // newest transcript's whose file is there, else its row's; with none,
-    // it stays ended and wakes nothing (S111, as before).
+    // it stays ended and wakes nothing (S111, as before). One whose folder is
+    // gone can't wake (S831), and holds nothing back.
     final wakes = <int>[];
     for (final each in named.toList()) {
+      if (await _folderGone(_chats[each]!) != null) {
+        named.remove(each);
+        continue;
+      }
       if (_moves.recordOf(each)?.stand is! m.Ended) continue;
       if (await _keepLastSession(each, removes: false)) {
         wakes.add(each);
@@ -9930,6 +9935,11 @@ final class AgentService {
         : m.TheirMessage(handsOver: moves);
     if (named.isEmpty && !unread) {
       await _checkTakes(chatId, move, kind: AgentErrorKind.stopped);
+    }
+    // Another agent is told here that it can't start, its folder gone (S831);
+    // yours stands in its chat, Not sent, as its launch finds it so.
+    if (!yours && _liveAgentOf(chatId) == null) {
+      if (await _folderGone(_chats[chatId]!) case final gone?) throw gone.why;
     }
     // Saved with nothing awaited from here: it keeps its place (§22).
     final paths =
@@ -11335,7 +11345,8 @@ final class AgentService {
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `running` for one pausing, coming back, coming in or starting
   /// fresh already, or whose agent, launched fresh, has reported no session
-  /// yet: a resumed one's is the session its launch resumed ([sessionOf]).
+  /// yet: a resumed one's is the session its launch resumed ([sessionOf]);
+  /// `invalid` for one whose folder is gone, its agent running on (S831).
   Future<AgentView> startFresh(int chatId, {Asker by = Asker.you}) async {
     await _readBoth();
     final chat = _chats[chatId];
@@ -11351,6 +11362,8 @@ final class AgentService {
       m.StartFresh(by: by),
       kind: AgentErrorKind.running,
     );
+    // Before its agent stops for one that couldn't start (S831).
+    if (await _folderGone(chat) case final gone?) throw gone.why;
     final live = _liveAgentOf(chatId);
     // An ended chat's is the session it ran last, as its newest transcript
     // has it, with what it ran on last (S48), as detach reads them, or its
@@ -15810,6 +15823,12 @@ final class AgentService {
     // As its record holds it now, with the launch it ran (S147).
     final launchLabels = _launchLabels(chatId, attempt);
     await _keepLaunchOf(chatId);
+    // No agent starts in a folder that's gone (S831): hc would refuse it in
+    // words that blame its program.
+    if (await _folderGone(_chats[chatId]!) case final gone?) {
+      await _launchNotRun(chatId, launch, _chats[chatId]!, gone, byHc: false);
+      return;
+    }
     // A move to another agent (S650): its row is that agent's from here,
     // what the one it leaves ran kept for going back.
     if (launch.kind == m.LaunchKind.handover &&
@@ -16133,10 +16152,27 @@ final class AgentService {
     return true;
   }
 
+  /// Why no agent starts in [chat]'s folder, as it's gone (S831), such as a
+  /// worktree removed since: `its folder is gone: ~/code/atlas-fix-login`.
+  /// Null while it's there.
+  Future<_FolderGone?> _folderGone(Chat chat) async =>
+      await Directory(chat.cwd).exists()
+      ? null
+      : _FolderGone(
+          AgentException(
+            kind: AgentErrorKind.invalid,
+            message:
+                'its folder is gone: ${Repositories.fromHome(chat.cwd, home)}',
+          ),
+        );
+
   /// Chat [chatId]'s [launch], of [chat], ran nothing, as [error] tells:
-  /// hc refused it, [byHc], or Ruddr couldn't run it, its rules or its
-  /// token's file not written (S203, S385). It stands where its record's
-  /// failure takes it, and a pick waits for its next launch.
+  /// hc refused it, [byHc], or Ruddr couldn't run it, its folder gone (S831),
+  /// its rules or its token's file not written (S203, S385). It stands where
+  /// its record's failure takes it, and a pick waits for its next launch.
+  ///
+  /// With its folder gone, nothing brings it back by itself: what waits for
+  /// it is left Not sent, yours to send again once the folder is back.
   Future<void> _launchNotRun(
     int chatId,
     m.Launch launch,
@@ -16163,10 +16199,13 @@ final class AgentService {
           ? m.LaunchRefused(launch.attempt, '$error')
           : m.LaunchNotRun(launch.attempt, '$error'),
     );
-    // What you sent again by hand goes only so (S766).
     for (final message in [...?_held[chatId]]) {
-      if (message.state == HeldState.waiting &&
-          _byHand.contains(message.sendId)) {
+      if (message.state != HeldState.waiting) continue;
+      // What you sent again by hand goes only so (S766). With its folder
+      // gone, so does all that waits, but what Ruddr owes its agent itself,
+      // as its role, which waits for its next launch.
+      final owed = message.caller == null && isTypedWhole(message.text);
+      if (_byHand.contains(message.sendId) || (error is _FolderGone && !owed)) {
         await _leftNotSent(
           message,
           SendOnce.whyOf(_agentError(error) ?? error),
@@ -16298,7 +16337,9 @@ final class AgentService {
   /// server's; `stopped` for one that ended, archived or with no session
   /// to resume, another agent's to any that ended, or one with no agent to
   /// take it; `invalid` for an image refused, a chip that doesn't fit its
-  /// text, or yours starting with a command its terminal keeps (S230); and
+  /// text, yours starting with a command its terminal keeps (S230), or
+  /// another agent's to a chat that would start in a folder that's gone,
+  /// where yours is left Not sent (S831); and
   /// what [send] throws.
   ///
   /// With your [sendId], the app's id for it, it's typed once (S301;
@@ -16755,7 +16796,7 @@ final class AgentService {
   /// The [AgentException] for hc's [error], or null for an error of another
   /// kind.
   static AgentException? _agentError(Object error) => switch (error) {
-    _BehindLeft(:final why) => why,
+    _BehindLeft(:final why) || _FolderGone(:final why) => why,
     _ => agentErrorOf(error),
   };
 
@@ -20725,6 +20766,17 @@ final class _Typing {
 /// nothing went.
 final class _BehindLeft implements Exception {
   const _BehindLeft(this.why);
+
+  final AgentException why;
+
+  @override
+  String toString() => why.message;
+}
+
+/// A chat's launch that ran nothing, as its folder is gone (S831;
+/// AgentService._folderGone), as [why] says.
+final class _FolderGone implements Exception {
+  const _FolderGone(this.why);
 
   final AgentException why;
 

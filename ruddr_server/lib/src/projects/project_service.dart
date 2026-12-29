@@ -47,7 +47,9 @@ typedef _Local = ({
 /// A project is a folder its chats run in. A chat in a git repository
 /// belongs to its main repository's project, that repository's main
 /// worktree's top, so each worktree of it does too; a chat outside git, to
-/// the project whose folder holds its own. The first chat in a folder
+/// the project whose folder holds its own. Your home folder holds itself
+/// alone, as a project's folder and as a repository of your dotfiles (S831):
+/// a folder in it stands apart. The first chat in a folder
 /// outside every project makes one, named after the folder, its palette by
 /// shell.md's Avatars: the one the fewest projects have, earliest in the
 /// list, whatever its name (L408), which it keeps. A chat in no project, in its
@@ -261,16 +263,19 @@ final class ProjectService {
 
   /// The project a chat in [cwd] would be in, as [projectFor] finds it,
   /// but never made: null when no project holds it yet (S67: a member
-  /// comes from its coordinator's project only).
+  /// comes from its coordinator's project only). A folder in your home that
+  /// has none of its own yet is still your home's, where a project stands on
+  /// it: its chats run there, and name files there (S831).
   Future<int?> projectHolding(String cwd) =>
       _find(() => _projectFor(cwd, make: false));
 
   /// The project each folder of [repositories] would be in, as
   /// [projectHolding] finds it, from what git said of it (S174: Bring in's
   /// read asks git once of each folder and each repository): its
-  /// repository, null for a folder in none, and [remotes], each
-  /// repository's by its git folder, none for one not given, a project's
-  /// own too. Null for a folder no project holds yet.
+  /// repository, null for a folder in none ([repositoryFor]), and [remotes],
+  /// each repository's by its git folder, none for one not given, a
+  /// project's own too. Null for a folder no project holds yet, one in your
+  /// home that would have its own among them (S831).
   Future<Map<String, int?>> projectsHolding(
     Map<String, Repository?> repositories,
     Map<String, Set<String>> remotes,
@@ -281,7 +286,8 @@ final class ProjectService {
     for (final MapEntry(key: folder, value: repository)
         in repositories.entries) {
       if (repository == null) {
-        holding[folder] = _holderOf(await Repositories.realPath(folder))?.id;
+        final holder = await _holderOf(await Repositories.realPath(folder));
+        holding[folder] = holder?.id;
         continue;
       }
       final gitDir = repository.gitDir;
@@ -314,7 +320,8 @@ final class ProjectService {
   /// [typed], a folder absolute, under `~`, or as Windows names it
   /// ([folderHere]), before any agent runs there. One
   /// that holds it already, as [projectFor] finds it, its repository's, a
-  /// worktree's or a clone's, answers as it is, [name] and [color] aside.
+  /// worktree's or a clone's, answers as it is, [name] and [color] aside;
+  /// your home's holds your home alone (S831).
   /// Else a new one: at its repository's main worktree's top, or at
   /// [typed] itself outside git; named [name], or its folder's when
   /// that's blank; in [color], `#rrggbb` in any case, or none. Its palette
@@ -711,7 +718,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     await _read.future;
     if (_inNoProject(cwd)) return null;
     final folder = await Repositories.realPath(cwd);
-    final repository = await repositories.of(folder);
+    final repository = await repositoryFor(folder);
     if (repository case (:final gitDir, :final top, worktree: _)) {
       if (_ownerOf(repository) case final project?) return project.id!;
       // A clone, where its remote's repository is (S100; agents.md, By
@@ -728,9 +735,36 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
             )
           : null;
     }
-    return _holderOf(folder)?.id ??
-        (make ? await _make(folder, name: name, color: color) : null);
+    final holder = await _holderOf(folder);
+    if (holder != null) return holder.id;
+    return make
+        ? _make(folder, name: name, color: color)
+        : (await _holderOf(folder, homes: true))?.id;
   }
+
+  /// The repository a project of [folder] is made of, or found by: the one
+  /// git says it's in, by [read] ([Repositories.of]), but none where that's
+  /// your home's, as one for your dotfiles is, and [folder] is another in it
+  /// (S831). Your home holds itself alone, as an agent's trust has it
+  /// (AgentKeeps.trust; S604). A worktree of that repository elsewhere is its
+  /// own still.
+  Future<Repository?> repositoryFor(
+    String folder, {
+    Future<Repository?> Function(String folder)? read,
+  }) async {
+    final repository = await (read ?? repositories.of)(folder);
+    if (repository == null) return null;
+    final top = repository.worktree;
+    return await _holdsHome(top) && await Repositories.realPath(folder) != top
+        ? null
+        : repository;
+  }
+
+  /// Whether [folder] is your home, or holds it: none without a [home].
+  Future<bool> _holdsHome(String folder) async => switch (home) {
+    final home? => _holds(folder, await Repositories.realPath(home)),
+    null => false,
+  };
 
   /// Whether [folder] is the home's folder of the chats in no project, or
   /// one in it (RuddrFolder.inNoProject; S353): none without a home.
@@ -752,12 +786,18 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   }
 
   /// The project whose folder holds [folder], in no repository, the
-  /// deepest; null for none.
-  Project? _holderOf(String folder) {
+  /// deepest; null for none. One that stands on your home, or on a folder
+  /// it's in, holds that folder alone (S831), but with [homes].
+  Future<Project?> _holderOf(String folder, {bool homes = false}) async {
     Project? holder;
-    for (final project in _projects) {
-      if (_holds(project.folder, folder) &&
-          (holder == null || project.folder.length > holder.folder.length)) {
+    for (final project in [..._projects]) {
+      if (!_holds(project.folder, folder) ||
+          (holder != null && project.folder.length <= holder.folder.length)) {
+        continue;
+      }
+      if (homes ||
+          project.folder == folder ||
+          !await _holdsHome(project.folder)) {
         holder = project;
       }
     }
@@ -1962,7 +2002,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     }
     final project = _project(holder);
     final top =
-        (await repositories.of(folder))?.worktree ??
+        (await repositoryFor(folder))?.worktree ??
         await Repositories.realPath(project.folder);
     // Where it is as the disk reads it, as [top] is.
     final real =

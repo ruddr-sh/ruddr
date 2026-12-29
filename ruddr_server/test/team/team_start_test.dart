@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -493,6 +494,32 @@ void main() {
           await until(() => world.agents.agentOf(member.id!) != null);
 
           expect(member.cwd, '$repository-feature-search');
+        },
+      );
+
+      test(
+        'and a worktree of feature/search whose folder you deleted by hand, '
+        'when it starts a reviewer in it, '
+        'then the reviewer runs in that folder, there again.',
+        () async {
+          final folder = await world.team.addWorktree(
+            coordinator.token,
+            'feature/search',
+          );
+          await Directory(folder).delete(recursive: true);
+
+          final name = await world.team.start(
+            coordinator.token,
+            role: 'reviewer',
+            task: 'Review it',
+            worktree: 'feature/search',
+          );
+
+          final member = memberNamed(world, coordinator.chatId, name);
+          expect(
+            (member.cwd, Directory(folder).existsSync()),
+            (folder, true),
+          );
         },
       );
     });
