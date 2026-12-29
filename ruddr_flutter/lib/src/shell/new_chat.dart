@@ -205,15 +205,16 @@ class NewChat {
   String? modelOf(AgentModels? lists) => switch ((lists, pickedModel)) {
     (null, _) => null,
     (final lists?, final picked?) => lists.nameOfPicked(picked),
-    (final lists?, null) => roleFile?.model ?? lists.own?.model,
+    (final lists?, null) => roleFile?.model ?? lists.ownModel,
   };
 
   /// The effort it starts on, as [modelOf] finds its model; none for an
   /// effort that model doesn't take ([AgentModels.effortAt]).
-  String? effortOf(AgentModels? lists) => lists?.effortAt(
-    modelOf(lists),
-    pickedEffort ?? roleFile?.effort ?? lists.own?.effort,
-  );
+  String? effortOf(AgentModels? lists) {
+    final model = modelOf(lists);
+    final effort = pickedEffort ?? roleFile?.effort ?? lists?.own?.effort;
+    return lists?.effortForCard(model, effort);
+  }
 
   /// The effort its start names, given [kind]'s models and efforts
   /// [lists] as its card shows them ([effortToName]).

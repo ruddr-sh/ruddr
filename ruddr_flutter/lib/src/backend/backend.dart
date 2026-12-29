@@ -411,9 +411,8 @@ abstract interface class Backend {
   /// they're those ([agentsMoved]).
   Future<Agents> agents();
 
-  /// Told as the server describes its agents anew while it's there (S534), as
-  /// Codex sets a goal or none by its account's models: [agents] are those from
-  /// then on.
+  /// Told as the server describes its agents anew (S534), or changes what
+  /// an agent starts on (S743). Read [agents] and [agentModels] again.
   Listenable get agentsMoved;
 
   /// Has [chat]'s agent run on [runsOn] (S85's agents.pick, your voice
@@ -2875,13 +2874,21 @@ final decisionsProvider = StreamProvider<List<Decision>>(
 );
 
 /// Each agent's models and efforts ([Backend.agentModels]), as the server
-/// last gave them: read when first needed, again as each new chat opens, its
-/// agent's own default being what a pick elsewhere last saved (S98), as a
-/// chat's agent's card opens, a tab named with no version on what its agent
-/// lists now (L428), and again once the server failed it.
-final agentModelsProvider = FutureProvider<List<AgentModels>>(
-  (ref) => ref.watch(backendProvider).agentModels(),
-);
+/// last gave them. Open cards refresh as the server tells [Backend.agentsMoved],
+/// including when a pick elsewhere changes an agent's default (S743).
+/// A server heard again after a drop may have missed telling that change.
+/// Read again when it returns, when a new chat or its agent's card opens,
+/// and after a read fails.
+final agentModelsProvider = FutureProvider<List<AgentModels>>((ref) {
+  final backend = ref.watch(backendProvider);
+  final moved = Listenable.merge([
+    backend.reach.heardAgain,
+    backend.agentsMoved,
+  ]);
+  moved.addListener(ref.invalidateSelf);
+  ref.onDispose(() => moved.removeListener(ref.invalidateSelf));
+  return backend.agentModels();
+});
 
 /// Every page agents put on their chats, in the order they were opened, as
 /// your acts on their way make them ([pageActs]). Until the first list
