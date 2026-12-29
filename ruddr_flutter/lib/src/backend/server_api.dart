@@ -2,14 +2,17 @@ import 'dart:async';
 import 'dart:io'
     show HandshakeException, HttpException, SocketException, WebSocketException;
 import 'dart:typed_data';
+import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
 import 'package:ruddr_client/local_server.dart' show answersAsRuddr;
 import 'package:ruddr_client/paired_key.dart';
+import 'package:ruddr_client/picture_calls.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:web_socket_channel/web_socket_channel.dart'
     show WebSocketChannelException;
 
+import '../model/picture.dart';
 import 'backend.dart' show OutOfReach;
 import 'phone_ways.dart' show PhoneWays, PinnedHttps;
 import 'server_address.dart';
@@ -95,12 +98,9 @@ abstract interface class ServerApi {
   /// holds, its folders first.
   Future<List<wire.FilesEntry>> machineFolder(String path);
 
-  /// `chat.image(chatId, imageId)`.
-  Future<ByteData> chatImage(int chatId, String imageId);
-
-  /// `pages.image(pageId, imageId)` (S567): a page's note's image, wherever
-  /// it's kept.
-  Future<ByteData> pageImage(int pageId, String imageId);
+  /// The picture [id] that is [at] a place, large enough for [room], or whole
+  /// with none, its bytes as they are (S795).
+  Future<Picture> readPicture(String id, PictureAt at, {PictureRoom? room});
 
   /// `agents.cancel(chatId, messageId)`.
   Future<void> cancel(int chatId, String messageId);
@@ -317,11 +317,16 @@ abstract interface class ServerApi {
     String? extra,
   });
 
-  /// `drafts.putUp(image)` (S748): its id.
-  Future<String> putUpImage(wire.ChatImage image);
-
-  /// `drafts.image(id)` (S748): its bytes.
-  Future<ByteData> draftImage(String id);
+  /// Puts up the picture that [bytes] are, called [name], what the server
+  /// doesn't have of it, as they are (S795): its id. [key] is what they hold
+  /// (`pictureKey`), read by the caller; [onSent] hears how far it is, from
+  /// where it goes on, as [PictureCalls.putUp] tells it.
+  Future<String> putUpPicture(
+    String name,
+    Uint8List bytes, {
+    required String key,
+    void Function(int there)? onSent,
+  });
 
   /// `chat.stage(chatId, text, sendId:)` (S118; S714): the draft stored, its
   /// staged messages with it.
@@ -413,9 +418,6 @@ abstract interface class ServerApi {
     List<wire.ChatImage> images = const [],
     wire.DraftPlace? box,
   });
-
-  /// `notes.image(noteId, imageId)`: its bytes.
-  Future<ByteData> noteImage(String noteId, String imageId);
 
   /// `notes.move(noteId, projectId)` (S501).
   Future<wire.NoteView> moveNote(String noteId, int projectId);
@@ -1981,6 +1983,7 @@ class ClientApi implements ServerApi {
       if (local.opensAt == _opensAt) local.opensAt = null;
     }
     _opening?.close();
+    _pictures.close();
     _client.close();
     if (!identical(_streams, _client)) _streams.close();
   }
@@ -2285,14 +2288,6 @@ class ClientApi implements ServerApi {
       client.files.machineFolder(path);
 
   @override
-  Future<ByteData> chatImage(int chatId, String imageId) =>
-      client.chat.image(chatId, imageId);
-
-  @override
-  Future<ByteData> pageImage(int pageId, String imageId) =>
-      client.pages.image(pageId, imageId);
-
-  @override
   Future<void> cancel(int chatId, String messageId) =>
       client.agents.cancel(chatId, messageId);
 
@@ -2544,11 +2539,45 @@ class ClientApi implements ServerApi {
     extra: extra,
   );
 
-  @override
-  Future<String> putUpImage(wire.ChatImage image) => client.drafts.putUp(image);
+  /// The calls that carry a picture's bytes, wherever [client] is by then.
+  late final _pictures = PictureCalls(() => client);
 
   @override
-  Future<ByteData> draftImage(String id) => client.drafts.image(id);
+  Future<String> putUpPicture(
+    String name,
+    Uint8List bytes, {
+    required String key,
+    void Function(int there)? onSent,
+  }) => _pictures.putUp(name, bytes, key: key, onSent: onSent);
+
+  @override
+  Future<Picture> readPicture(
+    String id,
+    PictureAt at, {
+    PictureRoom? room,
+  }) async {
+    final read = await _pictures.read(
+      id,
+      place: switch (at) {
+        InChat(:final chat) => PicturePlace.chat(chat.value),
+        OnPage(:final page) => PicturePlace.page(page.value),
+        InNote(:final note) => PicturePlace.note(note),
+        InBoxes() => const PicturePlace.boxes(),
+      },
+      width: room?.width,
+      height: room?.height,
+    );
+    return (
+      bytes: read.bytes,
+      whole: switch (read.whole) {
+        (:final width, :final height) => Size(
+          width.toDouble(),
+          height.toDouble(),
+        ),
+        null => null,
+      },
+    );
+  }
 
   @override
   Future<wire.ChatDraft> stage(
@@ -2658,10 +2687,6 @@ class ClientApi implements ServerApi {
   }) =>
       // A note without new images goes as one did before them.
       client.notes.save(note, images: images.isEmpty ? null : images, box: box);
-
-  @override
-  Future<ByteData> noteImage(String noteId, String imageId) =>
-      client.notes.image(noteId, imageId);
 
   @override
   Future<void> deleteNote(String id) => client.notes.delete(id);

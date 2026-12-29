@@ -1,4 +1,6 @@
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/device_pictures.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,8 +37,14 @@ Future<void> openRetryFix(
   WidgetTester tester,
   FakeApi api, {
   required DateTime createdAt,
+  DevicePictures? pictures,
+  List<Override> overrides = const [],
 }) async {
-  await pumpApp(tester, backend: ServerBackend(api));
+  await pumpApp(
+    tester,
+    backend: ServerBackend(api, pictures: pictures),
+    overrides: overrides,
+  );
   api.lists.last.add(
     wire.ChatListEvent(
       kind: wire.ChatListEventKind.snapshot,

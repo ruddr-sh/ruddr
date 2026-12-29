@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
+import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'wire_fixtures.dart';
@@ -522,11 +523,7 @@ class FakeApi implements ServerApi {
       chatId,
       text,
       // Its images, when it carries any, each by its name and bytes.
-      if (images.isNotEmpty)
-        [
-          for (final image in images)
-            [image.name, Uint8List.sublistView(image.bytes)],
-        ],
+      if (images.isNotEmpty) [for (final image in images) _imageNamed(image)],
       // That it leaves the chat's draft, when it does (L156).
       if (keepsDraft) 'keepsDraft',
       // That it stops its chat's loop, when it does (S531).
@@ -608,29 +605,51 @@ class FakeApi implements ServerApi {
   /// which [chatImage] reads.
   final chatImages = <(int, String), ByteData>{};
 
+  /// Reads the picture, whole, by where it is: as `chatImage`, `pageImage`,
+  /// `noteImage` or `draftImage` in [calls].
   @override
-  Future<ByteData> pageImage(int pageId, String imageId) async {
-    calls.add(['pageImage', pageId, imageId]);
-    return pageImages[(pageId, imageId)] ??
+  Future<Picture> readPicture(
+    String id,
+    PictureAt at, {
+    PictureRoom? room,
+  }) async {
+    final bytes = switch (at) {
+      InChat(:final chat) => _read(
+        ['chatImage', chat.value, id],
+        chatImages[(chat.value, id)],
+        'no image $id in chat ${chat.value}',
+      ),
+      OnPage(:final page) => _read(
+        ['pageImage', page.value, id],
+        pageImages[(page.value, id)],
+        'no image $id on page ${page.value}',
+      ),
+      InNote(:final note) => _read(
+        ['noteImage', note, id],
+        noteImages[(note, id)],
+        'no image $id in note $note',
+      ),
+      InBoxes() => _read(
+        ['draftImage', id],
+        ByteData.sublistView(Uint8List.fromList(const [1, 2, 3])),
+        '',
+      ),
+    };
+    return (bytes: Uint8List.sublistView(bytes), whole: null);
+  }
+
+  ByteData _read(List<Object?> call, ByteData? bytes, String none) {
+    calls.add(call);
+    return bytes ??
         (throw wire.AgentException(
           kind: wire.AgentErrorKind.notFound,
-          message: 'no image $imageId on page $pageId',
+          message: none,
         ));
   }
 
   /// Each page's notes' images the server serves, by the page and their
   /// ids (S567).
   final pageImages = <(int, String), ByteData>{};
-
-  @override
-  Future<ByteData> chatImage(int chatId, String imageId) async {
-    calls.add(['chatImage', chatId, imageId]);
-    return chatImages[(chatId, imageId)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: 'no image $imageId in chat $chatId',
-        ));
-  }
 
   @override
   Future<void> cancel(int chatId, String messageId) async {
@@ -988,10 +1007,7 @@ class FakeApi implements ServerApi {
       // Its first message's images, when it carries any, each by its name
       // and bytes.
       if (request.images case final images? when images.isNotEmpty)
-        [
-          for (final image in images)
-            [image.name, Uint8List.sublistView(image.bytes)],
-        ],
+        [for (final image in images) _imageNamed(image)],
     ]);
     return wire.AgentView(
       id: 't9',
@@ -1255,16 +1271,28 @@ class FakeApi implements ServerApi {
   final putUps = <wire.ChatImage>[];
 
   @override
-  Future<String> putUpImage(wire.ChatImage image) async {
-    putUps.add(image);
+  Future<String> putUpPicture(
+    String name,
+    Uint8List bytes, {
+    required String key,
+    void Function(int there)? onSent,
+  }) async {
+    putUps.add(wire.ChatImage(name: name, bytes: ByteData.sublistView(bytes)));
     return 'picture-${putUps.length}';
   }
 
-  @override
-  Future<ByteData> draftImage(String id) async {
-    calls.add(['draftImage', id]);
-    return ByteData.sublistView(Uint8List.fromList(const [1, 2, 3]));
-  }
+  /// [image] with its bytes: those put up, for one that goes by its id.
+  wire.ChatImage _withBytes(wire.ChatImage image) =>
+      switch (image.id?.split('picture-')) {
+        ['', final number] => putUps[int.parse(number) - 1],
+        _ => image,
+      };
+
+  /// [image] as [calls] has it: its name and bytes.
+  List<Object?> _imageNamed(wire.ChatImage image) => [
+    image.name,
+    Uint8List.sublistView(_withBytes(image).bytes),
+  ];
 
   /// What each staging call answers with, the draft and its staged
   /// messages, as the server stores it; an empty draft, none staged, when
@@ -1555,7 +1583,7 @@ class FakeApi implements ServerApi {
       ...?note.images,
       ...?chipsNamed(note.chips),
     ]);
-    savedNoteImages.add([...images]);
+    savedNoteImages.add([for (final image in images) _withBytes(image)]);
     savedNoteChips.add(note.chips);
     if (noteRefusal case final refusal?) throw refusal;
     var next = 0;
@@ -1568,16 +1596,6 @@ class FakeApi implements ServerApi {
             ],
       updatedAt: DateTime.utc(2026, 11, 9, 14, 5),
     );
-  }
-
-  @override
-  Future<ByteData> noteImage(String noteId, String imageId) async {
-    calls.add(['noteImage', noteId, imageId]);
-    return noteImages[(noteId, imageId)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: 'no image $imageId in note $noteId',
-        ));
   }
 
   @override
@@ -2116,14 +2134,11 @@ class FakeApi implements ServerApi {
 
   /// A call's [images], when it carries any, as one argument more: each by
   /// its name and bytes, as [sendToChat] records them.
-  static List<Object?>? _imagesNamed(List<wire.ChatImage>? images) =>
+  List<Object?>? _imagesNamed(List<wire.ChatImage>? images) =>
       images == null || images.isEmpty
       ? null
       : [
-          [
-            for (final image in images)
-              [image.name, Uint8List.sublistView(image.bytes)],
-          ],
+          [for (final image in images) _imageNamed(image)],
         ];
 
   @override

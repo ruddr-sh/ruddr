@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../backend/anywhere_way.dart';
 import '../backend/backend.dart';
+import '../backend/device_pictures.dart';
 import '../backend/phone_ways.dart';
 import '../backend/server_address.dart';
 import '../backend/server_api.dart';
@@ -77,6 +78,7 @@ final class PairedRuntime {
     required TargetPlatform platform,
     required PushIdentity identity,
     PairedStarts? starts,
+    DevicePictures? pictures,
   }) async {
     starts ??= phoneStarts;
     final anywhere = starts.anywhere(keep);
@@ -93,7 +95,7 @@ final class PairedRuntime {
       anywhere,
       starts.moves,
       ways,
-      ServerBackend(api),
+      ServerBackend(api, pictures: pictures),
     );
   }
 
@@ -318,6 +320,7 @@ final class PhoneRuntimes extends ChangeNotifier {
     this._kept,
     this._demo,
     this._forgets,
+    this._pictures,
   );
 
   /// The roots of the phone on [platform] that keeps [keep], with its
@@ -331,6 +334,8 @@ final class PhoneRuntimes extends ChangeNotifier {
   /// [DemoBackend] on the clock's time unless given. Each unpaired root,
   /// its phone holding no token, calls [unpaired] as it's made, for what
   /// goes with a pairing to go, as what you sent that never went (A515).
+  /// Each paired runtime keeps the pictures it reads in [pictures], those
+  /// this device has.
   static Future<PhoneRuntimes> launch({
     required TokenKeep keep,
     required Uri? built,
@@ -339,6 +344,7 @@ final class PhoneRuntimes extends ChangeNotifier {
     Future<List<Override>> Function()? kept,
     DemoBackend Function()? demo,
     void Function()? unpaired,
+    DevicePictures? pictures,
   }) async {
     final runtimes = PhoneRuntimes._(
       keep,
@@ -348,6 +354,7 @@ final class PhoneRuntimes extends ChangeNotifier {
       kept ?? () async => const [],
       demo ?? DemoBackend.new,
       unpaired,
+      pictures,
     );
     if (await _holdsToken(keep)) {
       // A phone paired owes Google no forgetting: one a reset wrote before
@@ -377,6 +384,7 @@ final class PhoneRuntimes extends ChangeNotifier {
   }
 
   final TokenKeep _keep;
+  final DevicePictures? _pictures;
   final Uri? _built;
   final TargetPlatform _platform;
   final PairedStarts _starts;
@@ -426,6 +434,7 @@ final class PhoneRuntimes extends ChangeNotifier {
       platform: _platform,
       identity: _identity,
       starts: _starts,
+      pictures: _pictures,
     );
     // A reset heard ends it at once: what it reaches outside the phone
     // goes as Pair with your PC fades in, and its root gives way once it

@@ -23,7 +23,9 @@ import '../support/images.dart';
 /// The server's generated client, as the app's API calls it, taking each
 /// call to an endpoint itself, in [taken]: its endpoint, its method and its
 /// arguments, in order, each answered with [answer]; and each streaming
-/// call, in [streamed], each a stream that tells nothing (A199). No call
+/// call, in [streamed], each a stream that tells nothing (A199). It keeps
+/// the pictures put up apart, in [putUps], as a server from before S795,
+/// which gets their bytes by a call, and refuses one with none. No call
 /// leaves it.
 final class RecordingClient extends wire.Client {
   RecordingClient(this.answer) : super('http://127.0.0.1:9/');
@@ -36,6 +38,25 @@ final class RecordingClient extends wire.Client {
   final streamed =
       <({String endpoint, String method, Map<String, dynamic> args})>[];
 
+  /// The pictures put up, each kept as `picture-1` and on, in order.
+  final putUps = <wire.ChatImage>[];
+
+  /// The images a call's [args] carry, each by its name and the bytes kept
+  /// under the id it goes by; null for none.
+  List<List<Object>>? imagesIn(Map<String, dynamic> args) =>
+      switch (args['images'] as List<wire.ChatImage>?) {
+        final images? => [
+          for (final image in images)
+            [
+              image.name,
+              Uint8List.sublistView(
+                putUps[int.parse(image.id!.split('-').last) - 1].bytes,
+              ),
+            ],
+        ],
+        null => null,
+      };
+
   @override
   Future<T> callServerEndpoint<T>(
     String endpoint,
@@ -43,6 +64,20 @@ final class RecordingClient extends wire.Client {
     Map<String, dynamic> args, {
     bool authenticated = true,
   }) async {
+    switch ((endpoint, method)) {
+      case ('pictures', 'begin'):
+        throw wire.ServerpodClientNotFound();
+      case ('drafts', 'putUp'):
+        final image = args['image'] as wire.ChatImage;
+        if (image.bytes.lengthInBytes == 0) {
+          throw wire.AgentException(
+            kind: wire.AgentErrorKind.invalid,
+            message: "it isn't a picture",
+          );
+        }
+        putUps.add(image);
+        return 'picture-${putUps.length}' as T;
+    }
     taken.add((endpoint: endpoint, method: method, args: _given(args)));
     return answer as T;
   }
@@ -68,17 +103,6 @@ final class RecordingClient extends wire.Client {
     for (final MapEntry(:key, :value) in args.entries) key: ?value,
   };
 }
-
-/// The images a call's [args] carry, each by its name and bytes; null for
-/// none.
-List<List<Object>>? imagesIn(Map<String, dynamic> args) =>
-    switch (args['images'] as List<wire.ChatImage>?) {
-      final images? => [
-        for (final image in images)
-          [image.name, Uint8List.sublistView(image.bytes)],
-      ],
-      null => null,
-    };
 
 /// The backend over the server's generated client [client], its calls
 /// recorded.
@@ -130,7 +154,7 @@ void main() {
             ('pages', 'write', 1, 'n1'),
           );
           expect(call.args['text'], 'Like this [image 1]');
-          expect(imagesIn(call.args), [
+          expect(client.imagesIn(call.args), [
             ['search-today.png', screen],
           ]);
         },
@@ -160,7 +184,10 @@ void main() {
           ).writeInPageNote(const PageId(1), 'n1', 'Like this');
 
           final [call] = client.taken;
-          expect((call.args['text'], imagesIn(call.args)), ('Like this', null));
+          expect(
+            (call.args['text'], client.imagesIn(call.args)),
+            ('Like this', null),
+          );
         },
       );
     },
@@ -194,7 +221,7 @@ void main() {
         (call.endpoint, call.method, call.args['text']),
         ('pages', 'note', 'Too hard? [image 1]'),
       );
-      expect(imagesIn(call.args), [
+      expect(client.imagesIn(call.args), [
         ['search-today.png', screen],
       ]);
     },
@@ -225,7 +252,7 @@ void main() {
         (call.endpoint, call.method, call.args['note'], call.args['text']),
         ('pages', 'edit', 'n5', 'And when, as here: [image 1]'),
       );
-      expect(imagesIn(call.args), [
+      expect(client.imagesIn(call.args), [
         ['search-today.png', screen],
       ]);
     },
@@ -272,7 +299,7 @@ void main() {
             ('decisions', 'note', 9),
           );
           expect(call.args['text'], 'The overlay, yes [image 1]');
-          expect(imagesIn(call.args), [
+          expect(client.imagesIn(call.args), [
             ['search-today.png', screen],
           ]);
         },
@@ -321,7 +348,7 @@ void main() {
         (call.endpoint, call.method, call.args['note'], call.args['text']),
         ('decisions', 'edit', 'n2', 'Like this? [image 1]'),
       );
-      expect(imagesIn(call.args), [
+      expect(client.imagesIn(call.args), [
         ['search-today.png', screen],
       ]);
     },
@@ -363,7 +390,7 @@ void main() {
         ('decisions', 'answer', 8, 'Expand is enough. [image 1]'),
       );
       expect(call.args['options'], ['A']);
-      expect(imagesIn(call.args), [
+      expect(client.imagesIn(call.args), [
         ['search-today.png', screen],
       ]);
     },
@@ -408,7 +435,7 @@ void main() {
             ),
             ('state', 'ask', 80, 's24', 'Why round 3? [image 1]'),
           );
-          expect(imagesIn(call.args), [
+          expect(client.imagesIn(call.args), [
             ['search-today.png', screen],
           ]);
         },
@@ -437,7 +464,7 @@ void main() {
 
         final [call] = client.taken;
         expect(
-          (call.args['text'], imagesIn(call.args)),
+          (call.args['text'], client.imagesIn(call.args)),
           ('Why round 3?', null),
         );
       });

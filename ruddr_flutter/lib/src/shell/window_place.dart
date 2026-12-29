@@ -202,6 +202,29 @@ File? keptFileHere(String name) {
   return File('$folder${slash}ruddr$slash$name');
 }
 
+/// The folder [name] where the system keeps what the app can read again,
+/// which it may empty: Android's `cache` and an iPhone's `Caches`, in no
+/// backup, the Mac's `Caches` and XDG's cache folder, in `ruddr` there; on
+/// Windows, which has none, beside the files the app keeps
+/// ([keptFileHere]). None without any.
+Directory? cacheFolderHere(String name) {
+  final environment = Platform.environment;
+  final home = environment['HOME'];
+  final own = Directory.systemTemp.parent.path;
+  final folder = switch (Platform.operatingSystem) {
+    'windows' => keptFileHere(name)?.path,
+    'android' => '$own/cache/ruddr/$name',
+    'ios' => '$own/Library/Caches/ruddr/$name',
+    'macos' when home != null => '$home/Library/Caches/ruddr/$name',
+    _ => switch (environment['XDG_CACHE_HOME'] ??
+        (home == null ? null : '$home/.cache')) {
+      final cache? when cache.isNotEmpty => '$cache/ruddr/$name',
+      _ => null,
+    },
+  };
+  return folder == null ? null : Directory(folder);
+}
+
 /// Writes [contents] to [file], whole or not at all: beside it, then in its
 /// place. With [yoursAlone], on a Mac or on Linux, you alone can read it,
 /// from before it holds anything (A537).

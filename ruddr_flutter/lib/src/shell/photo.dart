@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import '../model/picture_size.dart';
+
 // A photo as it goes to an agent: a JPEG with its own pixels, the right way
 // up, that says nothing of where or with what it was taken.
 
@@ -66,45 +68,6 @@ bool _isFlat(Uint32List pixels, int width, int height) {
   return inRuns * 5 >= read * 2;
 }
 
-/// The segments of [jpeg] in their order, each by its marker and where it
-/// stands, a scan with the pixels coded after its header. The last is its
-/// picture's end, [_end], whatever a phone puts after that, or, in one cut
-/// short, the last that begins in it.
-Iterable<({int marker, int from, int to})> jpegSegments(Uint8List jpeg) sync* {
-  var at = 2;
-  while (at + 1 < jpeg.length && jpeg[at] == 0xFF) {
-    final marker = jpeg[at + 1];
-    if (marker == 0xFF) {
-      at++;
-      continue;
-    }
-    if (marker == _end) {
-      yield (marker: marker, from: at, to: at + 2);
-      return;
-    }
-    if (at + 3 >= jpeg.length) return;
-    var to = at + 2 + (jpeg[at + 2] << 8 | jpeg[at + 3]);
-    if (marker == _scan) to = _scanEnd(jpeg, to);
-    yield (marker: marker, from: at, to: to);
-    at = to;
-  }
-}
-
-const _scan = 0xDA;
-const _end = 0xD9;
-
-/// Where the pixels coded from [at] in [jpeg] end: at the next marker, as
-/// an 0xFF among them is followed by a 0, or restarts them.
-int _scanEnd(Uint8List jpeg, int at) {
-  var end = jpeg.indexOf(0xFF, at);
-  while (end >= 0 && end + 1 < jpeg.length) {
-    final next = jpeg[end + 1];
-    if (next != 0 && (next < 0xD0 || next > 0xD7)) return end;
-    end = jpeg.indexOf(0xFF, end + 2);
-  }
-  return jpeg.length;
-}
-
 /// [jpeg]'s picture as it is, with nothing it says of itself: the place,
 /// the camera, the time, a small picture of it, or what a phone puts after
 /// it, as the film of a moving photo. What its pixels are read by stays.
@@ -118,7 +81,7 @@ Uint8List? uprightJpeg(Uint8List jpeg) {
     final segment = Uint8List.sublistView(jpeg, from, to);
     if (_turned(marker, segment)) return null;
     if (_isOfItsPixels(marker, segment)) kept.add(_alone(marker, segment));
-    if (marker == _end) return kept.takeBytes();
+    if (marker == jpegEnd) return kept.takeBytes();
   }
   return null;
 }

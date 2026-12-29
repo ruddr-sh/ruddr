@@ -9,10 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:pasteboard/pasteboard.dart';
+import 'package:ruddr_client/pictures.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/phone_platform.dart';
+import '../model/picture.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -21,6 +23,7 @@ import '../widgets/buttons.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/first_click.dart';
 import '../widgets/glyph.dart';
+import '../widgets/pending_dim.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_name.dart' show RefusalUnder;
@@ -148,7 +151,21 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
 
   /// The server keeps [mark]'s image in [chat]'s composer by [id] (S748);
   /// whether the composer still holds it.
-  bool keptAs(Object? chat, String mark, String id) {
+  bool keptAs(Object? chat, String mark, String id) =>
+      _turns(chat, mark, (image) => image.withId(id));
+
+  /// The server never takes [mark]'s image in [chat]'s composer, for [why]
+  /// ([YourImage.refused]); whether the composer still holds it.
+  bool refusedFor(Object? chat, String mark, String why) =>
+      _turns(chat, mark, (image) => image.refusedFor(why));
+
+  /// Turns [mark]'s image in [chat]'s composer [into] another; whether the
+  /// composer still holds it.
+  bool _turns(
+    Object? chat,
+    String mark,
+    YourImage Function(YourImage image) into,
+  ) {
     final images = state[chat];
     if (images == null || !images.any((image) => image.mark == mark)) {
       return false;
@@ -157,9 +174,7 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
       ...state,
       chat: List.unmodifiable([
         for (final each in images)
-          each.mark == mark
-              ? each.copyWith(image: each.image.withId(id))
-              : each,
+          each.mark == mark ? each.copyWith(image: into(each.image)) : each,
       ]),
     };
     return true;
@@ -302,36 +317,68 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
       fieldForm(text, [for (final image in mark(chat, images)) image.mark]);
 }
 
-/// The bytes of the picture [id] among your drafts' (S748), as another
-/// device put it up, read again by itself should the read fail.
-final draftImageBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List, String>((ref, id) async {
-      final bytes = await ref.watch(backendProvider).draftImage(id);
-      ref.keepAlive();
-      return bytes;
+/// A picture in a box, of its draft (S748), as another device put it up or
+/// a message brought it back, or of its note (A585), read again by itself
+/// should the read fail.
+final boxPictureProvider = FutureProvider.autoDispose
+    .family<Picture, PictureOf>((ref, of) {
+      final read = ref
+          .watch(backendProvider)
+          .readPicture(of.id, of.at, room: of.room);
+      if (read is Picture) return read;
+      return read.then((picture) {
+        if (ref.mounted) ref.keepAlive();
+        return picture;
+      });
     });
 
-/// [image]'s bytes: its own, or the server's, once read, for one another
-/// device put up (A533); null until they come.
-Uint8List? pictureBytesOf(WidgetRef ref, YourImage image) => switch (image.id) {
-  _ when image.read => image.bytes,
-  final id? => ref.watch(draftImageBytesProvider(id)).value,
-  null => null,
+/// [image], in a box, as the server has it; null for one this device has
+/// whole.
+PictureOf? thereOf(YourImage image) => switch (image.id) {
+  final id? when !image.read => (id: id, at: image.at, room: null),
+  _ => null,
 };
 
+/// [image], in a box, as large as [room] at least: its own bytes, or, once
+/// read, those of one this device doesn't have (A533); null until they come.
+Picture? boxPictureOf(WidgetRef ref, YourImage image, PictureRoom room) =>
+    switch (thereOf(image)) {
+      final kept? =>
+        ref
+            .watch(boxPictureProvider((id: kept.id, at: kept.at, room: room)))
+            .value,
+      null when image.read => (bytes: image.bytes, whole: null),
+      null => null,
+    };
+
 /// Chat [chat]'s images [ids], which words of yours carried and the server
-/// keeps, read back through [backend] to wait in a box again, each named
-/// as it was sent, in order.
-Future<List<YourImage>> keptImagesOf(
+/// keeps, as they wait in a box again, each named as it was sent, in order.
+/// One known by what it holds waits by its id, and goes again by it, none of
+/// it read (A585); one from before is read back through [backend], whole. At
+/// once where nothing is to be read.
+FutureOr<List<YourImage>> keptImagesOf(
   Backend backend,
   ChatId chat,
   List<String> ids,
-) => Future.wait([
-  for (final id in ids)
-    backend
-        .image(chat, id)
-        .then((bytes) => YourImage(name: imageNameOf(id), bytes: bytes)),
-]);
+) {
+  final images = <FutureOr<YourImage>>[
+    for (final id in ids)
+      if (pictureKeyOf(id) != null)
+        YourImage.kept(id: id, name: imageNameOf(id))
+      else
+        switch (backend.readPicture(id, InChat(chat))) {
+          final Picture read => _asSent(id, read),
+          final Future<Picture> read => read.then((it) => _asSent(id, it)),
+        },
+  ];
+  final read = images.whereType<Future<YourImage>>();
+  return read.isEmpty
+      ? images.cast<YourImage>()
+      : Future.wait([for (final image in images) Future.value(image)]);
+}
+
+YourImage _asSent(String id, Picture read) =>
+    YourImage(name: imageNameOf(id), bytes: read.bytes);
 
 /// Where the composer's images come from on this device: the clipboard, for
 /// Ctrl+V, and the files the clip picks (shell.md, *The composer*). The
@@ -556,15 +603,11 @@ String? imageExtensionOf(Uint8List bytes) {
   };
 }
 
-/// The most a picture the server takes may hold, 20 MB, as its own
-/// `ChatImages.maxBytes` says.
-const mostImageBytes = 20 * 1024 * 1024;
-
 /// [bytes] as a picture of yours the server takes ([sendableImage]), called
 /// [name]: its own, or, for one not [named], what the app calls it; null
 /// when nothing here reads it.
 ///
-/// Throws a [FormatException] for one over [mostImageBytes] even so.
+/// Throws a [FormatException] for one over [largestPicture] even so.
 Future<YourImage?> yourImageOf(
   Uint8List bytes, {
   required String name,
@@ -573,20 +616,20 @@ Future<YourImage?> yourImageOf(
 }) async {
   final sendable = await sendableImage(bytes, ofClipboard: ofClipboard);
   if (sendable == null) return null;
-  if (sendable.length > mostImageBytes) {
+  if (sendable.length > largestPicture) {
     throw FormatException(named ? '$name is over 20 MB' : "It's over 20 MB");
   }
   return YourImage(name: imageNameAs(name, sendable), bytes: sendable);
 }
 
-/// [bytes] as an image the server takes, over [mostImageBytes] or not; null
+/// [bytes] as an image the server takes, over [largestPicture] or not; null
 /// when they aren't an image Flutter reads.
 ///
 /// One it takes goes as it is, a JPEG with nothing it says of itself
 /// ([uprightJpeg]). Any other is drawn again, by Flutter's own codec, as the
 /// HEIC of a phone's camera, or the bitmap Windows' clipboard holds, which
 /// pasteboard hands over as a BMP; and so are a JPEG that isn't the right
-/// way up, one over [mostImageBytes], and a large PNG [ofClipboard], since
+/// way up, one over [largestPicture], and a large PNG [ofClipboard], since
 /// pasteboard makes one of a photo too: a photo as a JPEG ([photoJpeg]),
 /// what a PNG holds better as a PNG.
 Future<Uint8List?> sendableImage(
@@ -595,7 +638,7 @@ Future<Uint8List?> sendableImage(
 }) async {
   final kind = imageExtensionOf(bytes);
   final asItIs = kind == 'jpg' ? uprightJpeg(bytes) : bytes;
-  final most = kind == 'png' && ofClipboard ? _smallPng : mostImageBytes;
+  final most = kind == 'png' && ofClipboard ? _smallPng : largestPicture;
   final goes = switch (kind) {
     null => false,
     // Drawn again, one that moves would stand still.
@@ -628,7 +671,7 @@ const _smallPng = 1024 * 1024;
 
 /// [image], drawn from [was], a [kind] the server takes or none of them, as
 /// a JPEG or a PNG: a PNG's own bytes where it stays one. What a PNG can't
-/// hold in [mostImageBytes] goes as a JPEG where it can.
+/// hold in [largestPicture] goes as a JPEG where it can.
 Future<Uint8List?> _drawnAgain(
   ui.Image image, {
   required String? kind,
@@ -650,7 +693,7 @@ Future<Uint8List?> _drawnAgain(
           final drawn? => Uint8List.sublistView(drawn),
           null => null,
         };
-  if (png == null || png.length <= mostImageBytes) return png;
+  if (png == null || png.length <= largestPicture) return png;
   return await jpeg(evenFlat: true) ?? png;
 }
 
@@ -721,7 +764,9 @@ String notAttached(Object error, {int count = 1}) {
 
 /// The clip, which picks image files into a box: its own, or the one its
 /// place puts at a foot. Why its last press attached nothing, [refused]
-/// ([notAttached]), floats by it until you press it again or write.
+/// ([notAttached]), floats by it until you press it again or write; and why
+/// a picture in its box never goes ([refusedPicturesProvider]), until you
+/// take it out.
 class AttachButton extends StatelessWidget {
   const AttachButton({
     super.key,
@@ -789,7 +834,8 @@ class ImageChips extends StatelessWidget {
 /// An image waiting in the composer (app.css's `.chip` and `.thumb`): its
 /// picture, its [number], and × to drop it. A click or a tap on it, but for
 /// its ×, opens its picture whole from its place, as a picture in your
-/// bubble opens ([openImageWhole]; A343). One another device put up stands
+/// bubble opens ([openImageWhole]; A343). One the server never takes stands
+/// dimmed ([YourImage.refused]; A585). One another device put up stands
 /// in its place at once, its picture fading in once it's read (A533). A
 /// screen reader calls it by its number and name.
 class ImageChip extends ConsumerWidget {
@@ -810,7 +856,7 @@ class ImageChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final bytes = pictureBytesOf(ref, image);
+    final picture = boxPictureOf(ref, image, MessageShot.roomIn(context));
     final tall = TextSize.box(context, 28);
     // Its picture's place, which it opens from.
     late BuildContext thumb;
@@ -867,11 +913,12 @@ class ImageChip extends ConsumerWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: bytes == null
+          onTap: picture == null
               ? null
               : () => openImageWhole(
                   thumb,
-                  bytes: bytes,
+                  picture: picture,
+                  whole: thereOf(image),
                   label: image.name,
                   fromBox: true,
                 ),
@@ -907,11 +954,14 @@ class ImageThumb extends ConsumerWidget {
         borderRadius: corners,
         border: PixelBorder.allOf(context, color: palette.line),
       ),
-      child: ComingPicture(
-        of: image.name,
-        bytes: pictureBytesOf(ref, image),
-        decodeWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
-            .ceil(),
+      child: PendingDim(
+        on: image.refused != null,
+        child: ComingPicture(
+          of: image.name,
+          bytes: boxPictureOf(ref, image, MessageShot.roomIn(context))?.bytes,
+          decodeWidth: (size.width * MediaQuery.devicePixelRatioOf(context))
+              .ceil(),
+        ),
       ),
     );
   }

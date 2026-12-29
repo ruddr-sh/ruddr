@@ -115,7 +115,7 @@ class CutOff extends FakeBackend {
       _reach(() => super.setBoxDraft(place, draft));
 
   @override
-  Future<String> putUpImage(YourImage image) =>
+  Future<String?> putUpImage(YourImage image) =>
       _reach(() => super.putUpImage(image));
 
   Future<T> _take<T>(

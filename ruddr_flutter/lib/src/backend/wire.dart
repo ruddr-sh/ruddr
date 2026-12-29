@@ -3156,19 +3156,6 @@ ServerChanges serverChangesOf(wire.ServerChanges server) => ServerChanges(
   ]),
 );
 
-/// [images], each by its name and bytes, as a message carries them to the
-/// server (S72), or by the id the server keeps it by among your drafts'
-/// pictures, its bytes never sent again (S748).
-List<wire.ChatImage> wireImagesOf(List<YourImage> images) => [
-  for (final image in images)
-    image.id == null
-        ? wire.ChatImage(
-            name: image.name,
-            bytes: ByteData.sublistView(image.bytes),
-          )
-        : wire.ChatImage(name: image.name, bytes: ByteData(0), id: image.id),
-];
-
 /// [pulled], what Up took back from a chat's queue: its words, and the
 /// images they carried, by their ids, in order (S72).
 PulledMessages pulledMessagesOf(wire.PulledMessages pulled) =>

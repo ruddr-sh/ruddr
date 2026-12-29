@@ -847,7 +847,9 @@ class _NoteDialog extends HookConsumerWidget {
                       refused.value = null;
                       pick.value = Object();
                     },
-                    refused: refused.value,
+                    refused:
+                        refused.value ??
+                        ref.watch(refusedPicturesProvider(draft)),
                   ),
                   const Spacer(),
                   Button(

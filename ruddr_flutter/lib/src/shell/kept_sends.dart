@@ -312,7 +312,9 @@ class KeepsSends {
   /// this device never [keeps] is the server's to keep. One that never
   /// [SendTo.goesByItself] goes once, waiting for none before it, and a lost
   /// answer throws: this device keeps it only for its words to be back in
-  /// their box, should the app close on it.
+  /// their box, should the app close on it. One whose pictures go up first,
+  /// [goesUp], holds those after it from the start, and waits once it's been
+  /// on its way that long (A585).
   Future<({T made})?> until<T>(
     KeptSend send,
     Future<T> Function(bool late) call, {
@@ -320,6 +322,7 @@ class KeepsSends {
     DraftAsSent? draft,
     Future<void>? ended,
     bool waited = false,
+    bool goesUp = false,
     bool keeps = true,
     bool stays = false,
     void Function()? waits,
@@ -332,6 +335,7 @@ class KeepsSends {
       draft: draft,
       ended: Future.any([?ended, _closed.future]),
       waited: waited,
+      goesUp: goesUp,
       kept: keeps,
       stays: stays,
       waits: waits,
@@ -349,6 +353,7 @@ class KeepsSends {
     required DraftAsSent? draft,
     required Future<void> ended,
     required bool waited,
+    required bool goesUp,
     required bool kept,
     required bool stays,
     required void Function()? waits,
@@ -368,9 +373,23 @@ class KeepsSends {
 
     var late = waited;
     final turn = send.to.goesByItself
-        ? _ref.read(sendTurnsProvider).take(send.to.place, waits: waited)
+        ? _ref
+              .read(sendTurnsProvider)
+              .take(send.to.place, waits: waited || goesUp)
         : null;
-    final soon = Timer(keptAfter, keeps);
+    late final Timer soon;
+    void waitsNow() {
+      waits?.call();
+      if (turn == null || !again()) return;
+      if (!turn.waits || soon.isActive) keeps();
+      soon.cancel();
+      late = turn.waits = true;
+    }
+
+    soon = Timer(keptAfter, () {
+      keeps();
+      if (goesUp) waitsNow();
+    });
     _soon.add(soon);
     try {
       final sent = await sendInTurn<T>(
@@ -386,13 +405,7 @@ class KeepsSends {
         turn: turn,
         ended: ended,
         again: again,
-        waits: () {
-          waits?.call();
-          if (turn == null || !again()) return;
-          if (!turn.waits || soon.isActive) keeps();
-          soon.cancel();
-          late = turn.waits = true;
-        },
+        waits: waitsNow,
       );
       letGo(send.sendId);
       return sent;

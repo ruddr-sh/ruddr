@@ -11,6 +11,8 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart' show PageId;
 import '../model/phone_platform.dart';
+import '../model/picture.dart';
+import '../model/picture_size.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -18,34 +20,28 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/lent_keys.dart';
+import '../widgets/pending_dim.dart';
 import '../widgets/system_bars.dart';
 import '../widgets/whole_pixels.dart';
-import 'composer_images.dart' show pictureBytesOf;
+import 'composer_images.dart' show boxPictureOf, thereOf;
 import 'image_marks.dart';
 import 'message_text.dart';
-import 'photo.dart' show jpegSegments;
 
-/// The bytes of a chat's image, one a message of yours carried: of chat
-/// [key].$1, by its id, [key].$2 (S72).
-final chatImageBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List, (ChatId, String)>(
-      (ref, key) => ref.watch(backendProvider).image(key.$1, key.$2),
-      retry: (_, _) => null,
-    );
+/// A picture you sent, by its id and where it is, as large as the room it
+/// covers takes, or whole with none.
+typedef PictureOf = ({String id, PictureAt at, PictureRoom? room});
 
-/// The bytes of an image of a note on page [key].$1, by its id, [key].$2,
-/// wherever the server keeps it: its chat's, or the review's own while no
-/// chat holds it, so that a picture on screen stays as its review is given
-/// (S567; A392).
-final pageImageBytesProvider = FutureProvider.autoDispose
-    .family<Uint8List, (PageId, String)>(
-      (ref, key) => ref.watch(backendProvider).pageImage(key.$1, key.$2),
-      retry: (_, _) => null,
-    );
+/// A picture you sent, as this device has it, or as the server gives it
+/// ([Backend.readPicture]).
+final pictureProvider = FutureProvider.autoDispose.family<Picture, PictureOf>(
+  (ref, of) =>
+      ref.watch(backendProvider).readPicture(of.id, of.at, room: of.room),
+  retry: (_, _) => null,
+);
 
 /// Where the images of the messages under it are a page's notes': page
 /// [page]'s, which the server reads wherever it keeps them
-/// ([pageImageBytesProvider]), never by its chat, which can change, or be
+/// ([OnPage]), never by its chat, which can change, or be
 /// none, as a PR's review's before an agent joins (S567; A392). A page's
 /// pane and its card stand under it.
 class PageImages extends InheritedWidget {
@@ -174,10 +170,14 @@ class YourShot extends ConsumerWidget {
   final int? number;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MessageShot(
-    bytes: pictureBytesOf(ref, image),
-    label: image.name,
-    number: number,
+  Widget build(BuildContext context, WidgetRef ref) => PendingDim(
+    on: image.refused != null,
+    child: MessageShot(
+      picture: boxPictureOf(ref, image, MessageShot.roomIn(context)),
+      whole: thereOf(image),
+      label: image.name,
+      number: number,
+    ),
   );
 }
 
@@ -196,32 +196,45 @@ class _KeptShot extends ConsumerWidget {
   final int? number;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MessageShot(
-    bytes: switch ((PageImages.of(context), chat)) {
-      (final page?, _) => ref.watch(pageImageBytesProvider((page, id))).value,
-      (null, final chat?) =>
-        ref.watch(chatImageBytesProvider((chat, id))).value,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final at = switch ((PageImages.of(context), chat)) {
+      (final page?, _) => OnPage(page),
+      (null, final chat?) => InChat(chat),
       (null, null) => null,
-    },
-    label: imageNameOf(id),
-    number: number,
-  );
+    };
+    PictureOf? of(PictureRoom? room) =>
+        at == null ? null : (id: id, at: at, room: room);
+    return MessageShot(
+      picture: switch (of(MessageShot.roomIn(context))) {
+        final small? => ref.watch(pictureProvider(small)).value,
+        null => null,
+      },
+      whole: of(null),
+      label: imageNameOf(id),
+      number: number,
+    );
+  }
 }
 
 /// An image in your bubble (app.css's `.shot`): 160 by 80, rounded and
 /// ringed as the page draws it, on the page's ground, which its image
-/// covers once its [bytes] are there, fading in ([ComingPicture]), with its marker's [number] in its
-/// corner when the words draw its marker. A click opens it whole.
+/// covers once its [picture] is there, fading in ([ComingPicture]), with
+/// its marker's [number] in its corner when the words draw its marker. A
+/// click opens it whole.
 class MessageShot extends StatelessWidget {
   const MessageShot({
     super.key,
-    required this.bytes,
+    required this.picture,
+    required this.whole,
     required this.label,
     this.number,
   });
 
-  /// Its image's bytes: null until they come.
-  final Uint8List? bytes;
+  /// Its picture, as large as it's drawn at least: null until it comes.
+  final Picture? picture;
+
+  /// What it is opened whole, where [picture] may be smaller.
+  final PictureOf? whole;
 
   /// What a screen reader calls it: its name.
   final String label;
@@ -233,6 +246,16 @@ class MessageShot extends StatelessWidget {
   /// The drawing's box.
   static const size = Size(160, 80);
 
+  /// The room it covers on the screen, which a chip's picture asks for too,
+  /// so that one read for either is there for both (A585).
+  static PictureRoom roomIn(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    return (
+      width: (size.width * ratio).ceil(),
+      height: (size.height * ratio).ceil(),
+    );
+  }
+
   /// Its corners: a picture's inside your bubble or a note, 12 in from
   /// their side, their corner less that (look.md, *Corners*), so square.
   static final _radius = Radii.inside(Radii.card, 12);
@@ -243,8 +266,7 @@ class MessageShot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final bytes = this.bytes;
-    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final picture = this.picture;
     final shot = Container(
       width: size.width,
       height: size.height,
@@ -261,22 +283,27 @@ class MessageShot extends StatelessWidget {
       // Empty until its bytes come, then it fades in (loading.md).
       child: ComingPicture(
         of: label,
-        bytes: bytes,
-        decodeWidth: (size.width * ratio).ceil(),
+        bytes: picture?.bytes,
+        decodeWidth: roomIn(context).width,
       ),
     );
     final number = this.number;
     return Semantics(
       image: true,
-      button: bytes != null,
+      button: picture != null,
       label: number == null ? label : 'Image $number, $label',
       excludeSemantics: true,
       child: MouseRegion(
-        cursor: bytes == null ? MouseCursor.defer : SystemMouseCursors.click,
+        cursor: picture == null ? MouseCursor.defer : SystemMouseCursors.click,
         child: GestureDetector(
-          onTap: bytes == null
+          onTap: picture == null
               ? null
-              : () => openImageWhole(context, bytes: bytes, label: label),
+              : () => openImageWhole(
+                  context,
+                  picture: picture,
+                  whole: whole,
+                  label: label,
+                ),
           child: number == null
               ? shot
               : Stack(
@@ -295,11 +322,14 @@ class MessageShot extends StatelessWidget {
   }
 }
 
-/// Opens [bytes], an image in your bubble that [context] draws, whole: it
+/// Opens [picture], an image in your bubble that [context] draws, whole: it
 /// grows from its place over the scrim, as large as the window leaves it
 /// with [_margin] around it and never past its own size; on the phone, as
 /// wide as the screen. A click, Escape or Back folds it back into its
 /// place, as motion.md's sheets and popovers row moves (A59's answers).
+///
+/// One drawn smaller in its place opens at once as it is there, and [whole]
+/// fades in over it as it comes (A585).
 ///
 /// [fromBox], from its chip over a box's words as you write, the box keeps
 /// the keys while it shows, its caret where it was, and the phone's
@@ -308,7 +338,8 @@ class MessageShot extends StatelessWidget {
 /// outside the box (A343).
 Future<void> openImageWhole(
   BuildContext context, {
-  required Uint8List bytes,
+  required Picture picture,
+  required PictureOf? whole,
   required String label,
   bool fromBox = false,
 }) {
@@ -320,12 +351,15 @@ Future<void> openImageWhole(
     Offset.zero & shot.size,
   );
   final phone = FormFactor.of(context) == FormFactor.phone;
+  final here = imageSizeOf(picture.bytes);
+  final size = picture.whole ?? here ?? MessageShot.size;
   return navigator.push(
     _WholeImageRoute(
-      bytes: bytes,
+      bytes: picture.bytes,
+      whole: here == size ? null : whole,
       label: label,
       from: from,
-      size: imageSizeOf(bytes) ?? MessageShot.size,
+      size: size,
       scrim: Palette.of(context).scrim,
       motion: Motion.of(context),
       phone: phone,
@@ -365,6 +399,7 @@ Rect wholeImageRect(
 class _WholeImageRoute extends PopupRoute<void> {
   _WholeImageRoute({
     required this.bytes,
+    required this.whole,
     required this.label,
     required this.from,
     required this.size,
@@ -374,7 +409,12 @@ class _WholeImageRoute extends PopupRoute<void> {
     this.fromBox = false,
   }) : super(requestFocus: fromBox ? false : null);
 
+  /// It as its place draws it.
   final Uint8List bytes;
+
+  /// The whole one; null where [bytes] are.
+  final PictureOf? whole;
+
   final String label;
 
   /// Where it grows from and folds back into: its place in the bubble.
@@ -489,6 +529,7 @@ class _WholeImageRoute extends PopupRoute<void> {
   ) => _ofBox(
     WholeImage(
       bytes: bytes,
+      whole: whole,
       label: label,
       from: from,
       size: size,
@@ -500,10 +541,11 @@ class _WholeImageRoute extends PopupRoute<void> {
 
 /// An image opened whole ([openImageWhole]): from [from], its place in the
 /// bubble, to its place whole as [animation] goes; a click on it closes it.
-class WholeImage extends StatefulWidget {
+class WholeImage extends ConsumerStatefulWidget {
   const WholeImage({
     super.key,
     required this.bytes,
+    this.whole,
     required this.label,
     required this.from,
     required this.size,
@@ -511,7 +553,11 @@ class WholeImage extends StatefulWidget {
     required this.animation,
   });
 
+  /// It as its place draws it, and the whole one, which comes over it; null
+  /// where [bytes] are.
   final Uint8List bytes;
+  final PictureOf? whole;
+
   final String label;
   final Rect from;
 
@@ -524,10 +570,10 @@ class WholeImage extends StatefulWidget {
   final Animation<double> animation;
 
   @override
-  State<WholeImage> createState() => _WholeImageState();
+  ConsumerState<WholeImage> createState() => _WholeImageState();
 }
 
-class _WholeImageState extends State<WholeImage> {
+class _WholeImageState extends ConsumerState<WholeImage> {
   late final _moving = Motion.curved(widget.animation);
 
   @override
@@ -538,6 +584,10 @@ class _WholeImageState extends State<WholeImage> {
 
   @override
   Widget build(BuildContext context) {
+    final came = switch (widget.whole) {
+      final whole? => ref.watch(pictureProvider(whole)).value,
+      null => null,
+    };
     // Its corners as the bubble's image has them, which it covers as it
     // does, so that it grows out of it.
     final image = Semantics(
@@ -547,10 +597,17 @@ class _WholeImageState extends State<WholeImage> {
         onTap: () => Navigator.of(context).maybePop(),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(MessageShot._radius),
-          child: Image.memory(
-            widget.bytes,
-            fit: BoxFit.cover,
-            gaplessPlayback: true,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.memory(
+                widget.bytes,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+              ),
+              if (widget.whole case final whole?)
+                ComingPicture(of: whole, bytes: came?.bytes),
+            ],
           ),
         ),
       ),
@@ -586,69 +643,4 @@ class _WholeImageState extends State<WholeImage> {
       ),
     );
   }
-}
-
-/// The size [bytes], an image the server takes, says it is, in pixels, from
-/// its header: a PNG's, a JPEG's, a GIF's or a WebP's; null for others.
-Size? imageSizeOf(Uint8List bytes) {
-  Size? sized(int width, int height) => width > 0 && height > 0
-      ? Size(width.toDouble(), height.toDouble())
-      : null;
-  int at(int index) => index < bytes.length ? bytes[index] : 0;
-  bool says(String text, int index) {
-    for (var i = 0; i < text.length; i++) {
-      if (at(index + i) != text.codeUnitAt(i)) return false;
-    }
-    return true;
-  }
-
-  int big(int index) =>
-      at(index) << 24 |
-      at(index + 1) << 16 |
-      at(index + 2) << 8 |
-      at(index + 3);
-
-  if (at(0) == 0x89 && says('PNG\r\n\x1A\n', 1) && says('IHDR', 12)) {
-    return sized(big(16), big(20));
-  }
-  if (says('GIF8', 0) && bytes.length >= 10) {
-    return sized(at(6) | at(7) << 8, at(8) | at(9) << 8);
-  }
-  if (says('RIFF', 0) && says('WEBP', 8) && bytes.length >= 30) {
-    if (says('VP8 ', 12)) {
-      return sized(
-        (at(26) | at(27) << 8) & 0x3fff,
-        (at(28) | at(29) << 8) & 0x3fff,
-      );
-    }
-    if (says('VP8L', 12)) {
-      final bits = at(21) | at(22) << 8 | at(23) << 16 | at(24) << 24;
-      return sized((bits & 0x3fff) + 1, (bits >> 14 & 0x3fff) + 1);
-    }
-    if (says('VP8X', 12)) {
-      return sized(
-        (at(24) | at(25) << 8 | at(26) << 16) + 1,
-        (at(27) | at(28) << 8 | at(29) << 16) + 1,
-      );
-    }
-    return null;
-  }
-  if (at(0) == 0xFF && at(1) == 0xD8) {
-    // A JPEG's frame header names its size, after the segments before it.
-    for (final (:marker, :from, to: _) in jpegSegments(bytes)) {
-      final frame =
-          marker >= 0xC0 &&
-          marker <= 0xCF &&
-          marker != 0xC4 &&
-          marker != 0xC8 &&
-          marker != 0xCC;
-      if (frame) {
-        return sized(
-          at(from + 7) << 8 | at(from + 8),
-          at(from + 5) << 8 | at(from + 6),
-        );
-      }
-    }
-  }
-  return null;
 }

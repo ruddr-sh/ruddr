@@ -35,6 +35,7 @@ import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
+import '../model/picture.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/project_numbers.dart';
@@ -49,8 +50,10 @@ import '../model/thread.dart';
 import '../model/unposted.dart';
 import '../model/work.dart';
 import 'backend.dart';
+import 'device_pictures.dart';
 import 'keyed_reads.dart';
 import 'phone_ways.dart';
+import 'picture_ways.dart';
 import 'reach.dart';
 import 'reconnecting.dart';
 import 'server_api.dart';
@@ -64,8 +67,14 @@ import 'wire.dart';
 /// start over from the server's snapshot and `resync`, after which a chat
 /// reads its newest page again (SPEC §12.4).
 final class ServerBackend implements Backend {
-  ServerBackend(this._api, {this.wait = backoff, Clock? clock})
-    : _clock = clock ?? const Clock();
+  ServerBackend(
+    this._api, {
+    this.wait = backoff,
+    Clock? clock,
+    DevicePictures? pictures,
+  }) : _clock = clock ?? const Clock() {
+    _pictures = PictureWays(_api, reach, pictures ?? DevicePictures());
+  }
 
   /// The backend over the server at [uri].
   ServerBackend.at(Uri uri) : this(ClientApi.at(uri));
@@ -111,6 +120,10 @@ final class ServerBackend implements Backend {
     api.opening.addListener(reach.opens);
     return reach;
   }
+
+  /// Your pictures' way up and down: this device keeps none past this run
+  /// but where it's given where to.
+  late final PictureWays _pictures;
 
   /// The rows as the server last listed them, by chat: what each chat's
   /// agent is, for what you do in it.
@@ -551,20 +564,16 @@ final class ServerBackend implements Backend {
   /// The projects are listed again after it, with their notes' counts.
   @override
   Future<Note> saveNote(Note note, {DraftPlace? box}) async {
-    final view = await _api.saveNote(
-      viewOfNote(note),
-      images: wireImagesOf(addedImagesOf(note)),
-      box: _boxOf(box),
+    final view = await _refusedIn(
+      () => _pictures.sent(
+        addedImagesOf(note),
+        (images) =>
+            _api.saveNote(viewOfNote(note), images: images, box: _boxOf(box)),
+      ),
     );
     final saved = noteOfView(view);
     _listProjects();
     return saved.copyWith(images: keptImagesOf(note, saved.images));
-  }
-
-  @override
-  Future<Uint8List> noteImage(String note, String id) async {
-    final bytes = await _api.noteImage(note, id);
-    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
   /// The projects are listed again after it, with their notes' counts.
@@ -1156,14 +1165,17 @@ final class ServerBackend implements Backend {
     bool stopsLoop = false,
   }) => _sentUnder(
     sendId,
-    () => _api.sendToChat(
-      chat.value,
-      text,
-      images: wireImagesOf(images),
-      keepsDraft: keepsDraft,
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      stopsLoop: stopsLoop,
+    () => _pictures.sent(
+      images,
+      (images) => _api.sendToChat(
+        chat.value,
+        text,
+        images: images,
+        keepsDraft: keepsDraft,
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        stopsLoop: stopsLoop,
+      ),
     ),
   );
 
@@ -1222,16 +1234,8 @@ final class ServerBackend implements Backend {
   }
 
   @override
-  Future<Uint8List> image(ChatId chat, String id) async {
-    final bytes = await _api.chatImage(chat.value, id);
-    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
-  }
-
-  @override
-  Future<Uint8List> pageImage(PageId page, String id) async {
-    final bytes = await _api.pageImage(page.value, id);
-    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
-  }
+  FutureOr<Picture> readPicture(String id, PictureAt at, {PictureRoom? room}) =>
+      _pictures.read(id, at, room: room);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -1399,24 +1403,27 @@ final class ServerBackend implements Backend {
     // Refused as the server refuses it, as a folder that isn't there; a
     // server out of reach of hc fails as it does (A425).
     final agent = await _sent(
-      () => _api.launch(
-        sendId: sendId,
-        wire.LaunchRequest(
-          kind: wireKindOf(kind),
-          cwd: folder,
-          task: task,
-          // Those you picked in it, in its agent's own form (S230).
-          chips: wireChipsOf(chips),
-          // A first message without images goes as one did before them.
-          images: images.isEmpty ? null : wireImagesOf(images),
-          avatarSeed: seed,
-          role: role,
-          // A model by its name in its agent's list, which the server
-          // launches as its id (S85).
-          model: model,
-          effort: effort,
-          // Yours, which its agent's titles never replace (L178).
-          name: name,
+      () => _pictures.sent(
+        images,
+        (images) => _api.launch(
+          sendId: sendId,
+          wire.LaunchRequest(
+            kind: wireKindOf(kind),
+            cwd: folder,
+            task: task,
+            // Those you picked in it, in its agent's own form (S230).
+            chips: wireChipsOf(chips),
+            // A first message without images goes as one did before them.
+            images: _noneOf(images),
+            avatarSeed: seed,
+            role: role,
+            // A model by its name in its agent's list, which the server
+            // launches as its id (S85).
+            model: model,
+            effort: effort,
+            // Yours, which its agent's titles never replace (L178).
+            name: name,
+          ),
         ),
       ),
     );
@@ -1653,12 +1660,14 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? extra,
   }) async => draftOf(
-    await _api.setDraft(
-      chat.value,
-      text,
-      images: wireDraftImagesOf(images),
-      chips: wireChipsOf(chips) ?? const [],
-      extra: extra,
+    await _pictures.naming(
+      () => _api.setDraft(
+        chat.value,
+        text,
+        images: wireDraftImagesOf(images),
+        chips: wireChipsOf(chips) ?? const [],
+        extra: extra,
+      ),
     ),
   );
 
@@ -1669,30 +1678,41 @@ final class ServerBackend implements Backend {
   @override
   Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft) => _refusedIn(
     () async => draftOf(
-      await _api.setBoxDraft(
-        wireDraftPlaceOf(place),
-        draft.text,
-        images: wireDraftImagesOf(draft.images),
-        chips: wireChipsOf(draft.chips) ?? const [],
-        title: draft.title.isEmpty ? null : draft.title,
-        newChat: switch (draft.newChat) {
-          final newChat? => wireNewChatDraftOf(newChat),
-          null => null,
-        },
-        extra: draft.extra,
+      await _pictures.naming(
+        () => _api.setBoxDraft(
+          wireDraftPlaceOf(place),
+          draft.text,
+          images: wireDraftImagesOf(draft.images),
+          chips: wireChipsOf(draft.chips) ?? const [],
+          title: draft.title.isEmpty ? null : draft.title,
+          newChat: switch (draft.newChat) {
+            final newChat? => wireNewChatDraftOf(newChat),
+            null => null,
+          },
+          extra: draft.extra,
+        ),
       ),
     ),
   );
 
   @override
-  Future<String> putUpImage(YourImage image) =>
-      _refusedIn(() => _api.putUpImage(wireImagesOf([image]).single));
+  Future<String?> putUpImage(YourImage image) async {
+    try {
+      return await _pictures.putUp(image);
+    } on wire.AgentException catch (error) {
+      throw Refused(
+        error.message,
+        passes: error.kind != wire.AgentErrorKind.invalid,
+      );
+    }
+  }
 
   @override
-  Future<Uint8List> draftImage(String id) async {
-    final bytes = await _refusedIn(() => _api.draftImage(id));
-    return Uint8List.sublistView(bytes);
-  }
+  Future<void> putUpImages(List<YourImage> images) => _sent(() async {
+    for (final image in images) {
+      if (image.id == null) await _pictures.putUp(image);
+    }
+  });
 
   /// [box], the place a message of yours was written in, as the server takes
   /// it, which it empties as it takes the message (S748).
@@ -1720,13 +1740,15 @@ final class ServerBackend implements Backend {
     String? extra,
     String? sendId,
   }) async => draftOf(
-    await _api.stage(
-      chat.value,
-      text,
-      images: wireDraftImagesOf(images),
-      chips: wireChipsOf(chips) ?? const [],
-      extra: extra,
-      sendId: sendId,
+    await _pictures.naming(
+      () => _api.stage(
+        chat.value,
+        text,
+        images: wireDraftImagesOf(images),
+        chips: wireChipsOf(chips) ?? const [],
+        extra: extra,
+        sendId: sendId,
+      ),
     ),
   );
 
@@ -2259,19 +2281,22 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _taken(
-    () => _api.note(
-      id.value,
-      version,
-      pin,
-      text,
-      path: path,
-      element: element,
-      address: address,
-      pageVersion: pageVersion,
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.note(
+        id.value,
+        version,
+        pin,
+        text,
+        path: path,
+        element: element,
+        address: address,
+        pageVersion: pageVersion,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -2289,16 +2314,19 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _taken(
-    () => _api.answerDecision(
-      id.value,
-      version,
-      options,
-      note,
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      withNotes: withNotes ? true : null,
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.answerDecision(
+        id.value,
+        version,
+        options,
+        note,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        withNotes: withNotes ? true : null,
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -2318,14 +2346,17 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _taken(
-    () => _api.editDecisionNote(
-      id.value,
-      note,
-      text,
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.editDecisionNote(
+        id.value,
+        note,
+        text,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -2549,18 +2580,21 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.notePage(
-      id.value,
-      version,
-      path,
-      text,
-      address.isEmpty ? null : address,
-      words,
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      words: wireQuotedOf(quoted),
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.notePage(
+        id.value,
+        version,
+        path,
+        text,
+        address.isEmpty ? null : address,
+        words,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        words: wireQuotedOf(quoted),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -2575,21 +2609,24 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.writePage(
-      id.value,
-      note,
-      words,
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.writePage(
+        id.value,
+        note,
+        words,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
   /// [images], your note's on a page or a decision, as the server takes
   /// them: none for words alone, which go as they did before them (S84).
-  static List<wire.ChatImage>? _noteImagesOf(List<YourImage> images) =>
-      images.isEmpty ? null : wireImagesOf(images);
+  static List<wire.ChatImage>? _noneOf(List<wire.ChatImage> images) =>
+      images.isEmpty ? null : images;
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -2624,14 +2661,17 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.editPageNote(
-      id.value,
-      note,
-      words,
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.editPageNote(
+        id.value,
+        note,
+        words,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -3464,27 +3504,30 @@ final class ServerBackend implements Backend {
   }) => _refusedIn(
     // The server sets its folder, its name and its message, from the ask
     // as the box has it (S579).
-    () => _api.startIssueCoordinator(
-      project.value,
-      number,
-      wire.LaunchRequest(
-        kind: wireKindOf(kind),
-        cwd: '',
-        task: ask,
-        chips: wireChipsOf(chips),
-        avatarSeed: seed,
-        role: role,
-        model: model,
-        effort: effort,
+    () => _pictures.sent(
+      note?.images ?? const [],
+      (images) => _api.startIssueCoordinator(
+        project.value,
+        number,
+        wire.LaunchRequest(
+          kind: wireKindOf(kind),
+          cwd: '',
+          task: ask,
+          chips: wireChipsOf(chips),
+          avatarSeed: seed,
+          role: role,
+          model: model,
+          effort: effort,
+        ),
+        element: note?.path,
+        text: note?.words,
+        words: wireQuotedOf(note?.quoted),
+        images: _noneOf(images),
+        chips: wireChipsOf(note?.chips ?? const []),
+        draft: note?.drafts,
+        sendId: sendId,
+        box: _boxOf(box),
       ),
-      element: note?.path,
-      text: note?.words,
-      words: wireQuotedOf(note?.quoted),
-      images: _noteImagesOf(note?.images ?? const []),
-      chips: wireChipsOf(note?.chips ?? const []),
-      draft: note?.drafts,
-      sendId: sendId,
-      box: _boxOf(box),
     ),
   );
 
@@ -3547,18 +3590,21 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.noteToIssue(
-      project.value,
-      number,
-      chat.value,
-      path,
-      words,
-      words: wireQuotedOf(quoted),
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      draft: drafts,
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.noteToIssue(
+        project.value,
+        number,
+        chat.value,
+        path,
+        words,
+        words: wireQuotedOf(quoted),
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        draft: drafts,
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -3912,15 +3958,18 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.noteOnGitHub(
-      page.value,
-      thread,
-      words,
-      draft,
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.noteOnGitHub(
+        page.value,
+        thread,
+        words,
+        draft,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -4043,15 +4092,18 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _takenOnPage(
-    () => _api.draftOnLines(
-      page.value,
-      path,
-      address,
-      words,
-      images: _noteImagesOf(images),
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.draftOnLines(
+        page.value,
+        path,
+        address,
+        words,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -4190,14 +4242,17 @@ final class ServerBackend implements Backend {
   }) async {
     final wire.StateEntry entry;
     try {
-      entry = await _api.askState(
-        chat.value,
-        block,
-        text,
-        images: _noteImagesOf(images),
-        chips: wireChipsOf(chips),
-        sendId: sendId,
-        box: _boxOf(box),
+      entry = await _pictures.sent(
+        images,
+        (images) => _api.askState(
+          chat.value,
+          block,
+          text,
+          images: _noneOf(images),
+          chips: wireChipsOf(chips),
+          sendId: sendId,
+          box: _boxOf(box),
+        ),
       );
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
@@ -4263,16 +4318,19 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) async {
-    Future<wire.ChatThread> start() => _api.startThread(
-      chat.value,
-      text,
-      topic: topic,
-      fromItem: fromItem,
-      images: wireImagesOf(images),
-      chips: wireChipsOf(chips),
-      words: wireQuotedOf(quoted),
-      sendId: sendId,
-      box: _boxOf(box),
+    Future<wire.ChatThread> start() => _pictures.sent(
+      images,
+      (images) => _api.startThread(
+        chat.value,
+        text,
+        topic: topic,
+        fromItem: fromItem,
+        images: images,
+        chips: wireChipsOf(chips),
+        words: wireQuotedOf(quoted),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     );
     // Under an id, one that can go again ([_sentUnder]); an answer the
     // connection lost goes again as it is.
@@ -4293,13 +4351,16 @@ final class ServerBackend implements Backend {
   }) async => chatThreadOf(
     await _sentUnder(
       sendId,
-      () => _api.writeInThread(
-        thread.value,
-        text,
-        images: wireImagesOf(images),
-        chips: wireChipsOf(chips),
-        sendId: sendId,
-        box: _boxOf(box),
+      () => _pictures.sent(
+        images,
+        (images) => _api.writeInThread(
+          thread.value,
+          text,
+          images: images,
+          chips: wireChipsOf(chips),
+          sendId: sendId,
+          box: _boxOf(box),
+        ),
       ),
     ),
   );
@@ -4566,19 +4627,22 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) => _thread(
-    () => _api.filesNote(
-      project.value,
-      worktree,
-      path,
-      first,
-      last,
-      text,
-      topic: topic,
-      chatId: chat?.value,
-      images: wireImagesOf(images),
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      box: _boxOf(box),
+    () => _pictures.sent(
+      images,
+      (images) => _api.filesNote(
+        project.value,
+        worktree,
+        path,
+        first,
+        last,
+        text,
+        topic: topic,
+        chatId: chat?.value,
+        images: images,
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
     ),
   );
 
@@ -5455,6 +5519,8 @@ final class ServerBackend implements Backend {
     }
     await _ofKeep((keep) => keep.clear());
     _useToken(null);
+    // The pictures of its chats go with it.
+    _pictures.forget();
     _forgotten.value = true;
   }
 

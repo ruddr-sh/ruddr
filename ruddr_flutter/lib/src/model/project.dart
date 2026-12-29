@@ -558,6 +558,61 @@ final class NoteImage {
   String toString() => 'NoteImage(${id ?? image?.name})';
 }
 
+/// [note] with only those of its images that [goes] takes, as it's saved
+/// without one that the server never takes (A585): the token of each left out
+/// leaves its text, with the space that would be left doubled or at its line's
+/// start, as a chip's × takes it; the others' are numbered anew, and each chip
+/// stands where its words do.
+Note noteWithOnly(Note note, bool Function(NoteImage image) goes) {
+  if (note.images.every(goes)) return note;
+  final numbers = <int, int>{};
+  final images = <NoteImage>[];
+  for (final (index, image) in note.images.indexed) {
+    if (!goes(image)) continue;
+    images.add(image);
+    numbers[index + 1] = images.length;
+  }
+  final moved = <({int after, int by})>[];
+  final text = note.text.replaceAllMapped(_tokenAndSpace, (token) {
+    final number = int.parse(token[1]!);
+    if (number > note.images.length) return token[0]!;
+    final spaced =
+        token.start == 0 || ' \n'.contains(note.text[token.start - 1]);
+    final now = switch (numbers[number]) {
+      final number? => '${imageToken(number)}${token[2]}',
+      null => spaced ? '' : token[2]!,
+    };
+    moved.add((after: token.start, by: now.length - token[0]!.length));
+    return now;
+  });
+  return note.copyWith(
+    text: text,
+    images: images,
+    chips: [
+      for (final chip in note.chips)
+        chip.movedBy(
+          moved
+              .where((each) => each.after < chip.start)
+              .fold(0, (sum, each) => sum + each.by),
+        ),
+    ],
+  );
+}
+
+/// [note] with [held] after its words, images of yours that the server never
+/// takes, each named there by its token (A585).
+Note noteHolding(Note note, List<NoteImage> held) => note.copyWith(
+  text: [
+    if (note.text.isNotEmpty) note.text,
+    for (final (index, _) in held.indexed)
+      imageToken(note.images.length + index + 1),
+  ].join(' '),
+  images: [...note.images, ...held],
+);
+
+/// An image's token, and the space after it, if any.
+final _tokenAndSpace = RegExp('${imageTokens.pattern}( ?)');
+
 /// [sent]'s images as a save of it landed, the server naming them [saved],
 /// in the same places: each new one kept by the id it got there, with its
 /// bytes still (L114).

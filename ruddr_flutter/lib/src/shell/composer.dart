@@ -241,6 +241,33 @@ class ComposerNotSent extends Notifier<Map<Object?, String>> {
   }
 }
 
+/// Why those of [images], a box's, that the server refused never go, as the
+/// box's clip says why any can't be attached ([notAttached]), until you take
+/// them out (A585); null with none.
+String? refusedAmong(Iterable<YourImage> images) {
+  final whys = [for (final image in images) ?image.refused];
+  return whys.isEmpty
+      ? null
+      : notAttached(FormatException(whys.first), count: whys.length);
+}
+
+/// Why the pictures waiting in the box known by its key never go
+/// ([refusedAmong]).
+final refusedPicturesProvider = Provider.autoDispose.family<String?, Object?>((
+  ref,
+  box,
+) {
+  final words = ref.watch(
+    composerDraftsProvider.select((all) => all[box] ?? ''),
+  );
+  final images = ref.watch(
+    composerImagesProvider.select((all) => all[box] ?? const []),
+  );
+  return refusedAmong([
+    for (final picture in waitingIn(words, images)) picture.image,
+  ]);
+});
+
 /// The composer under a chat's thread (app.css's `.composer`): the chat's
 /// message box ([MessageBox]), in its look, as wide as the thread's column
 /// at the most (shell.md, *The composer*). On the desktop, Enter sends and
@@ -2880,7 +2907,9 @@ class MessageBox extends HookConsumerWidget {
     );
     // The clip, which picks image files (the shell page's
     // `.btn.sm.icon.ghost`).
-    final whyRefused = refused.value?.box == draft ? refused.value?.why : null;
+    final whyRefused = refused.value?.box == draft
+        ? refused.value?.why
+        : ref.watch(refusedPicturesProvider(draft));
     final clipButton = AttachButton(onPressed: attach, refused: whyRefused);
     final chips = waiting.isEmpty || !this.chips
         ? null

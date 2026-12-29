@@ -15,7 +15,6 @@ import 'composer_images.dart' show keptImagesOf;
 import 'goal_box.dart' show BoxAim, GoalAim, LoopAim, boxAimsProvider;
 import 'mentions.dart' show mentionMarksProvider;
 import 'menu_toast.dart' show menuToastProvider;
-import 'message_images.dart' show chatImageBytesProvider;
 import 'new_chat.dart' show chatKeysProvider;
 import 'open_chat.dart' show typeInProvider;
 import 'thread_state.dart';
@@ -110,9 +109,8 @@ Future<void> editNotSent(
   try {
     final List<YourImage> images;
     try {
-      images =
-          _readImagesOf(ref, chat, message) ??
-          await keptImagesOf(backend, chat, message.images);
+      final read = keptImagesOf(backend, chat, message.images);
+      images = read is List<YourImage> ? read : await read;
     } catch (error, stack) {
       // It stays Not sent, its images with it.
       return _failed(error, stack, "while reading a message's images");
@@ -155,23 +153,6 @@ BoxAim? _aimOf(GoalLine? goal) => switch (goal) {
   GoalLine() => const GoalAim(),
   null => null,
 };
-
-/// The images [message], one of [chat]'s, carries, where the window has read
-/// each; null where it hasn't.
-List<YourImage>? _readImagesOf(
-  WidgetRef ref,
-  ChatId chat,
-  YourMessage message,
-) {
-  final images = <YourImage>[];
-  for (final id in message.images) {
-    final read = chatImageBytesProvider((chat, id));
-    final bytes = ref.read(read.exists) ? ref.read(read).value : null;
-    if (bytes == null) return null;
-    images.add(YourImage(name: imageNameOf(id), bytes: bytes));
-  }
-  return images;
-}
 
 void _failed(Object error, StackTrace stack, String doing) =>
     FlutterError.reportError(
@@ -249,6 +230,7 @@ class _QueueBack {
         !ref.read(agentProvider(kind)).can.contains(AgentCan.queuePull)) {
       return null;
     }
+    final backend = ref.read(backendProvider);
     final threads = [
       if (ref.read(threadProvider(chat).exists))
         ref.read(threadProvider(chat).notifier),
@@ -259,9 +241,13 @@ class _QueueBack {
     final queued = <_Queued>[];
     for (final thread in threads) {
       for (final message in thread.inQueue) {
-        final images = _readImagesOf(ref, chat, message);
-        if (images == null) return null;
-        queued.add((thread: thread, message: message, images: images));
+        final read = keptImagesOf(backend, chat, message.images);
+        if (read is! List<YourImage>) {
+          // The server's answer waits for them, and says what failed.
+          read.ignore();
+          return null;
+        }
+        queued.add((thread: thread, message: message, images: read));
       }
     }
     if (queued.isEmpty) return null;
@@ -331,7 +317,7 @@ class _QueueBack {
 
   Future<void> _settles(
     Future<PulledMessages?> Function() pull, {
-    required Future<List<YourImage>> Function(List<String> ids) images,
+    required FutureOr<List<YourImage>> Function(List<String> ids) images,
     void Function(Refused refusal)? refused,
   }) async {
     try {
@@ -349,7 +335,7 @@ class _QueueBack {
   /// into it, its images read with [read].
   Future<void> _came(
     PulledMessages? pulled,
-    Future<List<YourImage>> Function(List<String> ids) read,
+    FutureOr<List<YourImage>> Function(List<String> ids) read,
   ) async {
     final (:taken, :more) = _against(pulled);
     if (taken.isNotEmpty) _goesBack(taken);

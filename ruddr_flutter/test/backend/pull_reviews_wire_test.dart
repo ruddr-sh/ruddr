@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -220,11 +221,11 @@ void main() {
           Uint8List.fromList([1, 2, 3]),
         );
 
-      final bytes = await backendOver(
+      final read = await backendOver(
         api,
-      ).pageImage(const PageId(review), 'shot-1.png');
+      ).readPicture('shot-1.png', const OnPage(PageId(review)));
 
-      expect(bytes, [1, 2, 3]);
+      expect(read.bytes, [1, 2, 3]);
     },
   );
 }

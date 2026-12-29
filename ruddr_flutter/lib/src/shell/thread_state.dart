@@ -2731,7 +2731,7 @@ class ThreadNotifier extends Notifier<Thread> {
               [if (row != null) writing(row, at: now)],
               () async => switch (await _untilTaken(
                 id,
-                (_) => from(
+                (late) => from(
                   (box) => backend.writeInThread(
                     thread,
                     text,
@@ -2741,6 +2741,7 @@ class ThreadNotifier extends Notifier<Thread> {
                     box: box,
                   ),
                   sendId: sendId,
+                  late: late,
                 ),
                 draft: draft,
                 waited: waited != null,
@@ -3068,6 +3069,14 @@ class ThreadNotifier extends Notifier<Thread> {
     // does.
     final here = message.sending!.kept == null;
     final back = _backs[id] = Completer<bool>();
+    // Its pictures that aren't up yet, which go first (A585): it holds those
+    // after it meanwhile, which would reach the agent before it. One the
+    // server keeps has them.
+    final goingUp = [
+      if (here)
+        for (final image in message.sending!.images)
+          if (image.id == null) image,
+    ];
     try {
       final sent = await keeps.until(
         send,
@@ -3086,8 +3095,13 @@ class ThreadNotifier extends Notifier<Thread> {
               );
             }
           }
+          if (goingUp.isNotEmpty) {
+            await backend.putUpImages(goingUp);
+            // Taken back meanwhile, it goes no further.
+            if (back.isCompleted) throw const TakenBack();
+          }
           try {
-            return await call(late);
+            return await call(late || goingUp.isNotEmpty);
           } on Unconfirmed catch (unconfirmed) {
             // It can't go again: hc's answer lost on its way, as any.
             if (!ref.mounted || !ref.read(sendsAgainProvider)) {
@@ -3102,6 +3116,7 @@ class ThreadNotifier extends Notifier<Thread> {
         stays: here,
         ended: back.future,
         waited: waited,
+        goesUp: goingUp.isNotEmpty,
         waits: () {
           if (!ref.mounted ||
               !ref.read(sendsAgainProvider) ||

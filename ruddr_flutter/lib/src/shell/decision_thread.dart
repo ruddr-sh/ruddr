@@ -501,7 +501,7 @@ typedef NoteEdit = ({
   KeptBox draft,
   String words,
   List<MessageChip> chips,
-  Future<List<YourImage>> Function()? images,
+  FutureOr<List<YourImage>> Function()? images,
   Future<void> Function(
     Object going,
     String words,

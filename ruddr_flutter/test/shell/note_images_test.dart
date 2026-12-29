@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
@@ -135,7 +136,7 @@ Finder chipsIn(Finder card) =>
 /// The bytes of note [id]'s images, as the server keeps them, in order.
 Future<List<List<int>>> keptFor(FakeBackend backend, String id) async => [
   for (final image in backend.noteImagesOf(id))
-    await backend.noteImage(id, image),
+    (await backend.readPicture(image, InNote(id))).bytes,
 ];
 
 /// [project]'s notes as the server has them, by text and how many images

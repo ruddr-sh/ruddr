@@ -35,6 +35,7 @@ import '../model/page.dart';
 import '../model/pairing.dart';
 import '../model/pause_all.dart';
 import '../model/phone_pairing.dart';
+import '../model/picture.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/project_numbers.dart';
@@ -176,13 +177,11 @@ abstract interface class Backend {
   /// says only of one it never got.
   Future<SendFate> sendFate(ChatId chat, String sendId);
 
-  /// The bytes of [chat]'s image [id], one a message of yours carried, as
-  /// [YourMessage.images] names it.
-  Future<Uint8List> image(ChatId chat, String id);
-
-  /// The bytes of image [id] of a note on page [page], wherever they're
-  /// kept: its chat's, or the review's own while no chat holds it (S567).
-  Future<Uint8List> pageImage(PageId page, String id);
+  /// The picture [id], one you sent, that is [at] a place, as
+  /// [YourMessage.images] and a note's name it: large enough to cover
+  /// [room], or whole with none. At once where this device holds it, and
+  /// read from the server only where it doesn't have it (A585).
+  FutureOr<Picture> readPicture(String id, PictureAt at, {PictureRoom? room});
 
   /// Presses [chat]'s agent's stop key, which ends its turn: what you queued
   /// goes in as its next one (SPEC §9.4).
@@ -617,12 +616,18 @@ abstract interface class Backend {
   Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft);
 
   /// Puts up [image], one you put in a box, for its draft and what you send
-  /// from it to name (S748), and answers with its id.
-  Future<String> putUpImage(YourImage image);
+  /// from it to name (S748), and answers with its id. Asked for again while
+  /// it's on its way, as by the message it goes in, it goes once (A585).
+  /// One the server never takes is [Refused], with why; one it couldn't
+  /// take now, as [Refused.passes] says, may go again. Null from a server
+  /// that takes them only in what they go with, as one from before S748.
+  Future<String?> putUpImage(YourImage image);
 
-  /// The bytes of the picture [id] of a draft ([putUpImage]), as another
-  /// device put it up.
-  Future<Uint8List> draftImage(String id);
+  /// Puts up those of [images] the server doesn't have, before what they go
+  /// in does (A585), and answers once it has them all; at once with one that
+  /// takes them only in what they go with. Throws as [send] does: one it
+  /// never takes is [Refused], in its words.
+  Future<void> putUpImages(List<YourImage> images);
 
   /// [chat]'s map (S119's chat.map; scroll.md): its history in stretches,
   /// the oldest first, and where each of its days starts, by which its
@@ -783,15 +788,12 @@ abstract interface class Backend {
 
   /// Saves [note], new or over the one with its id; the last save wins, and
   /// the server's clock dates it. Returns it as saved. A note deleted since
-  /// is refused.
+  /// is [Refused], as is one with a picture the server never takes.
   ///
   /// Its images (L114) go with it: those the server keeps by their ids, and
   /// the new ones' bytes. The note it returns has each image in its place,
   /// by the id the server keeps it as, the new ones with their bytes still.
   Future<Note> saveNote(Note note, {DraftPlace? box});
-
-  /// The bytes of note [note]'s image [id], one its text carries (L114).
-  Future<Uint8List> noteImage(String note, String id);
 
   /// Deletes the note [id]; its id is never used again.
   Future<void> deleteNote(String id);
