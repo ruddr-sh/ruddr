@@ -4,7 +4,13 @@ import 'package:ruddr_client/baked_changes.dart';
 
 import '../agents/versioned_commands.dart';
 import '../chats/chat_marks.dart' show MarkMaker;
+import '../decisions/ref_follow.dart';
+import '../file_watch.dart';
 import '../generated/protocol.dart';
+import '../held_read.dart';
+
+/// The changes of a baked file, and its mark as they were read ([fileMark]).
+typedef _Baked = ({String at, ServerChanges changes});
 
 /// The server's build and its changes, as its install baked them (S90; the
 /// changelog, design/changelog/index.html): [path], `config/changes.json`
@@ -16,16 +22,23 @@ import '../generated/protocol.dart';
 /// (S282); a file from before it was baked has none. The server's version is
 /// the newest its changes carry (S590). `changes` is
 /// `tool/changelog.dart bake --for server`'s output as it
-/// prints it, the newest landing first. Read at each call, as the install
-/// replaces it whole. A missing file, as a bundle built without git or a
+/// prints it, the newest landing first. Held with its mark as the app asks
+/// for it ([readFor]), and read again as an install replaces it (S815).
+/// A missing file, as a bundle built without git or a
 /// development run from the checkout has, is no build and no changes; one
 /// that can't be read is the same, logged.
 final class BakedChanges {
-  BakedChanges({required this.path, void Function(String message)? log})
-    : _log = log ?? ((_) {});
+  BakedChanges({
+    required this.path,
+    this.every = const Duration(seconds: 5),
+    void Function(String message)? log,
+  }) : _log = log ?? ((_) {});
 
   /// The baked file.
   final String path;
+
+  /// How often it's looked at where no watch can start on its folder.
+  final Duration every;
   final void Function(String message) _log;
 
   /// The build and the changes the file holds.
@@ -51,12 +64,37 @@ final class BakedChanges {
   /// its changes while they stand as the app holds them. The server alone
   /// compares, and keeps none of the marks it gave.
   Future<ServerChanges> readFor(String? held) async {
-    final now = await read();
-    final mark = MarkMaker.digest('$_key changes', now);
-    return held == mark
-        ? now.copyWith(changes: [], mark: mark, asHeld: true)
-        : now.copyWith(mark: mark);
+    final now = (await _held.now).changes;
+    return held == now.mark ? now.copyWith(changes: [], asHeld: true) : now;
   }
+
+  /// The changes with their mark, as the file last held them.
+  late final _held = HeldRead<_Baked>(
+    follow: (moved) => RefFollow.file(
+      path: path,
+      every: every,
+      moved: moved,
+      // An install swaps the folder it's in whole.
+      comes: true,
+      failed: (error) => _log(
+        'could not watch $path (${error.runtimeType}): it is looked at every '
+        '${every.inSeconds} s',
+      ),
+    ),
+    read: () async {
+      final at = await fileMark(path);
+      if (_last case final last? when last.at == at) return last;
+      final now = await read();
+      return _last = (
+        at: at,
+        changes: now.copyWith(mark: MarkMaker.digest('$_key changes', now)),
+      );
+    },
+  );
+  _Baked? _last;
+
+  /// Follows the file no more.
+  Future<void> close() => _held.close();
 
   /// What its marks are made with, its own at each start of the server, so
   /// that none an app kept from an earlier one matches.

@@ -566,12 +566,13 @@ Future<Serverpod> _start(
   );
   // Its build and its changes, as its bundle baked them beside its config
   // (S90; tool/build_bundle.sh): none for a checkout's development run.
-  RuddrServices.changes = BakedChanges(
+  final changes = RuddrServices.changes = BakedChanges(
     path: '${pod.serverDirectory.path}/config/changes.json',
     log: (message) => stderr.writeln('changes: $message'),
   );
+  pod.experimental.shutdownTasks.addTask('Changes', changes.close);
   // What you wait for that's read as you ask, off this loop (S808): a page
-  // of a chat's history.
+  // of a chat's history, a page's picture (S815).
   final readsAside = ReadsAside(
     log: (message) => stderr.writeln('reads: $message'),
   );
@@ -965,6 +966,7 @@ Future<Serverpod> _start(
       chromium: home == null ? null : thisMachine[Tool.chromium],
       home: home ?? '',
       system: system,
+      readAside: readsAside.run,
       log: (message) => stderr.writeln('pages: $message'),
     ),
     // The models' reads of a decision or a page, within the server's bound.

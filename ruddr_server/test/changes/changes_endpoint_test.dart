@@ -5,7 +5,9 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/looks.dart';
 import '../transcripts/support/fixtures.dart' show scratchFolder;
 import '../support/sessions.dart';
 
@@ -31,6 +33,20 @@ void main() {
           change.at,
         ),
     ];
+
+    /// What the server tells an app that holds [held], asked until it
+    /// isn't that any more.
+    Future<ServerChanges> toldAnew(ServerChanges held) async {
+      late ServerChanges told;
+      await until(() async {
+        told = await endpoints.changes.list(
+          asOwner(sessionBuilder),
+          held: held.mark,
+        );
+        return told.asHeld != true;
+      }, what: 'the changes of the new install');
+      return told;
+    }
 
     group(
       'Given a bundle baked at commit 68e26d5, its number 812, with S88\'s fix landed there at 2026-11-12 19:25:52 UTC and S89\'s feature at 19:18:03,',
@@ -62,8 +78,7 @@ void main() {
 ]}
 ''');
           logged = [];
-          RuddrServices.changes = BakedChanges(path: path, log: logged.add);
-          addTearDown(() => RuddrServices.changes = null);
+          _serve(path, log: logged.add);
         });
 
         group('when the app asks for the server\'s changes,', () {
@@ -123,8 +138,7 @@ void main() {
             '"type": "feat", "text": "Tells its build and its changes.", '
             '"commit": null, "at": null, "only": null}]}\n',
           );
-          RuddrServices.changes = BakedChanges(path: path);
-          addTearDown(() => RuddrServices.changes = null);
+          _serve(path);
         });
 
         test(
@@ -159,8 +173,7 @@ void main() {
             '{"build": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", '
             '"changes": []}\n',
           );
-          RuddrServices.changes = BakedChanges(path: path);
-          addTearDown(() => RuddrServices.changes = null);
+          _serve(path);
         });
 
         test(
@@ -196,16 +209,50 @@ void main() {
         '"version": "1.1.0-14"}]}\n';
 
     group(
+      'Given a server just started on an install at commit 68e26d5, version 1.1.0-14, with S88\'s fix,',
+      () {
+        late String path;
+
+        setUp(() async {
+          path = '${(await scratchFolder()).path}/changes.json';
+          await File(path).writeAsString(installed);
+          _serve(path);
+        });
+
+        test(
+          'when a phone and a PC ask for its changes at once, '
+          'then both have S88\'s fix, and the file was read once.',
+          () async {
+            final looks = Looks();
+
+            final both = await looks.during(
+              () => Future.wait([
+                endpoints.changes.list(asOwner(sessionBuilder)),
+                endpoints.changes.list(asOwner(sessionBuilder)),
+              ]),
+            );
+
+            expect(
+              [for (final told in both) told.changes.single.unit],
+              ['S88', 'S88'],
+            );
+            expect(looks.files.where((file) => file == path), hasLength(1));
+          },
+        );
+      },
+    );
+
+    group(
       'Given an app that holds what a server installed at commit 68e26d5, version 1.1.0-14, told it, S88\'s fix, by the mark it came with,',
       () {
         late File baked;
         late ServerChanges held;
 
         setUp(() async {
-          baked = File('${(await scratchFolder()).path}/changes.json');
+          baked = File('${(await scratchFolder()).path}/config/changes.json');
+          await baked.create(recursive: true);
           await baked.writeAsString(installed);
-          RuddrServices.changes = BakedChanges(path: baked.path);
-          addTearDown(() => RuddrServices.changes = null);
+          _serve(baked.path);
           held = await endpoints.changes.list(asOwner(sessionBuilder));
         });
 
@@ -230,10 +277,28 @@ void main() {
         );
 
         test(
+          'when it asks again with nothing installed between, '
+          'then no file is looked at.',
+          () async {
+            final looks = Looks();
+
+            await looks.during(
+              () => endpoints.changes.list(
+                asOwner(sessionBuilder),
+                held: held.mark,
+              ),
+            );
+
+            expect(looks.paths, isEmpty);
+          },
+        );
+
+        test(
           'when it asks again after an install that brought S89\'s feature at commit 8b21813, '
           'then the list comes whole, S89\'s feature with S88\'s fix, with a mark of its own.',
           () async {
-            await baked.writeAsString(
+            await _install(
+              over: baked,
               '{"build": "8b21813892ebd19c4a7b609005e80ffdc992c10b", '
               '"buildNumber": 813, "changes": ['
               '{"file": "20261112194003-S89.md", "unit": "S89", '
@@ -247,11 +312,7 @@ void main() {
               '"at": "2026-11-12T19:25:52.000Z", "only": null, '
               '"version": "1.1.0-14"}]}\n',
             );
-
-            final again = await endpoints.changes.list(
-              asOwner(sessionBuilder),
-              held: held.mark,
-            );
+            final again = await toldAnew(held);
 
             expect(
               [again.asHeld, ...again.changes.map((change) => change.unit)],
@@ -265,7 +326,7 @@ void main() {
           'when it asks again of the server started anew, on the same install, '
           'then the list comes whole, as no older mark is known.',
           () async {
-            RuddrServices.changes = BakedChanges(path: baked.path);
+            _serve(baked.path);
 
             final again = await endpoints.changes.list(
               asOwner(sessionBuilder),
@@ -301,7 +362,8 @@ void main() {
         late ServerChanges held;
 
         setUp(() async {
-          baked = File('${(await scratchFolder()).path}/changes.json');
+          baked = File('${(await scratchFolder()).path}/config/changes.json');
+          await baked.create(recursive: true);
           await baked.writeAsString(
             '{"build": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", '
             '"buildNumber": 2431, "changes": [{"file": "1.1.0", '
@@ -309,8 +371,7 @@ void main() {
             '"commit": null, "at": "2026-12-20T09:00:00.000Z", "only": null, '
             '"version": "1.1.0", "release": "line"}]}\n',
           );
-          RuddrServices.changes = BakedChanges(path: baked.path);
-          addTearDown(() => RuddrServices.changes = null);
+          _serve(baked.path);
           held = await endpoints.changes.list(asOwner(sessionBuilder));
         });
 
@@ -334,7 +395,8 @@ void main() {
           'when it asks again after the release 1.2.0 went in, '
           'then its line comes, with 1.1.0\'s.',
           () async {
-            await baked.writeAsString(
+            await _install(
+              over: baked,
               '{"build": "8b21813892ebd19c4a7b609005e80ffdc992c10b", '
               '"buildNumber": 2502, "changes": ['
               '{"file": "1.2.0", "unit": "", "type": "feat", '
@@ -346,11 +408,7 @@ void main() {
               '"at": "2026-12-20T09:00:00.000Z", "only": null, '
               '"version": "1.1.0", "release": "line"}]}\n',
             );
-
-            final again = await endpoints.changes.list(
-              asOwner(sessionBuilder),
-              held: held.mark,
-            );
+            final again = await toldAnew(held);
 
             expect(
               [again.asHeld, ...again.changes.map((change) => change.version)],
@@ -367,8 +425,7 @@ void main() {
       setUpAll(() async {
         final path = '${(await scratchFolder()).path}/changes.json';
         logged = [];
-        RuddrServices.changes = BakedChanges(path: path, log: logged.add);
-        addTearDown(() => RuddrServices.changes = null);
+        _serve(path, log: logged.add);
       });
 
       group('when the app asks for the server\'s changes,', () {
@@ -399,8 +456,7 @@ void main() {
           '"changes": [{"file": "20261112191803-S89.md", "unit"',
         );
         logged = [];
-        RuddrServices.changes = BakedChanges(path: path, log: logged.add);
-        addTearDown(() => RuddrServices.changes = null);
+        _serve(path, log: logged.add);
       });
 
       group('when the app asks for the server\'s changes,', () {
@@ -432,8 +488,7 @@ void main() {
           '"type": "feat", "commit": null, "at": null}]}\n',
         );
         logged = [];
-        RuddrServices.changes = BakedChanges(path: path, log: logged.add);
-        addTearDown(() => RuddrServices.changes = null);
+        _serve(path, log: logged.add);
       });
 
       group('when the app asks for the server\'s changes,', () {
@@ -453,4 +508,26 @@ void main() {
       });
     });
   });
+}
+
+/// Has the server tell what its install baked at [path], until the test, or
+/// the tests that share it, end.
+void _serve(String path, {void Function(String message)? log}) {
+  final changes = RuddrServices.changes = BakedChanges(path: path, log: log);
+  addTearDown(() async {
+    RuddrServices.changes = null;
+    await changes.close();
+  });
+}
+
+/// Installs a build whose baked changes are [text] in place of the one that
+/// baked [over], as install.sh does: its config folder staged beside the
+/// one there, then swapped in whole.
+Future<void> _install(String text, {required File over}) async {
+  final config = over.parent;
+  final staged = Directory('${config.path}.new');
+  await staged.create();
+  await File('${staged.path}/changes.json').writeAsString(text);
+  await config.rename('${config.path}.old');
+  await staged.rename(config.path);
 }

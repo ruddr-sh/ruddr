@@ -2066,14 +2066,14 @@ final class PageService {
     required bool dark,
   }) async {
     final row = await _pageById(pageId);
-    await _versionOf(row, version);
+    final folder = '$_directory/${row.folder}/v$version';
     final pictures = _decisions.pictures;
-    if (pictures == null) return null;
-    final bytes = await pictures.of(
-      '$_directory/${row.folder}/v$version',
-      _openedAs(row.file),
-      dark: dark,
-    );
+    var bytes = await pictures?.kept(folder, dark: dark);
+    if (bytes == null) {
+      // A picture kept says its version is there (S815).
+      await _versionOf(row, version);
+      bytes = await pictures?.of(folder, _openedAs(row.file), dark: dark);
+    }
     return bytes == null ? null : ByteData.sublistView(bytes);
   }
 

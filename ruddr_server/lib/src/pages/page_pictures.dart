@@ -10,6 +10,7 @@ import 'package:ruddr_client/page_kit.dart';
 import '../generated/protocol.dart' show PageFilePart;
 import '../machine/disk_writes.dart';
 import '../machine/system_reader.dart';
+import '../reads_aside.dart';
 import 'headless_chromium.dart';
 import 'page_shot.dart';
 import 'shared_chromium.dart';
@@ -53,6 +54,7 @@ final class PagePictures {
     this.deadline = const Duration(seconds: 30),
     SystemReader? system,
     this._timer,
+    this.readAside = readOnLoop,
     void Function(String message)? log,
   }) : system = system ?? SystemReader.here(),
        _log = log ?? ((_) {});
@@ -69,6 +71,10 @@ final class PagePictures {
   /// The system's reader, which tells whose profiles were left (S271):
   /// this machine's when none is given.
   final SystemReader system;
+
+  /// What reads a picture's file off the server's loop (S808;
+  /// `ReadsAside.run`); on it, without one.
+  final ReadAside readAside;
 
   /// The kit a page's live link loads ([kitAddress]): Ruddr's own.
   final String kit;
@@ -99,6 +105,10 @@ final class PagePictures {
   /// The pictures being taken or waiting to be, by version folder.
   final _taking = <String, Future<void>>{};
 
+  /// The kept pictures being read, by path, each once for all that ask
+  /// meanwhile.
+  final _reading = <String, Future<Uint8List?>>{};
+
   /// The version folders that couldn't be pictured.
   final _failed = <String>{};
 
@@ -128,17 +138,36 @@ final class PagePictures {
     required bool dark,
     String? root,
   }) async {
-    final file = File(fileOf(folder, dark: dark));
-    if (!await file.exists()) {
-      _asked.add(folder);
-      try {
-        await _taken(folder, page, root: root);
-      } finally {
-        _asked.remove(folder);
-      }
+    final before = await kept(folder, dark: dark);
+    if (before != null) return before;
+    _asked.add(folder);
+    try {
+      await _taken(folder, page, root: root);
+    } finally {
+      _asked.remove(folder);
     }
-    return await file.exists() ? file.readAsBytes() : null;
+    // Never a read begun before it was taken.
+    return readAside(_readOf(fileOf(folder, dark: dark)));
   }
+
+  /// [folder]'s picture in its [dark] or light theme, as kept, read in one
+  /// go; null for one not taken yet.
+  Future<Uint8List?> kept(String folder, {required bool dark}) {
+    final path = fileOf(folder, dark: dark);
+    return _reading[path] ??= readAside(_readOf(path)).whenComplete(() {
+      _reading.remove(path);
+    });
+  }
+
+  /// What reads the picture at [path]: made here, where it holds the path
+  /// alone, as what goes to another isolate must.
+  static Uint8List? Function() _readOf(String path) => () {
+    try {
+      return File(path).readAsBytesSync();
+    } on PathNotFoundException {
+      return null;
+    }
+  };
 
   /// The state at [address] of the page at [page], its path from [root],
   /// its drawing alone at [size], as PNG ([shootState]; L305): the files
