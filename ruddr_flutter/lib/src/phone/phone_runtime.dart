@@ -40,7 +40,7 @@ typedef PairedStarts = ({
   PushStarts Function(TokenKeep keep, PushIdentity identity) push,
   AnywhereWay Function(TokenKeep keep) anywhere,
   ServerApi Function(LocalServer server) api,
-  Stream<void> Function() moves,
+  Stream<PhoneMove> Function() moves,
 });
 
 /// The phone's own: FCM's through FlutterFire, iroh's through ruddr.sh,
@@ -103,7 +103,7 @@ final class PairedRuntime {
   final TargetPlatform _platform;
   final PushStarts _push;
   final AnywhereWay _anywhere;
-  final Stream<void> Function() _moves;
+  final Stream<PhoneMove> Function() _moves;
 
   /// The phone's ways to its PC.
   final PhoneWays ways;

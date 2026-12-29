@@ -173,7 +173,7 @@ final class _Standing {
 
   final PhoneWays ways;
   final ClientApi api;
-  final StreamController<void> moves;
+  final StreamController<PhoneMove> moves;
   final heard = StreamController<int>.broadcast();
   final view = StreamController<wire.TerminalView>();
   final others = <StreamSubscription<void>>[];
@@ -186,7 +186,7 @@ final class _Standing {
 Future<void> Function(_Standing phone) _changesNetwork(int times) =>
     (phone) async {
       for (var time = 0; time < times; time++) {
-        phone.moves.add(null);
+        phone.moves.add(PhoneMove.network);
       }
     };
 
@@ -268,7 +268,7 @@ Future<void> _standing(_Stand stand) async {
     built: null,
     anywhere: way == null ? null : _Left(way),
   );
-  final moves = StreamController<void>.broadcast(sync: true);
+  final moves = StreamController<PhoneMove>.broadcast(sync: true);
   final api = ClientApi.local(ways.server)
     ..pairedTokenLoading = stand.keep.read();
   // As the backend's, with Ruddr in front.

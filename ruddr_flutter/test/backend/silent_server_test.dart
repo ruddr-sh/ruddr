@@ -253,6 +253,24 @@ void main() {
     },
   );
 
+  testWidgets('Given Ruddr in front, its server heard as it opened, '
+      'when the phone is left with no network, Ruddr is put away and back, and the phone joins a network that answers nothing for 10 s, '
+      'then the server is lost.', (tester) async {
+    final server = await _watchInFront(tester, tellsEvery: _reading);
+
+    server.goesSilent();
+    server.reach.offline();
+    server.reach
+      ..inFront = false
+      ..inFront = true
+      ..online();
+    await _passes(tester, const Duration(seconds: 10));
+    final lost = server.reach.value.lost;
+    await server.close(tester);
+
+    expect(lost, true);
+  });
+
   testWidgets('Given a network that answers nothing, '
       'when Ruddr opens on it and 10 s pass, '
       'then its server is lost since it opened.', (tester) async {

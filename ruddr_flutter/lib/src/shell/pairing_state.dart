@@ -54,7 +54,8 @@ class PairedPcState extends Notifier<PairedPc?> {
 
 /// Whether one of the phone's ways in to its PC answered at its last look,
 /// as its backend says (A315): false once a look found none, as when the
-/// PC moved; true on the desktop.
+/// PC moved; true on the desktop, and while the phone has no network to
+/// look on (L673).
 final pcAnswersProvider = NotifierProvider<PcAnswers, bool>(PcAnswers.new);
 
 class PcAnswers extends Notifier<bool> {

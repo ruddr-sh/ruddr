@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
+import 'package:ruddr_flutter/src/backend/phone_ways.dart' show PhoneMove;
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/demo/demo_backend.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
@@ -79,7 +80,7 @@ final class Outside {
 
   /// Tells each time the phone may be nearer its PC, as its network
   /// changes.
-  final moves = StreamController<void>.broadcast();
+  final moves = StreamController<PhoneMove>.broadcast();
 
   /// Each look at the PC's ways in.
   var looks = 0;

@@ -31,7 +31,7 @@ class ServerReach {
 }
 
 /// The app's one reach of its server (loading.md, *Out of reach*), fed by
-/// every stream [reconnecting] opens. Two things lose it, and never how many
+/// every stream [reconnecting] opens. Three things lose it, and never how many
 /// of them failed (A597):
 /// - its PC says at once that it isn't there, as one that refuses the
 ///   connection of a stream that opens, with no stream hearing the server
@@ -45,7 +45,10 @@ class ServerReach {
 ///   none came for [askAfter] does it ask ([asks]). It listens and asks at
 ///   no other time, so a phone in a pocket spends nothing on it. The streams
 ///   that were open end then ([cuts]), and open again wherever the server is
-///   by now.
+///   by now;
+/// - the phone has no network, which reaches nothing whatever its streams have
+///   noticed: it's lost at once ([offline]), until there's one again
+///   ([online]; L673).
 ///
 /// A connection of the streams that brought nothing for [lostAfter] since it
 /// opened ([opens]) ends the same way ([cuts]), whether the server is lost or
@@ -385,6 +388,25 @@ class Reach extends ValueNotifier<ServerReach> {
   void tryAnew() {
     _anew++;
     _openWaiting();
+  }
+
+  /// The phone has no network (L673): the server is lost from now, unless it
+  /// was already, before any stream drops, as one at rest may only notice
+  /// minutes later. A stream that hears the server still says it's reached.
+  void offline() {
+    if (!value.lost) value = ServerReach.lost(since: _now);
+  }
+
+  /// The phone has a network again: with no stream that dropped meanwhile,
+  /// the server is reached as it was, and has its ten seconds from now to be
+  /// heard; else it is once one hears it. It ends a gap ([gaps]), so that what
+  /// you sent meanwhile goes.
+  void online() {
+    if (!value.lost || _dropped.isNotEmpty) return;
+    _silentSince = null;
+    value = const ServerReach.reached();
+    gaps.value++;
+    _listen();
   }
 
   /// Opens every stream waiting to open again, at once.
