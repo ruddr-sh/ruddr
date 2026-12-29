@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_model.dart' show ChatModelsDropped;
@@ -21,18 +22,24 @@ import 'app.dart';
 import 'motion.dart';
 
 /// A server the connection to can go ([goAway]) and come back
-/// ([comeBack]): while it's gone, no message or reply reaches it. Each that
-/// does goes as [FakeBackend] takes it, one of an id it took before typing
-/// nothing.
+/// ([comeBack]): while it's gone, no message, reply or draft reaches it.
+/// Each that does goes as [FakeBackend] takes it, one of an id it took before
+/// typing nothing.
 class CutOff extends FakeBackend {
   CutOff({
-    super.chats,
+    super.chats = const [],
     super.threads,
     super.projects,
     super.chatThreads,
     super.threadItems,
     super.clock,
-  });
+  }) : super(
+         // As the server tells each chat's, one with nothing written too.
+         drafts: {
+           for (final chat in chats)
+             chat.id: const ChatDraft(text: '', version: 0),
+         },
+       );
 
   var _gone = false;
 
@@ -72,7 +79,31 @@ class CutOff extends FakeBackend {
     _gone = false;
     reachServer();
     unawaited(dropModels());
+    boxDrafts.tellAgain();
   }
+
+  Future<T> _reach<T>(Future<T> Function() write) async =>
+      _gone ? throw StateError('The connection is gone.') : write();
+
+  @override
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) => _reach(
+    () =>
+        super.setDraft(chat, text, images: images, chips: chips, extra: extra),
+  );
+
+  @override
+  Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft) =>
+      _reach(() => super.setBoxDraft(place, draft));
+
+  @override
+  Future<String> putUpImage(YourImage image) =>
+      _reach(() => super.putUpImage(image));
 
   Future<T> _take<T>(
     String words,
@@ -127,6 +158,7 @@ class CutOff extends FakeBackend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _take(
     text,
     sendId,
@@ -136,6 +168,7 @@ class CutOff extends FakeBackend {
       images: images,
       chips: chips,
       sendId: sendId,
+      box: box,
     ),
   );
 }
@@ -155,18 +188,27 @@ class CutOffBoxes extends CutOff {
   }
 
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) =>
-      _box(() => super.setDraft(chat, text));
-
-  @override
-  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) =>
-      _box(() {
-        if (stagesTooSlow > 0) {
-          stagesTooSlow--;
-          throw TimeoutException("the app's wait ended");
-        }
-        return super.stage(chat, text, sendId: sendId);
-      });
+  Future<ChatDraft> stage(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+    String? sendId,
+  }) => _box(() {
+    if (stagesTooSlow > 0) {
+      stagesTooSlow--;
+      throw TimeoutException("the app's wait ended");
+    }
+    return super.stage(
+      chat,
+      text,
+      images: images,
+      chips: chips,
+      extra: extra,
+      sendId: sendId,
+    );
+  });
 
   @override
   Future<ChatDraft> bringBack(ChatId chat, int staged) =>
@@ -191,7 +233,7 @@ class SendsOnDevice extends KeptSendsFile {
 
   @override
   Future<void> write(KeptSends kept) async =>
-      holds = kept.sends.isEmpty ? null : KeptSendsFile.encode(kept);
+      holds = kept.isEmpty ? null : KeptSendsFile.encode(kept);
 }
 
 /// The app's build numbered [app] and [backend]'s server's numbered

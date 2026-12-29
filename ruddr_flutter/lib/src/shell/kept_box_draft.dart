@@ -1,0 +1,121 @@
+import 'package:flutter/foundation.dart';
+
+import '../model/box_draft.dart';
+import '../model/chat.dart' show AgentKind;
+import '../model/project.dart' show ProjectId;
+import 'image_marks.dart' show KeptPicture, keptOf;
+import 'kept_words.dart';
+
+/// What you typed in a box that the server doesn't have, as this device
+/// keeps it (A533): where the box stands, when you last typed in it, over
+/// which draft of the server's, by its number, [over], what its draft holds,
+/// and its [pictures] in their places, with the bytes of each the server
+/// doesn't keep yet.
+@immutable
+final class KeptBoxDraft {
+  const KeptBoxDraft({
+    required this.place,
+    required this.at,
+    this.over,
+    required this.draft,
+    this.pictures = const [],
+  });
+
+  final DraftPlace place;
+  final DateTime at;
+  final int? over;
+  final BoxDraft draft;
+  final List<KeptPicture> pictures;
+
+  Map<String, Object?> toJson() => {
+    'place': {'kind': place.kind.name, 'id': place.id, 'key': place.key},
+    'at': at.toUtc().toIso8601String(),
+    'over': ?over,
+    'text': draft.text,
+    if (pictures.isNotEmpty)
+      'images': [
+        for (final (:image, :at) in pictures)
+          {...imageToJson(image), 'at': ?at},
+      ],
+    if (draft.chips.isNotEmpty)
+      'chips': [for (final chip in draft.chips) chipToJson(chip)],
+    if (draft.title.isNotEmpty) 'title': draft.title,
+    if (draft.newChat case final newChat?) 'newChat': _newChatToJson(newChat),
+    'extra': ?draft.extra,
+  };
+
+  /// What [json] holds; null for none, or one on a kind of place this build
+  /// doesn't know.
+  static KeptBoxDraft? fromJson(Object? json) {
+    if (json case {
+      'place': {
+        'kind': final String named,
+        'id': final int id,
+        'key': final String key,
+      },
+      'at': final String at,
+      'text': final String text,
+    }) {
+      final kind = DraftPlaceKind.values.asNameMap()[named];
+      final typed = DateTime.tryParse(at);
+      if (kind == null || typed == null) return null;
+      final pictures = <KeptPicture>[
+        for (final image in json['images'] as List? ?? const [])
+          if (imageFromJson(image) case final read?)
+            (image: read, at: (image as Map)['at'] as int?),
+      ];
+      return KeptBoxDraft(
+        place: DraftPlace(kind, id, key),
+        at: typed.toLocal(),
+        over: json['over'] as int?,
+        pictures: pictures,
+        draft: BoxDraft(
+          text: text,
+          images: keptOf(pictures),
+          chips: [
+            for (final chip in json['chips'] as List? ?? const [])
+              ?chipFromJson(chip),
+          ],
+          title: json['title'] as String? ?? '',
+          newChat: _newChatFromJson(json['newChat']),
+          extra: json['extra'] as String?,
+        ),
+      );
+    }
+    return null;
+  }
+
+  static Map<String, Object?> _newChatToJson(NewChatDraft draft) => {
+    'project': ?draft.project?.value,
+    'folder': ?draft.folder,
+    'kind': ?draft.kind?.name,
+    if (draft.kindChosen) 'kindChosen': true,
+    'role': ?draft.role,
+    if (draft.roleChosen) 'roleChosen': true,
+    'model': ?draft.model,
+    'effort': ?draft.effort,
+    'seed': ?draft.seed,
+    'name': ?draft.name,
+  };
+
+  static NewChatDraft? _newChatFromJson(Object? json) => json is! Map
+      ? null
+      : NewChatDraft(
+          project: switch (json['project']) {
+            final int project => ProjectId(project),
+            _ => null,
+          },
+          folder: json['folder'] as String?,
+          kind: switch (json['kind']) {
+            final String kind => AgentKind(kind),
+            _ => null,
+          },
+          kindChosen: json['kindChosen'] == true,
+          role: json['role'] as String?,
+          roleChosen: json['roleChosen'] == true,
+          model: json['model'] as String?,
+          effort: json['effort'] as String?,
+          seed: json['seed'] as String?,
+          name: json['name'] as String?,
+        );
+}

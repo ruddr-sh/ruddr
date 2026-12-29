@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/material.dart'
     show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
@@ -13,6 +15,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_model.dart' show ModelPart;
 import '../model/chat_thread.dart';
@@ -49,7 +52,7 @@ import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'chat_draws.dart';
 import 'composer.dart';
 import 'decision_thread.dart' show YouDisc;
-import 'draft_sync.dart' show newSendId;
+import 'draft_sync.dart' show draftSyncProvider, newSendId;
 import 'phone_line.dart' show PanelHereOf;
 import 'decisions_state.dart';
 import 'list_spots.dart';
@@ -69,6 +72,7 @@ import 'thread_state.dart';
 import 'live_line.dart' show LiveLine;
 import 'thread_view.dart' show ThreadNote;
 import 'chat_name.dart' show NameInPlace, foldedName;
+import 'kept_boxes.dart';
 import 'warm_chat.dart' show WarmScope;
 import 'thread_acts.dart';
 import 'time.dart';
@@ -782,48 +786,67 @@ class _Ring extends CustomPainter {
 }
 
 /// What the box a new thread of [chat] is written in is known by.
-Object newThreadDraft(ChatId chat) => ('new thread', chat);
+KeptBox newThreadDraft(ChatId chat) =>
+    PlaceBox(DraftPlace.chat(chat, 'thread'));
 
 /// What the box a new thread from [chat]'s message [from] is written in is
 /// known by, one on the [words] you selected in it apart.
-Object replyInThreadDraft(ChatId chat, String from, QuotedWords? words) =>
-    ('reply in thread', chat, from, words);
+KeptBox replyInThreadDraft(
+  ChatId chat,
+  String from,
+  QuotedWords? words,
+) => PlaceBox(
+  DraftPlace.chat(chat, switch (words) {
+    QuotedWords(:final start, :final text) =>
+      '$_replyKeyStart$from:$start:'
+          '${sha256.convert(utf8.encode(text)).toString().substring(0, 16)}',
+    null => '$_replyKeyStart$from',
+  }),
+);
 
-/// The new threads from messages of [chat] that came back to their boxes,
-/// which say why they didn't go: their cards stay among its threads until
-/// they go or you clear them, wherever you went meanwhile (A499).
-List<ThreadReply> _cameBack(WidgetRef ref, ChatId chat) => [
-  for (final box in ref.watch(composerNotSentProvider).keys)
-    if (box case (
-      'reply in thread',
-      final ChatId of,
-      final String from,
-      final QuotedWords? words,
-    ) when of == chat)
-      ThreadReply(from, words: words),
-];
+const _replyKeyStart = 'from:';
 
-/// What the title of a new thread that came back is kept by, with the words
-/// of its box, known by [box] ([_startOrGiveBack]).
-Object _titleOf(Object box) => ('title', box);
+/// What a new thread from a message is from, as its box's draft keeps it
+/// beside its words ([BoxBeside]), so that its card stands on any device.
+const _replyBeside = 'from';
 
-/// Starts a thread with [start], titled [title] in the box known by [box]:
-/// refused, the title comes back with the words the box gives back.
-Future<void> _startOrGiveBack(
-  WidgetRef ref,
-  Object box,
-  String title,
-  Future<void> Function() start,
-) async {
-  // Read now, as its card can go as it starts.
-  final drafts = ref.read(composerDraftsProvider.notifier);
-  drafts.write(_titleOf(box), '');
-  try {
-    await start();
-  } catch (_) {
-    drafts.write(_titleOf(box), title);
-    rethrow;
+/// The new threads you've begun from messages of each chat: those whose
+/// boxes hold what you wrote, their title alone too (A533), and those that came back to them, which
+/// say why they didn't go (A499). Their cards stay among its threads until
+/// they go or you clear them, wherever you went meanwhile, on every device.
+final _begunRepliesProvider = NotifierProvider.autoDispose
+    .family<_BegunReplies, List<ThreadReply>, ChatId>(_BegunReplies.new);
+
+class _BegunReplies extends Notifier<List<ThreadReply>> {
+  _BegunReplies(this.chat);
+
+  final ChatId chat;
+
+  @override
+  List<ThreadReply> build() {
+    final whys = ref.watch(composerNotSentProvider);
+    final words = ref.watch(composerDraftsProvider);
+    final titles = ref.watch(boxTitlesProvider);
+    return [
+      for (final MapEntry(key: box, value: beside)
+          in ref.watch(boxBesideProvider).entries)
+        if (box case PlaceBox(
+          place: DraftPlace(kind: DraftPlaceKind.chat, :final id, :final key),
+        ) when id == chat.value && key.startsWith(_replyKeyStart))
+          if (whys.containsKey(box) ||
+              titles.containsKey(box) ||
+              (words[box] ?? '').trim().isNotEmpty)
+            if (beside[_replyBeside]
+                case {'item': final String from} &&
+                    final Map<String, Object?> on)
+              ThreadReply(from, words: QuotedWords.fromJson(on['words'])),
+    ];
   }
+
+  /// A key in any box asks which are begun, and most change none.
+  @override
+  bool updateShouldNotify(List<ThreadReply> previous, List<ThreadReply> next) =>
+      !listEquals(previous, next);
 }
 
 /// Asks a chat's new thread's box to take the cursor, as New thread in its
@@ -1201,8 +1224,11 @@ class _ThreadCards extends HookConsumerWidget {
       final ThreadReply reply => reply,
       _ => null,
     };
-    // The new threads' cards: the one you write, and those that came back.
-    final replies = <ThreadReply>{?reply, ..._cameBack(ref, chat)};
+    // The new threads' cards: the one you write, and those you've begun.
+    final replies = <ThreadReply>{
+      ?reply,
+      ...ref.watch(_begunRepliesProvider(chat)),
+    };
     // Waiting on you stands open; the others fold while a new thread is
     // written, as a page's cards do while a note is (design page 73,
     // #chat-c).
@@ -1919,6 +1945,7 @@ Future<void> startThreadIn(
   ProviderContainer container,
   ChatId chat,
   String text, {
+  KeptBox? written,
   String title = '',
   ThreadItem? from,
   QuotedWords? quoted,
@@ -1979,6 +2006,7 @@ Future<void> startThreadIn(
 
   panel.openThread(chat, going);
   final backend = container.read(backendProvider);
+  final sends = container.read(draftSyncProvider).sending(written);
   try {
     await container
         .read(actsProvider.notifier)
@@ -1986,15 +2014,18 @@ Future<void> startThreadIn(
           [touch],
           () => sendUnderId(
             backend.reach,
-            (sendId) => backend.startThread(
-              chat,
-              text,
-              topic: title.trim().isEmpty ? null : title.trim(),
-              fromItem: from?.id,
-              images: images,
-              chips: chips,
-              quoted: quoted,
-              sendId: sendId,
+            (sendId) => sends(
+              (box) => backend.startThread(
+                chat,
+                text,
+                topic: title.trim().isEmpty ? null : title.trim(),
+                fromItem: from?.id,
+                images: images,
+                chips: chips,
+                quoted: quoted,
+                sendId: sendId,
+                box: box,
+              ),
             ),
             sendId: sendId,
             again: () => container.read(sendsAgainProvider),
@@ -2576,10 +2607,18 @@ class ReplyCard extends HookConsumerWidget {
       _ => '',
     };
     final draft = replyInThreadDraft(chat, from, quoted);
-    final cameBack = ref.read(composerDraftsProvider)[_titleOf(draft)] ?? '';
-    final title = useTextEditingController(
-      text: cameBack.isEmpty ? firstWordsOf(words) : cameBack,
-    );
+    final title = useBoxTitle(ref, draft, own: firstWordsOf(words));
+    // What it's from goes with what you write in it.
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        ref.read(boxBesideProvider.notifier).put(draft, _replyBeside, {
+          'item': from,
+          'words': ?quoted?.toJson(),
+        });
+      });
+      return null;
+    }, [draft]);
     final titleFocus = useFocusNode();
     final box = useFocusNode();
     final panel = ref.read(sidePanelProvider.notifier);
@@ -2648,8 +2687,14 @@ class ReplyCard extends HookConsumerWidget {
     };
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            panel.showThreads(const ThreadList()),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          // With no words it's put away, a title of yours waiting for the
+          // next one there, as a note's words do.
+          if (!boxHolds(ref, draft)) {
+            ref.read(boxBesideProvider.notifier).put(draft, _replyBeside, null);
+          }
+          panel.showThreads(const ThreadList());
+        },
       },
       child: Semantics(
         container: true,
@@ -2682,14 +2727,14 @@ class ReplyCard extends HookConsumerWidget {
                   context,
                   listen: false,
                 );
-                return _startOrGiveBack(
+                return sendsBeside(
                   ref,
                   draft,
-                  topic,
                   () => startThreadIn(
                     container,
                     chat,
                     text,
+                    written: draft,
                     title: topic,
                     from: item,
                     quoted: quoted,
@@ -2934,16 +2979,9 @@ class NewThreadBox extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final draft = newThreadDraft(chat);
-    final title = useTextEditingController(
-      text: ref.read(composerDraftsProvider)[_titleOf(draft)],
-    );
-    // A title that came back, unless you wrote another since.
-    ref.listen(
-      composerDraftsProvider.select((all) => all[_titleOf(draft)] ?? ''),
-      (_, back) {
-        if (back.isNotEmpty && title.text.isEmpty) title.text = back;
-      },
-    );
+    // Its title is part of what you've begun, kept as its words are, and
+    // comes from another device, or back as its thread didn't go.
+    final title = useBoxTitle(ref, draft);
     final titleFocus = useFocusNode();
     final box = useFocusNode();
     final asked = ref.watch(newThreadAskProvider.select((ask) => ask == chat));
@@ -2998,15 +3036,14 @@ class NewThreadBox extends HookConsumerWidget {
                 context,
                 listen: false,
               );
-              title.clear();
-              return _startOrGiveBack(
+              return sendsBeside(
                 ref,
                 draft,
-                topic,
                 () => startThreadIn(
                   container,
                   chat,
                   text,
+                  written: draft,
                   title: topic,
                   images: images,
                   chips: chips,

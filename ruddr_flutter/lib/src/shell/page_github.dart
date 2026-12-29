@@ -91,28 +91,30 @@ class ReviewBoxChoice extends Notifier<ReviewBox> {
 
 /// What a thread's box is asked from elsewhere in its card, by the key its
 /// words are kept by ([replyDraft]): to take you in, as Ask about it and
-/// Edit ask, each ask anew; and the draft of its thread's what it sends
-/// is your edit of (A197).
-final threadBoxesProvider =
-    NotifierProvider<ThreadBoxes, Map<Object, ThreadBoxAsk>>(ThreadBoxes.new);
+/// Edit ask, each ask anew ([MessageBox.typeIn]). The draft of its thread's
+/// that what it sends is your edit of (A197) stands beside its words
+/// ([draftEditedIn]).
+final threadBoxesProvider = NotifierProvider<ThreadBoxes, Map<Object, Object>>(
+  ThreadBoxes.new,
+);
 
-/// What [threadBoxesProvider] asks of one box.
-@immutable
-class ThreadBoxAsk {
-  const ThreadBoxAsk({required this.typeIn, this.edits});
+/// What a thread's box keeps the draft it edits by, beside its words
+/// ([BoxBeside]).
+const _editsBeside = 'edits';
 
-  /// The ask that takes you into the box ([MessageBox.typeIn]).
-  final Object typeIn;
+/// The draft the Send of the box known by its key keeps your edit of, by its
+/// entry's id, as `n5`, while that draft stands in its thread; none while it
+/// sends to its agent. A draft that came or went since isn't the one you
+/// edit. Part of what you've begun there, it stays with your words (A533).
+final draftEditedIn = Provider.autoDispose.family<String?, Object>(
+  (ref, key) => ref.watch(
+    boxBesideProvider.select((all) => all[key]?[_editsBeside] as String?),
+  ),
+);
 
-  /// The draft its Send keeps your edit of, by its entry's id, as `n5`,
-  /// while that draft stands in its thread; none while it sends to its
-  /// agent. A draft that came or went since isn't the one you edit.
-  final String? edits;
-}
-
-class ThreadBoxes extends Notifier<Map<Object, ThreadBoxAsk>> {
+class ThreadBoxes extends Notifier<Map<Object, Object>> {
   @override
-  Map<Object, ThreadBoxAsk> build() => const {};
+  Map<Object, Object> build() => const {};
 
   /// Ask about it (review.md, *A GitHub thread*): quotes [words], [who]'s
   /// comment on GitHub, into the box known by [key], after what it holds,
@@ -123,10 +125,7 @@ class ThreadBoxes extends Notifier<Map<Object, ThreadBoxAsk>> {
     ref
         .read(composerDraftsProvider.notifier)
         .write(key, had.isEmpty ? quoted : '$had\n\n$quoted');
-    state = {
-      ...state,
-      key: ThreadBoxAsk(typeIn: Object(), edits: state[key]?.edits),
-    };
+    state = {...state, key: Object()};
   }
 
   /// Edit on [draft], its thread's: puts its words in the box known by
@@ -134,24 +133,18 @@ class ThreadBoxes extends Notifier<Map<Object, ThreadBoxAsk>> {
   /// keeping them as your edit ([Backend.editDraft]) while [draft] stands.
   void edit(Object key, PageEntry draft) {
     ref.read(composerDraftsProvider.notifier).write(key, draft.words ?? '');
-    state = {...state, key: ThreadBoxAsk(typeIn: Object(), edits: draft.id)};
+    editsAgain(key, draft.id);
+    state = {...state, key: Object()};
   }
 
-  /// The box known by [key] edits [draft] again, as its words come back
-  /// to it: your edit of it the server didn't take.
-  void editsAgain(Object key, String draft) {
-    final ask = state[key];
-    if (ask == null) return;
-    state = {...state, key: ThreadBoxAsk(typeIn: ask.typeIn, edits: draft)};
-  }
+  /// The box known by [key] edits [draft], as Edit asks, and again as its
+  /// words come back to it: your edit of it the server didn't take.
+  void editsAgain(Object key, String? draft) =>
+      ref.read(boxBesideProvider.notifier).put(key, _editsBeside, draft);
 
   /// The box known by [key] no longer edits its thread's draft: its words
   /// went, you emptied it, or you discarded the draft.
-  void doneEditing(Object key) {
-    final ask = state[key];
-    if (ask == null || ask.edits == null) return;
-    state = {...state, key: ThreadBoxAsk(typeIn: ask.typeIn)};
-  }
+  void doneEditing(Object key) => editsAgain(key, null);
 }
 
 /// [words], [who]'s, quoted as Markdown, with whose they are, and a line
@@ -162,7 +155,7 @@ String quotedOf(String who, String words) =>
 /// The key the box of [thread]'s card keeps its words by, on [page]: its
 /// key's ([ReviewThread.key]), GitHub's thread's even before your note in
 /// it begins, so that what you wrote stays as it does.
-Object threadBoxOf(PageId page, ReviewThread thread) =>
+KeptBox threadBoxOf(PageId page, ReviewThread thread) =>
     replyDraft(page, thread.key);
 
 /// The key the box of your note [note]'s card keeps its words by, on
@@ -170,7 +163,7 @@ Object threadBoxOf(PageId page, ReviewThread thread) =>
 /// GitHub's threads, whether or not the review has read that thread yet,
 /// so that what you write in it stays as GitHub's part of the review comes
 /// or goes.
-Object noteBoxOf(PageId page, PageNote note) =>
+KeptBox noteBoxOf(PageId page, PageNote note) =>
     threadBoxOf(page, ReviewThread.ofNote(note));
 
 /// What [thread]'s lines are called on its head and its folded line
@@ -842,7 +835,7 @@ class ThreadDraft extends ConsumerWidget {
   final PageId page;
   final PageNote note;
   final PageEntry draft;
-  final Object box;
+  final KeptBox box;
 
   /// What it says of whose [draft] is, in [note]'s thread, by [agent].
   static String whoseOf(PageNote note, PageEntry draft, String? agent) {
@@ -992,7 +985,7 @@ class PendingReply extends HookConsumerWidget {
   final PageId page;
   final PageNote note;
   final PageEntry draft;
-  final Object box;
+  final KeptBox box;
 
   /// Who it says wrote [draft]: You, or its agent, [agent], while its
   /// words stand.
@@ -1230,7 +1223,7 @@ class BoxPreviews extends Notifier<Set<Object>> {
 class PreviewToggle extends ConsumerWidget {
   const PreviewToggle({super.key, required this.box});
 
-  final Object box;
+  final KeptBox box;
 
   /// What it says, to write and back.
   static const label = 'Preview';
@@ -1260,7 +1253,7 @@ class PreviewToggle extends ConsumerWidget {
 class BoxPreview extends ConsumerWidget {
   const BoxPreview({super.key, required this.box});
 
-  final Object box;
+  final KeptBox box;
 
   /// What it says with nothing written.
   static const nothing = 'Nothing to preview';

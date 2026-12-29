@@ -6,23 +6,31 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/goals.dart';
 import '../model/pairing.dart' show AppPairing;
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
+import 'kept_box_draft.dart';
+import 'kept_words.dart';
 import 'pairing_state.dart' show appPairingProvider;
 import 'window_place.dart';
 
 // What you sent stays yours until the server has it (A515; chat.md, *Your
 // message shows as you send it*): while one waits for the server, this
 // device keeps it, so that a window closed, or a phone's app its system
-// ended, sends it at its next start, under the same id. A draft has no such
-// file: its chat's is the server's, which is what's out of reach here. It's
-// the one thing of your chats that rests on a phone (chat.md, *The phone
-// keeps none of your chats on itself*), so only what waits is in it, it goes
-// with its pairing, and no backup of the phone holds it.
+// ended, sends it at its next start, under the same id. What you typed in a
+// box that the server doesn't have is kept beside them (A533), until it
+// does. They're the one thing of your chats that rests on a phone (chat.md,
+// *The phone keeps none of your chats on itself*), so only what waits is in
+// the file, it goes with its pairing, and no backup of the phone holds it.
+
+/// How long a message of yours, or what you typed in a box, is on its way
+/// before this device keeps it, whether or not the server was lost
+/// meanwhile: an ordinary one, answered long before, is never written.
+const keptAfter = Duration(seconds: 1);
 
 /// Where a send of yours goes, and what draws it there on its way.
 @immutable
@@ -30,6 +38,9 @@ sealed class SendTo {
   const SendTo();
 
   Map<String, Object?> _toJson();
+
+  /// The place of the box it's written in.
+  DraftPlace get box;
 
   /// What [json] says; null for a kind this build doesn't know, from a
   /// later one.
@@ -52,7 +63,8 @@ sealed class SendTo {
           _ => null,
         },
         keepsDraft: json['keepsDraft'] == true,
-        draft: json['draft'] as int?,
+        // A thread's reply's own box's, which has no number a chat's says.
+        draft: json[json['thread'] is int ? 'box' : 'draft'] as int?,
       ),
     _ => null,
   };
@@ -81,8 +93,14 @@ final class ToChat extends SendTo {
   /// Whether it goes leaving its chat's draft as it is ([Sending]).
   final bool keepsDraft;
 
-  /// Its chat's draft as it first went, by its number; null with none told.
+  /// Its box's draft as it first went, by its number; null with none told.
   final int? draft;
+
+  @override
+  DraftPlace get box => switch (thread) {
+    final thread? => DraftPlace(DraftPlaceKind.thread, thread.value),
+    null => DraftPlace.chat(chat, ''),
+  };
 
   @override
   Map<String, Object?> _toJson() => {
@@ -93,7 +111,7 @@ final class ToChat extends SendTo {
     if (goal case final goal?)
       'goal': {'loop': goal.loop, 'every': ?goal.everySeconds},
     if (keepsDraft) 'keepsDraft': true,
-    'draft': ?draft,
+    thread == null ? 'draft' : 'box': ?draft,
   };
 }
 
@@ -131,20 +149,8 @@ final class KeptSend {
     'to': to._toJson(),
     'words': words,
     if (images.isNotEmpty)
-      'images': [
-        for (final image in images)
-          {'name': image.name, 'bytes': base64Encode(image.bytes)},
-      ],
-    if (chips.isNotEmpty)
-      'chips': [
-        for (final chip in chips)
-          {
-            'kind': chip.kind.name,
-            'start': chip.start,
-            'end': chip.end,
-            'value': chip.value,
-          },
-      ],
+      'images': [for (final image in images) imageToJson(image)],
+    if (chips.isNotEmpty) 'chips': [for (final chip in chips) chipToJson(chip)],
   };
 
   static KeptSend? _of(Object? json) {
@@ -163,22 +169,11 @@ final class KeptSend {
         words: words,
         images: [
           for (final image in json['images'] as List? ?? const [])
-            if (image case {
-              'name': final String name,
-              'bytes': final String bytes,
-            })
-              YourImage(name: name, bytes: base64Decode(bytes)),
+            ?imageFromJson(image),
         ],
         chips: [
           for (final chip in json['chips'] as List? ?? const [])
-            if (chip case {
-              'kind': final String kind,
-              'start': final int start,
-              'end': final int end,
-              'value': final String value,
-            })
-              if (ChipKind.values.asNameMap()[kind] case final kind?)
-                MessageChip(kind: kind, start: start, end: end, value: value),
+            ?chipFromJson(chip),
         ],
       );
     }
@@ -187,16 +182,20 @@ final class KeptSend {
 }
 
 /// What this device keeps of what waits for the server: the [sends], in the
-/// order they were kept, and the [pairing] with it they were sent through.
+/// order they were kept, what you typed in each of the [boxes] that the
+/// server doesn't have (A533), and the [pairing] with it they go through.
 @immutable
 final class KeptSends {
-  const KeptSends(this.pairing, this.sends);
+  const KeptSends(this.pairing, this.sends, {this.boxes = const []});
 
   /// Nothing waits.
   static const none = KeptSends(null, []);
 
   final String? pairing;
   final List<KeptSend> sends;
+  final List<KeptBoxDraft> boxes;
+
+  bool get isEmpty => sends.isEmpty && boxes.isEmpty;
 }
 
 /// The file this device keeps what waits for the server in: there only
@@ -228,20 +227,27 @@ class KeptSendsFile with KeptWhole<KeptSends> {
 
   @override
   Future<void> write(KeptSends kept) async {
-    if (kept.sends.isNotEmpty) return writeWhole(file, encode(kept));
+    if (!kept.isEmpty) return writeWhole(file, encode(kept));
     if (file.existsSync()) await file.delete();
   }
 
   /// [kept] as what waits; none for what can't be read as it.
   static KeptSends decode(String kept) {
     try {
-      if (jsonDecode(kept) case {
+      final json = jsonDecode(kept);
+      if (json case {
         'pairing': final String pairing,
         'sends': final List<Object?> sends,
       }) {
-        return KeptSends(pairing, [
-          for (final send in sends) ?KeptSend._of(send),
-        ]);
+        return KeptSends(
+          pairing,
+          [for (final send in sends) ?KeptSend._of(send)],
+          // None from a build before them.
+          boxes: [
+            if (json['boxes'] case final List<Object?> boxes)
+              for (final box in boxes) ?KeptBoxDraft.fromJson(box),
+          ],
+        );
       }
     } on FormatException {
       // Not what waits.
@@ -252,6 +258,8 @@ class KeptSendsFile with KeptWhole<KeptSends> {
   static String encode(KeptSends kept) => jsonEncode({
     'pairing': kept.pairing,
     'sends': [for (final send in kept.sends) send._toJson()],
+    if (kept.boxes.isNotEmpty)
+      'boxes': [for (final box in kept.boxes) box.toJson()],
   });
 }
 
@@ -276,7 +284,8 @@ final pairingNameProvider = Provider<String?>((ref) {
 final keptSendsProvider = Provider<KeepsSends>(KeepsSends.new);
 
 /// Keeps each send of yours that waits for the server, from when it begins
-/// to until the server answers it or you take it back. An app that isn't
+/// to until the server answers it or you take it back, and what you typed in
+/// each box that the server doesn't have, until it does. An app that isn't
 /// paired keeps none.
 class KeepsSends {
   KeepsSends(this._ref) : _started = _ref.read(keptSendsAtStartProvider);
@@ -288,8 +297,10 @@ class KeepsSends {
 
   /// What of it is this pairing's, until it goes on ([left]).
   var _left = const <KeptSend>[];
+  var _boxesLeft = const <KeptBoxDraft>[];
 
   final _sends = <String, KeptSend>{};
+  final _boxes = <DraftPlace, KeptBoxDraft>{};
   String? _pairing;
 
   /// What the last start left waiting through [pairing], this app's, in
@@ -299,6 +310,28 @@ class KeepsSends {
     final left = _left;
     _left = const [];
     return left;
+  }
+
+  /// What the last start left typed in your boxes through [pairing], this
+  /// app's, given once.
+  List<KeptBoxDraft> boxesLeft(String pairing) {
+    _paired(pairing);
+    final left = _boxesLeft;
+    _boxesLeft = const [];
+    return left;
+  }
+
+  /// Keeps [box], in place of what it kept of it.
+  void keepBox(KeptBoxDraft box) {
+    if (_ref.read(pairingNameProvider) case final pairing?) _paired(pairing);
+    if (_pairing == null) return;
+    _boxes[box.place] = box;
+    _write();
+  }
+
+  /// The box at [place] is the server's, or went.
+  void letBoxGo(DraftPlace place) {
+    if (_boxes.remove(place) != null) _write();
   }
 
   /// Keeps [send] while it waits.
@@ -320,11 +353,22 @@ class KeepsSends {
     _pairing = pairing;
     final started = _started;
     _started = null;
-    if (started == null || started.sends.isEmpty) return;
+    if (started == null || started.isEmpty) return;
     if (started.pairing != pairing) return _write();
     _left = [...started.sends]..sort((a, b) => a.at.compareTo(b.at));
     for (final send in _left) {
       _sends[send.sendId] = send;
+    }
+    // One whose words a send of it holds went in it, a quit between the two.
+    _boxesLeft = [
+      for (final box in started.boxes)
+        if (!_left.any(
+          (send) => send.to.box == box.place && !box.at.isAfter(send.at),
+        ))
+          box,
+    ];
+    for (final box in _boxesLeft) {
+      _boxes[box.place] = box;
     }
   }
 
@@ -332,6 +376,12 @@ class KeepsSends {
     if (!_ref.mounted) return;
     _ref
         .read(keptSendsFileProvider)
-        ?.keep(KeptSends(_pairing, List.unmodifiable(_sends.values)));
+        ?.keep(
+          KeptSends(
+            _pairing,
+            List.unmodifiable(_sends.values),
+            boxes: List.unmodifiable(_boxes.values),
+          ),
+        );
   }
 }

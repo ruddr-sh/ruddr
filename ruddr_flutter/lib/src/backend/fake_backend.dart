@@ -50,6 +50,7 @@ import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/answered_thread.dart';
+import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -86,6 +87,7 @@ import '../model/thread.dart';
 import '../model/unposted.dart';
 import '../model/work.dart';
 import 'backend.dart';
+import 'fake_drafts.dart';
 import 'reach.dart';
 
 /// A backend held in memory, whose chats, projects, decisions and machine
@@ -302,6 +304,49 @@ class FakeBackend implements Backend {
 
   /// Each draft this device wrote, in order: its chat and its text.
   final draftsWritten = <(ChatId, String)>[];
+
+  /// What you're writing in every other box, and your drafts' pictures, as
+  /// the server keeps them (S748).
+  late final boxDrafts = FakeDrafts(_clock.now);
+
+  /// Takes a message as [take] does, written in [box], which it empties as
+  /// the server takes it, once for each [sendId]; with no box, none empties.
+  Future<T> _from<T>(
+    DraftPlace? box,
+    String? sendId,
+    Future<T> Function() take,
+  ) async {
+    final made = await take();
+    if (box != null) boxDrafts.emptied(box, sendId);
+    return made;
+  }
+
+  @override
+  Stream<DraftsTold> watchDrafts() => boxDrafts.watch();
+
+  @override
+  Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft) async {
+    // A new chat's box is its chat's once that has started.
+    if (_startedFrom[place] case final chat?) {
+      return setDraft(
+        chat,
+        draft.text,
+        images: draft.images,
+        chips: draft.chips,
+        extra: draft.extra,
+      );
+    }
+    return boxDrafts.set(place, draft);
+  }
+
+  /// The chat each new chat's box started.
+  final _startedFrom = <DraftPlace, ChatId>{};
+
+  @override
+  Future<String> putUpImage(YourImage image) => boxDrafts.putUp(image);
+
+  @override
+  Future<Uint8List> draftImage(String id) => boxDrafts.image(id);
 
   /// How many items a page holds.
   final int pageSize;
@@ -2283,7 +2328,8 @@ class FakeBackend implements Backend {
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     await threadsAfter;
     threadsStarted.add((chat, text, topic: topic, fromItem: fromItem));
     if (chips.isNotEmpty) chipsSent.add((chat, chips));
@@ -2399,7 +2445,8 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
-  }) async {
+    DraftPlace? box,
+  }) => _from(box, sendId, () async {
     await threadsAfter;
     // Typed once for its id, as the server types it (S301).
     if (_sentIds.contains(sendId)) {
@@ -2439,7 +2486,7 @@ class FakeBackend implements Backend {
       YourMessage(id: item, at: now, text: text, sendId: sendId),
     ]);
     return written;
-  }
+  });
 
   /// Resolves [thread] as you, once for [sendId] (S629), the row carrying
   /// it, as the server's does.
@@ -2593,10 +2640,33 @@ class FakeBackend implements Backend {
   /// as the server does (SPEC §6): numbered one more than the last, and
   /// given to whoever watches the chat's thread.
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) async {
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) async {
     draftsWritten.add((chat, text));
-    return _storeDraft(chat, text);
+    return _storeDraft(
+      chat,
+      BoxDraft(
+        text: text,
+        images: images,
+        chips: chips,
+        extra: _besideIn(chat, extra),
+      ),
+    );
   }
+
+  /// What stands beside the words written in [chat]'s box with [extra], as
+  /// the server reads it (S748): with none, as from an app that knows of
+  /// none, what stood there stays; an empty one takes it away.
+  String? _besideIn(ChatId chat, String? extra) => switch (extra) {
+    null => _drafts[chat]?.extra,
+    '' => null,
+    final extra => extra,
+  };
 
   /// Each chat's map, as the server keeps it now, which [chatMap] gives: an
   /// empty one where none is set, as from a server before S119.
@@ -2934,8 +3004,35 @@ class FakeBackend implements Backend {
   }
 
   /// Writes [text] as [chat]'s draft from another device, as the server
-  /// takes it from there.
-  void writeDraftElsewhere(ChatId chat, String text) => _storeDraft(chat, text);
+  /// takes it from there: with what else its box holds, [box], or, from an
+  /// app from before S748, which knows none of it, with the pictures the
+  /// draft had, each in its place while the words before it are the same,
+  /// else after them all.
+  void writeDraftElsewhere(ChatId chat, String text, {BoxDraft? box}) {
+    final had = _drafts[chat];
+    _storeDraft(
+      chat,
+      box ??
+          BoxDraft(
+            text: text,
+            images: [
+              for (final image in had?.images ?? const <DraftImage>[])
+                DraftImage(
+                  id: image.id,
+                  name: image.name,
+                  at: switch (image.at) {
+                    final at?
+                        when at <= text.length &&
+                            text.startsWith(had!.text.substring(0, at)) =>
+                      at,
+                    _ => null,
+                  },
+                ),
+            ],
+            extra: had?.extra,
+          ),
+    );
+  }
 
   /// What [chat]'s draft is now, as the server keeps it.
   ChatDraft? draftOf(ChatId chat) => _drafts[chat];
@@ -2947,11 +3044,23 @@ class FakeBackend implements Backend {
   /// Stages [text] as the server does (S118): on top of [chat]'s staged
   /// messages, its id the number of the change, and the draft cleared.
   @override
-  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) =>
-      _once(sendId, () async {
-        staging.add(('stage', text));
-        return stageElsewhere(chat, text);
-      });
+  Future<ChatDraft> stage(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+    String? sendId,
+  }) => _once(sendId, () async {
+    staging.add(('stage', text));
+    return stageElsewhere(
+      chat,
+      text,
+      images: images,
+      chips: chips,
+      extra: extra,
+    );
+  });
 
   /// Brings [chat]'s staged message [staged] back as the server does
   /// (S118): its words the draft, the draft's words, when it holds any,
@@ -2971,16 +3080,29 @@ class FakeBackend implements Backend {
 
   /// Stages [text] in [chat] from another device, as the server takes it
   /// from there.
-  ChatDraft stageElsewhere(ChatId chat, String text) {
-    if (text.trim().isEmpty) {
+  ChatDraft stageElsewhere(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) {
+    if (text.trim().isEmpty && images.isEmpty) {
       throw const Refused('nothing to stage: the box holds no words');
     }
     final version = (_drafts[chat]?.version ?? 0) + 1;
     return _storeDraft(
       chat,
-      '',
+      BoxDraft.none,
       staged: [
-        StagedMessage(id: version, text: text, at: _clock.now()),
+        StagedMessage(
+          id: version,
+          text: text,
+          at: _clock.now(),
+          images: images,
+          chips: chips,
+          extra: _besideIn(chat, extra),
+        ),
         ...?_drafts[chat]?.staged,
       ],
     );
@@ -2990,14 +3112,21 @@ class FakeBackend implements Backend {
   /// the server takes it from there.
   ChatDraft bringBackElsewhere(ChatId chat, int staged) {
     final (taken, left) = _unstaged(chat, staged);
-    final draft = _drafts[chat]?.text ?? '';
+    final draft = _drafts[chat]?.box ?? BoxDraft.none;
     final version = (_drafts[chat]?.version ?? 0) + 1;
     return _storeDraft(
       chat,
-      taken.text,
+      taken.box,
       staged: [
-        if (draft.trim().isNotEmpty)
-          StagedMessage(id: version, text: draft, at: _clock.now()),
+        if (draft.text.trim().isNotEmpty || draft.images.isNotEmpty)
+          StagedMessage(
+            id: version,
+            text: draft.text,
+            at: _clock.now(),
+            images: draft.images,
+            chips: draft.chips,
+            extra: draft.extra,
+          ),
         ...left,
       ],
     );
@@ -3007,7 +3136,7 @@ class FakeBackend implements Backend {
   /// server takes it from there.
   ChatDraft discardElsewhere(ChatId chat, int staged) => _storeDraft(
     chat,
-    _drafts[chat]?.text ?? '',
+    _drafts[chat]?.box ?? BoxDraft.none,
     staged: _unstaged(chat, staged).$2,
   );
 
@@ -3023,16 +3152,17 @@ class FakeBackend implements Backend {
     throw Refused('chat $chat stages no message $staged');
   }
 
-  /// Stores [text] as [chat]'s draft, its staged messages [staged], or
+  /// Stores [box] as [chat]'s draft, its staged messages [staged], or
   /// those it has when null, numbered one more than the last change.
   ChatDraft _storeDraft(
     ChatId chat,
-    String text, {
+    BoxDraft box, {
     List<StagedMessage>? staged,
   }) {
-    final draft = ChatDraft(
-      text: text,
+    final draft = ChatDraft.of(
+      box.holds ? box : BoxDraft.none,
       version: (_drafts[chat]?.version ?? 0) + 1,
+      at: _clock.now(),
       staged: List.unmodifiable(
         staged ?? _drafts[chat]?.staged ?? const <StagedMessage>[],
       ),
@@ -3102,7 +3232,7 @@ class FakeBackend implements Backend {
     final GoalLine? goal;
     (text, goal) = _goalOf(kind, text);
     final kept = _keepImages(chat, images);
-    if (!keepsDraft) _storeDraft(chat, '');
+    if (!keepsDraft) _storeDraft(chat, BoxDraft.none);
     // Yours is news, typed, queued or held, as the server tells it (L101),
     // and when you last wrote in it (S292).
     final sentAt = _clock.now();
@@ -3229,7 +3359,7 @@ class FakeBackend implements Backend {
         at = at.add(const Duration(milliseconds: 1));
       }
       final id = _imageIdOf(at, image.name);
-      _images[(chat, id)] = image.bytes;
+      _images[(chat, id)] = boxDrafts.bytesOf(image);
       ids.add(id);
       at = at.add(const Duration(milliseconds: 1));
     }
@@ -3979,22 +4109,37 @@ class FakeBackend implements Backend {
     String? name,
     List<MessageChip> chips = const [],
     String? sendId,
-  }) => _once(
+  }) => _launchedFrom(
     sendId,
-    () => _launch(
-      kind: kind,
-      folder: folder,
-      task: task,
-      seed: seed,
-      role: role,
-      model: model,
-      effort: effort,
-      images: images,
-      name: name,
-      chips: chips,
-      sendId: _carried(sendId),
+    _once(
+      sendId,
+      () => _launch(
+        kind: kind,
+        folder: folder,
+        task: task,
+        seed: seed,
+        role: role,
+        model: model,
+        effort: effort,
+        images: images,
+        name: name,
+        chips: chips,
+        sendId: _carried(sendId),
+      ),
     ),
   );
+
+  /// [launching], the start of a chat under [sendId]: its new chat's box
+  /// empties as it takes it, and is its chat's own from then on (S748).
+  Future<ChatId> _launchedFrom(String? sendId, Future<ChatId> launching) async {
+    final chat = await launching;
+    if (sendId != null) {
+      final box = DraftPlace.newChat(sendId);
+      _startedFrom[box] = chat;
+      boxDrafts.emptied(box, sendId);
+    }
+    return chat;
+  }
 
   /// [launch], once for its id (S629): its chat's row carries [sendId].
   Future<ChatId> _launch({
@@ -6380,37 +6525,38 @@ class FakeBackend implements Backend {
   /// the server names them, and one it kept that the note no longer names
   /// goes (L114).
   @override
-  Future<Note> saveNote(Note note) async {
-    savedNotes.add(note);
-    if (_gone.contains(note.id)) {
-      throw StateError('note ${note.id} was deleted');
-    }
-    final at = _clock.now();
-    final images = [
-      for (final image in note.images)
-        switch (image) {
-          NoteImage(:final id?) => NoteImage.kept(id),
-          NoteImage(:final image?) => NoteImage.kept(
-            _keepNoteImage(note.id, at, image),
-          ),
-          _ => throw StateError('an image with neither id nor bytes'),
-        },
-    ];
-    final named = {for (final image in images) image.id};
-    _noteImages.removeWhere(
-      (key, _) => key.$1 == note.id && !named.contains(key.$2),
-    );
-    final saved = note.copyWith(images: images, updatedAt: at);
-    final notes = _notes.putIfAbsent(note.project, () => []);
-    final index = notes.indexWhere((each) => each.id == note.id);
-    if (index < 0) {
-      notes.add(saved);
-      _count(note.project);
-    } else {
-      notes[index] = saved;
-    }
-    return saved.copyWith(images: keptImagesOf(note, images));
-  }
+  Future<Note> saveNote(Note note, {DraftPlace? box}) =>
+      _from(box, null, () async {
+        savedNotes.add(note);
+        if (_gone.contains(note.id)) {
+          throw StateError('note ${note.id} was deleted');
+        }
+        final at = _clock.now();
+        final images = [
+          for (final image in note.images)
+            switch (image) {
+              NoteImage(:final id?) => NoteImage.kept(id),
+              NoteImage(:final image?) => NoteImage.kept(
+                _keepNoteImage(note.id, at, image),
+              ),
+              _ => throw StateError('an image with neither id nor bytes'),
+            },
+        ];
+        final named = {for (final image in images) image.id};
+        _noteImages.removeWhere(
+          (key, _) => key.$1 == note.id && !named.contains(key.$2),
+        );
+        final saved = note.copyWith(images: images, updatedAt: at);
+        final notes = _notes.putIfAbsent(note.project, () => []);
+        final index = notes.indexWhere((each) => each.id == note.id);
+        if (index < 0) {
+          notes.add(saved);
+          _count(note.project);
+        } else {
+          notes[index] = saved;
+        }
+        return saved.copyWith(images: keptImagesOf(note, images));
+      });
 
   /// Keeps [image] with note [note]'s, as of [at], and returns its id.
   String _keepNoteImage(String note, DateTime at, YourImage image) {
@@ -6419,7 +6565,7 @@ class FakeBackend implements Backend {
       at = at.add(const Duration(milliseconds: 1));
       id = _imageIdOf(at, image.name);
     }
-    _noteImages[(note, id)] = image.bytes;
+    _noteImages[(note, id)] = boxDrafts.bytesOf(image);
     return id;
   }
 
@@ -6714,7 +6860,9 @@ class FakeBackend implements Backend {
     int? pageVersion,
     List<YourImage> images = const [],
     String? sendId,
+    DraftPlace? box,
   }) => _once(
+    box: box,
     sendId,
     () => _take(
       id,
@@ -6753,7 +6901,8 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     bool withNotes = false,
     String? sendId,
-  }) => _once(sendId, () {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () {
     if (withNotes) answeredWithNotes.add(id);
     return _take(
       id,
@@ -7001,7 +7150,8 @@ class FakeBackend implements Backend {
     String text, {
     List<YourImage> images = const [],
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     decisionNotesEdited.add((id, note, text));
     if (refusals[id] case final reason?) throw Refused(reason);
     final decision = _decisions.where((each) => each.id == id).firstOrNull;
@@ -7549,7 +7699,8 @@ class FakeBackend implements Backend {
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
     String? sendId,
-  }) => _once(sendId, () {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () {
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     final kept = trimmedWithChips(words, chips);
     // A review's note on the review itself keeps its path alone, with no
@@ -7583,7 +7734,8 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
-  }) => _once(sendId, () {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () {
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     final kept = trimmedWithChips(words, chips);
     return _takeOnPage(
@@ -7620,7 +7772,7 @@ class FakeBackend implements Backend {
         at = at.add(const Duration(milliseconds: 1));
       }
       final id = _imageIdOf(at, image.name);
-      _pageImages[(page, id)] = image.bytes;
+      _pageImages[(page, id)] = boxDrafts.bytesOf(image);
       ids.add(id);
       at = at.add(const Duration(milliseconds: 1));
     }
@@ -7726,7 +7878,13 @@ class FakeBackend implements Backend {
   /// answers what that one made; one with none takes it each time. One
   /// refused keeps no id, so that a call again goes as a first (S714). The
   /// first of [answersLost] loses its answer ([answersLost]).
-  Future<T> _once<T>(String? sendId, Future<T> Function() take) {
+  /// One written in [box] empties it as it's taken ([_from]).
+  Future<T> _once<T>(
+    String? sendId,
+    Future<T> Function() take, {
+    DraftPlace? box,
+  }) {
+    if (box != null) return _once(sendId, () => _from(box, sendId, take));
     if (sendId != null) {
       noteSendIds.add(sendId);
       if (_sentOnce[sendId] case final taking?) {
@@ -7737,6 +7895,7 @@ class FakeBackend implements Backend {
     final taking = lost == null ? take() : lost.then((_) => take());
     if (sendId != null) {
       _sentOnce[sendId] = taking;
+      // One it refused leaves its id free for another try.
       taking.then<void>(
         (_) {},
         onError: (Object _) {
@@ -8071,7 +8230,8 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     pageNotesEdited.add((id, note, words));
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     final kept = trimmedWithChips(words, chips);
@@ -8352,7 +8512,8 @@ class FakeBackend implements Backend {
     String ask, {
     bool keepAsk = true,
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     reviewsGiven.add((page, chat, ask));
     await givesAfter;
     if (reviewGiveRefusal case final refusal?) {
@@ -8381,7 +8542,8 @@ class FakeBackend implements Backend {
     String? effort,
     bool keepAsk = true,
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     final row = _pages.firstWhere((each) => each.id == page);
     final project = _projects.firstWhere((each) => each.id == row.project);
     final chat = await launch(
@@ -9634,7 +9796,8 @@ class FakeBackend implements Backend {
     ChatId chat,
     String ask, {
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     issuesGiven.add((project, number, chat, ask));
     await issueStartsAfter;
     if (issueStartRefusal case final refusal?) {
@@ -9657,7 +9820,8 @@ class FakeBackend implements Backend {
     String? effort,
     IssueFirstNote? note,
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     await issueStartsAfter;
     if (issueStartRefusal case final refusal?) {
       issueStartRefusal = null;
@@ -10266,7 +10430,8 @@ class FakeBackend implements Backend {
     List<MessageChip> chips = const [],
     bool drafts = false,
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     issueNotesTo.add((project, number, chat));
     if (_issuePageOf(project, number).chat != null) {
       throw Refused('#$number is with a chat: its notes go to it');
@@ -10330,7 +10495,9 @@ class FakeBackend implements Backend {
     String? note,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _once(
+    box: box,
     sendId,
     () => _takeOnPage(
       _issuePageOf(project, number).id,
@@ -10368,9 +10535,18 @@ class FakeBackend implements Backend {
     int number,
     String text, {
     bool note = false,
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     issueDraftsWritten.add((project, number, text, note));
-    final draft = _draftIssue(project, number, text, note: note);
+    final draft = _draftIssue(
+      project,
+      number,
+      text,
+      note: note,
+      images: images,
+      chips: chips,
+    );
     await _waitFirst(issueDraftsWait);
     return draft;
   }
@@ -10383,11 +10559,16 @@ class FakeBackend implements Backend {
     int number,
     String text, {
     bool note = false,
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
   }) {
     final issue = _issueOf(project, number);
     final draft = ChatDraft(
       text: text,
       version: (issue.draft?.version ?? 0) + 1,
+      at: _clock.now(),
+      images: images,
+      chips: chips,
     );
     _issueTypedAt[(project, number)] = _clock.now();
     tellIssue(project, issue.drafted(draft, note: note));
@@ -10980,7 +11161,8 @@ class FakeBackend implements Backend {
     PageId page,
     String words, {
     String? sendId,
-  }) => _once(sendId, () {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () {
     final view = _pageViews[page];
     // Your review's summary's thread, begun with the first ask, as the
     // server's is (S258).
@@ -11023,7 +11205,8 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
-  }) => _once(sendId, () {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () {
     if (chips.isNotEmpty) chipsSent.add((page, chips));
     final kept = trimmedWithChips(words, chips);
     if (kept.text.isEmpty && images.isEmpty && !draft) {
@@ -11064,7 +11247,9 @@ class FakeBackend implements Backend {
     String note,
     String words, {
     String? sendId,
+    DraftPlace? box,
   }) => _once(
+    box: box,
     sendId,
     () => _takeOnPage(
       page,
@@ -11145,7 +11330,8 @@ class FakeBackend implements Backend {
     String note,
     String words, {
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     await notedAfter;
     if (pageRefusals[page] case final reason?) throw Refused(reason);
     if (words.trim().isEmpty) {
@@ -11289,7 +11475,8 @@ class FakeBackend implements Backend {
     int thread,
     String words, {
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     reviewComments.add((page, thread, words));
     await notedAfter;
     if (pageRefusals[page] case final reason?) throw Refused(reason);
@@ -11364,7 +11551,8 @@ class FakeBackend implements Backend {
     String address,
     String words, {
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     reviewLineComments.add((page, path, address, words, now: false));
     await notedAfter;
     return _commentOnLines(page, path, address, words, sendId: sendId);
@@ -11381,7 +11569,8 @@ class FakeBackend implements Backend {
     String address,
     String words, {
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     reviewLineComments.add((page, path, address, words, now: true));
     await notedAfter;
     final drafted = _commentOnLines(page, path, address, words, sendId: sendId);
@@ -11449,7 +11638,8 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     reviewLineDrafts.add((page, path, address, words));
     await notedAfter;
     if (pageRefusals[page] case final reason?) throw Refused(reason);
@@ -11533,7 +11723,8 @@ class FakeBackend implements Backend {
     required ReviewVerdict verdict,
     required String summary,
     required String stamp,
-  }) async {
+    DraftPlace? box,
+  }) => _from(box, null, () async {
     reviewsPosted.add((
       page: page,
       verdict: verdict,
@@ -11563,7 +11754,7 @@ class FakeBackend implements Backend {
       comments: sheet?.review.comments.length ?? 0,
       replies: sheet?.replies.length ?? 0,
     );
-  }
+  });
 
   @override
   Future<ReviewCommitDiff> reviewCommitDiff(
@@ -12044,7 +12235,8 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
-  }) => _once(sendId, () async {
+    DraftPlace? box,
+  }) => _once(box: box, sendId, () async {
     filesNotes.add((
       worktree: worktree,
       path: path,
@@ -12387,14 +12579,15 @@ class FakeBackend implements Backend {
     String text, {
     List<YourImage> images = const [],
     String? sendId,
-  }) async {
+    DraftPlace? box,
+  }) => _from(box, sendId, () async {
     await questionsAfter;
     if (questionFailures[chat] case final failure?) throw failure;
     return _once(
       sendId,
       () => _takeQuestion(chat, block, text, images, sendId: _carried(sendId)),
     );
-  }
+  });
 
   /// Takes your question [text] on [chat]'s block [block] ([askState]).
   Future<StateEntry> _takeQuestion(

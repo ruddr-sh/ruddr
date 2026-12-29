@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
@@ -26,6 +27,8 @@ import 'decision_field.dart';
 import 'info_run.dart';
 import 'mentions.dart' show mentionMarksProvider;
 import 'decisions_state.dart' show decisionDraft, decisionEntrySent;
+import 'draft_sync.dart';
+import 'kept_boxes.dart';
 import 'page_acts.dart' show pageActionsProvider;
 import 'pages_state.dart';
 import 'sent_once.dart' show Going, goingFrom, goingProvider, unshownGoing;
@@ -156,7 +159,7 @@ class DecisionThread extends HookConsumerWidget {
                 .deleteDecisionNote(page?.id, decision.id, id),
             // Its words back in the box, under what they're on (S136).
             edit: (
-              draft: ('decision note edit', decision.id, id),
+              draft: PlaceBox(DraftPlace.decision(decision.id, 'edit:$id')),
               words: entry.text ?? '',
               chips: const [],
               // As a page's note's edit does, since a note on the page's
@@ -171,16 +174,24 @@ class DecisionThread extends HookConsumerWidget {
               // (A347).
               keep: (going, words, images, _) {
                 final backend = ref.read(backendProvider);
+                final from = ref
+                    .read(draftSyncProvider)
+                    .sending(
+                      PlaceBox(DraftPlace.decision(decision.id, 'edit:$id')),
+                    );
                 return ref
                     .read(goingProvider.notifier)
                     .send<DecisionEntry>(
                       going,
-                      (sendId) => backend.editDecisionNote(
-                        decision.id,
-                        id,
-                        words,
-                        images: images,
-                        sendId: sendId,
+                      (sendId) => from(
+                        (box) => backend.editDecisionNote(
+                          decision.id,
+                          id,
+                          words,
+                          images: images,
+                          sendId: sendId,
+                          box: box,
+                        ),
                       ),
                       landed: (sendId, {made}) =>
                           decisionEntrySent(decision.id, sendId, made: made),
@@ -480,7 +491,7 @@ String blockLabel(String? block) => switch (block) {
 /// and what stands in the words' place while you edit them, given the
 /// box, [shows].
 typedef NoteEdit = ({
-  Object draft,
+  KeptBox draft,
   String words,
   List<MessageChip> chips,
   Future<List<YourImage>> Function()? images,
@@ -605,6 +616,9 @@ class WaitingToSend extends HookConsumerWidget {
       return null;
     }, [taken.value, onItsWay]);
 
+    // Whether its box opened again by itself.
+    final again = useRef(false);
+
     // Edit: the words in their box again, with the images they carried
     // once those are read back; none is lost, so one that can't be read
     // leaves them as they were. One read at a time: Edit again while it
@@ -643,8 +657,16 @@ class WaitingToSend extends HookConsumerWidget {
             ref.read(mentionMarksProvider).markedWith(edit.words, edit.chips),
             images: images,
           );
+      again.value = false;
       editing.value = true;
     }
+
+    // What you'd begun in it opens again on them, while they wait (A533).
+    useBegun(ref, waits ? edit?.draft : null, () {
+      if (editing.value) return;
+      again.value = true;
+      editing.value = true;
+    });
 
     // Words that went while you edited them stand as sent: the box goes,
     // with what it held.
@@ -681,6 +703,7 @@ class WaitingToSend extends HookConsumerWidget {
                     ? edit.shows(
                         NoteEditBox(
                           draft: edit.draft,
+                          takesKeys: !again.value,
                           takesImages: edit.images != null,
                           onKeep: (words, images, chips) async {
                             await edit.keep(going!, words, images, chips);
@@ -775,10 +798,15 @@ class NoteEditBox extends HookWidget {
     required this.draft,
     required this.onKeep,
     required this.onLeave,
+    this.takesKeys = true,
     this.takesImages = false,
   });
 
-  final Object draft;
+  final KeptBox draft;
+
+  /// Whether it takes the keys as it opens; not one that opens again by
+  /// itself on what you'd begun, where you stay where you type (A533).
+  final bool takesKeys;
   final Future<void> Function(
     String words,
     List<YourImage> images,
@@ -797,6 +825,7 @@ class NoteEditBox extends HookWidget {
     // comes back.
     final keeping = useRef(false);
     useEffect(() {
+      if (!takesKeys) return null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (context.mounted) focus.requestFocus();
       });

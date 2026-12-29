@@ -77,6 +77,7 @@ import 'send_note.dart';
 import 'team.dart';
 import 'unposted_state.dart';
 import 'chat_acts.dart' show chatActLateProvider;
+import 'kept_boxes.dart';
 import 'time.dart';
 import 'window_bar.dart';
 import 'on_its_way.dart';
@@ -2412,7 +2413,7 @@ class NoteCard extends HookConsumerWidget {
                           // (A70), in a note's look: Markdown styled as you
                           // type, and Enter starting a new line.
                           MessageBox(
-                            draft: noteDraftOf(note.id),
+                            draft: OwnWordsBox(noteDraftOf(note.id)),
                             words: _NoteText(note.project, note.id),
                             // Its hint shows while it is open and empty, as
                             // a new note's does.
@@ -2513,12 +2514,19 @@ class _NoteShots extends StatelessWidget {
       child: MessageShots(
         shots: [
           for (final (index, image) in note.images.indexed)
-            MessageShot(
-              key: ValueKey(index),
-              bytes: image.image?.bytes,
-              label: image.image?.name ?? imageNameOf(image.id ?? ''),
-              number: marked.contains(index + 1) ? index + 1 : null,
-            ),
+            switch (image.image) {
+              final own? => YourShot(
+                key: ValueKey(index),
+                image: own,
+                number: marked.contains(index + 1) ? index + 1 : null,
+              ),
+              null => MessageShot(
+                key: ValueKey(index),
+                bytes: null,
+                label: imageNameOf(image.id ?? ''),
+                number: marked.contains(index + 1) ? index + 1 : null,
+              ),
+            },
         ],
       ),
     );

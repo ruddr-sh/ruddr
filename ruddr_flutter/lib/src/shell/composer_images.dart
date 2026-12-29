@@ -18,12 +18,14 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/coming_picture.dart';
 import '../widgets/first_click.dart';
 import '../widgets/glyph.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_name.dart' show RefusalUnder;
 import 'dialog_folders.dart';
+import 'draft_sync.dart' show draftSyncProvider;
 import 'image_marks.dart';
 import 'message_images.dart';
 import 'system_drops.dart' show fetched, isAddress;
@@ -36,7 +38,8 @@ import 'wsl.dart' show firstLineOf;
 /// those a draft from another device left loose, after the words
 /// ([waitingIn]); one whose mark you deleted comes back when its mark does,
 /// as an undo brings it. Each chat keeps its own while it is closed too.
-/// Only this device holds them, in memory.
+/// Each is put up as it comes in, and stands in its box's draft by its id
+/// from then on (S748; [DraftSync]).
 final composerImagesProvider =
     NotifierProvider<ComposerImages, Map<Object?, List<MarkedImage>>>(
       ComposerImages.new,
@@ -63,6 +66,102 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
       chat: List.unmodifiable([...?state[chat], ...marked]),
     };
     return marked;
+  }
+
+  /// Gives [images], those of the words [text], each at its place in them,
+  /// their marks there, and answers with [text] as [chat]'s composer holds
+  /// it, as its draft or what this device kept of it brings them (S748): one
+  /// its box held already, by its id, keeps its mark. Those of its own the
+  /// server doesn't keep yet, which waited in [before], its words until now,
+  /// wait on, loose, as only you drop one of this device's; any other goes
+  /// from it, back as its mark is, as by an Undo.
+  String lay(
+    Object? chat, {
+    required String before,
+    required String text,
+    required List<KeptPicture> images,
+  }) {
+    final had = state[chat] ?? const <MarkedImage>[];
+    final waited = {for (final image in waitingIn(before, had)) image.mark};
+    final laid = <String, MarkedImage>{};
+    final placed = <({String mark, int at})>[];
+    for (final (:image, :at) in images) {
+      final held = had
+          .where(
+            (each) =>
+                image.id != null &&
+                each.image.id == image.id &&
+                !laid.containsKey(each.mark),
+          )
+          .firstOrNull;
+      final marked =
+          held?.copyWith(loose: at == null) ??
+          MarkedImage(
+            String.fromCharCode(_mark = nextImageMark(_mark)),
+            image,
+            loose: at == null,
+          );
+      laid[marked.mark] = marked;
+      if (at != null) placed.add((mark: marked.mark, at: at));
+    }
+    final now = <MarkedImage>[
+      for (final each in had)
+        if (laid.remove(each.mark) case final again?)
+          again
+        else if (each.image.id == null && waited.contains(each.mark))
+          each.copyWith(loose: true)
+        else
+          each.copyWith(loose: false),
+      ...laid.values,
+    ];
+    if (now.isNotEmpty || had.isNotEmpty) {
+      state = {...state, chat: List.unmodifiable(now)};
+    }
+    return markedAt(text, placed);
+  }
+
+  /// [text], words that come back to [chat]'s composer beside what it holds,
+  /// with the mark of each of [images], theirs, at its place in them: each a
+  /// new one.
+  String putBack(Object? chat, String text, List<KeptPicture> images) {
+    final placed = <({String mark, int at})>[];
+    final marked = [
+      for (final (:image, :at) in images)
+        MarkedImage(
+          String.fromCharCode(_mark = nextImageMark(_mark)),
+          image,
+          loose: at == null,
+        ),
+    ];
+    for (final (index, (image: _, :at)) in images.indexed) {
+      if (at != null) placed.add((mark: marked[index].mark, at: at));
+    }
+    if (marked.isNotEmpty) {
+      state = {
+        ...state,
+        chat: List.unmodifiable([...?state[chat], ...marked]),
+      };
+    }
+    return markedAt(text, placed);
+  }
+
+  /// The server keeps [mark]'s image in [chat]'s composer by [id] (S748);
+  /// whether the composer still holds it.
+  bool keptAs(Object? chat, String mark, String id) {
+    final images = state[chat];
+    if (images == null || !images.any((image) => image.mark == mark)) {
+      return false;
+    }
+    state = {
+      ...state,
+      chat: List.unmodifiable([
+        for (final each in images)
+          each.mark == mark
+              ? each.copyWith(image: each.image.withId(id))
+              : each,
+      ]),
+    };
+    return true;
   }
 
   /// The images waiting in [chat]'s composer, whose words are [text]: those
@@ -169,7 +268,7 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
   }
 
   /// Your × on [image] in [chat]'s composer: a loose one stops waiting, as
-  /// one whose mark leaves the words does.
+  /// one whose mark leaves the words does, and its draft holds it no more.
   void drop(Object? chat, MarkedImage image) {
     final images = state[chat];
     if (images == null || !image.loose) return;
@@ -180,6 +279,7 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
           each.mark == image.mark ? MarkedImage(each.mark, each.image) : each,
       ]),
     };
+    ref.read(draftSyncProvider).typed(chat);
   }
 
   /// Whether [mark] is one of [chat]'s composer's images'.
@@ -200,6 +300,23 @@ class ComposerImages extends Notifier<Map<Object?, List<MarkedImage>>> {
   String placeBack(Object? chat, String text, List<YourImage> images) =>
       fieldForm(text, [for (final image in mark(chat, images)) image.mark]);
 }
+
+/// The bytes of the picture [id] among your drafts' (S748), as another
+/// device put it up, read again by itself should the read fail.
+final draftImageBytesProvider = FutureProvider.autoDispose
+    .family<Uint8List, String>((ref, id) async {
+      final bytes = await ref.watch(backendProvider).draftImage(id);
+      ref.keepAlive();
+      return bytes;
+    });
+
+/// [image]'s bytes: its own, or the server's, once read, for one another
+/// device put up (A533); null until they come.
+Uint8List? pictureBytesOf(WidgetRef ref, YourImage image) => switch (image.id) {
+  _ when image.read => image.bytes,
+  final id? => ref.watch(draftImageBytesProvider(id)).value,
+  null => null,
+};
 
 /// Chat [chat]'s images [ids], which words of yours carried and the server
 /// keeps, read back through [backend] to wait in a box again, each named
@@ -521,9 +638,10 @@ class ImageChips extends StatelessWidget {
 /// An image waiting in the composer (app.css's `.chip` and `.thumb`): its
 /// picture, its [number], and × to drop it. A click or a tap on it, but for
 /// its ×, opens its picture whole from its place, as a picture in your
-/// bubble opens ([openImageWhole]; A343). A screen reader calls it by its
-/// number and name.
-class ImageChip extends StatelessWidget {
+/// bubble opens ([openImageWhole]; A343). One another device put up stands
+/// in its place at once, its picture fading in once it's read (A533). A
+/// screen reader calls it by its number and name.
+class ImageChip extends ConsumerWidget {
   const ImageChip({
     super.key,
     required this.image,
@@ -542,8 +660,9 @@ class ImageChip extends StatelessWidget {
   static const _gap = 6.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final bytes = pictureBytesOf(ref, image);
     final tall = TextSize.box(context, 28);
     final ratio = MediaQuery.devicePixelRatioOf(context);
     // Its picture's place, which it opens from.
@@ -589,14 +708,10 @@ class ImageChip extends StatelessWidget {
                     ),
                     border: PixelBorder.allOf(context, color: palette.line),
                   ),
-                  child: Image(
-                    image: ResizeImage.resizeIfNeeded(
-                      (_thumb.width * ratio).ceil(),
-                      null,
-                      MemoryImage(image.bytes),
-                    ),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
+                  child: ComingPicture(
+                    of: image.name,
+                    bytes: bytes,
+                    decodeWidth: (_thumb.width * ratio).ceil(),
                   ),
                 );
               },
@@ -623,12 +738,14 @@ class ImageChip extends StatelessWidget {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => openImageWhole(
-            thumb,
-            bytes: image.bytes,
-            label: image.name,
-            fromBox: true,
-          ),
+          onTap: bytes == null
+              ? null
+              : () => openImageWhole(
+                  thumb,
+                  bytes: bytes,
+                  label: image.name,
+                  fromBox: true,
+                ),
           child: chip,
         ),
       ),

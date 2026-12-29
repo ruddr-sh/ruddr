@@ -1164,14 +1164,71 @@ class FakeApi implements ServerApi {
   final draftVersions = <int, int>{};
 
   @override
-  Future<wire.ChatDraft> setDraft(int chatId, String text) async {
+  Future<wire.ChatDraft> setDraft(
+    int chatId,
+    String text, {
+    List<wire.DraftImage>? images,
+    List<wire.MessageChip>? chips,
+    String? extra,
+  }) async {
     calls.add(['setDraft', chatId, text]);
     final version = draftVersions[chatId] = (draftVersions[chatId] ?? 0) + 1;
     return wire.ChatDraft(
       text: text,
       at: DateTime.utc(2026, 11, 9, 14, 2),
       version: version,
+      images: images,
+      chips: chips,
+      extra: extra,
     );
+  }
+
+  /// What the server tells of your boxes, in order.
+  final draftsTold = StreamController<wire.DraftsEvent>.broadcast(sync: true);
+
+  @override
+  Stream<wire.DraftsEvent> watchDrafts() => draftsTold.stream;
+
+  /// Each box's draft written, in order.
+  final boxDrafts = <wire.PlaceDraft>[];
+
+  @override
+  Future<wire.ChatDraft> setBoxDraft(
+    wire.DraftPlace place,
+    String text, {
+    List<wire.DraftImage>? images,
+    List<wire.MessageChip>? chips,
+    String? title,
+    wire.NewChatDraft? newChat,
+    String? extra,
+  }) async {
+    final stored = wire.ChatDraft(
+      text: text,
+      at: DateTime.utc(2026, 11, 9, 14, 2),
+      version: boxDrafts.length + 1,
+      images: images,
+      chips: chips,
+      title: title,
+      newChat: newChat,
+      extra: extra,
+    );
+    boxDrafts.add(wire.PlaceDraft(place: place, draft: stored));
+    return stored;
+  }
+
+  /// Each picture put up, in order, its id `picture-1` and on.
+  final putUps = <wire.ChatImage>[];
+
+  @override
+  Future<String> putUpImage(wire.ChatImage image) async {
+    putUps.add(image);
+    return 'picture-${putUps.length}';
+  }
+
+  @override
+  Future<ByteData> draftImage(String id) async {
+    calls.add(['draftImage', id]);
+    return ByteData.sublistView(Uint8List.fromList(const [1, 2, 3]));
   }
 
   /// What each staging call answers with, the draft and its staged
@@ -1192,6 +1249,9 @@ class FakeApi implements ServerApi {
   Future<wire.ChatDraft> stage(
     int chatId,
     String text, {
+    List<wire.DraftImage>? images,
+    List<wire.MessageChip>? chips,
+    String? extra,
     String? sendId,
   }) async {
     calls.add(['stage', chatId, text, ?_sendIdNamed(sendId)]);
@@ -1433,6 +1493,7 @@ class FakeApi implements ServerApi {
   Future<wire.NoteView> saveNote(
     wire.NoteView note, {
     List<wire.ChatImage> images = const [],
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'saveNote',
@@ -1603,6 +1664,7 @@ class FakeApi implements ServerApi {
     int? pageVersion,
     List<wire.ChatImage>? images,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'note',
@@ -1641,6 +1703,7 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     bool? withNotes,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'answer',
@@ -1677,6 +1740,7 @@ class FakeApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'editDecisionNote',
@@ -1867,6 +1931,7 @@ class FakeApi implements ServerApi {
     List<wire.MessageChip>? chips,
     wire.QuotedWords? words,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'notePage',
@@ -1904,6 +1969,7 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'writePage',
@@ -1964,6 +2030,7 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'editPageNote',
@@ -2099,6 +2166,7 @@ class FakeApi implements ServerApi {
     String ask, {
     required bool keepAsk,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'giveReview',
@@ -2117,6 +2185,7 @@ class FakeApi implements ServerApi {
     wire.LaunchRequest request, {
     required bool keepAsk,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'startReviewer',
@@ -2338,6 +2407,7 @@ class FakeApi implements ServerApi {
     int chatId,
     String ask, {
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'giveIssue',
@@ -2362,6 +2432,7 @@ class FakeApi implements ServerApi {
     List<wire.MessageChip>? chips,
     bool? draft,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'startIssueCoordinator',
@@ -2407,6 +2478,7 @@ class FakeApi implements ServerApi {
     List<wire.MessageChip>? chips,
     bool? draft,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'noteToIssue',
@@ -2441,6 +2513,7 @@ class FakeApi implements ServerApi {
     String? note,
     String text, {
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'askIssueDraft',
@@ -2468,6 +2541,8 @@ class FakeApi implements ServerApi {
     int number,
     String text, {
     required bool note,
+    List<wire.DraftImage>? images,
+    List<wire.MessageChip>? chips,
   }) async {
     calls.add(['setIssueDraft', projectId, number, text, note]);
     if (issueRefusal case final refusal?) throw refusal;
@@ -2690,6 +2765,7 @@ class FakeApi implements ServerApi {
     int pageId,
     String text, {
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add(['askReviewSummary', pageId, text, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
@@ -2711,6 +2787,7 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'noteOnGitHub',
@@ -2736,6 +2813,7 @@ class FakeApi implements ServerApi {
     String note,
     String text, {
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add(['askDraft', pageId, note, text, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
@@ -2754,6 +2832,7 @@ class FakeApi implements ServerApi {
     String note,
     String text, {
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add(['editDraft', pageId, note, text, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
@@ -2799,6 +2878,7 @@ class FakeApi implements ServerApi {
     int thread,
     String text, {
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add(['commentOnGitHub', pageId, thread, text, ?_sendIdNamed(sendId)]);
     return wire.PageEntry(
@@ -2819,6 +2899,7 @@ class FakeApi implements ServerApi {
     String? address,
     String text, {
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'commentOnLines',
@@ -2846,6 +2927,7 @@ class FakeApi implements ServerApi {
     String? address,
     String text, {
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'commentOnLinesNow',
@@ -2875,6 +2957,7 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'draftOnLines',
@@ -2925,8 +3008,9 @@ class FakeApi implements ServerApi {
     int pageId,
     wire.ReviewVerdict verdict,
     String summary,
-    String stamp,
-  ) async {
+    String stamp, {
+    wire.DraftPlace? box,
+  }) async {
     calls.add(['postReview', pageId, verdict, summary, stamp]);
     if (reviewPostRefusal case final refusal?) throw refusal;
     return reviewPosted;
@@ -3118,6 +3202,7 @@ class FakeApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'askState',
@@ -3365,6 +3450,7 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     String? sendId,
+    wire.DraftPlace? box,
   }) async {
     calls.add([
       'filesNote',
@@ -3479,6 +3565,7 @@ class FakeApi implements ServerApi {
     List<wire.MessageChip>? chips,
     wire.QuotedWords? words,
     String? sendId,
+    wire.DraftPlace? box,
   }) {
     sendIds.add(sendId);
     calls.add([
@@ -3501,6 +3588,7 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
     String? sendId,
+    wire.DraftPlace? box,
   }) {
     sendIds.add(sendId);
     calls.add([

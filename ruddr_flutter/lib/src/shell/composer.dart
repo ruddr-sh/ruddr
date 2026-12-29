@@ -35,6 +35,7 @@ import 'composer_images.dart';
 import 'composer_text.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
+import 'kept_boxes.dart';
 import 'mentions.dart';
 import 'open_chat.dart';
 import 'queue_back.dart' show pullBackInto;
@@ -49,9 +50,10 @@ import '../widgets/primary_key.dart';
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
 /// chat keeps its own, while it is closed too. The other message boxes keep
-/// theirs here too, by the key their place is known by, such as a page's
-/// note's reply, on this device while the app runs, since only a chat's
-/// draft goes to the server (A70).
+/// theirs here too, by the key their place is known by ([KeptBox]), such as a
+/// page's note's reply. What you've begun in any of them is the server's
+/// ([DraftSync]; S748). One that was never written in has none, which an
+/// ask's box starts from its own words by.
 final composerDraftsProvider =
     NotifierProvider<ComposerDrafts, Map<Object?, String>>(ComposerDrafts.new);
 
@@ -64,10 +66,17 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 
   /// Keeps [text] as what [chat]'s composer holds, as you typed it, which
   /// goes to the server once you pause (chat.md, *Your draft follows you*).
-  void write(Object? chat, String text) {
-    if ((state[chat] ?? '') == text) return;
-    ref.read(composerImagesProvider.notifier).bind(chat, text);
-    state = {...state, chat: text};
+  /// A box that starts [from] words of the app's own, as an ask's or Post's
+  /// summary does, holds nothing of yours while it holds just those, and
+  /// none once you emptied it.
+  void write(Object? chat, String text, {String from = ''}) {
+    if ((state[chat] ?? from) == text) return;
+    if (from.isNotEmpty && text == from) {
+      take(chat, '');
+    } else {
+      ref.read(composerImagesProvider.notifier).bind(chat, text);
+      state = {...state, chat: text};
+    }
     ref.read(draftSyncProvider).typed(chat);
   }
 
@@ -76,9 +85,14 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   /// wait on after them, loose (A66).
   void take(Object? chat, String text) {
     final had = state[chat] ?? '';
-    if (had == text) return;
+    if (had == text && (text.isNotEmpty || !state.containsKey(chat))) return;
     ref.read(composerImagesProvider.notifier).loosen(chat, had, text);
-    state = {...state, chat: text};
+    state = text.isNotEmpty
+        ? {...state, chat: text}
+        : {
+            for (final MapEntry(:key, :value) in state.entries)
+              if (key != chat) key: value,
+          };
   }
 
   /// Empties [chat]'s composer, whose text went as a message, which the
@@ -88,6 +102,15 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
     ref.read(draftSyncProvider).sent(chat);
     ref.read(composerNotSentProvider.notifier).sent(chat);
     take(chat, '');
+  }
+
+  /// [words] went from [chat]'s box, which held them until they did, as an
+  /// ask's does: it empties, as [sent] says, unless you wrote in it since;
+  /// whether it did.
+  bool went(Object? chat, String words) {
+    if ((state[chat] ?? words) != words) return false;
+    sent(chat);
+    return true;
   }
 
   /// Puts [back], what you sent that comes back to you, with the [images]
@@ -268,7 +291,10 @@ class Composer extends StatelessWidget {
       padding: EdgeInsets.only(top: margin.top, bottom: margin.bottom),
       child: ComposerColumn(
         child: MessageBox(
-          draft: draft,
+          draft: switch (draft) {
+            final known? => ChatBox(known),
+            null => null,
+          },
           hint: hint,
           takesArea: true,
           onSend: onSend,
@@ -954,9 +980,9 @@ class BoxTools {
   final BoxWords words;
 }
 
-/// Where a box keeps what you write in it while the app runs: by default
-/// with every chat's, in [composerDraftsProvider], by the key its place is
-/// known by; a decision's in its field ([decisionFieldProvider]).
+/// Where a box reads what you write in it: by default with every chat's, in
+/// [composerDraftsProvider], by the key its place is known by; an ask's too,
+/// which starts from its own words.
 abstract interface class BoxWords {
   /// What it holds now.
   String read(WidgetRef ref);
@@ -979,22 +1005,25 @@ bool boxHolds(WidgetRef ref, Object draft) {
           .isNotEmpty;
 }
 
-/// What a box known by [key] holds, among the chats' composers' drafts.
+/// What a box known by [key] holds, among the chats' composers' drafts: what
+/// you wrote there, or, until you do, the words of the app's own it starts
+/// [from], as Post's summary does from the one drafted.
 class DraftWords implements BoxWords {
-  const DraftWords(this.key);
+  const DraftWords(this.key, {this.from = ''});
 
   final Object? key;
+  final String from;
 
   @override
-  String read(WidgetRef ref) => ref.read(composerDraftsProvider)[key] ?? '';
+  String read(WidgetRef ref) => ref.read(composerDraftsProvider)[key] ?? from;
 
   @override
   void write(WidgetRef ref, String text) =>
-      ref.read(composerDraftsProvider.notifier).write(key, text);
+      ref.read(composerDraftsProvider.notifier).write(key, text, from: from);
 
   @override
   ProviderListenable<String> get kept =>
-      composerDraftsProvider.select((all) => all[key] ?? '');
+      composerDraftsProvider.select((all) => all[key] ?? from);
 }
 
 /// A message box, [child], where its place gives it less room than its
@@ -1190,7 +1219,7 @@ class _RenderBoxRoomsShort extends RenderProxyBox {
 class MessageBox extends HookConsumerWidget {
   const MessageBox({
     super.key,
-    required this.draft,
+    required KeptBox? draft,
     required this.hint,
     this.label,
     this.look = BoxLook.chat,
@@ -1228,11 +1257,14 @@ class MessageBox extends HookConsumerWidget {
     this.foot,
     this.footAtRest = false,
     this.preview,
-  });
+  }) : box = draft;
 
-  /// What its place is known by, which keeps its images, and its words
-  /// unless [words] keeps them.
-  final Object? draft;
+  /// Its place, which keeps what you've begun in it (A533): its images, and
+  /// its words unless [words] keeps them.
+  final KeptBox? box;
+
+  /// What its place is known by among the boxes' words.
+  Object? get draft => box?.known;
 
   /// What the empty field says.
   final String hint;
@@ -1541,6 +1573,14 @@ class MessageBox extends HookConsumerWidget {
     final scroll = useMemoized(_FieldScroll.new);
     useEffect(() => scroll.dispose, [scroll]);
     final fit = useMemoized(_Words.new);
+    // The field's menu, one for as long as the box stands: given another, the
+    // field puts its handles up again, and in a sheet that builds the box
+    // again, which gave it another, on every frame.
+    final menuNow = useRef<EditableTextContextMenuBuilder?>(null);
+    final fieldMenu = useCallback<EditableTextContextMenuBuilder>(
+      (context, field) => menuNow.value!(context, field),
+      const [],
+    );
     fit.onFewer = scroll.keepCaret;
     // Each ask puts you in the field, the one it's built with too, which
     // takes the keys once the field is in the tree.
@@ -1920,6 +1960,60 @@ class MessageBox extends HookConsumerWidget {
       () => own.over.value || (area?.over.value ?? false),
     );
 
+    // Its Copy, Cut and Paste, a long press's on the phone, carry the images'
+    // tokens as the keys do.
+    menuNow.value = (context, field) {
+      final items = [
+        for (final item in field.contextMenuButtonItems)
+          switch (item.type) {
+            ContextMenuButtonType.copy ||
+            ContextMenuButtonType.cut => item.copyWith(
+              onPressed: () {
+                clip(cut: item.type == ContextMenuButtonType.cut);
+                field.hideToolbar();
+              },
+            ),
+            ContextMenuButtonType.paste => item.copyWith(
+              onPressed: () async {
+                field.hideToolbar();
+                if (!await pasteTokens()) {
+                  field.pasteText(SelectionChangedCause.toolbar);
+                }
+              },
+            ),
+            _ => item,
+          },
+      ];
+      // Search for the words selected (L119): beside Copy on
+      // the desktop, after the app's other items on the phone.
+      final selected = mentions.writtenOut(
+        withoutImageMarks(
+          field.textEditingValue.selection.textInside(
+            field.textEditingValue.text,
+          ),
+        ),
+      );
+      void search() {
+        field.hideToolbar();
+        searchSelected(
+          ref,
+          mentions.writtenOut(
+            withoutImageMarks(controller.selection.textInside(controller.text)),
+          ),
+          chat: ref.read(openChatProvider)?.id,
+        );
+      }
+
+      return AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: field.contextMenuAnchors,
+        buttonItems: ref.read(onPhoneProvider)
+            ? ownMenuItems(
+                items,
+                last: [?searchItem(selected: selected, onSearch: search)],
+              )
+            : withSearch(items, selected: selected, onSearch: search),
+      );
+    };
     // Its place's clip asks it to pick: each new ask once, never the one it
     // was built with.
     final picked = useRef(pick);
@@ -2038,71 +2132,7 @@ class MessageBox extends HookConsumerWidget {
                   // A key, a paste or a cut of yours, never a write of the
                   // app's to the controller.
                   onChanged: (_) => edited(),
-                  // Its menu's Copy, Cut and Paste, a long press's on the
-                  // phone, carry the images' tokens as the keys do.
-                  contextMenuBuilder: (context, field) {
-                    final items = [
-                      for (final item in field.contextMenuButtonItems)
-                        switch (item.type) {
-                          ContextMenuButtonType.copy ||
-                          ContextMenuButtonType.cut => item.copyWith(
-                            onPressed: () {
-                              clip(cut: item.type == ContextMenuButtonType.cut);
-                              field.hideToolbar();
-                            },
-                          ),
-                          ContextMenuButtonType.paste => item.copyWith(
-                            onPressed: () async {
-                              field.hideToolbar();
-                              if (!await pasteTokens()) {
-                                field.pasteText(SelectionChangedCause.toolbar);
-                              }
-                            },
-                          ),
-                          _ => item,
-                        },
-                    ];
-                    // Search for the words selected (L119): beside Copy on
-                    // the desktop, after the app's other items on the phone.
-                    final selected = mentions.writtenOut(
-                      withoutImageMarks(
-                        field.textEditingValue.selection.textInside(
-                          field.textEditingValue.text,
-                        ),
-                      ),
-                    );
-                    void search() {
-                      field.hideToolbar();
-                      searchSelected(
-                        ref,
-                        mentions.writtenOut(
-                          withoutImageMarks(
-                            controller.selection.textInside(controller.text),
-                          ),
-                        ),
-                        chat: ref.read(openChatProvider)?.id,
-                      );
-                    }
-
-                    return AdaptiveTextSelectionToolbar.buttonItems(
-                      anchors: field.contextMenuAnchors,
-                      buttonItems: ref.read(onPhoneProvider)
-                          ? ownMenuItems(
-                              items,
-                              last: [
-                                ?searchItem(
-                                  selected: selected,
-                                  onSearch: search,
-                                ),
-                              ],
-                            )
-                          : withSearch(
-                              items,
-                              selected: selected,
-                              onSearch: search,
-                            ),
-                    );
-                  },
+                  contextMenuBuilder: fieldMenu,
                   scrollController: scroll,
                   minLines: 1,
                   // As many as its room holds ([_FieldRoom]).

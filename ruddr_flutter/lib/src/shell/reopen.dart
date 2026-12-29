@@ -16,6 +16,7 @@ import '../widgets/buttons.dart';
 import '../widgets/popover.dart';
 import 'changes_state.dart';
 import 'decisions_state.dart';
+import 'draft_sync.dart' show draftSyncProvider;
 import 'files_state.dart' show FilesHanded, FilesPlace, FilesSpot, FilesSpots;
 import 'project_work.dart' show CodeShows;
 import 'list_spots.dart' show ChatsStand;
@@ -229,6 +230,7 @@ List<String> reopenArgs({
       '--new-chat-project=${project.value}'
     else if (newChat.folder != noProjectFolder)
       '--new-chat-folder=${newChat.folder}',
+    if (newChat.draft case final draft?) '--new-chat-draft=$draft',
   ],
   ..._panelArgs(
     panel,
@@ -626,6 +628,7 @@ startViewOf(List<String> args) {
               null => null,
             },
             folder: named['new-chat-folder'] ?? noProjectFolder,
+            draft: named['new-chat-draft'],
           )
         : null,
     rail: project == null
@@ -842,6 +845,9 @@ class Reopener extends Notifier<bool> {
     // Each chat's live pages are in their file for the next window, as they
     // stand (L105).
     await ref.read(livePagesProvider.notifier).kept();
+    // What you've begun writing is the server's, or in this device's file,
+    // for it to take up (A533).
+    await ref.read(draftSyncProvider).putDown();
     var started = false;
     try {
       started = await install.start(args);

@@ -515,35 +515,51 @@ void main() {
 
       testWidgets(
         "when another device writes Search's draft, 'Compare this with A.', "
+        "then the field draws its words, the image's marker where it stood (S748).",
+        (tester) async {
+          final backend = await openPastedAndSaved(tester);
+
+          backend.writeDraftElsewhere(
+            ChatState.search.id,
+            'Compare this with A.',
+          );
+          await deliver(tester);
+
+          expect(drawnInComposer(tester), 'Compare this <1> with A.');
+        },
+      );
+
+      testWidgets(
+        "when another device writes Search's draft, 'Against A instead.', "
         'then the field draws its words, with no marker.',
         (tester) async {
           final backend = await openPastedAndSaved(tester);
 
           backend.writeDraftElsewhere(
             ChatState.search.id,
-            'Compare this with A.',
+            'Against A instead.',
           );
           await deliver(tester);
 
-          expect(drawnInComposer(tester), 'Compare this with A.');
+          expect(drawnInComposer(tester), 'Against A instead.');
         },
       );
 
       testWidgets(
-        "when another device writes Search's draft, 'Compare this with A.', and you press Enter, "
+        "when another device writes Search's draft, 'Against A instead.', and you press Enter, "
         'then the agent gets its words, with no token, and the image.',
         (tester) async {
           final backend = await openPastedAndSaved(tester);
           backend.writeDraftElsewhere(
             ChatState.search.id,
-            'Compare this with A.',
+            'Against A instead.',
           );
           await deliver(tester);
 
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await tester.pump();
 
-          expect(backend.sent, [(ChatState.search.id, 'Compare this with A.')]);
+          expect(backend.sent, [(ChatState.search.id, 'Against A instead.')]);
           expect(
             [for (final (_, image) in backend.sentImages) image.name],
             ['pasted-1432.png'],

@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'backend/backend.dart' show rootReadsProvider;
 import 'phone/phone_shell.dart';
 import 'shell.dart';
+import 'shell/draft_sync.dart' show boxDraftsProvider;
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
 import 'shell/key_layout_reader.dart' show KeyLayoutWatch;
@@ -85,6 +86,8 @@ class _Frame extends HookConsumerWidget {
     if (reads) ref.listen(viewKeeperProvider, (_, _) {});
     // What you sent that waited for the server goes on (A515).
     if (reads) ref.listen(sendsGoOnProvider, (_, _) {});
+    // What you've begun writing, on any device, stands in its boxes (A533).
+    if (reads) ref.listen(boxDraftsProvider, (_, _) {});
     final formFactor = FormFactor.of(context);
     final frame = switch (formFactor) {
       FormFactor.phone => const PhoneShell(),

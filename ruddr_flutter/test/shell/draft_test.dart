@@ -1,4 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -251,22 +252,29 @@ void main() {
     },
   );
 
-  testWidgets('Given a new chat in Larch, '
-      'when you write in it and stop for the pause, '
-      'then nothing goes to the server as a draft.', (tester) async {
-    final backend = FakeBackend(chats: ChatState.atRest);
-    await pumpApp(tester, backend: backend, seeds: () => 'as56');
-    await showChat(tester, ChatState.search.id);
-    await tapPlus(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
+  testWidgets(
+    'Given a new chat in Larch, '
+    'when you write in it and stop for the pause, '
+    "then what you wrote goes to the server as the new chat's draft, no chat's (S748).",
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
 
-    await writeInComposer(tester, 'Next: the empty state for Search.');
-    await tester.pump(draftPause);
-    await deliver(tester);
+      await writeInComposer(tester, 'Next: the empty state for Search.');
+      await tester.pump(draftPause);
+      await deliver(tester);
 
-    expect(backend.draftsWritten, isEmpty);
-  });
+      final (place, draft) = backend.boxDrafts.written.last;
+      expect(
+        (place.kind, draft.text, backend.draftsWritten.length),
+        (DraftPlaceKind.newChat, 'Next: the empty state for Search.', 0),
+      );
+    },
+  );
 
   testWidgets(
     'Given a new chat in Larch whose agent is starting, what you wrote since its first message not yet saved, '

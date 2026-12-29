@@ -23,7 +23,8 @@ import '../widgets/whole_line.dart';
 import 'chat_avatar.dart' show ChatAvatar;
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
-import 'page_pane.dart' show DraftInPlace, noteBoxOf, threadBoxesProvider;
+import 'page_pane.dart'
+    show DraftInPlace, draftEditedIn, noteBoxOf, threadBoxesProvider;
 import 'pages_state.dart' show agentPageProvider, pageViewProvider;
 import 'review_history.dart' show HistoryMark, HistoryMarkKind;
 import 'review_post.dart';
@@ -59,7 +60,12 @@ void useNoteBoxAtTop(
   final stays = useRef(open)..value = open;
   final landing = useRef(false);
   void focuses() {
-    if (context.mounted && stays.value) focus?.requestFocus();
+    if (!context.mounted || !stays.value) return;
+    // One you'd begun, open again as the review shows, takes none (A533).
+    if (ref.read(reviewCardProvider(page)) case ReviewNoteBox(again: true)) {
+      return;
+    }
+    focus?.requestFocus();
   }
 
   bool onItself(ReviewCard? card) => card is ReviewNoteBox && card.onItself;
@@ -616,14 +622,10 @@ class YourReviewCard extends ConsumerWidget {
     final note = view?.notes
         .where((note) => note.id == summaryNote)
         .firstOrNull;
-    final editing = ref.watch(
-      threadBoxesProvider.select(
-        (all) =>
-            note != null &&
-            drafted != null &&
-            all[noteBoxOf(page, note)]?.edits == drafted.id,
-      ),
-    );
+    final editing =
+        note != null &&
+        drafted != null &&
+        ref.watch(draftEditedIn(noteBoxOf(page, note))) == drafted.id;
 
     final asksLate = ref.watch(actLateProvider(_summaryAsk(page)));
     final pending = review.github?.pending;

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
@@ -41,9 +42,9 @@ class UnreachableNotes extends FakeBackend {
   var reaches = false;
 
   @override
-  Future<Note> saveNote(Note note) async {
+  Future<Note> saveNote(Note note, {DraftPlace? box}) async {
     if (!reaches) throw StateError("the server can't be reached");
-    return super.saveNote(note);
+    return super.saveNote(note, box: box);
   }
 }
 

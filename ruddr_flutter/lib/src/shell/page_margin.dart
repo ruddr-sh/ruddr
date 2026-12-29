@@ -1695,7 +1695,7 @@ List<Widget> _usePageEntries(
               // its images (S136).
               edit: switch (entry.id) {
                 final id? => (
-                  draft: ('page note edit', page, id),
+                  draft: PlaceBox(DraftPlace.page(page, 'edit:$id')),
                   words: entry.words ?? '',
                   chips: entry.chips,
                   images: switch (row?.chat) {
@@ -1712,17 +1712,23 @@ List<Widget> _usePageEntries(
                   // id (A347).
                   keep: (going, words, images, chips) {
                     final backend = ref.read(backendProvider);
+                    final from = ref
+                        .read(draftSyncProvider)
+                        .sending(PlaceBox(DraftPlace.page(page, 'edit:$id')));
                     return ref
                         .read(goingProvider.notifier)
                         .send<PageEntry>(
                           going,
-                          (sendId) => backend.editPageNote(
-                            page,
-                            id,
-                            words,
-                            images: images,
-                            chips: chips,
-                            sendId: sendId,
+                          (sendId) => from(
+                            (box) => backend.editPageNote(
+                              page,
+                              id,
+                              words,
+                              images: images,
+                              chips: chips,
+                              sendId: sendId,
+                              box: box,
+                            ),
                           ),
                           landed: (sendId, {made}) =>
                               pageEntrySent(page, sendId, made: made),
@@ -2099,7 +2105,7 @@ class NewNoteCard extends StatelessWidget {
 
   /// The key its words are kept by ([MessageBox.draft]): the [page]'s new
   /// note's unless given.
-  final Object? draft;
+  final KeptBox? draft;
 
   /// The chat that answers it, with no [page]: the page's with one.
   final ChatId? chat;

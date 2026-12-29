@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/shortcuts.dart' show trimmedWithChips;
 import '../model/chat_model.dart' show ModelPart;
@@ -44,6 +45,8 @@ import 'team.dart';
 import 'thread_view.dart' show ThreadNote;
 import 'time.dart';
 import '../widgets/unselected.dart';
+import 'draft_sync.dart';
+import 'kept_boxes.dart';
 import 'read_selection.dart';
 import 'sent_once.dart' show goingFrom, goingProvider;
 
@@ -1512,7 +1515,8 @@ class _Thread extends HookConsumerWidget {
 /// What the box to ask about [chat]'s block [block] is known by: what you
 /// wrote in it is kept by it, and what you sent from it is on its way under
 /// it.
-Object _askBoxOf(ChatId chat, String block) => ('ask', chat, block);
+KeptBox _askBoxOf(ChatId chat, String block) =>
+    PlaceBox(DraftPlace.chat(chat, 'ask:$block'));
 
 /// The field to ask about an open block (quiet.md, *Questions on a block*):
 /// the one message box (A70), in a thread's look, as the block holds its
@@ -1548,16 +1552,22 @@ class _Ask extends ConsumerWidget {
           // kept (A343).
           final kept = trimmedWithChips(words, const []).text;
           final backend = ref.read(backendProvider);
+          final from = ref
+              .read(draftSyncProvider)
+              .sending(_askBoxOf(chat, block.id));
           await ref
               .read(goingProvider.notifier)
               .send<StateEntry>(
                 _askBoxOf(chat, block.id),
-                (sendId) => backend.askState(
-                  chat,
-                  block.id,
-                  kept,
-                  images: images,
-                  sendId: sendId,
+                (sendId) => from(
+                  (box) => backend.askState(
+                    chat,
+                    block.id,
+                    kept,
+                    images: images,
+                    sendId: sendId,
+                    box: box,
+                  ),
                 ),
                 landed: (sendId, {made}) =>
                     stateEntrySent(chat, block.id, sendId, made: made),

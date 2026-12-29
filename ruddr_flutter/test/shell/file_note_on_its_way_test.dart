@@ -5,8 +5,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/shell/chat_threads.dart' show NewThreadTitle;
 import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
+import 'package:ruddr_flutter/src/shell/file_threads.dart' show AnswersLine;
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
 
 import '../support/app.dart' show ctrlEnter, deliver;
 import '../support/files_fixtures.dart';
@@ -53,6 +56,39 @@ Future<void> send(WidgetTester tester, String words) async {
   await letPageSettle(tester);
 }
 
+/// Picks [name] to answer the new note, from who answers it at its foot.
+Future<void> pickToAnswer(WidgetTester tester, String name) async {
+  await tester.tap(
+    find.descendant(of: newNoteCard, matching: find.byType(AnswersLine)),
+  );
+  await letPageSettle(tester);
+  await tester.tap(find.widgetWithText(MenuItem, name));
+  await letPageSettle(tester);
+}
+
+/// The new note's title's field.
+Finder get titleOfNote => find.descendant(
+  of: find.descendant(of: newNoteCard, matching: find.byType(NewThreadTitle)),
+  matching: find.byType(EditableText),
+);
+
+/// The new note's title, and who answers it, as its card reads.
+({String title, String answers}) cardReads(WidgetTester tester) => (
+  title: tester.widget<EditableText>(titleOfNote).controller.text,
+  answers: [
+    for (final text in tester.widgetList<Text>(
+      find.descendant(
+        of: find.descendant(
+          of: newNoteCard,
+          matching: find.byType(AnswersLine),
+        ),
+        matching: find.byType(Text),
+      ),
+    ))
+      text.data ?? '',
+  ].join(' '),
+);
+
 /// The new note's card's own [words], once they left its box.
 Finder inCard(String words) => find.descendant(
   of: newNoteCard,
@@ -67,6 +103,55 @@ List<String> fileThreads(FakeBackend backend) => [
 
 void main() {
   readsSemantics();
+
+  testWidgets(
+    "Given a note on line 4 of kestrel's socket_path.dart sent for Optimizer to answer, "
+    'when another is sent on line 9, '
+    'then it goes to Design pages, which works there.',
+    (tester) async {
+      final backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        worktrees: CodeFiles.worktrees,
+        files: CodeFiles.files,
+      );
+      await openNoteOnLine4(tester, backend);
+      await pickToAnswer(tester, 'Optimizer');
+      await send(tester, words);
+
+      await ctrlClickLine(tester, line9);
+      await letPageSettle(tester);
+      await send(tester, 'And here.');
+
+      expect(
+        [for (final note in backend.filesNotes) note.chat],
+        [CodeWork.optimizer.id, CodeWork.designPages.id],
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a new note on line 4 of kestrel's socket_path.dart titled Sessions, Optimizer picked to answer it, and its server refusing it, "
+    'when it is sent, '
+    'then its card reads Sessions, and that Optimizer answers.',
+    (tester) async {
+      final backend = CodeFiles.backend(
+        chats: CodeWork.chats,
+        worktrees: CodeFiles.worktrees,
+        files: CodeFiles.files,
+      )..threadRefusal = 'the chat is archived';
+      await openNoteOnLine4(tester, backend);
+      await pickToAnswer(tester, 'Optimizer');
+      await tester.enterText(titleOfNote, 'Sessions');
+      await tester.pump();
+
+      await send(tester, words);
+
+      expect(cardReads(tester), (
+        title: 'Sessions',
+        answers: 'Optimizer answers',
+      ));
+    },
+  );
 
   group(
     "Given a new note open on line 4 of kestrel's socket_path.dart, and its server slow to take it,",
@@ -105,6 +190,44 @@ void main() {
             ],
             [PendingDim.dim, 0],
           );
+        },
+      );
+
+      testWidgets(
+        'when it is titled Sessions, Optimizer picked to answer it, and it is sent, '
+        'then its card still reads Sessions, and that Optimizer answers.',
+        (tester) async {
+          await openNoteOnLine4(tester, backend);
+          await pickToAnswer(tester, 'Optimizer');
+          await tester.enterText(titleOfNote, 'Sessions');
+          await tester.pump();
+
+          await send(tester, words);
+
+          expect(cardReads(tester), (
+            title: 'Sessions',
+            answers: 'Optimizer answers',
+          ));
+        },
+      );
+
+      testWidgets(
+        'when it is titled Sessions, Optimizer picked to answer it, it is sent, and another opened on line 9, '
+        "then line 9's has no title, and that Design pages answers.",
+        (tester) async {
+          await openNoteOnLine4(tester, backend);
+          await pickToAnswer(tester, 'Optimizer');
+          await tester.enterText(titleOfNote, 'Sessions');
+          await tester.pump();
+          await send(tester, words);
+
+          await ctrlClickLine(tester, line9);
+          await letPageSettle(tester);
+
+          expect(cardReads(tester), (
+            title: '',
+            answers: 'Design pages answers, as it works here',
+          ));
         },
       );
 

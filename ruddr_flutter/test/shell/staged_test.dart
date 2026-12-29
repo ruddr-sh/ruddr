@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
@@ -277,8 +278,13 @@ class FailsDrafts extends FakeBackend {
   FailsDrafts() : super(chats: ChatState.atRest);
 
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) async =>
-      throw const Refused('the server is out of reach');
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) async => throw const Refused('the server is out of reach');
 }
 
 /// A backend that holds each stage, bring back and discard until [letGo],
@@ -305,8 +311,23 @@ class HoldsChanges extends FakeBackend {
   }
 
   @override
-  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) =>
-      _hold(() => super.stage(chat, text, sendId: sendId));
+  Future<ChatDraft> stage(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+    String? sendId,
+  }) => _hold(
+    () => super.stage(
+      chat,
+      text,
+      images: images,
+      chips: chips,
+      extra: extra,
+      sendId: sendId,
+    ),
+  );
 
   @override
   Future<ChatDraft> bringBack(ChatId chat, int staged) =>
@@ -349,7 +370,13 @@ class HoldsDraftsThenFails extends FakeBackend {
   void letGo() => _held.complete();
 
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) async {
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) async {
     await _held.future;
     throw const Refused('the server is out of reach');
   }
@@ -360,8 +387,14 @@ class RefusesStage extends FakeBackend {
   RefusesStage() : super(chats: ChatState.atRest);
 
   @override
-  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId}) async =>
-      throw const Refused('the server is out of reach');
+  Future<ChatDraft> stage(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+    String? sendId,
+  }) async => throw const Refused('the server is out of reach');
 }
 
 /// A backend that holds each discard until [letGo], then refuses it, as a
@@ -392,8 +425,22 @@ class FailsTheFirstDraft extends FakeBackend {
   void letGo() => _held.complete();
 
   @override
-  Future<ChatDraft> setDraft(ChatId chat, String text) async {
-    if (!_first) return super.setDraft(chat, text);
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  }) async {
+    if (!_first) {
+      return super.setDraft(
+        chat,
+        text,
+        images: images,
+        chips: chips,
+        extra: extra,
+      );
+    }
     _first = false;
     await _held.future;
     throw const Refused('the server is out of reach');

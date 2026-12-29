@@ -16,6 +16,9 @@ import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
 import '../widgets/glide_list.dart' show GlideRows;
 import '../widgets/wheel_glide.dart' show ScrollSpot;
+import 'draft_sync.dart';
+import 'kept_boxes.dart';
+import 'page_pane.dart' show newNoteDraft;
 import 'pages_state.dart' show pageViewProvider;
 import 'review_code.dart' show CodeLines;
 
@@ -170,7 +173,45 @@ final class ReviewThreadCard extends ReviewCard {
 /// review itself (S206). Each box is its own, as its Send knows it by, and
 /// its note goes on its lines at [at], wherever a commit since moved them.
 final class ReviewNoteBox extends ReviewCard {
-  ReviewNoteBox({this.lines, this.at, this.text});
+  ReviewNoteBox({this.lines, this.at, this.text, this.again = false});
+
+  /// The box of a note you'd begun, on what it kept beside its words
+  /// ([toKept]); null for none.
+  static ReviewNoteBox? ofKept(Object? kept) => switch (kept) {
+    {
+      'file': final String file,
+      'first': final int first,
+      'last': final int last,
+      'side': final String side,
+    } =>
+      ReviewNoteBox(
+        lines: (
+          file: file,
+          first: first,
+          last: last,
+          side: CodeSide.values.asNameMap()[side] ?? CodeSide.head,
+        ),
+        at: (kept as Map)['at'] as String?,
+        again: true,
+      ),
+    {'itself': true} => ReviewNoteBox(again: true),
+    _ => null,
+  };
+
+  /// What its note is on, for its box to keep.
+  Map<String, Object?> toKept() => switch (lines) {
+    final lines? => {
+      'file': lines.file,
+      'first': lines.first,
+      'last': lines.last,
+      'side': lines.side.name,
+      'at': ?at,
+    },
+    null => {'itself': true},
+  };
+
+  /// Whether it opened again on what you'd begun, taking no keys (A533).
+  final bool again;
 
   final CodeLines? lines;
   final String? at;
@@ -290,11 +331,37 @@ class ReviewCardOpen extends Notifier<ReviewCard?> {
 
   /// Opens [card] in place of the one open, with no moment between them
   /// that lets the head go.
-  void open(ReviewCard card) => state = card;
+  void open(ReviewCard card) {
+    state = card;
+    _keepsOn();
+  }
+
+  /// Opens the note you'd begun again, on what it was on, with none open, as
+  /// the review next shows (A533).
+  void openBegun() {
+    if (state != null) return;
+    final box = newNoteDraft(page);
+    if (!ref.read(draftSyncProvider).holds(box).holds) return;
+    state = ReviewNoteBox.ofKept(
+      ref.read(boxBesideProvider.notifier).of(box, noteOn),
+    );
+  }
+
+  /// The new note's box keeps what its note is on while it's open.
+  void _keepsOn() => ref.read(boxBesideProvider.notifier).put(
+    newNoteDraft(page),
+    noteOn,
+    switch (state) {
+      final ReviewNoteBox box => box.toKept(),
+      _ => null,
+    },
+  );
 
   /// Closes the card open; with [card], only while it's the one open.
   void close([ReviewCard? card]) {
-    if (card == null || state == card) state = null;
+    if (card != null && state != card) return;
+    state = null;
+    _keepsOn();
   }
 }
 

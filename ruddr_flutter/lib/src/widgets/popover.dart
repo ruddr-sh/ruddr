@@ -260,6 +260,16 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// (L98).
   OverlayEntry? _windowSheet;
 
+  /// The themes that sheet takes from its control, and the sheet, as last
+  /// built while the control was there.
+  CapturedThemes? _windowThemes;
+  Widget _windowBuilt = const SizedBox.shrink();
+
+  /// Whether the control has been taken out of the tree, from where nothing
+  /// over it can be looked up: until it comes back, in the same frame, or
+  /// goes for good, what floats from it apart shows what it last built.
+  var _away = false;
+
   /// What ticks its growth, and what tells whether it may.
   Ticker? _ticker;
   ValueListenable<TickerModeData>? _tickerMode;
@@ -460,17 +470,28 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     // a portal's would, but not what covers the control.
     final overlay = Overlay.of(context);
     final sheet = _windowSheet = OverlayEntry(
-      builder: (_) => InheritedTheme.captureAll(
-        context,
+      builder: (_) {
+        if (!_away) {
+          _windowThemes = InheritedTheme.capture(
+            from: context,
+            to: overlay.context,
+          );
+        }
         // Built as the overlay lays it out, as it always was: built with
         // the overlay instead, a field in it taking the keys, as Post
-        // review's summary, broke the overlay's build (A241, round 2).
-        LayoutBuilder(
-          builder: (context, _) =>
-              _sheetOver(context, width: widget.sheetWidth!),
-        ),
-        to: overlay.context,
-      ),
+        // review's summary, broke the overlay's build (A241, round 2). The
+        // control may have gone by then, earlier in the same frame, as a
+        // note's does once it's sent from its sheet.
+        final sheet = LayoutBuilder(
+          builder: (context, _) {
+            if (!_away) {
+              _windowBuilt = _sheetOver(context, width: widget.sheetWidth!);
+            }
+            return _windowBuilt;
+          },
+        );
+        return _windowThemes?.wrap(sheet) ?? sheet;
+      },
     );
     overlay.insert(sheet);
   }
@@ -481,6 +502,8 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     if (_portal.isShowing) _portal.hide();
     final sheet = _windowSheet;
     _windowSheet = null;
+    _windowThemes = null;
+    _windowBuilt = const SizedBox.shrink();
     sheet
       ?..remove()
       ..dispose();
@@ -550,6 +573,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     // The sheet stops reading it, whose context can't be looked up from here
     // on, and shows what it last built until it comes back, if it does.
     // Gone for good, it takes the sheet with it (see dispose).
+    _away = true;
     _sheet?._popover = null;
     super.deactivate();
   }
@@ -557,6 +581,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   @override
   void activate() {
     super.activate();
+    _away = false;
     _sheet?._popover = this;
   }
 

@@ -64,6 +64,8 @@ import 'kept_views.dart' show KeptSwitcher;
 import 'review_threads.dart';
 import 'sent_once.dart';
 import '../phone/app_bar.dart';
+import 'draft_sync.dart';
+import 'kept_boxes.dart';
 import 'review_checks.dart';
 import 'review_conversation.dart';
 import 'review_go_to.dart';
@@ -1002,6 +1004,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _cursor.addListener(_cursorMoved);
     _texts.addListener(_textsCame);
     if (widget.expanded) _takeKeys();
+    ref.listenManual(boxesToldProvider, (_, told) {
+      if (told == 0) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(reviewCardProvider(widget.page).notifier).openBegun();
+      });
+    }, fireImmediately: true);
     _listWidth = AnimationController(
       vsync: this,
       value: ref.read(sideWidthsProvider).reviewList,
@@ -1418,9 +1427,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         setState(() => _takeBox(box));
         // One on lines opens under their last line, given the window or
         // docked; one on the review itself takes the focus where its box
-        // stands ([useNoteBoxAtTop]).
-        if (!box.onItself) {
-          if (!_phone) _growThread(null, to: 1);
+        // stands ([useNoteBoxAtTop]). One you'd begun, open again, takes
+        // none.
+        if (!box.onItself && !_phone) _growThread(null, to: 1);
+        if (!box.onItself && !box.again) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted && _composing) _focus.requestFocus();
           });
@@ -3159,6 +3169,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // On its way until the server takes it or refuses it, an answer lost
     // on the way sent again under its id (A338).
     final previews = ref.read(boxPreviewsProvider.notifier);
+    final from = ref.read(draftSyncProvider).sending(newNoteDraft(page));
     final entry = await ref
         .read(goingProvider.notifier)
         .send(
@@ -3166,39 +3177,51 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           // As its button says (S516); a note on the review itself is a
           // note alone.
           (sendId) => switch (via) {
-            _NewVia.draft when !onItself => backend.draftOnLines(
-              page,
-              path,
-              address,
-              kept.text,
-              images: images,
-              chips: kept.chips,
-              sendId: sendId,
+            _NewVia.draft when !onItself => from(
+              (box) => backend.draftOnLines(
+                page,
+                path,
+                address,
+                kept.text,
+                images: images,
+                chips: kept.chips,
+                sendId: sendId,
+                box: box,
+              ),
             ),
-            _NewVia.comment when !onItself => backend.commentOnLines(
-              page,
-              path,
-              address,
-              kept.text,
-              sendId: sendId,
+            _NewVia.comment when !onItself => from(
+              (box) => backend.commentOnLines(
+                page,
+                path,
+                address,
+                kept.text,
+                sendId: sendId,
+                box: box,
+              ),
             ),
-            _NewVia.single when !onItself => backend.commentOnLinesNow(
-              page,
-              path,
-              address,
-              kept.text,
-              sendId: sendId,
+            _NewVia.single when !onItself => from(
+              (box) => backend.commentOnLinesNow(
+                page,
+                path,
+                address,
+                kept.text,
+                sendId: sendId,
+                box: box,
+              ),
             ),
-            _ => backend.noteOnPage(
-              page,
-              version: 0,
-              path: path,
-              text: '',
-              address: address,
-              words: kept.text,
-              images: images,
-              chips: kept.chips,
-              sendId: sendId,
+            _ => from(
+              (box) => backend.noteOnPage(
+                page,
+                version: 0,
+                path: path,
+                text: '',
+                address: address,
+                words: kept.text,
+                images: images,
+                chips: kept.chips,
+                sendId: sendId,
+                box: box,
+              ),
             ),
           },
           // Add single comment ends once the server answered alone: its

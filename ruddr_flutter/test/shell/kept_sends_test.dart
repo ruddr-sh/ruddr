@@ -2,11 +2,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/goals.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/kept_box_draft.dart';
 import 'package:ruddr_flutter/src/shell/kept_sends.dart';
 
 // The file a device keeps what waits for the server in (A515; chat.md,
@@ -99,6 +102,98 @@ void main() {
     await file.written;
 
     expect((kept, file.file.existsSync()), (true, false));
+  });
+
+  test(
+    'Given a new thread begun in chat 4, with its title, its picture and its chip, that the server does not have, '
+    'when the device keeps it and reads it at its next start, '
+    'then it is as you left it.',
+    () async {
+      final begun = KeptBoxDraft(
+        place: DraftPlace.chat(const ChatId(4), 'thread'),
+        at: DateTime.utc(2026, 11, 6, 14, 30),
+        over: 7,
+        draft: const BoxDraft(
+          text: 'Look at  in #docs/belt.md',
+          chips: [
+            MessageChip(
+              kind: ChipKind.file,
+              start: 12,
+              end: 25,
+              value: 'docs/belt.md',
+            ),
+          ],
+          title: 'Round 5',
+          extra: '{"from":{"item":"i4"}}',
+        ),
+        pictures: [
+          (
+            image: YourImage(
+              name: 'gauge.png',
+              bytes: Uint8List.fromList([137, 80, 78, 71]),
+            ),
+            at: 8,
+          ),
+        ],
+      );
+
+      file.keep(KeptSends('pairing-1', const [], boxes: [begun]));
+      await file.written;
+      final read = await KeptSendsFile(file.file).read();
+
+      final KeptBoxDraft(:place, :at, :over, :draft, :pictures) =
+          read.boxes.single;
+      expect(place, begun.place);
+      expect((at.toUtc(), over, draft), (begun.at, 7, begun.draft));
+      expect(pictures.single, begun.pictures.single);
+    },
+  );
+
+  test("Given a new chat's box with its role and agent picked, no word in it, "
+      'when the device keeps it and reads it at its next start, '
+      'then the picks are as you left them.', () async {
+    const picks = NewChatDraft(
+      project: ProjectId(2),
+      folder: '/srv/atlas',
+      kind: AgentKind.codex,
+      kindChosen: true,
+      role: 'reviewer',
+      roleChosen: true,
+      effort: 'high',
+      seed: 'as56',
+      name: 'Crates',
+    );
+
+    file.keep(
+      KeptSends(
+        'pairing-1',
+        const [],
+        boxes: [
+          KeptBoxDraft(
+            place: const DraftPlace.newChat('w1-7'),
+            at: DateTime.utc(2026, 11, 6, 14, 30),
+            draft: const BoxDraft(newChat: picks),
+          ),
+        ],
+      ),
+    );
+    await file.written;
+    final read = await KeptSendsFile(file.file).read();
+
+    expect(read.boxes.single.draft.newChat, picks);
+  });
+
+  test('Given a file from a build before boxes were kept, '
+      'when this build reads it, '
+      'then its reply is there, and no box.', () {
+    final kept = KeptSendsFile.encode(KeptSends('pairing-1', [_reply()]));
+
+    final read = KeptSendsFile.decode(kept);
+
+    expect(
+      (kept.contains('boxes'), read.sends.length, read.boxes.length),
+      (false, 1, 0),
+    );
   });
 
   test('Given a file that was cut short, '

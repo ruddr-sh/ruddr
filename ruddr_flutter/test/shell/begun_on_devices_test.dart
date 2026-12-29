@@ -1,0 +1,516 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
+import 'package:ruddr_flutter/src/shell/composer_images.dart' show ImageChip;
+import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
+import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
+
+import '../support/app.dart';
+import '../support/begun.dart';
+import '../support/captures.dart' show setDesktopDrawingSize;
+import '../support/decision_fixtures.dart';
+import '../support/decision_panel.dart';
+import '../support/fixtures.dart';
+import '../support/handed_view.dart' show closeRuddr;
+import '../support/images.dart' hide typeInComposer;
+import '../support/motion.dart' show midMotion, opacityOf, settle;
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import '../support/phone_decision.dart';
+import '../support/semantics.dart';
+import '../support/shortcuts.dart' show picksIn;
+import 'composer_test.dart' show written;
+import 'new_chat_draft_test.dart' show draftLines;
+import 'page_pane_test.dart' show pageWords;
+import 'staged_test.dart' show pressCtrlS, serverStages;
+
+// What you've begun writing on one of your devices, on the other (A533;
+// chat.md, *Your draft follows you*): the server keeps it, with its pictures
+// where they stood and its chips.
+
+/// P8's box, as the server keeps it.
+final p8Box = DraftPlace.decision(DecisionsPage.p8.id);
+
+/// A picture of 320 by 160, in the box before "then the belt".
+final gauge = searchScreen(width: 320, height: 160);
+
+/// Your phone has put [gauge] up, and writes in P8's box "Look at", the
+/// picture, "in #docs/belt.md", whose file it picked.
+Future<void> phoneWritesInP8(FakeBackend backend) async {
+  final id = await backend.boxDrafts.putUp(
+    YourImage(name: 'gauge.png', bytes: gauge),
+  );
+  backend.boxDrafts.write(
+    p8Box,
+    BoxDraft(
+      text: 'Look at  in #docs/belt.md',
+      images: [DraftImage(id: id, name: 'gauge.png', at: 8)],
+      chips: const [
+        MessageChip(
+          kind: ChipKind.file,
+          start: 12,
+          end: 25,
+          value: 'docs/belt.md',
+        ),
+      ],
+    ),
+  );
+}
+
+/// Opens Search on the desktop on [backend], with [overrides].
+Future<void> openSearch(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
+  setDesktopDrawingSize(tester);
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    overrides: overrides,
+  );
+  await showChat(tester, ChatState.search.id);
+}
+
+void main() {
+  readsSemantics();
+
+  group('Given P8 open on the desktop, its box empty,', () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = DecisionsPage.backend();
+    });
+
+    group(
+      'when your phone writes "Look at", pastes gauge.png and picks docs/belt.md in its box,',
+      () {
+        Future<void> hearIt(WidgetTester tester) async {
+          await showDecision(tester, backend, DecisionsPage.p8.id);
+          await phoneWritesInP8(backend);
+          await deliver(tester);
+          await settle(tester);
+        }
+
+        testWidgets('then the box has the picture where it stood.', (
+          tester,
+        ) async {
+          await hearIt(tester);
+
+          expect(
+            drawnInField(tester, decisionWords),
+            startsWith('Look at <1> in '),
+          );
+        });
+
+        testWidgets("then the picture's chip shows it.", (tester) async {
+          await hearIt(tester);
+
+          expect(imageOf(gauge, within: find.byType(ImageChip)), findsOne);
+        });
+
+        testWidgets('then the file stands as its chip.', (tester) async {
+          await hearIt(tester);
+
+          expect(picksIn(tester, decisionWords), ['#docs/belt.md']);
+        });
+      },
+    );
+
+    testWidgets('when your phone writes "A, then." there and sends it, '
+        'then the box is empty again.', (tester) async {
+      await showDecision(tester, backend, DecisionsPage.p8.id);
+      backend.boxDrafts.write(p8Box, const BoxDraft(text: 'A, then.'));
+      await deliver(tester);
+
+      backend.boxDrafts.emptied(p8Box, 'from-the-phone');
+      await deliver(tester);
+
+      expect(heldIn(tester, decisionWords), isEmpty);
+    });
+  });
+
+  testWidgets(
+    'Given "Look at", gauge.png and docs/belt.md in P8\'s box from the desktop, '
+    'when you open P8 on your phone, '
+    'then its box has the picture where it stood.',
+    (tester) async {
+      final backend = DecisionsPage.backend();
+      await phoneWritesInP8(backend);
+
+      await showPhoneDecision(tester, backend, DecisionsPage.p8.id);
+
+      expect(
+        drawnInField(tester, decisionField),
+        startsWith('Look at <1> in '),
+      );
+    },
+  );
+
+  group(
+    "Given gauge.png's bytes on their way from your phone to P8's box,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> read;
+
+      setUp(() {
+        backend = DecisionsPage.backend();
+      });
+
+      /// P8 open, your phone's words and its picture's chip in its box.
+      Future<void> showIt(WidgetTester tester) async {
+        read = Completer<void>();
+        backend.boxDrafts.readsWait.add(read.future);
+        await showDecision(tester, backend, DecisionsPage.p8.id);
+        await phoneWritesInP8(backend);
+        await deliver(tester);
+        await settle(tester);
+      }
+
+      testWidgets('when the box takes your words, '
+          "then the picture's chip stands in it at once.", (tester) async {
+        await showIt(tester);
+
+        expect(
+          (
+            find.byType(ImageChip).evaluate().length,
+            imageOf(gauge, within: find.byType(ImageChip)).evaluate().length,
+          ),
+          (1, 0),
+        );
+      });
+
+      testWidgets('when they come and half a fade passes, '
+          'then the picture is fading in on its chip.', (tester) async {
+        await showIt(tester);
+
+        read.complete();
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(midMotion);
+
+        expect(
+          opacityOf(tester, imageOf(gauge, within: find.byType(ImageChip))),
+          inExclusiveRange(0, 1),
+        );
+      });
+
+      testWidgets('when you send the note, '
+          'then the server has the picture with it.', (tester) async {
+        await showIt(tester);
+
+        await tester.tap(footSend);
+        await deliver(tester);
+
+        final (chat, sent) = backend.sentImages.single;
+        expect(
+          (chat, sent.name, sent.id),
+          (DecisionsPage.p8.chat, 'gauge.png', 'picture-1'),
+        );
+      });
+    },
+  );
+
+  group('Given a new chat on your phone, "Sort the crates." in its box,', () {
+    late FakeBackend backend;
+    const crates = DraftPlace.newChat('from-the-phone');
+
+    setUp(() {
+      backend = FakeBackend(chats: ChatState.atRest);
+      backend.boxDrafts.write(
+        crates,
+        const BoxDraft(
+          text: 'Sort the crates.',
+          newChat: NewChatDraft(kind: AgentKind.claude, seed: 'as56'),
+        ),
+      );
+    });
+
+    testWidgets('when you open Ruddr on the desktop, '
+        'then its list has the Draft row.', (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await settle(tester);
+
+      expect(draftLines(tester), ['Draft: Sort the crates.']);
+    });
+  });
+
+  testWidgets('Given a page open on the desktop, no note begun, '
+      'when your phone begins a note on its rule, '
+      'then no card opens here by itself.', (tester) async {
+    final backend = PagesPage.backend();
+    await startWithPage(tester, backend, FakePageWeb());
+    await openPageIn(tester);
+
+    backend.boxDrafts.write(
+      DraftPlace.page(PagesPage.id),
+      const BoxDraft(
+        text: 'Too hard?',
+        extra: '{"on":{"path":"li","text":"Try it"}}',
+      ),
+    );
+    await deliver(tester);
+    await letPageSettle(tester);
+
+    expect(pageWords, findsNothing);
+  });
+
+  testWidgets(
+    'Given "Both widths." typed in Search on the desktop and gone to the server, '
+    'when your phone writes "Both widths, please." there, '
+    'then the box holds what your phone wrote.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.search.id);
+      await writeInComposer(tester, 'Both widths.');
+      await tester.pump(draftPause);
+      await deliver(tester);
+
+      backend.writeDraftElsewhere(ChatState.search.id, 'Both widths, please.');
+      await deliver(tester);
+
+      expect(written(tester), 'Both widths, please.');
+    },
+  );
+
+  testWidgets(
+    "Given gauge.png after the words your phone wrote in Search's box, "
+    'when you click its × on the desktop, quit Ruddr and open Search again, '
+    'then the box holds the words, no picture with them.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      final id = await backend.boxDrafts.putUp(
+        YourImage(name: 'gauge.png', bytes: gauge),
+      );
+      backend.writeDraftElsewhere(
+        ChatState.search.id,
+        'Look at the belt',
+        box: BoxDraft(
+          text: 'Look at the belt',
+          images: [DraftImage(id: id, name: 'gauge.png')],
+        ),
+      );
+      await openSearch(tester, backend);
+
+      await tester.tap(find.bySemanticsLabel('Remove image 1'));
+      await tester.pump();
+      await closeRuddr(tester);
+      await openSearch(tester, backend);
+
+      expect(
+        (written(tester), find.byType(ImageChip).evaluate().length),
+        ('Look at the belt', 0),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given gauge.png on its way up from Search\'s box, after the "Look at " you wrote, '
+    'when you stage them, the picture gets there, you quit Ruddr, open Search again and bring them back, '
+    'then the box has the picture where it stood.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      final up = Completer<void>();
+      backend.boxDrafts.putUpsWait.add(up.future);
+      await openSearch(
+        tester,
+        backend,
+        overrides: [GivenImages(clipboard: gauge).override],
+      );
+      await tester.tap(composerField);
+      await type(tester, composerField, 'Look at ');
+      await pasteWithCtrlV(tester);
+
+      await pressCtrlS(tester);
+      await tester.pump();
+      up.complete();
+      await deliver(tester);
+      await settle(tester);
+      await closeRuddr(tester);
+      await openSearch(tester, backend);
+      await tester.tap(composerField);
+      await tester.pump();
+      await pressCtrlS(tester);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(drawnInComposer(tester), startsWith('Look at <1>'));
+    },
+  );
+
+  testWidgets(
+    'Given "Look at " staged from Search\'s box with gauge.png, which is still on its way up, '
+    'when you send B it is., '
+    'then the server has it, though not the staged message yet.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      final up = Completer<void>();
+      backend.boxDrafts.putUpsWait.add(up.future);
+      await openSearch(
+        tester,
+        backend,
+        overrides: [GivenImages(clipboard: gauge).override],
+      );
+      await tester.tap(composerField);
+      await type(tester, composerField, 'Look at ');
+      await pasteWithCtrlV(tester);
+      await pressCtrlS(tester);
+      await settle(tester);
+
+      await sendFromComposer(tester, 'B it is.');
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        (
+          sent: [for (final (_, words) in backend.sent) words],
+          staged: serverStages(backend),
+        ).toString(),
+        '(sent: [B it is.], staged: [])',
+      );
+      up.complete();
+      await deliver(tester);
+      await settle(tester);
+    },
+  );
+
+  testWidgets(
+    'Given "Look at " staged from Search\'s box with gauge.png, which is still on its way up, and Next, the dials written since, '
+    'when the picture gets there, '
+    'then the server has the staged message, and the box keeps Next, the dials.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      final up = Completer<void>();
+      backend.boxDrafts.putUpsWait.add(up.future);
+      await openSearch(
+        tester,
+        backend,
+        overrides: [GivenImages(clipboard: gauge).override],
+      );
+      await tester.tap(composerField);
+      await type(tester, composerField, 'Look at ');
+      await pasteWithCtrlV(tester);
+      await pressCtrlS(tester);
+      await settle(tester);
+      await type(tester, composerField, 'Next, the dials');
+      await tester.pump(draftPause);
+      await deliver(tester);
+
+      up.complete();
+      await deliver(tester);
+      await settle(tester);
+
+      expect(
+        (box: written(tester), staged: serverStages(backend).length).toString(),
+        '(box: Next, the dials, staged: 1)',
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a message staged in Search on your phone, gauge.png after its "Look at ", '
+    'when you bring it back on the desktop, '
+    'then the box has the picture where it stood.',
+    (tester) async {
+      final backend = FakeBackend(chats: ChatState.atRest);
+      final id = await backend.boxDrafts.putUp(
+        YourImage(name: 'gauge.png', bytes: gauge),
+      );
+      await backend.stage(
+        ChatState.search.id,
+        'Look at , then the belt',
+        images: [DraftImage(id: id, name: 'gauge.png', at: 8)],
+      );
+      await openSearch(tester, backend);
+      await tester.tap(composerField);
+      await tester.pump();
+
+      await pressCtrlS(tester);
+      await deliver(tester);
+      await settle(tester);
+
+      expect(drawnInComposer(tester), startsWith('Look at <1> '));
+    },
+  );
+
+  group(
+    'Given a new chat open on the desktop, "Sort the crates." in its box and on the server,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(chats: ChatState.atRest);
+      });
+
+      /// Writes the new chat's words, and says the id it's kept by.
+      Future<String> writeIt(WidgetTester tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: backend, frame: FakeFrame());
+        await tapPlus(tester);
+        await writeInComposer(tester, 'Sort the crates.');
+        await tester.pump(draftPause);
+        await deliver(tester);
+        return backend.boxDrafts.held.keys.single.key;
+      }
+
+      Future<void> sendFromThePhone(WidgetTester tester, String id) async {
+        await backend.launch(
+          kind: AgentKind.claude,
+          folder: ChatState.search.folder!,
+          task: 'Sort the crates.',
+          seed: 'as56',
+          sendId: id,
+        );
+        await deliver(tester);
+        await settle(tester);
+      }
+
+      testWidgets('when your phone sends it, '
+          'then the desktop goes on in its chat, the box empty.', (
+        tester,
+      ) async {
+        final id = await writeIt(tester);
+
+        await sendFromThePhone(tester, id);
+
+        expect(
+          (
+            find
+                .descendant(
+                  of: find.byType(ThreadView),
+                  matching: find.text('Sort the crates.', findRichText: true),
+                )
+                .evaluate()
+                .length,
+            written(tester),
+          ),
+          (1, ''),
+        );
+      });
+
+      testWidgets('when your phone sends it, and you write on in the box, '
+          "then what you write is its chat's draft, and no new chat's.", (
+        tester,
+      ) async {
+        final id = await writeIt(tester);
+        await sendFromThePhone(tester, id);
+
+        await writeInComposer(tester, 'By dock.');
+        await tester.pump(draftPause);
+        await deliver(tester);
+
+        final (_, words) = backend.draftsWritten.single;
+        expect((words, backend.boxDrafts.held.length), ('By dock.', 0));
+      });
+    },
+  );
+}

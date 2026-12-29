@@ -16,6 +16,7 @@ import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'composer.dart' show MessageBox;
+import 'kept_boxes.dart' show boxBesideProvider;
 
 /// What a chat's box sets as it sends (goals.md, *The box's ◎ sets one*):
 /// a goal, or a loop at its interval. None is a message.
@@ -51,25 +52,36 @@ final class LoopAim extends BoxAim {
 }
 
 /// What each chat's box sets as it sends, by the key its chat is drawn with
-/// ([Composer.draft]), as its images wait by it: none for a message. Only
-/// this device holds them, in memory.
+/// ([Composer.draft]), as its images wait by it: none for a message. The
+/// box's draft keeps it beside its words ([boxBesideProvider]; S748).
 final boxAimsProvider = NotifierProvider<BoxAims, Map<Object?, BoxAim>>(
   BoxAims.new,
 );
 
 class BoxAims extends Notifier<Map<Object?, BoxAim>> {
+  static const _name = 'aim';
+
   @override
-  Map<Object?, BoxAim> build() => const {};
+  Map<Object?, BoxAim> build() => {
+    for (final MapEntry(:key, :value) in ref.watch(boxBesideProvider).entries)
+      key: ?switch (value[_name]) {
+        'goal' => const GoalAim(),
+        {'loop': final int? seconds} => LoopAim(seconds),
+        _ => null,
+      },
+  };
 
   /// [box] sets [aim] as it sends.
-  void set(Object? box, BoxAim aim) => state = {...state, box: aim};
+  void set(Object? box, BoxAim aim) =>
+      ref.read(boxBesideProvider.notifier).put(box, _name, switch (aim) {
+        GoalAim() => 'goal',
+        LoopAim(:final everySeconds) => {'loop': everySeconds},
+      });
 
   /// [box] sends a message again, as the chip's ✕ makes it, or as what it
   /// set went.
-  void clear(Object? box) {
-    if (!state.containsKey(box)) return;
-    state = {...state}..remove(box);
-  }
+  void clear(Object? box) =>
+      ref.read(boxBesideProvider.notifier).put(box, _name, null);
 }
 
 /// [words] as [aim] sends them, and the [chips] picked in them where they

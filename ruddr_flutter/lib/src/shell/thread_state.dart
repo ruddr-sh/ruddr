@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/misc.dart' show KeepAliveLink;
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
@@ -21,6 +22,7 @@ import 'chat_map_state.dart';
 import 'composer.dart';
 import 'draft_sync.dart';
 import 'chat_models.dart';
+import 'kept_boxes.dart';
 import 'kept_sends.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -275,11 +277,6 @@ const _queuedFirst = Duration(seconds: 1);
 /// server confirms or refuses it*).
 const _landing = Duration(seconds: 10);
 
-/// How long a message of yours is on its way before this device keeps it,
-/// whether or not the server was lost meanwhile: an ordinary one, answered
-/// long before, is never written.
-const _keptAfter = Duration(seconds: 1);
-
 /// A message you took back before the server answered it (A515), with
 /// Cancel here or on another device: it ends as one refused does, its row
 /// in its chat's threads as it was, and nothing says why.
@@ -390,7 +387,8 @@ final chatThreadItemsProvider = NotifierProvider.autoDispose
 
 /// What the box a reply in [thread] is written in is known by, which
 /// keeps it while the app runs.
-Object threadDraft(ChatThreadId thread) => ('thread', thread);
+KeptBox threadDraft(ChatThreadId thread) =>
+    PlaceBox(DraftPlace(DraftPlaceKind.thread, thread.value));
 
 /// What the box a message of yours in [chat] is written in is known by: in
 /// [thread], its reply's; else the chat's composer's, by the key it is
@@ -2581,7 +2579,11 @@ class ThreadNotifier extends Notifier<Thread> {
     DraftAsSent? waited,
   }) async {
     _unanswered.add(id);
-    final draft = waited ?? ref.read(draftSyncProvider).asSent(chat);
+    // Its box, whose draft goes with it: its thread's reply's, or the
+    // chat's.
+    final box = boxOf(chat, thread, ref.read(chatKeysProvider));
+    final sync = ref.read(draftSyncProvider);
+    final draft = waited ?? sync.asSent(box);
     final bool lost;
     try {
       lost = await answerLost(() async {
@@ -2605,16 +2607,20 @@ class ThreadNotifier extends Notifier<Thread> {
             };
             final at = ref.read(clockProvider).now();
             final backend = ref.read(backendProvider);
+            final from = sync.sending(box, waited: waited);
             await acts.act(
               [if (row != null) writing(row, at: at)],
               () async => switch (await _untilTaken(
                 id,
-                (_) => backend.writeInThread(
-                  thread,
-                  text,
-                  images: images,
-                  chips: chips,
-                  sendId: sendId,
+                (_) => from(
+                  (box) => backend.writeInThread(
+                    thread,
+                    text,
+                    images: images,
+                    chips: chips,
+                    sendId: sendId,
+                    box: box,
+                  ),
                 ),
                 draft: draft,
                 waited: waited != null,
@@ -2630,7 +2636,6 @@ class ThreadNotifier extends Notifier<Thread> {
               ],
             );
           case null:
-            final sync = ref.read(draftSyncProvider);
             // One that waited may come after a draft written since, on
             // another device too, which the window can't know yet: it leaves
             // the draft, which goes once it went, by its answer or its line.
@@ -2768,8 +2773,10 @@ class ThreadNotifier extends Notifier<Thread> {
       return sends.letGo(kept.sendId);
     }
     final draft = DraftAsSent(to.draft);
-    if (thread == null && !to.keepsDraft) {
-      ref.read(draftSyncProvider).goesOn(chat, draft);
+    if (!to.keepsDraft) {
+      ref
+          .read(draftSyncProvider)
+          .goesOn(boxOf(chat, thread, ref.read(chatKeysProvider)), draft);
     }
     final message = YourMessage(
       id: 'sending:${_sent++}',
@@ -2880,11 +2887,15 @@ class ThreadNotifier extends Notifier<Thread> {
           ),
         ),
       );
+      // Its words are the send's to keep now.
+      ref
+          .read(draftSyncProvider)
+          .went(boxOf(chat, thread, ref.read(chatKeysProvider)));
     }
 
     final back = _backs[id] = Completer<bool>();
     final turn = ref.read(sendTurnsProvider).take(chat.value, waits: waited);
-    final soon = _keepsSoon[id] = Timer(_keptAfter, keep);
+    final soon = _keepsSoon[id] = Timer(keptAfter, keep);
     void waits() {
       if (!again()) return;
       waited = turn.waits = true;

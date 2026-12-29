@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/acts.dart' show Acts;
@@ -64,8 +63,8 @@ typedef PassOn = bool Function(String answer, {required bool leaves});
 /// alone, for a note, which reopens a closed one (A383). Your answer on its
 /// way reads as taken, and takes no other press until the server takes it
 /// or refuses it (L197); why the last you gave didn't go stands under the
-/// box. What it holds is the decision's, kept while the window runs
-/// ([decisionFieldProvider]).
+/// box. What it holds is the decision's ([decisionFieldProvider]), kept as
+/// every box's is.
 class DecisionFoot extends HookConsumerWidget {
   const DecisionFoot({
     super.key,
@@ -197,7 +196,6 @@ class DecisionFoot extends HookConsumerWidget {
     Widget boxIn(double width) => BoxInRoom(
       child: MessageBox(
         draft: decisionDraft(id),
-        words: DecisionBoxWords(id),
         look: phone ? BoxLook.phone : BoxLook.decision,
         focus: focus,
         send: picked ? BoxSend.none : BoxSend.always,
@@ -601,26 +599,6 @@ String queuedFor(Chat? agent, String name) => switch (agent) {
   final agent? when awayFromNotes(agent) => 'Queued till $name is back',
   _ => 'Queued for $name',
 };
-
-/// What decision [id]'s message box holds, kept in its field with what you
-/// picked and pinned ([decisionFieldProvider]): what you type goes there,
-/// and what comes back to it, as words that didn't go, comes into the box.
-class DecisionBoxWords implements BoxWords {
-  const DecisionBoxWords(this.id);
-
-  final DecisionId id;
-
-  @override
-  String read(WidgetRef ref) => ref.read(decisionFieldProvider(id)).words;
-
-  @override
-  void write(WidgetRef ref, String text) =>
-      ref.read(decisionFieldProvider(id).notifier).write(text);
-
-  @override
-  ProviderListenable<String> get kept =>
-      decisionFieldProvider(id).select((field) => field.words);
-}
 
 /// Gives [focus] the keys when decision [id]'s field is asked for them, as a
 /// check's card's Note asks: as what calls it shows, or later while it does.

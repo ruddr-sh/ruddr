@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_choice_menu.dart';
@@ -54,7 +55,8 @@ final class RefusingSaves extends FakeBackend {
       );
 
   @override
-  Future<Note> saveNote(Note note) async => throw StateError('Save refused');
+  Future<Note> saveNote(Note note, {DraftPlace? box}) async =>
+      throw StateError('Save refused');
 }
 
 /// kestrel's one note, "Retry notes", on a server that holds its first
@@ -76,8 +78,8 @@ final class RefusesHeldSave extends FakeBackend {
   final refuse = Completer<void>();
 
   @override
-  Future<Note> saveNote(Note note) async {
-    if (saving.isCompleted) return super.saveNote(note);
+  Future<Note> saveNote(Note note, {DraftPlace? box}) async {
+    if (saving.isCompleted) return super.saveNote(note, box: box);
     saving.complete();
     await refuse.future.timeout(const Duration(seconds: 30));
     throw StateError('Autosave refused');
@@ -113,9 +115,9 @@ final class LateMoveAnswer extends FakeBackend {
   }
 
   @override
-  Future<Note> saveNote(Note note) {
+  Future<Note> saveNote(Note note, {DraftPlace? box}) {
     saved.add(note);
-    return super.saveNote(note);
+    return super.saveNote(note, box: box);
   }
 }
 

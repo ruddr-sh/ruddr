@@ -16,6 +16,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/whole_pixels.dart';
+import 'composer_images.dart' show pictureBytesOf;
 import 'image_marks.dart';
 import 'message_text.dart';
 
@@ -85,10 +86,9 @@ class MessageImages extends StatelessWidget {
       shots: [
         if (message.sending case Sending(:final images))
           for (final (index, image) in images.indexed)
-            MessageShot(
+            YourShot(
               key: ValueKey(index),
-              bytes: image.bytes,
-              label: image.name,
+              image: image,
               number: numberOf(index),
             )
         else
@@ -158,6 +158,22 @@ class _RenderSpacedWrap extends RenderWrap {
       (direction == Axis.horizontal && childCount > 1
           ? spacing * (childCount - 1)
           : 0);
+}
+
+/// An image of yours that this device has, as one of a message on its way,
+/// or that another put up (A533), whose box stands empty until it's read.
+class YourShot extends ConsumerWidget {
+  const YourShot({super.key, required this.image, required this.number});
+
+  final YourImage image;
+  final int? number;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MessageShot(
+    bytes: pictureBytesOf(ref, image),
+    label: image.name,
+    number: number,
+  );
 }
 
 /// An image of a message of yours that the server keeps, read by its [id]:

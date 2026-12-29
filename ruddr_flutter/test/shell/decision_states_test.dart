@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
@@ -66,6 +67,7 @@ class HeldAnswersBackend extends FakeBackend {
     List<YourImage> images = const [],
     bool withNotes = false,
     String? sendId,
+    DraftPlace? box,
   }) async {
     if (asked++ > 0) {
       await _taken.future;
@@ -82,6 +84,7 @@ class HeldAnswersBackend extends FakeBackend {
       images: images,
       withNotes: withNotes,
       sendId: sendId,
+      box: box,
     );
     _taken.complete();
     return entry;

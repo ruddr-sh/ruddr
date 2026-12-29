@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart' show MessageChip;
@@ -50,6 +51,7 @@ class KeepsReplies extends FakeBackend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   }) async {
     sendIds.add(sendId);
     return Threaded.threads.singleWhere((each) => each.id == thread);

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/project.dart' show Note;
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -148,11 +149,11 @@ class HeldSaves extends FakeBackend {
   }
 
   @override
-  Future<Note> saveNote(Note note) async {
+  Future<Note> saveNote(Note note, {DraftPlace? box}) async {
     final held = Completer<void>();
     _held.add(held);
     await held.future;
-    return super.saveNote(note);
+    return super.saveNote(note, box: box);
   }
 }
 

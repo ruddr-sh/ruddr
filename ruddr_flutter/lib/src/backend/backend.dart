@@ -11,6 +11,7 @@ import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
 import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
+import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -558,11 +559,39 @@ abstract interface class Backend {
   /// agent is up (SPEC §21), before it goes in.
   Future<void> cancel(ChatId chat, String message);
 
-  /// Writes [text] as what you're writing in [chat], for every device, empty
-  /// text clearing it, and answers with the draft the server stored, with
-  /// its number. Each device watching the chat's thread gets it too (SPEC
-  /// §6).
-  Future<ChatDraft> setDraft(ChatId chat, String text);
+  /// Writes [text] as what you're writing in [chat], for every device, with
+  /// its [images] in their places, its [chips] and what the app keeps beside
+  /// them, [extra] (S748; [BoxDraft]), empty for nothing: with none, as from
+  /// an app before it, what stood there stays. None of text or pictures
+  /// clears it.
+  /// Answers with the draft the server stored, with its number. Each device
+  /// watching the chat's thread gets it too (SPEC §6).
+  Future<ChatDraft> setDraft(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+  });
+
+  /// What you're writing in every box but a chat's own and an issue's
+  /// (S748's drafts.watch; chat.md, *Your draft follows you*): each box that
+  /// holds something, whole, then each as it changes, on any device; whole
+  /// again after a drop.
+  Stream<DraftsTold> watchDrafts();
+
+  /// Keeps [draft] as what the box at [place] holds, for every device
+  /// (S748): the last write wins. One that holds nothing clears it. Answers
+  /// with the draft stored, with its number, one count for every box's.
+  Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft);
+
+  /// Puts up [image], one you put in a box, for its draft and what you send
+  /// from it to name (S748), and answers with its id.
+  Future<String> putUpImage(YourImage image);
+
+  /// The bytes of the picture [id] of a draft ([putUpImage]), as another
+  /// device put it up.
+  Future<Uint8List> draftImage(String id);
 
   /// [chat]'s map (S119's chat.map; scroll.md): its history in stretches,
   /// the oldest first, and where each of its days starts, by which its
@@ -570,14 +599,22 @@ abstract interface class Backend {
   /// has none for it. The chat's stream brings what changes in it.
   Future<ChatMap> chatMap(ChatId chat);
 
-  /// Stages [text], the words of [chat]'s box, on top of its staged
-  /// messages, and clears its draft, as a send does (S118; chat.md, *Stage
-  /// a message, send another, bring it back*): the staged message's id is
-  /// the number of the draft it answers with, its staged messages with it.
-  /// Each device watching the chat's thread gets that draft too. With
-  /// [sendId], the app's id for it, it's staged once (S714): a call again
-  /// with it answers as the first did, and stages nothing more.
-  Future<ChatDraft> stage(ChatId chat, String text, {String? sendId});
+  /// Stages [text], the words of [chat]'s box, with what else it holds, as
+  /// [setDraft] takes it, on top of its staged messages, and clears its
+  /// draft, as a send does (S118; chat.md, *Stage a message, send another,
+  /// bring it back*): the staged message's id is the number of the draft it
+  /// answers with, its staged messages with it. Each device watching the
+  /// chat's thread gets that draft too. With [sendId], the app's id for it,
+  /// it's staged once (S714): a call again with it answers as the first did,
+  /// and stages nothing more.
+  Future<ChatDraft> stage(
+    ChatId chat,
+    String text, {
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
+    String? extra,
+    String? sendId,
+  });
 
   /// Brings [chat]'s staged message [staged] back as its draft, the
   /// draft's words, when it holds any, staged in its place in the same
@@ -714,7 +751,7 @@ abstract interface class Backend {
   /// Its images (L114) go with it: those the server keeps by their ids, and
   /// the new ones' bytes. The note it returns has each image in its place,
   /// by the id the server keeps it as, the new ones with their bytes still.
-  Future<Note> saveNote(Note note);
+  Future<Note> saveNote(Note note, {DraftPlace? box});
 
   /// The bytes of note [note]'s image [id], one its text carries (L114).
   Future<Uint8List> noteImage(String note, String id);
@@ -785,6 +822,7 @@ abstract interface class Backend {
     int? pageVersion,
     List<YourImage> images = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Your answer to decision [id]: [options] of [version], the one you saw,
@@ -806,6 +844,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     bool withNotes = false,
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Deletes your [note], as `n3`, on decision [id], a page's question,
@@ -831,6 +870,7 @@ abstract interface class Backend {
     String text, {
     List<YourImage> images = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Clears decision [id]'s mark for a reply you haven't seen, as the window
@@ -953,6 +993,7 @@ abstract interface class Backend {
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Your [words] in page [id]'s note [note], as `n3`, with the [images]
@@ -966,6 +1007,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Resolves page [id]'s note [note], as `n3`, as you, from its card's
@@ -1008,6 +1050,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Clears page [id]'s mark for a reply you haven't seen, and with
@@ -1129,6 +1172,7 @@ abstract interface class Backend {
     String ask, {
     bool keepAsk = true,
     String? sendId,
+    DraftPlace? box,
   });
 
   /// New reviewer's Start reviewer (S567): a new chat in the review's
@@ -1148,6 +1192,7 @@ abstract interface class Backend {
     String? effort,
     bool keepAsk = true,
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Undo of [giveReview] or [startReviewer] (S567): review [page] is
@@ -1196,6 +1241,7 @@ abstract interface class Backend {
     ChatId chat,
     String ask, {
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Start on New coordinator: a new chat in the project, named after the
@@ -1217,6 +1263,7 @@ abstract interface class Backend {
     String? effort,
     IssueFirstNote? note,
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Undo of [giveIssue] or [startIssueCoordinator]: the issue is linked to
@@ -1312,6 +1359,7 @@ abstract interface class Backend {
     List<MessageChip> chips = const [],
     bool drafts = false,
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Draft reply in note [note]'s thread on project [project]'s issue
@@ -1326,6 +1374,7 @@ abstract interface class Backend {
     String? note,
     String words, {
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Writes [text] as project [project]'s issue [number]'s box's draft
@@ -1342,6 +1391,8 @@ abstract interface class Backend {
     int number,
     String text, {
     bool note = false,
+    List<DraftImage> images = const [],
+    List<MessageChip> chips = const [],
   });
 
   // ---- What you haven't posted on GitHub (A398; S709; github.md, *Drafts
@@ -1564,6 +1615,7 @@ abstract interface class Backend {
     PageId page,
     String words, {
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Your [words] in GitHub's thread [thread] of PR review [page], by its
@@ -1582,6 +1634,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Draft comment in note [note]'s thread of PR review [page] (S258's
@@ -1594,6 +1647,7 @@ abstract interface class Backend {
     String note,
     String words, {
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Your edit of the draft in note [note]'s thread of PR review [page]
@@ -1607,6 +1661,7 @@ abstract interface class Backend {
     String note,
     String words, {
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Make it the draft, on the agent's answer [answer], by its id, in PR
@@ -1642,6 +1697,7 @@ abstract interface class Backend {
     int thread,
     String words, {
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Start a review, or Add review comment once one waits, from a new
@@ -1658,6 +1714,7 @@ abstract interface class Backend {
     String address,
     String words, {
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Add single comment, from a new card on lines of PR review [page]
@@ -1673,6 +1730,7 @@ abstract interface class Backend {
     String address,
     String words, {
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Draft comment, from a new card on lines of PR review [page] (S516's
@@ -1689,6 +1747,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Keeps [box] as PR review [page]'s choice for its GitHub threads' boxes
@@ -1709,6 +1768,7 @@ abstract interface class Backend {
     required ReviewVerdict verdict,
     required String summary,
     required String stamp,
+    DraftPlace? box,
   });
 
   // ---- Files (S132; A118; review.md, *Round 3*, Files): a project's
@@ -1841,6 +1901,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// The Markdown file at [path] of [worktree] as it stands, drawn as its
@@ -1932,6 +1993,7 @@ abstract interface class Backend {
     String text, {
     List<YourImage> images = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Chat [chat]'s threads (S94; threads.md), in the order they were
@@ -1962,6 +2024,7 @@ abstract interface class Backend {
     List<MessageChip> chips = const [],
     QuotedWords? quoted,
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Your [text] and its [images] in [thread], sent to its agent tagged
@@ -1974,6 +2037,7 @@ abstract interface class Backend {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    DraftPlace? box,
   });
 
   /// Resolves [thread] as you, as its agent's `ruddr thread resolve`

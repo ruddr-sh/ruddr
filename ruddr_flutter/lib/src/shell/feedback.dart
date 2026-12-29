@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
+import '../model/box_draft.dart';
 import '../model/feedback.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -19,6 +20,8 @@ import '../widgets/whole_pixels.dart';
 import 'box_lists.dart' show BoxLists;
 import 'changes_state.dart' show changesProvider;
 import 'composer.dart';
+import 'draft_sync.dart' show draftSyncProvider;
+import 'kept_boxes.dart';
 import 'last_answer.dart';
 import 'menu_toast.dart';
 import 'on_its_way.dart';
@@ -65,8 +68,9 @@ class FeedbackDoor extends ConsumerWidget {
 /// The form as it opens, and what you made of it: the answer it quotes,
 /// none with no answer on screen since Ruddr opened; the quote as you cut
 /// it, starting as the answer's words cut at [AnswerReport.quoteMost]; and
-/// your words. It lasts while the form shows, and starts afresh each time
-/// it opens, on the last answer then.
+/// your words, which their box keeps until they go
+/// ([feedbackDraft]; A533). The rest lasts while the form shows, and starts
+/// afresh each time it opens, on the last answer then.
 @immutable
 class AnswerForm {
   const AnswerForm({this.answer, this.quote = '', this.words = ''});
@@ -86,14 +90,23 @@ class AnswerFormNotifier extends Notifier<AnswerForm> {
   AnswerForm build() {
     final shown = ref.read(lastAnswerProvider);
     final answer = shown == null ? null : quotedAnswerOf(ref, shown);
-    return AnswerForm(answer: answer, quote: cutQuote(answer?.text ?? ''));
+    ref.listen(
+      composerDraftsProvider.select((all) => all[feedbackDraft] ?? ''),
+      (_, words) => state = AnswerForm(
+        answer: state.answer,
+        quote: state.quote,
+        words: words,
+      ),
+    );
+    return AnswerForm(
+      answer: answer,
+      quote: cutQuote(answer?.text ?? ''),
+      words: ref.read(composerDraftsProvider)[feedbackDraft] ?? '',
+    );
   }
 
   void quote(String text) =>
       state = AnswerForm(answer: state.answer, quote: text, words: state.words);
-
-  void words(String text) =>
-      state = AnswerForm(answer: state.answer, quote: state.quote, words: text);
 
   /// Gives [report] to your server, and says what came of it. Send it tries
   /// again, and nothing else does (feedback.md): one whose answer was lost
@@ -106,6 +119,9 @@ class AnswerFormNotifier extends Notifier<AnswerForm> {
         .send(report, (sendId) => backend.reportAnswer(report, sendId: sendId));
   }
 }
+
+/// What "What's wrong with it?"'s box is known by.
+const feedbackDraft = PlaceBox(DraftPlace.app('feedback'));
 
 /// [text] cut at [AnswerReport.quoteMost], never between the halves of a
 /// character outside the BMP, as the server cuts what it holds.
@@ -130,22 +146,6 @@ class _QuoteWords implements BoxWords {
   @override
   ProviderListenable<String> get kept =>
       answerFormProvider.select((form) => form.quote);
-}
-
-/// "What's wrong with it?"'s words, the form's own.
-class _YourWords implements BoxWords {
-  const _YourWords();
-
-  @override
-  String read(WidgetRef ref) => ref.read(answerFormProvider).words;
-
-  @override
-  void write(WidgetRef ref, String text) =>
-      ref.read(answerFormProvider.notifier).words(text);
-
-  @override
-  ProviderListenable<String> get kept =>
-      answerFormProvider.select((form) => form.words);
 }
 
 /// What the form says once Send it couldn't send: past the day's 10, and
@@ -226,6 +226,7 @@ class AnswerSheet extends HookConsumerWidget {
       // form was closed as it was on its way (feedback.md, *An agent's
       // answer*).
       final toast = ref.read(menuToastProvider.notifier);
+      final sync = ref.read(draftSyncProvider);
       if (ref.read(answersShutProvider) case final shut?) {
         toast.show(shut);
         close();
@@ -260,6 +261,7 @@ class AnswerSheet extends HookConsumerWidget {
         return;
       }
       if (outcome == AnswerReported.sent) {
+        sync.empties(feedbackDraft, now.words);
         toast.show(answerSentHead, glyph: Glyphs.check, line: answerSentLine);
       }
       if (!context.mounted) return;
@@ -304,7 +306,7 @@ class AnswerSheet extends HookConsumerWidget {
     );
     final quote = switch (answer) {
       final answer? => MessageBox(
-        draft: const ('feedback', 'quote'),
+        draft: const OwnWordsBox(('feedback', 'quote')),
         hint: '',
         label: _answers,
         look: BoxLook.quickNote,
@@ -340,11 +342,10 @@ class AnswerSheet extends HookConsumerWidget {
       ),
     };
     final words = MessageBox(
-      draft: const ('feedback', 'words'),
+      draft: feedbackDraft,
       hint: '',
       label: _wrong,
       look: BoxLook.quickNote,
-      words: const _YourWords(),
       focus: wordsFocus,
       takesImages: false,
       clip: false,

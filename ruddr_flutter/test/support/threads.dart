@@ -71,13 +71,19 @@ Future<void> startThreaded(
 
 /// Starts the app on the phone on [backend], telling design page 11's
 /// time, with Design pages open, and waits out its doors row opening as
-/// its threads come in (A95).
+/// its threads come in (A95), with any other [overrides].
 Future<void> startThreadedPhone(
   WidgetTester tester,
-  FakeBackend backend,
-) async {
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
   setPhoneDrawingSize(tester);
-  await pumpApp(tester, backend: backend, clock: drawingClock(threadsTime));
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: drawingClock(threadsTime),
+    overrides: overrides,
+  );
   await readDecisions(tester);
   await showChat(tester, Threaded.chat.id);
   await settle(tester);
@@ -85,14 +91,21 @@ Future<void> startThreadedPhone(
 
 /// Starts on Design pages, on [backend], with its Threads open in the
 /// panel, in a window [size] big, framed by [frame] where a drag sets its
-/// sides, and waits out what that moves.
+/// sides, with any other [overrides], and waits out what that moves.
 Future<void> showThreads(
   WidgetTester tester,
   FakeBackend backend, {
   Size size = desktopDrawing,
   WindowFrame? frame,
+  List<Override> overrides = const [],
 }) async {
-  await startThreaded(tester, backend, size: size, frame: frame);
+  await startThreaded(
+    tester,
+    backend,
+    size: size,
+    frame: frame,
+    overrides: overrides,
+  );
   await goThrough(tester, PanelKind.threads);
   await settle(tester);
 }

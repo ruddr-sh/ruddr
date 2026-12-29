@@ -293,6 +293,41 @@ void main() {
     expect((stored.text, stored.version), ('Both widths', 5));
   });
 
+  group("Given Search's draft, a goal beside its words,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(
+        chats: [ChatState.search],
+        drafts: {
+          ChatState.search.id: const ChatDraft(
+            text: 'Both',
+            version: 4,
+            extra: '{"aim":"goal"}',
+          ),
+        },
+      );
+    });
+
+    test('when an app that knows of nothing beside a draft writes it, '
+        'then the goal stays.', () async {
+      final stored = await backend.setDraft(ChatState.search.id, 'Both widths');
+
+      expect(stored.extra, '{"aim":"goal"}');
+    });
+
+    test('when you write it with nothing beside it, '
+        'then the goal is gone.', () async {
+      final stored = await backend.setDraft(
+        ChatState.search.id,
+        'Both widths',
+        extra: '',
+      );
+
+      expect(stored.extra, isNull);
+    });
+  });
+
   test("Given Search's draft, written on another device, "
       'when its thread is watched, '
       'then its stream starts with that draft.', () async {

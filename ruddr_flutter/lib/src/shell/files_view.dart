@@ -98,6 +98,7 @@ import 'pages_elsewhere.dart';
 import 'path_tree.dart';
 import 'project_work.dart';
 import 'decisions_state.dart' show PageSpot, sidePanelProvider;
+import 'kept_boxes.dart';
 import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
@@ -1634,6 +1635,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       if (open == widget.path) _opens = opens;
     });
     _cursor.addListener(_cursorMoved);
+    ref.listenManual(boxesToldProvider, (_, told) {
+      if (told == 0) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _composeAgain());
+    }, fireImmediately: true);
     if (filesReadsAsPage(widget.path)) {
       final page = _pages.take(_at);
       _page = page;
@@ -2409,6 +2414,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// Starts a note on [lines], its card opening level with them, the box
   /// focused, the margin coming in for it.
   void _startNote(CodeLines lines) {
+    keepFileNoteOn(ref, widget.worktree, widget.path, lines);
     setState(() {
       _new = lines;
       _composing = true;
@@ -2419,8 +2425,21 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     });
   }
 
+  /// Opens the note you'd begun on the file again, on its lines, as the file
+  /// next shows (A533); you stay where you type.
+  void _composeAgain() {
+    if (!mounted || _composing) return;
+    final lines = fileNoteBegun(ref, widget.worktree, widget.path);
+    if (lines == null) return;
+    setState(() {
+      _new = lines;
+      _composing = true;
+    });
+  }
+
   void _closeComposer() {
     if (!_composing) return;
+    keepFileNoteOn(ref, widget.worktree, widget.path, null);
     setState(() => _composing = false);
     _codeFocus.requestFocus();
   }
