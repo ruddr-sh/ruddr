@@ -20,8 +20,9 @@ const session = '5d0c7a21-0000-4000-8000-000000000024';
 /// Questions on a block (quiet.md; strip.md, Rule): you ask from the app,
 /// and the question is the next entry of the block's thread, `q1`… with its
 /// answers, typed into the chat's agent as a note is, once, with the block
-/// it's on; owed until hc takes it, never resuming a paused agent, and taken
-/// by one that pauses, up to its mark (S685; SPEC §21). The agent answers
+/// it's on; owed until hc takes it, and taken by one that pauses, up to its
+/// mark (S685; SPEC §21). Whom it wakes is question_wakes_test's. The agent
+/// answers
 /// with `ruddr state reply`, naming a question of the block. A dropped block
 /// takes no new question, but takes answers.
 void main() {
@@ -528,7 +529,7 @@ void main() {
         });
 
         group(
-          'when you ask "Which tests?" on s25 at 17:30, followed by "How far is the review?" on s24 at 17:31, and its agent is back and ready,',
+          'when you ask "Which tests?" on s25 at 17:30, followed by "How far is the review?" on s24 at 17:31, and the agent that comes back for them is ready,',
           () {
             late List<String> typed;
 
@@ -541,7 +542,6 @@ void main() {
                 's24',
                 'How far is the review?',
               );
-              await world.chats.agents.resume(coordinator.chatId);
               final back = await world.chats.readyBack(coordinator.chatId);
               await world.typedUpTo(coordinator, 's24', 1);
               await world.typedUpTo(coordinator, 's25', 1);
@@ -563,36 +563,8 @@ void main() {
         );
 
         test(
-          'when you ask "How far is the review?" on s24, '
-          'then its agent stays paused, with nothing typed into it.',
-          () async {
-            await world.state.ask(
-              coordinator.chatId,
-              's24',
-              'How far is the review?',
-            );
-            // Taken between two writes: after the question's typing tried.
-            await world.watching(coordinator.chatId);
-
-            final chat = world.chats.agents.rowOf(coordinator.chatId)!;
-            expect(
-              [
-                chat.pausedAt != null,
-                chat.resuming,
-                world.chats.agents.agents.values
-                    .where((agent) => agent.chatId == coordinator.chatId)
-                    .where((agent) => agent.live)
-                    .length,
-                world.typedInto(coordinator.agent.id),
-              ],
-              [true, false, 0, <String>[]],
-            );
-          },
-        );
-
-        test(
           'when you ask "How far is the review?" on s24, the server starts again, '
-          'and its agent is back and ready, '
+          'and the agent that comes back for it is ready, '
           'then the question is typed into it.',
           () async {
             await world.state.ask(
@@ -601,7 +573,6 @@ void main() {
               'How far is the review?',
             );
             await world.restart();
-            await world.chats.agents.resume(coordinator.chatId);
             final back = await world.chats.readyBack(coordinator.chatId);
             await until(() => world.typedInto(back.id).isNotEmpty);
 

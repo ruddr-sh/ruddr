@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
+import 'package:ruddr_server/src/agents/compaction_log.dart';
+import 'package:ruddr_server/src/chats/compactions.dart' show Compactor;
+import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -20,9 +23,10 @@ import '../../transcripts/support/fixtures.dart' show writeLines;
 
 /// The chats' state as `run` wires it, on a chat world whose chats join
 /// projects and whose coordinators start members ([teamRoles]), with a data
-/// directory of its own and a clock the test sets: your questions are
-/// typed into the chats' agents, and the notes the agents left as flags
-/// are cleared from their projects with them (S367), as `run` wires it.
+/// directory of its own and a clock the test sets: your questions go into
+/// the chats' agents with your notes on their decisions (S893), and the
+/// notes the agents left as flags are cleared from their projects with them
+/// (S367), as `run` wires it.
 /// Your questions' images are kept with their chat's, in the data
 /// directory's `images/` (S192). Stopped after the test or group that
 /// started it.
@@ -31,8 +35,8 @@ final class StateWorld {
 
   /// Starts the services at [clock]'s time, local. The state writes its
   /// rows through [stateSessions] when given, as a test that stops the
-  /// server mid-write does. With [withDecisions], the decisions start
-  /// first, as `run` starts them, and the items wait on theirs. Its chats
+  /// server mid-write does. The decisions, which the items wait on, start
+  /// after it, as `run` starts them. Its chats
   /// read the time from [chatsNow] when given. The server's [home],
   /// when given, holds the folders of its chats in no project (S353), for
   /// its chats and its projects alike. What went into an agent with hc's
@@ -41,7 +45,6 @@ final class StateWorld {
     TestSessionBuilder sessionBuilder, {
     required DateTime clock,
     WithSession? stateSessions,
-    bool withDecisions = false,
     DateTime Function()? chatsNow,
     String? home,
     Duration settleAfter = const Duration(seconds: 10),
@@ -72,23 +75,17 @@ final class StateWorld {
     // As `run` wires it: a note an agent left names its chat as the rail
     // does.
     projects.chatName = ((chatId) => world._rail?.rowOf(chatId)?.name);
-    if (withDecisions) {
-      final decisions = world.decisions = world._decisionsOn();
-      await decisions.start();
-      addTearDown(decisions.close);
-      // What follows git, which `run` sets off once its list is ready
-      // (S545).
-      await decisions.follow();
-    }
     // A server of its own: the log of the state's opens holds none of
     // another world's (S87), as its chats are its own.
     await StateOpen.db.deleteWhere(
       sessionBuilder.build(),
       where: (t) => t.id >= 0,
     );
+    world.decisions = world._decisionsOn();
     world.state = await world._stateOn(
       stateSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
+    await world._startDecisions();
     // A new server's start clears what round 3 retired (S367) before a
     // test writes, as a server's first start does with no chats yet.
     await until(
@@ -113,14 +110,14 @@ final class StateWorld {
   /// The time the state reads now: the test moves it.
   late DateTime clock;
 
-  /// What the state logged, across restarts.
+  /// What the state and the decisions logged, across restarts.
   final logLines = <String>[];
 
   /// The state now: the latest [restart]'s.
   late StateService state;
 
-  /// The decisions the items wait on, when the world started with them.
-  DecisionService? decisions;
+  /// The decisions now, which the items wait on: the latest [restart]'s.
+  late DecisionService decisions;
 
   final TestSessionBuilder _sessionBuilder;
 
@@ -129,9 +126,42 @@ final class StateWorld {
     directory: directory,
     withSession: <T>(action) => action(_sessionBuilder.build()),
     team: chats.team,
+    agents: chats.agents,
     asks: chats.asks,
     environment: scratchGit,
+    now: () => clock,
+    log: logLines.add,
   );
+
+  /// Starts [decisions], and what of theirs follows git, which `run` sets
+  /// off once its list is ready (S545).
+  Future<void> _startDecisions() async {
+    final starting = decisions;
+    addTearDown(starting.close);
+    await starting.start();
+    await starting.follow();
+  }
+
+  /// Pause all and Resume all over its chats, as `run` wires them, closed
+  /// after the test or group.
+  Pauses pausesNow() {
+    final compactor = Compactor(
+      agents: chats.agents,
+      transcripts: chats.transcripts,
+      list: chats.list,
+      log: CompactionLog(withSession: chats.withSession),
+    );
+    addTearDown(compactor.close);
+    final pauses = Pauses(
+      agents: chats.agents,
+      list: chats.list,
+      compactor: compactor,
+      team: chats.team,
+      logLine: logLines.add,
+    );
+    addTearDown(pauses.close);
+    return pauses;
+  }
 
   Future<StateService> _stateOn(WithSession withSession) async {
     final state = StateService(
@@ -152,35 +182,28 @@ final class StateWorld {
     return state;
   }
 
-  /// Stops the state and starts it again on the same rows and data
-  /// directory, at [at] when given, as a restart of the server does.
-  /// [stateSessions] can hold a write made after that restart. With
-  /// [beforeDecisions], the decisions stop too and come back as `run`
-  /// starts them: the state first, then [beforeDecisions], as the app
-  /// reconnecting meanwhile, then the decisions. [whileDown] runs once the
-  /// state stopped, before it starts again.
+  /// Stops the decisions and the state and starts them again on the same
+  /// rows and data directory, at [at] when given, as a restart of the server
+  /// does: the state first, then [beforeDecisions], as the app reconnecting
+  /// meanwhile, then the decisions. [stateSessions] can hold a write made
+  /// after that restart. [whileDown] runs once both stopped, before they
+  /// start again.
   Future<void> restart({
     DateTime? at,
     WithSession? stateSessions,
     Future<void> Function()? beforeDecisions,
     Future<void> Function()? whileDown,
   }) async {
+    await decisions.close();
     await state.close();
     await whileDown?.call();
     if (at != null) clock = at;
-    if (beforeDecisions != null) {
-      await decisions!.close();
-      decisions = _decisionsOn();
-    }
+    decisions = _decisionsOn();
     state = await _stateOn(
       stateSessions ?? <T>(action) => action(_sessionBuilder.build()),
     );
-    if (beforeDecisions != null) {
-      await beforeDecisions();
-      await decisions!.start();
-      addTearDown(decisions!.close);
-      await decisions!.follow();
-    }
+    await beforeDecisions?.call();
+    await _startDecisions();
   }
 
   /// A coordinator in a folder named [name] of its own, outside git, so

@@ -5,7 +5,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 
 import '../shell/note_queued_test.dart'
-    show chatsWith, designPagesLive, designPagesPaused;
+    show chatsWith, designPagesArchived, designPagesLive;
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show clickFoot, writeInDecision;
@@ -118,7 +118,7 @@ void main() {
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
-      await drawQueued(tester, Brightness.light, designPagesPaused);
+      await drawQueued(tester, Brightness.light, designPagesArchived);
 
       final size = await captureWindow(tester, 'note-queued-paused.light');
 
@@ -132,7 +132,7 @@ void main() {
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
-      await drawQueued(tester, Brightness.dark, designPagesPaused);
+      await drawQueued(tester, Brightness.dark, designPagesArchived);
 
       final size = await captureWindow(tester, 'note-queued-paused.dark');
 

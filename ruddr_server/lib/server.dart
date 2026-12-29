@@ -965,9 +965,10 @@ Future<Serverpod> _start(
     directory: pod.serverDirectory.path,
     withSession: sessionsOf('state'),
     team: team,
-    // Your questions on a block are typed into its chat's agent.
+    // Your questions on a block, in the form its chat's agent takes them.
     agents: agents,
-    // An item shows the decision it waits on while it waits.
+    // An item shows the decision it waits on while it waits; and your
+    // questions go in with your notes (S893).
     decisions: decisions,
     // Each open's context and chat, as the rail's rows read them (S87),
     // set up below, before any call comes.
@@ -2041,9 +2042,8 @@ Future<Serverpod> _start(
   await projects.start();
   await asks.start();
   // Before the units and the decisions, which give their lines: a unit's
-  // item a stop left is whole first (S79). Before the gateway starts, as
-  // the decisions: each hears hc's first snapshot tell the agents ready
-  // to type what they're owed, which isn't told again (S545).
+  // item a stop left is whole first (S79), and your questions are read
+  // before the decisions type them (S893).
   await state.start();
   // Before the decisions, which give its lines.
   await units.start();
@@ -2052,8 +2052,8 @@ Future<Serverpod> _start(
   await saves.start();
   await routines.start();
   await metGoals.start();
-  // Before the gateway starts, for hc's first snapshot's ready, as the
-  // state (S545).
+  // Before the gateway starts: it hears hc's first snapshot tell the agents
+  // ready to type what they're owed, which isn't told again (S545).
   await decisions.start();
   // Once the decisions are read, whose settles start the rows' clocks.
   await rows.start();

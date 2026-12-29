@@ -236,7 +236,7 @@ void main() {
           });
 
           test(
-            'when you ask "Which tests? [image 1]" on s25 at 17:30 with red.png, then "Like [image 1]?" on s24 at 17:31 with blue.png, and its agent is back and ready, '
+            'when you ask "Which tests? [image 1]" on s25 at 17:30 with red.png, then "Like [image 1]?" on s24 at 17:31 with blue.png, and the agent that comes back for them is ready, '
             "then both are typed into it in one block, s24's [image 1] named the message's image 2, each image's path after its line.",
             () async {
               world.clock = DateTime.utc(2026, 11, 9, 17, 30);
@@ -254,7 +254,6 @@ void main() {
                 images: [pngImage('blue.png')],
               );
 
-              await world.chats.agents.resume(coordinator.chatId);
               final back = await world.chats.readyBack(coordinator.chatId);
               await world.typedUpTo(coordinator, 's24', 1);
               await world.typedUpTo(coordinator, 's25', 1);
@@ -272,7 +271,7 @@ void main() {
 
           test(
             'when you ask "Like [image 1]?" on s24 at 17:30 with red.png, the server starts again, '
-            "and its agent is back and ready, "
+            "and the agent that comes back for it is ready, "
             "then the question is typed into it with red.png's path, read back from its thread.",
             () async {
               world.clock = DateTime.utc(2026, 11, 9, 17, 30);
@@ -284,7 +283,6 @@ void main() {
               );
 
               await world.restart();
-              await world.chats.agents.resume(coordinator.chatId);
               final back = await world.chats.readyBack(coordinator.chatId);
               await until(() => world.typedInto(back.id).isNotEmpty);
 

@@ -35,10 +35,9 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 12, 6, 9),
-              withDecisions: true,
             );
             chat = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               chat.token,
               topic: 'sync',
               kind: DecisionKind.one,
@@ -86,7 +85,7 @@ void main() {
               late ({ChatState state, int told}) during;
 
               setUpAll(() async {
-                await world.decisions!.settle(chat.token, 'sync/p1', ['A']);
+                await world.decisions.settle(chat.token, 'sync/p1', ['A']);
                 during = await world.state.stateOf(chat.chatId);
                 held.open();
                 await writing;
@@ -131,10 +130,9 @@ void main() {
             world = await StateWorld.start(
               sessionBuilder,
               clock: DateTime(2026, 12, 6, 9),
-              withDecisions: true,
             );
             chat = await world.coordinatorOf('sync');
-            await world.decisions!.open(
+            await world.decisions.open(
               chat.token,
               topic: 'sync',
               kind: DecisionKind.one,

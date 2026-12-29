@@ -72,19 +72,19 @@ void main() {
           });
 
           group(
-            'when hc refuses the question, its skills ahead of it, at resume, and the agent becomes ready again,',
+            'when hc refuses the question, its skills ahead of it, as the agent it brought back is ready, and that agent becomes ready again,',
             () {
               late StateBlock stored;
 
               setUpAll(() async {
-                await world.chats.agents.resume(agent.chatId);
                 final answered = world.chats.agents.lanesAnswered.first;
                 final back = await world.chats.readyBack(agent.chatId);
-                await answered;
-                // Observe the first readiness and its queued state work before
-                // reporting the next readiness, without sleeping or consuming a
-                // question to make the expected result happen.
-                await world.state.watch(agent.chatId).first;
+                await answered.timeout(hangAfter);
+                // Its refusal kept before the next readiness is reported.
+                await until(
+                  () => !world.decisions.typingInto(agent.chatId),
+                  what: 'the first typing over',
+                );
                 await world.chats.agents.gateway.get(back.id);
                 world.chats.terminals.status(back.id, 'working');
                 await until(

@@ -448,10 +448,9 @@ void main() {
         });
 
         test(
-          'when it resumes and its agent is ready, '
+          'when the agent that comes back for it is ready, '
           'then it is typed its skills, then the question, in one message.',
           () async {
-            await world.chats.agents.resume(agent.chatId);
             final back = await world.chats.readyBack(agent.chatId);
             await until(
               () => world.typedInto(back.id).isNotEmpty,
