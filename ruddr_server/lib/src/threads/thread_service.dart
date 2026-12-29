@@ -121,6 +121,7 @@ final class ThreadService implements ThreadIndex {
   final _gone = StreamController<Set<String>>.broadcast(sync: true);
   final _read = Completer<void>();
   StreamSubscription<({int chatId, TailEvent event})>? _tail;
+  StreamSubscription<({int chatId, String item, String sendId})>? _typings;
 
   /// The writes of the threads' rows and their files, one at a time, in the
   /// order the server took them. None of them waits for a transcript's read
@@ -173,11 +174,19 @@ final class ThreadService implements ThreadIndex {
     agents.threads = this;
     await _squareSpans();
     _tail = list.tailEvents.listen(_onTail);
+    _typings = agents.sendOnce.typings.listen(_onTyped);
     for (final chatId in {for (final row in rows) row.chatId}) {
       _tellRow(chatId);
     }
     // The runs whose lines, or end, came while the server was away.
     _settleOpen();
+    // And the lines of the messages the record held alone, come late, that a
+    // server before kept without the threads on them.
+    _onLines([
+      for (final row in rows)
+        if (row.fromItem case final from? when SendOnce.isUnseenItem(from))
+          row.id!,
+    ]);
   }
 
   /// Has each span name the file its transcript is in, as its row says it: a
@@ -245,6 +254,7 @@ final class ThreadService implements ThreadIndex {
 
   Future<void> close() async {
     await _tail?.cancel();
+    await _typings?.cancel();
     await written;
     await _changes.close();
     await _chatLines.close();
@@ -443,6 +453,7 @@ final class ThreadService implements ThreadIndex {
       return await transcripts.threadPage(
         row.chatId,
         threadId,
+        startedOn: row.fromItem,
         recorded: [
           ...await _messagesOf(row),
           ...agents.switchLinesIn(row.chatId, threadId),
@@ -522,7 +533,7 @@ final class ThreadService implements ThreadIndex {
     }
     final from = fromItem == null
         ? null
-        : await transcripts.lineOf(chatId, fromItem) ??
+        : await transcripts.messageAt(chatId, fromItem) ??
               (throw _notFound('no message $fromItem in chat $chatId'));
     final title = oneLine(topic ?? '', max: 120);
     return _sentInOrder(
@@ -532,7 +543,6 @@ final class ThreadService implements ThreadIndex {
         chatId,
         text,
         topic: title.isNotEmpty ? title : _firstWords(said),
-        fromItem: fromItem,
         from: from,
         words: words,
         images: images,
@@ -554,8 +564,7 @@ final class ThreadService implements ThreadIndex {
     int chatId,
     String text, {
     required String topic,
-    required String? fromItem,
-    required ({String path, int start, int end, DateTime at})? from,
+    required ChatMessageAt? from,
     required QuotedWords? words,
     required List<ChatImage> images,
     required ThreadPlace Function()? place,
@@ -572,7 +581,7 @@ final class ThreadService implements ThreadIndex {
           chatId: chatId,
           number: _nextNumber(chatId),
           topic: topic,
-          fromItem: fromItem,
+          fromItem: from?.itemId,
           fromAt: from?.at,
           byAgent: false,
           openedAt: now,
@@ -596,24 +605,16 @@ final class ThreadService implements ThreadIndex {
           return;
         }
         final row = started = await _insert(starts, record: record);
-        if (from != null) {
-          await _keepSpan(
-            ThreadSpan(
-              threadId: row.id!,
-              chatId: chatId,
-              path: from.path,
-              start: from.start,
-              end: from.end,
-              at: from.at,
-              kind: ThreadSpanKind.from,
-            ),
-          );
-        }
+        if (from != null) await _keepFrom(row, from);
         if (words != null) await _keepWords(row, words);
         _tellLine(row);
         _tell(row);
         _tellRow(chatId);
       });
+      // Its message's own line may have come as it started.
+      if (started case final row? when from != null && from.line == null) {
+        _onLines([row.id!]);
+      }
       taken();
     };
     final numbers = _starting[chatId] ??= {};
@@ -1607,6 +1608,71 @@ final class ThreadService implements ThreadIndex {
     if (_words.remove(row.id) != null) await _fileOf(row).delete();
     _tell(row, gone: true);
     _tellRow(row.chatId);
+  }
+
+  /// Keeps where thread [row] starts, on the chat's message [from]: its line's
+  /// span, none for one that only the chat's record holds (S805).
+  Future<void> _keepFrom(ChatThread row, ChatMessageAt from) async {
+    if (from.line case (:final path, :final start, :final end)?) {
+      await _keepSpan(
+        ThreadSpan(
+          threadId: row.id!,
+          chatId: row.chatId,
+          path: path,
+          start: start,
+          end: end,
+          at: from.at,
+          kind: ThreadSpanKind.from,
+        ),
+      );
+    }
+  }
+
+  /// A send of yours is known by its line, [typed]: the threads on the message
+  /// that stood for it with none start on that line from here ([_onLines]).
+  void _onTyped(({int chatId, String item, String sendId}) typed) {
+    final stood = SendOnce.unseenItem(typed.sendId);
+    if (typed.item == stood) return;
+    _onLines([
+      for (final row in _threads.values)
+        if (row.chatId == typed.chatId && row.fromItem == stood) row.id!,
+    ]);
+  }
+
+  /// Has each of [threadIds], threads on a message that only the chat's record
+  /// held, start on that message's own line, once it came late (S752, S805):
+  /// the message, its place in the thread and the thread's line in its chat
+  /// are the line's. The line is read beside the writes, as a run is
+  /// ([_beside]).
+  void _onLines(List<int> threadIds) {
+    if (threadIds.isEmpty) return;
+    unawaited(
+      _runs.run(threadIds, () async {
+        for (final threadId in threadIds) {
+          try {
+            await _onLine(threadId);
+          } on Object catch (error) {
+            _log('could not keep a thread: $error');
+          }
+        }
+      }),
+    );
+  }
+
+  Future<void> _onLine(int threadId) async {
+    final before = _threads[threadId];
+    final fromItem = before?.fromItem;
+    if (before == null || fromItem == null) return;
+    final now = await transcripts.messageAt(before.chatId, fromItem);
+    if (now == null || now.line == null) return;
+    await _write(() async {
+      final row = _threads[threadId];
+      if (row == null || row.fromItem != fromItem) return;
+      await _keepFrom(row, now);
+      _tellLine(
+        await _update(row.copyWith(fromItem: now.itemId, fromAt: now.at)),
+      );
+    });
   }
 
   /// Keeps [words], those of its message [row] starts on (S409), first in

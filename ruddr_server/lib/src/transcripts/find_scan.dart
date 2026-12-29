@@ -8,6 +8,7 @@ import 'package:ruddr_client/find_words.dart';
 import 'package:ruddr_client/message_words.dart'
     show imageTokens, markedImagesIn, messageWordsOf;
 
+import '../agents/agent_programs.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import 'adapter.dart';
@@ -42,6 +43,8 @@ final class FindAsk {
   const FindAsk({
     required this.words,
     required this.files,
+    this.folders = const {},
+    this.recorded = const [],
     required this.images,
     required this.most,
     this.pace = const FindPace(),
@@ -53,6 +56,14 @@ final class FindAsk {
   /// The chat's transcripts, each part of each, oldest first, each to where
   /// its whole lines end ([TranscriptFile.to]).
   final List<TranscriptFile> files;
+
+  /// Where each agent that wrote one keeps what its lines leave in a file, as a
+  /// long goal's words (S786; TranscriptService.foldersOf).
+  final Map<AgentKind, AgentFolders> folders;
+
+  /// What was said in the chat that no transcript of it holds, as its record
+  /// has it (S805).
+  final List<ChatItem> recorded;
 
   /// The chat's images whose own name holds the words, by their ids, each
   /// with its message's line, where it's known ([ChatImages.kept]).
@@ -320,6 +331,9 @@ final class WordBytes {
 /// never a whole file, each line's bytes looked through before any is
 /// decoded, so that a chat of gigabytes stays light. It keeps nothing.
 ///
+/// What was said that only the chat's record holds ([FindAsk.recorded]) is
+/// found among them, each in its place by its time.
+///
 /// It's asked to stop between two windows, and closes its file then: an
 /// isolate killed as it reads would leave it open.
 final class FindScan {
@@ -414,6 +428,10 @@ final class FindScan {
   var _count = 0;
   final _seen = <(String, ChatFoundKind)>{};
 
+  /// Those of the record it hasn't read back past, the newest last.
+  late final _recorded = [..._ask.recorded]
+    ..sort((a, b) => a.at.compareTo(b.at));
+
   /// How far back it has read.
   DateTime? _readBackTo;
 
@@ -433,7 +451,10 @@ final class FindScan {
   static const _longestLine = 32 * 1024 * 1024;
 
   Future<void> _read() async {
-    final adapters = eachOnce(adapterFor);
+    final adapters = eachOnce((agent) {
+      final folders = _ask.folders[agent];
+      return adapterFor(agent, home: folders?.home, logins: folders?.logins);
+    });
     for (final file in _ask.files.reversed) {
       if (_stopped || _full) break;
       final RandomAccessFile raf;
@@ -454,6 +475,7 @@ final class FindScan {
       }
     }
     if (_stopped) return;
+    _takeRecorded();
     _say(done: true, more: _full);
   }
 
@@ -491,6 +513,7 @@ final class FindScan {
       size = size * 2 < _ask.pace.window ? size * 2 : _ask.pace.window;
       if (_due) {
         _backTo(_timeIn(bytes, first, end, adapter));
+        if (_readBackTo case final to?) _takeRecorded(since: to);
         _say();
       }
       // What stops it comes between two windows.
@@ -539,14 +562,18 @@ final class FindScan {
   }) async {
     final needles = _needles;
     final named = needles != null && needles.inBytes(bytes, first, to);
-    final lines = _bytes.tells && !named
+    // A line whose words are in a file holds none of them itself.
+    final marks = _inFile(file.agent);
+    final marked = marks != null && marks.inBytes(bytes, first, to);
+    final lines = _bytes.tells && !named && !marked
         ? _bytes.linesIn(bytes, first, to)
         : _everyLine(bytes, first, to);
     for (final (:start, :end) in lines.reversed) {
       if (_full) return;
       final held = named && needles.inBytes(bytes, start, end);
-      if (named &&
+      if ((named || marked) &&
           !held &&
+          !(marked && marks.inBytes(bytes, start, end)) &&
           _bytes.tells &&
           _bytes.linesIn(bytes, start, end).isEmpty) {
         continue;
@@ -582,6 +609,18 @@ final class FindScan {
     }
   }
 
+  /// What finds the lines of [agent]'s that leave their words in a file
+  /// (AgentProgram.wordsInFileMark); null for an agent that leaves none there.
+  ScanNeedles? _inFile(AgentKind? agent) => _marks.putIfAbsent(
+    agent,
+    () => switch (programOf(agent ?? AgentKind.unknown)?.wordsInFileMark) {
+      final mark? => ScanNeedles([mark]),
+      null => null,
+    },
+  );
+
+  final _marks = <AgentKind?, ScanNeedles?>{};
+
   static List<({int start, int end})> _everyLine(
     Uint8List bytes,
     int first,
@@ -596,11 +635,55 @@ final class FindScan {
     return lines;
   }
 
+  /// Finds, of what the record alone holds, what was said at [since] or after,
+  /// or all that's left without it, the newest first: as on a page, each came
+  /// after a transcript's line of its own time.
+  void _takeRecorded({DateTime? since}) {
+    while (_recorded.isNotEmpty &&
+        !_full &&
+        (since == null || !_recorded.last.at.isBefore(since))) {
+      final item = _recorded.removeLast();
+      _attached(item, [
+        for (final id in item.images ?? const <String>[])
+          if (_ask.images.containsKey(id)) id,
+      ]);
+      if (_matchIn(item) case (:final kind, :final excerpt)?) {
+        _add(
+          SaidFound(
+            itemId: item.id,
+            kind: kind,
+            at: item.at,
+            excerpt: excerpt,
+          ),
+        );
+      }
+    }
+  }
+
   /// Finds [item] where its words, as they're read, hold those looked for.
   Future<void> _said(
     ChatItem item, {
     required Future<ItemEntry> Function(ChatItem item) mail,
   }) async {
+    final match = _matchIn(item);
+    if (match == null) return;
+    final (:kind, :excerpt) = match;
+    final isMail =
+        kind == ChatFoundKind.mailIn || kind == ChatFoundKind.mailOut;
+    _add(
+      SaidFound(
+        itemId: item.id,
+        kind: kind,
+        at: item.at,
+        excerpt: excerpt,
+        mail: isMail ? await mail(item) : null,
+      ),
+    );
+  }
+
+  /// What [item] is found as, and by which of its words, where they hold
+  /// those looked for; null where they don't, or it was found already.
+  ({ChatFoundKind kind, Excerpt excerpt})? _matchIn(ChatItem item) {
     final kind = switch (item.kind) {
       ChatItemKind.userText => ChatFoundKind.yours,
       // An error of its program's isn't its agent's words.
@@ -614,26 +697,17 @@ final class FindScan {
       // too, which are notices.
       _ => null,
     };
-    if (kind == null || _full || _seen.contains((item.id, kind))) return;
+    if (kind == null || _full || _seen.contains((item.id, kind))) return null;
     final text = kind == ChatFoundKind.yours
-        ? withoutImages(item.text ?? '')
+        ? _withoutImages(item.text ?? '')
         : item.text ?? '';
     final words = messageWordsOf(text);
-    if (!_words.heldBy(words)) return;
-    final isMail =
-        kind == ChatFoundKind.mailIn || kind == ChatFoundKind.mailOut;
-    _add(
-      SaidFound(
-        itemId: item.id,
-        kind: kind,
-        at: item.at,
-        excerpt: excerptOf(words, _words),
-        mail: isMail ? await mail(item) : null,
-      ),
-    );
+    if (!_words.heldBy(words)) return null;
+    return (kind: kind, excerpt: excerptOf(words, _words));
   }
 
   void _add(SaidFound found) {
+    _takeRecorded(since: found.at);
     if (_full || !_seen.add((found.itemId, found.kind))) return;
     _found.add(found);
     _count++;
@@ -643,7 +717,7 @@ final class FindScan {
   /// that stand for them: they're no words of yours. A mark within your
   /// words, `[image 1]`, is one where your bubble draws the image there
   /// ([markedImagesIn]): in code, or past its images, it stays as written.
-  static String withoutImages(String text) {
+  static String _withoutImages(String text) {
     var images = 0;
     final kept = <String>[];
     for (final line in text.split('\n')) {

@@ -4,9 +4,8 @@ import 'package:ruddr_client/find_words.dart';
 import 'package:ruddr_client/message_words.dart' show messageWordsOf;
 
 import '../generated/protocol.dart';
-import '../transcripts/file_tail.dart';
+import '../transcripts/answered.dart' show isSaid;
 import '../transcripts/find_scan.dart';
-import '../transcripts/pager.dart' show TranscriptFile;
 import '../transcripts/team_calls.dart' show chatNumberOf;
 import '../transcripts/transcript_service.dart';
 import 'chat_images.dart';
@@ -78,27 +77,12 @@ final class ChatFinds {
     }
   }
 
-  /// The decisions, pages and threads of chat [chatId]'s whose names hold
-  /// [words], or whose code they are, typed alone, and your messages that
-  /// hold them and went in with no line of its transcripts, which its record
-  /// draws (S752), the newest first.
-  Future<List<ChatFoundItem>> _cardsIn(int chatId, FindWords words) async {
+  /// The decisions, pages and threads among [recorded], a chat's lines, whose
+  /// names hold [words], or whose code they are, typed alone, the newest
+  /// first.
+  List<ChatFoundItem> _cardsIn(List<ChatItem> recorded, FindWords words) {
     final found = <ChatFoundItem>[];
-    for (final card in await transcripts.recordedLines?.call(chatId) ?? []) {
-      if (card.kind == ChatItemKind.userText) {
-        final said = messageWordsOf(FindScan.withoutImages(card.text ?? ''));
-        if (words.heldBy(said)) {
-          found.add(
-            _item(
-              card.id,
-              ChatFoundKind.yours,
-              card.at,
-              excerptOf(said, words),
-            ),
-          );
-        }
-        continue;
-      }
+    for (final card in recorded) {
       final kind = switch (card.kind) {
         ChatItemKind.decisionCard => ChatFoundKind.decision,
         ChatItemKind.pageCard => ChatFoundKind.page,
@@ -210,17 +194,21 @@ final class _Search {
         );
       }
       if (_words.isEmpty) return _tell(const [], done: true);
-      final (cards, files, images) = await (
-        _finds._cardsIn(chatId, _words),
-        _filesOf(transcripts),
+      final (all, images) = await (
+        transcripts.allOf(chatId),
         _imagesOf(transcripts.images),
       ).wait;
       if (_ended) return;
-      _cards = cards;
+      _cards = _finds._cardsIn(all.recorded, _words);
       _stop = FindScan.start(
         FindAsk(
           words: _typed,
-          files: files,
+          files: all.files,
+          folders: {
+            for (final agent in {for (final file in all.files) ?file.agent})
+              agent: transcripts.foldersOf(agent),
+          },
+          recorded: all.recorded.where(isSaid).toList(),
           images: images,
           most: ChatFinds.most,
           pace: _finds.pace,
@@ -245,25 +233,6 @@ final class _Search {
         '${error.runtimeType}',
       );
     }
-  }
-
-  /// The chat's transcripts as its pages read them, oldest first, each to
-  /// where its whole lines end now: a line being written isn't there yet.
-  Future<List<TranscriptFile>> _filesOf(TranscriptService transcripts) async {
-    final rows = await transcripts.transcriptsOf(chatId);
-    return [
-      for (final file in transcripts.partFiles(chatId, rows))
-        if (file.to ?? await FileTail.wholeToOf(file.path) case final to?
-            when to > file.from)
-          TranscriptFile(
-            key: file.key,
-            path: file.path,
-            from: file.from,
-            to: to,
-            leftOut: file.leftOut,
-            agent: file.agent,
-          ),
-    ];
   }
 
   /// The chat's images whose own names hold the words ([FindAsk.images]).

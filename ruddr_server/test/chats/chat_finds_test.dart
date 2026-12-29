@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/transcripts/adapter.dart'
 import 'package:ruddr_server/src/transcripts/find_scan.dart' show FindPace;
 import 'package:test/test.dart';
 
+import '../codex/support/codex_goals.dart' show codexGoalUpdated;
 import '../grok/support/grok_lines.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -47,6 +48,8 @@ Future<AgentMoves> chatOf(
   List<ChatItem> cards = const [],
   ChatImages? images,
   Map<String, Chat> others = const {},
+  Map<AgentKind, String> homes = const {},
+  String Function(AgentKind kind)? loginsOf,
 }) async {
   final moves = await AgentMoves.start(
     builder,
@@ -55,6 +58,8 @@ Future<AgentMoves> chatOf(
     recordedLines: (_) => cards,
     images: images,
     others: others,
+    homes: homes,
+    loginsOf: loginsOf,
   );
   await moves.writes('s-1', lines);
   await moves.labels(agent, 's-1', source: 'startup', at: at(0));
@@ -100,6 +105,26 @@ List<ChatFoundItem> foundIn(List<ChatFound> told) => [
 List<String> marked(ChatFoundItem item) => [
   for (final mark in item.marks) item.text.substring(mark.start, mark.end),
 ];
+
+/// Codex's line of your goal [words] at [at], too long for it, so in a file
+/// under [home], which the line names in their place (S786).
+Future<String> goalInFile(
+  String words, {
+  required String home,
+  required DateTime at,
+}) async {
+  final file = File(
+    '$home/attachments/da8b35c2-aa96-482a-bbd0-32df3b834c04/goal-objective.md',
+  );
+  await file.create(recursive: true);
+  await file.writeAsString(words);
+  return codexGoalUpdated(
+    at,
+    objective:
+        'Read the Codex goal objective file at ${file.path} before continuing.',
+    status: 'active',
+  );
+}
 
 /// A card or a line of Ruddr's own, [id], of [kind] at [at] (mechanics
 /// only).
@@ -559,6 +584,86 @@ void main() {
                 'Count the unlabelled moorings.',
               ),
             ],
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat whose goal of over 4,000 characters, the last of them "to the kedge", is in a file of Codex\'s home, its line naming that file,',
+        () {
+          late AgentMoves moves;
+
+          setUp(() async {
+            final home = (await scratchFolder()).path;
+            moves = await chatOf(
+              builder,
+              AgentKind.codex,
+              [
+                await goalInFile(
+                  '${'Count the moorings. ' * 200}Then row to the kedge',
+                  home: home,
+                  at: at(1),
+                ),
+                codexReply('r1', 'I will start at the quay.', at(2)),
+              ],
+              homes: {AgentKind.codex: home},
+            );
+          });
+
+          test(
+            'when "kedge" is looked for, '
+            'then the goal is found as yours, by the id its page gives it.',
+            () async {
+              final items = await found(moves, 'kedge');
+              final page = await moves.service.page(moves.chat.id!);
+
+              expect(
+                [
+                  for (final item in items)
+                    (item.itemId, item.kind, marked(item).single),
+                ],
+                [(page.items.first.id, ChatFoundKind.yours, 'kedge')],
+              );
+            },
+          );
+
+          test(
+            'when "attachments" is looked for, a word of that file\'s path alone, '
+            'then nothing is found.',
+            () async {
+              final items = await found(moves, 'attachments');
+
+              expect(items, isEmpty);
+            },
+          );
+        },
+      );
+
+      test(
+        'Given a Codex chat on a subscription whose goal of over 4,000 characters, the last of them "to the kedge", is in a file of that subscription\'s own home, '
+        'when "kedge" is looked for, '
+        'then the goal is found as yours.',
+        () async {
+          final logins = (await scratchFolder()).path;
+          final moves = await chatOf(
+            builder,
+            AgentKind.codex,
+            [
+              await goalInFile(
+                '${'Count the moorings. ' * 200}Then row to the kedge',
+                home: '$logins/5ec0d5ec0d5ec0d5',
+                at: at(1),
+              ),
+            ],
+            homes: {AgentKind.codex: (await scratchFolder()).path},
+            loginsOf: (_) => logins,
+          );
+
+          final items = await found(moves, 'kedge');
+
+          expect(
+            [for (final item in items) (item.kind, marked(item).single)],
+            [(ChatFoundKind.yours, 'kedge')],
           );
         },
       );

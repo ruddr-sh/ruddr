@@ -10,13 +10,14 @@ import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../agents/agent_views.dart';
 import '../agents/command_apart.dart' show withoutImageMarks;
+import '../agents/send_once.dart' show SendOnce;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../server_clock.dart';
 import '../timing/model_build.dart' show BuildTiming;
 import '../approvals/pending_approvals.dart' show summaryLine, whatLength;
 import 'adapter.dart';
-import 'answered.dart' show isAgentWords;
+import 'answered.dart' show isAgentWords, isSaid;
 import 'chat_links.dart';
 import 'chat_map.dart';
 import 'chat_tokens.dart';
@@ -115,6 +116,15 @@ extension TranscriptWriter on ChatTranscript {
   }
 }
 
+/// A chat's message, whatever it's kept in (S805): the chat item that draws it
+/// now, when it was said, and where its line lies in the chat's transcripts,
+/// null for one that only Ruddr's record holds.
+typedef ChatMessageAt = ({
+  String itemId,
+  DateTime at,
+  ({String path, int start, int end})? line,
+});
+
 /// The newest of [rows], chat transcripts in their order, that [agent]
 /// wrote, as what its agent last ran on is read from (S648): never
 /// another agent's, whose lines aren't its. Null for none.
@@ -137,11 +147,12 @@ final class TranscriptService {
     this.senderChat,
     this.teamTarget,
     this.compactionLine,
-    this.recordedLines,
+    this._recordedLines,
     this.limitLines,
     this.images,
     this.typedByRuddr,
     this.withSendId,
+    this.drawnNow,
     this.homes = const {},
     this.loginsOf,
     this.scans,
@@ -185,12 +196,21 @@ final class TranscriptService {
   TranscriptAdapter agentAdapter(
     AgentKind kind, {
     bool wholeToolText = false,
-  }) => adapterFor(
-    kind,
-    wholeToolText: wholeToolText,
-    home: homes[kind],
-    logins: loginsOf?.call(kind),
-  );
+  }) {
+    final (:home, :logins) = foldersOf(kind);
+    return adapterFor(
+      kind,
+      wholeToolText: wholeToolText,
+      home: home,
+      logins: logins,
+    );
+  }
+
+  /// Where [kind]'s agent keeps what its lines leave in a file, as
+  /// [agentAdapter] tells its adapter: for a read in an isolate of its own,
+  /// which makes that adapter there (S805; FindScan).
+  AgentFolders foldersOf(AgentKind kind) =>
+      (home: homes[kind], logins: loginsOf?.call(kind));
 
   /// Where each transcript's scan of the commands its agent left running
   /// and the skills it holds is kept as it moves, and found again at a
@@ -229,7 +249,14 @@ final class TranscriptService {
   /// not its transcripts, in any order: its pauses and resumes (§21), its
   /// decisions' cards and lines (§25), and its Allow?s that went (S31). A
   /// page takes them by time. None without it.
-  final FutureOr<List<ChatItem>> Function(int chatId)? recordedLines;
+  ///
+  /// Some of a chat's messages are in it alone ([isSaid]). So whoever reads
+  /// what was said in a chat asks this service, which has them in their place
+  /// among its transcripts' (S805), and never this or a transcript by itself:
+  /// its pages ([page], [turn], [threadPage]), all that came since a read
+  /// ([readOn]), all there is to search ([allOf]), and one message by its id
+  /// ([messageAt]).
+  final FutureOr<List<ChatItem>> Function(int chatId)? _recordedLines;
 
   /// The ids of the lines of chat `chatId`'s transcripts its usage limits'
   /// lines take the place of (S204; AgentService.limitLinesOf), the
@@ -238,11 +265,20 @@ final class TranscriptService {
   /// as one after a usage limit's line read with it. None without it.
   final Set<String> Function(int chatId)? limitLines;
 
-  /// Chat [chatId]'s [recordedLines], their read's time counted for the
-  /// model build that asked for them, if any (S342; [BuildTiming]).
-  Future<List<ChatItem>> _recordedLinesOf(int chatId) => BuildTiming.timedLines(
-    () async => await recordedLines?.call(chatId) ?? <ChatItem>[],
+  /// Chat [chatId]'s [_recordedLines], its threads' messages among them, their
+  /// read's time counted for the model build that asked for them, if any
+  /// (S342; [BuildTiming]).
+  Future<List<ChatItem>> _recordOf(int chatId) => BuildTiming.timedLines(
+    () async => await _recordedLines?.call(chatId) ?? <ChatItem>[],
   );
+
+  /// Chat [chatId]'s [_recordOf] as the chat itself holds it: a message in one
+  /// of its threads is its thread's alone, as one in its transcripts is
+  /// ([threadPage]).
+  Future<List<ChatItem>> _recordedLinesOf(int chatId) async => [
+    for (final line in await _recordOf(chatId))
+      if (line.threadId == null || !isSaid(line)) line,
+  ];
 
   /// Your messages' images (S72): a message of yours shows the chat's own
   /// it carried as its images. None without it.
@@ -265,6 +301,11 @@ final class TranscriptService {
   /// whole read's alike; one it gives out none of, a loop's Stop (S531),
   /// none of them holds. As read without it.
   final ChatItem? Function(ChatItem item)? withSendId;
+
+  /// The item that draws now the message that chat item `item` drew
+  /// (SendOnce.drawnNow): another once the line of one that only the record
+  /// held came late (S752). `item` itself without it.
+  final Future<String> Function(String item)? drawnNow;
 
   /// [items] as its reads give them out ([withSendId]).
   List<ChatItem> _out(List<ChatItem> items) => switch (withSendId) {
@@ -579,7 +620,8 @@ final class TranscriptService {
 
   /// Chat [chatId]'s artifacts and links (S103; live.md, The chat's Pages),
   /// read from all its transcripts, what each told kept, across restarts
-  /// too, and only what was added read again; none of the links its row
+  /// too, and only what was added read again; and those of what was said
+  /// that only its record holds, its threads' too (S805); none of the links its row
   /// says you removed, unless one went by after that. None for a chat this
   /// server doesn't have.
   Future<ChatLinks> links(int chatId) async {
@@ -594,6 +636,10 @@ final class TranscriptService {
       [for (final transcript in transcripts) transcript.path],
       removed: row?.removedLinks,
       agents: _agentsOf(chat, transcripts),
+      recorded: [
+        for (final line in await _recordOf(chatId))
+          if (isSaid(line)) line,
+      ],
     );
   }
 
@@ -754,14 +800,19 @@ final class TranscriptService {
   /// runs doesn't, nor those after it ([_unsettled]). With them, where the
   /// next read goes on from: past the settled pages, as the map is cut,
   /// those that didn't read again then; and the chat's recorded lines
-  /// ([recordedLines]). Null for a chat this server doesn't have, and for
+  /// ([_recordedLines]). Null for a chat this server doesn't have, and for
   /// one whose transcript [from] names is another file now, or shorter
   /// than [from] says: none is read, and a read of it whole starts anew.
+  ///
+  /// What was said that only the record holds ([isSaid]; S805) is on those
+  /// pages in its place, as on the chat's own, of no transcript's agent: all
+  /// but what a read before [told], by its id. One of those whose own line
+  /// came since (S752) was told, and isn't again.
   Future<
     ({
       List<
         ({
-          List<({ChatItem item, AgentKind agent})> items,
+          List<({ChatItem item, AgentKind? agent})> items,
           List<({String text, DateTime at})> notes,
           bool settled,
         })
@@ -774,6 +825,7 @@ final class TranscriptService {
   readOn(
     int chatId, {
     required Map<String, ({String path, int offset})> from,
+    Set<String> told = const {},
   }) async {
     final chat = chatOf(chatId);
     if (chat == null) return null;
@@ -821,25 +873,85 @@ final class TranscriptService {
     final writers = {
       for (final row in rows) row.sessionId: row.writtenBy(chat.agentKind),
     };
+    var said = _byTime([
+      for (final line in recorded)
+        if (isSaid(line) && !told.contains(line.id)) line,
+    ]);
+    final ofRecord = {for (final line in said) line.id};
+    // Those said before [until], or all of them, taken from what's left.
+    List<ChatItem> saidBefore(DateTime? until) {
+      final (taken, left) = (<ChatItem>[], <ChatItem>[]);
+      for (final line in said) {
+        (until == null || line.at.isBefore(until) ? taken : left).add(line);
+      }
+      said = left;
+      return taken;
+    }
+
     return (
       pages: [
-        for (final (index, page) in pages.indexed)
+        for (final (index, page) in pages.indexed.toList().reversed)
           (
             items: [
-              for (final item in withoutTries(page.items, recorded))
-                (
-                  item: item,
-                  agent:
-                      writers[page.places[item.id]?.session] ??
-                      page.row.writtenBy(chat.agentKind),
+              for (final item in _merged(
+                withoutTries(page.items, recorded),
+                // Up to the page after it that holds any.
+                saidBefore(
+                  pages
+                      .take(index)
+                      .map((newer) => newer.items.firstOrNull?.at)
+                      .nonNulls
+                      .lastOrNull,
                 ),
+              ))
+                if (!isTold(item, told))
+                  (
+                    item: item,
+                    agent: ofRecord.contains(item.id)
+                        ? null
+                        : writers[page.places[item.id]?.session] ??
+                              page.row.writtenBy(chat.agentKind),
+                  ),
             ],
-            notes: notes[index] ?? const [],
+            notes: notes[index] ?? const <({String text, DateTime at})>[],
             settled: index >= uncut,
           ),
-      ],
+        // Said since the last line of any transcript.
+        if (pages.isEmpty && said.isNotEmpty)
+          (
+            items: [for (final line in said) (item: line, agent: null)],
+            notes: const <({String text, DateTime at})>[],
+            settled: true,
+          ),
+      ].reversed.toList(),
       ends: next,
       recorded: recorded,
+    );
+  }
+
+  /// All that chat [chatId] holds, whatever it's kept in, for a search of it
+  /// (S758): its transcripts as its pages read them, oldest first, each to
+  /// where its whole lines end now, a line being written not there yet; and
+  /// the lines its record keeps, what was said there among them (S805).
+  Future<({List<TranscriptFile> files, List<ChatItem> recorded})> allOf(
+    int chatId,
+  ) async {
+    final rows = await transcriptsOf(chatId);
+    return (
+      files: [
+        for (final file in partFiles(chatId, rows))
+          if (file.to ?? await FileTail.wholeToOf(file.path) case final to?
+              when to > file.from)
+            TranscriptFile(
+              key: file.key,
+              path: file.path,
+              from: file.from,
+              to: to,
+              leftOut: file.leftOut,
+              agent: file.agent,
+            ),
+      ],
+      recorded: await _recordedLinesOf(chatId),
     );
   }
 
@@ -3936,12 +4048,15 @@ final class TranscriptService {
   /// [unplaced], as one kept before a limit's thread was (S549), each whose
   /// line's item the page holds is its too: its line in that item's place,
   /// and the lines of its wait, its switch and its answer after it, those
-  /// before its agent's first words after it on the page.
+  /// before its agent's first words after it on the page. What was said in it
+  /// that only the chat's record holds (S805) is in its place too, the message
+  /// it [startedOn] among them.
   ///
   /// Throws [FormatException] for a cursor this server did not make.
   Future<ChatPage> threadPage(
     int chatId,
     int threadId, {
+    String? startedOn,
     List<ChatItem> recorded = const [],
     List<ChatItem> runs = const [],
     List<({ChatItem limit, List<ChatItem> after})> unplaced = const [],
@@ -3950,7 +4065,13 @@ final class TranscriptService {
     await _threadPage(
       chatId,
       threadId,
-      recorded: recorded,
+      recorded: [
+        ...recorded,
+        for (final line in await _recordOf(chatId))
+          if (isSaid(line) &&
+              (line.threadId == threadId || line.id == startedOn))
+            line.copyWith(threadId: threadId),
+      ],
       runs: runs,
       unplaced: unplaced,
       before: before,
@@ -4089,17 +4210,47 @@ final class TranscriptService {
     );
   }
 
+  /// Whether [item], the chat's own or a thread's, is the line of a message
+  /// of yours that a read before [told], by its id, from the record alone,
+  /// before that line came (S752, S805).
+  bool isTold(ChatItem item, Set<String> told) =>
+      switch (withSendId?.call(item)?.sendId) {
+        final sendId? => told.contains(SendOnce.unseenItem(sendId)),
+        null => false,
+      };
+
   /// Spans in the order their lines came.
   static int _spanOrder(ThreadSpan a, ThreadSpan b) {
     final byTime = a.at.compareTo(b.at);
     return byTime != 0 ? byTime : a.start.compareTo(b.start);
   }
 
-  /// Where chat [chatId]'s item [itemId] lies in its transcripts (S94: the
-  /// message a thread starts from): its line, from its start to the next
-  /// line's, sought back from their end, the newest first, as far as
-  /// [maxScan] bytes; null when it isn't found by then.
-  Future<({String path, int start, int end, DateTime at})?> lineOf(
+  /// Chat [chatId]'s message [itemId], whatever it's kept in (S94: the message
+  /// a thread starts from): the item that draws it now, when it was said, and
+  /// its line in the chat's transcripts ([_lineOf]), none for one that only
+  /// the record holds (S805). One whose line came since it was drawn from the
+  /// record (S752) is that line's. Null when it isn't found.
+  Future<ChatMessageAt?> messageAt(int chatId, String itemId) async {
+    for (final line in await _recordedLinesOf(chatId)) {
+      if (line.id == itemId && isSaid(line)) {
+        return (itemId: itemId, at: line.at, line: null);
+      }
+    }
+    final drawn = await drawnNow?.call(itemId) ?? itemId;
+    return switch (await _lineOf(chatId, drawn)) {
+      (:final path, :final start, :final end, :final at) => (
+        itemId: drawn,
+        at: at,
+        line: (path: path, start: start, end: end),
+      ),
+      null => null,
+    };
+  }
+
+  /// Where chat [chatId]'s item [itemId] lies in its transcripts: its line,
+  /// from its start to the next line's, sought back from their end, the newest
+  /// first, as far as [maxScan] bytes; null when it isn't found by then.
+  Future<({String path, int start, int end, DateTime at})?> _lineOf(
     int chatId,
     String itemId, {
     int maxScan = 64 * 1024 * 1024,
@@ -4107,7 +4258,7 @@ final class TranscriptService {
     final chat = chatOf(chatId);
     if (chat == null || itemId.isEmpty) return null;
     final budget = ReadBudget(maxScan);
-    final adapters = eachOnce(adapterFor);
+    final adapters = eachOnce(agentAdapter);
     for (final row in (await transcriptsOf(chatId)).reversed) {
       if (budget.spent) break;
       // Each read by the agent that wrote it (S648).

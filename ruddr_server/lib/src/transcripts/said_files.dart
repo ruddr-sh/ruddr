@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../agents/agent_programs.dart' show programOf;
 import '../agents/no_effort.dart' show runsOnWords;
+import '../agents/send_once.dart' show SendOnce;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
 import '../whole_file.dart';
@@ -24,7 +25,8 @@ typedef SaidMark = ({String path, int size, int lines});
 /// whole and put in place at once. No model writes it.
 ///
 /// It reads the chat through the readers that draw it, the same for every
-/// agent: the chat's pages ([TranscriptService.readOn]), its threads'
+/// agent: the chat's pages ([TranscriptService.readOn]), what was said there
+/// that only Ruddr's record holds among them (S805), its threads'
 /// ([threadPage]), and its recorded lines.
 ///
 /// - **Whole,** each under who wrote it and when, as `**You, 14:02**`, the
@@ -133,7 +135,11 @@ final class SaidFiles {
     await threadsRead?.call();
     final kept = await _keptOf(chatId) ?? _Kept.none();
     var from = kept;
-    var read = await transcripts.readOn(chatId, from: kept.ends);
+    var read = await transcripts.readOn(
+      chatId,
+      from: kept.ends,
+      told: kept.recorded,
+    );
     if (read == null && kept.ends.isNotEmpty) {
       // What it kept is another chat's file now: written anew, whole.
       from = _Kept.none();
@@ -147,10 +153,16 @@ final class SaidFiles {
     final held = <_Said>[];
     final settledNotes = <_Said>[];
     final heldNotes = <_Said>[];
+    final writerAt = _writersOf(read.recorded, chat.agentKind);
     for (final page in read.pages.reversed) {
       (page.settled ? settled : held).addAll([
         for (final (:item, :agent) in page.items)
-          ?_saidOf(item, chatId: chatId, agent: _nameOf(agent), cwd: chat.cwd),
+          ?_saidOf(
+            item,
+            chatId: chatId,
+            agent: agent == null ? writerAt(item.at) : _nameOf(agent),
+            cwd: chat.cwd,
+          ),
       ]);
       for (final note in page.notes) {
         (page.settled ? settledNotes : heldNotes).addAll(
@@ -173,13 +185,13 @@ final class SaidFiles {
       chatId,
       from,
       settles,
-      writerAt: _writersOf(read.recorded, chat.agentKind),
+      writerAt: writerAt,
     );
     final picks = [
       for (final line in read.recorded)
         if ((line.kind == ChatItemKind.runsOn ||
                 line.kind == ChatItemKind.switchedAgent) &&
-            !from.picks.contains(line.id))
+            !from.recorded.contains(line.id))
           line,
     ];
     final settledPicks = [
@@ -220,7 +232,15 @@ final class SaidFiles {
       }.take(_recentKept).toSet(),
       ends: read.ends,
       threads: {...from.threads, ...threads.upTo},
-      picks: {...from.picks, for (final pick in settledPicks) pick.id},
+      recorded: {
+        ...from.recorded,
+        ...threads.recorded,
+        for (final pick in settledPicks) pick.id,
+        for (final page in read.pages)
+          if (page.settled)
+            for (final (:item, :agent) in page.items)
+              if (agent == null) item.id,
+      },
       last: last,
       size: size,
       whole: whole,
@@ -236,12 +256,21 @@ final class SaidFiles {
   }
 
   /// What chat [chatId]'s threads said since [kept]'s write, each thread's
-  /// items newer than the newest it wrote of it: those whose time
-  /// [settles], and those after, written again with the next write; and
-  /// where each thread stands now among the first. An agent's stand under
+  /// items newer than the newest it wrote of it, but the line of a message
+  /// it wrote from the record alone ([TranscriptService.isTold]): those
+  /// whose time [settles], and those after, written again with the next
+  /// write; and among the first, where each thread stands now, and the ids
+  /// of those that only the record holds. An agent's stand under
   /// the name of the one that had the chat then, [writerAt]: a thread's
   /// messages are in no transcript of its own (S656).
-  Future<({List<_Said> settled, List<_Said> held, Map<int, _ThreadUpTo> upTo})>
+  Future<
+    ({
+      List<_Said> settled,
+      List<_Said> held,
+      Map<int, _ThreadUpTo> upTo,
+      Set<String> recorded,
+    })
+  >
   _threadsSince(
     int chatId,
     _Kept kept,
@@ -253,8 +282,9 @@ final class SaidFiles {
     final settled = <_Said>[];
     final held = <_Said>[];
     final upTo = <int, _ThreadUpTo>{};
+    final recorded = <String>{};
     if (threadsOf == null || threadPage == null) {
-      return (settled: settled, held: held, upTo: upTo);
+      return (settled: settled, held: held, upTo: upTo, recorded: recorded);
     }
     final chat = transcripts.chatOf(chatId)!;
     for (final thread in threadsOf(chatId)) {
@@ -262,6 +292,7 @@ final class SaidFiles {
       final since = kept.threads[id];
       bool isNew(ChatItem item) =>
           item.id != thread.fromItem &&
+          !transcripts.isTold(item, kept.recorded) &&
           (since == null ||
               item.at.isAfter(since.at) ||
               (item.at == since.at && !since.ids.contains(item.id)));
@@ -295,6 +326,10 @@ final class SaidFiles {
       final newest = taken
           .map((item) => item.at)
           .reduce((a, b) => b.isAfter(a) ? b : a);
+      recorded.addAll([
+        for (final item in taken)
+          if (SendOnce.isUnseenItem(item.id)) item.id,
+      ]);
       upTo[id] = (
         at: newest,
         ids: {
@@ -304,7 +339,7 @@ final class SaidFiles {
         },
       );
     }
-    return (settled: settled, held: held, upTo: upTo);
+    return (settled: settled, held: held, upTo: upTo, recorded: recorded);
   }
 
   /// [settled] and then [held], with each item a later line tells again
@@ -743,8 +778,8 @@ typedef _Last = ({String? who, String? thread, String? day, _Piece? piece});
 typedef _ThreadUpTo = ({DateTime at, Set<String> ids});
 
 /// What's kept beside a chat's file as it was written: where each of its
-/// transcripts' reads ended, each thread's newest item written, the picks
-/// written, where the file ends, and the size and the lines of what
+/// transcripts' reads ended, each thread's newest item written, the lines of
+/// Ruddr's record written, where the file ends, and the size and the lines of what
 /// settled in it, with its whole size, which tells a file that isn't the
 /// one kept.
 final class _Kept {
@@ -752,7 +787,7 @@ final class _Kept {
     required this.recent,
     required this.ends,
     required this.threads,
-    required this.picks,
+    required this.recorded,
     required this.last,
     required this.size,
     required this.whole,
@@ -763,7 +798,7 @@ final class _Kept {
     : recent = const {},
       ends = const {},
       threads = const {},
-      picks = const {},
+      recorded = const {},
       last = (who: null, thread: null, day: null, piece: null),
       size = 0,
       whole = 0,
@@ -773,7 +808,12 @@ final class _Kept {
   final Set<String> recent;
   final Map<String, ({String path, int offset})> ends;
   final Map<int, _ThreadUpTo> threads;
-  final Set<String> picks;
+
+  /// The lines of the chat's record that the file holds, by their ids: the
+  /// picks, and what was said that no transcript holds, in the chat itself or
+  /// in a thread (S805). Kept as
+  /// `picks`, all it held before S805.
+  final Set<String> recorded;
   final _Last last;
 
   /// The bytes of what settled in the file, which the next write keeps.
@@ -797,7 +837,7 @@ final class _Kept {
           'ids': value.ids.toList(),
         },
     },
-    'picks': picks.toList(),
+    'picks': recorded.toList(),
     'last': {
       'who': last.who,
       'thread': last.thread,
@@ -838,7 +878,7 @@ final class _Kept {
                 ids: ids.whereType<String>().toSet(),
               ),
         },
-        picks: picks.whereType<String>().toSet(),
+        recorded: picks.whereType<String>().toSet(),
         last: (
           who: last['who'] as String?,
           thread: last['thread'] as String?,

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show chatItem;
 import 'package:ruddr_server/src/transcripts/said_files.dart';
 import 'package:test/test.dart';
 
@@ -42,16 +43,19 @@ Future<String> untimedOf(SaidFiles said, AgentMoves moves) async =>
     );
 
 /// A chat on Claude, whose session s-1 holds your [asked] at 15:01 UTC and
-/// its [answered] at 15:02 (mechanics only).
+/// its [answered] at 15:02, and whose record holds [recorded] (mechanics
+/// only).
 Future<AgentMoves> onClaude(
   TestSessionBuilder builder, {
   required String asked,
   required String answered,
+  List<ChatItem> recorded = const [],
 }) async {
   final moves = await AgentMoves.start(
     builder,
     agent: AgentKind.claude,
     createdAt: at(0),
+    recordedLines: (_) => recorded,
   );
   await moves.writes('s-1', [
     claudePrompt('p1', asked, at(1)),
@@ -281,6 +285,63 @@ void main() {
                 'They pass.\n',
               );
             },
+          );
+        },
+      );
+
+      test(
+        'Given a chat on Claude whose last words "Done, both of them." at 15:03 UTC only Ruddr\'s record holds, moved to Codex at 15:09, which answered your "Check the parser." with "The parser is fine.", '
+        'when its said file is written, '
+        'then those words stand under Claude, before what you asked Codex.',
+        () async {
+          final moves = await onClaude(
+            builder,
+            asked: 'Count the files.',
+            answered: 'Two files.',
+            recorded: [
+              chatItem(
+                id: 'last:1',
+                kind: ChatItemKind.assistantText,
+                at: at(3),
+                text: 'Done, both of them.',
+              ),
+              chatItem(
+                id: 'switch:1',
+                kind: ChatItemKind.switchedAgent,
+                at: at(9),
+              ).copyWith(
+                agentSwitch: AgentSwitch(
+                  from: AgentKind.claude,
+                  to: AgentKind.codex,
+                ),
+              ),
+            ],
+          );
+          await toCodex(
+            moves,
+            asked: 'Check the parser.',
+            answered: 'The parser is fine.',
+          );
+          final said = await saidOf(moves);
+          await said.write(moves.chat.id!);
+
+          expect(
+            await untimedOf(said, moves),
+            '**You**\n'
+            'Count the files.\n'
+            '\n'
+            '**Claude**\n'
+            'Two files.\n'
+            '\n'
+            'Done, both of them.\n'
+            '\n'
+            '- Ruddr: Switched from Claude to Codex\n'
+            '\n'
+            '**You**\n'
+            'Check the parser.\n'
+            '\n'
+            '**Codex**\n'
+            'The parser is fine.\n',
           );
         },
       );

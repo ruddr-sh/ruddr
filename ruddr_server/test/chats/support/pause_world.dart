@@ -318,6 +318,8 @@ final class PauseWorld {
       typedByRuddr: agents.typedQueued,
       // Its proven sends' ids, as the server's (S307).
       withSendId: agents.sendOnce.withSendId,
+      // And the late lines of those its record drew, as the server's (S805).
+      drawnNow: agents.sendOnce.drawnNow,
       homes: homes,
       images: images,
       loginsOf: logins?.of,

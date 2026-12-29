@@ -12,6 +12,13 @@ import 'transcript_place.dart';
 bool isAgentWords(ChatItem item) =>
     item.kind == ChatItemKind.assistantText && item.failureCause == null;
 
+/// Whether [line], one that only Ruddr's own record of a chat holds, was said
+/// there, by you or its agent (S805): a message of yours that went in with no
+/// line its transcript draws (S752), or its agent's last words that your PC's
+/// disk took none of (S749). Any other says what Ruddr did, or draws a card.
+bool isSaid(ChatItem line) =>
+    line.kind == ChatItemKind.userText || isAgentWords(line);
+
 /// Whether [item] is words a chat's row names as its line (S380;
 /// ChatListRow.line): yours, or its agent's ([isAgentWords]), in the chat
 /// itself, never queued. A failure's line counts in its place: a usage

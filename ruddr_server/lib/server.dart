@@ -1275,6 +1275,8 @@ Future<Serverpod> _start(
     // A message of yours whose line proved a send typed carries its id
     // (S307).
     withSendId: agents.sendOnce.withSendId,
+    // And the line that came late for one its record drew (S752, S805).
+    drawnNow: agents.sendOnce.drawnNow,
     // Each transcript's scan of the commands left running and the skills
     // held, kept as it moves, which a start reads on from (S354).
     scans: scans,
