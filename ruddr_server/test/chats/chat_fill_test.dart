@@ -2664,29 +2664,45 @@ final class Reads {
 /// Makes the map kept in [kept] one kept before its stretches kept their
 /// leads (A171): its stretches without them, and no run.
 Future<void> keptBeforeLeads(File kept) async {
-  final json = jsonDecode(await kept.readAsString()) as Map<String, Object?>;
   await kept.writeAsString(
-    jsonEncode({
-      for (final MapEntry(:key, :value) in json.entries)
-        if (key != 'run')
-          key: key == 'stretches'
-              ? [
-                  for (final stretch in value! as List<Object?>)
-                    {
-                      for (final MapEntry(:key, :value)
-                          in (stretch! as Map<String, Object?>).entries)
-                        if (key != 'lead') key: value,
-                    },
-                ]
-              : value,
-    }),
+    [
+      for (final json in linesKeptIn(kept))
+        jsonEncode({
+          for (final MapEntry(:key, :value) in json.entries)
+            if (key != 'run')
+              key: key == 'stretches'
+                  ? [
+                      for (final stretch in value! as List<Object?>)
+                        {
+                          for (final MapEntry(:key, :value)
+                              in (stretch! as Map<String, Object?>).entries)
+                            if (key != 'lead') key: value,
+                        },
+                    ]
+                  : value,
+        }),
+    ].join('\n'),
   );
 }
 
+/// The lines of the map kept in [kept], as it holds them now: the map
+/// whole, then what each cut added (S789), without one still being written.
+List<Map<String, Object?>> linesKeptIn(File kept) {
+  final lines = <Map<String, Object?>>[];
+  for (final line in kept.readAsLinesSync()) {
+    try {
+      lines.add(jsonDecode(line) as Map<String, Object?>);
+    } on FormatException {
+      if (lines.isEmpty) rethrow;
+    }
+  }
+  return lines;
+}
+
 /// The stretches of the map kept in [kept], as it holds them now.
-List<Object?> stretchesKeptIn(File kept) =>
-    (jsonDecode(kept.readAsStringSync()) as Map<String, Object?>)['stretches']!
-        as List<Object?>;
+List<Object?> stretchesKeptIn(File kept) => [
+  for (final line in linesKeptIn(kept)) ...line['stretches']! as List<Object?>,
+];
 
 /// Whether each stretch of the map kept in [kept] keeps its lead now.
 bool leadsKeptIn(File kept) => stretchesKeptIn(
@@ -2696,9 +2712,7 @@ bool leadsKeptIn(File kept) => stretchesKeptIn(
 /// Where the map kept in [kept] is cut to in its transcript, the newest
 /// offset its cut reached.
 int cutToIn(File kept) {
-  final cutTo =
-      (jsonDecode(kept.readAsStringSync()) as Map<String, Object?>)['cutTo']!
-          as Map<String, Object?>;
+  final cutTo = linesKeptIn(kept).last['cutTo']! as Map<String, Object?>;
   return [
     for (final value in cutTo.values)
       (value! as Map<String, Object?>)['offset']! as int,
