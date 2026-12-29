@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/timer_gate.dart';
 import '../contract/support/kit.dart';
 import '../hc/support/waits.dart';
 import '../contract/support/player.dart';
@@ -362,21 +363,34 @@ void main() {
         await accounts.codexFails('hang');
       });
 
-      group('when its account is read with 5 seconds to answer,', () {
+      group('when its account is read with a minute to answer,', () {
         Object? failure;
         late int pid;
 
         setUpAll(() async {
+          final minute = TimerGate(const Duration(minutes: 1));
           final reads = ProviderAccounts(
             codex: accounts.codex,
-            wait: const Duration(seconds: 5),
+            wait: minute.delay,
           );
           addTearDown(reads.close);
-          try {
-            await reads.readCodex();
-          } on AccountException catch (error) {
-            failure = error;
-          }
+          final read = minute.run(() async {
+            try {
+              await reads.readCodex();
+            } on AccountException catch (error) {
+              failure = error;
+            }
+          });
+          // Its minute passes once it was asked, however late this machine
+          // starts it (S800).
+          await until(
+            () =>
+                minute.pending &&
+                accounts.codexCalls().contains('account/rateLimits/read'),
+            what: 'its account\'s read',
+          );
+          minute.fire();
+          await untilDone(read, 'the read\'s end');
           pid = await accounts.codexPid();
         });
 
@@ -386,7 +400,7 @@ void main() {
             isA<AccountException>().having(
               (error) => error.message,
               'message',
-              'Codex didn\'t answer within 5 s',
+              'Codex didn\'t answer within 60 s',
             ),
           );
         });

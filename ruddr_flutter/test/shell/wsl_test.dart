@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/wsl_set_up.dart' show installWhy;
 
 import '../support/registry.dart';
 import '../support/windows_programs.dart';
+import '../support/wsl.dart' show said, timeUp;
 
 // What the app reads of `wsl.exe` (startup.md; A179's probe): the distros
 // running and those here, the first line of a failure, in UTF-8 or UTF-16,
@@ -174,29 +175,39 @@ void main() {
       folder.deleteSync(recursive: true);
     });
 
-    group('when WSL is started within 1 s,', () {
+    group('when WSL is started, and its 2 minutes are up as wsl.exe runs,', () {
       Object? failed;
-      late int pid;
+      int? pid;
 
       setUpAll(() async {
+        final wrote = File('${folder.path}/pid');
         try {
-          await wsl.start(null, within: const Duration(seconds: 1));
+          await timeUp(
+            const Duration(minutes: 2),
+            once: () => said(wrote),
+            run: () => wsl.start(null, within: const Duration(minutes: 2)),
+          );
         } on WslFailed catch (error) {
           failed = error;
         }
-        pid = int.parse(File('${folder.path}/pid').readAsStringSync().trim());
+        if (said(wrote)) pid = int.parse(wrote.readAsStringSync().trim());
       });
 
       tearDownAll(() {
-        if (Directory('/proc/$pid').existsSync()) Process.killPid(pid);
+        if (pid case final pid? when Directory('/proc/$pid').existsSync()) {
+          Process.killPid(pid);
+        }
       });
 
-      test("then the start fails, saying it didn't start in 1 s.", () {
-        expect((failed! as WslFailed).words, "didn't start in 1 s");
+      test("then the start fails, saying it didn't start in 120 s.", () {
+        expect((failed! as WslFailed).words, "didn't start in 120 s");
       });
 
       test('then its wsl.exe was stopped before it failed.', () {
-        expect(Directory('/proc/$pid').existsSync(), isFalse);
+        expect(
+          pid == null ? 'it never ran' : Directory('/proc/$pid').existsSync(),
+          isFalse,
+        );
       });
     });
   });
@@ -288,17 +299,22 @@ void main() {
 
   test(
     "Given a wsl.exe that says the user's session timed out and never runs its command, "
-    'when WSL is started within 1 s, '
-    "then the start fails, saying it didn't start in 1 s.",
+    'when WSL is started, and its 2 minutes are up once wsl.exe said so, '
+    "then the start fails, saying it didn't start in 120 s.",
     () async {
       final folder = Directory.systemTemp.createTempSync('ruddr-wsl-exe-');
       addTearDown(() => folder.deleteSync(recursive: true));
       final wsl = await wslExeIn(
         folder,
-        'echo "wsl: Timed out waiting for user session"\nexec sleep 600\n',
+        'echo "wsl: Timed out waiting for user session"\n'
+        'echo > "${folder.path}/said"\nexec sleep 600\n',
       );
 
-      final started = wsl.start(null, within: const Duration(seconds: 1));
+      final started = timeUp(
+        const Duration(minutes: 2),
+        once: () => said(File('${folder.path}/said')),
+        run: () => wsl.start(null, within: const Duration(minutes: 2)),
+      );
 
       await expectLater(
         started,
@@ -306,7 +322,7 @@ void main() {
           isA<WslFailed>().having(
             (failed) => failed.words,
             'words',
-            "didn't start in 1 s",
+            "didn't start in 120 s",
           ),
         ),
       );

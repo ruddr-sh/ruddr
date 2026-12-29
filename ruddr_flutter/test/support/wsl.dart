@@ -127,7 +127,9 @@ class FakeWsl implements Wsl {
 /// machine, as WSL's one distro would: it goes past its own options to the
 /// command after `--exec`, whose temporary folder is [temporary]. Stopped,
 /// it hangs up on that command alone, none of what it started, as WSL does,
-/// and ends once the command has. It stands in [folder].
+/// and ends once the command has: it can from before the command starts, so
+/// one stopped as soon as its command says it runs does too (S800). It stands
+/// in [folder].
 Future<WslExe> wslHere(String folder, {required String temporary}) async {
   final exe = File('$folder/wsl.exe');
   await exe.writeAsString(
@@ -136,8 +138,8 @@ Future<WslExe> wslHere(String folder, {required String temporary}) async {
     'shift\n'
     'export TMPDIR="$temporary"\n'
     'exec 3<&0\n'
-    '"\$@" <&3 3<&- &\n'
     "trap 'kill -s HUP \$!; wait \$!; exit 1' TERM\n"
+    '"\$@" <&3 3<&- &\n'
     'wait \$!\n',
   );
   await Process.run('chmod', ['+x', exe.path]);
@@ -149,29 +151,30 @@ Future<WslExe> wslHere(String folder, {required String temporary}) async {
 }
 
 /// What [run] gives, where the time it gives something, [within], is up as
-/// [when] completes, however long that really took.
+/// soon as it runs and [once] holds, and never before, however long that
+/// really takes: no clock's time passes for it (S800).
 Future<T> timeUp<T>(
   Duration within, {
-  required Future<void> when,
+  required bool Function() once,
   required Future<T> Function() run,
 }) => runZoned(
   run,
   zoneSpecification: ZoneSpecification(
-    createTimer: (self, parent, zone, duration, ring) {
-      final timer = parent.createTimer(zone, duration, ring);
-      if (duration == within) {
-        unawaited(
-          when.then((_) {
-            if (!timer.isActive) return;
+    createTimer: (self, parent, zone, duration, ring) => duration != within
+        ? parent.createTimer(zone, duration, ring)
+        : parent.createPeriodicTimer(zone, const Duration(milliseconds: 10), (
+            timer,
+          ) {
+            if (!once()) return;
             timer.cancel();
             ring();
           }),
-        );
-      }
-      return timer;
-    },
   ),
 );
+
+/// Whether a stand-in wrote [file], its last line whole.
+bool said(File file) =>
+    file.existsSync() && file.readAsStringSync().endsWith('\n');
 
 /// The server as the window meets it when the look as it started found
 /// none: no reading of its machine comes until [readMachine] gives one, as

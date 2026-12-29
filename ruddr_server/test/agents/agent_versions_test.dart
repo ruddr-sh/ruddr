@@ -13,6 +13,7 @@ import '../hc/support/waits.dart';
 import '../support/executables.dart' show writeExecutable;
 import '../transcripts/support/fixtures.dart';
 import 'support/codex_update_probe.dart';
+import 'support/timer_gate.dart';
 
 /// The versions of Claude Code and Codex installed (S147; agents.md, Onto a
 /// new Claude Code or Codex): each program's `--version`, as the launch
@@ -221,14 +222,18 @@ void main() {
         'then claude\'s check is killed at its second, and Claude Code has no version.',
         () async {
           final messages = <String>[];
+          final second = TimerGate(const Duration(seconds: 1));
           final versions = AgentVersions(
             shell: shell,
-            checkFor: const Duration(seconds: 1),
+            checkFor: second.delay,
             log: messages.add,
           );
           addTearDown(versions.close);
 
-          await versions.read();
+          final reading = second.run(versions.read);
+          // Claude's check is the first, and the others wait for its end.
+          await _secondPasses(second, once: () => runs(claudePid));
+          await reading;
           await until(() => !runs(claudePid), what: 'claude\'s check to end');
 
           expect(messages, contains(contains('claude ran over its time')));
@@ -620,16 +625,18 @@ void main() {
           late AgentVersions versions;
 
           setUp(() async {
+            final second = TimerGate(const Duration(seconds: 1));
             versions = AgentVersions(
               shell: shell,
-              updateFor: const Duration(seconds: 1),
+              updateFor: second.delay,
               group: AgentVersions.groupOn(macOS: false),
               now: clock.now,
               timer: clock.timer,
               log: messages.add,
             );
             addTearDown(versions.close);
-            await versions.start();
+            await second.run(versions.start);
+            await _secondPasses(second, once: () => _pidsIn(pids).length == 2);
             await until(
               () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
               what: 'the next update to wait for its day',
@@ -663,21 +670,24 @@ void main() {
         'when the versions start at 17:00 with a second for each update, its group started by Linux\'s setsid, and the clock then reaches 17:00 the next day,',
         () {
           setUp(() async {
+            final second = TimerGate(const Duration(seconds: 1));
             final versions = AgentVersions(
               shell: shell,
-              updateFor: const Duration(seconds: 1),
+              updateFor: second.delay,
               group: AgentVersions.groupOn(macOS: false),
               now: clock.now,
               timer: clock.timer,
               log: messages.add,
             );
             addTearDown(versions.close);
-            await versions.start();
+            await second.run(versions.start);
+            await _secondPasses(second, once: () => _pidsIn(pids).length == 2);
             await until(
               () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
               what: 'the next update to wait for its day',
             );
-            clock.moveTo(DateTime.utc(2026, 12, 12, 17));
+            second.run(() => clock.moveTo(DateTime.utc(2026, 12, 12, 17)));
+            await _secondPasses(second, once: () => _pidsIn(pids).length == 4);
             await until(
               () => clock.waiting.contains(DateTime.utc(2026, 12, 13, 17)),
               what: 'the update after it to wait for its day',
@@ -697,9 +707,10 @@ void main() {
         'when the versions start with a second for each update, its group started by macOS\'s form, perl\'s setpgrp, '
         'then the update and the child it started have both ended (S436).',
         () async {
+          final second = TimerGate(const Duration(seconds: 1));
           final versions = AgentVersions(
             shell: shell,
-            updateFor: const Duration(seconds: 1),
+            updateFor: second.delay,
             group: AgentVersions.groupOn(macOS: true),
             now: clock.now,
             timer: clock.timer,
@@ -707,7 +718,8 @@ void main() {
           );
           addTearDown(versions.close);
 
-          await versions.start();
+          await second.run(versions.start);
+          await _secondPasses(second, once: () => _pidsIn(pids).length == 2);
           await until(
             () => clock.waiting.contains(DateTime.utc(2026, 12, 12, 17)),
             what: 'the next update to wait for its day',
@@ -759,6 +771,7 @@ void main() {
       late File pids;
       late List<String> messages;
       late AgentVersions versions;
+      late TimerGate second;
 
       setUp(() async {
         final folder = await scratchFolder();
@@ -770,9 +783,10 @@ void main() {
         );
         addTearDown(() => _stopStandIn(pids));
         messages = <String>[];
+        second = TimerGate(const Duration(seconds: 1));
         versions = AgentVersions(
           shell: shell,
-          updateFor: const Duration(seconds: 1),
+          updateFor: second.delay,
           group: AgentVersions.groupOn(macOS: false),
           log: messages.add,
         );
@@ -781,7 +795,15 @@ void main() {
 
       group('when the versions update with a second for each update,', () {
         setUp(() async {
-          await versions.update();
+          final updating = second.run(versions.update);
+          // Both wrote their pids, and the update has ended, its child on.
+          await _secondPasses(
+            second,
+            once: () =>
+                _pidsIn(pids).length == 2 &&
+                _pidsIn(pids).where(_alive).length == 1,
+          );
+          await updating;
           // Its time over, the versions send the group its kill, and the
           // child ends as the system takes it down after (L524).
           await until(
@@ -808,22 +830,24 @@ void main() {
   );
 
   test(
-    'Given codex a program whose update writes to stderr a byte no UTF-8 holds, closes it and sleeps on, writing its pid, found on the shell\'s PATH, which holds it alone with claude printing "2.1.330 (Claude Code)", '
-    'when the versions update with a second for each update, '
-    'then its run is logged as over its time, the byte read as any other (S436).',
+    'Given codex a program whose update writes "no network" to stderr after a byte no UTF-8 holds, and ends with 1, found on the shell\'s PATH, which holds it alone with claude printing "2.1.330 (Claude Code)", '
+    'when the versions update, '
+    'then its failure is logged with that line, the byte read as any other (S436).',
     () async {
-      final folder = await scratchFolder();
-      final pids = File('${folder.path}/codex.pids');
       final shell = await _shellFinding(
-        folder,
+        await scratchFolder(),
         claude: '#!/bin/sh\necho "2.1.330 (Claude Code)"\n',
-        codex: _updateWritingMalformed(pids),
+        codex:
+            '#!/bin/sh\n'
+            'if [ "\$1" = update ]; then\n'
+            '  printf \'\\377no network\\n\' >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'echo "codex-cli 0.169.0"\n',
       );
-      addTearDown(() => _stopStandIn(pids));
       final messages = <String>[];
       final versions = AgentVersions(
         shell: shell,
-        updateFor: const Duration(seconds: 1),
         group: AgentVersions.groupOn(macOS: false),
         log: messages.add,
       );
@@ -831,7 +855,10 @@ void main() {
 
       await versions.update();
 
-      expect(messages, contains(contains('codex ran over its time')));
+      expect(
+        messages,
+        contains('codex update failed: exit 1, \u{FFFD}no network'),
+      );
     },
   );
 
@@ -990,18 +1017,19 @@ String _updateLeavingChild(File pidFile) =>
     'fi\n'
     'echo "codex-cli 0.169.0"\n';
 
-/// A stand-in codex whose update writes its pid in [pidFile] as
-/// [_updateNeverEnding]'s does, writes byte 0xFF, which no UTF-8 holds, to
-/// stderr, closes it, and sleeps on (S436).
-String _updateWritingMalformed(File pidFile) =>
-    '#!/bin/sh\nexport STAND_IN="${pidFile.path}"\n'
-    'if [ "\$1" = update ]; then\n'
-    '  echo \$\$ >> "\$STAND_IN"\n'
-    '  printf \'\\377\\n\' >&2\n'
-    '  exec 2>&-\n'
-    '  exec /bin/sleep 600\n'
-    'fi\n'
-    'echo "codex-cli 0.169.0"\n';
+/// Has the [second] of a check or an update pass [once] its program is
+/// where the test stops it, however late this machine runs it (S800;
+/// mechanics only).
+Future<void> _secondPasses(
+  TimerGate second, {
+  required bool Function() once,
+}) async {
+  await until(
+    () => second.pending && once(),
+    what: 'the program to be where its second ends it',
+  );
+  second.fire();
+}
 
 /// The pids written in [pidFile], one a line, none before it's made.
 List<int> _pidsIn(File pidFile) => [
@@ -1025,9 +1053,8 @@ bool _alive(int pid) {
 /// line each (S327, S436): none when the file is empty, as a check killed
 /// between the shell's making it and its echo leaves it, and none once
 /// that pid is no longer a stand-in's, whose STAND_IN names [pidFile]
-/// ([_neverEnding], [_updateNeverEnding], [_updateLeavingChild],
-/// [_updateWritingMalformed]), as when it ended and the system
-/// gave its pid to another process. A pid that ends and is given again
+/// ([_neverEnding], [_updateNeverEnding], [_updateLeavingChild]), as when
+/// it ended and the system gave its pid to another process. A pid that ends and is given again
 /// between the read and the kill isn't caught: the pid counter would have
 /// to come round, and dart:io signals by pid alone.
 Future<void> _stopStandIn(File pidFile) async {

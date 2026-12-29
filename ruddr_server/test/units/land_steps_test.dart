@@ -10,6 +10,7 @@ import '../projects/support/folders.dart' show scratchFolder;
 import '../team/support/team_support.dart' show gitRepository;
 import 'support/app_suite.dart';
 import 'support/flutter_reports.dart';
+import 'support/guard_runs.dart' show lookedOnceReady, onceReadyPath;
 import 'support/land_gates.dart' show runs;
 
 /// A land's check a step at a time, its script run as a land runs it
@@ -1317,14 +1318,15 @@ wait
         steps = [
           _tests(
             'notes',
-            'trap "exit 0" TERM; while :; do sleep 0.2; done',
+            'trap "exit 0" TERM; : > $fakes/ready; '
+                'while :; do sleep 0.2; done',
             rerun: 'echo rerun >> $fakes/reran',
             guard:
                 'GUARD_OWN_COPY=1 GUARD_STATE=$fakes/state GUARD_TMP_ROOT=$fakes '
                 'GUARD_PROFILE=small MAX_MEMORY=256M MAX_CPUS=1 GUARD_WAIT=0 '
                 'GUARD_CPU_WAIT=0 SAMPLE_SECONDS=1 MIN_AVAILABLE_MB=0 '
                 'MIN_DISK_MB=0 GUARD_DRIVE=$fakes/no-drive '
-                'MAX_QUIET_SECONDS=1 $guard',
+                'MAX_QUIET_SECONDS=1 PATH=\'${onceReadyPath(fakes)}\' $guard',
           ),
         ];
       });
@@ -1339,6 +1341,7 @@ wait
             workingDirectory: worktree,
             environment: scratchGit,
           ).timeout(const Duration(minutes: 2));
+          lookedOnceReady(fakes);
         });
 
         test(
