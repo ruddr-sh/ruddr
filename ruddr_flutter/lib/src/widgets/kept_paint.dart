@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+
+import '../model/phone_platform.dart' show isPhone;
 
 /// What [painter] draws, kept as an image of the screen's own pixels for as
 /// long as it draws the same there, so that a frame draws that one image
@@ -28,10 +31,21 @@ import 'package:flutter/widgets.dart';
 /// a list's scroll moves the rows it has painted, draws it on the nearest
 /// whole pixel, as sharp.
 ///
+/// While it's [moving], an image would be drawn once and thrown away: on the
+/// desktop [painter] draws itself instead, and on the phone, where the image
+/// is what spares a page's scroll its layers, each step makes its own, with
+/// no look at its scale in between, as the next step takes the scale it then
+/// stands at (A623).
+///
 /// It sizes as a [CustomPaint] with no child does, and takes taps as
 /// [painter]'s [CustomPainter.hitTest] has it.
 class KeptPaint extends LeafRenderObjectWidget {
-  const KeptPaint({super.key, required this.painter, this.reach = 0});
+  const KeptPaint({
+    super.key,
+    required this.painter,
+    this.reach = 0,
+    this.moving = false,
+  });
 
   final CustomPainter painter;
 
@@ -39,21 +53,30 @@ class KeptPaint extends LeafRenderObjectWidget {
   /// its image keeps too, as a quiet avatar's dashed ring does.
   final double reach;
 
+  /// Whether [painter] draws otherwise at each step of a loop, as a working
+  /// avatar's face does.
+  final bool moving;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      RenderKeptPaint(painter: painter, reach: reach);
+      RenderKeptPaint(painter: painter, reach: reach, moving: moving);
 
   @override
   void updateRenderObject(BuildContext context, RenderKeptPaint renderObject) {
     renderObject
       ..painter = painter
-      ..reach = reach;
+      ..reach = reach
+      ..moving = moving;
   }
 }
 
 /// [KeptPaint]'s box.
 class RenderKeptPaint extends RenderBox {
-  RenderKeptPaint({required this._painter, required this._reach});
+  RenderKeptPaint({
+    required this._painter,
+    required this._reach,
+    required this._moving,
+  });
 
   CustomPainter _painter;
 
@@ -77,6 +100,13 @@ class RenderKeptPaint extends RenderBox {
   set reach(double value) {
     if (value == _reach) return;
     _reach = value;
+    _drawAgain();
+  }
+
+  bool _moving;
+  set moving(bool value) {
+    if (value == _moving) return;
+    _moving = value;
     _drawAgain();
   }
 
@@ -125,6 +155,10 @@ class RenderKeptPaint extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (_moving && !isPhone(defaultTargetPlatform)) {
+      _drawItself(context.canvas, offset);
+      return;
+    }
     final ratio = _ratio;
     final toWindow = getTransformTo(null);
     final scale = _scaleOn(toWindow) * ratio;
@@ -148,7 +182,20 @@ class RenderKeptPaint extends RenderBox {
           Size(image.width / scale, image.height / scale),
       Paint()..filterQuality = FilterQuality.none,
     );
-    _watchScale();
+    if (!_moving) _watchScale();
+  }
+
+  /// Has [painter] draw at [offset] with no image, and lets go of the one
+  /// from before it moved.
+  void _drawItself(Canvas canvas, Offset offset) {
+    _image?.dispose();
+    _image = null;
+    _drawnFor = null;
+    canvas
+      ..save()
+      ..translate(offset.dx, offset.dy);
+    _painter.paint(canvas, size);
+    canvas.restore();
   }
 
   /// The screen's pixels a point of the window.

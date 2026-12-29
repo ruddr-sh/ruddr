@@ -870,11 +870,6 @@ class TerminalScreen extends HookConsumerWidget {
       [palette, ownScreen],
     );
     final changes = useMemoized(() => _Changes(terminal), [terminal]);
-    // How many lines it holds, and how many of them it draws.
-    final (lines, drawn) = useListenableSelector(
-      changes,
-      () => _linesOf(terminal),
-    );
     // Whether the program takes the wheel, on either screen. xterm's own
     // view never reports it, nor a sideways turn, which pans the view: its
     // controller takes taps alone, as xterm 4.0.0's did (L297).
@@ -1026,14 +1021,8 @@ class TerminalScreen extends HookConsumerWidget {
               final rows = ((room.maxHeight - padding.vertical) / cell.height)
                   .floor();
               if (cols > 0 && rows > 0) live.tellSize(cols, rows);
-              // The rows under the last it draws hang below the room's foot,
-              // cut there; with fewer lines than the room holds, they stand
-              // at its foot.
-              final under = (lines - drawn) * cell.height;
-              final tall = math.min(
-                room.maxHeight + under,
-                lines * cell.height + padding.vertical,
-              );
+              ({double under, double tall}) stands(double high) =>
+                  _standsIn(high, terminal, cell, padding);
               Widget view = xterm.TerminalView(
                 terminal,
                 key: shown,
@@ -1071,7 +1060,7 @@ class TerminalScreen extends HookConsumerWidget {
                         event as PointerScrollEvent,
                         cell,
                         padding,
-                        tall,
+                        stands(room.maxHeight).tall,
                       ),
                     );
                   },
@@ -1095,27 +1084,22 @@ class TerminalScreen extends HookConsumerWidget {
                         .ceilToDouble(),
                   ),
                   height: room.maxHeight,
-                  child: Stack(
-                    clipBehavior: Clip.hardEdge,
-                    children: [
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: -under,
-                        height: tall,
-                        // The view sets the window's padding inside it, which
-                        // the screen's own room already keeps.
-                        child: MediaQuery.removePadding(
-                          key: viewKey,
-                          context: context,
-                          removeLeft: true,
-                          removeTop: true,
-                          removeRight: true,
-                          removeBottom: true,
-                          child: view,
-                        ),
-                      ),
-                    ],
+                  // A line that comes moves its place alone, while it still
+                  // does, and paints the view alone (A623).
+                  child: _Placed(
+                    changes: changes,
+                    stands: stands,
+                    // The view sets the window's padding inside it, which
+                    // the screen's own room already keeps.
+                    child: MediaQuery.removePadding(
+                      key: viewKey,
+                      context: context,
+                      removeLeft: true,
+                      removeTop: true,
+                      removeRight: true,
+                      removeBottom: true,
+                      child: RepaintBoundary(child: view),
+                    ),
                   ),
                 ),
               );
@@ -1126,6 +1110,24 @@ class TerminalScreen extends HookConsumerWidget {
     );
     // Its ground behind the rows it doesn't draw, above them.
     return ownScreen ? ColoredBox(color: theme.background, child: view) : view;
+  }
+
+  /// How [terminal]'s view stands in a room [high] high: the rows under the
+  /// last it draws hang [under] the room's foot, cut there, and it's [tall]
+  /// enough to fill the room over them; with fewer lines than the room
+  /// holds, they stand at its foot.
+  static ({double under, double tall}) _standsIn(
+    double high,
+    xterm.Terminal terminal,
+    Size cell,
+    EdgeInsets padding,
+  ) {
+    final (lines, drawn) = _linesOf(terminal);
+    final under = (lines - drawn) * cell.height;
+    return (
+      under: under,
+      tall: math.min(high + under, lines * cell.height + padding.vertical),
+    );
   }
 
   /// How many lines [terminal] holds, its screen's among them, and how many
@@ -1279,6 +1281,89 @@ xterm.CellOffset? _cellUnder(xterm.TerminalViewState? view, Offset position) {
   final across = cells.getOffset(xterm.CellOffset(cell.x + 1, cell.y)).dx;
   final drawn = corner & Size(across - corner.dx, cells.lineHeight);
   return drawn.contains(local) ? cell : null;
+}
+
+/// [child], a terminal's view, where it [stands] in its room, cut at its
+/// edges, and laid out again as [changes] move it, with nothing built: a build
+/// asked for under a [LayoutBuilder] between frames waits for a frame of its
+/// own, and would place it one late.
+class _Placed extends HookWidget {
+  const _Placed({
+    required this.changes,
+    required this.stands,
+    required this.child,
+  });
+
+  final Listenable changes;
+
+  /// How it stands in a room that high.
+  final ({double under, double tall}) Function(double high) stands;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final standing = useMemoized(_Standing.new)..stands = stands;
+    useEffect(() => standing.dispose, [standing]);
+    useEffect(() {
+      changes.addListener(standing.changed);
+      return () => changes.removeListener(standing.changed);
+    }, [changes]);
+    return ClipRect(
+      child: CustomSingleChildLayout(
+        delegate: _Placing(standing),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// How a terminal's view stands in the room it was last laid out in, told as
+/// it would stand another way there.
+class _Standing extends ChangeNotifier {
+  late ({double under, double tall}) Function(double high) stands;
+
+  double? _high;
+  ({double under, double tall})? _at;
+
+  /// How it stands now in a room [high] high, as it's laid out there.
+  ({double under, double tall}) at(double high) {
+    _high = high;
+    return _at = stands(high);
+  }
+
+  /// Whether it stands another way than it was laid out.
+  bool get moved => switch (_high) {
+    final high? => stands(high) != _at,
+    null => true,
+  };
+
+  void changed() {
+    if (moved) notifyListeners();
+  }
+}
+
+/// Lays a terminal's view as wide as its room, where [standing] has it.
+class _Placing extends SingleChildLayoutDelegate {
+  _Placing(this.standing) : super(relayout: standing);
+
+  final _Standing standing;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.tightFor(
+        width: constraints.maxWidth,
+        height: standing.at(constraints.maxHeight).tall,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => Offset(
+    0,
+    size.height + standing.at(size.height).under - childSize.height,
+  );
+
+  @override
+  bool shouldRelayout(_Placing old) =>
+      old.standing != standing || standing.moved;
 }
 
 /// [terminal]'s changes, as each output tells them, as a [Listenable].

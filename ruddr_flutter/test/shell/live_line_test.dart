@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/builds.dart' show buildsOf;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -190,6 +191,25 @@ void main() {
 
       expect(onLine('1:12'), findsOneWidget);
     });
+
+    testWidgets(
+      'when another second passes, '
+      'then its time counts it alone, nothing else of the line built again (A623).',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.designPages.id);
+        await tester.pump(const Duration(seconds: 1));
+
+        final built = await buildsOf<LiveLine>(
+          () => tester.pump(const Duration(seconds: 1)),
+        );
+
+        expect(
+          (built: built, counted: onLine('8 s').evaluate().length),
+          (built: 0, counted: 1),
+        );
+      },
+    );
 
     testWidgets('when the agent says it does something else, '
         'then the line says so at once, in its place.', (tester) async {

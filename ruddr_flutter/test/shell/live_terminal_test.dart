@@ -8,13 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/live_terminal.dart';
+import 'package:ruddr_flutter/src/shell/live_terminal.dart' show TerminalScreen;
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 import 'package:ruddr_flutter/src/shell/window_bar.dart' show WindowDrag;
 import 'package:xterm2/xterm.dart' show TerminalThemes;
 
 import '../support/app.dart';
+import '../support/builds.dart' show buildsOf, workUnder;
 import '../support/captures.dart';
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
@@ -167,6 +170,42 @@ void main() {
       '${FailedState.screen}\n⏺ The retry fix is pushed.',
     );
   });
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal full of lines, "
+    'when its agent prints another, '
+    'then the terminal draws it alone, no scrollbar built and nothing around it painted (A623).',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await openRetryFixScreen(tester, backend);
+      backend.printOnTerminal(
+        ChatState.retryFix.id,
+        [for (var line = 1; line <= 90; line++) '\r\nLine $line.'].join(),
+      );
+      await letItDraw(tester);
+      await settle(tester);
+
+      late final int bars;
+      final around = await workUnder(screenView, () async {
+        bars = await buildsOf<QuietScrollbar>(() async {
+          backend.printOnTerminal(ChatState.retryFix.id, '\r\nLine 91.');
+          await letItDraw(tester);
+        });
+      }, apart: find.byType(TerminalScreen));
+
+      expect(
+        (
+          shown: terminalText(tester, screenView).endsWith('Line 91.'),
+          bars: bars,
+          painted: around.painted,
+        ),
+        (shown: true, bars: 0, painted: 0),
+      );
+    },
+  );
 
   testWidgets(
     "Given Retry fix's screen open, its terminal 100 by 30, "

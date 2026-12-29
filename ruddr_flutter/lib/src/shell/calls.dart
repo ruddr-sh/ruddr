@@ -757,8 +757,14 @@ class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
   /// Has the faces move, for [awayAfter].
   void _move() {
     _leaving?.cancel();
-    _leaving = Timer(awayAfter, () => _touched.value = false);
+    _leaving = Timer(awayAfter, _leave);
     _touched.value = true;
+  }
+
+  void _leave() {
+    _leaving?.cancel();
+    _leaving = null;
+    _touched.value = false;
   }
 
   void _handFor(Duration time) {
@@ -901,6 +907,9 @@ class AppInSight extends Notifier<bool> with WidgetsBindingObserver {
       if (locked || (idle != null && idle >= awayAfter)) {
         wasLocked = locked;
         _unsure = null;
+        // Behind a locked screen the window is left at once, though it keeps
+        // the focus, and whatever you type there (A623).
+        if (locked) _leave();
         _tell(inFront(frame, presence));
         _left.value ??= _there;
         return;

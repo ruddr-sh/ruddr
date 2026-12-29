@@ -33,6 +33,7 @@ import 'widgets/first_click.dart';
 import 'widgets/heard_anew.dart';
 import 'widgets/over_keyboard.dart';
 import 'widgets/quiet_scrollbar.dart';
+import 'widgets/refreshes_apart.dart';
 import 'widgets/system_bars.dart';
 import 'widgets/tip.dart' show TipLayer;
 import 'widgets/touch_target.dart';
@@ -52,19 +53,21 @@ class RuddrApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return MaterialApp(
-      title: appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ref.watch(themeChoiceProvider).mode,
-      // MaterialApp's own cross-fade is set above the MediaQuery that says
-      // whether to animate; the root's reads it, so it carries the turn.
-      themeAnimationDuration: Duration.zero,
-      // Every scroll view takes the app's one scrollbar (scroll.md).
-      scrollBehavior: const AppScrollBehavior(),
-      builder: (context, child) => AppRoot(child: DropsHeard(child: child!)),
-      home: const _Frame(),
+    return RefreshesApart(
+      child: MaterialApp(
+        title: appName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ref.watch(themeChoiceProvider).mode,
+        // MaterialApp's own cross-fade is set above the MediaQuery that says
+        // whether to animate; the root's reads it, so it carries the turn.
+        themeAnimationDuration: Duration.zero,
+        // Every scroll view takes the app's one scrollbar (scroll.md).
+        scrollBehavior: const AppScrollBehavior(),
+        builder: (context, child) => AppRoot(child: DropsHeard(child: child!)),
+        home: const _Frame(),
+      ),
     );
   }
 }

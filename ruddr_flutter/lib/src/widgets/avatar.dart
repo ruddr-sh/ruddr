@@ -331,6 +331,7 @@ class _AvatarState extends State<Avatar> {
                   ink: palette.ink3,
                 ),
                 reach: _AvatarPainter.reach,
+                moving: moves,
               ),
             },
           ),
