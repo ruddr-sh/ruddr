@@ -166,12 +166,20 @@ class PageThreadList extends ConsumerWidget {
           ),
       ],
       order: 'in page order',
-      none: row?.kind == PageKind.issue
-          ? noIssueThreads
-          : 'Long-press anything on the page to pin a note to it.',
+      none: row?.kind == PageKind.issue ? noIssueThreads : noPageThreadsOnPhone,
     );
   }
 }
+
+/// How a page takes a note with none there yet, as the phone's sheet says
+/// it, a Markdown file drawn as its page too. On an iPhone, where a long
+/// press selects words anywhere else, it says what selects them on a page,
+/// to copy or to quote (A582).
+String get noPageThreadsOnPhone => [
+  'Long-press anything on the page to pin a note to it.',
+  if (defaultTargetPlatform == TargetPlatform.iOS)
+    'Double-tap a word to select it.',
+].join(' ');
 
 /// Your note's row in its page's list ([PageThreadList]).
 class _NoteRow extends ConsumerWidget {

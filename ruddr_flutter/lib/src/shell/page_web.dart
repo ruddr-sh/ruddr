@@ -2946,7 +2946,9 @@ String get siteKeys => handedKeys(head: true, links: true);
 /// v3, *Phone*, rule 1; L56; S548): the viewport WebKit lays out by, at
 /// the device's width, from the document's start, and every viewport the
 /// page names made it, once the page is parsed, as Android reads none of
-/// them. A pinch still zooms it.
+/// them. A pinch still zooms it. It stands in the page's head once there is
+/// one: before it, it would count among the elements a note's path counts,
+/// and a note on a drawing from an iPhone would lead nowhere on a PC (A582).
 const phoneViewport = '''
 (() => {
   const content = 'width=device-width, initial-scale=1';
@@ -2955,6 +2957,7 @@ const phoneViewport = '''
   meta.content = content;
   document.documentElement.appendChild(meta);
   addEventListener('DOMContentLoaded', () => {
+    document.head.append(meta);
     for (const each of document.querySelectorAll('meta[name="viewport"]')) {
       each.content = content;
     }

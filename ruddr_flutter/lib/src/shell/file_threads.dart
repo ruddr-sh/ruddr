@@ -31,7 +31,13 @@ import 'kept_boxes.dart';
 import 'mentions.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_pane.dart'
-    show NewNoteCard, SheetThreadList, ThreadEnd, ThreadOnSheet, onLineOf;
+    show
+        NewNoteCard,
+        noPageThreadsOnPhone,
+        onLineOf,
+        SheetThreadList,
+        ThreadEnd,
+        ThreadOnSheet;
 import 'review_code.dart' show CodeLines;
 import 'thread_row.dart';
 import 'thread_state.dart';
@@ -102,9 +108,8 @@ String noFileThreads({required bool drawn}) => drawn
           '${primaryClickName()} it.';
 
 /// The same on the phone's sheet.
-String noFileThreadsOnPhone({required bool drawn}) => drawn
-    ? 'Long-press anything on the page to pin a note to it.'
-    : 'Long-press a line to pin a note to it.';
+String noFileThreadsOnPhone({required bool drawn}) =>
+    drawn ? noPageThreadsOnPhone : 'Long-press a line to pin a note to it.';
 
 /// What [thread] is on, on the file at [path], as its card says it:
 /// `socket_path.dart 7–13`; none for one on no lines.

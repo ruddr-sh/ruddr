@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
+
 import '../theme/motion.dart';
 import 'page_web.dart' show handedKeys;
 import 'window_keys.dart' show Keys;
@@ -22,7 +25,11 @@ import '../widgets/primary_key.dart';
 ///   too. Ctrl with another key is a shortcut: the
 ///   outline goes at once, and clicks are the page's until Ctrl is let go
 ///   (decisions.md, *Ctrl to note*). On the phone, a long press notes what
-///   it's on, unless the page took its context menu for itself (L56).
+///   it's on, unless the page took its context menu for itself (L56). A web
+///   view tells a finger held down by that menu's event, and an iPhone's
+///   WebKit sends none for a touch: there the script sends it, once the
+///   finger rested as long as the app's own long presses take ([_presses],
+///   A582).
 /// - **Notes on a file's lines** (A301; docs.md, *A Markdown file in
 ///   Files*): with `lines(on)`, as Files reads a Markdown file, a note is
 ///   on the lines of the block it's on, the innermost element naming its
@@ -43,7 +50,10 @@ import '../widgets/primary_key.dart';
 ///   their element, with the words and where they start in its text, their
 ///   place for its rect. A Ctrl-click elsewhere notes its element, as
 ///   before. A note's words stay marked while it's open, in the ring's
-///   place, and its place is theirs, found again by the words first.
+///   place, and its place is theirs, found again by the words first. Words
+///   a touch selects, with the system's handles, take the chip too, clear
+///   of the handles and of the system's own menu (A582): on an iPhone, two
+///   taps select a word, as a long press notes.
 /// - **The layer:** the app's own, in a shadow root outside the page's
 ///   body, which the page's styles never reach: the ring on what you have
 ///   open, which glides to the next as that changes, and the outlines of
@@ -93,8 +103,18 @@ import '../widgets/primary_key.dart';
 /// The page's own script sees all of it, and can call the handlers itself:
 /// what a note says comes from the page, not from a proven click.
 String get pageScript =>
-    '$_script(${jsonEncode(_times)}, ${jsonEncode(_primary)});\n'
+    '$_script(${jsonEncode(_times)}, ${jsonEncode(_primary)}, '
+    '${jsonEncode(_presses)});\n'
     '${handedKeys(head: false)}';
+
+/// How the script tells a finger held down where the web view doesn't, as
+/// WebKit's on an iPhone sends no context menu for a touch (A582): how long
+/// it's held, and how far it may move, as the app's own long presses take
+/// them. Null where the web view tells it, as Android's does, after the time
+/// the system's settings give it.
+Map<String, num>? get _presses => defaultTargetPlatform == TargetPlatform.iOS
+    ? {'hold': kLongPressTimeout.inMilliseconds, 'slop': kTouchSlop}
+    : null;
 
 /// The primary key, Ctrl or ⌘ on macOS (A123), as the script reads it: as
 /// a pointer's or a key's event names it held, and as its key's own event
@@ -121,9 +141,9 @@ final _times = {
   'fade': Motion.full.short.inMilliseconds,
 };
 
-/// [pageScript] as a function of [_times] and [_primary].
+/// [pageScript] as a function of [_times], [_primary] and [_presses].
 const _script = r'''
-((times, primary) => {
+((times, primary, presses) => {
   if (window.__ruddr) return;
   const send = (name, data) => {
     try { window.flutter_inappwebview.callHandler(name, data); } catch (_) {}
@@ -912,14 +932,20 @@ const _script = r'''
   }
   // The chip: one for the page's life, above the selection's first line,
   // in from its start, or under its last where the window has no room
-  // above (design page 73's `.ntc`), once the pointer that selects lets go,
-  // never for a touch's selection, as the phone notes by a long press. It
-  // comes in over motion.md's short time, follows the words as the page
+  // above (design page 73's `.ntc`), once the pointer that selects lets go.
+  // Words a touch selects have the system's handles at their ends and its
+  // menu beside them: there it stands under them, clear of both, or above
+  // them where the window has no room under (A582).
+  // It comes in over motion.md's short time, follows the words as the page
   // scrolls, and goes at once with them.
   const chip = { box: null, pressing: false, shown: false };
   // How far the chip stands above the words and in from their start.
   const chipGap = 3;
   const chipIn = 8;
+  // The room the system's handle takes at the end of a touch's words, and
+  // its menu with it, past them.
+  const handleRoom = 24;
+  const menuRoom = 66;
   function chipBox() {
     if (chip.box) return chip.box;
     const box = made('chip off', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12.5V9.2C3 6.6 4.2 5 ' +
@@ -937,11 +963,47 @@ const _script = r'''
       const words = selectedWords();
       if (words) noteWords(words);
     });
+    // A touch on it is its own: the system neither scrolls by it nor lets
+    // the words go for it, and no click follows, so it notes as the finger
+    // lifts on it.
+    box.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); }, { passive: false });
+    box.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'touch') return;
+      const r = box.getBoundingClientRect();
+      const on = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      const words = on ? selectedWords() : null;
+      if (words) noteWords(words);
+    });
     chip.box = box;
     return box;
   }
+  // Where the chip stands in the window, from its left and its top, [wide]
+  // and [high], beside words from [first]'s line to [last]'s. An iPhone's
+  // menu stands under words in the upper part of its screen, and above the
+  // others, which no page is told: there the chip keeps its room on either
+  // side. Android's stands above them. Words that leave room for it on
+  // neither have it at the window's end, past the handle that widens them
+  // down, or before it, or over that handle's line where neither has room.
+  function chipPlace(first, last, wide, high) {
+    const left = Math.max(0, Math.min(first.left + chipIn, innerWidth - wide));
+    if (!touched) {
+      const above = first.top - chipGap - high;
+      return [left, above >= 0 ? above : last.bottom + chipGap];
+    }
+    const under = last.bottom + (presses ? menuRoom : handleRoom);
+    const end = innerHeight - (foot ? foot.offsetHeight : 0) - high;
+    if (under <= end) return [left, under];
+    const above = first.top - menuRoom - high;
+    if (above >= 0) return [left, above];
+    const past = last.right + handleRoom;
+    const before = last.right - handleRoom - wide;
+    if (left >= past || left <= before) return [left, end];
+    if (past + wide <= innerWidth) return [past, end];
+    if (before >= 0) return [before, end];
+    return [left, Math.min(end, last.top - handleRoom - high)];
+  }
   function chipped() {
-    const words = chip.pressing || touched ? null : selectedWords();
+    const words = chip.pressing ? null : selectedWords();
     const lines = words ? Array.from(words.range.getClientRects()).filter((r) => r.width > 0) : [];
     if (!lines.length) {
       chip.shown = false;
@@ -954,9 +1016,7 @@ const _script = r'''
     box.classList.remove('off');
     const first = lines[0];
     const last = lines[lines.length - 1];
-    const above = first.top - chipGap - box.offsetHeight;
-    const top = above >= 0 ? above : last.bottom + chipGap;
-    const left = Math.max(0, Math.min(first.left + chipIn, innerWidth - box.offsetWidth));
+    const [left, top] = chipPlace(first, last, box.offsetWidth, box.offsetHeight);
     box.style.transform = 'translate(' + left + 'px, ' + top + 'px)';
     if (anew) {
       box.classList.remove('fades');
@@ -970,7 +1030,7 @@ const _script = r'''
   // pointer's press holds it back until it lets go.
   document.addEventListener('selectionchange', () => soon());
   addEventListener('pointerdown', (e) => {
-    if (inLayer(e.target) || e.button !== 0) return;
+    if (inLayer(e.target) || e.button !== 0 || e.pointerType === 'touch') return;
     chip.pressing = true;
     soon();
   }, true);
@@ -981,14 +1041,137 @@ const _script = r'''
   }, true);
   // A long press notes what it's on, as a touch's context menu comes after
   // the page's own handlers, unless one of them took it for the page
-  // (L56): a mouse's right click stays the page's.
+  // (L56): a mouse's right click stays the page's. The page's may listen on
+  // its window too, after this script began to, so this listens anew as
+  // each menu comes, and hears it last. A word the system selected under
+  // the finger goes, as the note is on what it's in.
   let touched = false;
-  addEventListener('pointerdown', (e) => { touched = e.pointerType === 'touch'; }, true);
-  addEventListener('contextmenu', (e) => {
+  // Whether that touch noted what it held, until the next.
+  let noted = false;
+  addEventListener('pointerdown', (e) => {
+    noted = false;
+    if (!inLayer(e.target)) touched = e.pointerType === 'touch';
+  }, true);
+  function noteHeld(e) {
     if (!touched || e.defaultPrevented || inLayer(e.target)) return;
     e.preventDefault();
+    noted = true;
     noteOn(e);
-  });
+    getSelection().removeAllRanges();
+  }
+  addEventListener('contextmenu', () => {
+    removeEventListener('contextmenu', noteHeld);
+    addEventListener('contextmenu', noteHeld);
+  }, true);
+
+  // ---- A finger held down, where the web view tells none (A582): an
+  // iPhone's WebKit sends no context menu for a touch, but selects the word
+  // under it, with the system's menu, or opens a link's own. There the
+  // script sends the event itself, to what the finger went down on, once it
+  // rested there, so that everything after is what Android's does.
+  //
+  // WebKit asks whether a point's words may be selected before the page
+  // hears of the touch, so none may until some are selected: two taps on a
+  // word select it, which WebKit has for a box's words alone, and then each
+  // touch on them and their handles is the system's, until they go. One
+  // beside them is as any other, but for a tap, which lets them go.
+  function tellHolds() {
+    // [touch]: the touch it is, which a page may take for itself; [lets]: a
+    // tap that lets the selected words go; [told]: held, until
+    // the next press.
+    const press = { timer: 0, el: null, touch: null, x: 0, y: 0, lets: false, told: false };
+    const selecting = () => { const s = getSelection(); return !!s && !s.isCollapsed; };
+    let still = null;
+    const free = (on) => { if (still) still.disabled = on; };
+    addEventListener('DOMContentLoaded', () => {
+      // In the layer's own element, which is none of the page's.
+      still = document.createElement('style');
+      still.textContent = ':root { -webkit-user-select: none; -webkit-touch-callout: none; }';
+      layerRoot().host.appendChild(still);
+      free(selecting());
+      // WebKit tells two taps to a page that listens for them on its body or
+      // in it, and none of a second tap's own touches.
+      document.body.addEventListener('dblclick', (e) => {
+        if (e.defaultPrevented || edit.on || writes(e.target)) return;
+        // A word that may not be selected isn't found either.
+        free(true);
+        const word = wordAt(e.target, e.clientX, e.clientY);
+        if (!word) { free(selecting()); return; }
+        getSelection().removeAllRanges();
+        getSelection().addRange(word);
+      });
+    });
+    document.addEventListener('selectionchange', () => {
+      // With some words selected, the system's own long press selects the
+      // word under it too, which goes once it's noted, as it does on
+      // Android. A page that took the press may select what it likes.
+      if (noted && selecting()) getSelection().removeAllRanges();
+      free(selecting());
+    });
+
+    function letGo() {
+      clearTimeout(press.timer);
+      press.timer = 0;
+    }
+    function held() {
+      letGo();
+      // Android sends no menu for a touch the page took either.
+      if (press.touch && press.touch.defaultPrevented) return;
+      press.told = true;
+      press.el.dispatchEvent(new PointerEvent('contextmenu', {
+        bubbles: true, cancelable: true, composed: true, pointerType: 'touch', isPrimary: true,
+        clientX: press.x, clientY: press.y,
+      }));
+    }
+    addEventListener('pointerdown', (e) => {
+      letGo();
+      press.told = false;
+      const el = e.composedPath()[0];
+      if (e.pointerType !== 'touch' || !e.isPrimary || !(el instanceof Element) || inLayer(e.target)) return;
+      const lets = selecting();
+      // A box you write in keeps the system's own, which pastes in it, as
+      // the words selected and their handles do.
+      if (writes(el) || (lets && !beside(e))) return;
+      Object.assign(press, { el, touch: null, x: e.clientX, y: e.clientY, lets,
+        timer: setTimeout(held, presses.hold) });
+    }, true);
+    addEventListener('touchstart', (e) => { press.touch = e; }, { capture: true, passive: true });
+    addEventListener('pointermove', (e) => {
+      if (press.timer && Math.hypot(e.clientX - press.x, e.clientY - press.y) > presses.slop) letGo();
+    }, true);
+    addEventListener('pointerup', () => {
+      const tap = press.timer !== 0;
+      letGo();
+      if (tap && press.lets) getSelection().removeAllRanges();
+    }, true);
+    addEventListener('pointercancel', letGo, true);
+    addEventListener('scroll', (e) => { if (press.timer && e.target.contains(press.el)) letGo(); },
+      { capture: true, passive: true });
+    // Whether [e] is beside the words selected and their handles: a tap
+    // there lets them go, which WebKit does for a selection of its own.
+    const beside = (e) => Array.from(getSelection().getRangeAt(0).getClientRects()).every(
+      (r) => e.clientX < r.left - handleRoom || e.clientX > r.right + handleRoom ||
+        e.clientY < r.top - handleRoom || e.clientY > r.bottom + handleRoom);
+    // The word of [el]'s at [x], [y] in the window; null for none there,
+    // and on what a tap works, as a link or a button, whose two are its own.
+    function wordAt(el, x, y) {
+      if (el.closest('button, summary, label') || getComputedStyle(el).cursor === 'pointer') return null;
+      const range = document.caretRangeFromPoint(x, y);
+      if (!range) return null;
+      range.expand('word');
+      return norm(range.toString()) && inside(range, x, y) ? range : null;
+    }
+    // The click WebKit sends as a finger lifts from what it held is no
+    // tap's: the hold was told.
+    for (const type of ['mousedown', 'mouseup', 'click']) {
+      addEventListener(type, (e) => {
+        if (!press.told || !e.isTrusted) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+    }
+  }
+  if (presses) tellHolds();
   // Where a mouse's pointer stands on the page, for what a scroll brings
   // under it; null off the page, or for a touch, which scrolls the page
   // under itself.
@@ -1065,12 +1248,13 @@ const _script = r'''
   // The inputs that take no text.
   const pressed = new Set(['button', 'submit', 'reset', 'checkbox', 'radio',
     'file', 'image', 'range', 'color', 'hidden']);
+  // Whether [el] is a box you write in, or stands in one.
+  const writes = (el) => el.isContentEditable || el instanceof HTMLTextAreaElement ||
+    (el instanceof HTMLInputElement && !pressed.has(el.type));
   function boxHasCursor() {
     let el = document.activeElement;
     while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
-    if (!el) return false;
-    if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true;
-    return el instanceof HTMLInputElement && !pressed.has(el.type);
+    return !!el && writes(el);
   }
   let toldBox = null;
   function tellBox() {
