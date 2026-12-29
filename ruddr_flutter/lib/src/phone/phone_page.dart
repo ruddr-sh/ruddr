@@ -128,6 +128,14 @@ class PhoneRoute extends PageRoute<void> {
   String? get barrierLabel => null;
 
   @override
+  Widget buildModalBarrier() => ExcludeSemantics(
+    // The barrier is a separate overlay entry from the page. A kept route
+    // must stop blocking the screen under it as soon as it leaves.
+    excluding: _hidden,
+    child: super.buildModalBarrier(),
+  );
+
+  @override
   bool get maintainState => true;
 
   @override
@@ -348,22 +356,25 @@ class PhoneRoute extends PageRoute<void> {
       child: ListenableBuilder(
         listenable: animation,
         // Kept, once it has gone it is still and unseen, and as it goes it
-        // takes no key or tap (A131).
+        // takes no key or tap and is absent from the semantics tree.
         builder: (context, child) {
           final out = _hidden && animation.isDismissed;
           return Offstage(
             offstage: out,
             child: TickerMode(
               enabled: !out,
-              child: ExcludeFocus(
+              child: ExcludeSemantics(
                 excluding: _hidden,
-                // While a finger moves it, another taps nothing in it. Heard
-                // by itself: let go in its place, nothing else moves.
-                child: ValueListenableBuilder(
-                  valueListenable: _held,
-                  builder: (context, held, child) =>
-                      IgnorePointer(ignoring: _hidden || held, child: child),
-                  child: child,
+                child: ExcludeFocus(
+                  excluding: _hidden,
+                  // While a finger moves it, another taps nothing in it. Heard
+                  // by itself: let go in its place, nothing else moves.
+                  child: ValueListenableBuilder(
+                    valueListenable: _held,
+                    builder: (context, held, child) =>
+                        IgnorePointer(ignoring: _hidden || held, child: child),
+                    child: child,
+                  ),
                 ),
               ),
             ),
