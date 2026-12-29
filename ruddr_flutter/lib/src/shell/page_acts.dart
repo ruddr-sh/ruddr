@@ -490,7 +490,8 @@ class PageActions {
   /// one before it there was answered. One the server refuses is taken
   /// back, and the toast says [pressed], over the server's words, while
   /// what you pressed [stands] undone, as nothing does whose first answer
-  /// was lost. Every failure goes to the error log, as [doing].
+  /// was lost. It says it's on its way once it waits for the server. Every
+  /// failure goes to the error log, as [doing].
   void _act(
     Object? on,
     List<Touch<Object>> touches,
@@ -501,15 +502,20 @@ class PageActions {
     bool Function()? stands,
   }) {
     final backend = _ref.read(backendProvider);
-    Future<void> send() => sendOnce(backend.reach, () => call(backend));
-    final before = _going[on];
-    final sent = before == null ? send() : before.then((_) => send());
-    final turn = _going[on] = sent.then<void>((_) {}, onError: (Object _) {});
-    unawaited(
-      turn.whenComplete(() {
-        if (identical(_going[on], turn)) _going.remove(on);
-      }),
-    );
+    Future<void> send(void Function() waits) {
+      Future<void> goes() =>
+          sendOnce(backend.reach, () => call(backend), waits: waits);
+      final before = _going[on];
+      final sent = before == null ? goes() : before.then((_) => goes());
+      final turn = _going[on] = sent.then<void>((_) {}, onError: (Object _) {});
+      unawaited(
+        turn.whenComplete(() {
+          if (identical(_going[on], turn)) _going.remove(on);
+        }),
+      );
+      return sent;
+    }
+
     heardChatPages(
       _ref.read(actsProvider.notifier),
       _ref.read(chatModelsProvider),
@@ -517,7 +523,7 @@ class PageActions {
     unawaited(
       _ref
           .read(actsProvider.notifier)
-          .act<void>(touches, () => sent, what: what)
+          .actThatWaits<void>(touches, send, what: what)
           .then(
             (_) {},
             onError: (Object error, StackTrace stack) {

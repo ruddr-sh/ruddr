@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../backend/acts.dart' show Acts;
 import '../backend/backend.dart';
 import '../backend/reach.dart';
 import '../model/shortcuts.dart' show MessageChip;
@@ -65,20 +66,32 @@ final sendsAgainProvider = Provider<bool>((ref) {
 /// restart the server said it makes. The server's refusal throws, as
 /// [Refused]. What it gives must be made once however often it goes, as
 /// the server answers a project of a folder it holds (L243); a send's id
-/// does that for the rest ([sendUnderId]).
-Future<T> sendOnce<T>(Reach reach, Future<T> Function() call) async =>
-    (await _sendOnce(reach, call, Completer<void>().future))!.made;
+/// does that for the rest ([sendUnderId]). [waits] is told each time it
+/// begins to wait for the server.
+Future<T> sendOnce<T>(
+  Reach reach,
+  Future<T> Function() call, {
+  void Function()? waits,
+}) async => (await _sendOnce(
+  reach,
+  call,
+  Completer<void>().future,
+  waits: waits,
+))!.made;
 
 /// [sendOnce], until [ended] comes, as where the send went already holds
 /// what it made: then it stops at once, a call still on its way included,
 /// whose answer no one waits for, and answers nothing. With [again], an
 /// answer lost goes again only while it says so, and else throws what lost
-/// it. A server's [Unconfirmed] goes again at once while [again] says so,
-/// as its answer says whether anything went; one again, or one that can't
-/// go again, is the refusal it carries. With a [turn], it goes each time
-/// only once those before it that wait have gone; and [waits] is told each
-/// time it begins to wait, for them or for the server, and as the server
-/// is lost while its answer is still to come.
+/// it; and a call still on its way as the server is back, which went before
+/// that, holds it no more: it goes again beside it, as a call into a dropped
+/// connection can hang for Serverpod's 20 s (A568), and the first answer
+/// counts, but for a refusal while one that went after it is on its way. A server's [Unconfirmed] goes again at once while [again]
+/// says so, as its answer says whether anything went; one again, or one that
+/// can't go again, is the refusal it carries. With a [turn], it goes each
+/// time only once those before it that wait have gone; and [waits] is told
+/// each time it begins to wait, for them or for the server, and as the
+/// server is lost while its answer is still to come.
 Future<({T made})?> _sendOnce<T>(
   Reach reach,
   Future<T> Function() call,
@@ -93,6 +106,8 @@ Future<({T made})?> _sendOnce<T>(
   var lost = reach.value.lost;
   var timesBack = 0;
   var next = Completer<void>();
+  // Goes again beside the call on its way; null with none on its way.
+  void Function()? beside;
   void back() {
     timesBack++;
     final was = next;
@@ -107,7 +122,58 @@ Future<({T made})?> _sendOnce<T>(
     } else if (lost) {
       lost = false;
       back();
+      if (again?.call() ?? false) beside?.call();
     }
+  }
+
+  // Once those before it that wait have gone: whether it still goes.
+  Future<bool> inTurn() async {
+    for (var ahead = turn?.ahead; ahead != null; ahead = turn?.ahead) {
+      waits?.call();
+      await Future.any([ahead, ended]);
+      if (ends) return false;
+    }
+    return true;
+  }
+
+  late T answer;
+  // What lost its answer, the last of what went of it; null once one
+  // answered.
+  Future<({Object error, StackTrace stack})?> goes() {
+    final heard = Completer<({Object error, StackTrace stack})?>();
+    var times = 0;
+    final onTheirWay = <int>{};
+    void go() {
+      final time = ++times;
+      onTheirWay.add(time);
+      _lostIn(() async => answer = await call()).then(
+        (lost) {
+          onTheirWay.remove(time);
+          if (heard.isCompleted || (lost != null && onTheirWay.isNotEmpty)) {
+            return;
+          }
+          beside = null;
+          heard.complete(lost);
+        },
+        onError: (Object refused, StackTrace stack) {
+          onTheirWay.remove(time);
+          // The server lets an id it refused go as a first, so one that went
+          // after this one is what it says of it.
+          if (heard.isCompleted || onTheirWay.any((each) => each > time)) {
+            return;
+          }
+          beside = null;
+          heard.completeError(refused, stack);
+        },
+      );
+    }
+
+    beside = () async {
+      if (turn?.ahead != null && !await inTurn()) return;
+      if (!ends && !heard.isCompleted) go();
+    };
+    go();
+    return heard.future;
   }
 
   reach.addListener(heard);
@@ -117,15 +183,10 @@ Future<({T made})?> _sendOnce<T>(
     var unconfirmed = false;
     if (lost) waits?.call();
     while (!ends) {
-      for (var ahead = turn?.ahead; ahead != null; ahead = turn?.ahead) {
-        waits?.call();
-        await Future.any([ahead, ended]);
-        if (ends) return null;
-      }
+      if (turn?.ahead != null && !await inTurn()) return null;
       final from = timesBack;
-      late T answer;
       final heard = await Future.any<Object?>([
-        _lostIn(() async => answer = await call()),
+        goes(),
         ended.then((_) => #ended),
       ]);
       var atOnce = false;
@@ -155,6 +216,7 @@ Future<({T made})?> _sendOnce<T>(
     }
     return null;
   } finally {
+    beside = null;
     reach.removeListener(heard);
     reach.heardAgain.removeListener(back);
   }
@@ -292,7 +354,8 @@ class SendTurn {
 /// Words of yours on their way to the server from the box they were written
 /// in (A338), until the server's entry they made takes their place, where
 /// they stand (chat.md, *Your message shows once*): what went, with the id
-/// they went with, when, and, a decision's note, what it's pinned to.
+/// they went with, when, and, a decision's note, what it's pinned to, or an
+/// answer's options.
 @immutable
 final class Going {
   const Going({
@@ -302,6 +365,8 @@ final class Going {
     this.images = const [],
     this.chips = const [],
     this.pin,
+    this.options,
+    this.late = false,
   });
 
   /// The id they went with, which the server takes once (S491), and which
@@ -320,6 +385,26 @@ final class Going {
   /// A decision's note's pin: `q`, an option's id, or a capture's name;
   /// null for any other.
   final String? pin;
+
+  /// What your answer to a decision picks, none for `none` or a check's
+  /// Done; null for words that answer none (A568).
+  final List<String>? options;
+
+  /// Whether they've been on their way past [Acts.wait], or wait for the
+  /// server, whatever the connection did since: until the server answers
+  /// them, no agent has them, and where they went says so (A568).
+  final bool late;
+
+  Going _standing({required bool late}) => Going(
+    sendId: sendId,
+    at: at,
+    words: words,
+    images: images,
+    chips: chips,
+    pin: pin,
+    options: options,
+    late: late,
+  );
 
   /// Them as a message of yours on its way, [text] as their agent gets
   /// them, which a thread draws as the chat draws one: dimmed, with the
@@ -359,12 +444,24 @@ List<Going> goingFrom(WidgetRef ref, Object box) =>
 /// What's on its way from each box. It keeps each while the window runs,
 /// whichever card, pane or page that sent it has gone since.
 class Goings extends Notifier<Map<Object, List<Going>>> {
+  /// The wait past which each on its way is late, by its send's id.
+  final _waits = <String, Timer>{};
+
   @override
-  Map<Object, List<Going>> build() => const {};
+  Map<Object, List<Going>> build() {
+    ref.onDispose(() {
+      for (final waiting in _waits.values) {
+        waiting.cancel();
+      }
+      _waits.clear();
+    });
+    return const {};
+  }
 
   /// Sends [words], written in the box [box], with the [images] and the
-  /// [chips] they carry, and a decision's note's [pin], through [call],
-  /// under a send's id of their own, until the server answers
+  /// [chips] they carry, and a decision's note's [pin] or its answer's
+  /// [options], through [call], under a send's id of their own, until the
+  /// server answers
   /// ([sendUnderId]), and answers what it made. They stand on their way
   /// under [box] until where they went holds the entry they made, which
   /// takes their place there, or until the server refuses them, which
@@ -373,6 +470,9 @@ class Goings extends Notifier<Map<Object, List<Going>>> {
   /// their id, or, once the server answered it [made], the one with its id,
   /// as a server before S491 carries no send's id. Held there before the
   /// server's answer comes, it's what the send made, and the send ends.
+  /// Past [Acts.wait], or once an answer of theirs was lost or they wait for
+  /// the server, they're late until it answers them ([Going.late]), as
+  /// [waits] is told.
   Future<T> send<T>(
     Object box,
     Future<T> Function(String sendId) call, {
@@ -381,45 +481,65 @@ class Goings extends Notifier<Map<Object, List<Going>>> {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
     String? pin,
+    List<String>? options,
+    void Function()? waits,
   }) async {
-    final going = Going(
-      sendId: newSendId(),
-      at: ref.read(clockProvider).now(),
-      words: words,
-      images: images,
-      chips: chips,
-      pin: pin,
+    final sendId = newSendId();
+    _put(
+      box,
+      Going(
+        sendId: sendId,
+        at: ref.read(clockProvider).now(),
+        words: words,
+        images: images,
+        chips: chips,
+        pin: pin,
+        options: options,
+      ),
     );
-    _put(box, going);
+    _waits[sendId] = Timer(Acts.wait, () => _lately(box, sendId, late: true));
+    void waiting() {
+      _lately(box, sendId, late: true);
+      waits?.call();
+    }
+
     final held = Completer<T>();
-    var heard = _onceHeld(landed(going.sendId), (entry) {
-      _take(box, going);
+    var heard = _onceHeld(landed(sendId), (entry) {
+      _take(box, sendId);
       held.complete(entry);
     });
     final ({T made})? sent;
     try {
       sent = await _sendOnce(
         ref.read(backendProvider).reach,
-        () => call(going.sendId),
+        () async {
+          try {
+            return await call(sendId);
+          } on Refused {
+            rethrow;
+          } catch (_) {
+            waiting();
+            rethrow;
+          }
+        },
         held.future,
-        again: () => ref.read(sendsAgainProvider),
+        again: () => ref.mounted && ref.read(sendsAgainProvider),
+        waits: waiting,
       );
     } catch (_) {
       // Refused, or lost where it can't go again: what the server took
       // meanwhile, held already, stands.
       if (held.isCompleted) return held.future;
       heard.close();
-      _take(box, going);
+      _take(box, sendId);
       rethrow;
     }
     if (sent == null) return held.future;
     final made = sent.made;
     if (!held.isCompleted) {
+      _lately(box, sendId, late: false);
       heard.close();
-      heard = _onceHeld(
-        landed(going.sendId, made: made),
-        (_) => _take(box, going),
-      );
+      heard = _onceHeld(landed(sendId, made: made), (_) => _take(box, sendId));
     }
     return made;
   }
@@ -448,10 +568,29 @@ class Goings extends Notifier<Map<Object, List<Going>>> {
     box: [...?state[box], going],
   };
 
-  void _take(Object box, Going going) {
+  /// The one [sendId] names, from [box], is [late] from now on, or no more,
+  /// as the server answered it.
+  void _lately(Object box, String sendId, {required bool late}) {
+    _waits.remove(sendId)?.cancel();
+    if (!ref.mounted ||
+        !(state[box]?.any((it) => it.sendId == sendId && it.late != late) ??
+            false)) {
+      return;
+    }
+    state = {
+      ...state,
+      box: [
+        for (final each in state[box]!)
+          each.sendId == sendId ? each._standing(late: late) : each,
+      ],
+    };
+  }
+
+  void _take(Object box, String sendId) {
+    _waits.remove(sendId)?.cancel();
     final left = [
       for (final each in state[box] ?? const <Going>[])
-        if (each != going) each,
+        if (each.sendId != sendId) each,
     ];
     state = {
       for (final MapEntry(:key, :value) in state.entries)

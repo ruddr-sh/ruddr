@@ -291,3 +291,16 @@ int linesSaying(String words) => find
     )
     .evaluate()
     .length;
+
+/// The connection to [backend] goes for everything that carries a send's
+/// id: nothing of it reaches the server, and the app hears that it's gone.
+void cutOff(FakeBackend backend) => backend
+  ..sendsUnreached = true
+  ..loseServer(after: const Duration(seconds: 4));
+
+/// [backend]'s connection is back, and the app hears it, then what each of
+/// your boxes holds, as their stream starts anew.
+void reachAgain(FakeBackend backend) => backend
+  ..sendsUnreached = false
+  ..reachServer()
+  ..boxDrafts.tellAgain();

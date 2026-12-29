@@ -1521,4 +1521,53 @@ void main() {
       });
     },
   );
+
+  group(
+    'Given a message staged in Search, its call hanging as the connection went and came back, and "Next." written in the box since and kept,',
+    () {
+      Future<HoldsChanges> stageThenWrite(WidgetTester tester) async {
+        final backend = HoldsChanges();
+        await openSearch(tester, backend, words: 'Stage this');
+        await pressCtrlS(tester);
+        backend
+          ..loseServer(after: const Duration(seconds: 4))
+          ..reachServer();
+        await backend.dropModels();
+        await deliver(tester);
+        await writeInComposer(tester, 'Next.');
+        await tester.pump(draftPause);
+        await deliver(tester);
+        return backend;
+      }
+
+      testWidgets('when the call still hangs, '
+          'then the server keeps Next. as its draft (A568).', (tester) async {
+        final backend = await stageThenWrite(tester);
+
+        expect(backend.draftOf(ChatState.search.id)?.text, 'Next.');
+      });
+
+      testWidgets(
+        'when the stage reaches the server after it, '
+        'then the message is staged, and the composer and the server hold Next.',
+        (tester) async {
+          final backend = await stageThenWrite(tester);
+
+          backend.letGo();
+          await deliver(tester);
+          await settle(tester);
+
+          final draft = backend.draftOf(ChatState.search.id)!;
+          expect(
+            (
+              box: written(tester),
+              server: draft.text,
+              staged: draft.staged.map((each) => each.text).join(' | '),
+            ),
+            (box: 'Next.', server: 'Next.', staged: 'Stage this'),
+          );
+        },
+      );
+    },
+  );
 }

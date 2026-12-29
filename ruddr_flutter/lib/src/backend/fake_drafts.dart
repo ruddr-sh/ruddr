@@ -31,6 +31,11 @@ class FakeDrafts {
   /// The pictures put up, by their ids.
   final pictures = <String, YourImage>{};
 
+  /// What the next drafts this device writes wait for before they reach the
+  /// server, one each in order, as over a connection that hangs; none once
+  /// spent.
+  final setsWait = <Future<void>>[];
+
   /// What the next pictures wait for before the server keeps them, and
   /// before it gives them, one each in order; none once spent.
   final putUpsWait = <Future<void>>[];
