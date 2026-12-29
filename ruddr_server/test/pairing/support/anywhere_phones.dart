@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/pairing/anywhere_endpoint.dart';
 import 'package:ruddr_server/src/pairing/endpoint_key.dart';
 import 'package:test/test.dart';
 
+import '../../../../ruddr_client/test/support/free_ports.dart';
 import '../../chats/support/fake_clock.dart';
 import '../../hc/support/waits.dart';
 import '../../server_start_test.dart' show StartedServer;
@@ -44,9 +45,7 @@ Map<String, String> signedInWithAnywhere() => {
 /// port of 127.0.0.1 that nothing listens on, and no Codex, which it would run
 /// for its models, writing its journal in the scratch home.
 Future<Map<String, String>> anywhereEnvironment() async {
-  final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = closed.port;
-  await closed.close();
+  final [port] = await freePorts(1);
   final noCodex = await Directory.systemTemp.createTemp('no-codex.');
   addTearDown(() => noCodex.delete(recursive: true));
   return {

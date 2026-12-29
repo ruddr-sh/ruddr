@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
+import '../../../ruddr_client/test/support/free_ports.dart';
 import 'iroh.dart';
 
 // Ruddr's server started signed in with Anywhere (A332), as the server's
@@ -30,9 +30,7 @@ Map<String, String> signedInWithAnywhere() => {
 /// listener on a free port, iroh's library as this machine built it, and
 /// Ruddr's cloud at a port of 127.0.0.1 that nothing listens on.
 Future<Map<String, String>> anywhereEnvironment() async {
-  final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = closed.port;
-  await closed.close();
+  final [port] = await freePorts(1);
   return {
     'RUDDR_WIFI_PORT': '0',
     'RUDDR_IROH_LIBRARY': irohLibrary(),

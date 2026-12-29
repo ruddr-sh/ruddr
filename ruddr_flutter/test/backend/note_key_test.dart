@@ -141,8 +141,7 @@ void main() {
         'and its app starts again and registers "fcm-1", '
         'then its keychain keeps "t2", and the server is given the same note key.',
         () async {
-          final [port] = await freePorts(1);
-          await fakeRuddr(port, secure: testPcSecurity());
+          final port = (await fakeRuddr(0, secure: testPcSecurity())).port;
           first.claimAnswers.add('t2');
           await backend.pairOnWiFi(
             PairingQr(
