@@ -61,10 +61,20 @@ abstract interface class TranscriptAdapter {
 /// The adapter for [kind]'s transcripts; one whose items carry each tool's
 /// text whole when [wholeToolText], as a chat's links read every address a
 /// command printed (S103), where the pages show its first [toolTextLimit]
-/// bytes. Each agent's program gives its own (S180); a kind the server
-/// doesn't know reads nothing.
-TranscriptAdapter adapterFor(AgentKind kind, {bool wholeToolText = false}) =>
-    programOf(kind)?.adapter(wholeToolText: wholeToolText) ??
+/// bytes; [home] and [logins], its agent's own, where the server knows them
+/// ([AgentProgram.adapter]; TranscriptService.agentAdapter). Each agent's program
+/// gives its own (S180); a kind the server doesn't know reads nothing.
+TranscriptAdapter adapterFor(
+  AgentKind kind, {
+  bool wholeToolText = false,
+  String? home,
+  String? logins,
+}) =>
+    programOf(kind)?.adapter(
+      wholeToolText: wholeToolText,
+      home: home,
+      logins: logins,
+    ) ??
     const _NoAdapter();
 
 /// The adapter a read of several transcripts reads those of [agent] by

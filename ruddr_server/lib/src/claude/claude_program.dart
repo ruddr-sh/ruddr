@@ -172,7 +172,11 @@ final class ClaudeProgram extends AgentProgram {
   // 3. Its transcript, read live.
 
   @override
-  TranscriptAdapter adapter({bool wholeToolText = false}) => wholeToolText
+  TranscriptAdapter adapter({
+    bool wholeToolText = false,
+    String? home,
+    String? logins,
+  }) => wholeToolText
       ? const ClaudeAdapter(toolLimit: null)
       : const ClaudeAdapter();
 
@@ -331,10 +335,14 @@ final class ClaudeProgram extends AgentProgram {
   ///   it keeps, and its line drops that character, as it drops every
   ///   U+200B (s335-probe.txt), so the message reaches Claude with its
   ///   blank lines, each as it was. A paste with no such line kept them
-  ///   anyway, and its line is the same.
+  ///   anyway, and its line is the same. A command goes without: over a
+  ///   character it can't show, Claude takes that out of a command ("Removed 1
+  ///   invisible character"), and its Enter with it (2.1.358, S786's probe).
   @override
-  String typable(String text) =>
-      _blankLinesKept(text.replaceAll(_bidiControls, ''));
+  String typable(String text, {bool asCommand = false}) {
+    final shown = text.replaceAll(_bidiControls, '');
+    return asCommand ? shown : _blankLinesKept(shown);
+  }
 
   static final _bidiControls = RegExp(r'\p{Bidi_Control}', unicode: true);
 

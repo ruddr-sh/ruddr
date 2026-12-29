@@ -224,8 +224,11 @@ final class GrokProgram extends AgentProgram {
   // 3. Its transcript, read live.
 
   @override
-  TranscriptAdapter adapter({bool wholeToolText = false}) =>
-      const GrokAdapter();
+  TranscriptAdapter adapter({
+    bool wholeToolText = false,
+    String? home,
+    String? logins,
+  }) => const GrokAdapter();
 
   @override
   TranscriptMirror get mirror => const GrokMirror();
@@ -410,7 +413,8 @@ final class GrokProgram extends AgentProgram {
   String get compactLine => '/compact';
 
   @override
-  LostEnter get lostEnter => const LostEnter('Grok', grokBox);
+  LostEnter get lostEnter =>
+      const LostEnter('Grok', grokBox, pasted: '[Pasted: ');
 
   /// One command for both, its model with Grok's own setting, as its own
   /// picker writes it, so it asks nothing after (S317's probe); its model

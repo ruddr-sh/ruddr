@@ -41,7 +41,8 @@ extension CallsAbout on hc.FakeHcCore {
       if (params['terminal'] == terminal)
         if (method == 'terminal.send')
           'send ${params['text']}'
-        else if (method == 'terminal.keys')
+        else if (method == 'terminal.keys' &&
+            (params['keys']! as List).isNotEmpty)
           'keys ${(params['keys']! as List).join(' ')}',
   ];
 }

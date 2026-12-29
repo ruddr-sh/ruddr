@@ -325,8 +325,15 @@ abstract base class AgentProgram {
   // 3. Its transcript, read live.
 
   /// Its transcripts' reader; one whose items carry each tool's text whole
-  /// when [wholeToolText] (adapterFor).
-  TranscriptAdapter adapter({bool wholeToolText = false});
+  /// when [wholeToolText] (adapterFor). [home] is its agent's own home, Main's,
+  /// and [logins] the folder its subscriptions' own are in, where the server
+  /// knows them, for what its lines leave in a file of one of them, as Codex's
+  /// do a long goal's words (S786).
+  TranscriptAdapter adapter({
+    bool wholeToolText = false,
+    String? home,
+    String? logins,
+  });
 
   /// What [line] of its transcript tells of its work (S130; workOf).
   LineWork? workOf(String line);
@@ -359,10 +366,10 @@ abstract base class AgentProgram {
   bool get goalsByModels => false;
 
   /// The goal of its session [session], as its own store in [home], its
-  /// home, holds it now (S534): one of a null state for none. Null for an
-  /// agent whose lines alone tell its goal, and where its store can't be
-  /// read.
-  GoalStands? goalHeldIn(String home, String session) => null;
+  /// home, holds it now (S534): one of a null state for none, its words from a
+  /// file of one of its homes too, as [adapter] reads them. Null for an agent
+  /// whose lines alone tell its goal, and where its store can't be read.
+  GoalStands? goalHeldIn(String home, String session, {String? logins}) => null;
 
   /// Whether it keeps a loop Ruddr reads, its facts [goalFactsOf] tells
   /// (S531; AgentCan.loops): Claude's and Grok's.
@@ -681,8 +688,10 @@ abstract base class AgentProgram {
   /// (S335, S369): every message, note, command and answer the server
   /// types goes so. [text] as it is for an agent that takes it so; Claude's
   /// without what loses its Enter, and with each blank line kept through its
-  /// paste; Codex's with no list of its own open to take its Enter (S752).
-  String typable(String text) => text;
+  /// paste; Codex's with no list of its own open to take its Enter (S752). With
+  /// [asCommand], [text] is a command and its words, which its box reads as one
+  /// (S786).
+  String typable(String text, {bool asCommand = false}) => text;
 
   /// How its box may keep a message typed into it, as Claude's does over a
   /// pasted image (L103) or a Bidi_Control character (S335), and Codex's a
@@ -1089,10 +1098,17 @@ base class LostEnter {
 
   /// Whether [screen] shows the message of [words] and [images] still in its
   /// box, its paste over: its images' marks, then its words, or a paste of
-  /// them; a message with no images is its words alone, from the box's start.
+  /// them, after [command], its name where that went in apart (S786;
+  /// commandApart); a message with no images is its words alone, from the box's
+  /// start.
   /// The box and the words are compared as a line is ([lineForm]): each run
   /// of white space one space, as the box wraps a message too.
-  bool heldIn(String screen, String words, {int images = 0}) {
+  bool heldIn(
+    String screen,
+    String words, {
+    int images = 0,
+    String? command,
+  }) {
     if (pasting(screen)) return false;
     final box = boxOn(screen);
     if (box == null) return false;
@@ -1102,7 +1118,11 @@ base class LostEnter {
     final rest = lineForm(after);
     final said = lineForm(words);
     if (said.isEmpty) return marked && rest.isEmpty;
-    if (pasted case final mark? when rest.startsWith(mark)) return true;
+    if (pasted case final mark?
+        when rest.startsWith(mark) ||
+            command != null && rest.startsWith('${lineForm(command)} $mark')) {
+      return true;
+    }
     return rest.startsWith(said.length > 40 ? said.substring(0, 40) : said);
   }
 

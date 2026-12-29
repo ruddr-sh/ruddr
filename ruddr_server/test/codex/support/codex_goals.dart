@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
@@ -62,6 +63,37 @@ CREATE TABLE thread_goals (
       (changedAt ?? setAt).millisecondsSinceEpoch,
     ],
   );
+
+  /// Has [session] set [words] as its goal, as 0.180 takes your `/goal`: its
+  /// row, and its line in [rollout]. Words past 4,000 characters go into a
+  /// file of its own under [home], or under [attachmentsHome], a subscription's
+  /// that keeps its own, which its row and its line name in their place (S786's
+  /// probe).
+  Future<void> take(
+    String session,
+    String words, {
+    required String rollout,
+    String? attachmentsHome,
+  }) async {
+    var objective = words;
+    if (words.length > 4000) {
+      final file = File(
+        '${attachmentsHome ?? home}/attachments/da8b35c2-aa96-482a-bbd0-32df3b834c04/'
+        'goal-objective.md',
+      );
+      await file.create(recursive: true);
+      await file.writeAsString(words);
+      objective =
+          'Read the Codex goal objective file at ${file.path} before '
+          'continuing.';
+    }
+    final at = DateTime.now().toUtc();
+    put(session, objective: objective, status: 'active', setAt: at);
+    await File(rollout).writeAsString(
+      '${codexGoalUpdated(at, objective: objective, status: 'active')}\n',
+      mode: FileMode.append,
+    );
+  }
 
   /// Takes [session]'s goal out, as a clear does.
   void clear(String session) =>

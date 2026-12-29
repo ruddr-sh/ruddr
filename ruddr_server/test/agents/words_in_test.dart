@@ -112,6 +112,75 @@ void main() {
   );
 
   test(
+    'Given an agent at rest, '
+    'when it\'s typed "/goal Keep it green", "/goal " apart, '
+    'then "/goal " goes in as a paste of its own, then the words, then Enter.',
+    () async {
+      final agent = await agentIn('idle');
+
+      await wordsIn().send(agent, '/goal Keep it green', command: '/goal ');
+
+      expect(terminals.typed, [
+        '$agent paste /goal ',
+        '$agent paste Keep it green',
+        '$agent enter',
+      ]);
+    },
+  );
+
+  test(
+    'Given an agent at rest whose "/goal Keep it green" is in its box, its Enter to come, '
+    'when it\'s typed "ls", '
+    'then "ls" goes in once that Enter did.',
+    () async {
+      final agent = await agentIn('idle');
+      final words = wordsIn();
+      final inBox = Completer<void>();
+      terminals.onPaste = (_, pasted) {
+        if (pasted == 'Keep it green') inBox.complete();
+      };
+      List<String>? typedBefore;
+      terminals.answeringSend = (_, text) {
+        if (text == 'ls') typedBefore = [...terminals.typed];
+      };
+      final goal = words.send(agent, '/goal Keep it green', command: '/goal ');
+      await untilDone(inBox.future, 'the goal in its box');
+
+      await words.send(agent, 'ls');
+      await goal;
+
+      expect(typedBefore?.last, '$agent enter');
+    },
+  );
+
+  test(
+    'Given an agent at rest that asks for a permission as its look at the "/goal Keep it green" in its box comes, '
+    'when it\'s typed that, "/goal " apart, '
+    'then its words wait, and no Enter goes.',
+    () async {
+      final agent = await agentIn('idle');
+      terminals.onRead = (terminal) =>
+          terminals.status(terminal, 'blocked', kind: 'permission');
+      final asked = Completer<void>();
+
+      wordsIn()
+          .send(
+            agent,
+            '/goal Keep it green',
+            command: '/goal ',
+            inBox: () async => asked.complete(),
+          )
+          .ignore();
+      await untilDone(asked.future, 'the words to wait in its box');
+
+      expect(terminals.typed, [
+        '$agent paste /goal ',
+        '$agent paste Keep it green',
+      ]);
+    },
+  );
+
+  test(
     'Given an agent at work whose screen shows a dialog once "ls" is in its box, before hc hears of it, '
     'when it\'s typed "ls", and its dialog goes, '
     'then its Enter goes only after that.',

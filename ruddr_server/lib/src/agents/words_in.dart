@@ -4,6 +4,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../serial.dart';
 import 'agent_panels.dart';
+import 'command_apart.dart';
 import 'enter_pressed.dart';
 import 'hc_word.dart';
 import 'server_hc.dart';
@@ -31,6 +32,10 @@ import 'server_hc.dart';
 ///
 /// hc's send that goes only if idle does what a typist can't: it waits for
 /// a person's unfinished draft and refuses a blocked agent, typing nothing.
+///
+/// A long command goes through a typist at rest too, its name and its words a
+/// paste each (S786; [commandApart]): hc's send pastes all it's given as one,
+/// which the agent's box folds, and no command is read in it.
 ///
 /// The words of two messages in one box would join, so what's given for an
 /// agent while one goes in waits for that one's Enter, in order: a moment,
@@ -146,21 +151,30 @@ final class WordsIn {
   /// the agent's terminal ended. With [staysBehind], [text] is never refused for
   /// the words before it: it waits for their Enter, however long that takes, as
   /// what answers the very question they wait for.
+  ///
+  /// [command], the start of [text], goes in as a paste of its own (S786;
+  /// [commandApart]).
   Future<HcSendResult> send(
     String agentId,
     String text, {
+    String? command,
     Future<void> Function()? inBox,
     bool staysBehind = false,
   }) {
-    Future<HcSendResult> types() => _atWork(agentId)
-        ? _apart(agentId, text, inBox: inBox)
-        : gateway.send(agentId, text);
+    Future<HcSendResult> types() => switch (command) {
+      final command? => _typed(agentId, text, command: command, inBox: inBox),
+      null when _atWork(agentId) => _apart(agentId, text, inBox: inBox),
+      null => gateway.send(agentId, text),
+    };
     Future<HcSendResult> goes() =>
         switch (staysBehind ? null : atPanel(agentId)) {
           final look? => _clearOf(look, types),
           null => types(),
         };
-    if (_into.isIdleOf(agentId) && !_atWork(agentId)) return goes();
+    // Its two pastes and its Enter are one piece, at rest too.
+    if (command == null && _into.isIdleOf(agentId) && !_atWork(agentId)) {
+      return goes();
+    }
     return staysBehind ? _into.run(agentId, goes) : _inLine(agentId, goes);
   }
 
@@ -170,19 +184,23 @@ final class WordsIn {
     Future<PanelLook> look,
     Future<HcSendResult> Function() types,
   ) async {
-    final PanelLook found;
+    return switch (await _typesNothing(look)) {
+      PanelLook.clear => types(),
+      PanelLook.stands => throw panel,
+      PanelLook.unseen => throw unseen,
+    };
+  }
+
+  /// What [asked] of hc before anything is typed answers: an answer that never
+  /// came leaves nothing in.
+  static Future<T> _typesNothing<T>(Future<T> asked) async {
     try {
-      found = await look;
+      return await asked;
     } on HcUnavailableException catch (error) {
       throw HcUnavailableException(error.message, sent: false);
     } on HcProtocolException catch (error) {
       throw HcUnavailableException(error.message, sent: false);
     }
-    return switch (found) {
-      PanelLook.clear => types(),
-      PanelLook.stands => throw panel,
-      PanelLook.unseen => throw unseen,
-    };
   }
 
   /// [goes] in its turn, or refused with nothing typed ([behind]) once the
@@ -242,6 +260,20 @@ final class WordsIn {
     } on HcException catch (error) {
       if (error.kind != 'status_mismatch') rethrow;
     }
+    return _typed(agentId, text, inBox: inBox);
+  }
+
+  /// [text] through a typist, [command], its start, a paste of its own, then
+  /// its Enter once a look is clear.
+  Future<HcSendResult> _typed(
+    String agentId,
+    String text, {
+    String? command,
+    required Future<void> Function()? inBox,
+  }) async {
+    // No key pressed, hc waits here for what a person types there to pause, as
+    // its own send does.
+    if (command != null) await _typesNothing(gateway.keys(agentId, const []));
     final HcTypist typist;
     try {
       typist = await gateway.typist(agentId);
@@ -257,7 +289,8 @@ final class WordsIn {
       unawaited(typist.close());
       throw refusal;
     }
-    typist.paste(text);
+    if (command != null) typist.paste(command);
+    typist.paste(text.substring(command?.length ?? 0));
     await Future<void>.delayed(gap);
     return _enter(agentId, typist, inBox: inBox);
   }
