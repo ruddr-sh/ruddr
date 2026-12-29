@@ -59,6 +59,7 @@ import 'find_field.dart';
 import 'keys_place.dart' show KeysCode;
 import 'list_beside.dart';
 import 'list_groups.dart';
+import 'note_on.dart';
 import 'on_its_way.dart';
 import 'margin.dart';
 import 'on_show.dart' show OnShow;
@@ -1422,7 +1423,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   late final _blameRead = KeyedReads<Object>((_) => _readFor?.file.hash);
 
   /// The lines a new note takes, and whether it's being written.
-  FileNoteOn? _new;
+  NoteOn? _new;
   bool _composing = false;
 
   /// Whether you put the margin away.
@@ -1812,7 +1813,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   FilesFile? get _fileNow => ref.read(filesShownProvider(_at)).value?.file;
 
   /// The lines the note being written is on, as the file shows them (A617).
-  CodeLines? get _newLines => _new?.standsIn(_fileNow).lines;
+  CodeLines? get _newLines => _new?.standsInFile(_fileNow).lines;
 
   /// The layer its page wants (A301): each of the file's threads on its
   /// lines, and a new note's while its card stands, the page telling where
@@ -1839,7 +1840,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     };
     // Found in what the page shows, where it may read as you noted it still.
     final shown = page.fileShown;
-    final writing = switch (_new?.standsIn(shown).lines) {
+    final writing = switch (_new?.standsInFile(shown).lines) {
       (:final first, :final last, file: _, side: _) => page.linesOnPage((
         first: first,
         last: last,
@@ -2490,7 +2491,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     });
     ref
         .read(filesPlaceProvider(widget.files).notifier)
-        .at(on.standsIn(now).lines.first);
+        .at(on.standsInFile(now).lines.first);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _composing) _noteFocus.requestFocus();
     });
@@ -3482,7 +3483,7 @@ const _newNoteKey = 'new';
 /// still being written, its box's focus, and what it does as it closes,
 /// folds away and is sent.
 typedef FilesComposer = ({
-  FileNoteOn on,
+  NoteOn on,
   bool open,
   FocusNode focus,
   VoidCallback onClose,
@@ -3696,7 +3697,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
           rests: false,
         ),
     ];
-    final composerTop = switch (composer?.on.standsIn(file).lines) {
+    final composerTop = switch (composer?.on.standsInFile(file).lines) {
       final lines? => switch (placeOf(_newNoteKey, lines.first, lines.last)) {
         final place? => lead + place.top,
         null => null,

@@ -17,6 +17,7 @@ import '../model/state.dart' show UnitStatus;
 import '../widgets/glide_list.dart' show GlideRows;
 import '../widgets/wheel_glide.dart' show ScrollSpot;
 import 'kept_boxes.dart';
+import 'note_on.dart';
 import 'page_pane.dart' show newNoteDraft;
 import 'pages_state.dart' show pageViewProvider;
 import 'review_code.dart' show CodeLines;
@@ -167,68 +168,39 @@ final class ReviewThreadCard extends ReviewCard {
   int get hashCode => Object.hash(note, alone);
 }
 
-/// The box of a new note while it's written: on [lines], begun at the head
-/// [at] of their file, which read [text] there, or, with none, on the
-/// review itself (S206). Each box is its own, as its Send knows it by, and
-/// its note goes on its lines at [at], wherever a commit since moved them.
+/// The box of a new note while it's written: [on] lines, begun at the head
+/// [NoteOn.at] of their file, or, on none, on the review itself (S206). Each
+/// box is its own, as its Send knows it by, and its note goes on its lines at
+/// that head, wherever a commit since moved them.
 final class ReviewNoteBox extends ReviewCard {
-  ReviewNoteBox({this.lines, this.at, this.text, this.again = false});
+  ReviewNoteBox({this._on, this.again = false});
 
   /// The box of a note you'd begun, on what it kept beside its words
   /// ([toKept]); null for none.
   static ReviewNoteBox? ofKept(Object? kept) => switch (kept) {
-    {
-      'file': final String file,
-      'first': final int first,
-      'last': final int last,
-      'side': final String side,
-    } =>
-      ReviewNoteBox(
-        lines: (
-          file: file,
-          first: first,
-          last: last,
-          side: CodeSide.values.asNameMap()[side] ?? CodeSide.head,
-        ),
-        at: (kept as Map)['at'] as String?,
-        again: true,
-      ),
     {'itself': true} => ReviewNoteBox(again: true),
-    _ => null,
+    _ => switch (NoteOn.ofKept(kept)) {
+      final on? => ReviewNoteBox(on: on, again: true),
+      null => null,
+    },
   };
 
   /// What its note is on, for its box to keep.
-  Map<String, Object?> toKept() => switch (lines) {
-    final lines? => {
-      'file': lines.file,
-      'first': lines.first,
-      'last': lines.last,
-      'side': lines.side.name,
-      'at': ?at,
-    },
-    null => {'itself': true},
-  };
+  Map<String, Object?> toKept() => _on?.toKept() ?? {'itself': true};
 
   /// Whether it opened again on what you'd begun, taking no keys (A533).
   final bool again;
 
-  final CodeLines? lines;
-  final String? at;
+  /// The lines its note is on, as you read them, and where they stand since
+  /// (A639); null on the review itself.
+  NoteOn? get on => _on;
+  NoteOn? _on;
 
-  /// The text of its lines' file where it was begun, each of its lines, as
-  /// the review held it; null while it didn't.
-  final List<String>? text;
+  CodeLines? get lines => _on?.lines;
+  String? get at => _on?.at;
 
   /// Whether it's on the review itself, on no lines.
-  bool get onItself => lines == null;
-
-  /// Its lines where the code draws them once their file reads [now]
-  /// (A513), as a commit came in with the box open ([linesMoved]). The
-  /// server places a note once it's sent, from its lines at [at].
-  CodeLines? linesIn(List<String>? now) => switch (lines) {
-    final lines? => linesMoved(lines, from: text, to: now),
-    null => null,
-  };
+  bool get onItself => _on == null;
 }
 
 /// Where [lines] of a file that read [from] stand once it reads [to]: moved
@@ -345,6 +317,15 @@ class ReviewCardOpen extends Notifier<ReviewCard?> {
         )
         case final box?) {
       state = box;
+    }
+  }
+
+  /// [box], begun on lines of a text that hadn't come, notes them as [text]
+  /// reads them, now that it's here (A639).
+  void reads(ReviewNoteBox box, List<String> text) {
+    if (box._on case NoteOn(noted: null, :final lines, :final at)) {
+      box._on = NoteOn.of(lines, at: at, text: text);
+      if (state == box) _keepsOn();
     }
   }
 

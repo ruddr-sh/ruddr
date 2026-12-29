@@ -24,6 +24,7 @@ import '../shell/files_state.dart';
 import '../shell/files_view.dart';
 import '../shell/kept_boxes.dart';
 import '../shell/keys_place.dart' show keysPlaceProvider;
+import '../shell/note_on.dart';
 import '../shell/on_its_way.dart' show WaitsFor, waitOf;
 import '../shell/page_pane.dart'
     show
@@ -95,7 +96,7 @@ class FilesFileScreen extends HookConsumerWidget {
     // The lines a new note takes while it's written, and whether the sheet
     // holds the file's threads: from the start with your reply begun in one
     // as the window narrowed (A543).
-    final writing = useState<FileNoteOn?>(null);
+    final writing = useState<NoteOn?>(null);
     final listOpen = useState(
       useMemoized(
         () => switch (place.focused) {
@@ -270,7 +271,7 @@ class FilesFileScreen extends HookConsumerWidget {
     void startNote(CodeLines lines, {FilesFile? of}) {
       final on = FileNoteOn.of(lines, of ?? read);
       keepFileNoteOn(ref, worktree, path, on);
-      places.at(on.standsIn(read).lines.first);
+      places.at(on.standsInFile(read).lines.first);
       listOpen.value = false;
       writing.value = on;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -286,7 +287,7 @@ class FilesFileScreen extends HookConsumerWidget {
 
     final name = path.split('/').last;
     final on = writing.value;
-    final lines = on?.standsIn(read).lines;
+    final lines = on?.standsInFile(read).lines;
     final Widget? sheet = switch ((on, listOpen.value, focused)) {
       (final on?, _, _) => NewFileNote(
         key: const ValueKey('note'),
