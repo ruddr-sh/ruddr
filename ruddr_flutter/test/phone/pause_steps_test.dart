@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/pause_steps.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 
+import '../shell/pause_all_asks_test.dart' show AnswersFirst;
 import '../support/app.dart';
 import '../support/fixtures.dart' show ChatState;
 import '../support/keys.dart' show tipSays;
@@ -426,6 +427,168 @@ void main() {
 
       expect(said, '· 16 agents');
       expect(onSheet('16 agents in 8 chats'), findsOneWidget);
+    },
+  );
+
+  group(
+    "Given the phone, sixteen agents that Resume all brings back, each in its new terminal, none having reported yet, Pause all tapped at the machine's sheet's foot and its sheet asking,",
+    () {
+      final paused = PauseStepsPage.paused;
+      final all = {for (final chat in paused) chat.id};
+
+      /// Resumes all of [paused], the terminals of [joined] joined since, and
+      /// taps Pause all.
+      Future<LateReturn> showAsking(
+        WidgetTester tester, {
+        required List<Chat> paused,
+        required Set<ChatId> joined,
+      }) async {
+        setWindowSize(tester, phoneDrawing);
+        final backend = await showSteps(
+          tester,
+          paused,
+          backend: LateReturn.new,
+        );
+        await backend.resumeAll();
+        backend.chats = returnedOf(paused, back: joined);
+        await settle(tester);
+        await openMachineSheet(tester);
+        await tester.tap(inMachinePanel(holdButton('Pause all')));
+        await settle(tester);
+        return backend;
+      }
+
+      testWidgets('when the last of them reports, '
+          'then the sheet still asks about all sixteen.', (tester) async {
+        final backend = await showAsking(tester, paused: paused, joined: all);
+
+        backend.pauseAllTold = PauseStepsPage.told.bringing(const []);
+        await deliver(tester);
+        await settle(tester);
+
+        expect(sheetButton('Pause all'), findsOneWidget);
+        expect(onSheet('16 agents in 8 chats'), findsOneWidget);
+      });
+
+      testWidgets(
+        "when Home's agent starts coming back once more, the server naming it still, "
+        'then the sheet still asks about all sixteen.',
+        (tester) async {
+          final backend = await showAsking(tester, paused: paused, joined: all);
+
+          backend
+            ..pauseAllTold = PauseStepsPage.told
+                .bringing([...all])
+                .naming(holds: const [], takes: [...all])
+            ..chats = returnedOf(
+              paused,
+              back: all.difference({ChatState.home.id}),
+            );
+          await deliver(tester);
+          await settle(tester);
+
+          expect(sheetButton('Pause all'), findsOneWidget);
+          expect(onSheet('16 agents in 8 chats'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when the last of them reports, the server naming all but Home, '
+        'then the sheet asks about fifteen.',
+        (tester) async {
+          final backend = await showAsking(tester, paused: paused, joined: all);
+
+          backend.pauseAllTold = PauseStepsPage.told
+              .bringing(const [])
+              .naming(
+                holds: const [],
+                takes: [
+                  ...all.difference({ChatState.home.id}),
+                ],
+              );
+          await deliver(tester);
+          await settle(tester);
+
+          expect(sheetButton('Pause all'), findsOneWidget);
+          expect(onSheet('15 agents in 7 chats'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when the last of them reports and Cancel is tapped, '
+        'then its sheet goes, the server asked to pause nobody, nor to resume anyone again.',
+        (tester) async {
+          final backend = await showAsking(tester, paused: paused, joined: all);
+
+          backend.pauseAllTold = PauseStepsPage.told.bringing(const []);
+          await deliver(tester);
+          await settle(tester);
+          await tester.tap(sheetButton('Cancel'));
+          await settle(tester);
+
+          expect(
+            {
+              'sheets': pausingSheet.evaluate().length,
+              'pulls': backend.pauseAlls,
+              'resumes': backend.resumeAlls,
+            },
+            {'sheets': 0, 'pulls': <bool>[], 'resumes': 1},
+          );
+        },
+      );
+
+      testWidgets(
+        'when the sheet is pulled and every agent has stopped in the same update, '
+        'then it stands at All paused, sixteen of sixteen stopped.',
+        (tester) async {
+          await showAsking(tester, paused: paused, joined: all);
+
+          await tester.tap(sheetButton('Pause all'));
+          await settle(tester);
+
+          expect(onSheet('All paused'), findsOneWidget);
+          expect(countOnSheet(tester), '16 of 16 stopped');
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the phone, sixteen agents that Resume all brings back, each in its new terminal, none having reported yet, and Pause all held at the machine's sheet's foot, its sheet open, "
+    "when Home's agent starts coming back once more, that return ends, and only then the server tells that every agent has stopped, "
+    'then the sheet stands at All paused, sixteen of sixteen stopped.',
+    (tester) async {
+      final paused = PauseStepsPage.paused;
+      final all = {for (final chat in paused) chat.id};
+      setWindowSize(tester, phoneDrawing);
+      final backend = await showSteps(
+        tester,
+        paused,
+        backend: AnswersFirst.new,
+      );
+      await backend.resumeAll();
+      backend.joins(paused);
+      await settle(tester);
+      await openMachineSheet(tester);
+      await pullHold(
+        tester,
+        inMachinePanel(holdButton('Pause all')),
+        kind: PointerDeviceKind.touch,
+      );
+      await settle(tester);
+
+      backend.comeBack(paused, back: all.difference({ChatState.home.id}));
+      await deliver(tester);
+      await settle(tester);
+      backend.comeBack(paused, back: all);
+      await deliver(tester);
+      await settle(tester);
+      await backend.tellsAllStopped();
+      await deliver(tester);
+      await settle(tester);
+
+      expect(onSheet('All paused'), findsOneWidget);
+      expect(countOnSheet(tester), '16 of 16 stopped');
     },
   );
 

@@ -75,6 +75,7 @@ class PauseSteps extends HookConsumerWidget {
     super.key,
     required this.told,
     required this.asking,
+    required this.untold,
     required this.going,
     required this.onClose,
     required this.onPull,
@@ -86,6 +87,11 @@ class PauseSteps extends HookConsumerWidget {
 
   /// Whether it asks before it pauses anything, as a click opened it.
   final bool asking;
+
+  /// Whether the server has told nothing of its pull yet: as it asks, and
+  /// once you pulled, until then. A return that still goes on is one from
+  /// before it, and shows only in whom it takes.
+  final bool untold;
 
   /// Whether its sheet goes away, nothing of it left to show.
   final bool going;
@@ -144,7 +150,7 @@ class PauseSteps extends HookConsumerWidget {
         ),
         // As it asks, and as pulled, before it's told whom it holds: whom it
         // takes.
-        (PauseAllStep.none, _) => (
+        (final step, _) when untold || step == PauseAllStep.none => (
           all: PauseAll(
             step: PauseAllStep.pausing,
             held: const [],
