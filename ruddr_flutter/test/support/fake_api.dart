@@ -2546,8 +2546,13 @@ class FakeApi implements ServerApi {
   Object? issueRefusal;
 
   @override
-  Future<void> replyToIssue(int projectId, int number, String words) async {
-    calls.add(['replyToIssue', projectId, number, words]);
+  Future<void> replyToIssue(
+    int projectId,
+    int number,
+    String words, {
+    required bool joins,
+  }) async {
+    calls.add(['replyToIssue', projectId, number, words, if (joins) 'joins']);
     if (issueRefusal case final refusal?) throw refusal;
   }
 
@@ -2799,10 +2804,18 @@ class FakeApi implements ServerApi {
     required bool note,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
+    String? extra,
     Duration? typedAgo,
     int? typedOver,
   }) async {
-    calls.add(['setIssueDraft', projectId, number, text, note]);
+    calls.add([
+      'setIssueDraft',
+      projectId,
+      number,
+      text,
+      note,
+      if (extra?.isNotEmpty ?? false) extra,
+    ]);
     draftsTyped.add((typedAgo, typedOver));
     if (issueRefusal case final refusal?) throw refusal;
     return wire.ChatDraft(

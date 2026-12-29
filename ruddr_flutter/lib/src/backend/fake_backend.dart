@@ -46,6 +46,7 @@ import 'package:ruddr_client/page_files.dart';
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
 import 'package:ruddr_client/standing.dart' show PageStanding, Standing;
+import 'package:ruddr_client/waits_for_post.dart';
 
 import '../model/star.dart';
 import '../model/account.dart';
@@ -10731,17 +10732,31 @@ class FakeBackend implements Backend {
   /// spent.
   final issueRepliesWait = <Future<void>>[];
 
-  /// Keeps [words] as the issue's one reply, at the fake's clock, and tells
-  /// each watch of it, as the server would, once its wait ends
-  /// ([issueRepliesWait]); blank words are refused.
+  /// Keeps [words] as the issue's one reply, at the fake's clock, under the
+  /// one that waits where it [joins] that, and tells each watch of it, as the
+  /// server would, once its wait ends ([issueRepliesWait]); blank words are
+  /// refused.
   @override
-  Future<void> replyToIssue(ProjectId project, int number, String words) async {
+  Future<void> replyToIssue(
+    ProjectId project,
+    int number,
+    String words, {
+    bool joins = false,
+  }) async {
     await _waitFirst(issueRepliesWait);
     if (words.trim().isEmpty) throw const Refused('a reply needs its words');
     final issue = _issueOf(project, number);
+    final waiting = joins ? issue.reply?.words : null;
     tellIssue(
       project,
-      issue.replied(IssueReply(words: words.trim(), at: _clock.now())),
+      issue.replied(
+        IssueReply(
+          words: waiting == null
+              ? words.trim()
+              : joinedWords(waiting, words.trim()),
+          at: _clock.now(),
+        ),
+      ),
     );
   }
 
@@ -10960,9 +10975,10 @@ class FakeBackend implements Backend {
   /// number.
   final issueBoxesKept = <(ProjectId, int)>[];
 
-  /// Keeps the words on the box's Reply side as the issue's reply, and
-  /// empties the box; with none there, a reply that waits stays, and it's
-  /// refused with neither, as the server does (S709).
+  /// Keeps the words on the box's Reply side as the issue's reply, under one
+  /// that waits but the one they edit, and empties the box; with none there, a
+  /// reply that waits stays, and it's refused with neither, or with a picture
+  /// there, as the server does (S709; A620).
   @override
   Future<void> keepIssueBox(ProjectId project, int number) async {
     issueBoxesKept.add((project, number));
@@ -10972,7 +10988,19 @@ class FakeBackend implements Backend {
       if (issue.reply != null) return;
       throw const Refused('nothing waits in its box');
     }
-    await replyToIssue(project, number, typed);
+    if (issue.draft!.images.isNotEmpty) {
+      throw const Refused(wordsAloneOnGitHub);
+    }
+    final edits = switch (issue.draft!.extra) {
+      final extra? => (jsonDecode(extra) as Map)[editsBeside],
+      null => null,
+    };
+    await replyToIssue(
+      project,
+      number,
+      typed,
+      joins: edits != issue.reply?.at.toUtc().toIso8601String(),
+    );
     _draftIssue(project, number, '');
   }
 
@@ -11188,6 +11216,7 @@ class FakeBackend implements Backend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    String? extra,
     DraftTyped? typed,
   }) async {
     issueDraftsWritten.add((project, number, text, note));
@@ -11198,6 +11227,7 @@ class FakeBackend implements Backend {
       note: note,
       images: images,
       chips: chips,
+      extra: extra,
       typed: typed,
     );
     await _waitFirst(issueDraftsWait);
@@ -11214,6 +11244,7 @@ class FakeBackend implements Backend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    String? extra,
     DraftTyped? typed,
   }) {
     final issue = _issueOf(project, number);
@@ -11225,6 +11256,10 @@ class FakeBackend implements Backend {
       at: when,
       images: images,
       chips: chips,
+      // What the box kept goes with its words.
+      extra: text.isEmpty && images.isEmpty || (extra?.isEmpty ?? true)
+          ? null
+          : extra,
     );
     _issueTypedAt[(project, number)] = _clock.now();
     tellIssue(project, issue.drafted(draft, note: note));
@@ -12149,10 +12184,11 @@ class FakeBackend implements Backend {
     }
     final note =
         _noteInGitHubThread(page, thread) ?? _begunInGitHubThread(page, on);
+    final waiting = reviewDraftsOf(_pageViews[page]!.thread)[note.id]?.words;
     final drafted = draftInPageNote(
       page,
       note.id,
-      words.trim(),
+      waiting == null ? words.trim() : joinedWords(waiting, words.trim()),
       byYou: true,
       sendId: _carried(sendId),
     );

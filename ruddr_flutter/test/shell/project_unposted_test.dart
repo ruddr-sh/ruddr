@@ -1079,6 +1079,31 @@ void main() {
     );
   });
 
+  testWidgets(
+    "Given your reply It happens once in ten. to #5921, and Still in the box. left in its box, under Unposted, "
+    'when its Post reply… is clicked, '
+    "then Post's sheet reads the two, a blank line between (A620).",
+    (tester) async {
+      final backend = HarborUnposted.backend()
+        ..tellIssue(
+          MadeUp.harbor.id,
+          HarborUnposted.issue(
+            reply: HarborUnposted.replyOf('It happens once in ten.'),
+          ),
+        );
+      await backend.setIssueDraft(MadeUp.harbor.id, 5921, 'Still in the box.');
+      await startOnIssues(tester, backend);
+      await chooseTab(tester, 'Unposted');
+
+      await clickInHover(tester, 5921, 'Post reply…');
+
+      expect(
+        (await backend.issuePostSheet(MadeUp.harbor.id, 5921)).words,
+        'It happens once in ten.\n\nStill in the box.',
+      );
+    },
+  );
+
   testWidgets("Given words of yours left in #5921's box, under Unposted, "
       'when its Post reply… is clicked, '
       "then they're kept as your reply, and Post's sheet reads them.", (

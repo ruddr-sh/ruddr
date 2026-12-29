@@ -334,5 +334,24 @@ void main() {
         expect((draft.text, draft.version), ('Ask for a log', 4));
       },
     );
+
+    test("when your edit of the reply that waits is kept in #7's box, "
+        'then the server is told that it is one (A620).', () async {
+      await backend.setIssueDraft(
+        const ProjectId(harbor),
+        7,
+        'Fixed by #11, today.',
+        extra: '{"edits":"2026-12-03T09:00:00.000Z"}',
+      );
+
+      expect(api.calls.last, [
+        'setIssueDraft',
+        harbor,
+        7,
+        'Fixed by #11, today.',
+        false,
+        '{"edits":"2026-12-03T09:00:00.000Z"}',
+      ]);
+    });
   });
 }

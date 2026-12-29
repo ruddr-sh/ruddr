@@ -978,11 +978,13 @@ query($ids: [ID!]!) {
   /// Comment in GitHub's thread [thread] of review [pageId], by its first
   /// comment's id (S492; gh-reply/p1 A; review.md, A GitHub thread:
   /// "Comment writes your reply on GitHub, into your review"): your [text]
-  /// as the thread's draft, marked yours, in place of one that stands,
-  /// through the same writer as your edit of it ([editDraft];
-  /// [_writeYourDraft]), its [sendId] taken once (S497): a Comment sent
-  /// again, as the app sends one whose answer it lost, writes nothing, so
-  /// it never takes the place of words written since, and is answered with
+  /// as the thread's draft, marked yours, in place of one that stands, as from
+  /// an app before A620, whose edit of it comes so too, or with [joins] under
+  /// it, a blank line between, as an issue's is ([joinedWords]), through the
+  /// same writer as your edit of it ([editDraft]; [_writeYourDraft]), its
+  /// [sendId] taken once (S497): a Comment sent again, as the app sends one
+  /// whose answer it lost, writes nothing, so it never takes the place of words
+  /// written since, nor stands there twice, and is answered with
   /// the draft it made, the server started again since included (S504).
   /// Post review sends it. With a note of yours standing
   /// there, it's in that note's thread; with none, in the thread of the
@@ -1001,6 +1003,7 @@ query($ids: [ID!]!) {
     int thread,
     String text, {
     String? sendId,
+    bool joins = false,
   }) async {
     late final ReviewGitHubThread on;
     return (await _writeYourDraft(
@@ -1010,6 +1013,7 @@ query($ids: [ID!]!) {
       read: (_) async => on = _threadRead(pageId, thread),
       noteIn: (row, threadNow) => _standingIn(threadNow, thread),
       begin: (id) => {..._begun(on, id), 'text': ''},
+      joins: joins,
     )).draft;
   }
 
@@ -1268,7 +1272,8 @@ query($ids: [ID!]!) {
   /// The one writer of your drafts for GitHub (S258, S492, S497, S516):
   /// your [text]'s words as the draft, marked yours, which Post review
   /// sends as it does the agent's, in review [pageId]'s thread of the note
-  /// [noteIn] names; with none, and [begin] given, in the thread of the
+  /// [noteIn] names, in place of one that stands there, or under it where it
+  /// [joins] that; with none, and [begin] given, in the thread of the
   /// note it begins, by its id, written with it in one write. A [sendId]
   /// it took already writes nothing, and is answered with the draft that
   /// send made, whatever was written since, and before [read] runs: a send
@@ -1288,6 +1293,7 @@ query($ids: [ID!]!) {
     noteIn,
     Future<void> Function(Page page)? read,
     Map<String, Object?> Function(String id)? begin,
+    bool joins = false,
   }) async {
     final words = _draftWords(text);
     await _decisions._read.future;
@@ -1307,9 +1313,17 @@ query($ids: [ID!]!) {
       }
       final row = PageService._undropped(page);
       if (noteIn(row, thread) case final note?) {
+        final standing = joins ? draftsIn(thread)[note] : null;
         final draft = await _pages._addToThread(
           row,
-          _yourDraft(thread, note, words, sendId: sendId),
+          _yourDraft(
+            thread,
+            note,
+            standing == null
+                ? words
+                : joinedWords(standing['text']! as String, words),
+            sendId: sendId,
+          ),
         );
         return (draft: draft, taken: false);
       }

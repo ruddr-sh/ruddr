@@ -1448,17 +1448,19 @@ final class PageService {
   /// Drafts your reply for GitHub in [note]'s thread, as `ruddr note draft`
   /// does (S258; review.md, Round 2: "Draft comment asks the agent for
   /// your reply, which stands in the thread, Draft, yours to edit or
-  /// discard"): [markdown] as the thread's draft, in place of any before
-  /// it, which Post review sends from the app and nothing else does. The
+  /// discard"): [markdown] as the thread's draft, in place of an agent's
+  /// before it, or of yours that you asked it to write again since (A620),
+  /// which Post review sends from the app and nothing else does. The
   /// thread is a PR's review's on lines, one of GitHub's, or your review's
   /// summary's. It's an answer for you, as a reply is ([reply]). Returns
   /// the draft's full id, as `pr-rocket-sled-7/n5`.
   ///
   /// Throws [AgentException]: as [reply] does, and `invalid` for a page of
-  /// no PR's review, or a note on the review itself.
+  /// no PR's review, a note on the review itself, or a thread where a draft of
+  /// yours stands.
   ///
-  /// On an issue's page (S591), it's the issue's one reply, in place of the
-  /// one before it, which waits for Post reply: no entry of the thread
+  /// On an issue's page (S591), it's the issue's one reply, by the same rule,
+  /// which waits for Post reply: no entry of the thread
   /// ([_IssuePages._drafted]). Returns the note's full id then, as
   /// `issue-harbor-5/n3`.
   Future<String> draft(String token, String note, String markdown) async {
@@ -1485,10 +1487,33 @@ final class PageService {
             'PR\'s review or an issue',
           );
         }
-        return _PullGitHub._draftThreadOf(row, thread, id);
+        final starter = _PullGitHub._draftThreadOf(row, thread, id);
+        final standing = _PullGitHub.draftsIn(thread)[starter];
+        if (standing?['yours'] == true &&
+            thread.indexOf(_draftAskIn(thread, starter) ?? const {}) <
+                thread.indexOf(standing!)) {
+          throw _IssueGlances._yours(
+            'the owner\'s own comment on ${row.topic}/$starter waits for Post',
+          );
+        }
+        return starter;
       },
     );
   }
+
+  /// Your last ask, in the thread of note [note] among [thread]'s, that its
+  /// agent draft your words for GitHub, as Draft reply and Draft comment give
+  /// it; null for none.
+  static Map<String, Object?>? _draftAskIn(
+    List<Map<String, Object?>> thread,
+    String note,
+  ) => thread
+      .where(
+        (entry) =>
+            entry['draft'] == true &&
+            (entry['id'] == note || entry['note'] == note),
+      )
+      .lastOrNull;
 
   /// Opens its agent's own note on the caller's review [topic], as `ruddr
   /// note open` does (S333; review.md: as yours are): [markdown] on [on],

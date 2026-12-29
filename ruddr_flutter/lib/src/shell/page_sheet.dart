@@ -1176,9 +1176,10 @@ class _Dropped extends HookConsumerWidget {
 /// holds a draft for GitHub, GitHub's or one on your note's lines, Draft
 /// comment stands under it ([DraftCommentChip]), Drafted once a draft
 /// stands, [draft]: the words in the box go with it, asking the agent
-/// for your words on GitHub. It isn't drawn while you edit that draft, where
-/// it stands ([DraftInPlace]; L727). In GitHub's thread, Note and Comment on
-/// its card's head say where its words go (gh-reply/p1 A; review-r6/p3 A):
+/// for your words on GitHub. Once Edit put a draft's words in it, its Send
+/// keeps them as your edit of the draft, until they go or you empty it
+/// ([threadBoxesProvider]). In GitHub's thread, Note and Comment on its
+/// card's head say where its words go (gh-reply/p1 A; review-r6/p3 A):
 /// Note sends them to its agent as above, and Comment makes them your
 /// reply on GitHub, into your review ([Backend.commentOnGitHub]), the
 /// thread's one draft.
@@ -1189,8 +1190,8 @@ class _Dropped extends HookConsumerWidget {
 /// ([CardFoot]), with the clip, the suggestion where its lines on the new
 /// side take one ([SuggestedLines]), and its buttons: Draft comment where
 /// it drafts, then Add note, or on Comment Start a review, Add review
-/// comment once a review waits. No words stand under it. Preview on its card's
-/// head shows its words as the thread will draw them ([BoxPreview]).
+/// comment once a review waits. No words stand under it. Preview on its
+/// card's head shows its words as the thread will draw them ([BoxPreview]).
 class _NoteField extends ConsumerWidget {
   const _NoteField({
     required this.page,
@@ -1269,12 +1270,12 @@ class _NoteField extends ConsumerWidget {
       final goings = ref.read(goingProvider.notifier);
       final acts = ref.read(actsProvider.notifier);
       final previews = ref.read(boxPreviewsProvider.notifier);
+      // GitHub takes a reply's words alone: what you attached comes back to
+      // the box with them.
+      if (comments && images.isNotEmpty) {
+        throw const Refused(wordsAloneOnGitHub);
+      }
       if (comments) {
-        // GitHub takes a reply's words alone: what you attached comes back
-        // to the box with them.
-        if (images.isNotEmpty) {
-          throw const Refused('a comment on GitHub takes words alone');
-        }
         final path = linesOf(github);
         await _draftsForGitHub(
           ref,

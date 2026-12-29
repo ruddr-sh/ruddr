@@ -4,11 +4,17 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
 import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
+import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueSheet;
 import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
+import 'package:ruddr_flutter/src/shell/composer_images.dart'
+    show AttachButton, ImageChip;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
+import 'package:ruddr_flutter/src/shell/image_marks.dart'
+    show withoutImageMarks;
 import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/issue_phone.dart';
@@ -19,9 +25,12 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../support/app.dart' show deliver;
 import '../support/calls.dart' show containerOf;
+import '../support/cut_off.dart' show SendsOnDevice, cutOffStart;
 import '../support/drafts_in_place.dart';
 import '../support/fixtures.dart';
+import '../support/images.dart' show GivenImages, searchScreen;
 import '../support/issue_threads.dart';
 import '../support/issues.dart';
 import '../support/links.dart';
@@ -1141,6 +1150,143 @@ void main() {
           'room for the box': true,
           'overflowed': null,
         },
+      );
+    },
+  );
+
+  group(
+    "Given harbor's #6150 on its own screen on the phone, your reply First answer. waiting on it (A620),",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = backendReplied('First answer.');
+      });
+
+      testWidgets(
+        'when Second thought. is written in its box and Post reply tapped, '
+        'then one reply waits, Second thought. under First answer., a blank line between.',
+        (tester) async {
+          await openLocalDatabaseOnPhone(tester, backend);
+          await openBox(tester);
+
+          await tester.enterText(boxWords, 'Second thought.');
+          await tester.pump();
+          await tapInBox(tester, PostReplyButton.label);
+          await waitOutMotion(tester);
+
+          expect(repliesWaiting(tester), ['First answer.\n\nSecond thought.']);
+        },
+      );
+
+      testWidgets(
+        'when Half a comment is kept in its box, ✎ tapped on the reply, and it is saved as First answer, shorter., '
+        'then one reply waits, as changed, and its box still holds Half a comment (L727).',
+        (tester) async {
+          await backend.setIssueDraft(
+            MadeUp.harbor.id,
+            number,
+            'Half a comment',
+          );
+          await openLocalDatabaseOnPhone(tester, backend);
+          final card = inIssue(find.byType(IssueReplyCard));
+
+          await editReply(tester);
+          await waitOutMotion(tester);
+          await writeInDraft(tester, card, 'First answer, shorter.');
+          await pressInDraft(tester, card, DraftInPlace.saveLabel);
+          await waitOutMotion(tester);
+          final waits = repliesWaiting(tester).join('|');
+          await openBox(tester);
+
+          expect(
+            (
+              waits: waits,
+              box: tester.widget<EditableText>(boxWords).controller.text,
+            ),
+            (waits: 'First answer, shorter.', box: 'Half a comment'),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 on its own screen on the phone, Release notes on it, and See this with a picture in its box, on Note, "
+    'when its box is turned to Comment, Post reply tapped, and it is turned back to Note, '
+    'then none waits, and its box stays up, both still in it (S516; A620).',
+    (tester) async {
+      await openLocalDatabaseOnPhone(
+        tester,
+        backendOn(chat: HarborAsk.releaseNotes.id),
+        overrides: [
+          GivenImages(
+            files: [
+              YourImage(
+                name: 'gauge.png',
+                bytes: searchScreen(width: 320, height: 160),
+              ),
+            ],
+          ).override,
+        ],
+      );
+      await openBox(tester);
+      await tester.enterText(boxWords, 'See this');
+      await tester.pump();
+      await tester.tap(
+        find.descendant(of: boxSheet, matching: find.byType(AttachButton)),
+      );
+      await deliver(tester);
+      await waitOutMotion(tester);
+
+      await turnBoxTo(tester, BoxSwitch.commentLabel);
+      await tapInBox(tester, PostReplyButton.label);
+      await waitOutMotion(tester);
+      // Comment draws no pictures: Note shows whether the box kept its own.
+      await turnBoxTo(tester, BoxSwitch.noteLabel);
+      await waitOutMotion(tester);
+
+      expect(
+        (
+          waiting: repliesWaiting(tester).length,
+          words: withoutImageMarks(
+            tester.widget<EditableText>(boxWords).controller.text,
+          ).trim(),
+          pictures: tester
+              .widgetList<ImageChip>(
+                find.descendant(of: boxSheet, matching: find.byType(ImageChip)),
+              )
+              .map((chip) => chip.image.name)
+              .join(', '),
+        ),
+        (waiting: 0, words: 'See this', pictures: 'gauge.png'),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given harbor's #6150 opened on the phone as its connection went, "
+    "when the connection is back, socket path is too long is held in quayside's comment and Note tapped, "
+    'then the sheet comes up for your note (A620).',
+    (tester) async {
+      final backend = cutOffHarbor();
+      await startOnIssuesPhone(
+        tester,
+        backend,
+        overrides: cutOffStart(backend, sends: SendsOnDevice()),
+      );
+      await showIssueTab(tester, IssueTab.community);
+      backend.goAway();
+      await tester.pump(const Duration(seconds: 5));
+      await tapIssueRow(tester, number);
+
+      backend.comeBack();
+      await deliver(tester);
+      await noteOnPhone(tester, 'socket path is too long');
+
+      expect(
+        find.descendant(of: threadsSheet, matching: find.byType(NewNoteCard)),
+        findsOneWidget,
       );
     },
   );

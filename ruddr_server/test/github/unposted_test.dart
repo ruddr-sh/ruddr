@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:ruddr_client/waits_for_post.dart' show editsBeside;
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
@@ -957,6 +959,35 @@ void main() {
             );
           },
         );
+
+        test(
+          'when its box holds your edit of it, "On it, soon.", you delete the row, undo that, and the edit becomes your reply, for Post, '
+          'then it stands in place of "On it." (A620).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final waiting = glances.last.reply!;
+            await reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'On it, soon.',
+              note: false,
+              extra: jsonEncode({editsBeside: waiting.at.toIso8601String()}),
+            );
+            final typed = await rowOnce(
+              events,
+              (row) => row.words == 'On it, soon.',
+              what: 'the box\'s words',
+            );
+            final dropped = await reviews.dropUnposted(typed.key);
+            await goneOnce(events);
+            await reviews.restoreUnposted(dropped);
+
+            await reviews.replyToIssueFromBox(harbor.projectId, 5);
+
+            final last = (await harbor.watchIssue(5)).last;
+            expect(last.reply?.words, 'On it, soon.');
+          },
+        );
       },
     );
 
@@ -1006,6 +1037,28 @@ void main() {
             await goneOnce(events);
 
             expect(events.last.kind, UnpostedEventKind.removed);
+          },
+        );
+
+        test(
+          'when your reply "On it." waits, its box holds your edit of it, "On it, soon.", and that becomes your reply, for Post, '
+          'then the edit stands in its place (A620).',
+          () async {
+            final reviews = harbor.world.reviews;
+            await reviews.replyToIssue(harbor.projectId, 5, 'On it.');
+            final waiting = (await harbor.watchIssue(5)).last.reply!;
+            await reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'On it, soon.',
+              note: false,
+              extra: jsonEncode({editsBeside: waiting.at.toIso8601String()}),
+            );
+
+            await reviews.replyToIssueFromBox(harbor.projectId, 5);
+
+            final last = (await harbor.watchIssue(5)).last;
+            expect(last.reply?.words, 'On it, soon.');
           },
         );
 
@@ -1342,7 +1395,7 @@ void main() {
 
         test(
           'when you type "Soon." in harbor-dev/harbor\'s #5\'s box and it becomes your reply, by its repository, '
-          'then your reply to that one alone is "Soon.".',
+          'then your reply to that one alone has "Soon." under "On it." (A620).',
           () async {
             await endpoints.issues.setDraft(
               asOwner(sessionBuilder),
@@ -1359,7 +1412,7 @@ void main() {
             );
 
             expect(await yoursInEach((glance) => glance.reply?.words), [
-              'Soon.',
+              'On it.\n\nSoon.',
               'Sanding.',
             ]);
           },

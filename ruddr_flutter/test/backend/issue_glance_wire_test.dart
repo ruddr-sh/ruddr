@@ -158,6 +158,18 @@ void main() {
   });
 
   test('Given harbor on the server, '
+      'when you write a comment to join your reply to #7, '
+      'then the server is asked to put it under that (A620).', () async {
+    final api = FakeApi();
+
+    await backendOver(
+      api,
+    ).replyToIssue(const ProjectId(harbor), 7, 'And #12.', joins: true);
+
+    expect(api.calls.last, ['replyToIssue', harbor, 7, 'And #12.', 'joins']);
+  });
+
+  test('Given harbor on the server, '
       'when you discard your reply to #7, '
       'then the server is asked to discard it.', () async {
     final api = FakeApi();

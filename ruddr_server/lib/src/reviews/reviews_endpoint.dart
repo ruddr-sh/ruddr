@@ -681,8 +681,9 @@ class ReviewsEndpoint extends Endpoint {
 
   /// Comment in GitHub's thread [thread] of PR review [pageId], by its
   /// first comment's id (S492; gh-reply/p1 A): your [text] as the thread's
-  /// draft, yours, in place of one that stands, which Post review sends
-  /// with your review. Its agent hears nothing of it. Returns the draft's
+  /// draft, yours, which Post review sends with your review: with [joins]
+  /// under one that stands, a blank line between (A620), or in its place, as
+  /// from an app before that. Its agent hears nothing of it. Returns the draft's
   /// entry. With [sendId], the app's id for it, it's taken once, as
   /// [editDraft]'s is (S497): a call of an id taken before changes
   /// nothing, and is answered with the draft that one made. An agent's
@@ -695,6 +696,7 @@ class ReviewsEndpoint extends Endpoint {
     String text, {
     String? sendId,
     DraftPlace? box,
+    bool? joins,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -704,6 +706,7 @@ class ReviewsEndpoint extends Endpoint {
         thread,
         text,
         sendId: sendId,
+        joins: joins ?? false,
       ),
     );
   });

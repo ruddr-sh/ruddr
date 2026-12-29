@@ -744,8 +744,13 @@ abstract interface class ServerApi {
   /// either moves.
   Stream<wire.IssueGlance> watchIssue(int projectId, int number);
 
-  /// `issues.reply(projectId, number, words)` (S569).
-  Future<void> replyToIssue(int projectId, int number, String words);
+  /// `issues.reply(projectId, number, words, joins: joins)` (S569; A620).
+  Future<void> replyToIssue(
+    int projectId,
+    int number,
+    String words, {
+    required bool joins,
+  });
 
   /// `issues.discardReply(projectId, number)` (S569).
   Future<void> discardIssueReply(int projectId, int number);
@@ -859,6 +864,7 @@ abstract interface class ServerApi {
     required bool note,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
+    String? extra,
     Duration? typedAgo,
     int? typedOver,
   });
@@ -1057,8 +1063,8 @@ abstract interface class ServerApi {
   /// `reviews.resolveHere(pageId, thread, sendId:)` (S304; S714).
   Future<wire.PageEntry> resolveHere(int pageId, int thread, {String? sendId});
 
-  /// `reviews.commentOnGitHub(pageId, thread, text, sendId: sendId)` (S492;
-  /// S497).
+  /// `reviews.commentOnGitHub(pageId, thread, text, sendId: sendId, joins:
+  /// true)` (S492; S497; A620).
   Future<wire.PageEntry> commentOnGitHub(
     int pageId,
     int thread,
@@ -3184,8 +3190,12 @@ class ClientApi implements ServerApi {
       _watched(() => streams.issues.watch(projectId, number));
 
   @override
-  Future<void> replyToIssue(int projectId, int number, String words) =>
-      client.issues.reply(projectId, number, words);
+  Future<void> replyToIssue(
+    int projectId,
+    int number,
+    String words, {
+    required bool joins,
+  }) => client.issues.reply(projectId, number, words, joins: joins);
 
   @override
   Future<void> discardIssueReply(int projectId, int number) =>
@@ -3340,6 +3350,7 @@ class ClientApi implements ServerApi {
     required bool note,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
+    String? extra,
     Duration? typedAgo,
     int? typedOver,
   }) => client.issues.setDraft(
@@ -3349,6 +3360,7 @@ class ClientApi implements ServerApi {
     note: note,
     images: images,
     chips: chips,
+    extra: extra,
     typedAgo: typedAgo,
     typedOver: typedOver,
   );
@@ -3578,6 +3590,7 @@ class ClientApi implements ServerApi {
     text,
     sendId: sendId,
     box: box,
+    joins: true,
   );
 
   @override

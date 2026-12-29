@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
+import 'package:ruddr_client/waits_for_post.dart' show wordsAloneOnGitHub;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
@@ -3208,7 +3209,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // back to the box with them.
     if ((via == NewNoteVia.comment || via == NewNoteVia.single) &&
         images.isNotEmpty) {
-      throw const Refused('a comment on GitHub takes words alone');
+      throw const Refused(wordsAloneOnGitHub);
     }
     final (:lines, :at, :onItself) = (
       lines: box.lines,

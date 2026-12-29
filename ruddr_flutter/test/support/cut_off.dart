@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_model.dart' show ChatModelsDropped;
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/model/page.dart' show AgentPage;
 import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/model/shortcuts.dart' show MessageChip;
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -169,6 +170,7 @@ class CutOff extends FakeBackend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    String? extra,
     DraftTyped? typed,
   }) => _writeDraft(
     () => super.setIssueDraft(
@@ -178,9 +180,14 @@ class CutOff extends FakeBackend {
       note: note,
       images: images,
       chips: chips,
+      extra: extra,
       typed: typed,
     ),
   );
+
+  @override
+  Future<AgentPage> openIssue(ProjectId project, int number) =>
+      _reach(() => super.openIssue(project, number));
 
   @override
   Future<String?> putUpImage(YourImage image) =>

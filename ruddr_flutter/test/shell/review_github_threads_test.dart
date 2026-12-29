@@ -490,6 +490,29 @@ void main() {
       });
 
       testWidgets(
+        'when Comment is clicked on its box\'s switch and "Why not warn?" sent, '
+        'then your one reply holds the draft with it under, a blank line between (A620).',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewOnFile(tester, 'picker.dart');
+          await openGitHubThread(tester);
+
+          await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
+          await writeInCard(tester, 'Why not warn?');
+          await tester.tap(lastInFoot(gitHubCard));
+          await letPageSettle(tester);
+
+          expect(
+            tester
+                .widget<PendingReply>(inGitHubCard(find.byType(PendingReply)))
+                .draft
+                .words,
+            'It returns so that a second pick keeps nothing.\n\nWhy not warn?',
+          );
+        },
+      );
+
+      testWidgets(
         'when Edit is clicked on the draft and its words are saved changed, '
         'then the server keeps them as your edit of the draft.',
         (tester) async {

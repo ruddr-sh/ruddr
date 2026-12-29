@@ -26,6 +26,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show LineRun;
+import 'package:ruddr_client/waits_for_post.dart';
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart' show AgentDescriptor;

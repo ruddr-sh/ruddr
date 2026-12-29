@@ -206,23 +206,31 @@ class IssueView extends HookConsumerWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final pull = opened.pull ?? ref.watch(pullClosingProvider(key));
     // Its page, made as it's first opened (S591), held by the chat the
-    // issue names, as that moves; none until it opens, or where the server
-    // can't open it.
+    // issue names, as that moves; none until it opens, which one the
+    // connection took is asked again for once the server is back (A620), or
+    // where the server can't open it.
     final pageOpened = useState<AgentPage?>(null);
     useEffect(() {
-      var gone = false;
-      unawaited(
-        ref
-            .read(backendProvider)
+      final backend = ref.read(backendProvider);
+      final reach = backend.reach;
+      var answered = false;
+      void opens() => unawaited(
+        backend
             .openIssue(project.id, number)
             .then((page) {
-              if (!gone) pageOpened.value = page;
+              if (answered) return;
+              answered = true;
+              pageOpened.value = page;
             })
             .catchError((Object error, StackTrace stack) {
               // One the server refuses has no threads, the issue read as
               // it is: a project with no repository, an issue its copy
               // doesn't hold (S591).
-              if (error is Refused) return;
+              if (error is Refused) {
+                answered = true;
+                return;
+              }
+              if (reach.value.lost) return;
               FlutterError.reportError(
                 FlutterErrorDetails(
                   exception: error,
@@ -233,7 +241,16 @@ class IssueView extends HookConsumerWidget {
               );
             }),
       );
-      return () => gone = true;
+      void isBack() {
+        if (!answered) opens();
+      }
+
+      reach.gaps.addListener(isBack);
+      opens();
+      return () {
+        answered = true;
+        reach.gaps.removeListener(isBack);
+      };
     }, [project.id, number]);
     final opening = switch ((pageOpened.value, issue)) {
       (final page?, final issue?) => page.heldBy(issue.chat),
