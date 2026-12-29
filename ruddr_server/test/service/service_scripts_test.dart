@@ -7,11 +7,13 @@ import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/test/support/changelog_tool.dart';
-import '../backups/support/backup_world.dart' show makeDatabase, rowsOf;
+import '../backups/support/backup_world.dart'
+    show makeDatabase, rowsOf, writeRandom;
 import '../support/executables.dart' show copyExecutable, writeExecutable;
 import '../support/iroh_library.dart' show irohLibraryPath;
 import '../support/scratch_files.dart' show hashOf, sdkLock, writeFiles;
 import '../support/server_process.dart' show compiledServer;
+import '../support/windows_disk.dart';
 
 /// tool/build_bundle.sh, tool/install.sh and tool/uninstall.sh (S138), and
 /// tool/install_service.sh and tool/remove_service.sh, the developer's way
@@ -3010,6 +3012,299 @@ exec /usr/bin/mv "$@"
   );
 
   group(
+    'Given an installed service with your note and a backup with its own note and a 1 MiB picture on a disk that refuses reads over 32 KiB,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+      late Map<String, String> onWindows;
+      late List<int> picture;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore from Windows');
+        await scripts.installWithNote('your note');
+        final source = '${scripts.root}/backed up/images/picture.png';
+        await writeRandom(source, 1);
+        picture = await File(source).readAsBytes();
+        backup = await scripts.backUpNote('the backup\'s note');
+        onWindows = await windowsDisk(File(backup).parent.path);
+      });
+
+      group(
+        'when the restore.sh beside the database is run with the backup,',
+        () {
+          late ProcessResult restored;
+          late List<String> notes;
+          late List<int>? restoredPicture;
+          late bool stagingRemains;
+
+          setUpAll(() async {
+            restored = await scripts.runAt(
+              '${scripts.serviceDir}/restore.sh',
+              arguments: [backup],
+              environment: onWindows,
+            );
+            notes = rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text');
+            final file = File('${scripts.serviceDir}/images/picture.png');
+            restoredPicture = await file.exists()
+                ? await file.readAsBytes()
+                : null;
+            stagingRemains = Directory(
+              '${scripts.serviceDir}/restore.new',
+            ).existsSync();
+          });
+
+          test('then it succeeds, with nothing said to have failed.', () {
+            expect((restored.exitCode, restored.stderr), (0, ''));
+          });
+
+          test('then the restored database holds the backup\'s note.', () {
+            expect(notes, ['the backup\'s note']);
+          });
+
+          test('then the restored picture has all its original bytes.', () {
+            expect(restoredPicture, picture);
+          });
+
+          test('then no copy of the archive remains in staging.', () {
+            expect(stagingRemains, isFalse);
+          });
+        },
+      );
+    },
+    skip: noWindowsDisk,
+  );
+
+  group(
+    'Given a service installed from a bundle, its database with your note, and a backup with a note of its own that can\'t be read,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore unread');
+        await scripts.installWithNote('your note');
+        backup = await scripts.backUpNote('the backup\'s note');
+        await Process.run('chmod', ['000', backup]);
+      });
+
+      group('when the restore.sh beside the database is run with the backup,', () {
+        late ProcessResult restored;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '${scripts.serviceDir}/restore.sh',
+            arguments: [backup],
+          );
+        });
+
+        test(
+          'then it fails, saying in one sentence why and what to do, and that nothing changed.',
+          () {
+            expect(
+              (restored.exitCode, restored.stderr),
+              (
+                1,
+                'restore.sh: copying $backup to ${scripts.serviceDir} failed '
+                    '(Permission denied)'
+                    ', so check that its disk answers and that yours has room '
+                    'for it, then run it again; nothing changed.\n',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the service was never stopped, and the database is yours, nothing set aside and no copy left.',
+          () {
+            expect(
+              [
+                scripts.systemctlCalls(),
+                rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                scripts.restoreLeft(),
+              ],
+              [
+                <String>[],
+                ['your note'],
+                <String>[],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an installed service with your note, and a backup with its own note that the hourly backup drops as soon as it is copied,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore dropped');
+        await scripts.installWithNote('your note');
+        backup = await scripts.backUpNote('the backup\'s note');
+        writeExecutable(
+          '${scripts.root}/bin/dd',
+          '#!/bin/sh\n/bin/dd "\$@" && rm "\${1#if=}"\n',
+        );
+      });
+
+      group(
+        'when the restore.sh beside the database is run with the backup,',
+        () {
+          late ProcessResult restored;
+          late bool sourceRemains;
+          late List<String> notes;
+
+          setUpAll(() async {
+            restored = await scripts.runAt(
+              '${scripts.serviceDir}/restore.sh',
+              arguments: [backup],
+            );
+            sourceRemains = File(backup).existsSync();
+            notes = rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text');
+          });
+
+          test('then it succeeds, with nothing said to have failed.', () {
+            expect((restored.exitCode, restored.stderr), (0, ''));
+          });
+
+          test('then it restores the note from the copy after rotation.', () {
+            expect(sourceRemains, isFalse);
+            expect(notes, ['the backup\'s note']);
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle, its database with your note, and a backup with a note of its own, whose copy stops at its first 200 bytes with no failure said,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+      late int size;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore cut short');
+        await scripts.installWithNote('your note');
+        backup = await scripts.backUpNote('the backup\'s note');
+        size = File(backup).lengthSync();
+        writeExecutable(
+          '${scripts.root}/bin/dd',
+          '#!/bin/sh\nhead -c 200 "\${1#if=}" > "\${2#of=}"\n',
+        );
+      });
+
+      group('when the restore.sh beside the database is run with the backup,', () {
+        late ProcessResult restored;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '${scripts.serviceDir}/restore.sh',
+            arguments: [backup],
+          );
+        });
+
+        test(
+          'then it fails, saying in one sentence why and what to do, and that nothing changed.',
+          () {
+            expect(
+              (restored.exitCode, restored.stderr),
+              (
+                1,
+                'restore.sh: copying $backup to ${scripts.serviceDir} failed '
+                    '(the copy holds 200 bytes of its $size)'
+                    ', so check that its disk answers and that yours has room '
+                    'for it, then run it again; nothing changed.\n',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the service was never stopped, and the database is yours, nothing set aside and no copy left.',
+          () {
+            expect(
+              [
+                scripts.systemctlCalls(),
+                rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                scripts.restoreLeft(),
+              ],
+              [
+                <String>[],
+                ['your note'],
+                <String>[],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle, its database with your note, and a backup with a note of its own that lost its last 100 bytes,',
+    () {
+      late _Scripts scripts;
+      late String backup;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'restore damaged');
+        await scripts.installWithNote('your note');
+        backup = await scripts.backUpNote('the backup\'s note');
+        final file = await File(backup).open(mode: FileMode.append);
+        await file.truncate(await file.length() - 100);
+        await file.close();
+      });
+
+      group('when the restore.sh beside the database is run with the backup,', () {
+        late ProcessResult restored;
+
+        setUpAll(() async {
+          restored = await scripts.runAt(
+            '${scripts.serviceDir}/restore.sh',
+            arguments: [backup],
+          );
+        });
+
+        test(
+          'then it fails, saying in one sentence why and what to do, and that nothing changed.',
+          () {
+            expect(
+              (restored.exitCode, restored.stderr),
+              (
+                1,
+                'restore.sh: $backup is damaged and can\'t be read whole, so '
+                    'run it again with another backup; nothing changed.\n',
+              ),
+            );
+          },
+        );
+
+        test(
+          'then the service was never stopped, and the database is yours, nothing set aside and no copy left.',
+          () {
+            expect(
+              [
+                scripts.systemctlCalls(),
+                rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                scripts.restoreLeft(),
+              ],
+              [
+                <String>[],
+                ['your note'],
+                <String>[],
+              ],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
     'Given a service installed from a bundle, its database with your note, a backup with its own and a workflow, and a mv that fails to move your database,',
     () {
       late _Scripts scripts;
@@ -4757,6 +5052,38 @@ esac
       },
     );
   }
+
+  /// Installs the service from a bundle of the checkout, its database
+  /// holding [note].
+  Future<void> installWithNote(String note) async {
+    await buildBundle('$root/bundle');
+    await install('$root/bundle');
+    makeDatabase('$serviceDir/ruddr.db', [note]);
+    clearCalls();
+  }
+
+  /// Takes a backup, as the server does, of other data whose database holds
+  /// [note]; returns its path.
+  Future<String> backUpNote(String note) async {
+    final data = '$root/backed up';
+    Directory(data).createSync(recursive: true);
+    makeDatabase('$data/ruddr.db', [note]);
+    return (await Backups(
+      dataFolder: data,
+      database: '$data/ruddr.db',
+      folder: () async => '$root/backups',
+      now: () => DateTime.utc(2026, 11, 23, 10),
+    ).take())!;
+  }
+
+  /// What a restore made in the data folder and left there: what it set
+  /// aside, and what it copied or unpacked.
+  List<String> restoreLeft() => [
+    for (final entity in Directory(serviceDir).listSync())
+      if (entity.path.contains('/before-restore-') ||
+          entity.path.endsWith('/restore.new'))
+        entity.path,
+  ];
 
   /// Has install.sh turn systemd on alone, as the Windows app does: given to
   /// `sh` through its input.

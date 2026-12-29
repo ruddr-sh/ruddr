@@ -151,6 +151,13 @@ final class Backups {
   /// `*.new` folders, which uninstall.sh clears too.
   static const stageName = 'backup.new';
 
+  /// The most bytes a backup's copy writes into its folder at once. WSL
+  /// reaches Windows' disk over 9p, which takes one stretch of memory for
+  /// each write: Linux keeps trying for one of up to 32 KB, the write's
+  /// header in it, and gives up on a larger one when none is free, with
+  /// "Cannot allocate memory" (S817).
+  static const piece = 28 * 1024;
+
   /// How many times a file is copied, at most, when it changes each time
   /// as it's copied, before its backup fails.
   static const copies = 3;
@@ -185,14 +192,14 @@ final class Backups {
   DateTime? _nextAt;
   Future<String?>? _taking;
 
-  /// The program the backup under way runs, tar or cp; null between two.
+  /// The program the backup under way runs, tar or dd; null between two.
   Process? _running;
 
   /// Done as the backups stop ([close]).
   final _stop = Completer<void>();
   bool get _closed => _stop.isCompleted;
 
-  /// How long a stop waits, at most, for what it cut to be gone: tar or cp
+  /// How long a stop waits, at most, for what it cut to be gone: tar or dd
   /// to end, and its copy in the folder to go. A disk may hold them longer:
   /// what they leave then, the next backup clears.
   static const _within = Duration(seconds: 1);
@@ -457,7 +464,7 @@ final class Backups {
     return false;
   }
 
-  /// Runs [program], tar or cp, with [arguments], for [doing], and gives
+  /// Runs [program], tar or dd, with [arguments], for [doing], and gives
   /// what it printed: at the lowest CPU priority, as the disk's walks run
   /// (Du), so a backup gives way to everything else, and stopped as the
   /// backups stop ([close]). Any exit but 0 fails it: GNU tar's 1, a file
@@ -488,11 +495,15 @@ final class Backups {
       final err = process.stderr.transform(systemEncoding.decoder).join();
       final code = await process.exitCode;
       _goesOn();
-      final said = (await err).trim();
+      final said = (await err).trim().split('\n');
       if (code == 0) return await out;
       throw _Failure(
         '$doing failed: $program ended with $code',
-        said: said.split('\n').last,
+        // Its own last line: dd counts what it copied after it.
+        said: said.lastWhere(
+          (line) => line.startsWith('$program: '),
+          orElse: () => said.last,
+        ),
       );
     } finally {
       _running = null;
@@ -513,9 +524,13 @@ final class Backups {
     }
     final part = File('$into/.$name.part');
     try {
-      // cp, which the stop ends as it copies: a copy of the server's own
+      // dd, which the stop ends as it copies: a copy of the server's own
       // goes on until it's whole.
-      await _run('its copy', 'cp', [archive.path, part.path]);
+      await _run('its copy', 'dd', [
+        'if=${archive.path}',
+        'of=${part.path}',
+        'bs=$piece',
+      ]);
       final size = await archive.length();
       final copied = await part.length();
       if (copied != size) {
@@ -532,7 +547,7 @@ final class Backups {
       final why = switch (error) {
         FileSystemException(:final osError, :final message) =>
           osError?.message ?? message,
-        // What cp says ends with the system's words for it.
+        // What dd says ends with the system's words for it.
         _Failure(:final said?) => said.split(': ').last,
         _ => null,
       };

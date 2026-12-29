@@ -14,6 +14,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/executables.dart' show writeExecutable;
 import '../support/server_process.dart' show compiledServer;
+import '../support/windows_disk.dart';
 import 'support/backup_world.dart';
 
 /// Ruddr's own data, backed up every hour (S176; backup/p1 A): the
@@ -266,6 +267,60 @@ void main() {
       });
     },
     skip: anotherDisk == null ? 'one disk alone is in reach' : false,
+  );
+
+  group(
+    'Given a data folder with a database and a 1 MiB picture and a backup disk that refuses writes over 32 KiB,',
+    () {
+      late String data;
+      late String folder;
+      late Map<String, String> onWindows;
+
+      setUpAll(() async {
+        data = await scratchFolder('data');
+        folder = await scratchFolder('backups', parent: anotherDisk);
+        makeDatabase('$data/ruddr.db', const ['a note']);
+        await writeRandom('$data/images/picture.png', 1);
+        onWindows = await windowsDisk(folder);
+      });
+
+      group('when the server takes a backup,', () {
+        late ProcessResult taking;
+        late List<String> names;
+        late List<String> archivedFiles;
+
+        setUpAll(() async {
+          taking = await Process.run(
+            await compiledServer(
+              target: 'test/backups/support/take_backup.dart',
+            ),
+            [data, '$data/ruddr.db', folder, '2026-11-23T10:00:00Z'],
+            environment: onWindows,
+          );
+          names = namesIn(folder);
+          final archive = File('$folder/ruddr-2026-11-23T100000Z.tar.gz');
+          archivedFiles = archive.existsSync()
+              ? await filesIn(archive.path)
+              : const [];
+        });
+
+        test('then it reports success without an error.', () {
+          expect((taking.exitCode, taking.stderr), (0, ''));
+        });
+
+        test('then the backup disk holds only the finished backup.', () {
+          expect(names, ['ruddr-2026-11-23T100000Z.tar.gz']);
+        });
+
+        test(
+          'then the backup reads back with the database and the picture.',
+          () {
+            expect(archivedFiles, ['images/picture.png', 'ruddr.db']);
+          },
+        );
+      });
+    },
+    skip: anotherDisk == null ? 'one disk alone is in reach' : noWindowsDisk,
   );
 
   group(

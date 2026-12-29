@@ -9,8 +9,9 @@
 # for the swap and started again the way an install starts it. No agent
 # runs it, as no `ruddr` call does.
 #
-# The backup is unpacked and checked before anything changes: one that
-# can't be read whole, or holds no ruddr.db, changes nothing. A swap that
+# The backup is copied to the data folder's disk, checked and unpacked
+# before anything changes: one that can't be read whole, or holds no
+# ruddr.db, changes nothing. A swap that
 # fails puts back what it set aside, each move it made undone, and starts
 # the server it stopped.
 #
@@ -72,7 +73,37 @@ fail() {
 [ ! -e "$aside" ] || fail "$aside is there already; run it again in a second"
 rm -rf "$unpacked"
 mkdir "$unpacked" || fail "making $unpacked failed"
-tar -xzf "$backup" -C "$unpacked" || fail "unpacking $backup failed"
+
+# The backup's copy, read in pieces of 28 KB. WSL reaches Windows' disk over
+# 9p, which takes one stretch of memory for each read: Linux keeps trying for
+# one of up to 32 KB, the read's header in it, and gives up on a larger one
+# when none is free, as gzip's own reads did, with "Cannot allocate memory"
+# (S817).
+copy=$unpacked/.backup.tar.gz
+
+size_of() {
+  ls -dnL "$1" | awk 'NR == 1 { print $5 }'
+}
+
+copy_failed() {
+  fail "copying $backup to $service_dir failed ($1), so check that its disk answers and that yours has room for it, then run it again"
+}
+
+# Its size as it's asked for: the hourly backup may drop it once it's copied.
+size=$(size_of "$backup" 2> /dev/null)
+[ -n "$size" ] || copy_failed "it can't be found any more"
+if ! said=$(dd if="$backup" of="$copy" bs=28672 2>&1); then
+  # The system's words for it end dd's own line.
+  copy_failed "$(printf '%s\n' "$said" | awk '/^dd: / { sub(/.*: /, ""); print; exit }')"
+fi
+copied=$(size_of "$copy")
+[ "$copied" = "$size" ] ||
+  copy_failed "the copy holds $copied bytes of its $size"
+# gzip holds the digest of what it packed, and checks it here.
+gzip -t "$copy" 2> /dev/null ||
+  fail "$backup is damaged and can't be read whole, so run it again with another backup"
+tar -xzf "$copy" -C "$unpacked" || fail "unpacking $backup failed"
+rm -f "$copy"
 [ -f "$unpacked/ruddr.db" ] ||
   fail "$backup is no backup of Ruddr's: it holds no ruddr.db"
 mkdir "$aside" || fail "making $aside failed"
