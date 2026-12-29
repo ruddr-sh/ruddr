@@ -80,6 +80,45 @@ void main() {
     );
 
     test(
+      'Given a set of the headline whose line is in a file, '
+      'when it is read, '
+      'then it is an update of now with no line: the call names the file alone.',
+      () {
+        expect(stateCallOf('ruddr state set now --file line.md'), (
+          kind: ChatItemKind.stateUpdated,
+          block: 'now',
+          line: null,
+        ));
+      },
+    );
+
+    test(
+      'Given an item s24 with its file before its title, '
+      'when it is read, '
+      'then it is an update of s24 with no line.',
+      () {
+        expect(
+          stateCallOf(
+            "ruddr state item s24 --file line.md --feature 'S24 · Pause one agent'",
+          ),
+          (kind: ChatItemKind.stateUpdated, block: 's24', line: null),
+        );
+      },
+    );
+
+    test(
+      'Given a set of the headline from a file, with a command after it, '
+      'when it is read, '
+      'then it is no state line.',
+      () {
+        expect(
+          stateCallOf('ruddr state set now --file line.md; pwd'),
+          isNull,
+        );
+      },
+    );
+
+    test(
       'Given a drop of s23 with its last line in single quotes, '
       'when it is read, '
       'then it is a drop of s23 with that line.',

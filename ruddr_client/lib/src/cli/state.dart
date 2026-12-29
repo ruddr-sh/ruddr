@@ -13,13 +13,14 @@ final class StateCommand extends RuddrFamily {
       const ArgumentShape(
         positional: ['block'],
         options: {'title': CliOption.value, 'who': CliOption.names},
+        text: true,
       ),
       (client, token, args) async => client.state.setBlock(
         token,
         args[0],
         args.value('title'),
         args.names('who'),
-        await context.piped(),
+        await context.textOf(args),
       ),
       shown: true,
     );
@@ -33,6 +34,7 @@ final class StateCommand extends RuddrFamily {
           'who': CliOption.names,
           'waits': CliOption.value,
         },
+        text: true,
         validate: (raw, args) => requireArguments(
           args.value('feature') == null || args.value('fix') == null,
         ),
@@ -48,7 +50,7 @@ final class StateCommand extends RuddrFamily {
         args.value('feature') ?? args.value('fix'),
         args.names('who'),
         args.value('waits'),
-        await context.piped(),
+        await context.textOf(args),
       ),
     );
     action(

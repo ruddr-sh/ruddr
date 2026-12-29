@@ -63,7 +63,7 @@ void main() {
             });
 
             test(
-              'then its agent comes back on its session, its appended prompt holding the role\'s round 3 lines (state-r3/p1 A, p4 A).',
+              'then its agent comes back on its session, its appended prompt holding the role\'s round 3 line (state-r3/p4 A).',
               () {
                 final prompt =
                     resumed[resumed.indexOf('--append-system-prompt') + 1];
@@ -72,18 +72,12 @@ void main() {
                   [
                     resumed.sublist(resumed.length - 2),
                     prompt.contains(
-                      '- Write your headline as where things stand changes, '
-                      'with `ruddr state set now`. Ruddr writes each item '
-                      'from your units (state-r3/p1 A).',
-                    ),
-                    prompt.contains(
                       '- An edge the owner would meet in normal use, found '
                       'and left as it is at a land, becomes a unit.',
                     ),
                   ],
                   [
                     ['--resume', 's367-old'],
-                    true,
                     true,
                   ],
                 );

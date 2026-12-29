@@ -168,7 +168,7 @@ final class TeamService {
       );
     }
     if (task.trim().isEmpty) {
-      throw _invalid('pipe in the task: agent start $role <<\'MD\' … MD');
+      throw _invalid('give the task: agent start $role <<\'MD\'');
     }
     if (name != null) _checkName(name);
     final team = caller.chat.id!;
@@ -200,14 +200,19 @@ final class TeamService {
         role,
         project: await _templatesOf(caller.chat),
       );
-      // Its own model and effort, checked against its agent's lists
-      // before its worktree or its launch: an effort alone against the
-      // role's model.
-      if (model != null || effort != null) {
+      // Its own model and effort, in any case (L702), checked against its
+      // agent's lists before its worktree or its launch: an effort alone
+      // against the role's model.
+      final on = await agents.asWritten(
+        file.role.agent,
+        model: model,
+        effort: effort,
+      );
+      if (on.model != null || on.effort != null) {
         await agents.checkRunsOn(
           file.role.agent,
-          model: model ?? file.role.model,
-          effort: effort,
+          model: on.model ?? file.role.model,
+          effort: on.effort,
         );
       }
       final cwd = worktree == null
@@ -217,8 +222,8 @@ final class TeamService {
         LaunchRequest(
           kind: file.role.agent,
           cwd: cwd,
-          model: model,
-          effort: effort,
+          model: on.model,
+          effort: on.effort,
           role: role,
           task: task,
         ),
@@ -791,7 +796,8 @@ final class TeamService {
   }
 
   /// `ruddr agent pick`: has the caller's member [name] run on [model], by
-  /// its name in its agent's list (config/models.yaml), at [effort], or
+  /// its name in its agent's list (config/models.yaml), at [effort], each
+  /// in any case (L702; [AgentService.asWritten]), or
   /// with none given at the effort it's picked for or runs at (L213), or
   /// at none for a model that takes none (S324). It goes through [picks],
   /// as the owner's pick on its card does: an idle agent switches at once,
@@ -817,10 +823,16 @@ final class TeamService {
     final member = _memberNamed(caller.chat.id!, name);
     if (member == null) throw _notFound(name);
     final chatId = member.id!;
+    final on = await agents.asWritten(
+      member.agentKind,
+      model: model,
+      effort: effort,
+    );
+    final named = on.model!;
     final takesNone =
-        agents.models?.takesNoEffort(member.agentKind, model) ?? false;
+        agents.models?.takesNoEffort(member.agentKind, named) ?? false;
     final at =
-        effort ??
+        on.effort ??
         (takesNone ? noEffort : null) ??
         agents.pickWaiting(chatId)?.effort ??
         agents.runsOnOf(chatId)?.effort;
@@ -829,8 +841,8 @@ final class TeamService {
     }
     final picks = this.picks;
     if (picks == null) throw _invalid('this server takes no picks');
-    await picks.pick(chatId, model: model, effort: at, by: Asker.agent);
-    return '$name runs on ${runsOnWords(model, at)} from its next idle '
+    await picks.pick(chatId, model: named, effort: at, by: Asker.agent);
+    return '$name runs on ${runsOnWords(named, at)} from its next idle '
         'moment, chat $chatId';
   }
 
@@ -980,12 +992,13 @@ final class TeamService {
       ];
       throw _invalid('no agent $agent: there are ${kinds.join(', ')}');
     }
+    final asked = await agents.asWritten(kind, model: model, effort: effort);
     await agents.pickAgent(
       chatId,
       NextAgent(
         agentKind: kind,
-        model: model,
-        effort: effort,
+        model: asked.model,
+        effort: asked.effort,
         role: member.role,
       ),
       by: Asker.agent,

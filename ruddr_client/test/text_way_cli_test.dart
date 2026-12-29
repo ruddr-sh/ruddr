@@ -237,6 +237,7 @@ void main() {
     () {
       /// Each call that takes a text, by its name, with what else it needs.
       const calls = {
+        'agent start': ['reviewer'],
         'agent send': ['reviewer'],
         'agent deny': ['reviewer', 'a1'],
         'agent forward': ['reviewer', 'S79'],
@@ -255,6 +256,8 @@ void main() {
         'routine set': ['The inbox', '--cron', '0 8 * * *'],
         'rows add': ['calls.md'],
         'rows mark': ['r1', 'built'],
+        'state set': ['now'],
+        'state item': ['s79'],
         'state reply': ['s79', 'q1'],
         'thread open': ['--topic', 'plan'],
         'thread reply': ['t4'],
@@ -330,6 +333,23 @@ void main() {
   );
 
   test(
+    'Given a session from outside Ruddr, which comes in with no first message, '
+    'when agent start brings it in with --file, '
+    'then the call is refused as written wrong, and nothing is sent.',
+    () async {
+      final result = await cli.run(
+        [
+          ...['agent', 'start', 'reviewer', '--name', 'reviewer'],
+          ...['--session', 't-124', '--file', 'task.md'],
+        ],
+        replies: [],
+      );
+
+      expect([result['code'], result['requests']], [2, isEmpty]);
+    },
+  );
+
+  test(
     'Given a member named --scribe, as a member may be, '
     'when its coordinator calls chat rename with that name and pipes the new one in, '
     'then its request names the member.',
@@ -361,7 +381,7 @@ void main() {
   test(
     'Given the commands whose help shows a text piped in, '
     'when each is asked whether it takes one from a file, '
-    'then all do but agent start, state set and state item, whose lines in the chat draw the words from the call itself.',
+    'then every one does (L702).',
     () {
       final runner = RuddrCommandRunner(const {}, const Stream.empty());
       final pipedAlone = [
@@ -372,7 +392,7 @@ void main() {
               help.call,
       ];
 
-      expect(pipedAlone, ['agent start', 'state set', 'state item']);
+      expect(pipedAlone, isEmpty);
     },
   );
 }

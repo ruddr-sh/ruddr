@@ -1436,7 +1436,7 @@ String _normalizeEntry(String entry) {
 List<String> _promptEntries({String? on}) {
   stdout.writeln(
     'Enter the changelog entries, one per line, as "<type>: <Description>" '
-    '(e.g. "feat: Adds X"). Leave empty to finish.',
+    '(e.g. "fix: Find says when it finds nothing."). Leave empty to finish.',
   );
 
   final entries = <String>[];

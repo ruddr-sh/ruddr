@@ -440,7 +440,9 @@ fakes are the package's too (`package:hc_client/testing.dart`), through
 
 ## Where things are
 
-Each folder of `lib/src`, its rules in its files' own comments:
+Each folder of `lib/src`, its rules in its files' own comments. The SPEC, the
+design docs and the probes those comments name are private: the code and its
+tests show what they rule.
 
 | Folder | What it does |
 | --- | --- |

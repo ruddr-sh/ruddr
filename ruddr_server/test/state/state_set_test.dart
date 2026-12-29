@@ -423,7 +423,7 @@ void main() {
                     .having(
                       (e) => e.message,
                       'message',
-                      "the first line is the block's new line: pipe in one "
+                      "the first line is the block's new line: give one "
                           "that isn't blank: state set s25 <<'MD'",
                     ),
                 isEmpty,

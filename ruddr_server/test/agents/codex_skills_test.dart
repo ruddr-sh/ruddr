@@ -235,7 +235,6 @@ void main() {
                 '`ruddr unit ask <unit> [--block] --file <file>`',
                 '`ruddr unit findings <unit> [--repeats] --file <file>`',
                 '`ruddr unit pass <unit> --file <file>`',
-                '`ruddr unit ask <unit> --file <file>`',
               ],
               [
                 "`ruddr agent send coordinator <<'MD'`",
@@ -246,7 +245,6 @@ void main() {
                 "`ruddr unit ask <unit> [--block] <<'MD'`",
                 "`ruddr unit findings <unit> [--repeats] <<'MD'`",
                 "`ruddr unit pass <unit> <<'MD'`",
-                "`ruddr unit ask <unit> <<'MD'`",
               ],
             ],
           );

@@ -87,6 +87,7 @@ void main() {
             allOf(
               contains('a choice between ways to go is a decision'),
               contains('something for them to do or look at'),
+              contains('Never ask in prose.'),
               contains('end your turn with `·` alone, its code unsaid.'),
             ),
           );
@@ -257,6 +258,49 @@ void main() {
           );
         },
       );
+
+      test(
+        'then it says how a refused call ends, and one written wrong (L702).',
+        () {
+          expect(
+            skill,
+            contains(
+              'A refused `ruddr` call prints why and exits 1; one written wrong prints its help and exits 2.',
+            ),
+          );
+        },
+      );
+
+      test(
+        'then a unit can end in a report, handed in with --report, reviewed with no worktree and done as it passes (L702).',
+        () {
+          expect(
+            skill,
+            allOf(
+              contains('or `--report <file>`'),
+              contains('A report may have none.'),
+              contains('or a report as done'),
+            ),
+          );
+        },
+      );
+
+      test(
+        'then a repeat parks a unit for the owner in round 3, and any findings at its coordinator from round 4 (L702).',
+        () {
+          expect(
+            skill,
+            contains(
+              'In round 3, `--repeats` parks it for\n'
+              '  the owner; from round 4, any findings park it at your coordinator.',
+            ),
+          );
+        },
+      );
+
+      test('then a member\'s routine is its coordinator\'s to set (L702).', () {
+        expect(skill, contains('A member\'s\n  coordinator sets it.'));
+      });
 
       test(
         'then it teaches the here-document alone, naming no other agent and no `--file` (S609).',

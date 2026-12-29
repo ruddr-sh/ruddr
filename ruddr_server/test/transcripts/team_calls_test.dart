@@ -84,6 +84,67 @@ void main() {
     );
 
     test(
+      'Given a start of a reviewer named second whose task is in a file, '
+      'when it is read, '
+      'then it is a start of second, with no text: the call names the file alone.',
+      () {
+        expect(
+          teamCallOf(
+            'ruddr agent start reviewer --name second --file .ruddr/task.md',
+          ),
+          (kind: ChatItemKind.startedAgent, toName: 'second', text: ''),
+        );
+      },
+    );
+
+    test(
+      'Given a start with neither a task nor a file, '
+      'when it is read, '
+      'then it is no team line.',
+      () {
+        expect(teamCallOf('ruddr agent start reviewer --name second'), isNull);
+      },
+    );
+
+    test(
+      'Given a send to the coordinator whose message is in a file, as Codex\'s agents send every one, '
+      'when it is read, '
+      'then it is a message to coordinator, with no text: the call names the file alone.',
+      () {
+        expect(
+          teamCallOf(
+            'ruddr agent send coordinator --file .ruddr/scratch/mail.md',
+          ),
+          (kind: ChatItemKind.toAgent, toName: 'coordinator', text: ''),
+        );
+      },
+    );
+
+    test(
+      'Given a send to chat 5 whose message is in a file, '
+      'when it is read, '
+      'then it is a message to chat:5, with no text.',
+      () {
+        expect(
+          teamCallOf('ruddr agent send chat:5 --file /tmp/mail.md'),
+          (kind: ChatItemKind.toAgent, toName: 'chat:5', text: ''),
+        );
+      },
+    );
+
+    test(
+      'Given a send from a file followed by another command, '
+      'when it is read, '
+      'then it is no team line.',
+      () {
+        expect(
+          teamCallOf('ruddr agent send coordinator --file mail.md; rm mail.md'),
+          isNull,
+        );
+      },
+    );
+
+    test(
       'Given a send to the coordinator, '
       'when it is read, '
       'then it is a message to coordinator, with its text.',

@@ -25,10 +25,7 @@ final class ArgumentShape {
 
   /// Whether it takes a text, piped in or from the file `--file` names
   /// (CliContext.textOf), so its help and its refusals name each agent's own
-  /// way (S609; TextWay). Every call that takes one but `agent start`,
-  /// `state set` and `state item`, which take theirs piped in alone: their
-  /// chat's line draws the words from the call itself (team_calls.dart and
-  /// state_calls.dart of the server).
+  /// way (S609; TextWay): every call that takes one (L702).
   final bool text;
   final void Function(List<String> raw, CliArguments args)? validate;
 

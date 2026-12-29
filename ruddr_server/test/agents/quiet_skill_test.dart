@@ -23,4 +23,23 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given the quiet skill a coordinator and an agent alone in its chat both get, '
+    'when it is read, '
+    'then it says to keep the headline as where things stand changes, and that Ruddr writes the units\' items (state-r3/p1 A).',
+    () async {
+      final skill = await File(
+        'hooks/quiet/skills/quiet/SKILL.md',
+      ).readAsString();
+
+      expect(
+        skill,
+        contains(
+          '- Your state is your headline, `ruddr state set now`, changed only when where things stand changed. '
+          'Ruddr writes your units\' items.',
+        ),
+      );
+    },
+  );
 }

@@ -8,7 +8,7 @@ import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
 /// An answer that ends in a choice is its decision, the turn ending with
-/// `·` alone (quiet/p1 A), in the quiet skill and the CLI's: it reaches the
+/// `·` alone (quiet/p1 A), in the CLI's skill (L702): it reaches the
 /// Claude chats already running through launch 14 (L108, SPEC §8.6).
 void main() {
   withServerpod(
@@ -33,7 +33,6 @@ void main() {
             () {
               late List<String> resumed;
               late String? launch;
-              late String quietSkill;
               late String ruddrSkill;
 
               setUpAll(() async {
@@ -59,9 +58,6 @@ void main() {
                 ruddrSkill = await File(
                   '${plugins.first}/skills/ruddr/SKILL.md',
                 ).readAsString();
-                quietSkill = await File(
-                  '${plugins.last}/skills/quiet/SKILL.md',
-                ).readAsString();
               });
 
               test(
@@ -85,26 +81,12 @@ void main() {
               );
 
               test(
-                'then the quiet skill it comes back with makes an answer that ends in a choice its decision, the turn ending with `·` alone.',
-                () {
-                  expect(
-                    quietSkill.contains(
-                      '- When your answer ends in a choice, the decision is the '
-                      'answer: its context holds the why, the numbers and the '
-                      'options. End your turn with `·` alone, its code unsaid.',
-                    ),
-                    isTrue,
-                  );
-                },
-              );
-
-              test(
                 'then the CLI\'s skill it comes back with makes an answer that ends in a choice its decision, the turn ending with `·` alone.',
                 () {
                   expect(
                     ruddrSkill.contains(
-                      'When your answer ends in a choice, the decision is the\n'
-                      '  answer: end your turn with `·` alone, its code unsaid.',
+                      'When your answer ends in a choice, the\n'
+                      '  decision is the answer: end your turn with `·` alone, its code unsaid.',
                     ),
                     isTrue,
                   );

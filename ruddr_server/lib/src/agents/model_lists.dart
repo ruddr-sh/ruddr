@@ -534,6 +534,43 @@ final class ModelLists {
     return null;
   }
 
+  /// [model], by its name or its id, and [effort], as [agent]'s lists write
+  /// them, for a command that names them in another case (L702), as a role's
+  /// file does: `opus` is Opus. Each stays as it's given where a list has it
+  /// so, and where none has it in any case, to be refused by its own words.
+  Future<({String? model, String? effort})> asWritten(
+    AgentKind agent, {
+    String? model,
+    String? effort,
+  }) async {
+    final its = (await lists())
+        .where((each) => each.agent == agent)
+        .firstOrNull;
+    if (its == null) return (model: model, effort: effort);
+    final listed = its.listed ?? const <ListedAgentModel>[];
+    String? written(String? given, Iterable<String?> all) {
+      if (given == null || all.contains(given)) return given;
+      final lower = given.toLowerCase();
+      for (final each in all) {
+        if (each?.toLowerCase() == lower) return each;
+      }
+      return given;
+    }
+
+    return (
+      model: written(model, [
+        ...its.models,
+        for (final each in listed) each.name,
+        ...?its.ids,
+        for (final each in listed) each.id,
+      ]),
+      effort: written(effort, [
+        ...its.efforts,
+        for (final each in listed) ...each.efforts,
+      ]),
+    );
+  }
+
   /// The id [agent]'s launch passes for the model its card names [name]:
   /// a listed model's, by the id its agent lists it by ([_listedIdOf]), or
   /// a role's model's, by its name or by the id its tab gives

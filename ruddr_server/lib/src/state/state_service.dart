@@ -402,7 +402,7 @@ final class StateService implements OwedQuestions {
     final named = title == null ? null : _oneLine(title, 'a title');
     if (_lineOf(markdown).isEmpty) {
       throw _invalid(
-        "the first line is the block's new line: pipe in one that isn't "
+        "the first line is the block's new line: give one that isn't "
         "blank: state set $block <<'MD'",
       );
     }
@@ -468,7 +468,7 @@ final class StateService implements OwedQuestions {
     }
     if (_lineOf(markdown).isEmpty) {
       throw _invalid(
-        "the first line is the item's new line: pipe in one that isn't "
+        "the first line is the item's new line: give one that isn't "
         "blank: state item $block … <<'MD'",
       );
     }
