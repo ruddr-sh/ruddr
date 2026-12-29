@@ -205,6 +205,10 @@ final class CodexProgram extends AgentProgram {
   @override
   ChoicesReader choicesReader() => CodexChoices();
 
+  /// Its thread is named as its first turn begins.
+  @override
+  bool get namesAtFirstTurn => true;
+
   @override
   bool get versionOnEveryLine => false;
 

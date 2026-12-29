@@ -304,6 +304,17 @@ AgentRecord storedBeforeS220(AgentRecord record) {
   return AgentRecord.fromJson(json);
 }
 
+/// [record] as a server before S770 stored it: no terminal of it says
+/// whether its session had nothing in it (TerminalRec.blank).
+AgentRecord storedBeforeS770(AgentRecord record) {
+  final json = (jsonDecode(jsonEncode(record.toJson())) as Map)
+      .cast<String, Object?>();
+  for (final terminal in (json['terminals'] as List).cast<Map>()) {
+    terminal.remove('blank');
+  }
+  return AgentRecord.fromJson(json);
+}
+
 /// [record] as a server before S674 stored it, each line and typing by its
 /// date alone: a turn with that of the ask that began it, or its own
 /// line's, and no place anywhere.

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/outside_homes.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
@@ -253,6 +254,46 @@ void main() {
             await world.agents.undoFresh(fresh.chatId);
 
             expect(world.chatOf(fresh.chatId).name, isNull);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a chat you never named, titled "Parser work", started fresh twice with nothing said between,',
+      () {
+        late PauseWorld world;
+        late int chatId;
+
+        setUp(() async {
+          world = await PauseWorld.start(
+            builder,
+            outside: (await OutsideHomes.create()).sessions,
+          );
+          final old = await titled(
+            world,
+            session: 'l553-f',
+            title: 'Parser work',
+          );
+          chatId = old.chatId;
+          final first = await world.agents.startFresh(chatId);
+          await world.labelSession(
+            first.id,
+            sessionId: 'l553-f-empty',
+            path: '${(await scratchFolder()).path}/l553-f-empty.jsonl',
+          );
+          await world.status(first.id, 'idle');
+          final second = await world.agents.startFresh(chatId);
+          await world.status(second.id, 'idle');
+        });
+
+        test(
+          'when its last Start fresh is undone, '
+          'then it has no name of its own again.',
+          () async {
+            await world.agents.undoFresh(chatId);
+
+            expect(world.chatOf(chatId).name, isNull);
           },
         );
       },

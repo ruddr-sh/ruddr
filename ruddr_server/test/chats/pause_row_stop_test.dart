@@ -176,7 +176,10 @@ void main() {
 
             setUpAll(() async {
               replacement = await world.agents.resume(old.chatId);
-              await until(() => world.stateOf(old.chatId).endedAt != null);
+              await until(
+                () => world.list.rowOf(old.chatId)?.stopped != null,
+                what: 'its row\'s stop',
+              );
             });
 
             test('then its row says that terminal\'s program exited.', () {

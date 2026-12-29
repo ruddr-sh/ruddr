@@ -56,8 +56,9 @@ abstract class ChatFresh
   /// When the new session's agent came in, in UTC.
   DateTime at;
 
-  /// The session it left, which Undo resumes; null for an agent that had
-  /// reported none.
+  /// The session Undo resumes: the one it left, or, where nothing was said
+  /// in that one, what the Start fresh before it left; empty for neither
+  /// (S770). Null for one its role or its routine started, with no Undo.
   String? fromSession;
 
   /// When its line went into its coordinator's agent, typed in; null

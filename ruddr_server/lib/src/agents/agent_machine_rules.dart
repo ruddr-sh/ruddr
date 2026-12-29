@@ -664,11 +664,14 @@ abstract final class _Rules {
 
   /// A move's process ended before it was ready, or hc refused its launch
   /// ([refused]): a try goes back to Interrupted (ruling 2), a move from
-  /// Ended back there, your move's process that ended to Ended
-  /// (`pause_row_stop_test.dart:138`), and everything else to Paused, its
-  /// line saying why (Q2, S147 r3), a start that waited for Resume all and
-  /// that hc refused among it (S696). Whatever moves it before its next
-  /// agent has its first message fails its move to that agent (S738).
+  /// Ended back there, your move's process that something else ended to
+  /// Ended, and everything else to Paused, its line saying why (Q2, S147
+  /// r3), a start that waited for Resume all and that hc refused among it
+  /// (S696). One whose program ended itself, whoever asked for it and from
+  /// wherever it came, Ended too, is Paused, and reads as stopped by that
+  /// exit ([AgentRecord.endedComingBack]; S770).
+  /// Whatever moves it before its next agent has its first message fails its
+  /// move to that agent (S738).
   static void moveFailed(_Step s, MoveRec move, {required bool refused}) {
     s.moveRec(move.copyWith(phase: MovePhase.failed));
     s.moveFailed = true;
@@ -690,10 +693,12 @@ abstract final class _Rules {
       return;
     }
     s.closeInterruption();
-    final yetToStart = refused && move.from is Paused && s.record.yetToBegin;
-    if (move.from is Ended ||
+    final ownEnd = !refused && (s.record.latestTerminal?.ownEnd ?? false);
+    final yetToStart =
+        (ownEnd || (refused && move.from is Paused)) && s.record.yetToBegin;
+    if ((move.from is Ended && !ownEnd) ||
         (!s.record.hasSession && !yetToStart) ||
-        (!refused && s.record.cause.who == Asker.you)) {
+        (!refused && !ownEnd && s.record.cause.who == Asker.you)) {
       s.dropPauses();
       return;
     }
@@ -1183,11 +1188,12 @@ abstract final class _Rules {
         TerminalPhase.ended =>
           pause.marked && (record.hasSession || startsAnew),
         // One met on its way had no turn yet: its first message waits for
-        // its resume (S696).
+        // its resume (S696). One with none to lose begins anew (S770).
         TerminalPhase.lost =>
           record.hasSession ||
               record.nextTakesOver ||
-              (pause.onItsWay && startsAnew),
+              (pause.onItsWay && startsAnew) ||
+              _beginsAnew(record),
         _ => false,
       };
       if (ends) {
@@ -1624,9 +1630,10 @@ abstract final class _Rules {
   /// one, and it is Ended once its process ends, as before (S168, today's
   /// behaviour: the stop done before the chat reads ended). One that brings
   /// a session in, and hasn't loaded it by then, comes back on that one: it
-  /// is Paused, what it holds waiting (S693). So is one whose chat a message
-  /// moves to another agent: that one comes in as it's resumed (S751). It
-  /// ends once nobody is to take it over: the pick taken back, its message
+  /// is Paused, what it holds waiting (S693). So is one that begins anew as
+  /// it's resumed ([_beginsAnew]; S770), and one whose chat a message moves
+  /// to another agent: that one comes in as it's resumed (S751). It ends
+  /// once nobody is to take it over: the pick taken back, its message
   /// cancelled, or the chat archived.
   static void _ended(_Step s) {
     final record = s.record;
@@ -1647,8 +1654,16 @@ abstract final class _Rules {
         pause.phase == PausePhase.ended &&
         pause.step != PauseStep.stop &&
         live != null) {
-      if (live.loading || record.nextTakesOver) {
-        _Commands.mark(s, pause.copyWith(phase: PausePhase.open));
+      final anew = _beginsAnew(s.record);
+      if (live.loading || anew || record.nextTakesOver) {
+        _Commands.mark(
+          s,
+          pause.copyWith(
+            phase: PausePhase.open,
+            // It waits for no session any more, as one met on its way.
+            onItsWay: anew ? true : null,
+          ),
+        );
         return;
       }
       s.pause(pause.copyWith(step: PauseStep.stop));
@@ -1658,8 +1673,27 @@ abstract final class _Rules {
     }
   }
 
+  /// Whether [record]'s agent, whose terminal goes with no session named,
+  /// begins anew as it's resumed, so nothing of it is lost (S770): it was in
+  /// and has begun nothing, as its record knows
+  /// ([AgentRecord.holdsNothing]), nothing typed into it still out, and its
+  /// agent names its session only as its first turn begins, as Codex
+  /// ([AgentProgram.namesAtFirstTurn]).
+  static bool _beginsAnew(AgentRecord record) {
+    final t = record.latestTerminal;
+    return t != null &&
+        t.firstStatus &&
+        !t.session &&
+        record.holdsNothing &&
+        (programOf(record.kind)?.namesAtFirstTurn ?? false) &&
+        !record.asks.any(
+          (it) => it.open && it.isTurn && it.terminal == t.address,
+        );
+  }
+
   /// Its latest terminal closed with no move or pause to take it: its end,
-  /// or a loss with its session kept, Interrupted with auto resume. One
+  /// or a loss with its session kept, Interrupted with auto resume, or with
+  /// none to lose, paused to begin anew ([_beginsAnew]; S770). One
   /// gone before its first report never ran: its launch failed, and it
   /// ends (S168, the coordinator's ruling: today's behaviour).
   static void _terminalClosed(_Step s) {
@@ -1673,7 +1707,10 @@ abstract final class _Rules {
         record.pauses.any((it) => it.took == t.id)) {
       return;
     }
-    if (t.phase != TerminalPhase.lost || !record.hasSession || !t.firstStatus) {
+    final anew = _beginsAnew(record);
+    if (t.phase != TerminalPhase.lost ||
+        !(record.hasSession || anew) ||
+        !t.firstStatus) {
       // One put back since on the agent a failed move left, paused, isn't
       // this end's ([_handoverFailed]).
       final putBack =
@@ -1720,7 +1757,9 @@ abstract final class _Rules {
     if (s.record.archived || takenUp) s.closeInterruption();
     if (!s.record.archived &&
         s.record.openInterruption == null &&
-        !t.waitedOnYou) {
+        !t.waitedOnYou &&
+        // One with no session has no transcript to read.
+        !anew) {
       s.terminal(t.copyWith(lossUnread: true));
     }
   }

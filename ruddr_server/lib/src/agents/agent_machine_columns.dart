@@ -316,10 +316,13 @@ abstract final class _Columns {
         move.from is Paused &&
         (move.from as Paused).cause != PauseCause.pauseAll;
     return AgentColumns(
-      // An ended agent's row keeps its terminal's address.
+      // An ended agent's row keeps its terminal's address, and so does one
+      // whose agent couldn't come back (S770), its last screen to look at.
       hcAddress:
           live?.address ??
-          (record.endedAt != null && latest != null && latest.address.isNotEmpty
+          ((record.endedAt != null || record.endedComingBack) &&
+                  latest != null &&
+                  latest.address.isNotEmpty
               ? latest.address
               : null),
       endedAt: record.endedAt,

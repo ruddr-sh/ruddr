@@ -476,7 +476,8 @@ final class CallService {
               ? approval.tool
               : '${approval.tool}: ${approval.summary}',
         ),
-      if (_stopOf(row) case final stop?) (item: stop, what: _stopWords(row)),
+      if (_stopOf(row) case final stop?)
+        (item: stop, what: await _stopWords(row)),
     ];
     final coordinator = row.coordinatorChatId;
     final asks = this.asks;
@@ -558,7 +559,8 @@ final class CallService {
   }
 
   /// Why [row]'s agent stopped, as a member's line says it.
-  String _stopWords(ChatListRow row) {
+  Future<String> _stopWords(ChatListRow row) async {
+    if (await agents.whyNotBack(row.chatId) case final why?) return why;
     final words = switch (row.stopped) {
       AgentStop.error => 'an error',
       AgentStop.exited => 'its program exited',

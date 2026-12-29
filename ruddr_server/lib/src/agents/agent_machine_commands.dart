@@ -46,7 +46,7 @@ abstract final class _Commands {
       const CompactionAsk(CompactionFor.you),
     ),
     final StartFresh move => _startFresh(s, move),
-    final UndoFresh _ => _fresh(s, MoveKind.undo),
+    final UndoFresh move => _fresh(s, MoveKind.undo, anew: move.anew),
     final Pick move => _pick(s, move),
     final PickAgent move => _pickAgent(s, move),
     final HeldCancelled _ => _heldCancelled(s),
@@ -885,6 +885,7 @@ abstract final class _Commands {
       from: move.from,
       step: MoveStep.stopping,
       stops: terminal,
+      anew: move.anew,
     );
     s.effect(EndTerminal(terminal));
     return null;
@@ -1028,8 +1029,9 @@ abstract final class _Commands {
         session: switch (kind) {
           LaunchKind.fresh => false,
           // Undo resumes the session Start fresh kept, which had one,
-          // whatever its fresh agent named (S314).
-          LaunchKind.undo => true,
+          // whatever its fresh agent named (S314), or begins its own where
+          // that one kept none ([MoveRec.anew]).
+          LaunchKind.undo => !move.anew,
           LaunchKind.first ||
           LaunchKind.resume => s.record.hasSession && !move.anew,
           // A handover's is its own ([_launchNext]).
@@ -1647,7 +1649,7 @@ abstract final class _Commands {
     return null;
   }
 
-  static Refused? _fresh(_Step s, MoveKind kind) {
+  static Refused? _fresh(_Step s, MoveKind kind, {bool anew = false}) {
     final record = s.record;
     if (record.archived) {
       return const Refused('archived: Reopen brings it back');
@@ -1659,7 +1661,7 @@ abstract final class _Commands {
         return const Refused('on its way: start it fresh once it stands');
       case Ended() || Paused():
         s.pass();
-        _open(s, kind, from: stand, step: MoveStep.launching);
+        _open(s, kind, from: stand, step: MoveStep.launching, anew: anew);
         launch(s);
       // Start fresh keeps the session it leaves for Undo; Undo resumes
       // that one, whether or not its fresh agent named its own (S314).
@@ -1685,11 +1687,12 @@ abstract final class _Commands {
           from: const Running(),
           step: MoveStep.stopping,
           stops: terminal,
+          anew: anew,
         );
         s.effect(EndTerminal(terminal));
       default:
         s.pass();
-        _open(s, kind, from: stand, step: MoveStep.launching);
+        _open(s, kind, from: stand, step: MoveStep.launching, anew: anew);
         launch(s);
     }
     s.record = s.record.copyWith(

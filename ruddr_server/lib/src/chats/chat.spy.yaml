@@ -119,7 +119,8 @@ fields:
   ### until it goes by again after that.
   removedLinks: Map<String, DateTime>?, scope=serverOnly
   ### The session its latest Start fresh left (S101), which Undo resumes:
-  ### kept until the next Start fresh, or Undo; null for none.
+  ### kept until the next Start fresh, or Undo; null for none. Empty where
+  ### it left none with anything in it, whose Undo begins a new one (S770).
   freshFrom: String?, scope=serverOnly
   ### When you deleted it (S101; agents.md, Delete): the row stays as its
   ### id's alone, with its project and folder and nothing of yours, so no

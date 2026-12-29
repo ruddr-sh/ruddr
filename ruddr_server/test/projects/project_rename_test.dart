@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/found_agents.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:test/test.dart';
@@ -1012,11 +1013,11 @@ void main() {
 
     group(
       'Given project herdlet with a Claude chat in it, idle, reporting session "s129-paused", '
-      'and a Codex chat in it, idle, that reports no session, an agent\'s pause giving up on one at once,',
+      'and another in it, idle, that reports no session, an agent\'s pause giving up on one at once,',
       () {
         late RenameWorld world;
         late AgentView claude;
-        late AgentView codex;
+        late AgentView silent;
 
         setUpAll(() async {
           world = await RenameWorld.start(
@@ -1029,13 +1030,14 @@ void main() {
             model: 'claude-haiku-5-5',
             effort: 'low',
           );
-          codex = await world.chats.agents.launch(
-            LaunchRequest(kind: AgentKind.codex, cwd: world.folder),
+          silent = await world.chats.agents.launch(
+            LaunchRequest(kind: AgentKind.claude, cwd: world.folder),
           );
           await until(
-            () => world.chats.agents.agents.containsKey(codex.id),
+            () => world.chats.agents.agents.containsKey(silent.id),
+            what: 'its agent',
           );
-          await world.chats.status(codex.id, 'idle');
+          await world.chats.status(silent.id, 'idle');
         });
 
         group('when you rename it to ruddlet,', () {
@@ -1061,20 +1063,20 @@ void main() {
           });
 
           test(
-            'then it\'s refused as stopped, naming the Codex chat that didn\'t pause.',
+            'then it\'s refused as stopped, naming the chat that didn\'t pause.',
             () {
               expect(
                 (error?.kind, error?.message),
                 (
                   AgentErrorKind.stopped,
-                  'chat ${codex.chatId} didn\'t pause',
+                  'chat ${silent.chatId} didn\'t pause',
                 ),
               );
             },
           );
 
           test(
-            'then nothing moved, and its Claude agent, paused for it, comes back in herdlet on its session.',
+            'then nothing moved, and its other agent, paused for it, comes back in herdlet on its session.',
             () {
               expect(after, [
                 FileSystemEntityType.directory,
@@ -1085,6 +1087,53 @@ void main() {
             },
           );
         });
+      },
+    );
+
+    group(
+      'Given project herdlet with a Codex chat in it, idle, with no message yet, so it reports no session, an agent\'s pause giving up on one at once,',
+      () {
+        late RenameWorld world;
+        late AgentView codex;
+
+        setUp(() async {
+          world = await RenameWorld.start(
+            builder,
+            name: 'herdlet',
+            sessionWithin: Duration.zero,
+          );
+          codex = await world.chats.agents.launch(
+            LaunchRequest(kind: AgentKind.codex, cwd: world.folder),
+          );
+          await until(
+            () => world.chats.agents.agents.containsKey(codex.id),
+            what: 'its agent',
+          );
+          await world.chats.status(codex.id, 'idle');
+        });
+
+        test(
+          'when you rename it to ruddlet, '
+          'then its agent begins a new session in ruddlet (S770).',
+          () async {
+            await world.renames.rename(world.projectId, 'ruddlet');
+            await until(
+              () => world.chats.runsOf(codex.chatId).length == 2,
+              what: 'its agent back',
+            );
+
+            expect(
+              (
+                world.foldersRunFor(codex.chatId).last,
+                LaunchRecipe.resumedIn(
+                  AgentKind.codex,
+                  world.chats.runsOf(codex.chatId).last,
+                ),
+              ),
+              ('${world.parent}/ruddlet', null),
+            );
+          },
+        );
       },
     );
 

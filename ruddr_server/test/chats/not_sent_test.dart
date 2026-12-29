@@ -15,6 +15,7 @@ import 'support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
 import 'support/pull_world.dart';
 import 'support/handover_fixtures.dart';
+import 'support/pause_chats.dart' show holdNoChat, idleChat;
 import 'support/pause_world.dart';
 import 'support/pick_fixtures.dart';
 import 'support/picks.dart';
@@ -49,6 +50,20 @@ void main() {
   var sends = 0;
   String newSendId() => 'app-${++sends}';
 
+  /// The agent that comes back for [paused]'s chat ends by itself, before
+  /// it's ready, and its record has it (mechanics only).
+  Future<void> crashes(PauseWorld world, AgentView paused) async {
+    await until(
+      () => world.resumedAgentOf(paused) != null,
+      what: 'its next agent',
+    );
+    world.terminals.exit(world.resumedAgentOf(paused)!.id, exitCode: 1);
+    await until(
+      () => world.agents.endedComingBack(paused.chatId),
+      what: 'its end',
+    );
+  }
+
   /// [agent]'s agent asks you something, and its record has it (mechanics
   /// only).
   Future<void> asks(PauseWorld world, AgentView agent) async {
@@ -80,6 +95,9 @@ void main() {
     'A message whose agent ends first',
     rollbackDatabase: RollbackDatabase.disabled,
     (builder, _) {
+      // No chat an earlier scenario's Pause all held holds this one's.
+      setUp(() => holdNoChat(builder));
+
       group(
         'Given a Claude chat at its own question, and your message "Fix the parser." waiting for your answer,',
         () {
@@ -531,6 +549,238 @@ void main() {
           expect(shownIn(world, paused.chatId), [
             ('Fix the parser.', 'its agent ended'),
           ]);
+        },
+      );
+
+      group(
+        'Given a paused Claude chat that comes back for your message "Fix the parser.", a planner\'s message "Look at the parser." and your "And its tests." sent meanwhile,',
+        () {
+          late PauseWorld world;
+          late AgentView planner;
+          late AgentView paused;
+
+          /// The lines the planner is owed now.
+          List<String> owed() => [
+            for (final line in NotSentLines(
+              world.agents,
+            ).owedTo(planner.chatId))
+              line.line,
+          ];
+
+          /// What was typed into the chat's agents since its pause, in
+          /// order.
+          List<String> typed() => [
+            for (final id in {
+              for (final agent in world.agents.agents.values)
+                if (agent.chatId == paused.chatId && agent.id != paused.id)
+                  agent.id,
+            })
+              ...world.typedInto(id),
+          ];
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            planner = await world.launch();
+            await world.status(planner.id, 'idle');
+            (paused, _) = await world.pausedChat('s766-meanwhile');
+            await world.agents.rename(paused.chatId, 'reviewer');
+            await world.agents.sendToChat(paused.chatId, 'Fix the parser.');
+            await world.agents.sendToChat(
+              paused.chatId,
+              'Look at the parser.',
+              caller: planner.id,
+            );
+            await world.agents.sendToChat(paused.chatId, 'And its tests.');
+          });
+
+          test(
+            'when its agent crashes before it\'s ready, '
+            'then both of yours are Not sent, in order, and nothing waits.',
+            () async {
+              await crashes(world, paused);
+              await until(
+                () => world.agents.waitingCount(paused.chatId) == 0,
+                what: 'nothing waiting',
+              );
+
+              expect(shownIn(world, paused.chatId), [
+                ('Fix the parser.', 'its agent ended'),
+                ('And its tests.', 'its agent ended'),
+              ]);
+            },
+          );
+
+          test(
+            'when its agent crashes before it\'s ready, '
+            'then the planner is owed one line saying its own didn\'t go in.',
+            () async {
+              final told = NotSentLines(world.agents).owed.first;
+              await crashes(world, paused);
+              await untilDone(told, 'the planner owed a line');
+
+              expect(owed(), [
+                'your message to reviewer didn\'t go in, its agent ended: '
+                    '"Look at the parser."',
+              ]);
+            },
+          );
+
+          test(
+            'when its agent crashes before it\'s ready, and you send "Try once more.", '
+            'then its agent comes back for that one alone.',
+            () async {
+              await crashes(world, paused);
+              await world.agents.sendToChat(paused.chatId, 'Try once more.');
+              await world.readyResumed(paused);
+              await until(() => typed().isNotEmpty, what: 'its words typed');
+
+              final left = [
+                for (final shown in shownIn(world, paused.chatId))
+                  if (shown.$2 != null) shown,
+              ];
+              expect(
+                [typed(), left],
+                [
+                  ['Try once more.'],
+                  [
+                    ('Fix the parser.', 'its agent ended'),
+                    ('And its tests.', 'its agent ended'),
+                  ],
+                ],
+              );
+            },
+          );
+
+          test(
+            'when its agent crashes while the server is stopped, and the server starts, '
+            'then both of yours are Not sent, and its agent isn\'t started again.',
+            () async {
+              await until(
+                () => world.resumedAgentOf(paused) != null,
+                what: 'its next agent',
+              );
+              final runs = world.runsOf(paused.chatId).length;
+              final next = world.resumedAgentOf(paused)!.id;
+              await world.close();
+              world.terminals.finishedAway(next, reason: 'exited');
+              final after = await PauseWorld.start(
+                builder,
+                core: world.core,
+                terminals: world.terminals,
+              );
+              await after.pauses.start();
+              await until(
+                () => shownIn(after, paused.chatId).length == 2,
+                what: 'the planner\'s gone',
+              );
+
+              expect(
+                [
+                  shownIn(after, paused.chatId),
+                  after.runsOf(paused.chatId).length,
+                ],
+                [
+                  [
+                    ('Fix the parser.', 'its agent ended'),
+                    ('And its tests.', 'its agent ended'),
+                  ],
+                  runs,
+                ],
+              );
+            },
+          );
+
+          test(
+            'when Pause all is pulled, its agent crashes before it\'s ready, and Resume all brings it back, '
+            'then all three go in, and none was Not sent.',
+            () async {
+              final told = <String?>[];
+              final listening = world.agents.liveLines.listen(
+                (live) => told.add(live.line.notSent),
+              );
+              addTearDown(listening.cancel);
+              await until(
+                () => world.resumedAgentOf(paused) != null,
+                what: 'its next agent',
+              );
+              final next = world.resumedAgentOf(paused)!.id;
+              unawaited(world.pauses.pauseAll());
+              await world.agents.until(
+                paused.chatId,
+                (record) => record.openPause != null,
+                timeout: hangAfter,
+              );
+              world.terminals.exit(next, exitCode: 1);
+              await until(
+                () => world.agents.heldByAll(paused.chatId),
+                what: 'its chat held by Pause all',
+              );
+              await world.pauses.resumeAll();
+              await world.readyResumed(paused);
+              await until(() => typed().length == 3, what: 'all three typed');
+
+              expect(
+                [typed(), told.nonNulls.toList()],
+                [
+                  [
+                    'Fix the parser.',
+                    '<hc from="${planner.id}">Look at the parser.</hc>',
+                    'And its tests.',
+                  ],
+                  <String>[],
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat Pause all holds, which your message "Fix the parser." brings back,',
+        () {
+          late PauseWorld world;
+          late AgentView held;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            (held, _) = await idleChat(world, 's766-held');
+            await world.pauses.pauseAll();
+            await until(
+              () => world.agents.heldByAll(held.chatId),
+              what: 'its chat held by Pause all',
+            );
+            await world.agents.sendToChat(held.chatId, 'Fix the parser.');
+          });
+
+          test(
+            'when its agent crashes before it\'s ready, '
+            'then it couldn\'t come back, and the message waits for Resume all.',
+            () async {
+              await crashes(world, held);
+
+              expect(
+                await world.agents.whyNotBack(held.chatId),
+                'couldn\'t come back: its program ended as it started, code 1; '
+                '1 message waits for it',
+              );
+            },
+          );
+
+          test(
+            'when its agent crashes before it\'s ready, and Resume all brings it back, ready, '
+            'then the message goes in.',
+            () async {
+              await crashes(world, held);
+              await world.pauses.resumeAll();
+              final back = await world.readyResumed(held);
+              await until(
+                () => world.typedInto(back.id).isNotEmpty,
+                what: 'its message typed',
+              );
+
+              expect(world.typedInto(back.id), ['Fix the parser.']);
+            },
+          );
         },
       );
 

@@ -800,7 +800,7 @@ void main() {
 
           test(
             'when the first\'s agent ends by itself while no server runs, and the server alone starts again, '
-            'then the first is ended, not started again (S168).',
+            'then the first stands stopped by that exit, not started again (S168, S770).',
             () async {
               final asked = world.core.calls.length;
               final first = world.agents.agentOf(one.chatId)!.id;
@@ -811,7 +811,7 @@ void main() {
               await toldAllBack();
 
               expect(ranAfter(asked), isEmpty);
-              expect(world.agents.recordOf(one.chatId)?.stand, isA<m.Ended>());
+              expect(world.agents.endedComingBack(one.chatId), isTrue);
             },
           );
         },

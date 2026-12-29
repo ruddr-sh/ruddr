@@ -415,6 +415,7 @@ final class TerminalRec extends AgentRec {
     this.turnedBefore = false,
     this.loads = false,
     this.mute = false,
+    this.blank = false,
   });
 
   final String address;
@@ -442,6 +443,12 @@ final class TerminalRec extends AgentRec {
   /// loaded that session, which hc's idle alone doesn't tell. False for any
   /// other, and for one a server before S693 launched.
   final bool loads;
+
+  /// Whether its session had nothing in it as its launch found it (S770):
+  /// a new one, or one no agent of it had a turn in since it began. False
+  /// for any other, and for one a server before S770 launched, which knows
+  /// nothing of it.
+  final bool blank;
 
   /// The auto-compact windows its session compacts at (S596;
   /// docs/probes/s596-probe.md), for an agent whose session takes them
@@ -899,6 +906,7 @@ final class TerminalRec extends AgentRec {
     turnedBefore: turnedBefore,
     loads: loads,
     mute: mute ?? this.mute,
+    blank: blank,
     resumedAt: resumedAt ?? this.resumedAt,
     cameInAt: cameInAt ?? this.cameInAt,
     awayFrom: awayFrom,
@@ -1024,6 +1032,7 @@ final class TerminalRec extends AgentRec {
         'place': ?place?.toJson(),
       },
     if (turnedBefore) 'turnedBefore': true,
+    if (blank) 'blank': true,
     if (loads) 'loads': true,
     if (mute) 'mute': true,
   };
@@ -1125,6 +1134,7 @@ final class TerminalRec extends AgentRec {
       _ => null,
     },
     turnedBefore: json['turnedBefore'] == true,
+    blank: json['blank'] == true,
     loads: json['loads'] == true,
     mute: json['mute'] == true,
   );
@@ -1987,10 +1997,11 @@ final class MoveRec extends AgentRec {
   /// not, until that message is typed or the move fails.
   final bool awaitsFirst;
 
-  /// Whether the mute agent it starts again took nothing (S763;
-  /// [AgentRecord.beganNothing]): that agent keeps nothing of the session it
-  /// named, so there's none to resume, and its launch begins its own though
-  /// its chat names that one.
+  /// Whether its launch begins a session of its own, though its chat has one
+  /// to go back to: the one a mute agent it starts again named and took
+  /// nothing in, which that agent keeps nothing of (S763;
+  /// [AgentRecord.beganNothing]); or an Undo's, whose Start fresh left none
+  /// with anything in it (S770; [UndoFresh.anew]).
   final bool anew;
 
   /// How many of its agent's starts were mute ([TerminalRec.mute]), each run
