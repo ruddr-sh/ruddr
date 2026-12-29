@@ -1,7 +1,7 @@
-# What look_mac.sh and look_mac_next.sh share, which each reads first, given
-# its folder (A408, A409): the folders they work in, what they wait for, the
-# Ruddrs that run, a keychain of the look's own, and a build of the app. They
-# open windows, so they run on GitHub's Mac alone.
+# What look_mac.sh, look_mac_next.sh and day_mac.sh share, which each reads
+# first, given its folder (A408, A409): the folders they work in, what they wait
+# for, the Ruddrs that run, a keychain of the look's own, and a build of the
+# app. They open windows, so they run on GitHub's Mac alone.
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
   echo "${0##*/}: it opens windows, on a GitHub runner alone" >&2
   exit 64
@@ -81,7 +81,10 @@ signed() {
     --preserve-metadata=entitlements "$1"
 }
 
-# Gets what a build needs, and the hand that presses for you.
+# Builds the hand that presses for you.
+hand_built() { swiftc -o "$work/hand" tool/ci/look_mac.swift; }
+
+# Gets what a build needs, and that hand.
 ready_to_build() {
   # What look.yml's setup leaves out: a build's number counts the commits,
   # all of them, and its server and its changes read these packages.
@@ -99,7 +102,7 @@ DEVELOPMENT_TEAM =
 ENABLE_HARDENED_RUNTIME = NO
 OTHER_CODE_SIGN_FLAGS =
 XCCONFIG
-  swiftc -o "$work/hand" tool/ci/look_mac.swift
+  hand_built
 }
 
 # Builds the app of the commit checked out into the folder $1, signed by the

@@ -165,29 +165,46 @@ $script:failed = 0
 # Whether each line that others rest on held, by the name they call it.
 $script:done = @{}
 
-function Note([string] $mark, [string] $line) {
+# One line of the report. $beside, its picture and why, goes after it on the
+# same line, as the walks' page reads it (tool/walks.dart).
+function Note([string] $mark, [string] $line, [string] $beside = '') {
+  if ($beside) { $line = "$line [$(($beside -replace '\s+', ' ').Trim())]" }
   Add-Content -Path $report -Value "- **${mark}** $line" -Encoding UTF8
   Write-Host "${mark}: $line"
 }
 
+# Draws the screen as a line doesn't hold, and names its picture.
+function Save-Failed {
+  $as = "failed-$(Get-Date -Format 'HHmmss')"
+  try { Save-Screen $as; "$as.png" } catch { Write-Host "  no picture of ${as}: $_" }
+}
+
+# Says that what a line looks for can't be read, where a person may still see
+# it: no fault of Ruddr's, nor a sign that it holds.
+function Stop-Unread([string] $why) { throw "can't read: $why" }
+
 # Says whether $line holds, as $holds answers, and keeps it as $As for the
 # lines that rest on it. One that $Needs a line that didn't hold isn't tried:
-# it would fail by that line's cause, and tell nothing of its own.
+# it would fail by that line's cause, and tell nothing of its own. What rests on
+# one that can't be read is, and says for itself.
 function Test-Held([string] $line, [scriptblock] $holds, [string] $As = '', [string] $Needs = '') {
   if ($Needs -and -not $script:done[$Needs]) {
-    Note 'not shown' "$line What it rests on, above, didn't happen."
+    Note 'not shown' $line "what it rests on, above, didn't happen"
     if ($As) { $script:done[$As] = $false }
     return
   }
   $why = ''
-  try { $held = [bool](& $holds) } catch { $held = $false; $why = " ($_)" }
-  if ($As) { $script:done[$As] = $held }
+  try { $held = [bool](& $holds) } catch { $held = $false; $why = "$_" }
+  $unread = $why.StartsWith("can't read: ")
+  if ($As) { $script:done[$As] = $held -or $unread }
   if ($held) {
     Note 'held' $line
-  } else {
-    $script:failed++
-    Note 'failed' "$line$why"
+    return
   }
+  $beside = @(@(Save-Failed) + ($why -replace "^can't read: ", '') | Where-Object { $_ }) -join '; '
+  if ($unread) { Note "can't read" $line $beside; return }
+  $script:failed++
+  Note 'failed' $line $beside
 }
 
 

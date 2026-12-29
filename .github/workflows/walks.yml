@@ -1,0 +1,236 @@
+# The walks of a day with Ruddr (S762), all of them, on every system it runs
+# on: what a person does with it from its first start to its uninstall, in
+# front of a real desktop, with a stand-in for the agent
+# (tool/ci/day_agent.py), which asks nobody anything. One run says whether a
+# version holds. It's started by hand, before a release, and never by a land:
+# the machines are everyone's, and a run takes some sixty of them, a few at a
+# time.
+#
+#   gh workflow run walks.yml --ref main
+#
+# It makes each system's package once, of the commit it runs on, the next
+# version of it too, and each walk goes from it on a machine of its own. The
+# run's page, at its top, then says what was walked, whether it holds, and each
+# step in a table (tool/walks.dart). An agent reads it with
+#
+#   gh run download <id> --name page
+#
+# and a walk's pictures and logs by the walk's name, as 'Fedora 45, server',
+# which GitHub keeps for 7 days. The packages go after a day: until then, one
+# walk is taken again by itself through Look, from this run's package:
+#
+#   gh workflow run look.yml --ref main -f os=windows-2022 \
+#     -f script=ruddr_flutter/windows/day_look.sh -f part=keys \
+#     -f from=<id> -f takes='Windows package'
+#
+# What each walk goes through is its script's to say: day_look.sh in
+# ruddr_flutter/windows and ruddr_flutter/linux, and tool/ci/day_mac.sh. Each
+# `system` below is a column of the page, and each `walk` a part of its table:
+# walks of one name are the same part of a day on each system.
+name: Walks
+
+on:
+  workflow_dispatch:
+
+# Actions, which Look asks for, for an earlier run's artifact.
+permissions:
+  actions: read
+  contents: read
+
+# One at a time, a second one waiting.
+concurrency:
+  group: walks
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows-package:
+    name: Windows package
+    uses: ./.github/workflows/look.yml
+    with:
+      os: windows-latest
+      script: ruddr_flutter/windows/day_look.sh
+      keeps: Windows package
+      days: 1
+
+  windows:
+    name: ${{ matrix.system }}, ${{ matrix.walk }}
+    needs: windows-package
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { system: Windows 2025, os: windows-2025, walk: messages }
+          - { system: Windows 2025, os: windows-2025, walk: drops }
+          - { system: Windows 2025, os: windows-2025, walk: window }
+          - { system: Windows 2025, os: windows-2025, walk: taskbar }
+          - { system: Windows 2025, os: windows-2025, walk: keys }
+          - { system: Windows 2025, os: windows-2025, walk: kept }
+          - { system: Windows 2025, os: windows-2025, walk: one }
+          - { system: Windows 2025, os: windows-2025, walk: closed }
+          - { system: Windows 2025, os: windows-2025, walk: looks }
+          - { system: Windows 2025, os: windows-2025, walk: screens }
+          - { system: Windows 2025, os: windows-2025, walk: server }
+          - { system: Windows 2025, os: windows-2025, walk: gone }
+          - { system: Windows 2022, os: windows-2022, walk: messages }
+          - { system: Windows 2022, os: windows-2022, walk: window }
+          - { system: Windows 2022, os: windows-2022, walk: closed }
+          - { system: Windows 2022, os: windows-2022, walk: server }
+          - { system: Windows 2022, os: windows-2022, walk: gone }
+    uses: ./.github/workflows/look.yml
+    with:
+      os: ${{ matrix.os }}
+      script: ruddr_flutter/windows/day_look.sh
+      part: ${{ matrix.walk }}
+      takes: Windows package
+      keeps: ${{ matrix.system }}, ${{ matrix.walk }}
+
+  webkit:
+    name: WebKit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/webkit
+      - name: Give it to Linux's package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: WebKit
+          path: build/webkit/webkit-dev.tar.xz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  linux-package:
+    name: Linux package
+    needs: webkit
+    uses: ./.github/workflows/look.yml
+    with:
+      os: ubuntu-24.04
+      script: ruddr_flutter/linux/day_look.sh
+      takes: WebKit
+      keeps: Linux package
+      days: 1
+
+  linux:
+    name: ${{ matrix.system }}, ${{ matrix.walk }}
+    needs: linux-package
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: first }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: messages }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: drops }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: window }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: one }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: closed, minutes: '330' }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: looks }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: reader }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: keyring }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: server }
+          - { system: Ubuntu 24.04, os: ubuntu-24.04, walk: gone }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: first }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: messages }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: drops }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: window }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: one }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: closed, minutes: '330' }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: looks }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: reader }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: keyring }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: server }
+          - { system: Ubuntu 26.04, os: ubuntu-26.04, walk: gone }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: first }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: messages }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: drops }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: window }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: one }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: closed }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: looks }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: reader }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: keyring }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: server }
+          - { system: Fedora 45, os: ubuntu-24.04, inside: fedora, walk: gone }
+    uses: ./.github/workflows/look.yml
+    with:
+      os: ${{ matrix.os }}
+      script: ruddr_flutter/linux/day_look.sh
+      part: ${{ matrix.inside }} ${{ matrix.walk }}
+      minutes: ${{ matrix.minutes || '60' }}
+      takes: Linux package
+      keeps: ${{ matrix.system }}, ${{ matrix.walk }}
+
+  mac-package:
+    name: Mac package
+    uses: ./.github/workflows/look.yml
+    with:
+      os: macos-latest
+      script: tool/ci/day_mac.sh
+      keeps: Mac package
+      days: 1
+
+  mac:
+    name: ${{ matrix.system }}, ${{ matrix.walk }}
+    needs: mac-package
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { system: macOS 26, os: macos-26, walk: first }
+          - { system: macOS 26, os: macos-26, walk: own }
+          - { system: macOS 26, os: macos-26, walk: messages }
+          - { system: macOS 26, os: macos-26, walk: drops }
+          - { system: macOS 26, os: macos-26, walk: window }
+          - { system: macOS 26, os: macos-26, walk: closed }
+          - { system: macOS 26, os: macos-26, walk: fullscreen }
+          - { system: macOS 26, os: macos-26, walk: server }
+    uses: ./.github/workflows/look.yml
+    with:
+      os: ${{ matrix.os }}
+      script: tool/ci/day_mac.sh
+      part: ${{ matrix.walk }}
+      takes: Mac package
+      keeps: ${{ matrix.system }}, ${{ matrix.walk }}
+
+  # Whatever ended a walk, it has its place there. This job fails where the
+  # version doesn't hold, and the run with it.
+  page:
+    name: page
+    needs: [windows, linux, mac]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history, to tell what differs from main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          packages: tool
+      - name: What each walk left
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*, *'
+          path: ${{ runner.temp }}/walks
+      - name: The page
+        env:
+          WALKS: ${{ runner.temp }}/walks
+        run: |
+          held=0
+          dart run tool/walks.dart page --main origin/main "$WALKS" page.md || held=$?
+          cat page.md | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$held"
+      - name: Keep it
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page
+          path: page.md
+          if-no-files-found: error

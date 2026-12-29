@@ -27,6 +27,11 @@ build_server() {
   in_wsl you bash package/look_wsl.sh stage "$(cygpath -m "$1")"
 }
 
+# Builds it into the folder $1 of the commit checked out since.
+build_server_again() {
+  in_wsl you bash package/look_wsl.sh stage "$(cygpath -m "$1")"
+}
+
 # Has the app carry the server built in the folder $1.
 carry_server() {
   local app

@@ -465,3 +465,24 @@ name a folder for `FOLDER` and they write their PNGs to it:
 ```sh
 flutter test test/fidelity --dart-define=CAPTURES_DIR=FOLDER
 ```
+
+## Its walks
+
+What only a real desktop shows is walked on GitHub's machines, before each
+release: a day with Ruddr on Windows, Ubuntu, Fedora and macOS, from its first
+start to its uninstall, with a stand-in for the agent (`../tool/ci/day_agent.py`)
+that asks nobody anything.
+
+```sh
+gh workflow run walks.yml --ref main
+```
+
+One run makes each system's package once, and takes every walk from it, on a
+machine of its own. Its page says what was walked, whether it holds, and each
+step in a table, a column a system (`../tool/walks.dart`): held, failed, not
+shown and why, or can't read, where a person may still see it in its picture.
+
+The walks are `windows/day_look.sh`, `linux/day_look.sh` and
+`../tool/ci/day_mac.sh`, each of whose headers says what it goes through. One is
+taken again by itself through `look.yml`, as `walks.yml` says. None of them ever
+runs on a PC of yours.
