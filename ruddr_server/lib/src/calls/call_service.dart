@@ -372,6 +372,7 @@ final class CallService {
           readBack: readBack,
           answered: answered,
           heard: live,
+          place: list.endPlaceOf(chatId),
         ),
       );
     }
@@ -680,7 +681,9 @@ final class CallService {
   /// its machine knows it (S211). One its tail told as it came, [heard],
   /// came since the first start and is an event for you now, however it's
   /// dated (S674; AgentService.eventAt). The [first] end a start sees is
-  /// read back for your words too.
+  /// read back for your words too. One said outside Ruddr, its line at
+  /// [place], is read already, and calls nothing (S737;
+  /// AgentService.saidElsewhere).
   Future<void> _judgeTurn(
     int chatId,
     DateTime end, {
@@ -688,11 +691,13 @@ final class CallService {
     required bool readBack,
     required bool answered,
     required bool heard,
+    required TranscriptPlace? place,
   }) async {
     final row = list.rowOf(chatId);
     final item = '$chatId:${end.microsecondsSinceEpoch}';
     if (row == null ||
         !answered ||
+        agents.saidElsewhere(chatId, end, place: place) ||
         _made.contains(_key(CallType.finished, item)) ||
         (!heard && end.isBefore(_since))) {
       return;
