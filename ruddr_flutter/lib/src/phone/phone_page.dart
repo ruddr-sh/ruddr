@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -94,8 +95,12 @@ class PhoneRoute extends PageRoute<void> {
   PhoneRoute(PhonePage page) : super(settings: page);
 
   /// The phone's screen [context] is in.
-  static PhoneRoute of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_InScreen>()!.route;
+  static PhoneRoute of(BuildContext context) => maybeOf(context)!;
+
+  /// The phone's screen [context] is in; null in none, as on the desktop and
+  /// in a sheet.
+  static PhoneRoute? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_InScreen>()?.route;
 
   PhonePage get _page => settings as PhonePage;
 
@@ -307,9 +312,31 @@ class PhoneRoute extends PageRoute<void> {
           final under => under,
         };
 
+  /// What in it may have Back do something first, as its [ScreenFind]s.
+  final _asks = <PopEntry<Object?>>[];
+
+  @override
+  void registerPopEntry(PopEntry<Object?> popEntry) {
+    super.registerPopEntry(popEntry);
+    _asks.add(popEntry);
+  }
+
+  @override
+  void unregisterPopEntry(PopEntry<Object?> popEntry) {
+    super.unregisterPopEntry(popEntry);
+    _asks.remove(popEntry);
+  }
+
   /// Goes back in it as the system's Back does: closes what's open in it, or
-  /// leaves it. False on Home, where there's neither.
-  bool back() {
+  /// leaves it. False on Home, where there's neither. What else is open in it
+  /// goes before its Find, which the system's Back alone closes
+  /// ([closesFind]), as Escape does: ← leaves with words in it, as ‹ does.
+  bool back({bool closesFind = false}) {
+    final open = _asks.where((each) => !each.canPopNotifier.value);
+    if (open.isNotEmpty && open.every((each) => each is ScreenFind)) {
+      closesFind ? (open.last as ScreenFind).closes() : leave();
+      return true;
+    }
     switch (popDisposition) {
       case RoutePopDisposition.bubble:
         return false;
@@ -401,6 +428,32 @@ class PhoneRoute extends PageRoute<void> {
     _held.dispose();
     super.dispose();
   }
+}
+
+/// A Find in one of the phone's screens, which the system's Back [closes]
+/// while it's [open], before it goes back from the screen
+/// ([PhoneRoute.back]; navigation.md, the system's Back is Escape; L667).
+class ScreenFind extends PopEntry<void> {
+  ScreenFind({required this.closes});
+
+  /// Clears its words, and leaves its field.
+  final VoidCallback closes;
+
+  /// Whether the screen goes back past it: told at once, so that a second
+  /// Back before the next frame finds it closed.
+  final _shut = ValueNotifier(true);
+
+  bool get open => !_shut.value;
+  set open(bool open) => _shut.value = !open;
+
+  @override
+  ValueListenable<bool> get canPopNotifier => _shut;
+
+  /// Nothing by itself: its screen has it close once nothing else is open.
+  @override
+  void onPopInvokedWithResult(bool didPop, void result) {}
+
+  void dispose() => _shut.dispose();
 }
 
 /// Says which screen of the phone's what's in it is in ([PhoneRoute.of]).

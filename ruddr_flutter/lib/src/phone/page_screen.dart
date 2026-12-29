@@ -332,6 +332,7 @@ class FindBesideTitle extends HookWidget {
           },
           child: FindHolder(
             holds: holds,
+            opens: keepsWidth,
             child: Focus(
               focusNode: field,
               onFocusChange: (now) {
