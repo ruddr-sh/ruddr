@@ -65,11 +65,14 @@ class ReviewsEndpoint extends Endpoint {
   /// becomes that chat's page, and its later notes go there. Returns its
   /// page. With [keepAsk] false, as an ask about one of its checks sends
   /// it (S698), the review's own ask stays as it was; none given keeps
-  /// [ask], as before. One another chat holds is refused, as one review a
-  /// PR. With [sendId], the app's id for it, it's given once (S714): a call
-  /// of an id whose message went tells its chat nothing more, and answers
-  /// with the page as it stands; an app built before S714 calls without.
-  /// An agent's process is refused.
+  /// [ask], as before. The skills, commands and files you picked in it, its
+  /// [chips], reach that chat's agent in its own form, as a message's do
+  /// (S757); an app built before S757 names none, and its words go as they
+  /// are. One another chat holds is refused, as one review a PR. With
+  /// [sendId], the app's id for it, it's given once (S714): a call of an id
+  /// whose message went tells its chat nothing more, and answers with the
+  /// page as it stands; an app built before S714 calls without. An agent's
+  /// process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<Page> giveTo(
     Session session,
@@ -77,6 +80,7 @@ class ReviewsEndpoint extends Endpoint {
     int chatId,
     String ask, {
     bool? keepAsk,
+    List<MessageChip>? chips,
     String? sendId,
     DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
@@ -87,6 +91,7 @@ class ReviewsEndpoint extends Endpoint {
         pageId,
         chatId,
         ask,
+        chips: chips ?? const [],
         keepAsk: keepAsk ?? true,
         sendId: sendId,
       ),
@@ -97,7 +102,8 @@ class ReviewsEndpoint extends Endpoint {
   /// `agents.launch` takes it, the card's role, agent, model and effort,
   /// in PR review [pageId]'s project's folder, named after its PR, and
   /// gives it the review as [giveTo] does, [LaunchRequest.task] as the
-  /// ask, its first message, and [keepAsk] as it takes it. Returns the new
+  /// ask, its first message, with [LaunchRequest.chips] (S757), and
+  /// [keepAsk] as it takes it. Returns the new
   /// chat's agent. With the app's [sendId] for it, it starts once (S591):
   /// the same start again answers as the first did. An agent's process is
   /// refused.
@@ -591,7 +597,8 @@ class ReviewsEndpoint extends Endpoint {
   /// Draft comment in note [note]'s thread of PR review [pageId] (S258):
   /// your [text], which may be blank, asking the agent for your reply on
   /// GitHub, in a thread on lines, one of GitHub's, or your review's
-  /// summary's. Returns its entry. With [sendId], the app's id for it, it's
+  /// summary's, with its [chips] as a page's note has them (S757). Returns
+  /// its entry. With [sendId], the app's id for it, it's
   /// taken once (S491), as [noteOnGitHub]'s is. An agent's process is
   /// refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
@@ -600,34 +607,48 @@ class ReviewsEndpoint extends Endpoint {
     int pageId,
     String note,
     String text, {
+    List<MessageChip>? chips,
     String? sendId,
     DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
       sendId,
-      () => RuddrServices.reviews.askDraft(pageId, note, text, sendId: sendId),
+      () => RuddrServices.reviews.askDraft(
+        pageId,
+        note,
+        text,
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 
   /// Draft comment on your review of PR review [pageId] (S258): your
-  /// [text], which may be blank, asking the agent for its summary. Returns
-  /// its entry. With [sendId], the app's id for it, it's taken once (S714):
-  /// a call of an id taken before writes nothing, and is answered with the
-  /// entry that one made; an app built before S714 calls without. An
-  /// agent's process is refused.
+  /// [text], which may be blank, asking the agent for its summary, with its
+  /// [chips] as a page's note has them (S757). Returns its entry. With
+  /// [sendId], the app's id for it, it's taken once (S714): a call of an id
+  /// taken before writes nothing, and is answered with the entry that one
+  /// made; an app built before S714 calls without. An agent's process is
+  /// refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> askSummary(
     Session session,
     int pageId,
     String text, {
+    List<MessageChip>? chips,
     String? sendId,
     DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
       sendId,
-      () => RuddrServices.reviews.askSummary(pageId, text, sendId: sendId),
+      () => RuddrServices.reviews.askSummary(
+        pageId,
+        text,
+        chips: chips ?? const [],
+        sendId: sendId,
+      ),
     );
   });
 

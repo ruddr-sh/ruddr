@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../projects/note_author.dart' as _i0ljf0ms;
 
 /// A note as the app shows and saves it (SPEC §19): its id is a UUID v4
@@ -24,6 +25,7 @@ abstract class NoteView
     required this.title,
     required this.text,
     this.images,
+    this.chips,
     this.updatedAt,
     this.by,
   });
@@ -34,6 +36,7 @@ abstract class NoteView
     required String title,
     required String text,
     List<String>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
     DateTime? updatedAt,
     _i0ljf0ms.NoteAuthor? by,
   }) = _NoteViewImpl;
@@ -48,6 +51,11 @@ abstract class NoteView
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['images'],
+            ),
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
             ),
       updatedAt: jsonSerialization['updatedAt'] == null
           ? null
@@ -74,6 +82,12 @@ abstract class NoteView
   /// gets each one's id back in its place.
   List<String>? images;
 
+  /// The skills and files you picked in its text (S757), as they fall in
+  /// it, for the message it's sent to an agent in; null for none. A save
+  /// from an app built before S757 names none: the ones it had stay while
+  /// its text does.
+  List<_ilm8ku4h.MessageChip>? chips;
+
   /// When the server last saved it; what a save sends is ignored.
   DateTime? updatedAt;
 
@@ -90,6 +104,8 @@ abstract class NoteView
     String? title,
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     DateTime? updatedAt = const _is.$UndefinedDateTime(),
     _i0ljf0ms.NoteAuthor? by = const _UndefinedNoteView$by(),
   });
@@ -102,6 +118,7 @@ abstract class NoteView
       'title': title,
       'text': text,
       if (images != null) 'images': images?.toJson(),
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (by != null) 'by': by?.toJson(),
     };
@@ -116,6 +133,8 @@ abstract class NoteView
       'title': title,
       'text': text,
       if (images != null) 'images': images?.toJson(),
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (updatedAt != null) 'updatedAt': updatedAt?.toJson(),
       if (by != null) 'by': by?.toJsonForProtocol(),
     };
@@ -139,6 +158,7 @@ class _NoteViewImpl extends NoteView {
     required String title,
     required String text,
     List<String>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
     DateTime? updatedAt,
     _i0ljf0ms.NoteAuthor? by,
   }) : super._(
@@ -147,6 +167,7 @@ class _NoteViewImpl extends NoteView {
          title: title,
          text: text,
          images: images,
+         chips: chips,
          updatedAt: updatedAt,
          by: by,
        );
@@ -161,6 +182,8 @@ class _NoteViewImpl extends NoteView {
     String? title,
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     DateTime? updatedAt = const _is.$UndefinedDateTime(),
     _i0ljf0ms.NoteAuthor? by = const _UndefinedNoteView$by(),
   }) {
@@ -172,6 +195,9 @@ class _NoteViewImpl extends NoteView {
       images: images is _is.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()
           : images,
+      chips: chips is _is.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       updatedAt: updatedAt is _is.UndefinedSentinel
           ? this.updatedAt
           : updatedAt,

@@ -610,12 +610,19 @@ final class PauseWorld {
   Future<AgentView> launch({
     AgentKind kind = AgentKind.claude,
     String? task,
+    List<MessageChip>? chips,
     String? model,
   }) async {
     final folder = await Directory.systemTemp.createTemp('work.');
     addTearDown(() => folder.delete(recursive: true));
     final agent = await agents.launch(
-      LaunchRequest(kind: kind, cwd: folder.path, task: task, model: model),
+      LaunchRequest(
+        kind: kind,
+        cwd: folder.path,
+        task: task,
+        chips: chips,
+        model: model,
+      ),
     );
     await until(() => agents.agents.containsKey(agent.id));
     return agent;

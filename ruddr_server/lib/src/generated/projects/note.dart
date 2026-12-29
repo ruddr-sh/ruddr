@@ -13,6 +13,7 @@
 import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 
 /// A note of yours on a project (SPEC §6; shell.md, Notes stay plain): a
 /// title and some text. Its id is a UUID the app made, never used again:
@@ -26,6 +27,7 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.title,
     required this.text,
     this.images,
+    this.chips,
     required this.updatedAt,
     this.deletedAt,
     this.byChatId,
@@ -40,6 +42,7 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required String title,
     required String text,
     List<String>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
     required DateTime updatedAt,
     DateTime? deletedAt,
     int? byChatId,
@@ -58,6 +61,11 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['images'],
+            ),
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
             ),
       updatedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['updatedAt'],
@@ -89,6 +97,10 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// The ids of the images its text carries (L114), in the order of their
   /// `[image N]` markers, kept in `images/notes/<uuid>/`; null for none.
   List<String>? images;
+
+  /// The skills and files you picked in its text (S757), as they fall in
+  /// it; null for none.
+  List<_ilm8ku4h.MessageChip>? chips;
 
   /// When it was last saved, as the server's clock read it.
   DateTime updatedAt;
@@ -122,6 +134,8 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? title,
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
     int? byChatId,
@@ -138,6 +152,7 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'title': title,
       'text': text,
       if (images != null) 'images': images?.toJson(),
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
       if (byChatId != null) 'byChatId': byChatId,
@@ -156,6 +171,8 @@ abstract class Note implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'title': title,
       'text': text,
       if (images != null) 'images': images?.toJson(),
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
       if (byChatId != null) 'byChatId': byChatId,
@@ -202,6 +219,7 @@ class _NoteImpl extends Note {
     required String title,
     required String text,
     List<String>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
     required DateTime updatedAt,
     DateTime? deletedAt,
     int? byChatId,
@@ -214,6 +232,7 @@ class _NoteImpl extends Note {
          title: title,
          text: text,
          images: images,
+         chips: chips,
          updatedAt: updatedAt,
          deletedAt: deletedAt,
          byChatId: byChatId,
@@ -232,6 +251,8 @@ class _NoteImpl extends Note {
     String? title,
     String? text,
     List<String>? images = const _is.$UndefinedList<String>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
     Object? byChatId = _Undefined,
@@ -247,6 +268,9 @@ class _NoteImpl extends Note {
       images: images is _is.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()
           : images,
+      chips: chips is _is.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt is _is.UndefinedSentinel
           ? this.deletedAt
@@ -286,6 +310,12 @@ class NoteUpdateTable extends _is.UpdateTable<NoteTable> {
         table.images,
         value,
       );
+
+  _is.ColumnValue<List<_ilm8ku4h.MessageChip>, List<_ilm8ku4h.MessageChip>>
+  chips(List<_ilm8ku4h.MessageChip>? value) => _is.ColumnValue(
+    table.chips,
+    value,
+  );
 
   _is.ColumnValue<DateTime, DateTime> updatedAt(DateTime value) =>
       _is.ColumnValue(
@@ -338,6 +368,10 @@ class NoteTable extends _is.Table<int?> {
       'images',
       this,
     );
+    chips = _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>>(
+      'chips',
+      this,
+    );
     updatedAt = _is.ColumnDateTime(
       'updatedAt',
       this,
@@ -374,6 +408,10 @@ class NoteTable extends _is.Table<int?> {
   /// `[image N]` markers, kept in `images/notes/<uuid>/`; null for none.
   late final _is.ColumnSerializable<List<String>> images;
 
+  /// The skills and files you picked in its text (S757), as they fall in
+  /// it; null for none.
+  late final _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>> chips;
+
   /// When it was last saved, as the server's clock read it.
   late final _is.ColumnDateTime updatedAt;
 
@@ -401,6 +439,7 @@ class NoteTable extends _is.Table<int?> {
     title,
     text,
     images,
+    chips,
     updatedAt,
     deletedAt,
     byChatId,

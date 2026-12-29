@@ -11,8 +11,10 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/held_state.dart' as _il0p7wqe;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 
 /// A message waiting for a chat's agent that isn't ready (SPEC §6, §21): a
 /// new chat's first message, its launch's task (§8.3), one for a paused
@@ -27,6 +29,7 @@ abstract class HeldMessage
     this.id,
     required this.chatId,
     required this.text,
+    this.chips,
     this.caller,
     this.fromChatId,
     this.fromName,
@@ -49,6 +52,7 @@ abstract class HeldMessage
     int? id,
     required int chatId,
     required String text,
+    List<_ilm8ku4h.MessageChip>? chips,
     String? caller,
     int? fromChatId,
     String? fromName,
@@ -70,6 +74,11 @@ abstract class HeldMessage
       id: jsonSerialization['id'] as int?,
       chatId: jsonSerialization['chatId'] as int,
       text: jsonSerialization['text'] as String,
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
+            ),
       caller: jsonSerialization['caller'] as String?,
       fromChatId: jsonSerialization['fromChatId'] as int?,
       fromName: jsonSerialization['fromName'] as String?,
@@ -107,6 +116,13 @@ abstract class HeldMessage
   int chatId;
 
   String text;
+
+  /// The skills, commands and files you picked in it (S757), where each
+  /// stands in [text], written in the form of the agent it was held for:
+  /// one another agent takes, as its chat moved to it meanwhile, is written
+  /// in that one's form as it goes in. Null for none, and for one held from
+  /// before S757.
+  List<_ilm8ku4h.MessageChip>? chips;
 
   /// Where it was sent from, or null for yours: its sender's terminal
   /// then, `t7`, or its chat's own address, `chat:7`, for one with none
@@ -184,6 +200,8 @@ abstract class HeldMessage
     int? id,
     int? chatId,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     String? caller,
     int? fromChatId,
     String? fromName,
@@ -206,6 +224,7 @@ abstract class HeldMessage
       if (id != null) 'id': id,
       'chatId': chatId,
       'text': text,
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (caller != null) 'caller': caller,
       if (fromChatId != null) 'fromChatId': fromChatId,
       if (fromName != null) 'fromName': fromName,
@@ -276,6 +295,7 @@ class _HeldMessageImpl extends HeldMessage {
     int? id,
     required int chatId,
     required String text,
+    List<_ilm8ku4h.MessageChip>? chips,
     String? caller,
     int? fromChatId,
     String? fromName,
@@ -294,6 +314,7 @@ class _HeldMessageImpl extends HeldMessage {
          id: id,
          chatId: chatId,
          text: text,
+         chips: chips,
          caller: caller,
          fromChatId: fromChatId,
          fromName: fromName,
@@ -318,6 +339,8 @@ class _HeldMessageImpl extends HeldMessage {
     Object? id = _Undefined,
     int? chatId,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     Object? caller = _Undefined,
     Object? fromChatId = _Undefined,
     Object? fromName = _Undefined,
@@ -337,6 +360,9 @@ class _HeldMessageImpl extends HeldMessage {
       id: id is int? ? id : this.id,
       chatId: chatId ?? this.chatId,
       text: text ?? this.text,
+      chips: chips is _is.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       caller: caller is String? ? caller : this.caller,
       fromChatId: fromChatId is int? ? fromChatId : this.fromChatId,
       fromName: fromName is String? ? fromName : this.fromName,
@@ -365,6 +391,12 @@ class HeldMessageUpdateTable extends _is.UpdateTable<HeldMessageTable> {
 
   _is.ColumnValue<String, String> text(String value) => _is.ColumnValue(
     table.text,
+    value,
+  );
+
+  _is.ColumnValue<List<_ilm8ku4h.MessageChip>, List<_ilm8ku4h.MessageChip>>
+  chips(List<_ilm8ku4h.MessageChip>? value) => _is.ColumnValue(
+    table.chips,
     value,
   );
 
@@ -453,6 +485,10 @@ class HeldMessageTable extends _is.Table<int?> {
       'text',
       this,
     );
+    chips = _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>>(
+      'chips',
+      this,
+    );
     caller = _is.ColumnString(
       'caller',
       this,
@@ -520,6 +556,13 @@ class HeldMessageTable extends _is.Table<int?> {
   late final _is.ColumnInt chatId;
 
   late final _is.ColumnString text;
+
+  /// The skills, commands and files you picked in it (S757), where each
+  /// stands in [text], written in the form of the agent it was held for:
+  /// one another agent takes, as its chat moved to it meanwhile, is written
+  /// in that one's form as it goes in. Null for none, and for one held from
+  /// before S757.
+  late final _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>> chips;
 
   /// Where it was sent from, or null for yours: its sender's terminal
   /// then, `t7`, or its chat's own address, `chat:7`, for one with none
@@ -592,6 +635,7 @@ class HeldMessageTable extends _is.Table<int?> {
     id,
     chatId,
     text,
+    chips,
     caller,
     fromChatId,
     fromName,

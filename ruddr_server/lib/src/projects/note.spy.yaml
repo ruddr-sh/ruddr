@@ -12,6 +12,9 @@ fields:
   ### The ids of the images its text carries (L114), in the order of their
   ### `[image N]` markers, kept in `images/notes/<uuid>/`; null for none.
   images: List<String>?
+  ### The skills and files you picked in its text (S757), as they fall in
+  ### it; null for none.
+  chips: List<MessageChip>?
   ### When it was last saved, as the server's clock read it.
   updatedAt: DateTime
   ### When it was deleted; null for a note that stands.

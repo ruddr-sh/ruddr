@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 
 /// A note of yours on a project (SPEC §6; shell.md, Notes stay plain): a
 /// title and some text. Its id is a UUID the app made, never used again:
@@ -26,6 +27,7 @@ abstract class Note
     required this.title,
     required this.text,
     this.images,
+    this.chips,
     required this.updatedAt,
     this.deletedAt,
     this.byChatId,
@@ -40,6 +42,7 @@ abstract class Note
     required String title,
     required String text,
     List<String>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
     required DateTime updatedAt,
     DateTime? deletedAt,
     int? byChatId,
@@ -58,6 +61,11 @@ abstract class Note
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
               jsonSerialization['images'],
+            ),
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
             ),
       updatedAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['updatedAt'],
@@ -88,6 +96,10 @@ abstract class Note
   /// `[image N]` markers, kept in `images/notes/<uuid>/`; null for none.
   List<String>? images;
 
+  /// The skills and files you picked in its text (S757), as they fall in
+  /// it; null for none.
+  List<_ilm8ku4h.MessageChip>? chips;
+
   /// When it was last saved, as the server's clock read it.
   DateTime updatedAt;
 
@@ -117,6 +129,8 @@ abstract class Note
     String? title,
     String? text,
     List<String>? images = const _isc.$UndefinedList<String>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _isc.$UndefinedDateTime(),
     int? byChatId,
@@ -133,6 +147,7 @@ abstract class Note
       'title': title,
       'text': text,
       if (images != null) 'images': images?.toJson(),
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
       if (byChatId != null) 'byChatId': byChatId,
@@ -151,6 +166,8 @@ abstract class Note
       'title': title,
       'text': text,
       if (images != null) 'images': images?.toJson(),
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'updatedAt': updatedAt.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
       if (byChatId != null) 'byChatId': byChatId,
@@ -175,6 +192,7 @@ class _NoteImpl extends Note {
     required String title,
     required String text,
     List<String>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
     required DateTime updatedAt,
     DateTime? deletedAt,
     int? byChatId,
@@ -187,6 +205,7 @@ class _NoteImpl extends Note {
          title: title,
          text: text,
          images: images,
+         chips: chips,
          updatedAt: updatedAt,
          deletedAt: deletedAt,
          byChatId: byChatId,
@@ -205,6 +224,8 @@ class _NoteImpl extends Note {
     String? title,
     String? text,
     List<String>? images = const _isc.$UndefinedList<String>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
     DateTime? updatedAt,
     DateTime? deletedAt = const _isc.$UndefinedDateTime(),
     Object? byChatId = _Undefined,
@@ -220,6 +241,9 @@ class _NoteImpl extends Note {
       images: images is _isc.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()
           : images,
+      chips: chips is _isc.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt is _isc.UndefinedSentinel
           ? this.deletedAt

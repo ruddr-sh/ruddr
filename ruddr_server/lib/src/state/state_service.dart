@@ -1329,7 +1329,10 @@ final class StateService {
   /// token stands in [text], are kept with the chat's, as a note's on its
   /// decisions are (S84, S192), and its line names each by its place
   /// among the message's, each one's path on a line of its own after it
-  /// (S97); a question of images alone has no words. Returns the entry.
+  /// (S97); a question of images alone has no words. Its [chips], the
+  /// skills and files you picked in it, are kept as you picked them, as a
+  /// page's note's are, and its agent gets each in its own form as it's
+  /// typed (S757). Returns the entry.
   ///
   /// With [sendId], the app's id for it, it's taken once, as a note's is
   /// (S491, S497; [sentIn]): a question of an id taken before writes
@@ -1337,7 +1340,8 @@ final class StateService {
   /// took, though its block was dropped since.
   ///
   /// Throws [AgentException]: `invalid` for a blank [text] with no
-  /// images, images refused as a message's are, or a dropped block,
+  /// images, images refused as a message's are, a chip refused as a
+  /// note's is, or a dropped block,
   /// which takes no new question; `notFound` for no such block in the
   /// chat's state.
   Future<StateEntry> ask(
@@ -1345,14 +1349,16 @@ final class StateService {
     String block,
     String text, {
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
     String? sendId,
   }) async {
     // Trimmed as every message of yours is, a picture's space kept (A343).
-    final words = MessageChips.trimmed(text, const []).text;
-    if (words.isEmpty && images.isEmpty) {
+    final kept = MessageChips.trimmed(text, chips);
+    if (kept.text.isEmpty && images.isEmpty) {
       throw _invalid('a question needs its text');
     }
     ChatImages.checkIn(this.images, images);
+    MessageChips.refuseCommands(chips);
     final (asked, taken) = await _write(() async {
       await _read.future;
       final row =
@@ -1365,10 +1371,12 @@ final class StateService {
       if (row.droppedAt != null) {
         throw _invalid('$block was dropped: it takes no new question');
       }
+      agents?.withChips(chatId, text, chips);
       final entry = await _addToThread(
         row,
         kind: StateEntryKind.question,
-        text: words,
+        text: kept.text,
+        chips: kept.chips,
         images: images,
         sendId: sendId,
       );
@@ -2465,9 +2473,10 @@ final class StateService {
   }
 
   /// Adds an entry of [kind], [text], answering [question] for an answer,
-  /// to [row]'s thread, numbered next and stamped with the time, with
-  /// [images] kept with its chat's first (S192) and the app's [sendId] for
-  /// it (S497): the file written whole, through a part file, then the
+  /// to [row]'s thread, numbered next and stamped with the time, with its
+  /// [chips] (S757), its [images] kept with its chat's first (S192) and the
+  /// app's [sendId] for it (S497): the file written whole, through a part
+  /// file, then the
   /// watchers told of the block, unless not [told]; none of the images
   /// stays when the file wasn't written. Returns the entry.
   Future<StateEntry> _addToThread(
@@ -2476,6 +2485,7 @@ final class StateService {
     required String text,
     String? question,
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
     bool told = true,
     String? sendId,
   }) async {
@@ -2487,6 +2497,7 @@ final class StateService {
       kind: kind,
       question: question,
       text: text,
+      chips: chips.isEmpty ? null : chips,
       images: kept.isEmpty ? null : kept,
       at: _toMillisecond(_now()),
       sendId: sendId,
@@ -2502,6 +2513,7 @@ final class StateService {
           'kind': entry.kind.name,
           'question': ?entry.question,
           'text': entry.text,
+          'chips': ?MessageChips.kept(chips),
           'images': ?entry.images,
           'at': entry.at.toIso8601String(),
           'sendId': ?entry.sendId,
@@ -2557,6 +2569,7 @@ final class StateService {
             kind: StateEntryKind.fromJson(kind),
             question: record['question'] as String?,
             text: text,
+            chips: MessageChips.of(record),
             images: switch (record['images']) {
               final List<Object?> ids => ids.whereType<String>().toList(),
               _ => null,
@@ -2660,8 +2673,14 @@ final class StateService {
         }
         owed.add((
           at: entry.at,
-          // A question of images alone has no words to quote.
-          line: switch (entry.text) {
+          // Its picks in the form of the agent that takes it now (S757). A
+          // question of images alone has no words to quote.
+          line: switch (agents?.withChips(
+                chatId,
+                entry.text,
+                entry.chips ?? const [],
+              ) ??
+              entry.text) {
             '' => '${row.block} question ${entry.id}',
             final text => '${row.block} question ${entry.id} · “$text”',
           },

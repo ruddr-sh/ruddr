@@ -22,7 +22,9 @@ class NotesEndpoint extends Endpoint {
   /// Saves [note], new or over the one with its id, a UUID v4 the app made;
   /// the last save wins. A note deleted since is refused as `gone`. Its
   /// new [images] go with it (L114), one for each empty id it names, as a
-  /// message's do (S72); an app built before L114 calls without them.
+  /// message's do (S72); an app built before L114 calls without them. The
+  /// skills and files you picked in it are kept as [NoteView.chips], which
+  /// the message it's sent to an agent in takes (S757).
   /// Saved, it empties the [box] it was written in (S748; `drafts.set`).
   Future<NoteView> save(
     Session session,

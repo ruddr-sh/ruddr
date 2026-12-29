@@ -188,7 +188,10 @@ class IssuesEndpoint extends Endpoint {
   /// page is that chat's. Nothing is written on GitHub. An issue already
   /// linked to another chat is refused (`invalid`, naming that chat). With
   /// the app's [sendId] for it, its message goes once: the same Start again
-  /// answers as the first did. An agent's process is refused.
+  /// answers as the first did. The skills, commands and files you picked in
+  /// [ask], its [chips], reach that chat's agent in its own form, as a
+  /// message's do (S757); an app built before S757 names none, and its words
+  /// go as they are. An agent's process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<void> giveTo(
     Session session,
@@ -196,6 +199,7 @@ class IssuesEndpoint extends Endpoint {
     int number,
     int chatId,
     String ask, {
+    List<MessageChip>? chips,
     String? sendId,
     DraftPlace? box,
   }) => RuddrServices.ownerVoice.speak(session, () async {
@@ -207,6 +211,7 @@ class IssuesEndpoint extends Endpoint {
         number,
         chatId,
         ask,
+        chips: chips ?? const [],
         sendId: sendId,
       ),
     );
@@ -214,7 +219,8 @@ class IssuesEndpoint extends Endpoint {
 
   /// Start on New coordinator: launches [request] as `agents.launch` takes
   /// it, its role, agent, model and effort as the card picked them, with
-  /// [LaunchRequest.task] holding the box's ask. The server sets the folder
+  /// [LaunchRequest.task] holding the box's ask, and [LaunchRequest.chips]
+  /// what you picked in it (S757). The server sets the folder
   /// (the project's), the name (the issue's title) and the task (the
   /// message [giveTo] sends, made from that ask), and links the issue to
   /// the new chat. The new chat comes on `chats.watch`, and the row's
@@ -338,9 +344,9 @@ class IssuesEndpoint extends Endpoint {
   /// agent for your reply on GitHub, with your [text], which may be blank,
   /// in note [note]'s thread, or, with none, in a new note on the whole
   /// issue. What it drafts is the glance's `reply`, in place of one that
-  /// waits, which the ask names: there's never a second. With the app's
-  /// [sendId] for it, it's taken once. Returns its entry. An agent's
-  /// process is refused.
+  /// waits, which the ask names: there's never a second. Its [chips] go as
+  /// a page's note's do (S757). With the app's [sendId] for it, it's taken
+  /// once. Returns its entry. An agent's process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   Future<PageEntry> askDraft(
     Session session,
@@ -348,6 +354,7 @@ class IssuesEndpoint extends Endpoint {
     int number,
     String? note,
     String text, {
+    List<MessageChip>? chips,
     String? repository,
     String? sendId,
     DraftPlace? box,
@@ -360,6 +367,7 @@ class IssuesEndpoint extends Endpoint {
         number,
         note,
         text,
+        chips: chips ?? const [],
         repository: repository,
         sendId: sendId,
       ),

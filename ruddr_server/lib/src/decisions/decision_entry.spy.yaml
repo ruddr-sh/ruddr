@@ -35,6 +35,11 @@ fields:
   ### reason (S83); null for an answer with no note, and for a withdraw by
   ### its page's drop.
   text: String?
+  ### The skills and files you picked in your note or your answer's note
+  ### (S757), as they fall in its [text], as a page's note's; an edit's
+  ### replacing its note's: the agent your words reach gets each in its own
+  ### form as it's given them, whichever that is by then. Null for none.
+  chips: List<MessageChip>?
   ### The images your note or your answer's note carried (S84), kept with
   ### the decision's chat's: their ids, in order, the names `chat.image`
   ### serves them by. Its text holds `[image 1]` where each stood, and its
@@ -56,7 +61,8 @@ fields:
   ### answer's id, gone with it in the one entry.
   deletes: String?
   ### An edit's (S136): the id of the note it edits, whose words and
-  ### images it replaces with its [text] and [images] while it waits.
+  ### images it replaces with its [text], [chips] and [images] while it
+  ### waits.
   edits: String?
   ### Whether a reply calls you: its decision waited for your answer.
   calls: bool?

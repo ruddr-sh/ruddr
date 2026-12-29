@@ -379,9 +379,17 @@ final class ReviewService {
     int pageId,
     int chatId,
     String ask, {
+    List<MessageChip> chips = const [],
     bool keepAsk = true,
     String? sendId,
-  }) => _gives.giveTo(pageId, chatId, ask, keepAsk: keepAsk, sendId: sendId);
+  }) => _gives.giveTo(
+    pageId,
+    chatId,
+    ask,
+    chips: chips,
+    keepAsk: keepAsk,
+    sendId: sendId,
+  );
 
   /// New reviewer: starts [request]'s chat and gives it PR review [pageId]
   /// (S567; [_ReviewGives.startReviewer]), once for the app's [sendId]
@@ -538,14 +546,23 @@ final class ReviewService {
   ) => _issueLists.find(projectId, tab, words);
 
   /// Start: project [projectId]'s issue [number] given to chat [chatId]
-  /// with [ask] (S579), once for the app's [sendId] (S591).
+  /// with [ask] (S579) and its [chips] (S757), once for the app's [sendId]
+  /// (S591).
   Future<void> giveIssueTo(
     int projectId,
     int number,
     int chatId,
     String ask, {
+    List<MessageChip> chips = const [],
     String? sendId,
-  }) => _issueLists.giveTo(projectId, number, chatId, ask, sendId: sendId);
+  }) => _issueLists.giveTo(
+    projectId,
+    number,
+    chatId,
+    ask,
+    chips: chips,
+    sendId: sendId,
+  );
 
   /// Start on New coordinator: [request]'s chat started for project
   /// [projectId]'s issue [number], given it (S579), with your first [note]
@@ -593,6 +610,7 @@ final class ReviewService {
     int number,
     String? note,
     String text, {
+    List<MessageChip> chips = const [],
     String? repository,
     String? sendId,
   }) => _issuePages.askDraft(
@@ -600,6 +618,7 @@ final class ReviewService {
     number,
     note,
     text,
+    chips: chips,
     repository: repository,
     sendId: sendId,
   );
@@ -2127,13 +2146,18 @@ final class ReviewService {
     int pageId,
     String note,
     String text, {
+    List<MessageChip> chips = const [],
     String? sendId,
-  }) => _github.askDraft(pageId, note, text, sendId: sendId);
+  }) => _github.askDraft(pageId, note, text, chips: chips, sendId: sendId);
 
   /// Draft comment on your review of PR review [pageId], for its summary
   /// (S258; [_PullGitHub.askSummary]). Returns its entry.
-  Future<PageEntry> askSummary(int pageId, String text, {String? sendId}) =>
-      _github.askSummary(pageId, text, sendId: sendId);
+  Future<PageEntry> askSummary(
+    int pageId,
+    String text, {
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) => _github.askSummary(pageId, text, chips: chips, sendId: sendId);
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
   /// (S258; [_PullGitHub.editDraft]), its [sendId] taken once (S497).

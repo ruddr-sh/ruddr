@@ -41,6 +41,7 @@ abstract final class RecordCards {
     element: null,
     words: null,
     text: null,
+    chips: null,
     images: null,
   );
 
