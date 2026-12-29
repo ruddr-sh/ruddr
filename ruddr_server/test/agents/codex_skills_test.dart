@@ -16,15 +16,16 @@ void main() {
   /// The ruddr skill's Pages section (L227; pages.md, *Ruddr pages first*),
   /// HTML from the kit by `ruddr page new` (S208), a page's file in
   /// `.ruddr/pages/` (S305), a claude.ai doc named beside an artifact
-  /// (L376), a screen that exists drawn from its capture (L663).
+  /// (L376), a screen that exists drawn from its capture (L663), a round's
+  /// states shot in one call (S810).
   const pagesSection =
       '## Pages\n'
       '\n'
-      'A page for the owner is a Ruddr page on its chat, its file in `.ruddr/pages/` at the repo root\n'
-      'unless the project keeps its own: Markdown for words and tables (`ruddr page open`), the kit\'s\n'
-      'HTML to draw (`ruddr page new`). A claude.ai artifact or doc, or a file, only if the owner asks by\n'
-      'name. Draw a screen that exists live from its capture until `ruddr page shot` matches; a proposal,\n'
-      'from that.\n';
+      'A page for the owner is a Ruddr page on its chat, in the repo\'s `.ruddr/pages/` unless the project\n'
+      'keeps its own: Markdown for words and tables (`ruddr page open`), kit HTML to draw\n'
+      '(`ruddr page new`). A claude.ai artifact or doc, or a file, only if the owner names it.\n'
+      'Draw a screen that exists live from its capture until `ruddr page shot` matches; a proposal,\n'
+      'from that. Shoot states in one call.\n';
 
   /// The calls [text] teaches, as `ruddr <group> <command>`, in its order.
   List<String> callsTaught(String text) => [

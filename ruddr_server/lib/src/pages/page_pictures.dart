@@ -10,9 +10,9 @@ import 'package:ruddr_client/page_kit.dart';
 import '../generated/protocol.dart' show PageFilePart;
 import '../machine/disk_writes.dart';
 import '../machine/system_reader.dart';
-import '../serial.dart';
 import 'headless_chromium.dart';
 import 'page_shot.dart';
+import 'shared_chromium.dart';
 
 /// The part [range] asks of [file], as the app is sent it (L557).
 Future<PageFilePart> pageFilePartOf(File file, ByteRange range) async {
@@ -29,21 +29,22 @@ Future<PageFilePart> pageFilePartOf(File file, ByteRange range) async {
 /// kept in the version's folder as `picture-light.webp` and
 /// `picture-dark.webp`, beside its `files/`, and never changed.
 ///
-/// A [HeadlessChromium] takes them, WebView2's engine, so a picture is what
-/// the app shows: one browser for both of a version's pictures, started
-/// for them and stopped once they're taken, so nothing stays running
-/// between them. The version's kept files are served to it on 127.0.0.1
+/// Chromium takes them, WebView2's engine, so a picture is what the app
+/// shows: the one browser every picture and shot shares, up to three made
+/// in it at once, which stops once none came for a while ([SharedChromium];
+/// S810). The version's kept files are served to it on 127.0.0.1
 /// at a free port, as the app serves them, under a folder of their own
 /// (`/files/`), and the kit at its own address ([kitAddress]), so a file of
 /// the page's own never meets it (S208); an artifact's version is its
 /// file's, its own folder served at the root, as before the kit, an
-/// address from `/` reaching its files (S113). One version is pictured at a
-/// time, the rest waiting in turn, and each within [deadline]; a state's
-/// shot takes its turn among them ([shot]).
+/// address from `/` reaching its files (S113). Each version's two are made
+/// in one tab, within [deadline]; a state's shot takes its turn among them
+/// ([shot]), and a version the app asks for goes ahead of both ([of]).
 ///
 /// A version that can't be pictured, as on a machine with no Chromium or
 /// for a page that doesn't load within [deadline], has none, logged, and
-/// isn't tried again while the server runs.
+/// isn't tried again while the server runs. One whose browser ended, which
+/// another's page may have done, is tried once more at once.
 final class PagePictures {
   PagePictures({
     required this.chromium,
@@ -51,6 +52,7 @@ final class PagePictures {
     this.kit = kitStyle,
     this.deadline = const Duration(seconds: 30),
     SystemReader? system,
+    this._timer,
     void Function(String message)? log,
   }) : system = system ?? SystemReader.here(),
        _log = log ?? ((_) {});
@@ -71,10 +73,25 @@ final class PagePictures {
   /// The kit a page's live link loads ([kitAddress]): Ruddr's own.
   final String kit;
 
-  /// The most a version's pictures may take, from Chromium's start.
+  /// The most a version's pictures, or a shot, may take from their turn
+  /// on, Chromium's start included.
   final Duration deadline;
 
   final void Function(String message) _log;
+  final Timer Function(Duration after, void Function() then)? _timer;
+
+  /// What draws them; null on a machine with no Chromium.
+  late final SharedChromium? _browser = switch (chromium) {
+    final program? => SharedChromium(
+      program: program,
+      home: home,
+      system: system,
+      deadline: deadline,
+      timer: _timer,
+      log: _log,
+    ),
+    null => null,
+  };
 
   /// The WebP quality pictures are kept at.
   static const quality = 85;
@@ -85,12 +102,8 @@ final class PagePictures {
   /// The version folders that couldn't be pictured.
   final _failed = <String>{};
 
-  /// The pictures, taken one at a time.
-  final _turns = Serial('page pictures');
-
-  /// The profiles left under [home] by servers that ended mid-picture,
-  /// removed before the first picture ([HeadlessChromium.sweep]).
-  Future<void>? _swept;
+  /// The version folders the app waits for ([of]).
+  final _asked = <String>{};
 
   var _closed = false;
   var _toldNone = false;
@@ -99,16 +112,16 @@ final class PagePictures {
   static String fileOf(String folder, {required bool dark}) =>
       '$folder/picture-${dark ? 'dark' : 'light'}.webp';
 
-  /// Pictures the version in [folder], whose page is `files/[page]`, once
-  /// the versions before it are, unless it has its pictures: its open or
-  /// publish doesn't wait for it.
+  /// Pictures the version in [folder], whose page is `files/[page]`, in its
+  /// turn, unless it has its pictures: its open or publish doesn't wait for
+  /// it.
   void take(String folder, String page) => unawaited(_taken(folder, page));
 
   /// [folder]'s picture in its [dark] or light theme, its page at
   /// `files/[page]`, or at [page] under [root] when it's given, as an
   /// artifact's file is pictured from its own folder (S113): the one kept,
-  /// else taken now, in its turn; null for a version that can't be
-  /// pictured.
+  /// else taken now, ahead of what waits and nobody looks at (S810); null
+  /// for a version that can't be pictured.
   Future<Uint8List?> of(
     String folder,
     String page, {
@@ -116,81 +129,91 @@ final class PagePictures {
     String? root,
   }) async {
     final file = File(fileOf(folder, dark: dark));
-    if (!await file.exists()) await _taken(folder, page, root: root);
+    if (!await file.exists()) {
+      _asked.add(folder);
+      try {
+        await _taken(folder, page, root: root);
+      } finally {
+        _asked.remove(folder);
+      }
+    }
     return await file.exists() ? file.readAsBytes() : null;
   }
 
   /// The state at [address] of the page at [page], its path from [root],
   /// its drawing alone at [size], as PNG ([shootState]; L305): the files
   /// under [root] served as an artifact's are, the kit at its own address,
-  /// in a Chromium of its own, once the pictures before it are taken and
-  /// within [deadline].
+  /// in its turn and within [deadline].
   ///
-  /// Throws [ShotFault] for a page that can't show it, or on a machine with
-  /// no Chromium; [TimeoutException] for a page that doesn't draw in time.
+  /// Throws [ShotFault] for a page that can't show it, on a machine with no
+  /// Chromium, or when the browser that drew it ended; [TimeoutException]
+  /// for a page that doesn't draw in time.
   Future<Uint8List> shot(
     String root,
     String page, {
     required String address,
     required ShotSize size,
     String? on,
-  }) {
-    return _turns.run(() async {
-      final program = chromium;
-      if (program == null) {
-        throw const ShotFault('no Chromium on this machine, to draw it in');
-      }
-      await (_swept ??= HeadlessChromium.sweep(
-        home,
-        system: system,
-        log: _log,
-      ));
-      final server = await _serve(root, kit: kit);
-      HeadlessChromium? browser;
-      try {
-        final launched = browser = await HeadlessChromium.launch(
-          program,
-          home: home,
-        );
-        return await shootState(
-          launched,
+  }) async {
+    final browser = _browser;
+    if (browser == null) {
+      throw const ShotFault('no Chromium on this machine, to draw it in');
+    }
+    try {
+      return await _drawnIn(
+        browser,
+        () => _serve(root, kit: kit),
+        (tab, port) => shootState(
+          tab,
           Uri(
             scheme: 'http',
             host: '127.0.0.1',
-            port: server.port,
+            port: port,
             pathSegments: page.split('/'),
           ),
           address: address,
           size: size,
           on: on,
-        ).timeout(deadline);
-      } finally {
-        await browser?.stop();
-        await server.close(force: true);
-      }
-    });
+        ),
+      );
+    } on ChromiumEnded catch (ended) {
+      throw ShotFault('$ended before it was drawn: shoot it again');
+    }
   }
 
-  /// Takes no picture from now on, and waits for the one being taken.
+  /// Takes no picture from now on, waits for those being taken, and stops
+  /// the browser.
   Future<void> close() async {
     _closed = true;
-    await _turns.idle;
+    await _browser?.close();
+  }
+
+  /// What [draw] makes in a tab of [browser]'s in its turn, given the port
+  /// of the server [serve] starts for it, which ends with it.
+  Future<T> _drawnIn<T>(
+    SharedChromium browser,
+    Future<HttpServer> Function() serve,
+    Future<T> Function(ChromiumTab tab, int port) draw, {
+    bool Function()? ahead,
+  }) {
+    HttpServer? server;
+    return browser
+        .draw((tab) async {
+          final served = server = await serve();
+          return draw(tab, served.port);
+        }, ahead: ahead)
+        .whenComplete(() => server?.close(force: true));
   }
 
   Future<void> _taken(String folder, String page, {String? root}) {
     if (_has(folder) || _failed.contains(folder) || _closed) {
       return Future.value();
     }
-    if (_taking[folder] case final taking?) return taking;
-    return _taking[folder] = _turns.run(() async {
-      try {
-        if (!_has(folder) && !_closed) {
-          await _picture(folder, page, root);
-        }
-      } finally {
-        _taking.removeWhere((taken, _) => taken == folder);
-      }
-    });
+    return _taking[folder] ??= _picture(
+      folder,
+      page,
+      root,
+    ).whenComplete(() => _taking.removeWhere((taken, _) => taken == folder));
   }
 
   bool _has(String folder) =>
@@ -200,8 +223,8 @@ final class PagePictures {
   /// Pictures [page] into [folder]: a version's, served from its kept
   /// files, or with [root], an artifact's, served from that folder.
   Future<void> _picture(String folder, String page, String? root) async {
-    final program = chromium;
-    if (program == null) {
+    final browser = _browser;
+    if (browser == null) {
       _failed.add(folder);
       if (!_toldNone) {
         _toldNone = true;
@@ -209,49 +232,49 @@ final class PagePictures {
       }
       return;
     }
-    await (_swept ??= HeadlessChromium.sweep(
-      home,
-      system: system,
-      log: _log,
-    ));
-    final picturing = Stopwatch()..start();
-    HttpServer? server;
-    HeadlessChromium? browser;
+    Future<void> draw() => _drawnIn(
+      browser,
+      () => root == null
+          ? _serve('$folder/files', under: 'files', kit: kit)
+          : _serve(root),
+      (tab, port) => _pictureIn(
+        tab,
+        folder,
+        Uri(
+          scheme: 'http',
+          host: '127.0.0.1',
+          port: port,
+          pathSegments: [if (root == null) 'files', ...page.split('/')],
+        ),
+      ),
+      ahead: () => _asked.contains(folder),
+    );
     try {
-      server = root == null
-          ? await _serve('$folder/files', under: 'files', kit: kit)
-          : await _serve(root);
-      final url = Uri(
-        scheme: 'http',
-        host: '127.0.0.1',
-        port: server.port,
-        pathSegments: [if (root == null) 'files', ...page.split('/')],
-      );
-      final launched = browser = await HeadlessChromium.launch(
-        program,
-        home: home,
-      );
-      await () async {
-        for (final dark in [false, true]) {
-          await launched.open(url, dark: dark);
-          final bytes = await launched.picture(quality: quality);
-          final part = File('${fileOf(folder, dark: dark)}.part');
-          await part.writeAsBytes(bytes, flush: true);
-          await part.rename(fileOf(folder, dark: dark));
-        }
-      }().timeout(deadline);
-      _log(
-        'pictured $folder in '
-        '${picturing.elapsedMilliseconds} ms',
-      );
+      try {
+        await draw();
+      } on ChromiumEnded {
+        if (_closed) return;
+        await draw();
+      }
     } on Object catch (error) {
+      if (_closed && error is ChromiumEnded) return;
       _failed.add(folder);
       DiskWrites.heard(error);
       _log('could not picture $folder (${error.runtimeType}): $error');
-    } finally {
-      await browser?.stop();
-      await server?.close(force: true);
     }
+  }
+
+  /// Pictures the page at [url] in [tab] into [folder], light then dark.
+  Future<void> _pictureIn(ChromiumTab tab, String folder, Uri url) async {
+    final picturing = Stopwatch()..start();
+    for (final dark in [false, true]) {
+      await tab.open(url, dark: dark);
+      final bytes = await tab.picture(quality: quality);
+      final part = File('${fileOf(folder, dark: dark)}.part');
+      await part.writeAsBytes(bytes, flush: true);
+      await part.rename(fileOf(folder, dark: dark));
+    }
+    _log('pictured $folder in ${picturing.elapsedMilliseconds} ms');
   }
 
   /// Serves the files under [root] on 127.0.0.1 at a free port, each at

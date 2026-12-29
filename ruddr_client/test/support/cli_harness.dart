@@ -46,7 +46,9 @@ final class CliHarness {
   /// with that folder as XDG_DATA_HOME and no RUDDR_SERVER. [environment]
   /// adds to the CLI's, as an agent's launch gives it. With [bearers], the
   /// result holds each request's `Authorization` too, in order, null for
-  /// none (S446).
+  /// none (S446). [refusing] refuses each request whose body it's true of,
+  /// with the words it gives, in place of its reply, whatever order they
+  /// come in, as calls made at once do (S810).
   Future<Map<String, Object?>> run(
     List<String> args, {
     required List<Object?> replies,
@@ -59,6 +61,7 @@ final class CliHarness {
     String? dataHome,
     Map<String, String> environment = const {},
     bool bearers = false,
+    String? Function(Map<String, Object?> body)? refusing,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requests = <Map<String, Object?>>[];
@@ -80,6 +83,7 @@ final class CliHarness {
         dataHome: dataHome,
         environment: environment,
         bearers: bearers,
+        refusing: refusing,
       );
     }
     if (dataHome != null) {
@@ -99,6 +103,20 @@ final class CliHarness {
           request.response.headers.contentType = ContentType.json;
           if (index >= replies.length) {
             throw StateError('Unexpected request: ${requests.last}');
+          }
+          if (refusing?.call(body as Map<String, Object?>) case final words?) {
+            request.response.statusCode = HttpStatus.badRequest;
+            request.response.write(
+              jsonEncode({
+                'className': 'AgentException',
+                'data': {
+                  '__className__': 'AgentException',
+                  'kind': 'invalid',
+                  'message': words,
+                },
+              }),
+            );
+            return;
           }
           final reply = replies[index];
           request.response.write(

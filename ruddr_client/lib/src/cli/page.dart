@@ -26,33 +26,19 @@ final class PageCommand extends RuddrFamily {
         args.value('topic')!,
       ),
     );
-    // A state of a page's drawing at a capture's size and theme (L305):
+    // States of a page's drawing, each at a capture's size and theme (L305):
     // its page a topic, or a file, named by its path; drawn in the
-    // server's Chromium, which takes a few seconds.
-    action(
+    // server's Chromium, several at once (S810).
+    ownAction(
       'shot',
-      const ArgumentShape(
-        positional: ['page', 'address', 'capture'],
-        options: {'on': CliOption.value, 'out': CliOption.value},
+      ArgumentShape(
+        positional: const ['page', 'address', 'capture'],
+        rest: 'states',
+        options: const {'on': CliOption.value, 'out': CliOption.value},
         intermixed: true,
+        validate: (raw, args) => requireArguments(args.tail(1).length.isEven),
       ),
-      (client, token, args) {
-        final page = args[0];
-        final isFile = page.contains('/') || page.contains('.');
-        return client.pages.shot(
-          token,
-          args[1],
-          File(args[2]).absolute.path,
-          topic: isFile ? null : page,
-          file: isFile ? File(page).absolute.path : null,
-          on: args.value('on'),
-          out: switch (args.value('out')) {
-            final out? => File(out).absolute.path,
-            null => null,
-          },
-        );
-      },
-      timeout: (_) => const Duration(minutes: 2),
+      _shoot,
     );
     // --decision publishes the version with its question (S181), read
     // from the file it names, pinned as `decision open --at` pins one, in a
@@ -102,6 +88,63 @@ final class PageCommand extends RuddrFamily {
       'drop',
       const ArgumentShape(positional: ['topic']),
       (client, token, args) => client.pages.drop(token, args[0]),
+    );
+  }
+
+  /// `page shot`: a call for each state named with its capture, all at
+  /// once. One goes to --out, or beside its capture; several, with --out,
+  /// into it as a folder, each as `<section>-<state>.png`. Two that would be
+  /// written to one file are refused, before any is drawn.
+  Future<int> _shoot(CliArguments args) async {
+    final page = args[0];
+    final isFile = page.contains('/') || page.contains('.');
+    final states = args.tail(1);
+    final shots = [
+      for (var i = 0; i < states.length; i += 2)
+        (address: states[i], capture: File(states[i + 1]).absolute.path),
+    ];
+    final out = switch (args.value('out')) {
+      final out? => File(out).absolute.path,
+      null => null,
+    };
+    String? outOf(String address) => out == null || shots.length == 1
+        ? out
+        : '$out/${address.startsWith('#') ? address.substring(1) : address}.png';
+    if (shots.length > 1) {
+      if (out != null && out.endsWith('.png')) {
+        stdout.writeln('refused: with several states, --out names a folder');
+        return 1;
+      }
+      final taken = <String, String>{};
+      for (final (:address, :capture) in shots) {
+        final to = Uri.file(outOf(address) ?? capture).normalizePath().path;
+        if (taken[to] case final before?) {
+          stdout.writeln(
+            out == null
+                ? 'refused: $before and $address are both shot at $capture, so '
+                      'one would replace the other: name a folder with --out'
+                : 'refused: $address is there twice, so one would replace the '
+                      'other in $out: shoot them in two calls',
+          );
+          return 1;
+        }
+        taken[to] = address;
+      }
+    }
+    return context.invokeEach(
+      [
+        for (final (:address, :capture) in shots)
+          (client, token) => client.pages.shot(
+            token,
+            address,
+            capture,
+            topic: isFile ? null : page,
+            file: isFile ? File(page).absolute.path : null,
+            on: args.value('on'),
+            out: outOf(address),
+          ),
+      ],
+      timeout: Duration(minutes: 1 + shots.length),
     );
   }
 

@@ -146,6 +146,10 @@ void main() {
         },
       );
 
+      test('then the states of a round are shot in one call (S810).', () {
+        expect(skill, contains('Shoot states in one call.'));
+      });
+
       test(
         'then a pull request you open has its review opened in the same turn, a branch\'s with --branch, and a change the owner asks to see or review, or you made for them to see, has its review opened, never a diff in your chat (L341, S514).',
         () {
