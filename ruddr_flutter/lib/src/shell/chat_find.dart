@@ -5,12 +5,14 @@ import '../backend/backend.dart'
     show agentProvider, drawnChats, projectsProvider;
 import '../model/chat.dart';
 import '../model/project.dart';
+import '../widgets/buttons.dart';
 import 'chat_draws.dart' show placedChats;
 import 'chat_list.dart';
 import 'chat_menu.dart' show archivedIn;
 import 'find_field.dart';
 import 'needs_you.dart' show askWords, chatWaitsProvider;
 import 'new_chat.dart' show draftRowsProvider;
+import 'project_decisions.dart' show NoneFound;
 import 'projects_rail.dart' show projectsFound;
 import 'rail_choices.dart';
 import 'team.dart' show teamNameOf, teamsFound;
@@ -133,6 +135,25 @@ class ListFind extends ConsumerWidget {
       onClose: onClose,
     );
   }
+}
+
+/// The first row when Find in Chats has no matching chat.
+class ChatFindEmpty extends ConsumerWidget {
+  const ChatFindEmpty({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      const NoneFound('Nothing found'),
+      Button(
+        label: FindField.clearLabel,
+        look: ButtonLook.ghost,
+        small: true,
+        onPressed: () => ref.read(chatsFindProvider.notifier).look(''),
+      ),
+    ],
+  );
 }
 
 /// [chats] as a Find narrows them to those looking for [find], each with its

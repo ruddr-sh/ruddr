@@ -16,6 +16,35 @@ import 'support/call_world.dart';
 /// it; the sender seals them (fcm_sender_test).
 void main() {
   withServerpod('The words a call pushes', (sessionBuilder, _) {
+    test(
+      'Given an untitled chat in tide whose agent is working, '
+      'when its agent opens a check and ends its turn, '
+      'then the push reads New chat · Ready to check over the check.',
+      () async {
+        final world = await CallWorld.start(sessionBuilder);
+        final caller = await world.decisions.coordinatorOf('tide');
+        await world.chats.agents.rename(caller.chatId, null);
+        await world.statusOf(caller.agent, 'working');
+
+        await world.decisions.decisions.open(
+          caller.token,
+          topic: 'shell',
+          kind: DecisionKind.check,
+          waits: false,
+          markdown: '# The tiles are ready to check',
+        );
+        await world.endTurnOf(caller.agent);
+        await world.made();
+
+        expect(world.pushedWords, [
+          (
+            heading: 'New chat · Ready to check',
+            title: 'The tiles are ready to check',
+          ),
+        ]);
+      },
+    );
+
     group(
       'Given a working coordinator in "app" named "Search", and a coordinator in "sync" named "Sync",',
       () {

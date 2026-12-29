@@ -8,6 +8,7 @@ import '../model/decision.dart' show Decision, DecisionBlock;
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/thread.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/text_size.dart';
@@ -50,9 +51,7 @@ import 'time.dart';
 /// that doesn't come draws nothing. A chat's work's review (S130) is a
 /// line in its place, as round 3 of design page 4 draws it: Its work, its
 /// folders, how many of your notes wait to be sent on it, and that it
-/// opened beside the chat, which a click on it does.
-/// folders, how many of your notes wait to be sent on it, and that it
-/// opened beside the chat, which a click on it does.
+/// opens beside the chat on the desktop or over it on the phone.
 class PageCardView extends ConsumerWidget {
   const PageCardView({
     super.key,
@@ -133,7 +132,9 @@ class PageCardView extends ConsumerWidget {
                 [
                   foldersLabel(review.folderCount),
                   if (toSend > 0) notesToSendLabel(toSend),
-                  'opened beside the chat',
+                  FormFactor.of(context) == FormFactor.phone
+                      ? 'opened over the chat'
+                      : 'opened beside the chat',
                 ].join(' · '),
               ),
             ),

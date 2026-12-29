@@ -56,7 +56,7 @@ void main() {
 
   test("Given a check whose chat's name the server didn't read, "
       'when its heading is read, '
-      'then it is its kind alone.', () {
+      'then it reads "New chat · Ready to check" (L670).', () {
     final call = Call(
       id: 41,
       item: CallsPage.screenCheck.item,
@@ -65,7 +65,7 @@ void main() {
       decisionKind: DecisionKind.check,
     );
 
-    expect(call.heading, 'Ready to check');
+    expect(call.heading, 'New chat · Ready to check');
   });
 
   group("Given a push's data,", () {

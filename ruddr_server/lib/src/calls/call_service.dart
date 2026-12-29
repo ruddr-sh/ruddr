@@ -995,7 +995,7 @@ final class CallService {
       heading: words.headingOf(
         type,
         decision: decision,
-        chatName: view.chatName,
+        chatName: words.callChatNameOf(view.chatName),
       ),
       title: words.notifiedTitleOf(
         type,

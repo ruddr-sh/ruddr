@@ -67,9 +67,15 @@ bool titleWrittenOf(CallType type) => switch (type) {
   _ => false,
 };
 
+/// The name to show for a call associated with a chat.
+String callChatNameOf(String? name) =>
+    chatNameOf(title: name == '' ? null : name);
+
 /// What a system notification of a call of [type] is titled: its chat,
 /// [chatName], and its kind, [decision] the kind of its decision (calls.md,
-/// *A42's answers*), or the kind alone for a chat with no name.
+/// *A42's answers*). For a call with a chat, [callChatNameOf] supplies its
+/// name, including “New chat” for an untitled one. A call with no chat uses
+/// the kind alone.
 String headingOf(CallType type, {DecisionKind? decision, String? chatName}) =>
     switch (chatName) {
       final name? when name.isNotEmpty => '$name · ${kindOf(type, decision)}',

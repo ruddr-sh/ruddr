@@ -486,6 +486,8 @@ class FoundChats extends HookConsumerWidget {
             bars: BarsAt.head,
             controller: scroll,
             slivers: [
+              if (looks && chats.isEmpty)
+                const SliverToBoxAdapter(child: ChatFindEmpty()),
               ChatList(
                 chats: chats,
                 grouped: ref.watch(

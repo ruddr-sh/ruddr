@@ -408,8 +408,10 @@ class _HomeList extends HookConsumerWidget {
           switchOutCurve: Motion.reverseCurve,
           child: !projects && chats.isEmpty
               ? KeyedSubtree(
-                  key: const ValueKey(EmptyStates),
-                  child: EmptyStates.chats(context),
+                  key: ValueKey(looks),
+                  child: looks
+                      ? const ChatFindEmpty()
+                      : EmptyStates.chats(context),
                 )
               : const SizedBox.shrink(),
         ),

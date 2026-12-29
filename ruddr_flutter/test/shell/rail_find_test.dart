@@ -15,9 +15,12 @@ import 'package:ruddr_flutter/src/shell/rail_find.dart' show FoundChats;
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
+
 import '../support/agents_page_fixtures.dart';
 import '../support/app.dart';
 import '../support/calls.dart' show containerOf;
+import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/keys.dart';
@@ -61,6 +64,50 @@ ChatId? _open(WidgetTester tester) =>
     containerOf(tester).read(openChatIdProvider);
 
 void main() {
+  testWidgets('Given Search in Chats on the desktop, '
+      'when you open Find and type zzzquartz, '
+      'then it says Nothing found and offers Clear.', (tester) async {
+    setDesktopDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: [ChatState.search]));
+
+    await clickRailGlass(tester);
+    await typeInRailFind(tester, 'zzzquartz');
+    await settle(tester);
+
+    expect(find.text('Nothing found').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(Button, 'Clear').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets(
+    'Given Search in Chats on the desktop and a Find for zzzquartz with no results, '
+    'when you click Clear under Nothing found, '
+    'then the chat list shows Search again.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: [ChatState.search]));
+      await clickRailGlass(tester);
+      await typeInRailFind(tester, 'zzzquartz');
+      await settle(tester);
+
+      await tester.tap(find.widgetWithText(Button, 'Clear'));
+      await settle(tester);
+
+      expect(
+        find
+            .descendant(
+              of: find.byType(Rail),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is ChatRow && widget.chat.id == ChatState.search.id,
+              ),
+            )
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Nothing found'), findsNothing);
+    },
+  );
+
   group(
     'Given Design pages open on the desktop, "Draw the rail" half written in its box, the cursor after Draw,',
     () {

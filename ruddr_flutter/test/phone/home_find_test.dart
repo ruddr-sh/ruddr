@@ -8,7 +8,8 @@ import 'package:ruddr_flutter/src/phone/project_screen.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart' show ViewLinks;
-import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/buttons.dart'
+    show Button, IconButtonGhost;
 
 import '../shell/projects_rail_test.dart' show footNames, projectView, viewLink;
 import '../support/app.dart';
@@ -86,6 +87,36 @@ List<String> overviewRows(WidgetTester tester) => [
 ];
 
 void main() {
+  testWidgets('Given Search in Chats on the phone, '
+      'when you open Find and type zzzquartz, '
+      'then it says Nothing found and offers Clear.', (tester) async {
+    setPhoneDrawingSize(tester);
+    await pumpApp(tester, backend: FakeBackend(chats: [ChatState.search]));
+
+    await tapAndSettle(tester, homeGlass);
+    await typeIn(tester, Home, 'zzzquartz');
+
+    expect(find.text('Nothing found').hitTestable(), findsOneWidget);
+    expect(find.widgetWithText(Button, 'Clear').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets(
+    'Given Search in Chats on the phone and a Find for zzzquartz with no results, '
+    'when you tap Clear under Nothing found, '
+    'then the chat list shows Search again.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: [ChatState.search]));
+      await tapAndSettle(tester, homeGlass);
+      await typeIn(tester, Home, 'zzzquartz');
+
+      await tapAndSettle(tester, find.widgetWithText(Button, 'Clear'));
+
+      expect(homeChats(tester), ['Search']);
+      expect(find.text('Nothing found'), findsNothing);
+    },
+  );
+
   group(
     'Given the chats of five projects on the phone, with their teams, Home in Chats,',
     () {
