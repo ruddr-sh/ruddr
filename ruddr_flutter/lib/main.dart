@@ -22,6 +22,7 @@ import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/desktop_roots.dart';
 import 'src/shell/handed_view.dart';
+import 'src/shell/dialog_folders.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/key_layout_reader.dart';
 import 'src/shell/kept_sends.dart';
@@ -303,6 +304,7 @@ Future<void> main(List<String> args) async {
     builds: offer == null ? builds : null,
     handedView: handedView,
     sends: sends,
+    dialogFolders: desktop ? DialogFoldersFile.here() : null,
     changes: () => KnownChanges.load(
       build: installedBuild,
       asset: changesAsset(rootBundle),
