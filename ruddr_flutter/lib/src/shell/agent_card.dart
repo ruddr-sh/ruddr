@@ -502,14 +502,15 @@ class AgentCard extends ConsumerWidget {
 
     // When a pick counts (picker.md, When a pick applies), and whether it
     // becomes your default as it goes in: a paused chat's at its resume's
-    // launch, a running one's by a switch (L446).
+    // launch, a running one's by a switch (L446). One at rest with no
+    // process takes it at the launch its next turn starts ([Chat.asleep]).
     final paused = row?.paused ?? false;
     final when = paused ? 'its resume' : 'its next turn';
     final sheet = Popover.inSheet(context);
     final picked = pickFoot(
       ref.watch(agentProvider(own)),
       from: sheet ? 'A tap picks from $when' : 'From $when',
-      launch: paused,
+      launch: row?.toResume ?? false,
     );
     // The subscription it runs on, among its agent's it can move to, shown
     // only with two or more, for an agent that takes one, Claude or Grok
@@ -544,7 +545,7 @@ class AgentCard extends ConsumerWidget {
             runsOn: runsOnSubscription,
             movesTo: movesTo,
             pinned: pinned,
-            paused: row.paused,
+            paused: row.toResume,
             subscriptions: subscriptions,
             now: ref.watch(clockProvider).now(),
           )

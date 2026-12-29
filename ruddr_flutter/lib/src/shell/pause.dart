@@ -98,6 +98,9 @@ String heldLabel(Chat? agent) => switch (agent) {
   Chat(handsOver: true) => 'Waiting to go in',
   Chat(paused: true) || Chat(pausing: true) =>
     "Resuming ${teamNameOf(agent)}; this goes in once it's up",
+  // At rest with no process, it resumes for it as a paused one does.
+  Chat(asleep: true) =>
+    "Resuming ${teamNameOf(agent)}; this goes in once it's up",
   null || Chat(agentId: null) || Chat(word: null) => 'Queued',
   _ => 'Waiting to go in',
 };
@@ -105,7 +108,7 @@ String heldLabel(Chat? agent) => switch (agent) {
 /// What Pause offers for a chat, as its header's Pause and its menu show it.
 enum PauseOffer {
   /// A live agent: at rest, at work, or at its own dialog, whose turn the
-  /// pause waits out.
+  /// pause waits out; or one at rest with no process ([Chat.asleep]).
   pause,
 
   /// A paused one.
@@ -129,6 +132,7 @@ PauseOffer pauseOfferOf(Chat chat) => switch (chat) {
   Chat(resuming: true) => PauseOffer.resuming,
   Chat(pausing: true) => PauseOffer.pausing,
   Chat(paused: true) => PauseOffer.resume,
+  Chat(asleep: true) ||
   Chat(agentId: _?, state: AgentState.idle || AgentState.working) ||
   Chat(agentId: _?, stop: AgentStop.ownDialog) => PauseOffer.pause,
   _ => PauseOffer.none,

@@ -44,9 +44,11 @@ final liveTerminalProvider = NotifierProvider.autoDispose
 
 /// Whether [chat]'s agent has a live terminal to watch, as Terminal in its
 /// menu and Ctrl+` ask (A124): one in hc, whose program hasn't exited, while
-/// it isn't paused. The server keeps an exited agent's terminal id, and
-/// refuses to watch it.
+/// it isn't paused; or one that starts as it's opened, at rest with no
+/// process ([Chat.asleep], [OpenScreen.open]). The server keeps an exited
+/// agent's terminal id, and refuses to watch it.
 bool hasLiveTerminal(Chat chat) =>
+    chat.asleep ||
     chat.agentId != null && chat.stop != AgentStop.exited && !chat.paused;
 
 /// A chat's live terminal as it stands: the emulator, which tells the view

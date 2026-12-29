@@ -3288,7 +3288,7 @@ class FakeBackend implements Backend {
         ) ??
         false;
     if (to != null &&
-        (to.paused ||
+        (to.toResume ||
             to.pausing ||
             _starting.contains(chat) ||
             _refused(to) ||
@@ -3310,7 +3310,7 @@ class FakeBackend implements Backend {
       ]);
       if (named != null) {
         woken.add(named.id);
-      } else if (to.paused) {
+      } else if (to.toResume) {
         woken.add(chat);
       }
       return;
@@ -5383,6 +5383,7 @@ class FakeBackend implements Backend {
                 state: AgentState.idle,
                 agentId: null,
                 pausedAt: now,
+                asleep: false,
                 pausing: false,
                 // It takes the interruption of a turn that failed under it,
                 // as the server's pause does: only a restart's pause keeps
@@ -5430,7 +5431,7 @@ class FakeBackend implements Backend {
       ];
       return;
     }
-    if (paused == null || !paused.paused) return;
+    if (paused == null || !paused.toResume) return;
     final now = _clock.now();
     chats = [
       for (final each in _chats)
@@ -5439,12 +5440,14 @@ class FakeBackend implements Backend {
                 state: AgentState.idle,
                 agentId: _newAgent('resumed', chat),
                 pausedAt: null,
+                asleep: false,
                 resuming: false,
                 inPauseAll: false,
               )
             : each,
     ];
-    _lines(paused, at: now, resumed: true);
+    // One at rest with no process has no line of it (S783).
+    if (paused.paused) _lines(paused, at: now, resumed: true);
     _drain(at: now);
     _giveOwed(chat);
   }
@@ -5671,6 +5674,7 @@ class FakeBackend implements Backend {
                 state: AgentState.idle,
                 agentId: null,
                 pausedAt: each.pausedAt ?? now,
+                asleep: false,
                 archivedAt: now,
               )
             : each,
@@ -14201,7 +14205,7 @@ class FakeBackend implements Backend {
   Chat? _pausedNamedIn(Chat to, String text) {
     for (final member in to.members) {
       final chat = _chats.where((each) => each.id == member.chat).firstOrNull;
-      if (chat == null || !chat.paused) continue;
+      if (chat == null || !chat.toResume) continue;
       final at = RegExp('(^|\\W)@${RegExp.escape(member.name)}(?!\\w)');
       if (at.hasMatch(text)) return chat;
     }

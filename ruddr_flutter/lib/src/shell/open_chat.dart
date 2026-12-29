@@ -7,6 +7,7 @@ import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/pairing.dart';
 import 'bring_in.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart' show sidePanelProvider;
 import 'first_minutes.dart' show firstMinutesKnownProvider;
 import 'new_chat.dart';
@@ -169,7 +170,9 @@ class TypeInChat extends Notifier<TypeIn?> {
 }
 
 /// The chat whose agent's screen the chat area shows in place of its thread
-/// (the shell page, emergency), or null while none is.
+/// (the shell page, emergency), or null while none is. One at rest with no
+/// process ([Chat.asleep]) starts as its screen opens, whatever opens it: its
+/// Resume is asked, and its terminal shows once it joins.
 final openScreenProvider = NotifierProvider<OpenScreen, ChatId?>(
   OpenScreen.new,
 );
@@ -185,11 +188,26 @@ class OpenScreen extends Notifier<ChatId?> {
       ref.read(sidePanelProvider.notifier).close();
     }
     state = chat;
+    _starts(chat);
   });
 
   /// Shows [chat]'s again, or none, as the phone's Back goes back to where
   /// it was open ([PhoneLine.back]).
-  void backTo(ChatId? chat) => state = chat;
+  void backTo(ChatId? chat) {
+    state = chat;
+    if (chat != null) _starts(chat);
+  }
+
+  /// Asks [chat]'s Resume, where it's at rest with no process.
+  void _starts(ChatId chat) {
+    final row = ref
+        .read(chatsProvider)
+        .value
+        ?.where((each) => each.id == chat)
+        .firstOrNull;
+    if (row == null || !row.asleep || row.resuming) return;
+    ref.read(chatActionsProvider).resume(chat);
+  }
 
   /// Goes back to the chat.
   void close() => state = null;

@@ -128,6 +128,7 @@ class PauseSteps extends HookConsumerWidget {
             step: shown.all.step,
             held: shown.all.held,
             counted: shown.all.counted,
+            named: shown.all.named,
             restartedAt: shown.all.restartedAt,
             done: {
               ...shown.all.done,
@@ -256,8 +257,10 @@ class PauseSteps extends HookConsumerWidget {
     final count = CrossFade(
       alignment: Alignment.centerRight,
       child: Text.rich(
-        key: ValueKey(asks),
-        asks
+        key: ValueKey((asks, all.named)),
+        !all.named
+            ? const TextSpan()
+            : asks
             ? TextSpan(
                 text: agentsInChats(
                   all.counted.length,

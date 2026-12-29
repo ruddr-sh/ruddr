@@ -112,7 +112,7 @@ void main() {
 
     testWidgets(
       "when the bar's count is clicked, "
-      'then its part on an older version says how many, and that each moves to the version installed once it rests.',
+      'then its part on an older version says how many, and that each moves to the version installed with its next message (the owner, 2026-12-25).',
       (tester) async {
         await openAtInterrupted(
           tester,
@@ -122,8 +122,8 @@ void main() {
 
         expect(
           inPanel(
-            '2 agents in 1 chat. Each moves to the version installed once it '
-            'rests.',
+            '2 agents in 1 chat. Each moves to the version installed with '
+            'its next message.',
           ),
           findsOneWidget,
         );

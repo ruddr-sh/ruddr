@@ -169,26 +169,28 @@ String runningLabel(String command, String? time) =>
 /// Whether [member] was just started: its row has no terminal yet, nor says
 /// it had one ([Chat.hadTerminal]), and its transcript nothing, so that hc
 /// has no word for it, nor its start shows ([Chat.starting]), which has one.
-/// One paused or pausing, whose terminal has gone or goes, wasn't.
+/// One paused or pausing, or at rest with no process ([Chat.toResume]), whose
+/// terminal has gone or goes, wasn't.
 bool isStarting(Chat member) =>
     !member.starting &&
     member.agentId == null &&
     member.state != AgentState.stopped &&
-    !member.paused &&
+    !member.toResume &&
     !member.pausing &&
     !member.hadTerminal &&
     member.latest == null;
 
 /// Whether [member]'s chat has ended: its agent left its terminal after it
 /// started, as its row says it had one ([Chat.hadTerminal]) or its
-/// transcript says, and didn't stop. One paused, or pausing, never has: its
-/// session stays to resume (SPEC §21); nor one that starts again, before its
-/// terminal comes ([Chat.starting]).
+/// transcript says, and didn't stop. One paused or pausing, or at rest with
+/// no process ([Chat.toResume]), never has: its session stays to resume (SPEC
+/// §21); nor one that starts again, before its terminal comes
+/// ([Chat.starting]).
 bool hasEnded(Chat member) =>
     !member.starting &&
     member.agentId == null &&
     member.state != AgentState.stopped &&
-    !member.paused &&
+    !member.toResume &&
     !member.pausing &&
     (member.hadTerminal || member.latest != null);
 

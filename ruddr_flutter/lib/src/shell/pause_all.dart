@@ -71,6 +71,7 @@ class PauseAll {
     required this.held,
     this.counted = const [],
     this.done = const {},
+    this.named = true,
     this.restartedAt,
   });
 
@@ -86,6 +87,11 @@ class PauseAll {
 
   /// Which of [counted] are done: stopped, or back.
   final Set<ChatId> done;
+
+  /// Whether the server named whom its step counts: not from your Resume all
+  /// until it says whom it brings back, as those at rest aren't among them
+  /// (S783), so that nothing says a number yet.
+  final bool named;
 
   /// While a restart of the machine brings them back, when it restarted.
   final DateTime? restartedAt;
@@ -109,6 +115,7 @@ class PauseAll {
   bool operator ==(Object other) =>
       other is PauseAll &&
       other.step == step &&
+      other.named == named &&
       other.restartedAt == restartedAt &&
       setEquals(other.done, done) &&
       DrawnChats(other.held) == DrawnChats(held) &&
@@ -117,6 +124,7 @@ class PauseAll {
   @override
   int get hashCode => Object.hash(
     step,
+    named,
     restartedAt,
     Object.hashAllUnordered(done),
     DrawnChats(held),
@@ -242,10 +250,13 @@ class ResumesAfterRestartSwitch extends Notifier<bool?> {
 
 /// What you asked of Pause all on this device, until its chats say the
 /// rest: Pause now, and the chats Resume all brings back, as the server
-/// answered them, or until it does, those it held as you pulled it. A
+/// answered them, [named], or until it does, those it held as you pulled it. A
 /// server that tells whom it brings back ([PauseAllTold.returning]) says the
 /// second itself from there.
-typedef PauseAllAsked = ({bool hurried, List<ChatId>? resuming});
+typedef PauseAllAsked = ({
+  bool hurried,
+  ({List<ChatId> chats, bool named})? resuming,
+});
 
 final pauseAllAsksProvider = NotifierProvider<PauseAllAsks, PauseAllAsked>(
   PauseAllAsks.new,
@@ -274,8 +285,9 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
         state.hurried &&
         (holds?.isNotEmpty ?? chats.any((chat) => chat.inPauseAll));
     final resuming = switch (state.resuming) {
-      final ids? when returningOf(ids, chats).any((chat) => !cameBack(chat)) =>
-        ids,
+      final asked?
+          when returningOf(asked.chats, chats).any((chat) => !cameBack(chat)) =>
+        asked,
       _ => null,
     };
     if (hurried != state.hurried || resuming != state.resuming) {
@@ -328,17 +340,17 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
   }
 
   /// Resume all, or Pause all's Cancel: every agent it stopped comes back,
-  /// and what didn't stop yet runs on. [held], the chats it holds now, are
-  /// those the bar counts back until the server says whom it brings back.
+  /// and what didn't stop yet runs on. [held], the chats it holds now, stand
+  /// for those until the server says whom it brings back, with no number.
   /// Completes once it answered, or failed, which is reported: whether any
   /// is still to come back is then [pauseAllProvider]'s to say.
   Future<void> resumeAll(List<ChatId> held) async {
     final press = ref.read(pcPressProvider);
-    state = (hurried: false, resuming: held);
+    state = (hurried: false, resuming: (chats: held, named: false));
     try {
       final back = await ref.read(backendProvider).resumeAll();
       if (!ref.mounted || state.resuming == null) return;
-      state = (hurried: state.hurried, resuming: back);
+      state = (hurried: state.hurried, resuming: (chats: back, named: true));
       _settle();
     } catch (error, stack) {
       if (ref.mounted) state = (hurried: state.hurried, resuming: null);
@@ -347,9 +359,14 @@ class PauseAllAsks extends Notifier<PauseAllAsked> {
   }
 }
 
-/// The chats of [ids] in [chats], in [ids]' order, those gone left out.
+/// The chats of [ids] in [chats], in [ids]' order, those gone left out, and
+/// those let go of at rest ([Chat.asleep]), whom Resume all and a restart
+/// don't start.
 List<Chat> returningOf(List<ChatId> ids, List<Chat> chats) {
-  final byId = {for (final chat in chats) chat.id: chat};
+  final byId = {
+    for (final chat in chats)
+      if (!chat.asleep) chat.id: chat,
+  };
   return [for (final id in ids) ?byId[id]];
 }
 
@@ -407,7 +424,7 @@ class PauseAllStands extends Notifier<PauseAll> {
     final heldIds = {for (final chat in held) chat.id};
     _readReturn(told, chats, heldIds);
     final returning = returningOf(
-      _returning.isEmpty ? asked.resuming ?? const [] : _returning,
+      _returning.isEmpty ? asked.resuming?.chats ?? const [] : _returning,
       chats,
     );
     if (told == null) {
@@ -428,6 +445,7 @@ class PauseAllStands extends Notifier<PauseAll> {
         held: held,
         counted: returning,
         done: back,
+        named: _returning.isNotEmpty || (asked.resuming?.named ?? true),
         restartedAt: _restartedAt,
       );
     }
@@ -510,8 +528,9 @@ String agentsInChats(int count, int chats) =>
 
 /// What the status bar and the phone's foot say of [all] at [now] (the
 /// shell page, pausing and paused): how many have stopped while it pauses;
-/// when, and what, it paused; how many are back as it resumes; nothing
-/// while it holds no chat.
+/// when, and what, it paused; how many are back as it resumes, once the
+/// server named whom it brings back ([PauseAll.named]); nothing while it
+/// holds no chat.
 String? pauseAllWords(PauseAll all, DateTime now) => switch (all.step) {
   PauseAllStep.none => null,
   PauseAllStep.pausing =>
@@ -520,6 +539,7 @@ String? pauseAllWords(PauseAll all, DateTime now) => switch (all.step) {
     whenLabelOf('Paused', all.pausedAt ?? now, now),
     agentsInChats(all.held.length, all.chats),
   ].join(' · '),
+  PauseAllStep.resuming when !all.named => 'Resuming',
   PauseAllStep.resuming =>
     'Resuming · ${all.done.length} of ${all.counted.length} back',
 };
@@ -1110,7 +1130,9 @@ class PausingSheet extends HookConsumerWidget {
       final count = agentsInChats(older.length, listedChats(older).length);
       return (
         title: 'On an older version',
-        intro: '$count. Each moves to the version installed once it rests.',
+        intro:
+            '$count. Each moves to the version installed with its next '
+            'message.',
         body: [
           for (final (index, (kind, newer, chats)) in _byVersion(
             older,

@@ -130,11 +130,7 @@ class EmergencyScreen extends HookConsumerWidget {
                 ),
               ),
               under: Text(
-                [
-                  chat.name,
-                  if (chat.project.isNotEmpty) chat.project,
-                  ?chat.word,
-                ].join(' · '),
+                screenLineOf(chat),
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,

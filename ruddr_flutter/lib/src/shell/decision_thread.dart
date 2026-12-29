@@ -906,9 +906,9 @@ String? awayNameOf(Chat agent) =>
 
 /// Whether [agent], a chat's, takes none of your notes until it is back,
 /// which never resumes for them: it is paused or pausing, or has no
-/// terminal.
+/// terminal. One at rest with no process starts for them ([Chat.asleep]).
 bool awayFromNotes(Chat agent) =>
-    agent.paused || agent.pausing || agent.agentId == null;
+    agent.paused || agent.pausing || agent.agentId == null && !agent.asleep;
 
 /// What a note is on in its page, as its card there says it (page 9's
 /// `.card .on`): `On “Mark all read”`, the element's words stronger, and

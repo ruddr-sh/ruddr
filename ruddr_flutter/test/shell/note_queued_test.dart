@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 
 import '../support/app.dart';
+import '../support/asleep.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/motion.dart';
@@ -31,6 +32,9 @@ final designPagesPaused = PagesPage.chat.copyWith(
   agentId: null,
   pausedAt: DateTime(2026, 11, 6, 14),
 );
+
+/// Design pages at rest with no process, which starts for your note (S783).
+final designPagesAsleep = asleep(PagesPage.chat);
 
 /// The card state's chats with Design pages as [designPages].
 List<Chat> chatsWith(Chat designPages) => [
@@ -278,6 +282,28 @@ void main() {
       );
     });
   });
+
+  testWidgets(
+    'Given the decisions page going at once, Design pages at rest with no process and given no notes yet, '
+    'when a note is written on the rule and sent given the window, '
+    'then its line says Queued, as for any chat at rest, never till it is back.',
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.atOnce,
+        view: PagesPage.v1Talked,
+      );
+      backend.chats = chatsWith(designPagesAsleep);
+      backend.notesHeldFor.add(PagesPage.chat.id);
+      final web = webWith();
+      await startWithPage(tester, backend, web);
+      await openPageExpanded(tester);
+      await noteTheRule(tester, web);
+
+      await sendNote(tester, 'Shorter?');
+
+      expect(queuedInPage('Queued'), findsOneWidget);
+    },
+  );
 
   group("Given P8 in the side panel, Design pages' agent paused,", () {
     late FakeBackend backend;
