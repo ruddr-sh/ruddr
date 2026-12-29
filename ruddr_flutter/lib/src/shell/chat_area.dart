@@ -27,6 +27,7 @@ import '../widgets/own_layer.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/thread_keyboard.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/laid_out.dart';
@@ -1289,7 +1290,10 @@ class ChatBody extends HookConsumerWidget {
           ),
           if (answered != null)
             LayoutId(id: ComposerPart.over, child: quiet(answered)),
-          LayoutId(id: ComposerPart.above, child: thread),
+          LayoutId(
+            id: ComposerPart.above,
+            child: draft == null ? thread : ThreadKeyboard(child: thread),
+          ),
           if (tab != null) LayoutId(id: ComposerPart.staged, child: quiet(tab)),
         ],
       ),

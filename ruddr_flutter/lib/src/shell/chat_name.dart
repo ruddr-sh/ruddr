@@ -217,6 +217,7 @@ class NameInPlace extends HookWidget {
     this.unchanged,
     this.refusal,
     this.onEdited,
+    this.takeTap,
   });
 
   /// The name shown.
@@ -249,6 +250,9 @@ class NameInPlace extends HookWidget {
 
   /// Tells once you type in the field, or as it closes.
   final VoidCallback? onEdited;
+
+  /// Whether a tap on the shown name has already been handled.
+  final bool Function()? takeTap;
 
   @override
   Widget build(BuildContext context) {
@@ -351,7 +355,9 @@ class NameInPlace extends HookWidget {
         cursor: SystemMouseCursors.text,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: startEditing,
+          onTap: () {
+            if (takeTap?.call() != true) startEditing();
+          },
           child: Text(
             name,
             maxLines: 1,

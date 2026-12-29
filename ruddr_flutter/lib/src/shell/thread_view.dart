@@ -46,6 +46,7 @@ import '../widgets/room_above.dart';
 import '../widgets/room_below.dart';
 import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
+import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import 'attention.dart';
@@ -2018,7 +2019,10 @@ class _ThreadFrame extends StatelessWidget {
               },
               child: ThumbHeld(
                 held: hold.thumbHeld,
-                child: ReadSelection(chat: chat, child: const _FaceOver()),
+                child: ReadSelection(
+                  chat: chat,
+                  child: const ThreadKeyboard(child: _FaceOver()),
+                ),
               ),
             ),
           ),

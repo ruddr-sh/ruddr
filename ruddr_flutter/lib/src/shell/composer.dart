@@ -31,6 +31,7 @@ import '../widgets/least_height.dart' show FootRoom, GiveWay, RenderLeastHeight;
 import '../widgets/own_menu.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -2711,11 +2712,13 @@ class MessageBox extends HookConsumerWidget {
     // Told apart from a key's step ([ComposerText.pressed]): a mouse puts the
     // caret as it goes down, a finger as it lifts, in what comes right after
     // the field hears it.
-    final pressed = Listener(
-      onPointerDown: (_) => controller.pressed = true,
-      onPointerUp: (_) => scheduleMicrotask(() => controller.pressed = false),
-      onPointerCancel: (_) => controller.pressed = false,
-      child: field,
+    final pressed = ThreadKeyboard.composer(
+      child: Listener(
+        onPointerDown: (_) => controller.pressed = true,
+        onPointerUp: (_) => scheduleMicrotask(() => controller.pressed = false),
+        onPointerCancel: (_) => controller.pressed = false,
+        child: field,
+      ),
     );
 
     final sends =

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme/form_factor.dart';
+import '../widgets/thread_keyboard.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -267,7 +268,12 @@ class FramedMessage extends StatelessWidget {
         onTapUpOutside: frame.upOutside,
         child: GestureDetector(
           behavior: phone ? HitTestBehavior.opaque : null,
-          onTap: phone ? frame.tap : null,
+          onTap: phone
+              ? () {
+                  ThreadKeyboard.tappedWords(context);
+                  frame.tap();
+                }
+              : null,
           child: child,
         ),
       ),
