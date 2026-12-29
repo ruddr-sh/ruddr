@@ -4319,6 +4319,7 @@ final class AgentService {
     await _resynced.close();
     await _pauseAllMoves.close();
     await _chatChanges.close();
+    await _linksRemoved.close();
     await _chats.close();
     await _draftChanges.close();
     await _comingIn.close();
@@ -6373,6 +6374,7 @@ final class AgentService {
           columns: (t) => [t.removedLinks],
         );
       });
+      if (!_linksRemoved.isClosed) _linksRemoved.add(chatId);
     });
     final tracked = _linkRemovals[chatId] = removed.then<void>(
       (_) {},
@@ -7146,6 +7148,11 @@ final class AgentService {
   /// from its team (S67); and each chat deleted ([forget]), as gone, its
   /// last row, once it's out of [chats] (S161).
   Stream<ChatChange> get chatChanges => _chatChanges.stream;
+
+  /// Each chat whose Pages you took a link off ([removeLink]), once it's
+  /// kept.
+  Stream<int> get linksRemoved => _linksRemoved.stream;
+  final _linksRemoved = StreamController<int>.broadcast(sync: true);
 
   /// Creates the chat row and starts its agent (§8). Returns once hc runs it;
   /// readiness follows on the fleet.

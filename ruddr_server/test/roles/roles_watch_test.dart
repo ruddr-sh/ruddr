@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
@@ -8,7 +10,8 @@ import '../projects/support/folders.dart';
 import '../support/file_watchers.dart';
 
 /// The roles and the team templates' files followed as anyone writes them
-/// (A569): Roles and teams and New team read them again as they're told.
+/// (A569): Roles and teams and New team read them again as they're told, and
+/// what they read then has the write (S808).
 void main() {
   late String root;
 
@@ -111,6 +114,28 @@ void main() {
           expect(told, hasLength(3));
         },
       );
+    },
+  );
+
+  test(
+    'Given your reviewer on Codex, listed, and watched, '
+    'when an agent has it run on Claude, and the roles are listed as that\'s told, '
+    'then it\'s listed on Claude.',
+    () async {
+      final roles = Roles(directory: '$root/roles', teams: '$root/teams');
+      addTearDown(roles.close);
+      await roles.list();
+      final told = StreamIterator(roles.watch());
+      addTearDown(told.cancel);
+      await told.moveNext();
+      await File(
+        '$root/roles/reviewer.md',
+      ).writeAsString('---\nagent: claude\n---\nYou review.\n');
+      await told.moveNext();
+
+      final listed = await roles.list();
+
+      expect(listed.single.agent, AgentKind.claude);
     },
   );
 

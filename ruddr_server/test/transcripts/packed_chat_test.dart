@@ -303,8 +303,8 @@ void main() {
           moves = await chatOf(
             120,
             packed: true,
-            reading: (adapter) => _AsRead(adapter, (line) {
-              if (resumed || !line.contains('Is berth 60 free?')) return;
+            reading: (adapter) => _AsRead(adapter, (said) {
+              if (resumed || said != 'Is berth 60 free?') return;
               resumed = true;
               final path = moves.pathOf('harbor');
               writesAgain(path);
@@ -345,17 +345,18 @@ void main() {
   );
 }
 
-/// [_adapter], telling [_read] of each line as it's read.
+/// [_adapter], telling [_read] what each item says as it's read.
 final class _AsRead implements TranscriptAdapter {
   _AsRead(this._adapter, this._read);
 
   final TranscriptAdapter _adapter;
-  final void Function(String line) _read;
+  final void Function(String said) _read;
 
   @override
   TranscriptEntry parse(String line) {
-    _read(line);
-    return _adapter.parse(line);
+    final entry = _adapter.parse(line);
+    if (entry case ItemEntry(item: ChatItem(:final text?))) _read(text);
+    return entry;
   }
 
   @override

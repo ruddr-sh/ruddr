@@ -105,9 +105,12 @@ final class ApprovalWorld {
     );
     final lines = ApprovalLines(
       agents: agents,
-      // Its writes wait while a test holds them.
+      // Its writes wait while a test holds them, and its reads of a chat's
+      // lines too, unless they're let go.
       withSession: <T>(action) async {
-        await lineWrites.held?.future;
+        if (!lineWrites.readsGo || T != List<ApprovalLine>) {
+          await lineWrites.held?.future;
+        }
         return withSession(action);
       },
       now: now,
@@ -222,8 +225,13 @@ final class ApprovalWorld {
     return agent;
   }
 
-  /// Holds the writes of the Allow?s' lines until [releaseLineWrites].
-  void holdLineWrites() => _lineWrites.held ??= Completer<void>();
+  /// Holds the writes of the Allow?s' lines until [releaseLineWrites]; the
+  /// reads of a chat's too, unless [readsGo].
+  void holdLineWrites({bool readsGo = false}) {
+    _lineWrites
+      ..readsGo = readsGo
+      ..held ??= Completer<void>();
+  }
 
   /// Lets the held writes of the Allow?s' lines go.
   void releaseLineWrites() {
@@ -479,6 +487,9 @@ final class _AgentsClock {
 /// Whether a test holds the writes of the Allow?s' lines, and until when.
 final class _LineWrites {
   Completer<void>? held;
+
+  /// Whether the reads of a chat's lines go while they are.
+  var readsGo = false;
 }
 
 /// Claude's call of Bash on [command], as it writes it while its Allow?

@@ -5,6 +5,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
@@ -53,8 +54,9 @@ final class AgentMoves {
   /// labelled no session yet; its pages read by [pager] when given, with
   /// Ruddr's own lines among them, [recordedLines]', your messages' images
   /// kept in [images], and [others], chats another agent's message can come
-  /// from or go to, each by the terminal it ran in. Its map is kept in the
-  /// folder [maps] when given, else in memory alone.
+  /// from or go to, each by the terminal it ran in; its pages' lines read by
+  /// [readAside] when given. Its map is kept in the folder [maps] when given,
+  /// else in memory alone.
   static Future<AgentMoves> start(
     TestSessionBuilder sessionBuilder, {
     required AgentKind agent,
@@ -66,6 +68,7 @@ final class AgentMoves {
     Map<String, Chat> others = const {},
     Map<AgentKind, String> homes = const {},
     String Function(AgentKind kind)? loginsOf,
+    ReadAside readAside = readOnLoop,
   }) async {
     final folder = await Directory.systemTemp.createTemp('moves.');
     addTearDown(() => folder.delete(recursive: true));
@@ -102,6 +105,7 @@ final class AgentMoves {
       senderChat: (terminal, at) => others[terminal]?.id,
       teamTarget: (_, _, printed) =>
           others.values.any((chat) => chat.id == printed) ? printed : null,
+      readAside: readAside,
     );
     final service = serviceOn(itsMaps: true);
     moves = AgentMoves._(

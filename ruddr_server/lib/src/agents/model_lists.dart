@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_client/efforts.dart';
 import 'package:yaml/yaml.dart';
 
+import '../decisions/ref_follow.dart';
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
 import 'agent_programs.dart';
@@ -52,7 +53,8 @@ typedef StartsOn = ({String model, String id, String? effort});
 /// while its list was never read and none is kept, as a test's settings
 /// give them; the server's own name none.
 ///
-/// Read again whenever the file changed, so an edit counts with no restart.
+/// Read again whenever the file changed, so an edit counts with no restart:
+/// told so once it's followed ([start]), else looked at as it's asked for.
 /// A file that is missing or isn't the lists gives none, logged. After an
 /// agent's own, any model a role's file names ([roles]) that none of them
 /// is, by its id. Each agent's list says its own default ([startsOnOf],
@@ -93,8 +95,40 @@ final class ModelLists {
   /// What the file was when it was read: its modification time and size.
   String? _readAt;
 
+  /// Follows the file from [start], and whether it may have changed since
+  /// it was last looked at: always, until it's followed.
+  RefFollow? _follow;
+  var _moved = true;
+
+  /// How often the file is looked at where no watch can start on it.
+  static const _every = Duration(seconds: 5);
+
+  /// Follows the file (S808): it's looked at as it changes, and no more at
+  /// each name of a model that's asked of it, 58 of them for one card.
+  Future<void> start() async {
+    _follow = await RefFollow.file(
+      path: path,
+      every: _every,
+      moved: () => _moved = true,
+      failed: (error) => _log(
+        'could not watch $path (${error.runtimeType}): it is looked at every '
+        '${_every.inSeconds} s',
+      ),
+    );
+  }
+
+  /// Follows the file no more.
+  Future<void> close() async {
+    final follow = _follow;
+    _follow = null;
+    _moved = true;
+    await follow?.stop();
+  }
+
   /// Each agent's list as the file holds it now.
   Map<AgentKind, AgentList> get current {
+    if (!_moved) return _lists;
+    _moved = _follow == null;
     final stat = FileStat.statSync(path);
     final missing = stat.type == FileSystemEntityType.notFound;
     final now = missing

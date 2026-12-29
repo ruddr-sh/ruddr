@@ -248,7 +248,10 @@ final class _Told implements TranscriptReading {
       'artifacts': final Map<String, Object?> artifacts,
       'last': final Object? last,
     }) {
-      final told = _Told()..readTo = readTo;
+      final told = _Told()
+        ..readTo = readTo
+        .._keptTo = readTo
+        .._news = false;
       for (final MapEntry(key: url, :value) in links.entries) {
         if (value case {'at': final String at, 'title': final String? title}) {
           final time = DateTime.tryParse(at);
@@ -304,6 +307,26 @@ final class _Told implements TranscriptReading {
   @override
   int readTo = 0;
 
+  /// Where it had read to as its file kept it, and whether it was told
+  /// anything since, or was never kept.
+  var _keptTo = 0;
+  var _news = true;
+
+  /// How far it reads with nothing told before its file is written again,
+  /// for where to read on from alone.
+  static const _farFromKept = 4 * 1024 * 1024;
+
+  /// Whether its file is written again now (S808): once it was told a link
+  /// or an artifact, or has read far past where the file says it had. It's
+  /// read at each turn's end, and the lines of one that tells none are
+  /// quickly read again after a restart.
+  bool keeps() {
+    if (!_news && (readTo - _keptTo).abs() < _farFromKept) return false;
+    _keptTo = readTo;
+    _news = false;
+    return true;
+  }
+
   /// Never: one kept under another [rule] is read anew.
   @override
   bool get outdated => false;
@@ -346,6 +369,7 @@ final class _Told implements TranscriptReading {
   };
 
   void went(_Found found, DateTime at) {
+    _news = true;
     if (_artifact.hasMatch(found.url)) {
       published(found.url, at, title: found.words);
       return;
@@ -372,6 +396,7 @@ final class _Told implements TranscriptReading {
     String? path,
     int? version,
   }) {
+    _news = true;
     final kept = artifacts[url];
     if (kept == null) {
       artifacts[url] = _Published(at)
@@ -484,6 +509,7 @@ final class ChatLinkReader {
         fromJson: (json, _) => _Told.fromJson(json),
         takerOf: _Told.takerOf,
         directory: directory,
+        keeps: (told) => told.keeps(),
         log: log,
       );
 

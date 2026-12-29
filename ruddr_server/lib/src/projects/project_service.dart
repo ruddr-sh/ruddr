@@ -11,10 +11,13 @@ import '../agents/send_once.dart';
 import '../chats/box_drafts.dart'
     show BoxDrafts, BoxSend, DraftTyped, typedWhen;
 import '../chats/chat_images.dart';
+import '../decisions/ref_follow.dart';
+import '../file_watch.dart';
 import '../generated/protocol.dart';
 import '../github/github_client.dart';
 import '../github/github_words.dart';
 import '../github/unanswered.dart';
+import '../held_read.dart';
 import '../server_clock.dart';
 import 'note_parts.dart';
 import 'repositories.dart';
@@ -81,6 +84,8 @@ final class ProjectService {
     this.home,
     this.windowsHome,
     this.gitHub,
+    this.every = const Duration(seconds: 5),
+    this.hearsWrites = tellsWrites,
     String git = 'git',
     Map<String, String>? environment,
     DateTime Function()? now,
@@ -113,6 +118,13 @@ final class ProjectService {
   /// GitHub, as your gh login, which Post as an issue writes to (S150);
   /// none, and it's refused.
   final GitHubClient? gitHub;
+
+  /// How often a project's folder no watch can start on is read instead.
+  final Duration every;
+
+  /// Whether a watch of a folder hears every write there ([tellsWrites]):
+  /// a project's whose doesn't is read at each ask.
+  final Future<bool> Function(String folder) hearsWrites;
 
   /// Chat [chatId]'s name as the rail shows it, for a flag's author
   /// (S150): the rail's, set as the server starts; none, and none is
@@ -148,6 +160,11 @@ final class ProjectService {
         sync: true,
       );
 
+  /// The folder each project leaves, once it's moved to its new one
+  /// ([moved]): what's held of its files there is let go of (S808).
+  Stream<String> get leftFolders => _left.stream;
+  final _left = StreamController<String>.broadcast(sync: true);
+
   /// How many folders [complete] answers at most.
   static const completions = 30;
 
@@ -178,17 +195,31 @@ final class ProjectService {
   /// that comes as the server starts never finds a project missing.
   final _read = Completer<void>();
 
-  /// Reads the projects kept, and removes the images of the notes that no row
-  /// names, which a stop or the disk left (S802).
+  /// Reads the projects kept, with how many notes each has, and removes the
+  /// images of the notes that no row names, which a stop or the disk left
+  /// (S802).
   Future<void> start() async {
     try {
       final rows = await withSession(
         (session) => Project.db.find(session, orderBy: (t) => t.id),
       );
+      final notes = await withSession(
+        (session) async => {
+          for (final row in rows)
+            row.id!: await Note.db.count(
+              session,
+              where: (t) =>
+                  t.projectId.equals(row.id) & t.deletedAt.equals(null),
+            ),
+        },
+      );
       _projects
         ..clear()
         ..addAll(rows);
       await _sweepImages();
+      _notes
+        ..clear()
+        ..addAll(notes);
       if (!_read.isCompleted) _read.complete();
     } on Object catch (error, stack) {
       if (!_read.isCompleted) _read.completeError(error, stack);
@@ -323,7 +354,7 @@ final class ProjectService {
     final before = {for (final project in _projects) project.id};
     final id = await _projectFor(path, name: name, color: colour);
     if (!before.contains(id)) made?.call();
-    return _counted(_project(id!));
+    return _view(_project(id!));
   });
 
   /// Gives project [projectId] [color], `#rrggbb` in any case (S106; its
@@ -342,7 +373,7 @@ final class ProjectService {
       (t) => [t.color],
     );
     _log('project ${kept.id} takes $colour');
-    final view = await _counted(kept);
+    final view = await _view(kept);
     _changes.add(ProjectEvent(kind: ProjectEventKind.changed, project: view));
     return view;
   });
@@ -557,7 +588,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
           (t) => [t.pickedRepository],
         );
         _log('project $projectId reads $picked on GitHub, as you picked');
-        final view = await _counted(kept);
+        final view = await _view(kept);
         _changes.add(
           ProjectEvent(kind: ProjectEventKind.changed, project: view),
         );
@@ -569,7 +600,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// Throws [AgentException] `notFound` for no such project.
   Future<ProjectView> view(int projectId) async {
     await _read.future;
-    return _counted(_project(projectId));
+    return _view(_project(projectId));
   }
 
   /// Whether a project's folder is [folder] (S129).
@@ -596,7 +627,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         _changes.add(
           ProjectEvent(
             kind: ProjectEventKind.changed,
-            project: await _counted(project),
+            project: await _view(project),
           ),
         );
       });
@@ -614,19 +645,21 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     required String name,
   }) => _find(() async {
     await _read.future;
-    _project(projectId);
+    final was = _project(projectId).folder;
     final kept = await _change(
       projectId,
       (project) => project.copyWith(folder: folder, gitDir: gitDir, name: name),
       (t) => [t.folder, t.gitDir, t.name],
     );
+    if (was != folder) _left.add(was);
     _remotes.remove(projectId);
     _locals.remove(projectId);
+    _letGoFolder(projectId);
     _log('project $projectId is $name, at $folder');
     _changes.add(
       ProjectEvent(
         kind: ProjectEventKind.changed,
-        project: await _counted(kept),
+        project: await _view(kept),
       ),
     );
     return kept;
@@ -733,8 +766,8 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// place that answers it (S106, S212), so no read misses an adoption.
   /// One made of a folder in no repository takes the git directory of the
   /// repository whose top its folder has become, kept as its own
-  /// ([_adopt]), and is told as changed; else it's as given. Two reads at
-  /// once both adopt it, the same git directory, as S106's reads did.
+  /// ([_adopt]), and is told as changed, once however many reads find it so
+  /// at once; else it's as given.
   Future<Project> _repositoryOf(Project project) async => project.gitDir != null
       ? project
       : await _nowARepository(project) ?? project;
@@ -750,11 +783,51 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     return _adopt(project, repository.gitDir);
   }
 
+  /// Follows the file at [path] of a project's, as it, or a folder it's in,
+  /// comes and goes too.
+  Future<RefFollow> _followOf(String path, void Function() moved) =>
+      RefFollow.file(
+        path: path,
+        comes: true,
+        hears: hearsWrites,
+        every: every,
+        moved: moved,
+        failed: (error) => _log(
+          'could not watch what $path is in (${error.runtimeType}): it is '
+          'read every ${every.inSeconds} s',
+        ),
+      );
+
+  /// Holds what project [projectId]'s folder said no more, as it's another
+  /// folder now.
+  void _letGoFolder(int projectId) {
+    if (_configs.remove(projectId) case final held?) unawaited(held.close());
+  }
+
+  /// Follows the projects' folders no more.
+  Future<void> close() async {
+    final held = [..._configs.values];
+    _configs.clear();
+    await Future.wait([for (final each in held) each.close()]);
+  }
+
   /// Keeps [gitDir] as [project]'s, made of its folder before git was
   /// (S106): its worktrees and its clones find it by it, after a restart
-  /// too, and the app is told it as changed, a repository now (S212).
-  /// Returns it as kept.
+  /// too, and the app is told it as changed, a repository now (S212), once
+  /// however many reads find it so at once. Returns it as kept.
   Future<Project> _adopt(Project project, String gitDir) async {
+    final id = project.id!;
+    if (_project(id) case final now when now.gitDir != null) return now;
+    return _adopting[id] ??= _adopted(project, gitDir).whenComplete(() {
+      // Not returned: it's the very future that would then wait for it.
+      unawaited(_adopting.remove(id));
+    });
+  }
+
+  /// The adoptions under way, by their projects' ids.
+  final _adopting = <int, Future<Project>>{};
+
+  Future<Project> _adopted(Project project, String gitDir) async {
     final kept = await _change(
       project.id!,
       (project) => project.copyWith(gitDir: gitDir),
@@ -764,7 +837,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     _changes.add(
       ProjectEvent(
         kind: ProjectEventKind.changed,
-        project: await _counted(kept),
+        project: await _view(kept),
       ),
     );
     return kept;
@@ -868,7 +941,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     _changes.add(
       ProjectEvent(
         kind: ProjectEventKind.changed,
-        project: await _view(project, 0),
+        project: await _view(project),
       ),
     );
     return project.id!;
@@ -891,47 +964,28 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   }
 
   /// The projects, in the order they were made, each with its notes'
-  /// count.
+  /// count, from what's held of each (S808).
   Future<List<ProjectView>> list() async {
     await _read.future;
-    final counts = <int, int>{};
-    final notes = await withSession(
-      (session) =>
-          Note.db.find(session, where: (t) => t.deletedAt.equals(null)),
-    );
-    for (final note in notes) {
-      counts[note.projectId] = (counts[note.projectId] ?? 0) + 1;
-    }
-    return [
-      for (final project in _projects)
-        await _view(project, counts[project.id] ?? 0),
-    ];
+    return Future.wait([for (final project in _projects) _view(project)]);
   }
 
-  /// [project] as the app shows it, with its notes' count.
-  Future<ProjectView> _counted(Project project) async {
-    final notes = await withSession(
-      (session) => Note.db.count(
-        session,
-        where: (t) => t.projectId.equals(project.id) & t.deletedAt.equals(null),
-      ),
-    );
-    return _view(project, notes);
-  }
-
-  /// [project] as the app shows it, with [notes] notes, its rename while
-  /// it runs, whether it's a repository, as its folder holds one now
-  /// ([_repositoryOf]), and its repository on GitHub.
-  Future<ProjectView> _view(Project project, int notes) async {
+  /// [project] as the app shows it, with how many notes it has, its rename
+  /// while it runs, whether it's a repository, and its repository on
+  /// GitHub, as its git config was last read, which is read again as it
+  /// changes ([_heldLocalOf]; S808). One in no repository is looked at now.
+  Future<ProjectView> _view(Project project) async {
     final now = await _repositoryOf(project);
-    final read = await _readOf(now);
+    final read = now.gitDir == null
+        ? (gitHub: null, fork: null)
+        : await _readOf(now, held: true);
     return ProjectView(
       id: now.id!,
       name: now.name,
       folder: now.folder,
       palette: now.palette,
       color: now.color,
-      notes: notes,
+      notes: _notes[now.id] ?? 0,
       renaming: _renaming[now.id],
       gitHub: read.gitHub,
       gitHubFork: read.fork,
@@ -940,6 +994,14 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       notesMovedAt: _notesMovedAt[now.id],
     );
   }
+
+  /// How many notes each project has, by its id: read as the server starts,
+  /// then moved by each note made, moved and deleted (S808).
+  final _notes = <int, int>{};
+
+  /// Counts [more] notes in project [projectId], or as many fewer.
+  void _noted(int projectId, int more) =>
+      _notes[projectId] = (_notes[projectId] ?? 0) + more;
 
   /// When a note of each project last changed, or moved into it or out of it
   /// (S501, A608), by its id: kept while the server runs, each later than the
@@ -962,14 +1024,16 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   /// reads nothing until it's back. A project GitHub was never asked about reads
   /// as gh would until GitHub answers; with [ask], it's asked then, in the
   /// background, once for each state of its config, when its folder has
-  /// more than one remote on GitHub.
+  /// more than one remote on GitHub. With [held], what shows the project,
+  /// its config as it was last read ([_heldLocalOf]).
   Future<({String? gitHub, GitHubFork? fork})> _readOf(
     Project given, {
     bool ask = true,
+    bool held = false,
   }) async {
     var project = await _repositoryOf(given);
     if (project.gitDir == null) return (gitHub: null, fork: null);
-    final local = await _localOf(project);
+    final local = await (held ? _heldLocalOf(project) : _localOf(project));
     if (project.pickedRepository case final picked?
         when local.read && _named(local.remotes, picked) == null) {
       project = await _change(
@@ -979,11 +1043,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       );
       _log('project ${project.id} drops your pick of $picked: no remote is it');
     }
-    final fork = _forkOf(project, local);
-    final gitHub = fork == null
-        ? local.ghDefault
-        : _named([fork.source, fork.fork], project.pickedRepository) ??
-              fork.source;
+    final (:gitHub, :fork) = _repositoriesOf(project, local);
     // A folder with one repository on GitHub holds no door: nothing to ask.
     if (ask &&
         fork == null &&
@@ -995,6 +1055,31 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     _movedTo(project.id!, gitHub);
     return (gitHub: gitHub, fork: fork);
   }
+
+  /// What [project] reads on GitHub, and its door's two, by its folder's
+  /// repositories, [local], and what GitHub and your pick said of them
+  /// ([_readOf]).
+  static ({String? gitHub, GitHubFork? fork}) _repositoriesOf(
+    Project project,
+    _Local local,
+  ) {
+    final fork = _forkOf(project, local);
+    return (
+      gitHub: fork == null
+          ? local.ghDefault
+          : _named([fork.source, fork.fork], project.pickedRepository) ??
+                fork.source,
+      fork: fork,
+    );
+  }
+
+  static bool _sameRepositories(
+    ({String? gitHub, GitHubFork? fork}) a,
+    ({String? gitHub, GitHubFork? fork}) b,
+  ) =>
+      a.gitHub == b.gitHub &&
+      a.fork?.source == b.fork?.source &&
+      a.fork?.fork == b.fork?.fork;
 
   /// [_readOf] project [projectId], once GitHub answered what that read
   /// asked of it, when it asked: what a new issue, the PRs and the door go
@@ -1042,6 +1127,53 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       remotes: remotes,
       read: true,
     );
+  }
+
+  /// [_localOf] [project] as last read, which is read again once its git
+  /// config changes (S808): what shows the project goes by it, and what acts
+  /// on its repository, as a post, by [_localOf]. One that isn't there, as
+  /// with its folder away, or that git couldn't read, is read at each ask.
+  Future<_Local> _heldLocalOf(Project project) =>
+      (_configs[project.id!] ??= HeldRead(
+        follow: (moved) => _followOf('${project.gitDir}/config', moved),
+        read: () => _localOf(project),
+        holds: (local) => local.read,
+        changed: (was, now) =>
+            unawaited(_folderMoved(project.id!, was: was, now: now)),
+      )).now;
+
+  /// Each git project's config, held ([_heldLocalOf]).
+  final _configs = <int, HeldRead<_Local>>{};
+
+  /// Tells [watch]'s listeners project [projectId] once its config, which
+  /// said [was], has it read another repository or hold another door.
+  Future<void> _folderMoved(
+    int projectId, {
+    required _Local was,
+    required _Local now,
+  }) async {
+    try {
+      await _find(() async {
+        final project = _projects
+            .where((each) => each.id == projectId)
+            .firstOrNull;
+        if (project == null ||
+            _sameRepositories(
+              _repositoriesOf(project, was),
+              _repositoriesOf(project, now),
+            )) {
+          return;
+        }
+        _changes.add(
+          ProjectEvent(
+            kind: ProjectEventKind.changed,
+            project: await _view(project),
+          ),
+        );
+      });
+    } on Object catch (error) {
+      _log('could not tell project $projectId\'s repository moved: $error');
+    }
   }
 
   /// Each git project's repositories on GitHub, as [_localOf] last read
@@ -1158,11 +1290,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
             );
       _answered[projectId] = local.stamp;
       final after = await _readOf(kept, ask: false);
-      if (before.gitHub == after.gitHub &&
-          before.fork?.source == after.fork?.source &&
-          before.fork?.fork == after.fork?.fork) {
-        return;
-      }
+      if (_sameRepositories(before, after)) return;
       _log(
         'project $projectId reads ${after.gitHub} on GitHub'
         '${after.fork == null ? '' : ', the source of ${after.fork!.fork}'}',
@@ -1170,7 +1298,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       _changes.add(
         ProjectEvent(
           kind: ProjectEventKind.changed,
-          project: await _counted(kept),
+          project: await _view(kept),
         ),
       );
     });
@@ -1515,6 +1643,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         final written = kept == null
             ? await Note.db.insertRow(session, row)
             : await Note.db.updateRow(session, row);
+        if (kept == null) _noted(written.projectId, 1);
         return (written, [...had.difference(has)], changed: true);
       } catch (_) {
         _dropImages(folder, has.difference(had));
@@ -1545,7 +1674,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       _changes.add(
         ProjectEvent(
           kind: ProjectEventKind.changed,
-          project: await _counted(project),
+          project: await _view(project),
         ),
       );
     }
@@ -1671,6 +1800,8 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
           session,
           _written(kept.clocked, kept.clocked.copyWith(projectId: projectId)),
         );
+        _noted(kept.projectId, -1);
+        _noted(projectId, 1);
         return (moved, kept.projectId);
       });
     });
@@ -1698,6 +1829,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         deletedAt: _now().toUtc(),
       ),
     );
+    _noted(kept.projectId, -1);
     await images?.forgetIn(ImageFolder.note(kept.uuid));
   });
 
@@ -1722,7 +1854,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       _changes.add(
         ProjectEvent(
           kind: ProjectEventKind.changed,
-          project: await _counted(project.first),
+          project: await _view(project.first),
         ),
       );
     }
@@ -1754,7 +1886,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     _changes.add(
       ProjectEvent(
         kind: ProjectEventKind.changed,
-        project: await _counted(kept),
+        project: await _view(kept),
       ),
     );
   }

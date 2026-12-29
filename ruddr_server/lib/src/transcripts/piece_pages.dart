@@ -55,14 +55,15 @@ extension _PiecePages on TranscriptService {
   /// whole, so none grows as the next page comes. Null where its map
   /// can't tell it: none kept with pieces, or the cursor past where the
   /// map is cut, which a page of the transcripts' items reads as before.
-  Future<ChatPage?> _piecesPage(Chat chat, int chatId, String before) async {
+  /// The chat's own [lines] are as they stand now.
+  Future<ChatPage?> _piecesPage(
+    Chat chat,
+    int chatId,
+    String before,
+    List<ChatItem> lines,
+  ) async {
     final rows = await _shownOf(chatId);
-    final map = await _keptMapFor(
-      chat,
-      chatId,
-      rows,
-      await _recordedLinesOf(chatId),
-    );
+    final map = await _keptMapFor(chat, chatId, rows, lines);
     if (map == null || map.pieces == null) return null;
     final view = fillView?.call();
     var above = <Held>[];
@@ -76,6 +77,7 @@ extension _PiecePages on TranscriptService {
         chatId,
         map,
         rows: rows,
+        lines: lines,
         cursor: next,
         count: piecesPerPage,
         pass: pass,
@@ -132,12 +134,16 @@ extension _PiecePages on TranscriptService {
   /// Its pieces are read newest first through [pass], as the map's own cut
   /// reads (S475): those that follow on one another as one, the places a
   /// rest stands for left out, each line read and parsed once (S727). The
-  /// pieces above these go on through the same [pass].
+  /// pieces above these go on through the same [pass]. All of their lines
+  /// are read in one go off the server's loop (S808; [LinesAside.take]), as
+  /// the map says where each starts. The chat's own [lines] are as its page
+  /// asked for them.
   Future<_PiecesRead?> _piecesBefore(
     Chat chat,
     int chatId,
     KeptMap map, {
     required List<ChatTranscript> rows,
+    required List<ChatItem> lines,
     required String cursor,
     required int count,
     required PagesPass pass,
@@ -228,7 +234,6 @@ extension _PiecePages on TranscriptService {
         if (line.place != null && spotOf(line.place) == null) return null;
       }
     }
-    final lines = await _recordedLinesOf(chatId);
     final byId = {for (final line in lines) line.id: line};
     // Where the piece after [index] starts, the cursor's place for the
     // newest piece above it.
@@ -304,9 +309,10 @@ extension _PiecePages on TranscriptService {
     }
     // Each line read whole, by its agent's adapter (S648), as far as a page
     // scans at once.
+    final aside = _linesAsideOf(chat);
     final (pager: paged, :adapterOf) = _pagerOf(
       chat,
-      _adaptersOf(chat, pass: pass),
+      _adaptersOf(chat, pass: pass, aside: aside),
     );
     final pager = TranscriptPager(
       adapter: paged.adapter,
@@ -340,6 +346,13 @@ extension _PiecePages on TranscriptService {
         ));
       }
     }
+    await aside.take(files, [
+      for (final (:from, :to) in stretches)
+        (
+          from: PagePosition(from.file, from.offset),
+          to: PagePosition(to.file, to.offset),
+        ),
+    ], pager);
     final ledgerOf = _ledgerOf(chat);
     final pages = <({List<ChatItem> items, Map<String, _DrawnPlace> at})>[];
     for (final (:from, :to) in stretches) {
@@ -353,6 +366,7 @@ extension _PiecePages on TranscriptService {
           before: before,
           ledgerOf: ledgerOf,
           pass: pass,
+          aside: aside,
           until: until,
           adapterOf: adapterOf,
           drawnAt: (key, offset, items) {
@@ -709,14 +723,16 @@ extension _PiecePages on TranscriptService {
   /// of Ruddr's own lines among those between the rests around it, read
   /// back from where the fill's next page reads on; and the cursor above
   /// the run, so a scroll up reads on from above it. As it is where the
-  /// map holds no such run, or its start where a cursor can't tell it.
-  Future<Filled> _wholeTop(
+  /// map holds no such run, or its start where a cursor can't tell it. The
+  /// chat's own [lines] are as its fill asked for them.
+  Filled _wholeTop(
     Chat chat,
     int chatId,
     Filled filled,
     KeptMap? map,
     List<ChatTranscript> rows,
-  ) async {
+    List<ChatItem> lines,
+  ) {
     final pieces = map?.pieces;
     final first = filled.held.firstOrNull?.item;
     final lead = filled.lead;
@@ -754,9 +770,7 @@ extension _PiecePages on TranscriptService {
         (index > 0 && pieces[index - 1].place == place)) {
       return filled;
     }
-    final byId = {
-      for (final line in await _recordedLinesOf(chatId)) line.id: line,
-    };
+    final byId = {for (final line in lines) line.id: line};
     final rests = <ChatItem>[];
     var restFrom = 0;
     final hidden =

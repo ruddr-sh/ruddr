@@ -9,6 +9,7 @@ import '../agents/agent_programs.dart';
 import '../decisions/ref_follow.dart';
 import '../file_watch.dart';
 import '../generated/protocol.dart';
+import '../held_read.dart';
 import '../serial.dart';
 import '../whole_file.dart';
 
@@ -37,6 +38,11 @@ typedef _TemplateText = ({
   String path,
   DateTime changedAt,
 });
+
+/// What a folder of roles or of team templates holds, as last read (S808):
+/// its files' marks, by which a change to any of them is told, one that
+/// can't be read as what it is too, and each that can, in no order.
+typedef _Folder<T> = ({String marks, List<T> files});
 
 /// The roles a new chat's agent can start in (SPEC §19), and the team
 /// templates a new team starts from (S101; agents.md, Templates): one
@@ -74,8 +80,9 @@ typedef _TemplateText = ({
 /// features, Codex no tools, Grok its tools and connectors alone, and
 /// Antigravity its tools alone, as agy's own deny rules (S386): a key its
 /// agent doesn't take stays in the file, and its descriptor says so
-/// (AgentCan). The files are read at each call, so an edit counts from the
-/// next launch, with no restart; one to those keys relaunches who runs in
+/// (AgentCan). A launch reads its role's file itself, so an edit counts from
+/// the next one, with no restart; the lists the app shows are held, and
+/// read again as a file changes (S808). An edit to those keys relaunches who runs in
 /// the role at their next idle moment (§8.6), at once for one already idle
 /// when Roles and teams wrote it ([written]).
 ///
@@ -105,6 +112,7 @@ final class Roles {
     this.teams,
     this.every = const Duration(seconds: 2),
     this.settle = const Duration(milliseconds: 100),
+    this.hearsWrites = tellsWrites,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -115,12 +123,15 @@ final class Roles {
   /// keeps none of yours.
   final String? teams;
 
-  /// How often [watch] looks at a folder it can't watch, as one that isn't
-  /// there yet.
+  /// How often a folder no watch can start on is looked at instead.
   final Duration every;
 
-  /// How long after a write [watch] looks at its folders: a file written in
-  /// two steps is told once, whole.
+  /// Whether a watch of a folder hears every write there ([tellsWrites]):
+  /// one whose doesn't is read at each ask.
+  final Future<bool> Function(String folder) hearsWrites;
+
+  /// How long after a write [watch] tells it: a file written in two steps is
+  /// told once, whole.
   final Duration settle;
   final void Function(String message) _log;
 
@@ -151,101 +162,181 @@ final class Roles {
   /// Every role, by name, yours, and with [project], a project's folder,
   /// the project's own first among those of a name, yours of that name
   /// marked replaced. A file that isn't one, by its name or what it holds,
-  /// is left out and logged; no folder is no roles.
+  /// is left out and logged; no folder is no roles. As last read, which is
+  /// read again as a file changes (S808).
   Future<List<AgentRole>> list({String? project}) async {
-    final own = project == null
-        ? const <AgentRole>[]
-        : [
-            for (final (:role, body: _) in await _rolesIn(
-              projectRoles(project),
-              TemplatePlace.project,
-            ))
-              role,
-          ];
-    final names = {for (final role in own) role.name};
+    final [own, yours] = await Future.wait([
+      if (project == null)
+        Future.value(const <RoleFile>[])
+      else
+        _heldRoles(projectRoles(project), TemplatePlace.project),
+      _heldRoles(directory, TemplatePlace.yours),
+    ]);
+    final names = {for (final (:role, body: _) in own) role.name};
     return [
-      ...own,
-      for (final (:role, body: _) in await _rolesIn(
-        directory,
-        TemplatePlace.yours,
-      ))
+      for (final (:role, body: _) in own) role,
+      for (final (:role, body: _) in yours)
         role.copyWith(replaced: names.contains(role.name)),
     ]..sort((a, b) => a.name.compareTo(b.name));
   }
 
+  /// Each folder of roles and of team templates asked for, by its path,
+  /// held until a file in it changes, comes or goes (S808).
+  final _roles = <String, HeldRead<_Folder<RoleFile>>>{};
+  final _teams = <String, HeldRead<_Folder<TeamTemplate>>>{};
+
+  /// The path of each of those whose files changed, once they're read
+  /// again: what [watch] tells from.
+  final _moved = StreamController<String>.broadcast(sync: true);
+
+  Future<List<RoleFile>> _heldRoles(String folder, TemplatePlace place) async =>
+      (await _rolesHeld(folder, place).now).files;
+
+  Future<List<TeamTemplate>> _heldTeams(
+    String folder,
+    TemplatePlace place,
+  ) async => (await _teamsHeld(folder, place).now).files;
+
+  HeldRead<_Folder<RoleFile>> _rolesHeld(String folder, TemplatePlace place) =>
+      _roles[folder] ??= _held(folder, place, 'role', _parseRole);
+
+  HeldRead<_Folder<TeamTemplate>> _teamsHeld(
+    String folder,
+    TemplatePlace place,
+  ) => _teams[folder] ??= _held(folder, place, 'team template', _parseTeam);
+
+  /// What [folder] of [place] holds, each a [what] read by [parse]
+  /// ([_all]), read again once a file's mark there changed.
+  HeldRead<_Folder<T>> _held<T>(
+    String folder,
+    TemplatePlace place,
+    String what,
+    T Function(_TemplateText read) parse,
+  ) {
+    _Folder<T>? last;
+    return HeldRead(
+      follow: (moved) => RefFollow.folder(
+        path: folder,
+        hears: hearsWrites,
+        every: every,
+        moved: moved,
+        failed: (error) => _log(
+          'could not watch $folder (${error.runtimeType}): it is looked '
+          'at every ${every.inSeconds} s',
+        ),
+      ),
+      read: () async {
+        final marks = await _marksIn(folder);
+        return last?.marks == marks
+            ? last!
+            : last = (
+                marks: marks,
+                files: await _all(folder, place, what, parse),
+              );
+      },
+      changed: (was, now) {
+        if (was.marks != now.marks) _moved.add(folder);
+      },
+    );
+  }
+
+  /// Holds what the project in [project], a folder, has of its own no more,
+  /// as it has left it.
+  void letGo(String project) {
+    for (final held in [
+      ?_roles.remove(projectRoles(project)),
+      ?_teams.remove(projectTeams(project)),
+    ]) {
+      unawaited(held.close());
+    }
+  }
+
+  /// Follows no folder more.
+  Future<void> close() async {
+    final held = [..._roles.values, ..._teams.values];
+    _roles.clear();
+    _teams.clear();
+    await Future.wait([for (final each in held) each.close()]);
+  }
+
   /// Tells each time a file of a role or a team template changed, came or
   /// went, yours, and with [project], a project's folder, its own (A569),
-  /// whoever wrote it; and once at first, as one may have changed since it
-  /// was read. A folder that can't be watched, as one that isn't there yet,
-  /// is looked at every [every].
+  /// whoever wrote it, once [list] and [teamTemplates] have it; and once at
+  /// first, as one may have changed since it was read.
   Stream<void> watch({String? project}) {
-    final folders = [
+    final teams = this.teams;
+    Future<String> marks() async => [
+      for (final MapEntry(key: folder, value: place) in {
+        directory: TemplatePlace.yours,
+        if (project != null) projectRoles(project): TemplatePlace.project,
+      }.entries)
+        (await _rolesHeld(folder, place).now).marks,
+      for (final MapEntry(key: folder, value: place) in {
+        ?teams: TemplatePlace.yours,
+        if (project != null) projectTeams(project): TemplatePlace.project,
+      }.entries)
+        (await _teamsHeld(folder, place).now).marks,
+    ].join('\n');
+    final folders = {
       directory,
       ?teams,
       if (project != null) ...[projectRoles(project), projectTeams(project)],
-    ];
-    final follows = <RefFollow>[];
+    };
     final told = StreamController<void>();
+    StreamSubscription<String>? moves;
     var looking = Future<void>.value();
     Timer? settling;
     String? before;
     Future<void> look() async {
-      final now = await _marksIn(folders);
+      final now = await marks();
       if (now == before || told.isClosed) return;
       before = now;
       told.add(null);
     }
 
-    void moved() {
-      if (told.isClosed) return;
-      settling ??= Timer(settle, () {
-        settling = null;
-        looking = looking.then((_) => look());
-      });
-    }
-
     told
-      ..onListen = () async {
-        for (final folder in folders) {
-          final follow = await RefFollow.folder(
-            path: folder,
-            every: every,
-            moved: moved,
-            failed: (error) => _log(
-              'could not watch $folder (${error.runtimeType}): it is looked '
-              'at every ${every.inSeconds} s',
-            ),
-          );
-          if (told.isClosed) return follow.stop();
-          follows.add(follow);
-        }
+      ..onListen = () {
+        moves = _moved.stream.where(folders.contains).listen((_) {
+          settling ??= Timer(settle, () {
+            settling = null;
+            looking = looking.then((_) => look());
+          });
+        });
+        looking = look();
       }
       ..onCancel = () async {
         unawaited(told.close());
         settling?.cancel();
-        for (final follow in follows) {
-          await follow.stop();
-        }
+        await moves?.cancel();
       };
     return told.stream;
   }
 
-  /// What tells a change to any file `<name>.md` in [folders]: the mark of
-  /// each ([fileMark]), by its path.
-  static Future<String> _marksIn(List<String> folders) async {
-    final marks = <String>[];
-    for (final folder in folders) {
-      try {
-        await for (final entry in Directory(folder).list()) {
-          if (!entry.path.endsWith('.md')) continue;
-          marks.add('${entry.path} ${await fileMark(entry.path)}');
-        }
-      } on PathNotFoundException {
-        // Not there yet: no file of its.
-      }
-    }
+  /// What tells a change to any file `<name>.md` in [folder]: the mark of
+  /// each ([fileMark]), by its path; none for no folder.
+  static Future<String> _marksIn(String folder) async {
+    final marks = await Future.wait([
+      for (final FileSystemEntity(:path) in await _entriesIn(folder))
+        if (path.endsWith('.md')) fileMark(path).then((mark) => '$path $mark'),
+    ]);
     return (marks..sort()).join('\n');
   }
+
+  /// What's in [folder]: nothing where it isn't there, or is no folder, as
+  /// a link that git wrote on Windows as a file with its target in it.
+  static Future<List<FileSystemEntity>> _entriesIn(String folder) async {
+    try {
+      return await Directory(folder).list().toList();
+    } on PathNotFoundException {
+      return const [];
+    } on FileSystemException catch (error) {
+      if (error.osError?.errorCode == _notAFolder) return const [];
+      rethrow;
+    }
+  }
+
+  /// ENOTDIR, Linux's and macOS's alike.
+  static const _notAFolder = 20;
 
   /// Each role file in both places, the project's in [project], its
   /// folder, when given, then yours, as `ruddr team check` reads them
@@ -388,6 +479,7 @@ final class Roles {
           template.body,
         ),
       );
+      _roles[folder]?.moved();
       _written.add(role.name);
       return this.template(role.name, place, project: project);
     });
@@ -450,22 +542,31 @@ final class Roles {
       to: to,
       folderOf: (place) => _rolesOf(place, project),
     );
+    for (final place in [from, to]) {
+      _roles[_rolesOf(place, project)]?.moved();
+    }
     _written.add(name);
     return template(name, to, project: project);
   }
 
   /// Every team template, by name, as [list] lists the roles.
   Future<List<TeamTemplate>> teamTemplates({String? project}) async {
-    final own = project == null
-        ? const <TeamTemplate>[]
-        : await _teamsIn(projectTeams(project), TemplatePlace.project);
-    final names = {for (final team in own) team.name};
     final teams = this.teams;
+    final [own, yours] = await Future.wait([
+      if (project == null)
+        Future.value(const <TeamTemplate>[])
+      else
+        _heldTeams(projectTeams(project), TemplatePlace.project),
+      if (teams == null)
+        Future.value(const <TeamTemplate>[])
+      else
+        _heldTeams(teams, TemplatePlace.yours),
+    ]);
+    final names = {for (final team in own) team.name};
     return [
       ...own,
-      if (teams != null)
-        for (final team in await _teamsIn(teams, TemplatePlace.yours))
-          team.copyWith(replaced: names.contains(team.name)),
+      for (final team in yours)
+        team.copyWith(replaced: names.contains(team.name)),
     ]..sort((a, b) => a.name.compareTo(b.name));
   }
 
@@ -534,6 +635,7 @@ final class Roles {
         template.version,
         teamText(template),
       );
+      _teams[folder]?.moved();
       return (await _teamIn(folder, place, template.name))!;
     });
   }
@@ -554,17 +656,14 @@ final class Roles {
       to: to,
       folderOf: (place) => _teamsOf(place, project),
     );
+    for (final place in [from, to]) {
+      _teams[_teamsOf(place, project)]?.moved();
+    }
     return (await _teamIn(_teamsOf(to, project), to, name))!;
   }
 
-  Future<List<RoleFile>> _rolesIn(String folder, TemplatePlace place) =>
-      _all(folder, place, 'role', _parseRole);
-
   Future<RoleFile?> _roleIn(String folder, TemplatePlace place, String name) =>
       _readIn(folder, place, 'role', name, _parseRole);
-
-  Future<List<TeamTemplate>> _teamsIn(String folder, TemplatePlace place) =>
-      _all(folder, place, 'team template', _parseTeam);
 
   Future<TeamTemplate?> _teamIn(
     String folder,
@@ -634,30 +733,42 @@ final class Roles {
     String what,
     T Function(_TemplateText read) parse,
   ) async {
-    final directory = Directory(folder);
-    if (!await directory.exists()) return [];
-    final found = <T>[];
-    await for (final entry in directory.list(followLinks: true)) {
-      if (entry is Directory) continue;
-      final file = entry.uri.pathSegments.last;
-      final shown = place == TemplatePlace.project ? entry.path : file;
-      final name = file.endsWith('.md')
-          ? file.substring(0, file.length - 3)
-          : null;
-      if (name == null || !namePattern.hasMatch(name)) {
-        _log(
-          'left out $shown: a $what is <name>.md, its name 1 to 32 of '
-          'a-z 0-9 - _',
-        );
-        continue;
-      }
-      try {
-        found.add(parse(await _textOf(name, place, entry.path)));
-      } on Object catch (error) {
-        _log('left out $shown: ${_reason(error)}');
-      }
+    final entries = await _entriesIn(folder);
+    // All at once: each read comes back through the server's one loop some
+    // five times, and one after another they'd wait for it as often.
+    final found = await Future.wait([
+      for (final entry in entries)
+        if (entry is! Directory) _readAs(entry.path, place, what, parse),
+    ]);
+    return [for (final (:value) in found.nonNulls) value];
+  }
+
+  /// The file at [path], a [what] of [place]'s folder, read by [parse]; null
+  /// for one that isn't one, by its name or what it holds, logged.
+  Future<({T value})?> _readAs<T>(
+    String path,
+    TemplatePlace place,
+    String what,
+    T Function(_TemplateText read) parse,
+  ) async {
+    final file = path.substring(path.lastIndexOf('/') + 1);
+    final shown = place == TemplatePlace.project ? path : file;
+    final name = file.endsWith('.md')
+        ? file.substring(0, file.length - 3)
+        : null;
+    if (name == null || !namePattern.hasMatch(name)) {
+      _log(
+        'left out $shown: a $what is <name>.md, its name 1 to 32 of '
+        'a-z 0-9 - _',
+      );
+      return null;
     }
-    return found;
+    try {
+      return (value: parse(await _textOf(name, place, path)));
+    } on Object catch (error) {
+      _log('left out $shown: ${_reason(error)}');
+      return null;
+    }
   }
 
   /// The [what] [name] in [folder] of [place], read by [parse]; null when

@@ -466,6 +466,7 @@ final class ChatList {
   late final artifacts = ChatArtifacts(
     agents: agents,
     links: transcripts.links,
+    isFollowed: transcripts.isFollowed,
     log: _log,
   );
 
@@ -844,10 +845,17 @@ final class ChatList {
   }
 
   /// Reads [chatId]'s record for its artifacts after those before it, once
-  /// [readArtifacts] reads them.
+  /// [readArtifacts] reads them; one read already, which its Pages is
+  /// answered from (S808), reads what it gained since at once.
   void _readArtifactsOf(int chatId) {
-    if (!_readsArtifacts) return;
-    _artifactReads = _artifactReads.then((_) => _readArtifacts(chatId));
+    if (!_readsArtifacts) return artifacts.grew(chatId);
+    final before = _artifactReads;
+    if (artifacts.isHeld(chatId)) {
+      final read = _readArtifacts(chatId);
+      _artifactReads = before.then((_) => read);
+    } else {
+      _artifactReads = before.then((_) => _readArtifacts(chatId));
+    }
   }
 
   Future<void> _readArtifacts(int chatId) async {
@@ -2247,6 +2255,8 @@ final class ChatList {
     // An hc error that waited for its turn's end reads to it now (S244).
     if (event
         case TailTurnFailed() || TailTurnFinished() || TailTurnInterrupted()) {
+      // The links of its agent's last words go in as they end its turn.
+      artifacts.grew(chatId);
       if (_toTurnEnd.remove(chatId) case final reading?) {
         if (_readingTo[chatId] == reading) _readingTo.remove(chatId);
         _readToError(chatId, agents.recordOf(chatId)?.liveTerminal);
@@ -2334,6 +2344,10 @@ final class ChatList {
             next = next.copyWith(hasArtifacts: true);
           }
           unawaited(artifacts.read(chatId));
+        } else if (items.any(isYours)) {
+          // Your next message ends its agent's words before it, and their
+          // links with them.
+          artifacts.grew(chatId);
         }
         _update(chatId, next);
         _setRunning(chatId);

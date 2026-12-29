@@ -125,8 +125,13 @@ final class ChatStreams {
   Future<ChatLinks> links(int chatId) async {
     if (!agents.isLoaded) await agents.loaded;
     _chat(chatId);
-    return transcripts.links(chatId);
+    return await _linksOf(chatId);
   }
+
+  /// Chat [chatId]'s links as the rail's rows hold them (S808); read now
+  /// without them.
+  Future<ChatLinks> _linksOf(int chatId) =>
+      list?.artifacts.linksOf(chatId) ?? transcripts.links(chatId);
 
   /// The artifact at [url] of chat [chatId] pictured in the app's [dark] or
   /// light theme (S113; pages.md, A page's picture): the file it was last
@@ -150,7 +155,7 @@ final class ChatStreams {
     final kept = artifactPictures;
     if (pictures == null || kept == null) return null;
     final key = linkKey(url);
-    final artifact = (await transcripts.links(
+    final artifact = (await _linksOf(
       chatId,
     )).artifacts.where((artifact) => artifact.url == key).firstOrNull;
     final path = artifact?.path;

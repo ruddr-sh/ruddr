@@ -11,8 +11,9 @@ import 'record_cards.dart';
 /// Every chat's artifacts, kept as its record told them (S171), for each
 /// project's Pages and the fold of the project's others under a chat's
 /// Pages: read from the chat's links ([links]; S103, S113), each chat once,
-/// then again only as its record may tell more, which [read] is called
-/// for, and moved with their chat as it joins a project or leaves it. A
+/// then again only as its record may tell more, which [read] and [grew] are
+/// called for, and moved with their chat as it joins a project or leaves it.
+/// A chat's own Pages is answered from that same read ([linksOf]; S808). A
 /// watch of a project sends them all at once, with the project's [pages]
 /// (S173), then each chat's change, and each of its pages' and their
 /// questions'. A restart builds them once from what each chat's links
@@ -21,6 +22,7 @@ final class ChatArtifacts {
   ChatArtifacts({
     required this.agents,
     required this.links,
+    required this.isFollowed,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -29,6 +31,10 @@ final class ChatArtifacts {
   /// Chat `chatId`'s artifacts and links, as its Pages reads them.
   final Future<ChatLinks> Function(int chatId) links;
 
+  /// Whether chat `chatId`'s record is followed as its agent writes it, so
+  /// that [grew] is told of all it may tell.
+  final bool Function(int chatId) isFollowed;
+
   final void Function(String message) _log;
 
   /// Each chat's artifacts as last read, and the project they were told
@@ -36,7 +42,11 @@ final class ChatArtifacts {
   final _kept = <int, ({int? projectId, List<ArtifactLink> artifacts})>{};
 
   /// Each chat's reads, one after another.
-  late final _reads = KeptReads<int, List<ArtifactLink>?>(_readNow);
+  late final _reads = KeptReads<int, ChatLinks?>(_readNow);
+
+  /// Each chat's newest read, under way or done; none for one that failed.
+  final _newest = <int, Future<ChatLinks?>>{};
+  StreamSubscription<int>? _removed;
 
   final _feed = ProjectFeed<ArtifactsEvent>();
 
@@ -54,6 +64,7 @@ final class ChatArtifacts {
   /// Follows the chats, which move their artifacts with them.
   void start() {
     _chats = agents.chatChanges.listen(_moved);
+    _removed = agents.linksRemoved.listen(grew);
   }
 
   /// Stops following the chats, once the reads under way end, and ends
@@ -61,6 +72,7 @@ final class ChatArtifacts {
   Future<void> close() async {
     _closed = true;
     await _chats?.cancel();
+    await _removed?.cancel();
     await _reads.ended;
     await _feed.close();
   }
@@ -69,9 +81,45 @@ final class ChatArtifacts {
   /// for all that ask meanwhile, and tells its project's watches when they
   /// changed: its artifacts as they are now, or null for a chat this
   /// server doesn't have, or whose read failed, which is logged.
-  Future<List<ArtifactLink>?> read(int chatId) => _reads.next(chatId);
+  Future<List<ArtifactLink>?> read(int chatId) async =>
+      (await _next(chatId))?.artifacts;
 
-  Future<List<ArtifactLink>?> _readNow(int chatId) async {
+  Future<ChatLinks?> _next(int chatId) {
+    final read = _newest[chatId] = _reads.next(chatId);
+    unawaited(
+      read.then((links) {
+        if (links == null && identical(_newest[chatId], read)) {
+          _newest.remove(chatId);
+        }
+      }),
+    );
+    return read;
+  }
+
+  /// Whether chat [chatId]'s record was read, or is, as [linksOf] answers
+  /// from.
+  bool isHeld(int chatId) => _newest.containsKey(chatId);
+
+  /// Chat [chatId]'s record may tell another link or artifact, as its
+  /// agent's turn ended, its last words holding its links, or you took one
+  /// off its Pages: it's read again, once it was read at all, so that none
+  /// waits for it as its Pages opens (S808).
+  void grew(int chatId) {
+    if (isHeld(chatId)) unawaited(_next(chatId));
+  }
+
+  /// Chat [chatId]'s artifacts and links, as its Pages lists them (S103):
+  /// from its last read while its record is followed ([isFollowed]), which
+  /// is read again as it tells more ([grew]); read now for any other, whose
+  /// record another program may write.
+  Future<ChatLinks> linksOf(int chatId) async {
+    final read = isFollowed(chatId)
+        ? await (_newest[chatId] ?? _next(chatId))
+        : null;
+    return read ?? links(chatId);
+  }
+
+  Future<ChatLinks?> _readNow(int chatId) async {
     if (_closed || agents.chat(chatId) == null) return null;
     final ChatLinks read;
     try {
@@ -84,7 +132,7 @@ final class ChatArtifacts {
     final chat = agents.chat(chatId);
     if (chat == null) return null;
     _keep(chatId, chat.projectId, read.artifacts);
-    return read.artifacts;
+    return read;
   }
 
   /// Keeps [artifacts] as chat [chatId]'s, in project [projectId], and
@@ -107,6 +155,7 @@ final class ChatArtifacts {
   /// read is read once asked.
   void _moved(ChatChange change) {
     final chatId = change.chat.id!;
+    if (change.gone) _newest.remove(chatId);
     final was = _kept[chatId];
     if (was == null) return;
     if (change.gone) {
