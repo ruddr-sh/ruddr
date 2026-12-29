@@ -1,6 +1,8 @@
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 
+import '../widgets/fold.dart' show Fold;
+import '../widgets/popover.dart' show SheetPanel, SheetSizes;
 import '../widgets/zoom.dart' show inShortWindow;
 import 'composer.dart' show BoxRoomsShort;
 
@@ -117,5 +119,64 @@ class _BoxFirstState extends State<BoxFirst> with GivesBoxAll {
       all: givesAll,
       child: BoxRoomsShort(onShort: boxShort, child: widget.child),
     ),
+  );
+}
+
+/// A sheet that holds a box you write in, [child], on the desktop and the
+/// phone ([SheetPanel]): on the phone, its box takes all the room the
+/// keyboard leaves where it's short ([GivesBoxAll]), the sheet's grab and
+/// what [child] puts away ([BoxHasAll]) out of sight meanwhile (L686).
+class BoxSheet extends StatefulWidget {
+  const BoxSheet({
+    super.key,
+    required this.width,
+    required this.padding,
+    this.phoneSides = SheetSizes.side,
+    required this.child,
+  });
+
+  final double width;
+  final EdgeInsets padding;
+  final double phoneSides;
+  final Widget child;
+
+  @override
+  State<BoxSheet> createState() => _BoxSheetState();
+}
+
+class _BoxSheetState extends State<BoxSheet> with GivesBoxAll {
+  @override
+  ValueNotifier<bool>? get toldGivesAll => null;
+
+  @override
+  Widget build(BuildContext context) => SheetPanel(
+    width: widget.width,
+    padding: widget.padding,
+    phoneSides: widget.phoneSides,
+    tight: givesAll,
+    child: BoxHasAll(
+      all: givesAll,
+      child: BoxRoomsShort(onShort: boxShort, child: widget.child),
+    ),
+  );
+}
+
+/// What stands over a box in its sheet, [child], and the room under it,
+/// [gap]: out of sight while the box has all the room ([BoxHasAll]).
+class OverBox extends StatelessWidget {
+  const OverBox({super.key, required this.gap, required this.child});
+
+  final double gap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Fold(
+    cutsOpen: false,
+    child: BoxHasAll.of(context)
+        ? null
+        : Padding(
+            padding: EdgeInsets.only(bottom: gap),
+            child: child,
+          ),
   );
 }

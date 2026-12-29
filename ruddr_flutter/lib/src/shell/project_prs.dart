@@ -23,6 +23,7 @@ import '../widgets/facts_flow.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/popover.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/switch_band.dart';
@@ -419,19 +420,19 @@ class ProjectPullRequests extends HookConsumerWidget {
             ),
     );
     if (!switchOver) return lanes;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SwitchBand(
-          side: _Lane.rowsSideOf(context),
-          child: PullRequestLaneSwitch(
-            project: project.id,
-            unposted: tab,
-            fill: phone,
-          ),
+    // Under a sheet you write in, the keyboard can leave it less than its
+    // switch takes, on a phone on its side (L686).
+    return GiveWay(
+      top: SwitchBand(
+        side: _Lane.rowsSideOf(context),
+        child: PullRequestLaneSwitch(
+          project: project.id,
+          unposted: tab,
+          fill: phone,
         ),
-        Expanded(child: lanes),
-      ],
+      ),
+      body: lanes,
+      foot: const SizedBox.shrink(),
     );
   }
 }

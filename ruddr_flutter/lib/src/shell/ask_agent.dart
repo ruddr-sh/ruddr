@@ -29,6 +29,7 @@ import '../widgets/zoom.dart' show inShortWindow;
 import '../widgets/wheel_glide.dart';
 import 'agent_card.dart';
 import 'chat_avatar.dart' show ChatAvatar;
+import 'box_first.dart';
 import 'box_lists.dart';
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider;
@@ -570,17 +571,19 @@ class AskSheet extends HookConsumerWidget {
         return true;
       });
     }, [newOpen.value]);
-    return SheetPanel(
+    return BoxSheet(
       width: width,
       padding: SendNoteSheet.padding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
         children: [
-          Padding(
-            padding: inset,
-            child: SheetHead(glyph: glyph, title: title),
+          OverBox(
+            gap: 8,
+            child: Padding(
+              padding: inset,
+              child: SheetHead(glyph: glyph, title: title),
+            ),
           ),
           // What's under its head: its box takes the lines that its rows
           // leave, New chat's and one more of what scrolls under it, and
@@ -595,7 +598,6 @@ class AskSheet extends HookConsumerWidget {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
                   children: [
                     // The one message box (A70), the ask its words, with no
                     // Send of its own: a chat or its Start takes it, and Enter
@@ -655,63 +657,76 @@ class AskSheet extends HookConsumerWidget {
                         ),
                       ),
                     ),
-                    if (stays) newHead,
+                    if (stays)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: newHead,
+                      ),
                     // Under its row, what scrolls when the sheet has less room
                     // than it takes, as on the phone over the keyboard (A472).
                     Flexible(
                       child: GlideScrollView(
                         bars: BarsAt.head,
                         controller: Popover.scrollOf(context),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 8,
-                          children: [
-                            if (only == null && !stays) newHead,
-                            Fold(
-                              child: newOpen.value && only == null
-                                  ? NewChatCard(
-                                      draftOf: draftOf,
-                                      picksOf: draftOf.notifier,
-                                      teams: false,
-                                      whenCounts: false,
-                                      outlined: false,
-                                      action: Button(
-                                        label: startLabel,
-                                        small: true,
-                                        look: ButtonLook.primary,
-                                        onPressed: asking.value ? null : start,
+                        // Its room under the box is its own, and goes where the
+                        // box is short of it (L686).
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            top: stays || BoxHasAll.of(context) ? 0 : 8,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 8,
+                            children: [
+                              if (only == null && !stays) newHead,
+                              Fold(
+                                child: newOpen.value && only == null
+                                    ? NewChatCard(
+                                        draftOf: draftOf,
+                                        picksOf: draftOf.notifier,
+                                        teams: false,
+                                        whenCounts: false,
+                                        outlined: false,
+                                        action: Button(
+                                          label: startLabel,
+                                          small: true,
+                                          look: ButtonLook.primary,
+                                          onPressed: asking.value
+                                              ? null
+                                              : start,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              // The project's chats, under their line, step aside
+                              // while its New chat's card is open, whose foot's
+                              // own line is its last (n35), and come back as it
+                              // folds (n37).
+                              Fold(
+                                child: newOpen.value || project == null
+                                    ? null
+                                    : Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        spacing: 8,
+                                        children: [
+                                          Divider(
+                                            height: 1,
+                                            thickness: 1,
+                                            color: palette.line,
+                                          ),
+                                          ChatsToSendTo(
+                                            project: project!,
+                                            only: only,
+                                            onChat: giveTo,
+                                          ),
+                                        ],
                                       ),
-                                    )
-                                  : null,
-                            ),
-                            // The project's chats, under their line, step aside
-                            // while its New chat's card is open, whose foot's
-                            // own line is its last (n35), and come back as it
-                            // folds (n37).
-                            Fold(
-                              child: newOpen.value || project == null
-                                  ? null
-                                  : Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      spacing: 8,
-                                      children: [
-                                        Divider(
-                                          height: 1,
-                                          thickness: 1,
-                                          color: palette.line,
-                                        ),
-                                        ChatsToSendTo(
-                                          project: project!,
-                                          only: only,
-                                          onChat: giveTo,
-                                        ),
-                                      ],
-                                    ),
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

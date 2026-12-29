@@ -17,6 +17,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import 'ask_agent.dart' show FirstNoteOn, StartIssueButton, StartIssueSheet;
+import 'box_first.dart' show BoxSheet;
 import 'chat_avatar.dart' show FaceOf;
 import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'composer.dart' show composerDraftsProvider;
@@ -358,7 +359,7 @@ class _BoxSheet extends ConsumerWidget {
   static const _side = 12.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SheetPanel(
+  Widget build(BuildContext context, WidgetRef ref) => BoxSheet(
     width: PostReplySheet.width,
     padding: const EdgeInsets.all(_side),
     phoneSides: _side,
