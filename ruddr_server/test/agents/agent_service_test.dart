@@ -262,12 +262,16 @@ void main() {
             () async {
               await agents.send(agent.id, 'Also check the docs');
 
-              final (method, params) = core.calls.last;
-              expect(method, 'terminal.send');
-              expect(params, {
-                'terminal': agent.id,
-                'text': 'Also check the docs',
-              });
+              // Its screen may be read after it, to see that it went in.
+              expect(
+                [
+                  for (final (method, params) in core.calls)
+                    if (method == 'terminal.send') params,
+                ],
+                [
+                  {'terminal': agent.id, 'text': 'Also check the docs'},
+                ],
+              );
             },
           );
 
@@ -352,9 +356,15 @@ void main() {
           () async {
             await agents.interrupt(agent.id);
 
-            final (method, params) = core.calls.last;
-            expect(method, 'terminal.interrupt');
-            expect(params, {'terminal': agent.id});
+            expect(
+              [
+                for (final (method, params) in core.calls)
+                  if (method == 'terminal.interrupt') params,
+              ],
+              [
+                {'terminal': agent.id},
+              ],
+            );
           },
         );
 
