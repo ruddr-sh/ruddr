@@ -191,6 +191,11 @@ final class CloudAccount {
   ({RuddrPrice price, DateTime at})? _price;
   Future<RuddrPrice?>? _pricing;
 
+  /// How many asks of what the account holds were asked, and which of them
+  /// was kept last.
+  var _heldAsks = 0;
+  var _heldKept = 0;
+
   /// How many plan reads were asked, and which of them was shown last.
   var _planAsks = 0;
   var _planShown = 0;
@@ -790,8 +795,10 @@ final class CloudAccount {
   /// in place of those before, none held while it holds nothing. One the
   /// cloud refused the credential for forgets the sign-in. What the cloud
   /// answers counts only while the same credential is held: the machine may
-  /// have signed out, or what it held ended, meanwhile.
+  /// have signed out, or what it held ended, meanwhile; and unless one asked
+  /// after it was kept first, as a return's beside a slow renewal (A609).
   Future<_Renewal> _askHeld(_SignedIn asked, {bool looking = false}) async {
+    final ask = ++_heldAsks;
     final cloud.MachineAccount answer;
     try {
       answer = await client.machine.account(credential: asked.credential);
@@ -809,6 +816,8 @@ final class CloudAccount {
     }
     final now = _heldNow(asked.credential);
     if (now == null) return _Renewal.forgotten;
+    if (ask < _heldKept) return _Renewal.answered;
+    _heldKept = ask;
     final cloud.MachineAccount(:email, :holding) = answer;
     if (holding == null && !looking) _log('the account holds nothing');
     // Nothing held, as before, on the same email: nothing changes, nor is
@@ -861,9 +870,11 @@ final class CloudAccount {
   /// which a plan that ended since the last renewal still names until its
   /// next; and its plan read once it holds one, which ends the looks once
   /// it's read, as the end of [lookFor] does. While a renewal is asking it
-  /// now, the next look asks. Looked [atFront], its plan is read whatever it
-  /// found, as the app asked. Whether the cloud answered all it was asked:
-  /// a look that failed isn't logged.
+  /// now, the next look asks; but looked [atFront], it's asked beside it, as
+  /// the cloud may have answered that one before you bought the plan, so that
+  /// Anywhere starts at once (A609); and its plan is read whatever it found,
+  /// as the app asked. Whether the cloud answered all it was asked: a look
+  /// that failed isn't logged.
   Future<bool> _look(
     String credential,
     _Checkout checkout, {
@@ -877,11 +888,12 @@ final class CloudAccount {
       return true;
     }
     _Renewal? looked;
-    if (_renewing.add(credential)) {
+    final alone = _renewing.add(credential);
+    if (alone || atFront) {
       try {
         looked = await _askHeld(asked, looking: true);
       } finally {
-        _renewing.remove(credential);
+        if (alone) _renewing.remove(credential);
       }
       if (_heldNow(credential) == null) return true;
     }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' show FadeTransition;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show OutOfReach;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/account.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
@@ -579,6 +580,42 @@ void main() {
           await deliver(tester);
 
           expect(backend.accountCalls, ['readPlan']);
+        },
+      );
+
+      testWidgets(
+        'when Start 7 days free is clicked, and the window comes back from your browser, its ask lost with the server, which is reached again 5 s later, '
+        'then the menu turns into your plan by itself (A609).',
+        (tester) async {
+          await startOn(tester, backend, links: links, frame: frame);
+          await clickAndSettle(tester, theR);
+          await tester.tap(offerButton('Start 7 days free'));
+          await tester.pump();
+          await tester.pump(motionLimit);
+          frame.focused.value = false;
+          await tester.pump();
+
+          backend.heldAtCloud = trialing.held;
+          final ask = Completer<void>();
+          backend.planReadsWait.add(ask.future);
+          frame.focused.value = true;
+          await deliver(tester);
+          backend.loseServer(after: const Duration(seconds: 4));
+          ask.completeError(const OutOfReach());
+          await tester.pump(const Duration(seconds: 5));
+          backend.reachServer();
+          await deliver(tester);
+          await tester.pump(motionLimit);
+
+          expect(
+            (
+              manage: inAccountMenu(
+                find.text('Manage your plan'),
+              ).evaluate().length,
+              card: offerCard.evaluate().length,
+            ),
+            (manage: 1, card: 0),
+          );
         },
       );
 

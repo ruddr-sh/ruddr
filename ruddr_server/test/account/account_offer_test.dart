@@ -744,5 +744,80 @@ void main() {
         );
       },
     );
+
+    group(
+      'Given the browser finishing a sign-in for Anywhere at 09:00:03, the cloud finding that the account holds nothing then, and slow to say so, and the plan bought at 09:00:07,',
+      () {
+        late AccountWorld world;
+        late Completer<void> renewal;
+
+        setUp(() async {
+          world = await AccountWorld.make(
+            machineId: '5d41402abc4b2a76b9719d911017c592',
+          );
+          await world.serverStarts();
+          world.appWatches(endpoints.account.watch(builder));
+          await endpoints.account.signIn(
+            builder,
+            plan: MachinePlanName.anywhere,
+            cycle: MachinePlanCycle.monthly,
+          );
+          renewal = world.cloud.renewalsHeld = Completer<void>();
+          addTearDown(() {
+            if (!renewal.isCompleted) renewal.complete();
+          });
+          world.cloud.finish(
+            credential: 'credential-of-devbox',
+            account: account,
+          );
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 0, 3));
+          await world.appReadsWhen(
+            (read) => read.looksForPlan == true,
+            what: 'the app to read the checkout looked for',
+          );
+          // Its renewal, due at once.
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 0, 3));
+          await until(
+            () => world.cloud.calls.contains('machine.account'),
+            what: 'the renewal to reach the cloud',
+          );
+          world.cloud.renewalsHeld = null;
+          world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 0, 7));
+          world.cloud
+            ..holding = MachinePlanName.anywhere
+            ..machinePlan = trialing;
+        });
+
+        test(
+          'when Ruddr comes to the front, '
+          'then the app reads Anywhere held at once, which starts it, and its plan (A609).',
+          () async {
+            await endpoints.account.readPlan(builder);
+            final read = await world.appReadsNow();
+
+            expect(
+              [read.plan, read.planHeld?.status],
+              ['anywhere', MachinePlanStatus.trialing],
+            );
+          },
+        );
+
+        test(
+          'when Ruddr comes to the front, and the slow answer comes after, '
+          'then the app reads Anywhere held still (A609).',
+          () async {
+            await endpoints.account.readPlan(builder);
+            renewal.complete();
+            await world.serverWaitsFor(DateTime.utc(2026, 12, 11, 9, 0, 7));
+            final read = await world.appReadsNow();
+
+            expect(
+              [read.plan, read.planHeld?.status],
+              ['anywhere', MachinePlanStatus.trialing],
+            );
+          },
+        );
+      },
+    );
   });
 }
