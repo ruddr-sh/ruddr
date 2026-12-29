@@ -62,16 +62,18 @@ const officeQr = PairingQr(
 /// Studio-PC as the phone keeps it once paired by [studioQr].
 final studioKept = PairedPc.of(studioQr());
 
-/// Starts the app on a phone of the drawing's size on [backend], its camera
-/// [scanner], with any other [overrides], and lets its first lists come.
+/// Starts the app on a phone of [size], the drawing's unless given, on
+/// [backend], its camera [scanner], with any other [overrides], and lets its
+/// first lists come.
 Future<void> showPairingPhone(
   WidgetTester tester,
   FakeBackend backend, {
   required StillScanner scanner,
   AskedNetwork? network,
+  Size size = phoneDrawing,
   List<Override> overrides = const [],
 }) async {
-  setPhoneDrawingSize(tester);
+  setWindowSize(tester, size);
   await pumpApp(
     tester,
     backend: backend,
@@ -91,10 +93,11 @@ Future<void> tapAndSlide(WidgetTester tester, Finder finder) async {
   await tester.pump(motionLimit);
 }
 
-/// Types [text] in Type it's field under [label], and lets what it reads
-/// come.
+/// Types [text] in Type it's field under [label], rests, and lets what it
+/// reads come.
 Future<void> typeIn(WidgetTester tester, String label, String text) async {
   await tester.enterText(typedField(label), text);
+  await tester.pump(addressRests);
   await deliver(tester);
 }
 

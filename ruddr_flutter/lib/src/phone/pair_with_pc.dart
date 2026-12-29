@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show InternetAddress, InternetAddressType;
 import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
@@ -14,12 +15,18 @@ import '../shell/message_text.dart' show launchLinkProvider;
 import '../shell/out_of_reach.dart' show PhoneFootAction, PhoneFootWords;
 import '../shell/pair_phone.dart' show keyWords;
 import '../shell/pairing_state.dart' show pairedPcProvider;
+import '../shell/wifi_relay.dart' show wifiPort;
 import '../theme/palette.dart';
+import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/cross_fade.dart';
+import '../widgets/fold.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart' show KeptInSight;
 import 'app_bar.dart' show PhoneAppBar;
 import 'local_network.dart';
 import 'page_screen.dart' show ListScreen;
@@ -207,17 +214,19 @@ class _CameraView extends HookWidget {
   }
 }
 
-/// What a pairing that failed says, in the words its screen gives it
-/// (the coordinator's answer on A315, 1): none of the PC's ways in
-/// answered, with [noWayIn]'s; another key answered; the server refused
-/// the code, in its own words; or another server than the QR's answered
-/// (A331). Anything else is as none answering.
+/// What a pairing that failed says, by its kind and never in the server's
+/// words (A571): none of the PC's ways in answered, with [noWayIn]'s, its
+/// screen's own; else the words of its kind, a sentence that says what to do.
+/// Anything else is as a claim that broke off.
 String pairingFailed(Object error, {required String noWayIn}) =>
     switch (error) {
+      NoWayIn() => noWayIn,
       KeyChanged() => keyChangedWords,
-      Refused(:final reason) => reason,
       NotFromThisPc() => notFromThisPcWords,
-      _ => noWayIn,
+      CodeRefused() => codeRefusedWords,
+      HeldOff() => heldOffWords,
+      PairingNotKept() => notKeptWords,
+      _ => claimBrokeWords,
     };
 
 /// What a pairing says when its PC answers with another key (A315).
@@ -227,6 +236,35 @@ const keyChangedWords = 'Its key changed. Check the address on your PC.';
 /// another EndpointId than its QR's (anywhere.md, *How the two meet*;
 /// A331).
 const notFromThisPcWords = "This code didn't come from this PC.";
+
+/// What a pairing says when its PC takes no such code (A571).
+const codeRefusedWords =
+    "That code doesn't pair: it's wrong, already used, or older than "
+    '5 minutes.';
+
+/// What a pairing says when its PC takes no code from this phone for a
+/// minute, the right one neither, as too many came wrong (A571).
+const heldOffWords =
+    'Too many wrong codes. Wait a minute, then use the one your computer '
+    'shows.';
+
+/// How long a PC takes no code from a phone it holds off (S448).
+const heldOffFor = Duration(minutes: 1);
+
+/// What a pairing says when its PC answered and its claim then broke off, or
+/// its server failed (A571). It asks for a new code, as Scan reads no code
+/// twice and the one it sent may be used.
+const claimBrokeWords =
+    "Your computer answered, but the pairing didn't finish. Open Pair a "
+    'phone there again.';
+
+/// What a pairing says when the phone's keychain couldn't keep it (A571).
+const notKeptWords =
+    "This phone couldn't keep the pairing. Open Pair a phone on your "
+    'computer again.';
+
+/// What Type it says under an address that can't be one (A571).
+const notAnAddressWords = "That isn't an address, such as 192.168.1.23.";
 
 /// What Scan and the moved foot say when none of a PC's ways in answers:
 /// [name] isn't at its Wi-Fi's [address] (design page 84, #phone-moved).
@@ -429,9 +467,14 @@ class PairWithPcScreen extends HookConsumerWidget {
 
 /// Scan (design page 84, #phone-scan): the camera, dark around the square
 /// you point at the code in Pair a phone, which pairs as it's read. While
-/// it claims, the line under the square says so; a pairing that failed
-/// says why there, and the camera reads on, so that the next code pairs,
-/// though not the same one again. Type it instead stands at its foot.
+/// it claims, the line under the square says so, and goes on saying so as
+/// Scan leaves, paired; a pairing that failed says why there until the next
+/// code is read (A571), and the camera reads on, so that the next code
+/// pairs, though not the same one again, unless its PC held the phone off:
+/// it took that code untried, so the same one pairs once the minute is over
+/// ([heldOffFor]). Type it instead stands at its foot.
+/// With the phone on its side, the square takes the height there is, and the
+/// line and Type it instead stand beside it (A571).
 class ScanScreen extends HookConsumerWidget {
   const ScanScreen({super.key});
 
@@ -441,21 +484,30 @@ class ScanScreen extends HookConsumerWidget {
   /// What's said over it.
   static const _words = Color(0xFFF4F4F6);
 
-  /// The square's side and its corners' (`.nw-sq`).
-  static const _square = 260.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final backend = ref.watch(backendProvider);
-    // The QR it pairs with now, and the last one that failed, with why.
+    // The QR it pairs with now, or has paired with, and why the last one
+    // failed.
     final pairing = useState<PairingQr?>(null);
-    final failed = useState<(String, String)?>(null);
+    final failed = useState<String?>(null);
+    // The words of the last one that failed, which it reads no more.
+    final tried = useRef<String?>(null);
+    // Runs while its PC holds the phone off, from when it first said so. It
+    // took no code then, so the last one is read again once that's over.
+    final heldOff = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => heldOff.value?.cancel(),
+      const [],
+    );
     Future<void> read(String words) async {
-      if (pairing.value != null || failed.value?.$1 == words) return;
+      if (pairing.value != null || tried.value == words) return;
       final qr = PairingQr.read(words);
       if (qr == null) return;
       pairing.value = qr;
+      failed.value = null;
       // Read before anything waits: Scan may be gone once it's done.
       final network = ref.read(localNetworkProvider);
       final starts = ref.read(pairingStartsProvider);
@@ -467,15 +519,21 @@ class ScanScreen extends HookConsumerWidget {
         ref.read(pairScreenProvider.notifier).leave();
       } catch (error) {
         if (!context.mounted) return;
-        failed.value = (
-          words,
-          pairingFailed(
-            error,
-            noWayIn: notAtWords(_nameOf(qr), qr.addresses.first),
-          ),
+        pairing.value = null;
+        tried.value = words;
+        failed.value = pairingFailed(
+          error,
+          noWayIn: notAtWords(_nameOf(qr), qr.addresses.first),
         );
-      } finally {
-        if (context.mounted) pairing.value = null;
+        if (error is HeldOff) {
+          heldOff.value ??= Timer(heldOffFor, () {
+            heldOff.value = null;
+            tried.value = null;
+          });
+        } else {
+          heldOff.value?.cancel();
+          heldOff.value = null;
+        }
       }
     }
 
@@ -485,8 +543,8 @@ class ScanScreen extends HookConsumerWidget {
         textAlign: TextAlign.center,
         style: const TextStyle(fontSize: FontSizes.l, color: _words),
       ),
-      (null, (_, final why)) => Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      (null, final why?) => Row(
+        mainAxisSize: MainAxisSize.min,
         spacing: 8,
         children: [
           Glyph(Glyphs.alert, size: 16, color: palette.levelWarn),
@@ -508,62 +566,153 @@ class ScanScreen extends HookConsumerWidget {
         ),
       ),
     };
-    return LayoutBuilder(
-      builder: (context, room) {
-        // The square stands where the drawing has it, or higher on a
-        // shorter screen.
-        final top = math.min(220.0, (room.maxHeight - _square) / 2);
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            ref.watch(qrScannerProvider).view(onRead: read),
-            CustomPaint(
-              painter: _SquarePainter(top: top, side: _square),
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ref.watch(qrScannerProvider).view(onRead: read),
+          CustomMultiChildLayout(
+            delegate: _ScanLayout(
+              bar: PhoneAppBar.heightOf(context),
+              // Its longest words' lines, each laid out in whole points.
+              least:
+                  (TextSize.larger(context) ? 5 : 4) *
+                  TextSize.line(context, FontSizes.l).ceilToDouble(),
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              // The phone's app bar, its ← and its words in the camera's
-              // white.
-              child: PhoneAppBar(
-                isHead: false,
-                onBack: () => PhoneRoute.of(context).back(),
-                ink: _words,
-                title: const Text(
-                  'Scan the code on your PC',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    color: _words,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 24,
-              right: 24,
-              top: top + _square + 28,
-              child: under,
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 48,
-              child: Center(
+            children: [
+              // Under the words: it darkens all there is around it.
+              LayoutId(id: _ScanPart.square, child: const ScanSquare()),
+              LayoutId(id: _ScanPart.words, child: under),
+              LayoutId(
+                id: _ScanPart.type,
                 child: _Words(
                   'Type it instead',
                   onTap: ref.read(pairScreenProvider.notifier).type,
                 ),
               ),
+            ],
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            // The phone's app bar, its ← and its words in the camera's
+            // white.
+            child: PhoneAppBar(
+              isHead: false,
+              onBack: () => PhoneRoute.of(context).back(),
+              ink: _words,
+              title: const Text(
+                'Scan the code on your PC',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: _words,
+                ),
+              ),
             ),
-          ],
-        );
-      },
+          ),
+        ],
+      ),
     );
   }
+}
+
+/// What [_ScanLayout] places on Scan, under its bar.
+enum _ScanPart { square, words, type }
+
+/// Where Scan's square, its line and Type it instead stand (A571).
+///
+/// Upright, the square stands where the drawing has it (`.nw-sq`), or as
+/// high as leaves its line's room between it and Type it instead, at the
+/// screen's foot: the room its longest words take, [least], so that the
+/// square stays as it is while the line changes. Where larger text and a
+/// short screen leave less than its side, the square takes what they leave.
+///
+/// On its side, the square takes the height under the bar, or half the
+/// width, and the line and Type it instead stand beside it, one over the
+/// other, at its middle.
+class _ScanLayout extends MultiChildLayoutDelegate {
+  _ScanLayout({required this.bar, required this.least});
+
+  /// How tall Scan's bar stands, over all of it.
+  final double bar;
+
+  /// The least room upright keeps for its line's words, however few.
+  final double least;
+
+  /// The square's side and its place, as drawn.
+  static const _square = 260.0;
+  static const _top = 220.0;
+
+  /// How far the line stands under the square, or beside it, and how far
+  /// Type it instead stands over the screen's foot.
+  static const _under = 28.0;
+  static const _foot = 48.0;
+
+  /// The room at the screen's sides, between the line and Type it instead,
+  /// and over the square and under it where it takes the height there is.
+  static const _side = 24.0;
+  static const _between = 12.0;
+
+  @override
+  void performLayout(Size size) =>
+      size.width > size.height ? _onItsSide(size) : _upright(size);
+
+  void _upright(Size size) {
+    final words = layoutChild(
+      _ScanPart.words,
+      BoxConstraints(maxWidth: math.max(0, size.width - 2 * _side)),
+    );
+    final type = layoutChild(_ScanPart.type, BoxConstraints.loose(size));
+    final typeTop = size.height - _foot - type.height;
+    // The foot of the lowest square whose line has its room.
+    final lowest = typeTop - _between - math.max(words.height, least) - _under;
+    final drawn = math.min(_top, (size.height - _square) / 2);
+    final top = math.max(bar + _between, math.min(drawn, lowest - _square));
+    final side = math.max(
+      0.0,
+      math.min(_square, math.min(lowest - top, size.width - 2 * _side)),
+    );
+    layoutChild(_ScanPart.square, BoxConstraints.tight(Size.square(side)));
+    positionChild(_ScanPart.square, Offset((size.width - side) / 2, top));
+    positionChild(
+      _ScanPart.words,
+      Offset((size.width - words.width) / 2, top + side + _under),
+    );
+    positionChild(
+      _ScanPart.type,
+      Offset((size.width - type.width) / 2, typeTop),
+    );
+  }
+
+  void _onItsSide(Size size) {
+    final wide = math.max(0.0, size.width - 2 * _side - _under);
+    final side = math.min(math.max(0.0, size.height - bar - _side), wide / 2);
+    // The line's room beside it, no wider than the line is upright.
+    final beside = math.min(wide - side, _square + 2 * _side);
+    final words = layoutChild(
+      _ScanPart.words,
+      BoxConstraints(maxWidth: beside),
+    );
+    final type = layoutChild(_ScanPart.type, BoxConstraints(maxWidth: beside));
+    final left = (size.width - side - _under - beside) / 2;
+    final middle = bar + side / 2;
+    layoutChild(_ScanPart.square, BoxConstraints.tight(Size.square(side)));
+    positionChild(_ScanPart.square, Offset(left, bar));
+    final centre = left + side + _under + beside / 2;
+    final top = middle - (words.height + _between + type.height) / 2;
+    positionChild(_ScanPart.words, Offset(centre - words.width / 2, top));
+    positionChild(
+      _ScanPart.type,
+      Offset(centre - type.width / 2, top + words.height + _between),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_ScanLayout old) => old.bar != bar || old.least != least;
 }
 
 /// Words that do what they say as you tap them, on the camera's dark.
@@ -601,20 +750,28 @@ class _Words extends StatelessWidget {
   }
 }
 
-/// The square Scan points at its code with (`.nw-sq`): the camera
-/// darkened around it, and its four corners in white.
-class _SquarePainter extends CustomPainter {
-  const _SquarePainter({required this.top, required this.side});
+/// The square Scan points at its code with (`.nw-sq`): its four corners in
+/// white, and the camera darkened around it, as far as Scan's clip.
+class ScanSquare extends StatelessWidget {
+  const ScanSquare({super.key});
 
-  final double top;
-  final double side;
+  @override
+  Widget build(BuildContext context) =>
+      const CustomPaint(painter: _SquarePainter(), child: SizedBox.expand());
+}
+
+class _SquarePainter extends CustomPainter {
+  const _SquarePainter();
 
   static const _corner = 18.0;
   static const _arm = 44.0;
 
+  /// How far around it the camera is darkened: past any phone's edge.
+  static const _dark = 4000.0;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final square = Rect.fromLTWH((size.width - side) / 2, top, side, side);
+    final square = Offset.zero & size;
     final round = RRect.fromRectAndRadius(
       square,
       const Radius.circular(_corner),
@@ -622,7 +779,7 @@ class _SquarePainter extends CustomPainter {
     canvas.drawPath(
       Path()
         ..fillType = PathFillType.evenOdd
-        ..addRect(Offset.zero & size)
+        ..addRect(square.inflate(_dark))
         ..addRRect(round),
       Paint()..color = const Color(0x73000000),
     );
@@ -654,25 +811,45 @@ class _SquarePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SquarePainter old) => old.top != top || old.side != side;
+  bool shouldRepaint(_SquarePainter old) => false;
 }
+
+/// How long typing rests before Type it reads the key at the address typed:
+/// one with no port may have more of it to come.
+const addressRests = Duration(milliseconds: 500);
 
 /// Type it (design page 84, #phone-type), Can't scan?'s other half: the
 /// address and the code as the PC shows them, then the key the server at
 /// that address offers, its first eight characters, for you to match with
 /// the PC's, and Pair at the screen's foot, which claims over a connection
-/// that takes that key alone. The key is read once the address has a host
-/// and a port, the newest address winning; Pair waits for it and the
-/// code's six letters. What failed says so in the key's box (the
-/// coordinator's answer on A315, 1 to 3).
+/// that takes that key alone. An address with no port means Ruddr's own,
+/// [wifiPort]. The key is read once typing rests on an address
+/// ([addressRests]), or at once as you leave its field, the newest address
+/// winning; Pair waits for it and the code's six letters.
+///
+/// What failed stands under the field it's about (the coordinator's answer
+/// on A571): under Address, one that can't be one, as you leave it, and one
+/// where nothing answers; under Code, one its PC refused. The key's box says
+/// what's about the key, or about neither field.
+///
+/// Over the keyboard, the field you're in stays in sight with what failed
+/// under it; where the room is too short for a field with its words and
+/// Pair, as on a phone on its side, Pair comes after the fields as they
+/// scroll.
 class TypeItScreen extends HookConsumerWidget {
   const TypeItScreen({super.key});
+
+  /// The room over Pair, and at its sides and under it.
+  static const _overPair = 12.0;
+  static const _atPair = 16.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final backend = ref.watch(backendProvider);
     final address = useTextEditingController();
     final code = useTextEditingController();
+    final addressKeys = useFocusNode(debugLabel: 'Address');
+    final codeKeys = useFocusNode(debugLabel: 'Code');
     useListenable(code);
     // The address its key was read at, and the key, or none when nothing
     // answered there.
@@ -680,15 +857,20 @@ class TypeItScreen extends HookConsumerWidget {
     // How many addresses were typed: the key read for the newest alone
     // shows, though an older one named the same address.
     final typed = useRef(0);
-    final failed = useState<String?>(null);
+    // Waits for typing to rest on the newest address, whose key is then
+    // read; none once it is.
+    final rests = useRef<Timer?>(null);
+    // Whether you left the address as one that can't be one.
+    final noAddress = useState(false);
+    final failed = useState<Object?>(null);
     final claiming = useState(false);
-    void addressChanged(String words) {
-      final reading = ++typed.value;
-      failed.value = null;
-      read.value = null;
-      final at = _addressOf(words);
+    void readKey() {
+      rests.value?.cancel();
+      rests.value = null;
+      final at = _addressOf(address.text);
       if (at == null) return;
       final (host, port) = at;
+      final reading = typed.value;
       // Read before anything waits: Type it may be gone once it's done.
       final network = ref.read(localNetworkProvider);
       final starts = ref.read(pairingStartsProvider);
@@ -701,9 +883,39 @@ class TypeItScreen extends HookConsumerWidget {
       }());
     }
 
+    void addressChanged(String _) {
+      typed.value++;
+      failed.value = null;
+      read.value = null;
+      noAddress.value = false;
+      rests.value?.cancel();
+      rests.value = Timer(addressRests, readKey);
+    }
+
+    useEffect(
+      () =>
+          () => rests.value?.cancel(),
+      const [],
+    );
+    useEffect(() {
+      void leftAddress() {
+        if (addressKeys.hasFocus) return;
+        // Back takes its keys too, and nothing is read or said after it.
+        if (ref.read(pairScreenProvider) != PairScreen.type) {
+          return rests.value?.cancel();
+        }
+        if (rests.value != null) readKey();
+        noAddress.value =
+            address.text.trim().isNotEmpty && _addressOf(address.text) == null;
+      }
+
+      addressKeys.addListener(leftAddress);
+      return () => addressKeys.removeListener(leftAddress);
+    }, [addressKeys]);
+
     final letters = code.text.replaceAll(RegExp('[^A-Za-z0-9]'), '');
     final key = read.value?.$3;
-    Future<void> pair() async {
+    Future<void> claim() async {
       final (host, port, _) = read.value!;
       claiming.value = true;
       failed.value = null;
@@ -721,64 +933,107 @@ class TypeItScreen extends HookConsumerWidget {
         ref.read(pairScreenProvider.notifier).leave();
       } catch (error) {
         if (!context.mounted) return;
-        failed.value = pairingFailed(error, noWayIn: _nothingAt(host, port));
-      } finally {
-        if (context.mounted) claiming.value = false;
+        failed.value = error;
+        claiming.value = false;
       }
     }
 
-    final box = switch (read.value) {
-      (_, _, final key?) => _KeyBox(offered: key, failed: failed.value),
-      (final host, final port, null) => _KeyBox(
-        offered: null,
-        failed: _nothingAt(host, port),
+    // Why it isn't paired, under the field it's about, or in the key's box.
+    String? underAddress, underCode, inBox;
+    switch ((read.value, failed.value)) {
+      case (null, _):
+        underAddress = noAddress.value ? notAnAddressWords : null;
+      case ((final host, final port, null), _) ||
+          ((final host, final port, _), NoWayIn()):
+        underAddress = _nothingAt(host, port);
+      case (_, null):
+        break;
+      case ((final host, final port, _), final error?):
+        final words = pairingFailed(error, noWayIn: _nothingAt(host, port));
+        switch (error) {
+          case CodeRefused() || HeldOff():
+            underCode = words;
+          default:
+            inBox = words;
+        }
+    }
+    final fields = [
+      _TypedField(
+        label: 'Address',
+        field: address,
+        keys: addressKeys,
+        hint: 'As your PC shows it under Can\'t scan?',
+        failed: underAddress,
+        keyboard: TextInputType.url,
+        onChanged: addressChanged,
       ),
-      null => null,
-    };
+      _TypedField(
+        label: 'Code',
+        field: code,
+        keys: codeKeys,
+        failed: underCode,
+        spacing: .14,
+        capitals: true,
+        onChanged: (_) => failed.value = null,
+      ),
+      if (key != null) _KeyBox(offered: key, failed: inBox),
+    ];
+    // The same Pair at the foot and after the fields: a tap on it that lets
+    // the keyboard go, and so brings it to the foot, still pairs.
+    final pairKey = useMemoized(GlobalKey.new);
+    final pair = Padding(
+      key: pairKey,
+      padding: const EdgeInsets.fromLTRB(_atPair, _overPair, _atPair, _atPair),
+      child: Button(
+        label: 'Pair',
+        look: ButtonLook.primary,
+        wide: true,
+        onPressed: key != null && letters.length == 6 && !claiming.value
+            ? () => unawaited(claim())
+            : null,
+      ),
+    );
+    final least =
+        _overPair +
+        TextSize.box(
+          context,
+          Button.wideHeight,
+          fontSize: FontSizes.l,
+          height: 1,
+        ) +
+        _atPair +
+        _TypedField.leastOf(context);
     return ListScreen(
       title: 'Pair with your PC',
       detail: null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
-                children: [
-                  _TypedField(
-                    label: 'Address',
-                    field: address,
-                    hint: 'As your PC shows it under Can\'t scan?',
-                    keyboard: TextInputType.url,
-                    onChanged: addressChanged,
+      child: LayoutBuilder(
+        builder: (context, room) {
+          final short = room.maxHeight < least;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 16,
+                          children: fields,
+                        ),
+                      ),
+                      if (short) pair,
+                    ],
                   ),
-                  _TypedField(
-                    label: 'Code',
-                    field: code,
-                    spacing: .14,
-                    capitals: true,
-                    onChanged: (_) => failed.value = null,
-                  ),
-                  ?box,
-                ],
+                ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: Button(
-              label: 'Pair',
-              look: ButtonLook.primary,
-              wide: true,
-              onPressed: key != null && letters.length == 6 && !claiming.value
-                  ? () => unawaited(pair())
-                  : null,
-            ),
-          ),
-        ],
+              if (!short) pair,
+            ],
+          );
+        },
       ),
     );
   }
@@ -787,25 +1042,56 @@ class TypeItScreen extends HookConsumerWidget {
   static String _nothingAt(String host, int port) =>
       'Nothing answers at $host:$port';
 
-  /// The host and port [typed] names, as `192.168.1.23:8744`: none while it
-  /// lacks either.
+  /// An address as you type it: its host, an IPv6 one in brackets, then its
+  /// port if it has one.
+  static final _typedAddress = RegExp(
+    r'^(?:\[([0-9A-Fa-f:.]+)\]|([A-Za-z0-9._-]+))(?::([0-9]{1,5}))?$',
+  );
+
+  /// One of a name's parts, between its dots.
+  static final _namePart = RegExp(
+    r'^[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?$',
+  );
+
+  /// The host and port [typed] names, as `192.168.1.23:8744`, or as
+  /// `192.168.1.23`, on Ruddr's own port, [wifiPort] (A571); none where it
+  /// can't be an address: figures and dots that aren't four of 0 to 255, or
+  /// what is no name either.
   static (String, int)? _addressOf(String typed) {
-    final uri = Uri.tryParse('https://${typed.trim()}');
-    if (uri == null || uri.host.isEmpty || !uri.hasPort) return null;
-    if (uri.port < 1 || uri.port > 65535) return null;
-    return (uri.host, uri.port);
+    final parts = _typedAddress.firstMatch(typed.trim());
+    if (parts == null) return null;
+    final port = switch (parts[3]) {
+      final typed? => int.parse(typed),
+      null => wifiPort,
+    };
+    if (port < 1 || port > 65535) return null;
+    if (parts[1] case final inside?) {
+      return InternetAddress.tryParse(inside)?.type == InternetAddressType.IPv6
+          ? (inside, port)
+          : null;
+    }
+    final host = parts[2]!;
+    final named = host.split('.');
+    final isOne = named.every((part) => int.tryParse(part) != null)
+        ? InternetAddress.tryParse(host) != null
+        : named.every(_namePart.hasMatch);
+    return isOne ? (host.toLowerCase(), port) : null;
   }
 }
 
 /// One of Type it's fields (`.nw-fld`): its [label], the box you type in,
 /// in the mono font, its letters [spacing] apart, in [capitals] when told,
-/// and a [hint] under it.
-class _TypedField extends StatelessWidget {
+/// and under it its [hint], or in its place, in the warning's colour, why
+/// what's in it [failed] (A571). While you're in it, the box and what
+/// failed stay in sight together.
+class _TypedField extends HookWidget {
   const _TypedField({
     required this.label,
     required this.field,
+    required this.keys,
     required this.onChanged,
     this.hint,
+    this.failed,
     this.keyboard,
     this.spacing = 0,
     this.capitals = false,
@@ -813,8 +1099,12 @@ class _TypedField extends StatelessWidget {
 
   final String label;
   final TextEditingController field;
+
+  /// Whether it has the keys, as its box asks.
+  final FocusNode keys;
   final ValueChanged<String> onChanged;
   final String? hint;
+  final String? failed;
   final TextInputType? keyboard;
   final double spacing;
   final bool capitals;
@@ -822,57 +1112,109 @@ class _TypedField extends StatelessWidget {
   /// Its box's height (`.nw-fld > b`).
   static const _height = 46.0;
 
+  /// How far its words stand over its box and under it, and their size.
+  static const _apart = 6.0;
+  static const _under = FontSizes.s;
+
+  /// The least room it needs to show its box with what failed under it, two
+  /// lines of it.
+  static double leastOf(BuildContext context) =>
+      _height + _apart + 2 * TextSize.line(context, _under);
+
+  /// A [tap] outside it lets its keys go, but one on the bar over the
+  /// fields: its ← leaves Type it whole, so nothing more is read or said of
+  /// what's typed (A571).
+  static void _tappedOutside(BuildContext context, PointerDownEvent tap) {
+    final fields =
+        Scrollable.of(context).context.findRenderObject()! as RenderBox;
+    if (fields.globalToLocal(tap.position).dy < 0) return;
+    FocusScope.of(context).unfocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final hint = this.hint;
+    useListenable(keys);
+    final failed = this.failed;
+    final under = failed ?? hint;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
+      spacing: _apart,
       children: [
         Text(label, style: TextStyle(fontSize: 13, color: palette.ink3)),
-        Container(
-          height: _height,
-          alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: palette.well,
-            borderRadius: BorderRadius.circular(Radii.card),
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: TextField(
-              controller: field,
-              maxLines: 1,
-              selectionWidthStyle: BoxWidthStyle.tight,
-              contextMenuBuilder: fieldMenu,
-              autocorrect: false,
-              enableSuggestions: false,
-              keyboardType: keyboard,
-              textCapitalization: capitals
-                  ? TextCapitalization.characters
-                  : TextCapitalization.none,
-              onChanged: onChanged,
-              onTapOutside: (_) => FocusScope.of(context).unfocus(),
-              cursorColor: palette.ink,
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                letterSpacing: spacing * 16,
-                height: 1.2,
-                color: palette.ink,
+        KeptInSight(
+          kept: keys.hasFocus && failed != null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                height: _height,
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: palette.well,
+                  borderRadius: BorderRadius.circular(Radii.card),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: TextField(
+                    controller: field,
+                    focusNode: keys,
+                    maxLines: 1,
+                    selectionWidthStyle: BoxWidthStyle.tight,
+                    contextMenuBuilder: fieldMenu,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    keyboardType: keyboard,
+                    textCapitalization: capitals
+                        ? TextCapitalization.characters
+                        : TextCapitalization.none,
+                    onChanged: onChanged,
+                    onTapOutside: (tap) => _tappedOutside(context, tap),
+                    cursorColor: palette.ink,
+                    style: TextStyle(
+                      fontFamily: Fonts.mono,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: spacing * 16,
+                      height: 1.2,
+                      color: palette.ink,
+                    ),
+                    decoration: const InputDecoration(
+                      isCollapsed: true,
+                      contentPadding: EdgeInsets.zero,
+                      border: InputBorder.none,
+                    ),
+                  ),
+                ),
               ),
-              decoration: const InputDecoration(
-                isCollapsed: true,
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
+              // What failed takes the hint's place, or opens under the box.
+              Fold(
+                child: under == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: _apart),
+                        child: GlideSize(
+                          alignment: Alignment.topLeft,
+                          child: CrossFade(
+                            alignment: Alignment.topLeft,
+                            child: Text(
+                              under,
+                              key: ValueKey(under),
+                              style: TextStyle(
+                                fontSize: _under,
+                                color: failed == null
+                                    ? palette.ink3
+                                    : palette.levelWarn,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
               ),
-            ),
+            ],
           ),
         ),
-        if (hint != null)
-          Text(hint, style: TextStyle(fontSize: 12.5, color: palette.ink3)),
       ],
     );
   }
@@ -884,15 +1226,14 @@ class _TypedField extends StatelessWidget {
 class _KeyBox extends StatelessWidget {
   const _KeyBox({required this.offered, required this.failed});
 
-  /// The key the address offered, in hex; none when nothing answered.
-  final String? offered;
+  /// The key the address offered, in hex.
+  final String offered;
 
   final String? failed;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final key = offered;
     final failed = this.failed;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -917,25 +1258,24 @@ class _KeyBox extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 3,
               children: [
-                if (key != null)
-                  Text.rich(
-                    TextSpan(
-                      text: 'Its key is ',
-                      children: [
-                        TextSpan(
-                          text: keyWords(key),
-                          style: TextStyle(
-                            fontFamily: Fonts.mono,
-                            fontSize: FontSizes.l,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: .06 * FontSizes.l,
-                            color: palette.ink,
-                          ),
+                Text.rich(
+                  TextSpan(
+                    text: 'Its key is ',
+                    children: [
+                      TextSpan(
+                        text: keyWords(offered),
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: FontSizes.l,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: .06 * FontSizes.l,
+                          color: palette.ink,
                         ),
-                      ],
-                    ),
-                    style: TextStyle(fontSize: 14, color: palette.ink2),
+                      ),
+                    ],
                   ),
+                  style: TextStyle(fontSize: 14, color: palette.ink2),
+                ),
                 Text(
                   failed ??
                       'Pair only if your PC shows the same key under Can\'t '

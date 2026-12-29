@@ -407,6 +407,9 @@ class Button extends StatelessWidget {
   /// A [small] one's height.
   static const smallHeight = 24.0;
 
+  /// A [wide] one's height.
+  static const wideHeight = 42.0;
+
   /// A [large] one's height, and the room between its parts.
   static const largeHeight = 52.0;
   static const _largeGap = 10.0;
@@ -538,7 +541,7 @@ class Button extends StatelessWidget {
       large
           ? Button.largeHeight
           : wide
-          ? 42
+          ? Button.wideHeight
           : tall
           ? 40
           : small

@@ -5437,21 +5437,24 @@ final class ServerBackend implements Backend {
     // What the watch says meanwhile, of the PC before, isn't a reset.
     _claiming = true;
     try {
-      final endpointId = await _claimedAs();
+      final endpointId = await _keeping(pc, _claimedAs);
       paired = await ways.pairingWith(
         pc,
         // None goes once it ended, its ways in found meanwhile (A387).
         (address) => _ended
             ? throw StateError('Its paired runtime ended')
-            : _claimWith(
-                qr.code,
-                (secret) => _api.claimPairingAt(
-                  address,
-                  _platform,
+            : _claimingFrom(
+                pc,
+                () => _claimWith(
                   qr.code,
-                  endpointId: endpointId,
-                  model: _model,
-                  secret: secret,
+                  (secret) => _api.claimPairingAt(
+                    address,
+                    _platform,
+                    qr.code,
+                    endpointId: endpointId,
+                    model: _model,
+                    secret: secret,
+                  ),
                 ),
               ),
         ticket: qr.ticket,
@@ -5466,15 +5469,16 @@ final class ServerBackend implements Backend {
         throw NotFromThisPc(pc);
       }
       kept = pc.reaching(answered);
-      await _keep?.writePaired(paired.claimed.token, kept);
+      await _keeping(
+        pc,
+        () async => _keep?.writePaired(paired.claimed.token, kept),
+      );
       // Ended, or a newer claim started, while the keychain kept it: its
       // token goes again, unless the newer kept its own since (A387).
       if (newer()) {
         await _forgetClaimed(paired.claimed.token);
         return;
       }
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
     } finally {
       if (!newer()) _claiming = false;
     }
@@ -5497,6 +5501,36 @@ final class ServerBackend implements Backend {
       }
     }
     await _watchPairing();
+  }
+
+  /// [claim], sent to [pc] at the way in that answered (A571): what it
+  /// fails with is why the phone isn't paired, by the kind its server gives
+  /// it, an answer that never came among them.
+  static Future<wire.PairingToken> _claimingFrom(
+    PairedPc pc,
+    Future<wire.PairingToken> Function() claim,
+  ) async {
+    try {
+      return await claim();
+    } on wire.AgentException catch (error) {
+      throw switch (error.kind) {
+        wire.AgentErrorKind.unauthorized => CodeRefused(pc),
+        wire.AgentErrorKind.heldOff => HeldOff(pc),
+        _ => ClaimBroke(pc),
+      };
+    } on Object {
+      throw ClaimBroke(pc);
+    }
+  }
+
+  /// [work] on the phone's keychain as it pairs with [pc]: one it can't do
+  /// is [PairingNotKept].
+  static Future<T> _keeping<T>(PairedPc pc, Future<T> Function() work) async {
+    try {
+      return await work();
+    } on Object {
+      throw PairingNotKept(pc);
+    }
   }
 
   /// Where Anywhere's endpoint stood as [claimed], a claim's answer, names

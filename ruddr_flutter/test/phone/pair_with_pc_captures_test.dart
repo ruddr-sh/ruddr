@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
 
@@ -17,7 +18,8 @@ import '../support/system.dart';
 // A315), and of Scan's failure line and Type it's changed key (the
 // coordinator's answer on A315), each in the light theme and the dark, at
 // the drawing's size, for the coordinator to hold to the page. The camera's
-// place is drawn dark.
+// place is drawn dark. Then A571's: each refusal under its field, and Scan
+// and Type it on the phone's side, over a keyboard whose place is left bare.
 
 /// A phone that keeps nothing, with the shell page's chats at rest for its
 /// Home, on the machine page's PC, whose info names none.
@@ -190,6 +192,193 @@ void main() {
 
     expect(size, phoneDrawing);
   });
+
+  testWidgets('Given a phone that keeps nothing, in the light theme, '
+      'when 192.168.1 is typed in Type it, Code is tapped and its window is captured, '
+      'then the capture is the size of the drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await showPairingPhone(tester, unpairedPhone(), scanner: StillScanner());
+    await tapAndSlide(tester, find.text('Type it instead'));
+    await typeIn(tester, 'Address', '192.168.1');
+    await tapAndSlide(tester, typedField('Code'));
+
+    final size = await captureWindow(tester, 'pair-pc-type-no-address.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets(
+    'Given a phone that keeps nothing, and Studio-PC taking no such code, in the light theme, '
+    "when Studio-PC's address and code are typed, Pair is tapped and its window is captured, "
+    'then the capture is the size of the drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPairingPhone(
+        tester,
+        unpairedPhone()..claimFails = CodeRefused.new,
+        scanner: StillScanner(),
+      );
+      await typedStudio(tester);
+      await tapAndSlide(tester, find.text('Pair'));
+
+      final size = await captureWindow(
+        tester,
+        'pair-pc-type-code-refused.light',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets('Given a phone that keeps nothing, in the dark theme, '
+      'when 192.168.1 is typed in Type it, Code is tapped and its window is captured, '
+      'then the capture is the size of the drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await showPairingPhone(tester, unpairedPhone(), scanner: StillScanner());
+    await tapAndSlide(tester, find.text('Type it instead'));
+    await typeIn(tester, 'Address', '192.168.1');
+    await tapAndSlide(tester, typedField('Code'));
+
+    final size = await captureWindow(tester, 'pair-pc-type-no-address.dark');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets(
+    'Given a phone that keeps nothing, and Studio-PC taking no such code, in the dark theme, '
+    "when Studio-PC's address and code are typed, Pair is tapped and its window is captured, "
+    'then the capture is the size of the drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPairingPhone(
+        tester,
+        unpairedPhone()..claimFails = CodeRefused.new,
+        scanner: StillScanner(),
+      );
+      await typedStudio(tester);
+      await tapAndSlide(tester, find.text('Pair'));
+
+      final size = await captureWindow(
+        tester,
+        'pair-pc-type-code-refused.dark',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given a phone that keeps nothing, and Studio-PC taking no such code, '
+    "when the camera reads Studio-PC's QR and its window is captured, "
+    'then the capture is the size of the drawing.',
+    (tester) async {
+      final scanner = StillScanner();
+      await showPairingPhone(
+        tester,
+        unpairedPhone()..claimFails = CodeRefused.new,
+        scanner: scanner,
+      );
+      await scanStudio(tester, scanner);
+
+      final size = await captureWindow(tester, 'pair-pc-scan-refused');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets('Given a phone on its side that keeps nothing, '
+      'when Scan the code is tapped and its window is captured, '
+      'then the capture is the size of the phone on its side.', (tester) async {
+    await showPairingPhone(
+      tester,
+      unpairedPhone(),
+      scanner: StillScanner(),
+      size: phoneSideways,
+    );
+    await tester.ensureVisible(find.text('Scan the code'));
+    await tester.pump();
+    await tapAndSlide(tester, find.text('Scan the code'));
+
+    final size = await captureWindow(tester, 'pair-pc-scan-side');
+
+    expect(size, phoneSideways);
+  });
+
+  testWidgets(
+    'Given a phone on its side that keeps nothing, its text at 160 %, and Studio-PC taking no such code, '
+    "when the camera reads Studio-PC's QR and its window is captured, "
+    'then the capture is the size of the phone on its side.',
+    (tester) async {
+      setTextScale(tester, 1.6);
+      final scanner = StillScanner();
+      await showPairingPhone(
+        tester,
+        unpairedPhone()..claimFails = CodeRefused.new,
+        scanner: scanner,
+        size: phoneSideways,
+      );
+      await tester.ensureVisible(find.text('Scan the code'));
+      await tester.pump();
+      await scanStudio(tester, scanner);
+
+      final size = await captureWindow(tester, 'pair-pc-scan-side-refused-160');
+
+      expect(size, phoneSideways);
+    },
+  );
+
+  testWidgets(
+    'Given a phone on its side that keeps nothing, and nothing answering at 192.168.1.23, '
+    'when 192.168.1.23 is typed in Type it over a keyboard of 217 and its window is captured, '
+    'then the capture is the size of the phone on its side.',
+    (tester) async {
+      await showPairingPhone(
+        tester,
+        unpairedPhone()..keyOffered = null,
+        scanner: StillScanner(),
+        size: phoneSideways,
+      );
+      await tester.ensureVisible(find.text('Type it instead'));
+      await tester.pump();
+      await tapAndSlide(tester, find.text('Type it instead'));
+      await tester.tap(typedField('Address'));
+      await raiseKeyboard(tester, 217);
+      await typeIn(tester, 'Address', '192.168.1.23');
+      await tester.pump(motionLimit);
+
+      final size = await captureWindow(tester, 'pair-pc-type-side');
+
+      expect(size, phoneSideways);
+    },
+  );
+
+  testWidgets(
+    'Given a phone on its side that keeps nothing, its text at 160 %, and Studio-PC taking no such code, '
+    "when Studio-PC's address and code are typed, Pair is tapped, Code is tapped again over a keyboard of 217 and its window is captured, "
+    'then the capture is the size of the phone on its side.',
+    (tester) async {
+      setTextScale(tester, 1.6);
+      await showPairingPhone(
+        tester,
+        unpairedPhone()..claimFails = CodeRefused.new,
+        scanner: StillScanner(),
+        size: phoneSideways,
+      );
+      await tester.ensureVisible(find.text('Type it instead'));
+      await tester.pump();
+      await typedStudio(tester);
+      await tapAndSlide(tester, find.text('Pair'));
+      await tester.ensureVisible(typedField('Code'));
+      await tester.pump();
+      await tester.tap(typedField('Code'));
+      await raiseKeyboard(tester, 217);
+      await tester.pump(motionLimit);
+
+      final size = await captureWindow(tester, 'pair-pc-type-side-refused-160');
+
+      expect(size, phoneSideways);
+    },
+  );
 
   testWidgets('Given a phone that keeps nothing, in the light theme, '
       "when the camera reads Studio-PC's QR and its window is captured, "

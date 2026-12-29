@@ -2275,11 +2275,9 @@ abstract interface class Backend {
   /// that answers, over an https that takes its key alone; then it keeps
   /// its ways in, its key and its name with the token it got, and goes
   /// there from then on, and the server's EndpointId its claim's answer
-  /// named (anywhere.md, *How the two meet*; A331). A PC none of whose
-  /// ways in answers is [NoWayIn], or [KeyChanged] when one answered with
-  /// another key; a code the server refuses is [Refused]; an answer that
-  /// names another EndpointId than the QR's is [NotFromThisPc]. A QR that
-  /// names none, as Type it's, keeps the answer's.
+  /// named (anywhere.md, *How the two meet*; A331). What keeps it from
+  /// pairing is a [PairingFailure]. A QR that names no EndpointId, as Type
+  /// it's, keeps the answer's.
   Future<void> pairOnWiFi(PairingQr qr);
 
   /// The PC the phone pairs with on the Wi-Fi, as it keeps it (A315): its
@@ -2388,43 +2386,83 @@ class NoMessage extends Refused {
   const NoMessage(super.reason);
 }
 
-/// A PC none of whose ways in answers, as the phone pairs with it on the
-/// Wi-Fi ([Backend.pairOnWiFi]; A309): nothing was claimed or kept.
-class NoWayIn implements Exception {
-  const NoWayIn(this.pc);
+/// Why the phone isn't paired with the PC it pairs with on the Wi-Fi
+/// ([Backend.pairOnWiFi]; A309), by its kind: Pair with your PC has words of
+/// its own for each, never the server's (A571).
+sealed class PairingFailure implements Exception {
+  const PairingFailure(this.pc);
 
   /// The PC it tried, its ways in in the order it tried them.
   final PairedPc pc;
 
+  /// What it says of the PC in a log.
+  String get _why;
+
   @override
-  String toString() => 'No way in answers: ${pc.addresses.join(', ')}';
+  String toString() => '$_why: ${pc.addresses.join(', ')}';
 }
 
-/// A PC whose way in answered with another key than the one the phone
-/// pairs with, as it pairs on the Wi-Fi ([Backend.pairOnWiFi]; A315):
-/// nothing was claimed or kept.
-class KeyChanged implements Exception {
-  const KeyChanged(this.pc);
-
-  /// The PC it tried, with the key it took.
-  final PairedPc pc;
+/// None of the PC's ways in answers: nothing was claimed or kept.
+final class NoWayIn extends PairingFailure {
+  const NoWayIn(super.pc);
 
   @override
-  String toString() => 'Another key answers: ${pc.addresses.join(', ')}';
+  String get _why => 'No way in answers';
 }
 
-/// A PC whose claim's answer names another EndpointId than its QR's, as
-/// the phone pairs on the Wi-Fi ([Backend.pairOnWiFi]; anywhere.md, *How
-/// the two meet*; A331): the server that answered isn't the one whose QR
-/// was scanned. Nothing was kept.
-class NotFromThisPc implements Exception {
-  const NotFromThisPc(this.pc);
-
-  /// The PC it tried, with the EndpointId its QR named.
-  final PairedPc pc;
+/// The PC's way in answered with another key than the one the phone pairs
+/// with (A315): nothing was claimed or kept.
+final class KeyChanged extends PairingFailure {
+  const KeyChanged(super.pc);
 
   @override
-  String toString() => 'Another EndpointId answers: ${pc.addresses.join(', ')}';
+  String get _why => 'Another key answers';
+}
+
+/// The PC's claim's answer names another EndpointId than its QR's
+/// (anywhere.md, *How the two meet*; A331): the server that answered isn't
+/// the one whose QR was scanned. Nothing was kept.
+final class NotFromThisPc extends PairingFailure {
+  const NotFromThisPc(super.pc);
+
+  @override
+  String get _why => 'Another EndpointId answers';
+}
+
+/// The PC's server takes no such code: it's wrong, used already or past its
+/// time.
+final class CodeRefused extends PairingFailure {
+  const CodeRefused(super.pc);
+
+  @override
+  String get _why => 'The code pairs nothing';
+}
+
+/// The PC's server takes no code from this phone for a minute, the right one
+/// neither: too many came wrong (S448).
+final class HeldOff extends PairingFailure {
+  const HeldOff(super.pc);
+
+  @override
+  String get _why => 'Too many wrong codes';
+}
+
+/// The PC answered, but its claim came to no end the phone knows: the
+/// connection broke off, or the server failed.
+final class ClaimBroke extends PairingFailure {
+  const ClaimBroke(super.pc);
+
+  @override
+  String get _why => 'The claim broke off';
+}
+
+/// The phone's keychain couldn't keep the pairing, or give the phone's own
+/// key for it.
+final class PairingNotKept extends PairingFailure {
+  const PairingNotKept(super.pc);
+
+  @override
+  String get _why => 'The pairing was not kept';
 }
 
 /// The phone's PC out of reach as the phone asked it something it must

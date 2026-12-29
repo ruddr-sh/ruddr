@@ -13718,8 +13718,9 @@ class FakeBackend implements Backend {
   /// as it began, as a slow Wi-Fi's: none to answer at once.
   Future<void>? readingKey;
 
-  /// Why the PC refuses a pairing's code, in its words, while it's set.
-  String? codeRefusal;
+  /// How the PC's claim fails, of the PC the phone pairs with, while it's
+  /// set, as `CodeRefused.new`.
+  PairingFailure Function(PairedPc pc)? claimFails;
 
   /// The server's EndpointId the PC's claim answers with (S477; A331):
   /// none, as a server that holds none, unless a test sets one.
@@ -13731,8 +13732,8 @@ class FakeBackend implements Backend {
 
   /// Pairs the phone with the PC [qr] names, as the PC answers: none of
   /// its ways in answers while [keyOffered] is none, another key answers
-  /// while it's another than the QR's, [codeRefusal] refuses the code, and
-  /// another server answers when [endpointIdAnswered] isn't the QR's
+  /// while it's another than the QR's, its claim fails as [claimFails]
+  /// says, and another server answers when [endpointIdAnswered] isn't the QR's
   /// EndpointId. Paired, it keeps the PC, with the EndpointId answered, and
   /// the server is heard again there.
   @override
@@ -13746,7 +13747,7 @@ class FakeBackend implements Backend {
       case final key when key != qr.key:
         throw KeyChanged(pc);
     }
-    if (codeRefusal case final reason?) throw Refused(reason);
+    if (claimFails case final failure?) throw failure(pc);
     if (qr.endpointId != null && endpointIdAnswered != qr.endpointId) {
       throw NotFromThisPc(pc);
     }
