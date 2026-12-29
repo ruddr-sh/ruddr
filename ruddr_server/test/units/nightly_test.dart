@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/nightly.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart' show until, untilDone;
@@ -21,7 +24,9 @@ import 'support/unit_world.dart';
 /// saying how long it took: clean, naming each file that passed alone, a
 /// flake, and moving the last clean tip; or each listed file that didn't
 /// pass whole, by the tests that failed of it or as not run, with the
-/// lands since the last clean night, the clean tip kept. A night the
+/// lands since it last passed, those that touch what it reads first, twenty
+/// at most (S807), the clean tip kept. One whose files couldn't start, as
+/// GitHub refused them, didn't run, which it says once (S807). A night the
 /// server missed runs at its next start, once.
 void main() {
   withServerpod(
@@ -63,7 +68,7 @@ void main() {
             });
 
             test(
-              'then you are woken with its line: it failed at main\'s tip, in 0 s, 1 of its 2 files not passing whole, each test that failed twice by its file, the file that passed alone, and S80 since the last clean night, by its commit (S473; lands-speed/p5 C).',
+              'then you are woken with its line: it failed at main\'s tip, in 0 s, 1 of its 2 files not passing whole, each test that failed twice by its file, the file that passed alone, and S80 since that file last passed, by its commit (S473; lands-speed/p5 C; S807).',
               () {
                 final night = nights.last;
                 expect(wake, [
@@ -72,7 +77,8 @@ void main() {
                       '${night.worktree}.log',
                   '- test/a_test.dart: Given a, then it holds.',
                   'passed alone, each a flake: test/b_test.dart',
-                  'since the last clean night, at ${clean.substring(0, 9)}: '
+                  'since test/a_test.dart last passed, at '
+                      '${clean.substring(0, 9)}: '
                       'S80 as ${commit.substring(0, 9)}',
                 ]);
               },
@@ -421,7 +427,7 @@ void main() {
 
           test(
             'when 02:00 comes, '
-            'then its line names S80 by its unit since the last clean night, as its land committed it (S473; S473\'s answer, 5).',
+            'then its line names S80 by its unit since the file last passed, as its land committed it (S473; S473\'s answer, 5).',
             () async {
               team.clock = DateTime(2026, 12, 15, 2);
               team.fireNightly();
@@ -429,7 +435,8 @@ void main() {
 
               expect(
                 wake.last,
-                'since the last clean night, at ${clean.substring(0, 9)}: '
+                'since test/a_test.dart last passed, at '
+                '${clean.substring(0, 9)}: '
                 'S80 as ${(await team.tip()).substring(0, 9)}',
               );
             },
@@ -548,6 +555,537 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given a team whose project app lands on main, its nightly at 02:00 passing test/a_test.dart, GitHub refusing the machines of test/b_test.dart, as Actions has been disabled for the repository, at 01:59 on the 15th,',
+        () {
+          late _Team team;
+          late File allowed;
+
+          setUpAll(() async {
+            allowed = File('${await scratchFolder('nightly')}/allowed');
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests:
+                  'pass test/a_test.dart; '
+                  '[ ! -e ${allowed.path} ] || { pass test/b_test.dart; exit 0; }; '
+                  'unstarted test/b_test.dart "GitHub refused it (Actions has been disabled for this repository)"; '
+                  'exit 1',
+              rerun: 'exit 1',
+              at: DateTime(2026, 12, 15, 1, 59),
+            );
+          });
+
+          group(
+            'when 02:00 comes on the 15th and on the 16th, GitHub allows them for the 17th\'s, and refuses them again for the 18th\'s,',
+            () {
+              late List<List<String>> told;
+              late List<NightlyRun> nights;
+
+              setUpAll(() async {
+                told = [];
+                for (final day in [15, 16, 17, 18]) {
+                  if (day == 17) allowed.createSync();
+                  if (day == 18) allowed.deleteSync();
+                  await team.nightOf(day);
+                  told.add(await team.nightlyWakes());
+                }
+                nights = await team.world.nightsOf('app');
+              });
+
+              test(
+                'then the 15th\'s wakes you with one line: it didn\'t run, as GitHub refused it, in GitHub\'s words, its other file passed (S807).',
+                () {
+                  expect(told[0], [
+                    'the nightly of app didn\'t run: GitHub refused it '
+                        '(Actions has been disabled for this repository) · '
+                        'its other file passed · said once, till that changes '
+                        '· its log ${nights[0].worktree}.log',
+                  ]);
+                },
+              );
+
+              test(
+                'then the 16th\'s, refused for the same reason, wakes nobody (S807).',
+                () {
+                  expect(told[1], told[0]);
+                },
+              );
+
+              test('then the 17th\'s, which ran, says it\'s clean (S807).', () {
+                expect(told[2].skip(told[1].length), [
+                  'the nightly of app at ${team.before.substring(0, 9)} is '
+                      'clean, in 0 s · its log ${nights[2].worktree}.log',
+                ]);
+              });
+
+              test(
+                'then the 18th\'s says again that GitHub refused it, as a night ran since (S807).',
+                () {
+                  expect(told[3].skip(told[2].length), [
+                    startsWith(
+                      'the nightly of app didn\'t run: GitHub refused it ',
+                    ),
+                  ]);
+                },
+              );
+
+              test(
+                'then each of them ended, and the 17th\'s alone is clean, the last clean tip (S807).',
+                () {
+                  expect(
+                    [
+                      for (final night in nights)
+                        (night.night, night.endedAt != null, night.clean),
+                    ],
+                    [
+                      ('2026-12-15', true, false),
+                      ('2026-12-16', true, false),
+                      ('2026-12-17', true, true),
+                      ('2026-12-18', true, false),
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, and its nightly of the 15th, which GitHub refused, as Actions has been disabled for the repository,',
+        () {
+          late _Team team;
+          late File why;
+
+          setUp(() async {
+            why = File('${await scratchFolder('nightly')}/why')
+              ..writeAsStringSync(
+                'GitHub refused it (Actions has been disabled for this repository)',
+              );
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests:
+                  'for file in test/a_test.dart test/b_test.dart; do '
+                  'unstarted "\$file" "\$(cat ${why.path})"; done; '
+                  // A flake here, on a night that has one.
+                  '[ ! -e ${why.path}.flake ] || '
+                  'echo "00:01 +0 -1: test/a_test.dart: Given a, then it holds. [E]"; '
+                  'exit 1',
+              // It fails again alone, on a night that says so.
+              rerun:
+                  '[ ! -e ${why.path}.broken ] || { '
+                  'echo "00:01 +0 -1: \$1: Given a, then it holds. [E]"; exit 1; }; '
+                  'pass "\$1"',
+              at: DateTime(2026, 12, 15, 1, 59),
+            );
+            await team.nightOf(15);
+          });
+
+          test(
+            'when GitHub refuses the 16th\'s as the repository is locked, '
+            'then you are woken again, with that (S807).',
+            () async {
+              why.writeAsStringSync(
+                'GitHub refused it (This repository is locked)',
+              );
+              await team.nightOf(16);
+
+              expect(
+                (await team.nightlyWakes()).skip(1),
+                [
+                  startsWith(
+                    'the nightly of app didn\'t run: GitHub refused it (This '
+                    'repository is locked) · said once, till that changes · ',
+                  ),
+                ],
+              );
+            },
+          );
+
+          test(
+            'when GitHub refuses the 16th\'s for the same reason, and test/a_test.dart, run here, fails and then passes alone, '
+            'then you are woken with that flake alone (S807).',
+            () async {
+              File('${why.path}.flake').createSync();
+              await team.nightOf(16);
+
+              final night = (await team.world.nightsOf('app')).last;
+              expect(
+                (await team.nightlyWakes()).skip(1),
+                [
+                  'the nightly of app at ${team.before.substring(0, 9)}: '
+                      '1 file failed, then passed alone · '
+                      'its log ${night.worktree}.log\n'
+                      'passed alone, each a flake: test/a_test.dart',
+                ],
+              );
+            },
+          );
+
+          test(
+            'when GitHub refuses the 16th\'s and the 17th\'s for the same reason, and test/a_test.dart, run here, fails on the 16th, alone too, '
+            'then the 16th\'s alone wakes you, and says the other file didn\'t run, for the reason said (S807).',
+            () async {
+              final here = [
+                for (final how in ['flake', 'broken'])
+                  File('${why.path}.$how')..createSync(),
+              ];
+              await team.nightOf(16);
+              for (final file in here) {
+                file.deleteSync();
+              }
+              await team.nightOf(17);
+
+              final night = (await team.world.nightsOf('app'))[1];
+              expect(
+                (await team.nightlyWakes()).skip(1),
+                [
+                  'the nightly of app at ${team.before.substring(0, 9)} '
+                      'failed, in 0 s: 1 of 2 files didn\'t pass whole; '
+                      '1 didn\'t run, for the reason said · '
+                      'its log ${night.worktree}.log\n'
+                      '- test/a_test.dart: Given a, then it holds.\n'
+                      'no night before it saw test/a_test.dart pass',
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, its nightly at 02:00 failing in test/a_test.dart, which fails again alone, GitHub refusing the machines of test/b_test.dart, and no night before it, at 01:59,',
+        () {
+          late _Team team;
+
+          setUpAll(() async {
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests:
+                  'unstarted test/b_test.dart "GitHub refused it (Actions has been disabled for this repository)"; '
+                  'echo "00:01 +0 -1: test/a_test.dart: Given a, then it holds. [E]"; '
+                  'exit 1',
+              rerun: _failsAPassesB,
+              at: DateTime(2026, 12, 15, 1, 59),
+            );
+          });
+
+          test(
+            'when 02:00 comes, '
+            'then you are woken with a red night that names test/a_test.dart alone as failing, and says that the other didn\'t run, and why (S807).',
+            () async {
+              await team.nightOf(15);
+
+              final night = (await team.world.nightsOf('app')).single;
+              expect(await team.nightlyWake(), [
+                'the nightly of app at ${team.before.substring(0, 9)} failed, '
+                    'in 0 s: 1 of 2 files didn\'t pass whole; 1 didn\'t run: '
+                    'GitHub refused it (Actions has been disabled for this '
+                    'repository) · its log ${night.worktree}.log',
+                '- test/a_test.dart: Given a, then it holds.',
+                'no night before it saw test/a_test.dart pass',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, its nightly at 02:00 listing github/server_test.dart, a run that stands for the server\'s test files, '
+        'and its last clean night before "Adds a buoy", '
+        'and its night of the 14th failing in that run\'s test/b_test.dart alone, '
+        'and "Adds a tide", "Names the tide" and "Drops a buoy" on main since,',
+        () {
+          late _Team team;
+          late File broken;
+          late String clean;
+          late List<String> commits;
+
+          setUpAll(() async {
+            broken = File('${await scratchFolder('nightly')}/broken');
+            final tests =
+                'echo "+9 -1: github/server_test.dart: test/b_test.dart: Given b, then it holds. [E]"; '
+                '[ ! -e ${broken.path} ] || '
+                'echo "+9 -2: github/server_test.dart: test/a_test.dart: Given a, then it holds. [E]"; '
+                'exit 1';
+            team = await _teamOf(
+              sessionBuilder,
+              files: ['github/server_test.dart'],
+              tests: tests,
+              rerun: tests,
+              at: DateTime(2026, 12, 14, 1, 59),
+            );
+            clean = await team.tip();
+            await team.cleanNightAt(clean, night: '2026-12-13');
+            final before = await team.commits(['Adds a buoy']);
+            await team.nightOf(14);
+            commits = [
+              ...before,
+              ...await team.commits([
+                'Adds a tide',
+                'Names the tide',
+                'Drops a buoy',
+              ]),
+            ];
+          });
+
+          test(
+            'when test/a_test.dart fails there too on the 15th, '
+            'then its line names both files, and what came in since each last passed: the three for test/a_test.dart, and all four for test/b_test.dart (S807).',
+            () async {
+              broken.createSync();
+              await team.nightOf(15);
+
+              final [buoy, tide, named, dropped] = [
+                for (final commit in commits) commit.substring(0, 9),
+              ];
+              expect((await team.nightlyWake()).skip(1), [
+                '- test/b_test.dart, in github/server_test.dart: Given b, then it holds.',
+                '- test/a_test.dart, in github/server_test.dart: Given a, then it holds.',
+                'since test/a_test.dart last passed, at $buoy: '
+                    '$tide Adds a tide; $named Names the tide; '
+                    '$dropped Drops a buoy',
+                'since test/b_test.dart last passed, at '
+                    '${clean.substring(0, 9)}: '
+                    '$buoy Adds a buoy; $tide Adds a tide; '
+                    '$named Names the tide; $dropped Drops a buoy',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, its nightly at 02:00 running each test file it holds, and its last clean night of the 13th, which held test/b_test.dart alone,',
+        () {
+          late _Team team;
+          late File broken;
+          late String clean;
+
+          setUp(() async {
+            broken = File('${await scratchFolder('nightly')}/broken');
+            team = await _teamOf(
+              sessionBuilder,
+              files: ['test/*_test.dart'],
+              tests:
+                  'if [ -e ${broken.path} ]; then '
+                  'echo "00:01 +0 -1: test/b_test.dart: Given b, then it holds. [E]"; '
+                  'else pass test/b_test.dart; fi; '
+                  '[ ! -e test/c_test.dart ] || '
+                  'echo "00:01 +0 -2: test/c_test.dart: Given c, then it holds. [E]"; '
+                  'exit 1',
+              rerun:
+                  'echo "00:01 +0 -1: \$1: Given it, then it holds. [E]"; exit 1',
+              at: DateTime(2026, 12, 14, 1, 59),
+            );
+            [clean] = await team.commits(
+              ['Starts the notes'],
+              writing: {
+                1: {'test/b_test.dart': '\n'},
+              },
+            );
+            await team.cleanNightAt(clean, night: '2026-12-13');
+          });
+
+          test(
+            'when "Adds a tide" brings test/c_test.dart, "Names the tide" lands, and test/c_test.dart fails on its first night, '
+            'then its line says it came in after the clean night, and names both (S807).',
+            () async {
+              final [adds, names] = await team.commits(
+                ['Adds a tide', 'Names the tide'],
+                writing: {
+                  1: {'test/c_test.dart': '\n'},
+                },
+              );
+              await team.nightOf(14);
+
+              expect((await team.nightlyWake()).skip(1), [
+                '- test/c_test.dart: Given it, then it holds.',
+                'test/c_test.dart came in after the night at '
+                    '${clean.substring(0, 9)}: '
+                    '${adds.substring(0, 9)} Adds a tide; '
+                    '${names.substring(0, 9)} Names the tide',
+              ]);
+            },
+          );
+
+          test(
+            'when "Adds a buoy" lands, the 14th\'s night fails in test/b_test.dart, "Adds a tide" brings test/c_test.dart, and it fails on its first night, '
+            'then its line says it came in after the 14th\'s, and names "Adds a tide" alone (S807).',
+            () async {
+              final [buoy] = await team.commits(['Adds a buoy']);
+              broken.createSync();
+              await team.nightOf(14);
+              broken.deleteSync();
+              final [tide] = await team.commits(
+                ['Adds a tide'],
+                writing: {
+                  1: {'test/c_test.dart': '\n'},
+                },
+              );
+              await team.nightOf(15);
+
+              expect((await team.nightlyWake()).skip(1), [
+                '- test/c_test.dart: Given it, then it holds.',
+                'test/c_test.dart came in after the night at '
+                    '${buoy.substring(0, 9)}: '
+                    '${tide.substring(0, 9)} Adds a tide',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, its nightly at 02:00, its last clean night of the 13th, "Breaks the buoy" since, which changes test/b_test.dart, '
+        'and its night of the 14th failing in that file alone, '
+        'and 25 lands on main since that change neither of its files,',
+        () {
+          late _Team team;
+          late File broken;
+          late String clean;
+          late String breaks;
+          late List<String> commits;
+
+          setUpAll(() async {
+            broken = File('${await scratchFolder('nightly')}/broken');
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests:
+                  'if [ -e ${broken.path} ]; then '
+                  'echo "00:01 +0 -1: test/a_test.dart: Given a, then it holds. [E]"; '
+                  'else pass test/a_test.dart; fi; '
+                  'echo "00:01 +0 -2: test/b_test.dart: Given b, then it holds. [E]"; '
+                  'exit 1',
+              rerun:
+                  'echo "00:01 +0 -1: \$1: Given it, then it holds. [E]"; exit 1',
+              at: DateTime(2026, 12, 14, 1, 59),
+            );
+            [clean] = await team.commits(
+              ['Starts the notes'],
+              writing: {
+                1: {'test/a_test.dart': '\n', 'test/b_test.dart': '\n'},
+              },
+            );
+            await team.cleanNightAt(clean, night: '2026-12-13');
+            [breaks] = await team.commits(
+              ['Breaks the buoy'],
+              writing: {
+                1: {'test/b_test.dart': '//\n'},
+              },
+            );
+            await team.nightOf(14);
+            commits = await team.commits([
+              for (var land = 1; land <= 25; land++) 'Land $land',
+            ]);
+          });
+
+          test(
+            'when test/a_test.dart fails too on the 15th, '
+            'then its line names twenty lands, "Breaks the buoy" first of those since test/b_test.dart last passed, and counts the rest of each (S807).',
+            () async {
+              broken.createSync();
+              await team.nightOf(15);
+
+              String sinceAt(String tip, List<String> named, int more) =>
+                  '${tip.substring(0, 9)}: ${named.join('; ')}; '
+                  'and $more more: git -C \'${team.repository}\' log '
+                  '--oneline ${tip.substring(0, 9)}..'
+                  '${commits.last.substring(0, 9)}';
+              List<String> first(int lands) => [
+                for (final (index, commit) in commits.take(lands).indexed)
+                  '${commit.substring(0, 9)} Land ${index + 1}',
+              ];
+              expect((await team.nightlyWake()).skip(3), [
+                'since test/a_test.dart last passed, at '
+                    '${sinceAt(breaks, first(10), 15)}',
+                'since test/b_test.dart last passed, at '
+                    '${sinceAt(clean, ['${breaks.substring(0, 9)} Breaks the buoy', ...first(9)], 16)}',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app, in a folder with a space in its name, lands on main, its nightly at 02:00 failing in test/a_test.dart, which takes lib/notes.dart through its support, and opens test/notes.json, '
+        'and 400 lands since its last clean night, of which the 380th changes test/notes.json, the 390th lib/notes.dart and the 395th test/a_test.dart itself, at 01:59,',
+        () {
+          late _Team team;
+          late String clean;
+          late List<String> commits;
+
+          setUpAll(() async {
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests: _failingA,
+              rerun: _failsAPassesB,
+              at: DateTime(2026, 12, 15, 1, 59),
+              folder: 'My projects',
+            );
+            [clean] = await team.commits(
+              ['Starts the notes'],
+              writing: {
+                1: {
+                  'pubspec.yaml': 'name: app\n',
+                  'lib/notes.dart': 'const notes = 0;\n',
+                  'test/support/notes.dart':
+                      "import 'package:app/notes.dart';\n",
+                  'test/notes.json': '[]\n',
+                  'test/a_test.dart': _opensNotes,
+                },
+              },
+            );
+            await team.cleanNightAt(clean, night: '2026-12-14');
+            commits = await team.commits(
+              [for (var land = 1; land <= 400; land++) 'Land $land'],
+              writing: {
+                380: {'test/notes.json': '[1]\n'},
+                390: {'lib/notes.dart': 'const notes = 1;\n'},
+                395: {'test/a_test.dart': '$_opensNotes//\n'},
+              },
+            );
+          });
+
+          test(
+            'when 02:00 comes, '
+            'then its line names twenty of them, the 395th, the 380th and the 390th first, and counts the other 380, with the command that lists all 400 (S807).',
+            () async {
+              await team.nightOf(15);
+
+              final line = (await team.nightlyWake()).last;
+              final named = [
+                for (final land in [
+                  395,
+                  380,
+                  390,
+                  for (var land = 1; land <= 17; land++) land,
+                ])
+                  '${commits[land - 1].substring(0, 9)} Land $land',
+              ];
+              final from = clean.substring(0, 9);
+              final to = commits.last.substring(0, 9);
+              final lists =
+                  "git -C '${team.repository}' log --oneline $from..$to";
+              final all = await Process.run('bash', ['-c', lists]);
+              expect(
+                [line, const LineSplitter().convert('${all.stdout}').length],
+                [
+                  'since test/a_test.dart last passed, at $from: '
+                      '${named.join('; ')}; and 380 more: $lists',
+                  400,
+                ],
+              );
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
@@ -556,7 +1094,8 @@ void main() {
 /// A team in project app, landing on main, whose nightly at 02:00 lists
 /// [files], runs [tests], and [rerun] for a failing file, each a shell's
 /// script that can call `pass` ([_pass]), and whose lands run [after] when
-/// given; its clock at [at], its timers held (mechanics only).
+/// given; its clock at [at], its timers held, its repository in a [folder]
+/// of its own when given (mechanics only).
 Future<_Team> _teamOf(
   TestSessionBuilder sessionBuilder, {
   required List<String> files,
@@ -565,6 +1104,7 @@ Future<_Team> _teamOf(
   required DateTime at,
   String? after,
   bool guarded = false,
+  String folder = '',
 }) async {
   final scripts = await scratchFolder('nightly-scripts');
   File('$scripts/tests.sh').writeAsStringSync('$_pass\n$tests');
@@ -596,7 +1136,7 @@ projects:
     timers: timers,
     nightly: true,
   );
-  final coordinator = await world.coordinator();
+  final coordinator = await world.coordinator(folder: folder);
   final implementer = await world.member(
     coordinator,
     'implementer',
@@ -694,14 +1234,65 @@ final class _Team {
   /// Fires the nightly's look, set for the minute to 02:00.
   void fireNightly() => timers.fireFor(const Duration(minutes: 1));
 
+  /// The night of December [day]: its 02:00 comes, its look runs, as the
+  /// server looks again, and it ends.
+  Future<void> nightOf(int day) async {
+    clock = DateTime(2026, 12, day, 2);
+    timers.fireWithin(Nightlies.lookEvery);
+    await untilDone(world.nightlies.settled, 'the night to end');
+  }
+
+  /// The nightly's wakes so far, each whole.
+  Future<List<String>> nightlyWakes() async => [
+    for (final wake in await world.wakesOf(coordinator))
+      if (wake.startsWith('the nightly of app')) wake,
+  ];
+
   /// The lines of the nightly's last wake, once its look and its night
   /// ended.
   Future<List<String>> nightlyWake() async {
     await untilDone(world.nightlies.settled, 'the night to end');
-    return [
-      for (final wake in await world.wakesOf(coordinator))
-        if (wake.startsWith('the nightly of app')) wake,
-    ].last.split('\n');
+    return (await nightlyWakes()).last.split('\n');
+  }
+
+  /// Commits on main, one after another, each with its subject of
+  /// [subjects], the first numbered 1: one [writing] gives files for
+  /// changes those, each other nothing. Returns them, oldest first.
+  Future<List<String>> commits(
+    List<String> subjects, {
+    Map<int, Map<String, String>> writing = const {},
+  }) async {
+    final from = await tip();
+    String data(String text) => 'data ${utf8.encode(text).length}\n$text\n';
+    final git = await Process.start('git', [
+      '-C',
+      repository,
+      'fast-import',
+      '--quiet',
+    ]);
+    git.stdin.write(
+      [
+        for (final (index, subject) in subjects.indexed) ...[
+          'commit refs/heads/main\n',
+          'committer You <you@example.com> ${1797300000 + index} +0000\n',
+          data(subject),
+          if (index == 0) 'from $from\n',
+          for (final MapEntry(key: path, value: text)
+              in (writing[index + 1] ?? const <String, String>{}).entries)
+            'M 100644 inline $path\n${data(text)}',
+        ],
+      ].join(),
+    );
+    unawaited(git.stdin.close());
+    if (await untilDone(git.exitCode, 'git fast-import') != 0) {
+      throw StateError('git fast-import failed');
+    }
+    return (await world.git(repository, [
+      'log',
+      '--reverse',
+      '--format=%H',
+      '$from..main',
+    ])).split('\n');
   }
 }
 
@@ -715,10 +1306,23 @@ final class _Clock {
 /// The files the nightly lists, as its files line prints them.
 const _ab = ['test/a_test.dart', 'test/b_test.dart'];
 
-/// A shell function, `pass`, that writes each file it's given into the
+/// The text of a test that takes its support, and opens test/notes.json by
+/// its path, as a test reads its fixture.
+const _opensNotes = '''
+import 'dart:io';
+import 'support/notes.dart';
+final notes = File('test/notes.json').readAsStringSync();
+''';
+
+/// Two shell functions: `pass`, that writes each file it's given into the
 /// json report at `RUDDR_TESTS_REPORT` as passing whole, its one test
-/// done, as dart test writes it (mechanics only).
+/// done, as dart test writes it; and `unstarted`, that writes there that
+/// the file it's given couldn't start, and why, as tool/github_night.dart
+/// does (mechanics only).
 const _pass = r'''
+unstarted() {
+  echo "{\"type\":\"unstarted\",\"path\":\"$1\",\"why\":\"$2\"}" >> "$RUDDR_TESTS_REPORT"
+}
 pass() {
   local id=0
   echo '{"protocolVersion":"0.1.2","type":"start","time":0}' >> "$RUDDR_TESTS_REPORT"

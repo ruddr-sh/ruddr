@@ -1278,8 +1278,10 @@ final class Tries {
         (t) => [t.pushedAt],
       );
     }
-    final refused = Landing.remoteRefused(words)
-        ? words
+    final why = Landing.remoteRefusal(words);
+    if (why != null) _log('try ${row.id}: GitHub refused its push: $words');
+    final refused = why != null
+        ? 'GitHub refused it ($why)'
         : await _landing.pushRefused(
             row.repository,
             row.onto,
@@ -1300,7 +1302,12 @@ final class Tries {
       }
       // Another waits for it too, and is told (S721).
     }
-    return _ended(row, 'ran nothing, as its push was refused: $refused');
+    return _ended(
+      row,
+      why != null
+          ? 'didn\'t run: $refused'
+          : 'ran nothing, as its push was refused: $refused',
+    );
   }
 
   /// Whether [row], over, has nothing running on GitHub any more, so its

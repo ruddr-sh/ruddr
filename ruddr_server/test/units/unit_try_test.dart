@@ -438,15 +438,15 @@ void main() {
               );
             });
 
-            test('then it\'s refused with GitHub\'s words.', () {
-              expect(
-                refused,
-                allOf(
-                  startsWith('nothing was pushed: '),
-                  contains('no new branches'),
-                ),
-              );
-            });
+            test(
+              'then it\'s refused in one sentence, with GitHub\'s words (S807).',
+              () {
+                expect(
+                  refused,
+                  'nothing was pushed: GitHub refused it (no new branches)',
+                );
+              },
+            );
 
             test('then nothing of it is kept, nor a wake.', () async {
               expect(

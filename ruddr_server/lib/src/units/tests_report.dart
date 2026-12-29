@@ -18,6 +18,10 @@
 /// - `_reportNamed <folder> <report>` reads failing tests on its input, a
 ///   line each, their file, a tab and their name, `?` for a file not
 ///   known, and prints them, each `?` the report tells given.
+/// - `_reportUnstarted <folder> <report>` prints each file a report's line
+///   of our own, never dart test's, says couldn't start, a tab and why
+///   (S807): `{"type":"unstarted","path":"<file>","why":"<one sentence>"}`,
+///   as a run that GitHub's machines were to do and didn't.
 ///
 /// None of them knows what runs them: they read the files they're given
 /// and print.
@@ -118,6 +122,18 @@ _reportNamed() {
       print line[1] "\t" name
     }
   ' "$2" -
+}
+# Each file that report $2 says couldn't start, its path as from folder
+# $1, a tab and why, on one line each (S807).
+_reportUnstarted() {
+  [ -s "$2" ] || return 0
+  awk -v folder="$1" "$_reportAwk"'
+    /"type":"unstarted"/ {
+      why = word("why")
+      gsub(/[ \t\n]+/, " ", why)
+      print rel(word("path")) "\t" why
+    }
+  ' "$2"
 }
 # Each file that the json reports $2 and after, dart test's, show passing
 # whole, their tests run from folder $1, a line each, as from that folder:

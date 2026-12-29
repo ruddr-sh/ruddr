@@ -25,11 +25,9 @@
 // any (ciReadsOutside).
 import 'dart:io';
 
-import 'package:analyzer/dart/analysis/utilities.dart';
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_server/src/units/ci_jobs.dart';
+import 'package:ruddr_server/src/units/dart_reads.dart';
 import 'package:ruddr_server/src/units/team_settings.dart';
 
 import 'ci_touched.dart' show ciPartsFile, ciPartsIn;
@@ -198,18 +196,14 @@ typedef CiRead = ({String file, int line, String? path});
 /// escaped `\$` and a raw string hold no interpolation.
 List<CiRead> ciReadsOf(String root, List<String> tests) {
   final files = _filesIn(root);
-  final folders = {
-    for (final file in files)
-      for (var at = file.indexOf('/'); at >= 0; at = file.indexOf('/', at + 1))
-        file.substring(0, at),
-  };
+  final held = RepositoryFiles(files);
   // The test folder of the package the tests are in.
   final own = {
     for (final entry in tests) '${_packageOf(entry)}/test/',
   };
   final reads = <CiRead>{};
   // Each test file, then its support, each parsed once.
-  final scanned = <String, _Source>{};
+  final scanned = <String, DartSource>{};
   final queue = [
     for (final entry in tests)
       if (entry.endsWith('/'))
@@ -222,10 +216,10 @@ List<CiRead> ciReadsOf(String root, List<String> tests) {
   while (queue.isNotEmpty) {
     final file = queue.removeLast();
     if (scanned.containsKey(file)) continue;
-    final source = _Source(file, File('$root/$file').readAsStringSync());
+    final source = DartSource(file, File('$root/$file').readAsStringSync());
     scanned[file] = source;
     for (final (:line, :uri) in source.uris) {
-      if (_taken(file, uri) case final imported?
+      if (takenBy(file, uri) case final imported?
           when files.contains(imported)) {
         queue.add(imported);
         if (!own.any(imported.startsWith)) {
@@ -234,54 +228,16 @@ List<CiRead> ciReadsOf(String root, List<String> tests) {
       }
     }
   }
-  // The path [text] names from [base], a folder from the root, as the
-  // repository holds it; null for none it holds.
-  String? held(String base, String text) {
-    final path = _pathAt.matchAsPrefix(text)?[0] ?? '';
-    final normal = _normalized(base.isEmpty ? path : '$base/$path');
-    if (normal == null || normal.isEmpty) return null;
-    if (files.contains(normal)) return normal;
-    if (folders.contains(normal)) return '$normal/';
-    return null;
-  }
-
   final helpers = {
     for (final source in scanned.values) ...source.helpers,
   };
   for (final MapEntry(key: file, value: source) in scanned.entries) {
-    final package = _packageOf(file);
-    for (final anchor in source.anchors) {
-      if (anchor.text case final text?) {
-        if (held(anchor.fromRoot ? '' : package, text) case final path?) {
-          reads.add((file: file, line: anchor.line, path: path));
-        }
-      } else {
-        reads.add((file: file, line: anchor.line, path: null));
-      }
-    }
-    for (final upward in source.upward) {
-      if (held('', upward.text) case final path?) {
-        reads.add((file: file, line: upward.line, path: path));
-      }
-    }
-    for (final (:name, :line, :literal) in source.calls) {
-      if (_opens.contains(name)) {
-        if (literal == null || literal.startsWith('/')) continue;
-        if (held(package, literal) case final path?) {
-          reads.add((file: file, line: line, path: path));
-        }
-      } else if (helpers.contains(name)) {
-        if (literal == null) {
-          reads.add((file: file, line: line, path: null));
-        } else if (held('', literal) case final path?) {
-          reads.add((file: file, line: line, path: path));
-        }
-      }
-    }
-    for (final (:name, :line) in source.names) {
-      if (helpers.contains(name)) {
-        reads.add((file: file, line: line, path: null));
-      }
+    for (final (:line, :path) in held.readsOf(
+      source,
+      package: _packageOf(file),
+      helpers: helpers,
+    )) {
+      reads.add((file: file, line: line, path: path));
     }
   }
   return _inOrder(reads);
@@ -304,11 +260,11 @@ List<CiRead> ciImportsOf(String root, String package) {
     // One that takes none is never parsed: they're most of a package's.
     if (!_takes
         .allMatches(text)
-        .any((take) => outside(_taken(file, take[1]!)))) {
+        .any((take) => outside(takenBy(file, take[1]!)))) {
       return;
     }
-    for (final (:line, :uri) in _Source(file, text).uris) {
-      if (_taken(file, uri) case final taken? when outside(taken)) {
+    for (final (:line, :uri) in DartSource(file, text).uris) {
+      if (takenBy(file, uri) case final taken? when outside(taken)) {
         reads.add((file: file, line: line, path: taken));
         readIn(taken);
       }
@@ -334,18 +290,6 @@ List<CiRead> _inOrder(Iterable<CiRead> reads) => reads.toList()
 /// The package [path], from the repository's root, is in: its first folder.
 String _packageOf(String path) => path.substring(0, path.indexOf('/'));
 
-/// The calls that open a path from where the test runs ([ciReadsOf]).
-const _opens = {'File', 'Directory', 'Link'};
-
-/// The file [uri] names from [file], both from the repository's root; null
-/// for a package's, or one above the root.
-String? _taken(String file, String uri) =>
-    uri.contains(':') ? null : _normalized('${_folderOf(file)}/$uri');
-
-/// The path at the start of a string's text after its anchor
-/// ([ciReadsOf]).
-final _pathAt = RegExp(r'[A-Za-z0-9_.@+\-/]*');
-
 /// The files of the repository at [root] that git tracks or would add,
 /// each from the root: its own, never what it ignores, such as a package's
 /// `.dart_tool`.
@@ -368,238 +312,6 @@ Set<String> _filesIn(String root) {
     for (final file in (listed.stdout as String).split('\x00'))
       if (file.isNotEmpty && File('$root/$file').existsSync()) file,
   };
-}
-
-/// [path], from the repository's root, with its `.` and `..` taken, and
-/// no `/` at its ends; null for one above the root.
-String? _normalized(String path) {
-  final parts = <String>[];
-  for (final part in path.split('/')) {
-    if (part.isEmpty || part == '.') continue;
-    if (part == '..') {
-      if (parts.isEmpty) return null;
-      parts.removeLast();
-    } else {
-      parts.add(part);
-    }
-  }
-  return parts.join('/');
-}
-
-/// The folder [file] is in, from the repository's root.
-String _folderOf(String file) {
-  final at = file.lastIndexOf('/');
-  return at < 0 ? '' : file.substring(0, at);
-}
-
-/// A read of the repository's root or of a package in a string, as
-/// [ciReadsOf] takes it: its [line], whether it's [fromRoot], else from the
-/// file's package, and the [text] that goes on after it to its first
-/// interpolation; null for one that goes on with an interpolation at once,
-/// a path given by a name.
-typedef _Anchor = ({int line, bool fromRoot, String? text});
-
-/// A call in a Dart file of a function by its [name], whatever it's called
-/// on, at its [line], given one argument: a string, its [literal], null
-/// for anything else.
-typedef _Call = ({String name, int line, String? literal});
-
-/// A Dart file as [ciReadsOf] reads it, parsed by the analyzer: the files
-/// it takes by their URIs, its strings' anchors, the strings that start
-/// with `../`, the root helpers it declares, its calls of one argument,
-/// and the functions it names without calling them.
-class _Source {
-  _Source(String path, String text) {
-    final parsed = parseString(
-      content: text,
-      path: path,
-      throwIfDiagnostics: false,
-    );
-    int lineOf(int offset) => parsed.lineInfo.getLocation(offset).lineNumber;
-    for (final directive in parsed.unit.directives) {
-      if (directive case UriBasedDirective(:final uri)) {
-        if (uri.stringValue case final value?) {
-          uris.add((line: lineOf(uri.offset), uri: value));
-        }
-      }
-    }
-    parsed.unit.accept(_Reader(this, lineOf));
-  }
-
-  /// Each file it imports, exports or takes as a part, with its line.
-  final uris = <({int line, String uri})>[];
-
-  final anchors = <_Anchor>[];
-
-  /// Each string that starts with `../`, as its line and what follows the
-  /// `../` up to its first interpolation.
-  final upward = <({int line, String text})>[];
-
-  /// The root helpers it declares ([ciReadsOf]).
-  final helpers = <String>{};
-  final calls = <_Call>[];
-
-  /// Each name it uses as a value, as a function passed on, with its line.
-  final names = <({String name, int line})>[];
-}
-
-/// Reads a parsed file into its [_Source].
-class _Reader extends RecursiveAstVisitor<void> {
-  _Reader(this.source, this.lineOf);
-
-  final _Source source;
-  final int Function(int offset) lineOf;
-
-  /// The strings the helpers read the root by, in their declarations: no
-  /// reads of their own.
-  final _helpersOwn = <StringInterpolation>{};
-
-  /// A directive's names, such as what an import shows, are no values.
-  @override
-  void visitImportDirective(ImportDirective node) {}
-
-  @override
-  void visitExportDirective(ExportDirective node) {}
-
-  @override
-  void visitFunctionDeclaration(FunctionDeclaration node) {
-    _declares(
-      node.name.lexeme,
-      node.functionExpression.parameters,
-      node.functionExpression.body,
-    );
-    super.visitFunctionDeclaration(node);
-  }
-
-  @override
-  void visitMethodDeclaration(MethodDeclaration node) {
-    _declares(node.name.lexeme, node.parameters, node.body);
-    super.visitMethodDeclaration(node);
-  }
-
-  /// Takes the function [name] of [parameters] and [body] as a root helper
-  /// ([ciReadsOf]) when it has one parameter and its body holds
-  /// `'${Directory.current.parent.path}/$<that parameter>'`.
-  void _declares(
-    String name,
-    FormalParameterList? parameters,
-    FunctionBody body,
-  ) {
-    if (parameters?.parameters case [final only]) {
-      final strings = _ReadsGiven(only.name?.lexeme)..visitIn(body);
-      if (strings.found.isEmpty) return;
-      source.helpers.add(name);
-      _helpersOwn.addAll(strings.found);
-    }
-  }
-
-  @override
-  void visitSimpleStringLiteral(SimpleStringLiteral node) {
-    // A part's URI is the file it takes, no read.
-    if (node.parent is UriBasedDirective) return;
-    if (node.value.startsWith('../')) {
-      source.upward.add((
-        line: lineOf(node.offset),
-        text: node.value.substring(3),
-      ));
-    }
-  }
-
-  @override
-  void visitStringInterpolation(StringInterpolation node) {
-    super.visitStringInterpolation(node);
-    if (_helpersOwn.contains(node)) return;
-    final elements = node.elements;
-    if (elements.first case InterpolationString(
-      :final value,
-    ) when value.startsWith('../')) {
-      source.upward.add((line: lineOf(node.offset), text: value.substring(3)));
-    }
-    for (final (at, element) in elements.indexed) {
-      if (element is! InterpolationExpression) continue;
-      final next = elements[at + 1] as InterpolationString;
-      final (fromRoot, rest) = switch ((
-        element.expression.toSource(),
-        next.value,
-      )) {
-        ('Directory.current.parent.path', final text)
-            when text.startsWith('/') =>
-          (true, text.substring(1)),
-        ('Directory.current.path', final text) when text.startsWith('/../') => (
-          true,
-          text.substring(4),
-        ),
-        ('Directory.current.path', final text) when text.startsWith('/') => (
-          false,
-          text.substring(1),
-        ),
-        _ => (null, ''),
-      };
-      if (fromRoot == null) continue;
-      // Nothing after the `/` but an interpolation: a path given by a name.
-      final byName = rest.isEmpty && at + 2 < elements.length;
-      source.anchors.add((
-        line: lineOf(element.offset),
-        fromRoot: fromRoot,
-        text: byName ? null : rest,
-      ));
-    }
-  }
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    node.target?.accept(this);
-    node.typeArguments?.accept(this);
-    node.argumentList.accept(this);
-    final arguments = node.argumentList.arguments;
-    source.calls.add((
-      name: node.methodName.name,
-      line: lineOf(node.offset),
-      literal: switch (arguments) {
-        [final StringLiteral only] => only.stringValue,
-        _ => null,
-      },
-    ));
-  }
-
-  /// A named argument's name is no value.
-  @override
-  void visitLabel(Label node) {}
-
-  @override
-  void visitSimpleIdentifier(SimpleIdentifier node) {
-    source.names.add((name: node.name, line: lineOf(node.offset)));
-  }
-}
-
-/// The strings in a function's body, [found], that hold
-/// `'${Directory.current.parent.path}/$` and its [parameter]: those a root
-/// helper reads the root by.
-class _ReadsGiven extends RecursiveAstVisitor<void> {
-  _ReadsGiven(this.parameter);
-
-  final String? parameter;
-  final found = <StringInterpolation>[];
-
-  void visitIn(FunctionBody body) => body.accept(this);
-
-  @override
-  void visitStringInterpolation(StringInterpolation node) {
-    final elements = node.elements;
-    // Its elements go string, interpolation, string, and so on.
-    for (var at = 1; at + 2 < elements.length; at += 2) {
-      final anchor = elements[at] as InterpolationExpression;
-      final slash = elements[at + 1] as InterpolationString;
-      final given = (elements[at + 2] as InterpolationExpression).expression;
-      if (anchor.expression.toSource() == 'Directory.current.parent.path' &&
-          slash.value == '/' &&
-          given is SimpleIdentifier &&
-          given.name == parameter) {
-        found.add(node);
-      }
-    }
-    super.visitStringInterpolation(node);
-  }
 }
 
 Future<void> main(List<String> args) async {
