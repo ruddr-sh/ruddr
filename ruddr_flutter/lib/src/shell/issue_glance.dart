@@ -567,7 +567,6 @@ class _GlanceSide extends ConsumerWidget {
           ),
           if (starts)
             Popover(
-              orAbove: true,
               needs: AskSheet.needs,
               openOn: asksWho,
               onGone: onAsked,

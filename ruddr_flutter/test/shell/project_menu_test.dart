@@ -29,9 +29,12 @@ Finder get kestrelRow => find.byWidgetPredicate(
 );
 
 /// ⋯ on kestrel's row, while it shows.
-Finder get rowMore => find
+Finder get rowMore => moreOn(kestrelRow);
+
+/// ⋯ on the project's row [row] finds, while it shows.
+Finder moreOn(Finder row) => find
     .descendant(
-      of: kestrelRow,
+      of: row,
       matching: find.byWidgetPredicate(
         (widget) => widget is IconButtonGhost && widget.label == 'More',
       ),
@@ -44,7 +47,74 @@ Future<void> choose(WidgetTester tester, String label) async {
   await settle(tester);
 }
 
+/// Rests the pointer on [row] and clicks its ⋯, and lets its menu settle.
+Future<void> openMenuOf(WidgetTester tester, Finder row) async {
+  await restMouseOn(tester, row);
+  await tester.tap(moreOn(row));
+  await settle(tester);
+}
+
+/// Whether [label]'s line stands whole in the project's menu, and the menu
+/// whole in the window.
+bool lineWhole(WidgetTester tester, String label) {
+  final window =
+      Offset.zero & tester.view.physicalSize / tester.view.devicePixelRatio;
+  final menu = tester.getRect(find.byType(ProjectMenuPanel));
+  final line = tester.getRect(menuItem(label));
+  return menu.expandToInclude(line) == menu &&
+      window.expandToInclude(menu) == window;
+}
+
 void main() {
+  testWidgets(
+    "Given Projects open on pebble_sync's Overview in a window 1280 x 800, its row alone at the rail's foot, "
+    'when the pointer rests on that row and its ⋯ is clicked, '
+    'then its menu stands over ⋯, Rename… and Colour… whole (L708).',
+    (tester) async {
+      await showAgentsPage(tester, ProjectOfYourOwn.backend());
+      await showProject(tester, Projects.pebbleSync.id);
+
+      await openMenuOf(tester, pebbleSyncRow);
+
+      expect(
+        (
+          rename: lineWhole(tester, 'Rename…'),
+          colour: lineWhole(tester, 'Colour…'),
+          over:
+              tester.getRect(find.byType(ProjectMenuPanel)).bottom <=
+              tester.getRect(moreOn(pebbleSyncRow)).top,
+        ),
+        (rename: true, colour: true, over: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Projects open in a window 1280 x 800, its five projects at the rail's foot, "
+    'when the pointer rests on the top one and its ⋯ is clicked, '
+    'then its menu stands under ⋯, Rename… and Colour… whole.',
+    (tester) async {
+      await showAgentsPage(tester, ProjectOfYourOwn.backend());
+      await showProject(tester, Projects.pebbleSync.id);
+      await tester.tap(pebbleSyncRow);
+      await settle(tester);
+      final top = find.byType(ProjectRow).first;
+
+      await openMenuOf(tester, top);
+
+      expect(
+        (
+          rename: lineWhole(tester, 'Rename…'),
+          colour: lineWhole(tester, 'Colour…'),
+          under:
+              tester.getRect(find.byType(ProjectMenuPanel)).top >=
+              tester.getRect(moreOn(top)).bottom,
+        ),
+        (rename: true, colour: true, under: true),
+      );
+    },
+  );
+
   group(
     "Given Projects open on pebble_sync's Overview, every project at the rail's foot,",
     () {

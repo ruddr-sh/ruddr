@@ -202,7 +202,6 @@ class _AskOnceState extends State<AskOnce> {
       openOn: widget.openOn,
       closeOn: widget.closeOn,
       toEnd: widget.toEnd,
-      orAbove: true,
       onOpen: _opens,
       anchor: widget.anchor,
       panel: (context, close) => PopPanel(

@@ -957,7 +957,6 @@ class AskAgentButton extends ConsumerWidget {
     // Under its button, at the end of the row or the head it stands at, or
     // over it from a low row.
     toEnd: true,
-    orAbove: true,
     needs: AskSheet.needs,
     onOpen: onOpen,
     openOn: openOn,
@@ -1538,7 +1537,6 @@ class StartIssueButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Popover(
     toEnd: true,
-    orAbove: true,
     needs: AskSheet.needs,
     onOpen: onOpen,
     onGone: onGone,

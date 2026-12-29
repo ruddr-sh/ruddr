@@ -87,8 +87,9 @@ class ProjectMenuPanel extends HookConsumerWidget {
   }
 }
 
-/// A project's menu ([ProjectMenuPanel]): under [anchor], its end on the
-/// anchor's, as ⋯ on its row and the phone's ⋮ open it; or with none, where
+/// A project's menu ([ProjectMenuPanel]): under [anchor], or over it from a
+/// row at the rail's foot, its end on the anchor's, as ⋯ on its row and the
+/// phone's ⋮ open it; or with none, where
 /// it stands, opening as [openOn] changes, as a right-click on its row asks
 /// for it ([RightClickMenu]). It tells [onOpen] as it opens and closes.
 class ProjectMenu extends StatelessWidget {
