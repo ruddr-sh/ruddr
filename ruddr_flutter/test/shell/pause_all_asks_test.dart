@@ -111,6 +111,164 @@ void main() {
   readsSemantics();
 
   group(
+    "Given sixteen agents, Home's exited with its terminal listed still and the others at rest,",
+    () {
+      final chats = [
+        for (final chat in PauseStepsPage.atRest)
+          chat.id == ChatState.home.id ? exited(chat) : chat,
+      ];
+
+      testWidgets(
+        'when Pause all is clicked, '
+        "then its sheet asks about the fifteen it will stop, Home's face not among them.",
+        (tester) async {
+          await showOnDesktop(tester, chats, backend: PauseStepsPage.backend);
+
+          await clickPauseAll(tester);
+
+          expect(onSheet('15 agents in 7 chats'), findsOneWidget);
+          expect(faceNames(tester), isNot(contains('Home')));
+        },
+      );
+
+      testWidgets("when Pause all is clicked and then the sheet's own, "
+          'then the sheet counts the same fifteen, all stopped.', (
+        tester,
+      ) async {
+        await showOnDesktop(tester, chats, backend: PauseStepsPage.backend);
+
+        await clickPauseAll(tester);
+        await click(tester, sheetButton('Pause all'));
+
+        expect(countOnSheet(tester), '15 of 15 stopped');
+      });
+    },
+  );
+
+  testWidgets(
+    'Given every agent at rest, Pause all clicked and its sheet asking about sixteen, '
+    "when Home's agent exits, "
+    'then the sheet asks about fifteen.',
+    (tester) async {
+      final backend = await showOnDesktop(
+        tester,
+        PauseStepsPage.atRest,
+        backend: PauseStepsPage.backend,
+      );
+      await clickPauseAll(tester);
+
+      await tellRow(tester, backend, ChatState.home.id, exited);
+      await settle(tester);
+
+      expect(onSheet('15 agents in 7 chats'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given every agent at rest and Pause all pulled from the sheet that asks, '
+    'when the server says it holds all sixteen, and the first row alone says so yet, '
+    'then the sheet counts all sixteen.',
+    (tester) async {
+      final backend = await showOnDesktop(
+        tester,
+        PauseStepsPage.atRest,
+        backend: Unanswered.new,
+      );
+      await clickPauseAll(tester);
+      await click(tester, sheetButton('Pause all'));
+
+      backend.pauseAllTold = PauseStepsPage.toldCompacts.naming(
+        holds: [for (final chat in PauseStepsPage.atRest) chat.id],
+        takes: const [],
+      );
+      await tellRow(
+        tester,
+        backend,
+        ChatState.home.id,
+        (chat) => chat.copyWith(pausing: true, inPauseAll: true),
+      );
+      await settle(tester);
+
+      expect(countOnSheet(tester), '0 of 16 stopped');
+    },
+  );
+
+  testWidgets(
+    'Given sixteen agents that Resume all brings back, each in its new terminal, none having reported yet, '
+    'when Pause all is clicked, '
+    'then its sheet asks about all sixteen.',
+    (tester) async {
+      final backend = await showOnDesktop(
+        tester,
+        PauseStepsPage.paused,
+        backend: LateReturn.new,
+      );
+      await backend.resumeAll();
+      backend.joins(PauseStepsPage.paused);
+      await settle(tester);
+
+      await clickPauseAll(tester);
+
+      expect(onSheet('16 agents in 8 chats'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given Pause all pulled to compact first, the server holding all sixteen, no row saying so yet, and Pause now clicked, '
+    "when Home's row says that its agent works, and not yet that it's held, "
+    'then Pause now is off still.',
+    (tester) async {
+      final backend = await showOnDesktop(
+        tester,
+        PauseStepsPage.atRest,
+        backend: Unanswered.new,
+      );
+      await clickPauseAll(tester);
+      await tester.tap(compactsSwitch);
+      await click(tester, sheetButton('Pause all'));
+      backend.pauseAllTold = PauseStepsPage.toldCompacts
+          .pausing(stopsBy: null, compactFirst: true)
+          .naming(
+            holds: [for (final chat in PauseStepsPage.atRest) chat.id],
+            takes: const [],
+          );
+      await settle(tester);
+      await click(tester, sheetButton('Pause now'));
+
+      await tellRow(
+        tester,
+        backend,
+        ChatState.home.id,
+        (chat) => chat.copyWith(state: AgentState.working),
+      );
+      await settle(tester);
+
+      expect(tester.widget<Button>(sheetButton('Pause now')).onPressed, isNull);
+    },
+  );
+
+  testWidgets(
+    "Given Home's agent exited with its terminal listed still, on a server that names nobody it would take, "
+    'when Pause all is clicked, '
+    'then its sheet asks about each row that names a terminal, as before.',
+    (tester) async {
+      await showOnDesktop(
+        tester,
+        [
+          for (final chat in PauseStepsPage.atRest)
+            chat.id == ChatState.home.id ? exited(chat) : chat,
+        ],
+        backend: (chats, clock) =>
+            PauseStepsPage.backend(chats, clock)..namesWhom = false,
+      );
+
+      await clickPauseAll(tester);
+
+      expect(onSheet('16 agents in 8 chats'), findsOneWidget);
+    },
+  );
+
+  group(
     'Given five of sixteen agents at work, two of the sixteen over 150k, on a server that can compact first,',
     () {
       final chats = PauseStepsPage.twoLarge(PauseStepsPage.running);

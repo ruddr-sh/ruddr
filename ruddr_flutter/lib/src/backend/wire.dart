@@ -2294,9 +2294,12 @@ Account accountOf(wire.RuddrAccount account) => switch (account) {
 };
 
 /// [told] as the app keeps it, a [wire.PauseAllTold.returning] chat by its
-/// id; its switch null from a server that has S699 and not S700, and
-/// whether it compacts first from one before S708.
+/// id; its switch null from a server that has S699 and not S700, whether it
+/// compacts first from one before S708, and whom it holds and would take from
+/// one before S771.
 PauseAllTold pauseAllToldOf(wire.PauseAllTold told) => PauseAllTold(
+  holds: told.holds?.map(ChatId.new).toList(),
+  takes: told.takes?.map(ChatId.new).toList(),
   stopsBy: told.stopsBy,
   returning: [for (final chat in told.returning) ChatId(chat)],
   restartedAt: told.restartedAt,

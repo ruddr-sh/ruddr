@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/pause_steps.dart';
+import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart' show ChatState;
@@ -42,17 +43,17 @@ Future<T> pullOnPhone<T extends FakeBackend>(
   return made;
 }
 
-/// Starts the phone's app at [size], five of sixteen agents at work on a
-/// server that can compact first, and taps Pause all at the machine's sheet's
-/// foot.
+/// Starts the phone's app at [size] on [chats], on a server that can compact
+/// first, and taps Pause all at the machine's sheet's foot.
 Future<FakeBackend> tapPauseAll(
-  WidgetTester tester, {
+  WidgetTester tester,
+  List<Chat> chats, {
   required Size size,
 }) async {
   setWindowSize(tester, size);
   final backend = await showSteps(
     tester,
-    PauseStepsPage.running,
+    chats,
     backend: PauseStepsPage.compacting,
   );
   await openMachineSheet(tester);
@@ -236,7 +237,11 @@ void main() {
         "when Pause all is tapped at the machine's sheet's foot, "
         "then that sheet goes, and its own asks in the desktop's words, nothing paused (handbrake/p2 C).",
         (tester) async {
-          final backend = await tapPauseAll(tester, size: narrowPhone);
+          final backend = await tapPauseAll(
+            tester,
+            PauseStepsPage.running,
+            size: narrowPhone,
+          );
 
           expect(find.byType(MachinePanel), findsNothing);
           expect(sheetWords(tester), [
@@ -258,7 +263,7 @@ void main() {
         "when Pause all is tapped at the machine's sheet's foot, "
         "then each switch's name and its legend stand whole on one line (handbrake/p3).",
         (tester) async {
-          await tapPauseAll(tester, size: narrowPhone);
+          await tapPauseAll(tester, PauseStepsPage.running, size: narrowPhone);
 
           expect([
             for (final words in [
@@ -276,7 +281,11 @@ void main() {
         "when Pause all is tapped, compacting first turned on and the sheet's Pause all tapped, "
         'then the server is asked once, to compact first, and the sheet has Pause now.',
         (tester) async {
-          final backend = await tapPauseAll(tester, size: narrowPhone);
+          final backend = await tapPauseAll(
+            tester,
+            PauseStepsPage.running,
+            size: narrowPhone,
+          );
 
           await tester.tap(compactsSwitch);
           await tester.pump(motionLimit);
@@ -354,6 +363,118 @@ void main() {
       expect(toggle.bottom, lessThan(tester.getRect(onSheet('Cancel')).top));
       expect(screen.contains(tester.getBottomRight(onSheet('Cancel'))), isTrue);
       expect(onOneLine(tester, ResumesAfterRestart.label), isTrue);
+    },
+  );
+
+  testWidgets(
+    "Given the phone, sixteen agents, Home's exited with its terminal listed still and the others at rest, "
+    "when Pause all is tapped at the machine's sheet's foot, "
+    'then its sheet asks about the fifteen it will stop.',
+    (tester) async {
+      await tapPauseAll(tester, [
+        for (final chat in PauseStepsPage.atRest)
+          chat.id == ChatState.home.id ? exited(chat) : chat,
+      ], size: phoneDrawing);
+
+      expect(onSheet('15 agents in 7 chats'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given the phone, sixteen agents, Home's exited with its terminal listed still and the others at rest, "
+    "when the machine's sheet opens, "
+    'then its Pause all says fifteen agents.',
+    (tester) async {
+      setWindowSize(tester, phoneDrawing);
+      await showSteps(tester, [
+        for (final chat in PauseStepsPage.atRest)
+          chat.id == ChatState.home.id ? exited(chat) : chat,
+      ], backend: PauseStepsPage.backend);
+
+      await openMachineSheet(tester);
+
+      expect(
+        tester
+            .widget<HoldButton>(inMachinePanel(holdButton('Pause all')))
+            .detail,
+        '· 15 agents',
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the phone, sixteen agents that Resume all brings back, each in its new terminal, none having reported yet, '
+    "when the machine's sheet opens and its Pause all is tapped, "
+    'then it said sixteen agents, and its sheet asks about all sixteen.',
+    (tester) async {
+      setWindowSize(tester, phoneDrawing);
+      final backend = await showSteps(
+        tester,
+        PauseStepsPage.paused,
+        backend: LateReturn.new,
+      );
+      await backend.resumeAll();
+      backend.joins(PauseStepsPage.paused);
+      await settle(tester);
+
+      await openMachineSheet(tester);
+      final said = tester
+          .widget<HoldButton>(inMachinePanel(holdButton('Pause all')))
+          .detail;
+      await tester.tap(inMachinePanel(holdButton('Pause all')));
+      await settle(tester);
+
+      expect(said, '· 16 agents');
+      expect(onSheet('16 agents in 8 chats'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given the phone, every agent at rest, Pause all tapped and its sheet asking about sixteen, "
+    "when Home's agent exits, "
+    'then the sheet asks about fifteen.',
+    (tester) async {
+      final backend = await tapPauseAll(
+        tester,
+        PauseStepsPage.atRest,
+        size: phoneDrawing,
+      );
+
+      await tellRow(tester, backend, ChatState.home.id, exited);
+      await settle(tester);
+
+      expect(onSheet('15 agents in 7 chats'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Given the phone, every agent paused by Pause all, its sheet open, '
+    'when the PC restarts at 18:51 and the server lets go of the first alone, all sixteen named already, '
+    'then the sheet counts none of sixteen back.',
+    (tester) async {
+      setWindowSize(tester, phoneDrawing);
+      final backend = await showSteps(
+        tester,
+        PauseStepsPage.paused,
+        backend: LateReturn.new,
+      );
+      // The foot's line folds open first.
+      await settle(tester);
+      await tester.tap(
+        onFoot(find.text('Paused at 18:42 · 16 agents in 8 chats')),
+      );
+      await settle(tester);
+
+      backend.restarts(PauseStepsPage.restartedAt);
+      await tellRow(
+        tester,
+        backend,
+        ChatState.home.id,
+        (chat) => chat.copyWith(inPauseAll: false, resuming: true),
+      );
+      await settle(tester);
+
+      expect(countOnSheet(tester), '0 of 16 back');
     },
   );
 

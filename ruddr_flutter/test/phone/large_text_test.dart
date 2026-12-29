@@ -268,7 +268,7 @@ Future<void> showPausing(WidgetTester tester) => pullOnPhone(
 
 /// Opens what Pause all asks first, five of sixteen agents at work.
 Future<void> showPauseAsks(WidgetTester tester) =>
-    tapPauseAll(tester, size: phoneDrawing);
+    tapPauseAll(tester, PauseStepsPage.running, size: phoneDrawing);
 
 /// Opens a chat's menu.
 Future<void> showChatMenu(WidgetTester tester) async {
