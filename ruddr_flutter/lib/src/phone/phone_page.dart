@@ -17,6 +17,7 @@ class PhonePage extends Page<void> {
     this.slides = true,
     this.comes = 0,
     this.onHidden,
+    this.kept = false,
     this.onBack,
     required this.child,
   });
@@ -49,9 +50,11 @@ class PhonePage extends Page<void> {
   /// Told once it has slid out of sight.
   final VoidCallback? onHidden;
 
-  /// What Back does on it in place of taking it off, as it is kept once it
-  /// goes ([hidden]): told what Back took off, as the navigator's
-  /// `onDidRemovePage` is. While null, Back takes it off.
+  /// Whether Back keeps it, hidden, in place of taking it off ([hidden]).
+  final bool kept;
+
+  /// What takes it off as Back leaves it: told what Back took off, as the
+  /// navigator's `onDidRemovePage` is. Null on Home, which Back never leaves.
   final void Function(Page<Object?> page)? onBack;
 
   final Widget child;
@@ -66,16 +69,26 @@ class PhonePage extends Page<void> {
     slides: slides,
     comes: comes,
     onHidden: onHidden,
+    kept: kept,
     onBack: onBack,
     child: child,
   );
 
   @override
-  Route<void> createRoute(BuildContext context) => _PhoneRoute(this);
+  Route<void> createRoute(BuildContext context) => PhoneRoute(this);
 }
 
-class _PhoneRoute extends PageRoute<void> {
-  _PhoneRoute(PhonePage page) : super(settings: page);
+/// A [PhonePage]'s place in the phone's stack, which its ← and the system's
+/// Back go back from. Both act on the screen that shows, whatever still
+/// slides out over it: one Back took off that's kept stays on top of the
+/// navigator's stack until it has slid out (A131), so neither asks the
+/// navigator what's on top (A563).
+class PhoneRoute extends PageRoute<void> {
+  PhoneRoute(PhonePage page) : super(settings: page);
+
+  /// The phone's screen [context] is in.
+  static PhoneRoute of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_InScreen>()!.route;
 
   PhonePage get _page => settings as PhonePage;
 
@@ -165,21 +178,75 @@ class _PhoneRoute extends PageRoute<void> {
     }
   }
 
+  /// What stands right under it in the stack.
+  Route<Object?>? _under;
+
   @override
-  RoutePopDisposition get popDisposition {
-    final own = super.popDisposition;
-    if (_page.onBack == null || own != RoutePopDisposition.pop) return own;
-    // Hidden, Back goes past it; else it is what Back takes off, kept.
-    return _hidden ? RoutePopDisposition.bubble : RoutePopDisposition.doNotPop;
+  void didChangePrevious(Route<Object?>? previousRoute) {
+    _under = previousRoute;
+    super.didChangePrevious(previousRoute);
+  }
+
+  /// What stands right over it in the stack.
+  Route<Object?>? _over;
+
+  @override
+  void didChangeNext(Route<Object?>? nextRoute) {
+    _over = nextRoute;
+    super.didChangeNext(nextRoute);
   }
 
   @override
-  void onPopInvokedWithResult(bool didPop, void result) {
-    final kept =
-        popDisposition == RoutePopDisposition.doNotPop &&
-        super.popDisposition == RoutePopDisposition.pop;
-    super.onPopInvokedWithResult(didPop, result);
-    if (!didPop && kept) _page.onBack?.call(_page);
+  void didPopNext(Route<Object?> nextRoute) {
+    _over = null;
+    super.didPopNext(nextRoute);
+  }
+
+  /// Whether another screen has slid in over it, all of it. Read from that
+  /// screen itself: `secondaryAnimation` keeps the last one's, which stood
+  /// all the way in, while the one over that still slides out, as two quick
+  /// Backs leave them (A563).
+  bool get _covered => switch (_over) {
+    final PhoneRoute over => over.animation!.isCompleted,
+    _ => false,
+  };
+
+  /// Whether Back left it since the last frame, before the stack is built
+  /// without it.
+  var _left = false;
+
+  /// What shows where it stands: itself, or once Back left it, what's under
+  /// it, however many screens leave at once, a sheet or a question open over
+  /// one of them too.
+  Route<Object?>? get shows => !_hidden && !_left
+      ? this
+      : switch (_under) {
+          final PhoneRoute under => under.shows,
+          final under => under,
+        };
+
+  /// Goes back in it as the system's Back does: closes what's open in it, or
+  /// leaves it. False on Home, where there's neither.
+  bool back() {
+    switch (popDisposition) {
+      case RoutePopDisposition.bubble:
+        return false;
+      case RoutePopDisposition.doNotPop:
+        onPopInvokedWithResult(false, null);
+      case RoutePopDisposition.pop:
+        leave();
+    }
+    return true;
+  }
+
+  /// Leaves it, whatever is open in it, for what's under it.
+  void leave() {
+    if (isCurrent && !_page.kept) return navigator!.pop();
+    _left = true;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) => _left = false)
+      ..scheduleFrame();
+    _page.onBack?.call(_page);
   }
 
   @override
@@ -187,7 +254,7 @@ class _PhoneRoute extends PageRoute<void> {
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => _page.child;
+  ) => _InScreen(route: this, child: _page.child);
 
   @override
   Widget buildTransitions(
@@ -198,7 +265,7 @@ class _PhoneRoute extends PageRoute<void> {
   ) => Offstage(
     // Once a screen has slid in over it, it is out of sight, as it goes on
     // there while that screen leaves it running ([PhonePage.opaque]).
-    offstage: secondaryAnimation.isCompleted,
+    offstage: _covered,
     child: ListenableBuilder(
       listenable: animation,
       // Kept, once it has gone it is still and unseen, and as it goes it
@@ -228,4 +295,14 @@ class _PhoneRoute extends PageRoute<void> {
     _sliding?.dispose();
     super.dispose();
   }
+}
+
+/// Says which screen of the phone's what's in it is in ([PhoneRoute.of]).
+class _InScreen extends InheritedWidget {
+  const _InScreen({required this.route, required super.child});
+
+  final PhoneRoute route;
+
+  @override
+  bool updateShouldNotify(_InScreen oldWidget) => false;
 }

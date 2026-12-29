@@ -39,6 +39,7 @@ import '../model/shortcuts.dart';
 import '../model/state.dart' show UnitStatus;
 import '../model/thread.dart' show AgentMessage, Bubble, YourImage, YourMessage;
 import '../phone/app_bar.dart';
+import '../phone/phone_page.dart' show PhoneRoute;
 import '../theme/css.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';

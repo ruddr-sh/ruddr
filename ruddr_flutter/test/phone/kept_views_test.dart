@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -9,6 +8,7 @@ import '../shell/warm_chat_test.dart' show rowOf;
 import '../support/fixtures.dart';
 import '../support/long_turn.dart' show inThread;
 import '../support/motion.dart';
+import '../support/way_back.dart' show hearLeaving;
 import 'opens_from_memory_test.dart' show backHome, startOnHome;
 
 // A131 on the phone, the coordinator's answer: the screens of the 3 chats
@@ -113,20 +113,7 @@ void main() {
     'then the app leaves, as Android does.',
     (tester) async {
       final backend = searchAfterFourCalls();
-      final left = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          left.add(call.method);
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
+      final left = hearLeaving(tester);
       await startOnHome(tester, backend);
       await openFromHome(tester, ChatState.search.id);
       await backHome(tester);
@@ -136,7 +123,7 @@ void main() {
 
       await backHome(tester);
 
-      expect(left, contains('SystemNavigator.pop'));
+      expect(left, hasLength(1));
     },
   );
 }

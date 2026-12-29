@@ -27,6 +27,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_line.dart';
 import 'app_bar.dart';
+import 'phone_page.dart' show PhoneRoute;
 import '../widgets/unselected.dart';
 import '../shell/read_selection.dart';
 
@@ -71,7 +72,7 @@ class DecisionScreen extends HookConsumerWidget {
           // a level, an option's page to the question's first ([_Pages];
           // navigation.md, *Escape goes up one level; ‹ leaves*).
           PhoneAppBar(
-            onBack: () => Navigator.of(context).pop(),
+            onBack: () => PhoneRoute.of(context).leave(),
             title: decision == null
                 ? const ScreenHeadLines.unnamed()
                 : _Title(

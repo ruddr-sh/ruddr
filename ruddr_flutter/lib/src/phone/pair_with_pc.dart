@@ -23,6 +23,7 @@ import '../widgets/touch_target.dart';
 import 'app_bar.dart' show PhoneAppBar;
 import 'local_network.dart';
 import 'page_screen.dart' show ListScreen;
+import 'phone_page.dart' show PhoneRoute;
 
 // The phone's Pair with your PC (phone.md, *On your own Wi-Fi*; design page
 // 84, its phone's states; A315): what a phone that keeps nothing opens on,
@@ -527,7 +528,7 @@ class ScanScreen extends HookConsumerWidget {
               // white.
               child: PhoneAppBar(
                 isHead: false,
-                onBack: () => Navigator.of(context).maybePop(),
+                onBack: () => PhoneRoute.of(context).back(),
                 ink: _words,
                 title: const Text(
                   'Scan the code on your PC',

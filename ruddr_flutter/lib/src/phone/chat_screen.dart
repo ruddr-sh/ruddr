@@ -23,6 +23,7 @@ import '../widgets/own_layer.dart';
 import '../widgets/over_keyboard.dart';
 import '../widgets/popover.dart';
 import 'app_bar.dart';
+import 'phone_page.dart' show PhoneRoute;
 
 /// A chat pushed over Home (the shell page's phone, Chat): its app bar, with
 /// ←, the chat's avatar, and its name over its project, muted; then its
@@ -138,7 +139,7 @@ class ChatScreen extends HookConsumerWidget {
         : name;
     final appBar = PhoneAppBar(
       isHead: false,
-      onBack: () => Navigator.of(context).maybePop(),
+      onBack: () => PhoneRoute.of(context).back(),
       actions: [
         // On a single line, its team's faces before ⋮, as the
         // desktop head has them.

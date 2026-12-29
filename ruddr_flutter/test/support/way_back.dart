@@ -6,11 +6,15 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/phone_line.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import 'calls.dart' show containerOf;
+import 'motion.dart' show eachFrame;
 import 'pages.dart' show letPageSettle, theSheet;
 
 // The way back from what you opened, as the window says it at each step, for
@@ -42,6 +46,65 @@ Future<List<String>> backToHome(WidgetTester tester) async {
     shown.add(phoneShows(tester));
   }
   return shown;
+}
+
+/// Presses Android's Back [times], one press [apart] from the next, and waits
+/// out what they moved.
+Future<void> backsInARow(
+  WidgetTester tester,
+  int times, {
+  required Duration apart,
+}) async {
+  for (var press = 1; press <= times; press++) {
+    if (press > 1) await passFrames(tester, apart);
+    await tester.binding.handlePopRoute();
+  }
+  await letPageSettle(tester);
+}
+
+/// Taps the ← of the screen that shows [times], one tap [apart] from the
+/// next, and waits out what they moved.
+Future<void> arrowsInARow(
+  WidgetTester tester,
+  int times, {
+  required Duration apart,
+}) async {
+  for (var tap = 1; tap <= times; tap++) {
+    if (tap > 1) await passFrames(tester, apart);
+    await tester.tap(screenBack);
+  }
+  await letPageSettle(tester);
+}
+
+/// Draws [time]'s frames, the first for what was just asked for.
+Future<void> passFrames(WidgetTester tester, Duration time) async {
+  await tester.pump();
+  await eachFrame(tester, time, () => null);
+}
+
+/// The ← of the phone's screen that shows.
+Finder get screenBack => find
+    .descendant(
+      of: find.byType(PhoneAppBar),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is IconButtonGhost && widget.glyph == Glyphs.back,
+      ),
+    )
+    .hitTestable();
+
+/// Hears each time the app leaves for the phone's own home screen, as
+/// Android's Back on Home does, until the test ends.
+List<String> hearLeaving(WidgetTester tester) {
+  final left = <String>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'SystemNavigator.pop') left.add(call.method);
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return left;
 }
 
 /// What the desktop shows: what its chat area does, and what the side panel
