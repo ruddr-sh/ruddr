@@ -329,7 +329,11 @@ class FakeBackend implements Backend {
   Stream<DraftsTold> watchDrafts() => boxDrafts.watch();
 
   @override
-  Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft) async {
+  Future<ChatDraft> setBoxDraft(
+    DraftPlace place,
+    BoxDraft draft, {
+    DraftTyped? typed,
+  }) async {
     // A new chat's box is its chat's once that has started.
     if (_startedFrom[place] case final chat?) {
       return setDraft(
@@ -338,10 +342,11 @@ class FakeBackend implements Backend {
         images: draft.images,
         chips: draft.chips,
         extra: draft.extra,
+        typed: typed,
       );
     }
     if (boxDrafts.setsWait.isNotEmpty) await boxDrafts.setsWait.removeAt(0);
-    return boxDrafts.set(place, draft);
+    return boxDrafts.set(place, draft, typed: typed);
   }
 
   /// The chat each new chat's box started.
@@ -2675,7 +2680,8 @@ class FakeBackend implements Backend {
 
   /// Writes [text] as [chat]'s draft and answers with the draft it stored,
   /// as the server does (SPEC §6): numbered one more than the last, and
-  /// given to whoever watches the chat's thread.
+  /// given to whoever watches the chat's thread; or with the one that stands,
+  /// typed or cleared after it on another device.
   @override
   Future<ChatDraft> setDraft(
     ChatId chat,
@@ -2683,10 +2689,12 @@ class FakeBackend implements Backend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) async {
     draftsWritten.add((chat, text));
     return _storeDraft(
       chat,
+      typed: typed,
       BoxDraft(
         text: text,
         images: images,
@@ -3193,6 +3201,8 @@ class FakeBackend implements Backend {
     chat,
     _drafts[chat]?.box ?? BoxDraft.none,
     staged: _unstaged(chat, staged).$2,
+    // Its words stay as they were typed.
+    at: _drafts[chat]?.at,
   );
 
   /// [chat]'s staged message [staged], and the others in their order;
@@ -3208,16 +3218,23 @@ class FakeBackend implements Backend {
   }
 
   /// Stores [box] as [chat]'s draft, its staged messages [staged], or
-  /// those it has when null, numbered one more than the last change.
+  /// those it has when null, numbered one more than the last change, and
+  /// dated [at], else by when it was [typed], unless the one that stands was
+  /// typed since ([typedWhen]). The draft that's there from then on.
   ChatDraft _storeDraft(
     ChatId chat,
     BoxDraft box, {
     List<StagedMessage>? staged,
+    DateTime? at,
+    DraftTyped? typed,
   }) {
+    final stands = _drafts[chat];
+    final when = at ?? typedWhen(stands, typed, _clock.now());
+    if (when == null) return stands!;
     final draft = ChatDraft.of(
       box.holds ? box : BoxDraft.none,
       version: (_drafts[chat]?.version ?? 0) + 1,
-      at: _clock.now(),
+      at: when,
       staged: List.unmodifiable(
         staged ?? _drafts[chat]?.staged ?? const <StagedMessage>[],
       ),
@@ -10945,6 +10962,7 @@ class FakeBackend implements Backend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    DraftTyped? typed,
   }) async {
     issueDraftsWritten.add((project, number, text, note));
     final draft = _draftIssue(
@@ -10954,6 +10972,7 @@ class FakeBackend implements Backend {
       note: note,
       images: images,
       chips: chips,
+      typed: typed,
     );
     await _waitFirst(issueDraftsWait);
     return draft;
@@ -10969,12 +10988,15 @@ class FakeBackend implements Backend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    DraftTyped? typed,
   }) {
     final issue = _issueOf(project, number);
+    final when = typedWhen(issue.draft, typed, _clock.now());
+    if (when == null) return issue.draft!;
     final draft = ChatDraft(
       text: text,
       version: (issue.draft?.version ?? 0) + 1,
-      at: _clock.now(),
+      at: when,
       images: images,
       chips: chips,
     );

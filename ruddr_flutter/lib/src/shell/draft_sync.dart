@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'dart:ui' show AppExitResponse;
 
@@ -20,11 +19,11 @@ import 'image_marks.dart';
 import 'kept_boxes.dart';
 import 'kept_box_draft.dart';
 import 'kept_sends.dart';
-import 'kept_words.dart' show chipToJson;
+import 'kept_words.dart' show draftDigest;
 import 'mentions.dart' show mentionMarksProvider;
 import 'new_chat.dart';
 import 'send_to.dart' show KeptSend;
-import 'sent_once.dart' show sendsAgainProvider;
+import 'sent_once.dart' show sendsAgainProvider, serverKeepsUpProvider;
 import 'time.dart' show clockProvider;
 
 /// How long the composer waits after what you type before it writes it to
@@ -103,7 +102,7 @@ class DraftSync {
     final again = _ref.read(sendsAgainProvider);
     for (final MapEntry(:key, value: writes) in [..._composers.entries]) {
       if (!writes.back(sends: again) || writes.writing > 0) continue;
-      writes.typed = true;
+      writes.holdsOn();
       writes.slow?.cancel();
       _keepsHere(key, writes);
     }
@@ -118,8 +117,11 @@ class DraftSync {
   /// chat after [draftPause], once you stop.
   void typed(Object? key) {
     if (key case final KeptBox box) box.typed(_ref);
-    final writes = _writesOf(key);
-    writes.typedAt = _ref.read(clockProvider).now();
+    final writes = _writesOf(key)
+      ..acted(
+        _ref.read(clockProvider).now(),
+        held: _ref.read(backendProvider).reach.value.lost,
+      );
     _writesSoon(key, writes);
     _putsUp(key);
   }
@@ -165,33 +167,42 @@ class DraftSync {
       .read(composerImagesProvider.notifier)
       .waiting(key, _ref.read(composerDraftsProvider)[key] ?? '');
 
-  /// What the box known by [key] holds now, once each of its pictures still
-  /// on its way up is there: what takes its words out of it, as a stage
-  /// does, holds them all then, on every device. One that doesn't make it
-  /// stays this device's alone.
-  Future<BoxTaken> whole(Object? key) {
+  /// What the box known by [key] holds now, for what takes it out of there,
+  /// as a stage does, to read each time it goes: whole, on every device, once
+  /// each of its pictures is up, one that didn't make it put up again. It
+  /// never goes without one: it fails while one can't get there, and as the
+  /// server refuses one, by why.
+  Future<BoxTaken> Function() whole(Object? key) {
     final box = holds(key);
     final pictures = _formOf(key).images;
-    final ids = <FutureOr<String?>>[
-      for (final picture in _waitingIn(key))
-        // One the server refused isn't there, and stays this device's.
-        picture.image.id ??
-            (picture.image.refused == null ? _putUp(key, picture) : null),
-    ];
+    final waiting = _waitingIn(key);
     return () async {
-      final kept = <KeptPicture>[];
-      for (final (index, (:image, :at)) in pictures.indexed) {
-        final id = await ids[index];
-        final made = image.id == null && id != null;
-        kept.add((image: made ? image.withId(id) : image, at: at));
-      }
-      return (box: box.withImages(keptOf(kept)), pictures: kept);
-    }();
+      await Future.wait([
+        for (final (index, picture) in waiting.indexed)
+          if (pictures[index] case (
+            :final image,
+            :final at,
+          ) when image.id == null)
+            _isUp(
+              key,
+              picture,
+            ).then((id) => pictures[index] = (image: image.withId(id), at: at)),
+      ]);
+      return (box: box.withImages(keptOf(pictures)), pictures: pictures);
+    };
+  }
+
+  /// [picture]'s id, of the box known by [key], once it's up; it fails as the
+  /// server never takes it, or takes it only in what it goes with (S748).
+  Future<String> _isUp(Object? key, MarkedImage picture) async {
+    if (picture.image.refused case final why?) throw Refused(why);
+    return await _putUp(key, picture) ??
+        (throw StateError('The server takes no picture ahead of its message.'));
   }
 
   /// The pictures on their way up, by their marks, each with the id it gets,
-  /// none for one that doesn't make it, and those whose way up failed, which
-  /// go again as the server next tells of its box.
+  /// and those whose way up failed, which go again as the server next tells of
+  /// its box.
   final _puttingUp = <String, Future<String?>>{};
   final _notPutUp = <String>{};
 
@@ -206,14 +217,22 @@ class DraftSync {
       if (id != null || refused != null || _notPutUp.contains(picture.mark)) {
         continue;
       }
-      unawaited(_putUp(key, picture));
+      _putUp(key, picture).then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          // Its box says why of one the server never takes.
+          if (error case Refused(passes: false)) return;
+          _failed(error, stack, 'while putting up a picture');
+        },
+      );
     }
   }
 
   /// Puts [picture] up, once however often it's asked for on its way, and
   /// names it in the box known by [key] while that holds it; its id, or none
-  /// where it doesn't make it, or the server takes it only in what it goes
-  /// with.
+  /// from a server that takes it only in what it goes with (S748). It fails
+  /// where it doesn't make it; one the server never takes stands in its box
+  /// with why too (A585).
   Future<String?> _putUp(Object? key, MarkedImage picture) {
     final MarkedImage(:mark, :image) = picture;
     return _puttingUp[mark] ??= () async {
@@ -229,20 +248,21 @@ class DraftSync {
           _writesSoon(key, _writesOf(key));
         }
         return id;
-      } catch (error, stack) {
-        if (error case Refused(:final reason, passes: false)) {
-          if (_ref.mounted &&
-              _ref
-                  .read(composerImagesProvider.notifier)
-                  .refusedFor(key, mark, reason)) {
-            // With why, as this device keeps its box.
-            _writesSoon(key, _writesOf(key));
-          }
-          return null;
+      } catch (error) {
+        switch (error) {
+          case Refused(:final reason, passes: false):
+            if (_ref.mounted &&
+                _ref
+                    .read(composerImagesProvider.notifier)
+                    .refusedFor(key, mark, reason)) {
+              // With why, as this device keeps its box.
+              _writesSoon(key, _writesOf(key));
+            }
+          default:
+            _notPutUp.add(mark);
         }
         _notPutUp.add(mark);
-        _failed(error, stack, 'while putting up a picture');
-        return null;
+        rethrow;
       } finally {
         unawaited(_puttingUp.remove(mark));
       }
@@ -279,6 +299,7 @@ class DraftSync {
     if (writes.known case final known?) {
       writes.written = math.max(writes.written ?? -1, known);
     }
+    writes.acted(_ref.read(clockProvider).now());
   }
 
   /// What the box known by [key] held, [words], is kept elsewhere now, as a
@@ -308,10 +329,11 @@ class DraftSync {
     Object? key, {
     DraftAsSent? waited,
     bool wentBefore = false,
+    DateTime? at,
   }) => BoxSends._(
     this,
     key,
-    waited ?? asSent(key),
+    waited ?? asSent(key, at: at),
     waited != null || wentBefore,
   );
 
@@ -357,16 +379,39 @@ class DraftSync {
     // Nothing on its way before it puts back in the box what it sends.
     _turns.begin(key);
     final keeps = _ref.read(keptSendsProvider);
-    return _writesOf(key).send(
-      () => keeps.dropped(sendId) ? Future.error(const TakenBack()) : go(),
+    final writes = _writesOf(key);
+    return writes.send(
+      () => keeps.dropped(sendId)
+          ? Future.error(const TakenBack())
+          : _empties(writes, go),
     );
+  }
+
+  /// Makes [go], a call that empties the box of [writes] as the server takes
+  /// it, as a send and a stage do. Its answer lost, the server reached as it
+  /// went, it may have emptied it all the same, after what you typed there
+  /// since ([_Writes.maybeEmptied]).
+  Future<T> _empties<T>(_Writes writes, Future<T> Function() go) async {
+    final reached = !_ref.read(backendProvider).reach.value.lost;
+    try {
+      return await go();
+    } on Refused {
+      rethrow;
+    } catch (_) {
+      if (reached) writes.maybeEmptied = true;
+      rethrow;
+    }
   }
 
   /// The draft of the box known by [key] as what's in it goes now, once what
   /// this device wrote of it before has gone.
-  DraftAsSent asSent(Object? key) {
+  DraftAsSent asSent(Object? key, {DateTime? at}) {
     final writes = _writesOf(key);
-    final draft = DraftAsSent(writes.known, writing: writes.unanswered);
+    final draft = DraftAsSent(
+      writes.known,
+      at: at ?? _ref.read(clockProvider).now(),
+      writing: writes.unanswered,
+    );
     if (writes.writing > 0) {
       unawaited(
         writes.writesGone.then(
@@ -432,18 +477,18 @@ class DraftSync {
         writes.writing > 0) {
       return;
     }
-    _write(key, writes);
+    _write(key, writes, sent: draft);
   }
 
   /// A message from the box known by [key] the last start left goes on, by
   /// the [draft] it first went by: that draft is its own words, so the box
   /// holds none of it, unless you typed there since. Nor does it take the
   /// write of it that wasn't answered then, should the server have it
-  /// ([_Writes.leftLate]).
+  /// ([_Writes.leftLate]). It may have emptied the box the first time
+  /// ([_Writes.maybeEmptied]).
   void goesOn(Object? key, DraftAsSent draft) {
     final DraftAsSent(:version, :writing) = draft;
-    if (version == null && writing == null) return;
-    final writes = _writesOf(key);
+    final writes = _writesOf(key)..maybeEmptied = true;
     if (!writes.leftSettled) writes.left = writing ?? writes.left;
     if (version == null) return;
     writes.written = math.max(writes.written ?? -1, version);
@@ -469,7 +514,8 @@ class DraftSync {
   /// brought meanwhile, if any (L157). A bring back first writes what the
   /// box holds as it goes, [first], even none, in the same turn as the
   /// change, so that the server stages those words in its place, whether a
-  /// write before it went or failed; when that write fails, the change
+  /// write before it went or failed; when that write fails, or a picture of
+  /// it doesn't get there, the change
   /// doesn't go, and fails with it, and the box keeps what you wrote. One
   /// that [stages] took what the box held with it, so the draft the server
   /// holds until it goes is its own words, which the box doesn't take back;
@@ -479,7 +525,7 @@ class DraftSync {
   Future<ChatDraft> change(
     ChatId chat,
     Future<ChatDraft> Function() go, {
-    Future<BoxTaken>? first,
+    Future<BoxTaken> Function()? first,
     bool stages = false,
     bool again = false,
   }) {
@@ -498,18 +544,18 @@ class DraftSync {
       try {
         if (first != null) {
           try {
-            final held = (await first).box;
+            final held = (await first()).box;
             writes.written = (await _keeps(backend, chat, held)).version;
           } catch (_) {
             // What you wrote stays yours, written again at your next
             // keystroke or the next draft the chat's stream brings.
-            writes.typed = true;
+            writes.holdsOn();
             rethrow;
           }
         }
         final had = writes.known ?? -1;
         try {
-          stored = await go();
+          stored = await _empties(writes, go);
         } catch (_) {
           if (stages) writes.written = math.max(writes.written ?? -1, had);
           _settle(key, writes, turn, null);
@@ -572,9 +618,10 @@ class DraftSync {
 
   /// The box known by [key] is told [draft], as [heard] tells a chat's.
   /// What you typed that the server doesn't have stands against one written
-  /// on another device by when each was typed: the last wins, as when two
-  /// devices write at once (chat.md, *Your draft follows you*). Why its
-  /// words didn't go stands with them ([ComposerNotSent.heard]).
+  /// or cleared on another device by when each was typed: the last wins, as
+  /// when two devices write at once (chat.md, *Your draft follows you*). The
+  /// server says which that is, as it's written there now ([_serverSays]).
+  /// Why its words didn't go stands with them ([ComposerNotSent.heard]).
   void heardIn(Object? key, ChatDraft draft) {
     _hears(key, draft);
     _ref.read(composerNotSentProvider.notifier).heard(key);
@@ -583,14 +630,21 @@ class DraftSync {
   void _hears(Object? key, ChatDraft draft) {
     _takeLeft(key);
     final writes = _writesOf(key);
+    if (_waitsForBuild(writes)) {
+      writes.misses(draft);
+      return;
+    }
     final known = writes.known;
     final had = writes.content ?? BoxDraft.none;
     writes._knows(draft.version);
     _putsUpAgain(key);
-    if (writes.leftLate(draft.box) && _cameLate(key, writes, draft)) return;
+    if ((writes.hearsUnanswered(draft) || writes.leftLate(draft.box)) &&
+        _cameLate(key, writes, draft)) {
+      return;
+    }
     // Another came after it, if it came at all.
     if (draft.version > (writes.written ?? -1)) writes.settlesLeft();
-    if (_isLater(draft, than: writes, known: known)) {
+    if (!_serverSays(writes) && _isLater(draft, than: writes, known: known)) {
       writes.typed = false;
       _letGo(key);
     } else if (_writesUnwritten(key)) {
@@ -598,15 +652,12 @@ class DraftSync {
     }
     if (draft.version <= (writes.written ?? -1)) return;
     if (writes.writing > 0) {
-      // Kept for when what's on its way answers, which may be older.
-      if (draft.version > (writes.missed?.version ?? -1)) {
-        writes.missed = draft;
-      }
+      writes.misses(draft);
       return;
     }
     if (writes.typed) return;
     writes.missed = null;
-    writes.content = draft.box;
+    writes.takes(draft);
     if (draft.box != had) {
       _take(key, draft.box, at: draft.at);
     } else if (draft.box.holds) {
@@ -634,9 +685,35 @@ class DraftSync {
     return true;
   }
 
+  /// Whether the server tells what this device held unwritten in the box of
+  /// [writes] from what another wrote there since, by when each was typed
+  /// ([DraftTyped]): one whose build is the app's own or later
+  /// ([serverKeepsUpProvider]), but where a message of yours may have emptied the
+  /// box itself, which reads as another device's clear. Else this device
+  /// tells them apart ([_isLater]).
+  bool _serverSays(_Writes writes) =>
+      !writes.maybeEmptied && (_ref.read(serverKeepsUpProvider) ?? false);
+
+  /// A restarted app can hear a draft before the server says whether it can
+  /// settle the order itself. Keep both versions until it answers.
+  bool _waitsForBuild(_Writes writes) =>
+      writes.held &&
+      !writes.maybeEmptied &&
+      _ref.read(serverKeepsUpProvider) == null;
+
+  void _heardBuild() {
+    for (final MapEntry(:key, value: writes) in [..._composers.entries]) {
+      if (writes.missed case final missed? when writes.held) {
+        writes.missed = null;
+        heardIn(key, missed);
+      }
+    }
+  }
+
   /// Whether [draft] was written on another device after you typed what
-  /// [than] holds unwritten here, past the last the server [known] told: one
-  /// that holds nothing replaces nothing.
+  /// [than] holds unwritten here, past the last the server [known] told, by
+  /// this device's clock against the server's: one that holds nothing replaces
+  /// nothing, as nothing says it's a clear of yours.
   bool _isLater(ChatDraft draft, {required _Writes than, int? known}) =>
       than.typed &&
       than.pause == null &&
@@ -738,12 +815,14 @@ class DraftSync {
   void _takeLeft(Object? key) {
     final left = _left.remove(placeOf(key));
     if (left == null) return;
-    final writes = _writesOf(key)
-      ..typed = true
-      ..typedAt = left.at
-      ..here = left.place;
+    final writes = _writesOf(key)..here = left.place;
     if (left.over case final over?) writes._knows(over);
+    // You typed there since.
     if (writes.pause != null || writes.writing > 0) return;
+    writes
+      ..holdsOn()
+      ..typedAt = left.at
+      ..over = left.over;
     _take(key, left.draft, pictures: left.pictures, at: left.at);
   }
 
@@ -801,7 +880,7 @@ class DraftSync {
           KeptBoxDraft(
             place: place,
             at: writes.typedAt ?? _ref.read(clockProvider).now(),
-            over: writes.known,
+            over: writes.over,
             draft: holds(key),
             pictures: _formOf(key).images,
           ),
@@ -878,7 +957,7 @@ class DraftSync {
     if (!turn.lands || writes.typed || writes.pause != null) return;
     writes.missed = null;
     writes.written = math.max(writes.written ?? -1, newest.version);
-    writes.content = newest.box;
+    writes.takes(newest);
     // What it wrote, it holds; a picture still on its way up aside.
     if (identical(newest, stored) && _reads(newest.box, wrote)) return;
     if (!_reads(newest.box, holds(key))) {
@@ -916,23 +995,39 @@ class DraftSync {
   }
 
   /// Writes what the composer known by [key] holds now, after what went to
-  /// its chat before it. A new chat's waits for its agent to start.
-  void _write(Object? key, _Writes writes) {
+  /// its chat before it. A [sent] message clears only what its box held as
+  /// it first went. A new chat's waits for its agent to start.
+  void _write(Object? key, _Writes writes, {DraftAsSent? sent}) {
     writes.pause = null;
     final keep = _keeperOf(key);
     if (keep == null) return;
     _ref.read(composerNotSentProvider.notifier).wrote(key);
-    final held = holds(key).kept;
+    if (_waitsForBuild(writes)) {
+      _keepsHere(key, writes);
+      return;
+    }
+    final held = sent == null ? holds(key).kept : BoxDraft.none;
+    final clock = _ref.read(clockProvider);
+    final typedAt = writes.typedAt;
+    final at = switch (sent) {
+      DraftAsSent(:final at) => at,
+      null when writes.held && _serverSays(writes) => typedAt,
+      null => null,
+    };
+    final over = sent == null ? writes.over : sent.version;
     // What the server has already, or a box no one wrote in, which it knows
-    // nothing of.
+    // nothing of; but where another device wrote there since, which the
+    // server tells apart.
     if (writes.writing == 0 &&
+        (at == null || (writes.known ?? -1) <= (over ?? -1)) &&
         (held == writes.content ||
             (held == BoxDraft.none && writes.known == null))) {
       writes.typed = false;
       return _reached(key, writes);
     }
-    writes.typed = false;
-    final call = _Call(held);
+    writes.typed = writes.held = false;
+    final digest = draftDigest(held);
+    final call = _Call(digest);
     final turn = _turns.begin(key);
     // While the server can't be reached, or is slow to answer, this device
     // keeps it.
@@ -942,24 +1037,60 @@ class DraftSync {
     final slow = writes.slow = Timer(keptAfter, () => _keepsHere(key, writes));
     unawaited(
       writes.write(call, () async {
-        writes.unanswered = _Writes.readsAs(held);
+        final reached = !reach.value.lost;
+        final before = writes.known ?? -1;
+        writes.goesOut(digest, before);
         try {
-          final stored = await keep(held);
-          writes.unanswered = null;
-          if (call.letGo) {
+          final stored = await keep(
+            held,
+            at == null
+                ? null
+                // As its turn comes, which a stage of yours may go before.
+                : (
+                    ago: clock.now().difference(at),
+                    over: sent == null
+                        ? _Writes.newest(over, writes.written)
+                        : over,
+                  ),
+          );
+          final olderOurs = writes.hearsUnanswered(stored);
+          writes.answered(digest);
+          if (olderOurs && sent == null && draftDigest(stored.box) != digest) {
+            // The server returned one of our own writes as the winner. Give
+            // the newer words another turn over it, with their own edit time.
+            writes.holdsOn();
+            slow.cancel();
             _cameLate(key, writes, stored);
             return;
           }
-          writes.written = math.max(writes.written ?? -1, stored.version);
+          final theirs = at != null && !_reads(stored.box, held);
+          if (call.letGo) {
+            if (!theirs) _cameLate(key, writes, stored);
+            return;
+          }
+          writes
+            ..written = math.max(writes.written ?? -1, stored.version)
+            ..maybeEmptied = false;
+          if (theirs && writes.typedAt == typedAt) {
+            // Theirs is typed last: a picture of yours that got there since
+            // isn't your typing.
+            writes.pause?.cancel();
+            writes.pause = null;
+            writes.typed = false;
+          }
           _settle(key, writes, turn, stored, wrote: held);
           slow.cancel();
           if (!writes.typed) _reached(key, writes);
         } catch (error, stack) {
+          error is Refused
+              ? writes.refused(digest)
+              : writes.lostDraft(digest, before, reached: reached);
           if (call.letGo) return;
           // What you wrote stays yours, for no draft to take its place
           // until it is written again: at your next keystroke, or at the
-          // next draft the server's stream brings, once it is back.
-          writes.typed = true;
+          // next draft the server's stream brings, once it is back, but one
+          // typed after it on another device.
+          writes.holdsOn();
           slow.cancel();
           if (_ref.mounted) _keepsHere(key, writes);
           _failed(error, stack, 'while saving a draft');
@@ -978,10 +1109,10 @@ class DraftSync {
   /// What keeps what the composer known by [key] holds on the server: its
   /// chat's draft, or a [KeptBox]'s own; none for a new chat's while its
   /// first message starts its agent, whose chat keeps it from then on.
-  Future<ChatDraft> Function(BoxDraft draft)? _keeperOf(Object? key) {
+  KeepsDraft? _keeperOf(Object? key) {
     if (_chatOf(key) case final chat?) {
       final backend = _ref.read(backendProvider);
-      return (draft) => _keeps(backend, chat, draft);
+      return (draft, typed) => _keeps(backend, chat, draft, typed: typed);
     }
     if (startsFrom(_ref.read, key)) return null;
     return switch (key) {
@@ -990,18 +1121,20 @@ class DraftSync {
     };
   }
 
-  /// [draft] as [chat]'s own.
+  /// [draft] as [chat]'s own, [typed] before now where this device held it.
   static Future<ChatDraft> _keeps(
     Backend backend,
     ChatId chat,
-    BoxDraft draft,
-  ) => backend.setDraft(
+    BoxDraft draft, {
+    DraftTyped? typed,
+  }) => backend.setDraft(
     chat,
     draft.text,
     images: draft.images,
     chips: draft.chips,
     // Empty for none, which takes away what stood there.
     extra: draft.extra ?? '',
+    typed: typed,
   );
 
   /// The chat whose composer is known by [key]: a chat's own id, or the key
@@ -1046,6 +1179,11 @@ final boxDraftsProvider = Provider<void>((ref) {
     },
   );
   ref.onDispose(life.dispose);
+  ref.listen(serverKeepsUpProvider, (before, now) {
+    if (before == null && now != null) {
+      ref.read(draftSyncProvider)._heardBuild();
+    }
+  });
   if (ref.watch(pairingNameProvider) case final pairing?) {
     // A provider changes no other while it's built.
     scheduleMicrotask(() {
@@ -1116,16 +1254,20 @@ class BoxSends {
 /// A chat's draft as you sent a message of yours to it, by the number the
 /// server gave it (A515): what the message's words were written in.
 class DraftAsSent {
-  DraftAsSent(this.version, {this.writing});
+  DraftAsSent(this.version, {required this.at, this.writing});
 
   /// As [send], which this device kept, first went.
-  DraftAsSent.kept(KeptSend send) : this(send.draft, writing: send.writing);
+  DraftAsSent.kept(KeptSend send)
+    : this(send.draft, at: send.at, writing: send.writing);
+
+  /// When you first sent what the box held, before any wait or restart.
+  final DateTime at;
 
   /// Its number; null with none told.
   int? version;
 
   /// The write of it not answered by then, by what it reads as
-  /// ([_Writes.readsAs]): the server may have it, by a number this device
+  /// ([draftDigest]): the server may have it, by a number this device
   /// doesn't know. Null with none.
   String? writing;
 }
@@ -1159,8 +1301,49 @@ class _Writes {
   /// went from it since.
   BoxDraft? content;
 
-  /// When you last typed in it.
+  /// When you last typed in it, or what it held went.
   DateTime? typedAt;
+
+  /// Which of its drafts what it holds stands over, by its number: the
+  /// newest this device knew as you typed it, or the one it took, and its own
+  /// last write. One past it was written since, on another device or by a
+  /// call of this one's whose answer was lost.
+  int? get over => newest(_over, _written);
+  int? _over;
+  set over(int? version) => _over = version;
+
+  /// The later of two drafts, by their numbers, null for none.
+  static int? newest(int? one, int? other) => switch ((one, other)) {
+    (final one?, final other?) => math.max(one, other),
+    _ => one ?? other,
+  };
+
+  /// Whether it has held what you typed with the server away, since a write
+  /// failed, or across a restart. Another device may have typed meanwhile.
+  var held = false;
+
+  /// Whether a message or a stage of yours may have emptied the box on the
+  /// server, its answer lost, as this device wrote nothing there since
+  /// ([DraftSync._empties]).
+  var maybeEmptied = false;
+
+  /// You typed in it, or sent what it held, at [now].
+  void acted(DateTime now, {bool held = false}) {
+    typedAt = now;
+    over = known;
+    this.held = held;
+  }
+
+  /// It holds what you typed, for a write that goes once the server is
+  /// heard again.
+  void holdsOn() => typed = held = true;
+
+  /// It holds what [draft] does.
+  void takes(ChatDraft draft) {
+    content = draft.box;
+    over = draft.version;
+    if (!content!.holds) maybeEmptied = false;
+  }
 
   /// The place this device keeps it by, as the server doesn't have it
   /// ([DraftSync._keepsHere]); null while it keeps none.
@@ -1172,10 +1355,13 @@ class _Writes {
   /// The pause after what you typed, at whose end it is written.
   Timer? pause;
 
-  /// The newest draft the chat's stream brought while a write or a change
-  /// of this device's was on its way, which the composer takes once that
-  /// answers, if it's newer than the answer.
+  /// The newest draft the stream brought while it waited for the server's
+  /// build, or for a write or change to answer.
   ChatDraft? missed;
+
+  void misses(ChatDraft draft) {
+    if (draft.version > (missed?.version ?? -1)) missed = draft;
+  }
 
   /// Its writes, its changes among them, and its sends, on their way or
   /// waiting to go: the next write waits for them all, and the next send for
@@ -1199,24 +1385,52 @@ class _Writes {
     leftSettled = true;
   }
 
-  /// Its last write of its draft, by what it reads as, until the server
-  /// answers it: one on its way, or whose answer was lost.
-  String? unanswered;
+  /// Its writes of its draft that the server hasn't answered, by what each
+  /// reads as ([draftDigest]), the last to go at the end: one on its way, or
+  /// whose answer was lost, which the server may have all the same.
+  final _unanswered = <String, _Unanswered>{};
 
-  /// What [box] reads as, its words, its pictures, its title, its chips and
-  /// what it keeps beside them, in a digest, as this device keeps no words
-  /// but those that wait.
-  static String readsAs(BoxDraft box) => KeptWhy.digestOf(
-    jsonEncode([
-      box.text,
-      box.title,
-      box.extra ?? '',
-      [
-        for (final image in box.images) [image.id, image.at],
-      ],
-      [for (final chip in box.chips) chipToJson(chip)],
-    ]),
-  );
+  /// The last of them; null with none.
+  String? get unanswered => _unanswered.keys.lastOrNull;
+
+  /// The write that reads as [digest] goes, the server's last draft known
+  /// here [before] it. One whose answer was lost before stays known by when
+  /// it first went.
+  void goesOut(String digest, int before) =>
+      _unanswered[digest] = _unanswered.remove(digest) ?? _Unanswered(before);
+
+  /// The server answered the write that reads as [digest].
+  void answered(String digest) => _unanswered.remove(digest);
+
+  /// It refused it: it has none of it, but by an earlier one of the same
+  /// whose answer was lost.
+  void refused(String digest) {
+    if (_unanswered[digest]?.goes ?? false) _unanswered.remove(digest);
+  }
+
+  /// The answer of the write that reads as [digest] was lost, the server
+  /// [reached] or not as it went, its last draft known here [before] it.
+  void lostDraft(String digest, int before, {required bool reached}) {
+    final lost = _unanswered.putIfAbsent(digest, () => _Unanswered(before));
+    lost
+      ..goes = false
+      ..reached = lost.reached || reached;
+  }
+
+  /// Whether the next authoritative version confirms a draft whose answer was
+  /// lost. It resolves any older attempts even when it holds other words.
+  bool hearsUnanswered(ChatDraft draft) {
+    if (_unanswered.isEmpty ||
+        draft.version <= (written ?? -1) ||
+        draft.version < (known ?? -1)) {
+      return false;
+    }
+    final ours = _unanswered[draftDigest(draft.box)];
+    _unanswered.removeWhere(
+      (_, lost) => !lost.goes && draft.version > lost.before,
+    );
+    return ours != null && ours.reached && draft.version > ours.before;
+  }
 
   /// Whether one of them can still land.
   bool get awaitsLate => _late.isNotEmpty;
@@ -1289,14 +1503,31 @@ class _Writes {
   /// calls from before the server was back leaves there: a draft's own
   /// words, the last start's too ([left]), or, after a send or a change of
   /// what's staged, nothing.
-  bool leftLate(BoxDraft box) =>
-      (left != null && readsAs(box) == left) ||
-      _late.any(
-        (call) => switch (call.writes) {
-          final wrote? => DraftSync._reads(box, wrote),
-          null => !box.holds,
-        },
-      );
+  bool leftLate(BoxDraft box) {
+    if (left == null && _late.isEmpty) return false;
+    final digest = draftDigest(box);
+    return digest == left ||
+        _late.any(
+          (call) => switch (call.writes) {
+            final wrote? => wrote == digest,
+            null => !box.holds,
+          },
+        );
+  }
+}
+
+/// A write of a box's draft that the server hasn't answered.
+class _Unanswered {
+  _Unanswered(this.before);
+
+  /// The last of the box's drafts known here as it went.
+  final int before;
+
+  /// Whether it's on its way still, its answer not lost.
+  var goes = true;
+
+  /// Whether the server answered others as it went, so that it may have it.
+  var reached = false;
 }
 
 /// One call of a box's to the server: a write of its draft, a change of
@@ -1304,8 +1535,8 @@ class _Writes {
 class _Call {
   _Call([this.writes]);
 
-  /// What a draft's write writes; null for a change or a send.
-  final BoxDraft? writes;
+  /// What a draft's write reads as; null for a change or a send.
+  final String? writes;
 
   /// Whether it went to the server, what it waited for gone.
   var goes = false;

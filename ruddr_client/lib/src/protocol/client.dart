@@ -1423,15 +1423,20 @@ class EndpointChat extends _isc.EndpointRef {
   /// places, its [chips] and what the app keeps beside them, [extra], as
   /// `drafts.set` takes them (S748); with no words and no picture, it's
   /// cleared: the last write wins, from any device. An app from before gives
-  /// none of the three, and what the draft held of them stays. Answers with
+  /// none of the three, and what the draft held of them stays. Words a device
+  /// held say how long ago you typed them, [typedAgo], and over which draft,
+  /// [typedOver], as `drafts.set` takes them. Answers with
   /// the draft stored and its number, which the chat's watchers get as a
-  /// `draft` event; `notFound` for a picture the server keeps no more.
+  /// `draft` event, or with the one that stands, typed or cleared after them;
+  /// `notFound` for a picture the server keeps no more.
   _ida.Future<_igtg7tjd.ChatDraft> setDraft(
     int chatId,
     String text, {
     List<_i5ew5i9o.DraftImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'chat',
     'setDraft',
@@ -1441,6 +1446,8 @@ class EndpointChat extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'extra': extra,
+      'typedAgo': typedAgo,
+      'typedOver': typedOver,
     },
   );
 
@@ -1768,6 +1775,13 @@ class EndpointDrafts extends _isc.EndpointRef {
   /// goes once [newChat] is null. Returns the draft stored, numbered, which
   /// [watch] tells every device.
   ///
+  /// What a device held while it couldn't reach the server says how long ago
+  /// you typed it, [typedAgo], and over which draft of the box, by its
+  /// number, [typedOver], null for none it knew: one written meanwhile and
+  /// typed or cleared after it, on another device, stays, and is what this
+  /// returns. A write the device didn't hold, or one from an older app,
+  /// gives neither.
+  ///
   /// A new chat's box whose chat started is that chat's own: a write that
   /// comes late, as from your other device, is its chat's draft
   /// (`chat.setDraft`), and is answered as one, its number past any the box
@@ -1784,6 +1798,8 @@ class EndpointDrafts extends _isc.EndpointRef {
     String? title,
     _ieus4ktc.NewChatDraft? newChat,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'drafts',
     'set',
@@ -1795,6 +1811,8 @@ class EndpointDrafts extends _isc.EndpointRef {
       'title': title,
       'newChat': newChat,
       'extra': extra,
+      'typedAgo': typedAgo,
+      'typedOver': typedOver,
     },
   );
 
@@ -3286,9 +3304,9 @@ class EndpointIssues extends _isc.EndpointRef {
   /// device and through a restart, the last write winning, empty text
   /// clearing it. [note] says their side: true for the box's Note, to your
   /// agent, false for its Comment, on GitHub. Its [images], [chips] and
-  /// [extra] are as `chat.setDraft` takes them (S748). Returns the draft
-  /// stored, numbered, which each glance is told. An agent's process is
-  /// refused.
+  /// [extra] are as `chat.setDraft` takes them (S748), and [typedAgo] and
+  /// [typedOver] too. Returns the draft stored, numbered, which each glance is
+  /// told, or the one that stands. An agent's process is refused.
   _ida.Future<_igtg7tjd.ChatDraft> setDraft(
     int projectId,
     int number,
@@ -3298,6 +3316,8 @@ class EndpointIssues extends _isc.EndpointRef {
     List<_i5ew5i9o.DraftImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) => caller.callServerEndpoint<_igtg7tjd.ChatDraft>(
     'issues',
     'setDraft',
@@ -3310,6 +3330,8 @@ class EndpointIssues extends _isc.EndpointRef {
       'images': images,
       'chips': chips,
       'extra': extra,
+      'typedAgo': typedAgo,
+      'typedOver': typedOver,
     },
   );
 }

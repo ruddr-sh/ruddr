@@ -26,6 +26,7 @@ final class BoxWorld {
     final world = await DecisionWorld.start(
       sessionBuilder,
       now: now,
+      chatsNow: now,
       typesNotes: true,
     );
     final threads = ThreadService(

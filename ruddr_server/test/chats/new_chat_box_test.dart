@@ -116,6 +116,36 @@ void main() {
             },
           );
 
+          test(
+            'when "Check the tests" is drafted in the chat after it starts, and the phone reconnects with "Fix the lexer" typed in the new-chat box a minute earlier, '
+            'then the phone gets the chat\'s newer draft.',
+            () async {
+              final agent = await launches('Fix the parser');
+              await phone.tells(
+                newChatBox(sendId),
+                (draft) => draft.version > written.version,
+              );
+              final newer = await endpoints.chat.setDraft(
+                asOwner(builder),
+                agent.chatId,
+                'Check the tests',
+              );
+
+              final answer = await endpoints.drafts.set(
+                asOwner(builder),
+                newChatBox(sendId),
+                'Fix the lexer',
+                typedAgo: const Duration(minutes: 1),
+                typedOver: written.version,
+              );
+
+              expect(
+                (answer.text, answer.version, draftOf(agent).text),
+                ('Check the tests', newer.version, 'Check the tests'),
+              );
+            },
+          );
+
           group(
             'when you send it from your desktop, then "Fix the lexer" from your phone\'s box of the same chat,',
             () {

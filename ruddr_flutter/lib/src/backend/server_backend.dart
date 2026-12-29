@@ -1659,6 +1659,7 @@ final class ServerBackend implements Backend {
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
     String? extra,
+    DraftTyped? typed,
   }) async => draftOf(
     await _pictures.naming(
       () => _api.setDraft(
@@ -1667,6 +1668,8 @@ final class ServerBackend implements Backend {
         images: wireDraftImagesOf(images),
         chips: wireChipsOf(chips) ?? const [],
         extra: extra,
+        typedAgo: typed?.ago,
+        typedOver: typed?.over,
       ),
     ),
   );
@@ -1676,7 +1679,11 @@ final class ServerBackend implements Backend {
       _watched(_api.watchDrafts).expand((event) => [?draftsToldOf(event)]);
 
   @override
-  Future<ChatDraft> setBoxDraft(DraftPlace place, BoxDraft draft) => _refusedIn(
+  Future<ChatDraft> setBoxDraft(
+    DraftPlace place,
+    BoxDraft draft, {
+    DraftTyped? typed,
+  }) => _refusedIn(
     () async => draftOf(
       await _pictures.naming(
         () => _api.setBoxDraft(
@@ -1690,6 +1697,8 @@ final class ServerBackend implements Backend {
             null => null,
           },
           extra: draft.extra,
+          typedAgo: typed?.ago,
+          typedOver: typed?.over,
         ),
       ),
     ),
@@ -3616,6 +3625,7 @@ final class ServerBackend implements Backend {
     bool note = false,
     List<DraftImage> images = const [],
     List<MessageChip> chips = const [],
+    DraftTyped? typed,
   }) async => draftOf(
     await _refusedIn(
       () => _api.setIssueDraft(
@@ -3625,6 +3635,8 @@ final class ServerBackend implements Backend {
         note: note,
         images: wireDraftImagesOf(images),
         chips: wireChipsOf(chips) ?? const [],
+        typedAgo: typed?.ago,
+        typedOver: typed?.over,
       ),
     ),
   );

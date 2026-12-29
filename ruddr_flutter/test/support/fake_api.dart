@@ -1214,6 +1214,9 @@ class FakeApi implements ServerApi {
   /// numbers the next one after.
   final draftVersions = <int, int>{};
 
+  /// How long ago each draft written was typed, and over which, in order.
+  final draftsTyped = <(Duration?, int?)>[];
+
   @override
   Future<wire.ChatDraft> setDraft(
     int chatId,
@@ -1221,8 +1224,11 @@ class FakeApi implements ServerApi {
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) async {
     calls.add(['setDraft', chatId, text]);
+    draftsTyped.add((typedAgo, typedOver));
     final version = draftVersions[chatId] = (draftVersions[chatId] ?? 0) + 1;
     return wire.ChatDraft(
       text: text,
@@ -1252,7 +1258,10 @@ class FakeApi implements ServerApi {
     String? title,
     wire.NewChatDraft? newChat,
     String? extra,
+    Duration? typedAgo,
+    int? typedOver,
   }) async {
+    draftsTyped.add((typedAgo, typedOver));
     final stored = wire.ChatDraft(
       text: text,
       at: DateTime.utc(2026, 11, 9, 14, 2),
@@ -2625,8 +2634,11 @@ class FakeApi implements ServerApi {
     required bool note,
     List<wire.DraftImage>? images,
     List<wire.MessageChip>? chips,
+    Duration? typedAgo,
+    int? typedOver,
   }) async {
     calls.add(['setIssueDraft', projectId, number, text, note]);
+    draftsTyped.add((typedAgo, typedOver));
     if (issueRefusal case final refusal?) throw refusal;
     return wire.ChatDraft(
       text: text,

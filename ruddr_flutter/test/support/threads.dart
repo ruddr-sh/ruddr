@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart' show Clock;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -52,6 +53,7 @@ Future<void> startThreaded(
   WindowFrame? frame,
   bool? onPhone,
   List<Override> overrides = const [],
+  Clock? clock,
 }) async {
   tester.view
     ..physicalSize = size
@@ -60,7 +62,7 @@ Future<void> startThreaded(
   await pumpApp(
     tester,
     backend: backend,
-    clock: drawingClock(threadsTime),
+    clock: clock ?? drawingClock(threadsTime),
     frame: frame,
     onPhone: onPhone,
     overrides: overrides,

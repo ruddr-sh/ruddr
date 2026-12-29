@@ -146,8 +146,9 @@ final class PlaceDrafts {
     told: [_changes.stream],
   );
 
-  /// Replaces what the box at [place] holds, as `drafts.set` says. Returns
-  /// the draft stored.
+  /// Replaces what the box at [place] holds, as `drafts.set` says, [typed]
+  /// before now where a device held it. Returns the draft stored, or the one
+  /// that stands.
   ///
   /// Throws [AgentException]: `invalid` for a place it doesn't know;
   /// `notFound` for a chat or a thread that's gone, or a picture the server
@@ -160,6 +161,7 @@ final class PlaceDrafts {
     String? title,
     NewChatDraft? newChat,
     String? extra,
+    DraftTyped? typed,
   }) async {
     await _read.future;
     await agents.untilRead();
@@ -167,12 +169,20 @@ final class PlaceDrafts {
     final chatId = _chatOf(at);
     this.images?.checkHeld([for (final image in images) image.id]);
     Chat? started;
-    final stored = await _write(at, chatId: chatId, (_) {
+    ChatDraft held() {
       // Its chat may start while this waits for its turn.
       started = at.kind == DraftPlaceKind.newChat
           ? agents.chatSentWith(at.key)
           : null;
-      return started != null
+      return _draftAt(at);
+    }
+
+    final stored = await _write(
+      at,
+      chatId: chatId,
+      typed: typed,
+      held: held,
+      (_) => started != null
           ? null
           : BoxHeld(
               text,
@@ -181,8 +191,8 @@ final class PlaceDrafts {
               title: title,
               newChat: newChat,
               extra: extra,
-            );
-    });
+            ),
+    );
     return switch (started?.id) {
       null => stored,
       final chatId => agents.setDraft(
@@ -191,6 +201,7 @@ final class PlaceDrafts {
         images: images,
         chips: chips,
         extra: extra ?? '',
+        typed: typed,
       ),
     };
   }
@@ -386,18 +397,24 @@ final class PlaceDrafts {
 
   /// Writes the box at [at] in its turn: [change] gives what it holds from
   /// its row then, or null to leave it as it is; [sentAs] is the message
-  /// that empties it. Returns the draft stored, or the one that stands.
+  /// that empties it, and [typed] when a device that held the words typed
+  /// them. [held] reads the current draft when the caller also needs to see
+  /// whether the box became a chat in the meantime. Returns the draft stored,
+  /// or the one that stands.
   Future<ChatDraft> _write(
     _Place at,
     BoxHeld? Function(BoxDraft? row) change, {
     int? chatId,
     String? sentAs,
     int? number,
+    DraftTyped? typed,
+    ChatDraft Function()? held,
   }) async {
     try {
       return await _drafts.write(
         _line,
-        held: () => _draftAt(at),
+        typed: typed,
+        held: held ?? () => _draftAt(at),
         number: () {
           final given = number ?? _number + 1;
           _number = math.max(_number, given);

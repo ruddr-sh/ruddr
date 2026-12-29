@@ -1784,6 +1784,16 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'typedAgo': _is.ParameterDescription(
+              name: 'typedAgo',
+              type: _is.getType<Duration?>(),
+              nullable: true,
+            ),
+            'typedOver': _is.ParameterDescription(
+              name: 'typedOver',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1796,6 +1806,8 @@ class Endpoints extends _is.EndpointDispatch {
                 images: params['images'],
                 chips: params['chips'],
                 extra: params['extra'],
+                typedAgo: params['typedAgo'],
+                typedOver: params['typedOver'],
               ),
         ),
         'stage': _is.MethodConnector(
@@ -2306,6 +2318,16 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'typedAgo': _is.ParameterDescription(
+              name: 'typedAgo',
+              type: _is.getType<Duration?>(),
+              nullable: true,
+            ),
+            'typedOver': _is.ParameterDescription(
+              name: 'typedOver',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2320,6 +2342,8 @@ class Endpoints extends _is.EndpointDispatch {
                 title: params['title'],
                 newChat: params['newChat'],
                 extra: params['extra'],
+                typedAgo: params['typedAgo'],
+                typedOver: params['typedOver'],
               ),
         ),
         'putUp': _is.MethodConnector(
@@ -4807,6 +4831,16 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'typedAgo': _is.ParameterDescription(
+              name: 'typedAgo',
+              type: _is.getType<Duration?>(),
+              nullable: true,
+            ),
+            'typedOver': _is.ParameterDescription(
+              name: 'typedOver',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4823,6 +4857,8 @@ class Endpoints extends _is.EndpointDispatch {
                     images: params['images'],
                     chips: params['chips'],
                     extra: params['extra'],
+                    typedAgo: params['typedAgo'],
+                    typedOver: params['typedOver'],
                   ),
         ),
         'watch': _is.MethodStreamConnector(

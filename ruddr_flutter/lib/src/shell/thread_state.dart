@@ -2551,7 +2551,7 @@ class ThreadNotifier extends Notifier<Thread> {
       chips: sending.chips,
       sendId: sending.sendId,
       keepsDraft: sending.keepsDraft,
-      before: _wentBy[sending.sendId] ?? DraftAsSent(null),
+      before: _wentBy[sending.sendId] ?? DraftAsSent(null, at: message.at),
       kept: sending.kept,
       at: ref.read(clockProvider).now(),
     );
@@ -2699,7 +2699,7 @@ class ThreadNotifier extends Notifier<Thread> {
     final box = boxOf(chat, thread, ref.read(chatKeysProvider));
     final sync = ref.read(draftSyncProvider);
     final wentBy = waited ?? before;
-    final draft = wentBy ?? sync.asSent(box);
+    final draft = wentBy ?? sync.asSent(box, at: _sendingOf(id)?.at);
     if (sendId != null) _wentBy[sendId] = draft;
     final bool lost;
     try {
@@ -2734,7 +2734,7 @@ class ThreadNotifier extends Notifier<Thread> {
             };
             final now = ref.read(clockProvider).now();
             final backend = ref.read(backendProvider);
-            final from = sync.sending(box, waited: wentBy);
+            final from = sync.sending(box, waited: wentBy, at: draft.at);
             await acts.act(
               [if (row != null) writing(row, at: now)],
               () async => switch (await _untilTaken(

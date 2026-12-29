@@ -54,12 +54,22 @@ Future<({Object error, StackTrace stack})?> _lostIn(
 /// app's sender. To an older one, one that said no build, or from a build
 /// of the app's with no number, a lost answer reads as one the server
 /// didn't take, so that nothing goes to it twice.
-final sendsAgainProvider = Provider<bool>((ref) {
+final sendsAgainProvider = Provider<bool>(
+  (ref) => ref.watch(serverKeepsUpProvider) ?? false,
+);
+
+/// Whether the server's build is the app's own or later; null until it
+/// answers, where the app's has a number to tell by. What waits for its answer
+/// goes by this alone, so that it never goes on with the answer before it.
+final serverKeepsUpProvider = Provider<bool?>((ref) {
   final ours = ref.watch(installedBuildNumberProvider);
-  final theirs = ref.watch(
-    changesProvider.select((known) => known.serverBuildNumber),
+  if (ours == null) return false;
+  return ref.watch(
+    changesProvider.select(
+      (known) =>
+          known.answered ? (known.serverBuildNumber ?? -1) >= ours : null,
+    ),
   );
-  return ours != null && theirs != null && theirs >= ours;
 });
 
 /// Gives [call] to the server until it answers, and answers what it made.

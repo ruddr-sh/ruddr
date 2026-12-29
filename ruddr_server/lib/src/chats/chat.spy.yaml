@@ -62,9 +62,9 @@ fields:
   ### any device, null once it is cleared. A chat's stream sends it as a
   ### ChatDraft.
   draft: String?
-  ### When the server stored the last write or clear of [draft], or the
-  ### last change of [staged], by its own clock; null for a chat never
-  ### written to.
+  ### When [draft] was last written or cleared, by the server's own clock,
+  ### a message staged from it or brought back into it too ([ChatDraft.at]);
+  ### null for a chat never written to.
   draftAt: DateTime?
   ### How many times [draft] was written or cleared, or [staged] changed:
   ### the last one's number.

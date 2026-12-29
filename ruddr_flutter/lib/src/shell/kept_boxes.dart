@@ -18,6 +18,12 @@ import 'draft_sync.dart';
 /// the server keeps with its issue ([DraftPlace]).
 const issueBoxKey = 'issue:';
 
+/// Keeps a box's draft on the server, with when it was typed where this
+/// device held it for a while, and answers with the one there from then on
+/// ([Backend.setDraft]).
+typedef KeepsDraft =
+    Future<ChatDraft> Function(BoxDraft draft, DraftTyped? typed);
+
 /// What a message box is known by where it's no chat's composer: its words
 /// ([composerDraftsProvider]), its pictures, its title and what it keeps
 /// beside them stand by it, and [DraftSync] writes and takes them all by a
@@ -36,7 +42,7 @@ abstract class KeptBox {
   /// What keeps the draft it's given as what the box holds, as it stands
   /// now, and answers with what the server stored; none while the server
   /// has nowhere to keep it.
-  Future<ChatDraft> Function(BoxDraft draft)? keeper(Ref ref);
+  KeepsDraft? keeper(Ref ref);
 
   /// You typed in it.
   void typed(Ref ref) {}
@@ -55,9 +61,9 @@ final class PlaceBox extends KeptBox {
   final DraftPlace place;
 
   @override
-  Future<ChatDraft> Function(BoxDraft draft) keeper(Ref ref) {
+  KeepsDraft keeper(Ref ref) {
     final backend = ref.read(backendProvider);
-    return (draft) => backend.setBoxDraft(place, draft);
+    return (draft, typed) => backend.setBoxDraft(place, draft, typed: typed);
   }
 
   @override
@@ -87,7 +93,7 @@ final class ChatBox extends KeptBox {
   };
 
   @override
-  Future<ChatDraft> Function(BoxDraft draft)? keeper(Ref ref) => null;
+  KeepsDraft? keeper(Ref ref) => null;
 }
 
 /// A box whose words aren't begun and waiting to go, as [MessageBox] knows
@@ -104,7 +110,7 @@ final class OwnWordsBox extends KeptBox {
   DraftPlace? get place => null;
 
   @override
-  Future<ChatDraft> Function(BoxDraft draft)? keeper(Ref ref) => null;
+  KeepsDraft? keeper(Ref ref) => null;
 }
 
 /// What a new note's box keeps what its note is on by, beside its words

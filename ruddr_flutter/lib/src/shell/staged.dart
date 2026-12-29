@@ -204,7 +204,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
   void goOn(KeptSend kept, ToStage to) {
     final chat = to.chat;
     final sync = ref.read(draftSyncProvider);
-    final draft = DraftAsSent(kept.draft);
+    final draft = DraftAsSent(kept.draft, at: kept.at);
     sync.goesOn(sync.keyOf(chat), draft);
     final token = Object();
     final pictures = to.pictures(kept);
@@ -228,7 +228,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     ToStage to,
     Object token, {
     required DraftAsSent draft,
-    Future<BoxTaken>? whole,
+    Future<BoxTaken> Function()? whole,
     bool waited = false,
   }) {
     final chat = to.chat;
@@ -240,23 +240,23 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     // when it goes again.
     final waits = kept.images.any((image) => image.id == null);
     var went = waited;
-    // What goes: each picture that was still on its way up as you staged it
-    // goes by the id it got there, and one that went up from no box since a
-    // restart goes up now.
-    Future<KeptSend> sent() async => switch (whole) {
-      final whole? => kept.withImages([
-        for (final (:image, at: _) in (await whole).pictures) image,
+    // What goes, read each time it does: each picture that wasn't up as you
+    // staged it goes by the id it gets there, from its box, or, since a
+    // restart, from none. It never goes without one.
+    var send = kept;
+    Future<KeptSend> ready() async => send = switch (whole) {
+      final whole? => send.withImages([
+        for (final (:image, at: _) in (await whole()).pictures) image,
       ]),
-      null => to.putUp(backend, kept),
+      null => await to.putUp(backend, send),
     };
     Future<ChatDraft> stages(bool _) async {
       final again = went || waits;
       went = true;
-      final up = waits ? await sent() : null;
+      if (waits) await ready();
       return sync.change(
         chat,
         () async {
-          final send = up ?? await sent();
           final draft = await to.go(backend, send, null);
           _staged(chat, token, draft.version, to.pictures(send));
           return draft;
@@ -321,18 +321,25 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
     // none. What it stages there is known by its id before anything after
     // it in the chat's turn goes.
     final backend = ref.read(backendProvider);
+    // Why the server refused a picture of what the box holds, when it did.
+    String? refused;
+    Future<BoxTaken> takes() async {
+      try {
+        return await hadWhole();
+      } on Refused catch (error) {
+        refused = error.reason;
+        rethrow;
+      }
+    }
+
     final call = sync.change(chat, () async {
       final draft = await backend.bringBack(chat, _idOf(staged));
       _held.remove((chat, _keyOf(staged)));
       if (swaps && draft.staged.firstOrNull?.id == draft.version) {
-        _staged(chat, token, draft.version, (await hadWhole).pictures);
-      } else if (swaps) {
-        // It held a picture alone, which didn't make it up: the server had
-        // nothing to stage, so it comes back into the box.
-        _putBack(key, hadBox, _held.remove((chat, token)));
+        _staged(chat, token, draft.version, (await hadWhole()).pictures);
       }
       return draft;
-    }, first: hadWhole);
+    }, first: takes);
     if (swaps) _takeOut(chat, key, token, had);
     final field = sync.bringsBack(
       key,
@@ -363,6 +370,7 @@ class StagedMessages extends Notifier<Map<ChatId, List<Staged>>> {
             drafts.take(key, '');
           }
           if (swaps) _putBack(key, hadBox, _held.remove((chat, token)));
+          if (refused case final why?) drafts.notSent(key, why);
         },
         doing: 'while bringing back a staged message',
       ),

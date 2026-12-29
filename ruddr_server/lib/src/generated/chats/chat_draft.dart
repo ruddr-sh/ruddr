@@ -80,9 +80,12 @@ abstract class ChatDraft
   /// Its text; empty when there's none.
   String text;
 
-  /// When the server stored it or its staged messages (the chat's
-  /// draftAt), by its own clock; for a chat never written to, when the
-  /// chat was created.
+  /// When you last typed or cleared what it holds, by the server's own
+  /// clock (the chat's draftAt): as the server stored it, sent, staged or
+  /// brought back too, but for words a device held while it couldn't reach
+  /// the server, whose time is when you typed them. A staged message
+  /// discarded leaves it. For a chat never written to, when the chat was
+  /// created.
   DateTime at;
 
   /// Its number: one more each write or clear of the box, and each stage,
