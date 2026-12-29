@@ -2437,7 +2437,11 @@ $out.Flush()
         : await WslDistro.pathOf(image);
     if (path == null) return null;
     _image = (windows: image, path: path);
-    return _du.sizeOf(path);
+    try {
+      return await _du.sizeOf(path);
+    } on ProcessException {
+      return null;
+    }
   }
 
   static final _du = Du();
