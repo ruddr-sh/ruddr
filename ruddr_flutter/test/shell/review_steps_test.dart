@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 
 import '../support/app.dart' show FakeFrame;
 import '../support/buttons.dart';
+import '../support/code_cursor.dart' show caretIn;
 import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show eachFrame, midMotion, motionLimit;
 import '../support/pages.dart';
@@ -19,33 +21,14 @@ import '../support/semantics.dart';
 
 // Between changes (A360; review.md, *Round 6*'s *Between changes*; page
 // 93, rules 11, 12 and 24): ↑ and ↓ in the path bar step through every
-// change of the file, reviewed ones too, each landing under the bar with a
-// short mark at its edge, the pill keeping to the changes left; Whole file
-// is an icon toggle beside Wrap, pressed while the file shows whole, and
+// change of the file, reviewed ones too, each landing under the bar, the
+// ring on its box saying that you're on it, or the cursor for a reviewed one
+// (L723), the pill keeping to the changes left; Whole file is an icon
+// toggle beside Wrap, pressed while the file shows whole, and
 // keeps the line under the bar where it was, both ways.
 
 /// The line of the stops' file numbered [n].
 String stopsLine(int n) => StopsReview.line(n);
-
-/// How strong the mark at the edge of the line reading [text], and the
-/// flash over it, stood at their strongest over [frames] frames, [step]
-/// apart, as they pass.
-Future<({double mark, double flash})> strongestOn(
-  WidgetTester tester,
-  String text, {
-  int frames = 40,
-  Duration step = const Duration(milliseconds: 16),
-}) async {
-  var mark = 0.0, flash = 0.0;
-  for (var frame = 0; frame < frames; frame++) {
-    await tester.pump(step);
-    mark = [mark, edgeMarkOn(tester, text) ?? 0].reduce(_max);
-    flash = [flash, flashOn(tester, text) ?? 0].reduce(_max);
-  }
-  return (mark: mark, flash: flash);
-}
-
-double _max(double a, double b) => a > b ? a : b;
 
 void main() {
   readsSemantics();
@@ -114,17 +97,44 @@ void main() {
 
     testWidgets(
       'when ↓ is clicked, '
-      "then line 42, the line the second change adds, takes the accent's mark at its edge as it lands, and no flash.",
+      "then line 42, the line the second change adds, is in front of you, on the one ground at every frame (L723).",
       (tester) async {
         await startWithReview(tester, backend, size: wideWindow);
         await openReviewExpanded(tester);
 
         await tester.tap(nextChange);
-        final strongest = await strongestOn(tester, stopsLine(42));
+        final drawn = await groundsAsFramesPass(
+          tester,
+          [stopsLine(42)],
+          frames: 24,
+          step: Motion.full.short ~/ 4,
+        );
 
         expect(
-          (marked: strongest.mark > 0, flash: strongest.flash),
-          (marked: true, flash: 0),
+          (front: lineRowOf(tester, stopsLine(42)).front, drawn: drawn.single),
+          (front: true, drawn: (grounds: 1, flash: 0.0)),
+        );
+      },
+    );
+
+    testWidgets(
+      'when ↓ is clicked twice, '
+      "then the cursor stands on line 71, the reviewed third change's first, which isn't in front of you (L723).",
+      (tester) async {
+        await startWithReview(tester, backend, size: wideWindow);
+        await openReviewExpanded(tester);
+
+        await tester.tap(nextChange);
+        await letPageSettle(tester);
+        await tester.tap(nextChange);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            cursor: caretIn(tester, reviewCode),
+            front: lineRowOf(tester, stopsLine(71)).front,
+          ),
+          (cursor: (line: stopsLine(71), offset: 0), front: false),
         );
       },
     );
@@ -450,7 +460,7 @@ void main() {
     'Given the review given a full-HD window, lib/stops.dart shown, its second change one that removes a line, '
     'and that change reviewed, standing as one row, '
     'when ↓ is clicked, '
-    "then that row takes the accent's mark at its edge as it lands.",
+    'then that row stands under the bar.',
     (tester) async {
       const gone = ReviewChange(
         id: 'gone',
@@ -484,18 +494,11 @@ void main() {
       await openReviewExpanded(tester);
 
       await tester.tap(nextChange);
-      final marks = await eachFrame(
-        tester,
-        motionLimit,
-        () => edgeMarkOver(tester, reviewedRemovedRow) ?? 0,
-      );
+      await letPageSettle(tester);
 
       expect(
-        (
-          rows: reviewedRemovedRow.evaluate().length,
-          marked: marks.any((mark) => mark > 0),
-        ),
-        (rows: 1, marked: true),
+        tester.getTopLeft(reviewedRemovedRow).dy,
+        moreOrLessEquals(underTheBar(tester)),
       );
     },
   );

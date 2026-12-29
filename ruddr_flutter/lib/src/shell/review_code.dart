@@ -25,7 +25,6 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
-import '../widgets/flash.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
@@ -2424,7 +2423,6 @@ class ReviewCode extends StatefulWidget {
     this.riseOf,
     this.onLine,
     this.wraps = true,
-    this.pulse,
     this.cursor,
     this.focus,
     this.places,
@@ -2540,11 +2538,6 @@ class ReviewCode extends StatefulWidget {
   /// showed (review.md, *Round 5*'s *Loading*; page 72's #code-d, rule 7);
   /// null for rows that stand. Its head, which stood already, stands.
   final Animation<double>? Function(String path)? riseOf;
-
-  /// The change the code went to last, whose lines flash as [CodePulse]
-  /// goes; none for none. Each line hears it itself ([PulsedLine]), so
-  /// that the lines it names build alone as they flash (A320).
-  final ValueListenable<CodePulse?>? pulse;
 
   /// Each row's file's path as the row is built, shown (S161): a review
   /// asks its code then, as the server reads it only for files shown.
@@ -4310,23 +4303,14 @@ class _ReviewCodeState extends State<ReviewCode>
     );
     // A name shown as a link, or fading back, follows its motion alone.
     final pointed = _pointedOn(row);
-    final line = widget.popups.linksOn(row.id)
+    return widget.popups.linksOn(row.id)
         ? ListenableBuilder(
             listenable: widget.popups.linkShowing,
             builder: (context, _) =>
                 drawn(_spanOf(row, palette, links: true, pointed: pointed)),
           )
         : drawn(_spanOf(row, palette, pointed: pointed));
-    return _pulsed(row, line);
   }
-
-  /// [child], [row] as drawn, heard by it where a Go to can flash it, or ↑
-  /// and ↓ mark it ([PulsedLine]); a view no Go to lands in, as Files or a
-  /// page's Markdown, draws it alone.
-  Widget _pulsed(CodeRow row, Widget child) => switch (widget.pulse) {
-    final pulse? => PulsedLine(pulse: pulse, row: row, child: child),
-    null => child,
-  };
 
   /// What [row] is drawn from, beyond its id: built again only once that
   /// changes.
@@ -4948,16 +4932,11 @@ class _ReviewCodeState extends State<ReviewCode>
           ),
         ),
         final CodeFileEnd end => CodeRealSize(child: ReviewFileEndRow(end)),
-        // Marked at its edge as ↑ or ↓ lands on it, as a change's first
-        // line is (page 93, rule 11).
         final CodeReviewed reviewed => CodeRealSize(
-          child: _pulsed(
+          child: ReviewRemovedRow(
             reviewed,
-            ReviewRemovedRow(
-              reviewed,
-              onMark: (marks) => widget.onMark(reviewed.change, marks),
-              onDiff: () => widget.onOpen(reviewed),
-            ),
+            onMark: (marks) => widget.onMark(reviewed.change, marks),
+            onDiff: () => widget.onOpen(reviewed),
           ),
         ),
         final CodeFoldedFile folded => CodeRealSize(
@@ -6098,8 +6077,9 @@ class ReviewLineRow extends HookWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: LinePaint(
-        // The cursor's line takes its two faint edges and no ground of its
-        // own (round 5's `.cl2`); one with none takes the pointer's.
+        // The cursor's line takes its two faint edges, its number in ink
+        // (L723), and no ground of its own (round 5's `.cl2`); one with none
+        // takes the pointer's.
         ground:
             lineGroundOf(line, palette, taken: taken) ??
             (row.edited ? editedGround(palette) : null) ??
@@ -6114,10 +6094,8 @@ class ReviewLineRow extends HookWidget {
             fontFamily: Fonts.code,
             fontSize: 11.5,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: edge != null
+            color: edge != null || marks.cursorLine
                 ? palette.ink
-                : marks.cursorLine
-                ? palette.ink2
                 : palette.ink3,
           ),
         ),
@@ -8311,109 +8289,6 @@ class ReviewHover extends StatelessWidget {
   );
 }
 
-/// What the code went to last, the changes it crossed by their ids, or
-/// lines around the changes, and how far its flash has settled (motion.md,
-/// *The review*: going to a change pulses it; A136); with [edge], as ↑ and
-/// ↓ land a change under the bar, the short mark at its first line's edge
-/// in place of the flash (page 93, rule 11; A360).
-typedef CodePulse = ({
-  Set<String> changes,
-  CodeLines? lines,
-  Animation<double> settle,
-  bool edge,
-});
-
-/// What lights a code's lines for a moment as it goes to them, as a
-/// review's Go to and a name of a file in a chat's words do (A529):
-/// [pulse], which the code hears itself, so that what holds it builds
-/// nothing as they flash (A320), and the one clock they settle on, made by
-/// [vsync]. What holds it disposes it.
-class CodeFlash {
-  CodeFlash(TickerProvider vsync)
-    : _clock = AnimationController(vsync: vsync, value: 1);
-
-  final AnimationController _clock;
-  late final _settle = Motion.curved(_clock);
-
-  final pulse = ValueNotifier<CodePulse?>(null);
-
-  /// Flashes the lines of [changes] once, or [lines] around the changes,
-  /// and lets them settle, as the code lands on them; with [edge], the
-  /// short mark at the edge of each change's first line in place of the
-  /// flash, as ↑ and ↓ land it (page 93, rule 11). Nothing moves where
-  /// [motion] is reduced.
-  void on(
-    Motion motion, {
-    Set<String> changes = const {},
-    CodeLines? lines,
-    bool edge = false,
-  }) {
-    if (motion.long == Duration.zero) return;
-    pulse.value = (changes: changes, lines: lines, settle: _settle, edge: edge);
-    _clock.duration = motion.long;
-    unawaited(_clock.forward(from: 0));
-  }
-
-  void dispose() {
-    _settle.dispose();
-    _clock.dispose();
-    pulse.dispose();
-  }
-}
-
-/// How far the flash on [row]'s line has settled, while it's a line of
-/// one of [pulse]'s changes, or one of its lines, the first line of one of
-/// its changes for an [CodePulse.edge]'s mark, or for that mark the one row
-/// a reviewed change that only removes lines stands as ([CodeReviewed]);
-/// none for any other row.
-Animation<double>? pulseOf(CodePulse? pulse, CodeRow row) => switch (row) {
-  _ when pulse == null => null,
-  CodeLine() when pulse.edge =>
-    row.first && pulse.changes.contains(row.change?.id) ? pulse.settle : null,
-  CodeLine() =>
-    pulse.changes.contains(row.change?.id) || isIn(row, pulse.lines)
-        ? pulse.settle
-        : null,
-  CodeReviewed(:final change) when pulse.edge =>
-    pulse.changes.contains(change.id) ? pulse.settle : null,
-  _ => null,
-};
-
-/// [child], [row]'s line, or the one row a reviewed deletion stands as,
-/// under the flash a Go to puts on it while [pulse] names it ([pulseOf]),
-/// or with the mark at its edge ↑ and ↓ put on it ([EdgeFlash]): heard by
-/// the line itself, built again only as it
-/// comes to be named or stops being, so that a Go to builds the lines it
-/// lands on and nothing around them (A320).
-class PulsedLine extends HookWidget {
-  const PulsedLine({
-    super.key,
-    required this.pulse,
-    required this.row,
-    required this.child,
-  });
-
-  final ValueListenable<CodePulse?> pulse;
-  final CodeRow row;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final mark = useListenableSelector(
-      pulse,
-      () => switch (pulseOf(pulse.value, row)) {
-        final settle? => (settle: settle, edge: pulse.value!.edge),
-        null => null,
-      },
-    );
-    return switch (mark) {
-      (:final settle, edge: true) => EdgeFlash(settle: settle, child: child),
-      (:final settle, edge: false) => FlashFade(settle: settle, child: child),
-      null => child,
-    };
-  }
-}
-
 /// An added line's ground and a removed one's, the code's own
 /// ([CodeInks.added], [CodeInks.removed]; review-r6/p1 A).
 Color addedGround(Palette palette) => palette.codeInks.added;
@@ -8788,7 +8663,7 @@ class ReviewPhoneCode extends StatefulWidget {
     this.language = CodeLanguage.none,
     this.wraps = true,
     this.across,
-    this.pulse,
+    this.cursor,
     this.textOf,
     this.comingOf,
     this.onFold,
@@ -8852,9 +8727,10 @@ class ReviewPhoneCode extends StatefulWidget {
   /// narrower.
   final EdgeInsets indent;
 
-  /// The change the code went to last, whose lines flash, heard by each
-  /// line as the desktop's are ([ReviewCode.pulse]).
-  final ValueListenable<CodePulse?>? pulse;
+  /// Where the code was last taken to a line, as a definition's, a test's
+  /// or one a chat named: its line's two edges mark it, as the desktop's
+  /// cursor's line's do ([ReviewCode.cursor]), with no caret and no keys.
+  final CodeCursor? cursor;
 
   /// A file's whole text at an end, once read, as the desktop's
   /// ([ReviewCode.textOf]): its brackets, each line's in its depth's
@@ -8964,6 +8840,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     widget.layout.addListener(_laid);
     widget.scroll.addListener(viewed);
     widget.sheetTop?.addListener(_sheetMoved);
+    widget.cursor?.addListener(_laid);
   }
 
   @override
@@ -8972,6 +8849,10 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     if (!identical(oldWidget.sheetTop, widget.sheetTop)) {
       oldWidget.sheetTop?.removeListener(_sheetMoved);
       widget.sheetTop?.addListener(_sheetMoved);
+    }
+    if (!identical(oldWidget.cursor, widget.cursor)) {
+      oldWidget.cursor?.removeListener(_laid);
+      widget.cursor?.addListener(_laid);
     }
     if (oldWidget.taken != widget.taken ||
         oldWidget.replyOn != widget.replyOn) {
@@ -9000,6 +8881,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     widget.layout.removeListener(_laid);
     widget.scroll.removeListener(viewed);
     widget.sheetTop?.removeListener(_sheetMoved);
+    widget.cursor?.removeListener(_laid);
     _covered.dispose();
     _came.dispose();
     super.dispose();
@@ -9087,7 +8969,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   /// Its rows stood anew, whoever laid them out: the place it stands in,
   /// or their own motions come to rest, when the rows at rest stand
   /// ([CodeLayout.lay]). Its list takes them as they stand, as the
-  /// desktop's does, wherever it's placed.
+  /// desktop's does, wherever it's placed. So too as its cursor moves.
   void _laid() {
     if (mounted) setState(() {});
   }
@@ -9185,18 +9067,13 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     // It says that a finger went down on it, before [CodeHold] over the code
     // hears of it; and a screen reader's long press, which has no finger to
     // drag, takes it alone.
-    final line = Semantics(
+    return Semantics(
       onLongPress: onNote == null || lines == null ? null : () => onNote(lines),
       child: Listener(
         onPointerDown: (event) => _pressed = (event.pointer, row.id),
         child: _phoneLineOf(row, column, palette),
       ),
     );
-    // As the desktop's: heard where a Go to can flash it.
-    return switch (widget.pulse) {
-      final pulse? => PulsedLine(pulse: pulse, row: row, child: line),
-      null => line,
-    };
   }
 
   Widget _phoneLineOf(CodeLine row, double column, Palette palette) {
@@ -9221,6 +9098,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       faded: fadedIn(widget.bright, row, widget.written),
       fading: _came.of(row.file.path),
       thread: _threadOn(row),
+      stoodOn: widget.cursor?.at?.row == row.id,
       taken: isIn(row, _held ?? widget.taken)
           ? kindColourOf(widget.takenKind, palette)
           : null,
@@ -9542,6 +9420,7 @@ class ReviewPhoneLine extends StatelessWidget {
     required this.faded,
     this.fading = kAlwaysCompleteAnimation,
     required this.thread,
+    this.stoodOn = false,
     required this.taken,
     required this.indent,
     required this.onMark,
@@ -9580,6 +9459,10 @@ class ReviewPhoneLine extends StatelessWidget {
   final Animation<double> fading;
   final String? thread;
 
+  /// Whether it's the line the code was last taken to
+  /// ([ReviewPhoneCode.cursor]).
+  final bool stoodOn;
+
   /// The colour of the kind of the new note that takes it
   /// ([ReviewLineRow.taken]); none for a line no new note takes.
   final Color? taken;
@@ -9613,6 +9496,7 @@ class ReviewPhoneLine extends StatelessWidget {
       child: LinePaint(
         gutter: gutter,
         ground: lineGroundOf(line, palette, taken: taken),
+        cursorEdge: stoodOn ? palette.codeInks.cursorEdge : null,
         fadesGround: taken == null,
         band: bandOf(line, palette, taken: taken != null),
         accepted: accepted,
@@ -9622,7 +9506,7 @@ class ReviewPhoneLine extends StatelessWidget {
             fontFamily: Fonts.code,
             fontSize: 11.5,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: palette.ink3,
+            color: stoodOn ? palette.ink : palette.ink3,
           ),
         ),
         sign: TextSpan(

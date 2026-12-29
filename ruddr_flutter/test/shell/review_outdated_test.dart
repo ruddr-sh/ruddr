@@ -19,7 +19,7 @@ import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show midMotion, motionLimit, settle;
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
-import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
+import '../support/review_details.dart' show groundsAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -168,27 +168,25 @@ void main() {
         },
       );
 
-      // motion.md, *The review*: going to a change pulses it, as a GitHub
-      // thread's jump does (review/p4 A; L315).
       testWidgets(
         'when Threads and its row are clicked in its list, and the frames pass as the code goes there, '
-        'then line 41 flashes once as the code lands and settles to no flash.',
+        'then its card stands open under line 41, which keeps its one ground at every frame (L723).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
           await showThreads(tester);
 
           await tester.tap(inReviewList(findWords('Line 41  picker.dart')));
-          final flashes = await flashesAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
-            line41,
+            [line41],
             frames: 24,
             step: Motion.full.short ~/ 4,
           );
 
           expect(
-            (once: flashesOnce(flashes), last: flashes.last),
-            (once: true, last: 0.0),
+            (card: tester.any(card), drawn: drawn.single),
+            (card: true, drawn: (grounds: 1, flash: 0.0)),
           );
         },
       );

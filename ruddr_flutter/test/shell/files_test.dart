@@ -22,7 +22,7 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
-import '../support/code_cursor.dart' show pathBarIn;
+import '../support/code_cursor.dart' show caretIn, pathBarIn;
 import '../support/app.dart' show FakeFrame, deliver;
 import '../support/calls.dart' show containerOf;
 import '../support/decision_panel.dart' show foldShown;
@@ -449,6 +449,26 @@ void main() {
           ),
           (open: CodeFiles.socketPath, tip: 1),
         );
+      });
+
+      testWidgets("when Find's line 10 of socket_path.dart is clicked, "
+          'then the cursor stands at the start of its line 10 (L723).', (
+        tester,
+      ) async {
+        await showKestrelFiles(tester, backend);
+        await findInFiles(tester, 'XDG_RUNTIME_DIR');
+
+        await tester.tap(
+          find.textContaining('is not set', findRichText: true),
+          kind: PointerDeviceKind.mouse,
+        );
+        await letPageSettle(tester);
+
+        expect(caretIn(tester, filesCode), (
+          line:
+              "      'XDG_RUNTIME_DIR is not set, so the hc socket is unknown: '",
+          offset: 0,
+        ));
       });
 
       testWidgets(

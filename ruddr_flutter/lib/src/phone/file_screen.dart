@@ -8,10 +8,10 @@ import 'package:ruddr_client/message_words.dart' show LineRun;
 import '../model/chat_thread.dart';
 import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/fold.dart';
 import 'app_bar.dart' show ScreenHeadRule;
+import '../shell/code_cursor.dart';
 import '../shell/code_layout.dart';
 import '../shell/code_path.dart' show FileMark;
 import '../shell/code_wrap.dart';
@@ -87,10 +87,10 @@ class FilesFileScreen extends HookConsumerWidget {
     final layout = useMemoized(CodeLayout.new);
     useEffect(() => layout.dispose, [layout]);
     final noteFocus = useFocusNode();
-    // What lights the lines a name gave (A529).
-    final vsync = useSingleTickerProvider();
-    final flash = useMemoized(() => CodeFlash(vsync), [vsync]);
-    useEffect(() => flash.dispose, [flash]);
+    // What marks the line it was opened at, as a found one's or one a chat
+    // named ([ReviewPhoneCode.cursor]).
+    final cursor = useMemoized(CodeCursor.new);
+    useEffect(() => cursor.dispose, [cursor]);
     // The lines a new note takes while it's written, and whether the sheet
     // holds the file's threads: from the start with your reply begun in one
     // as the window narrowed (A543).
@@ -214,14 +214,15 @@ class FilesFileScreen extends HookConsumerWidget {
     if (read != null && place.goes != wentFor.value) {
       wentFor.value = place.goes;
       if (place.line case final line?) {
-        final lit = place.lit;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           stands.goTo(
             line,
-            there: () {
-              if (lit == null || !context.mounted) return;
-              flash.on(Motion.of(context), lines: litLinesOf(path, lit));
+            there: (row) {
+              if (!context.mounted) return;
+              place.focused == null
+                  ? cursor.put((row: row, offset: place.offset))
+                  : cursor.clear();
             },
           );
         });
@@ -428,7 +429,7 @@ class FilesFileScreen extends HookConsumerWidget {
                                     (note: '${thread.id.value}', lines: lines),
                               ],
                               taken: lines,
-                              pulse: flash.pulse,
+                              cursor: cursor,
                               sheetTop: sheetTop,
                               replyOn: listOpen.value && focused != null
                                   ? fileLinesOf(focused)

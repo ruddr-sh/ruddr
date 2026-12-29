@@ -73,10 +73,9 @@ class FilesOf {
 /// open, by its path from the worktree's top; the tree's folders open, by
 /// their paths; the line in front of you in the file, the last you clicked,
 /// noted or found, which Open in VS Code opens; how many times something
-/// asked the code to go there, as a found line does; the lines that light
-/// up for a moment as it does, as those a name gives do (A529); and the
-/// thread whose card is focused in the margin. The window keeps it while it
-/// runs.
+/// asked the code to go there, as a found line does; how far into the line
+/// the cursor stands there, as at a definition's name; and the thread whose
+/// card is focused in the margin. The window keeps it while it runs.
 @immutable
 class FilesPlace {
   const FilesPlace({
@@ -86,7 +85,7 @@ class FilesPlace {
     this.open = const {},
     this.line,
     this.goes = 0,
-    this.lit,
+    this.offset = 0,
     this.focused,
   });
 
@@ -96,7 +95,7 @@ class FilesPlace {
   final Set<String> open;
   final int? line;
   final int goes;
-  final ({int first, int last})? lit;
+  final int offset;
   final ChatThreadId? focused;
 
   /// Whether [file] is the one open.
@@ -114,6 +113,7 @@ class FilesPlace {
     int? line,
     bool noLine = false,
     int? goes,
+    int? offset,
     ChatThreadId? focused,
     bool noFocus = false,
   }) => FilesPlace(
@@ -123,8 +123,7 @@ class FilesPlace {
     open: open ?? this.open,
     line: noLine ? null : line ?? this.line,
     goes: goes ?? this.goes,
-    // The next go lights its own.
-    lit: goes == null ? lit : null,
+    offset: goes == null ? this.offset : offset ?? 0,
     focused: noFocus ? null : focused ?? this.focused,
   );
 
@@ -137,7 +136,7 @@ class FilesPlace {
       setEquals(other.open, open) &&
       other.line == line &&
       other.goes == goes &&
-      other.lit == lit &&
+      other.offset == offset &&
       other.focused == focused;
 
   @override
@@ -148,7 +147,7 @@ class FilesPlace {
     Object.hashAllUnordered(open),
     line,
     goes,
-    lit,
+    offset,
     focused,
   );
 }
@@ -376,16 +375,17 @@ class FilesPlaces extends Notifier<FilesPlace> {
   /// row shows; at [line], the code going there, as a found line does, no
   /// thread's card focused, as a go to a line is no thread's (A269's
   /// answer 4; A301's).
-  void openFile(String path, {int? line}) =>
-      ref.opening(() => _openFile(path, line: line));
+  void openFile(String path, {int? line, int offset = 0}) =>
+      ref.opening(() => _openFile(path, line: line, offset: offset));
 
-  void _openFile(String path, {int? line}) {
+  void _openFile(String path, {required int? line, required int offset}) {
     state = state._with(
       file: path,
       open: {...state.open, ..._foldersOf(path)},
       line: line,
       noLine: line == null && path != state.file,
       goes: line == null ? null : state.goes + 1,
+      offset: offset,
       noFocus: line != null || path != state.file,
     );
     ref.read(filesOpensProvider(files).notifier).opened();
@@ -399,12 +399,12 @@ class FilesPlaces extends Notifier<FilesPlace> {
     };
   }
 
-  /// Opens [file], as a name in a chat's words does (A529), at the lines it
-  /// gives, [first] to [last], which light up for a moment; the tree's
+  /// Opens [file], as a name in a chat's words does (A529), at [line], the
+  /// first of those it gives, the cursor on it (L723); the tree's
   /// folders open as in [from], the file it was named over, if one was. In a
   /// worktree come since they were listed, as the folder of a team's first
   /// report (S794), they're listed again.
-  void openNamed(FileIn file, {int? first, int? last, FilesPlace? from}) {
+  void openNamed(FileIn file, {int? line, FilesPlace? from}) {
     final worktrees = filesWorktreesProvider(file.project);
     final listed = ref.read(worktrees).value;
     if (listed != null && !listed.any((each) => each.path == file.worktree)) {
@@ -418,9 +418,8 @@ class FilesPlaces extends Notifier<FilesPlace> {
           if (place.worktree == file.worktree) ...place.open,
         ..._foldersOf(file.path),
       },
-      line: first,
-      goes: first == null ? state.goes : state.goes + 1,
-      lit: first == null ? null : (first: first, last: last ?? first),
+      line: line,
+      goes: line == null ? state.goes : state.goes + 1,
     );
     ref.read(filesOpensProvider(files).notifier).opened();
   }
@@ -439,6 +438,7 @@ class FilesPlaces extends Notifier<FilesPlace> {
       open: place.open,
       line: place.line,
       goes: place.goes,
+      offset: place.offset,
       focused: place.focused,
     );
   }

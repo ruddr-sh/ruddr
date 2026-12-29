@@ -8,9 +8,10 @@ import 'package:ruddr_flutter/src/shell/review_tests.dart' show ReviewTestsView;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart' show Palette;
 
+import '../support/code_cursor.dart' show caretIn;
 import '../support/motion.dart';
 import '../support/pages.dart';
-import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
+import '../support/review_details.dart' show groundsAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/review_tests_fixtures.dart';
 import '../support/review_tests_view.dart';
@@ -242,15 +243,15 @@ void main() {
 
       testWidgets(
         "when Tests is clicked, the reworded test's ↗ is clicked under the pointer, and the frames pass as the code goes there, "
-        "then the code stands in the Tests view's place, and the test's first line flashes once as the code lands on it, in sight.",
+        "then the code stands in the Tests view's place, and the cursor on the test's first line, in sight, on the one ground at every frame (L723).",
         (tester) async {
           await openTestsExpanded(tester, backend);
           await restOn(tester, testRow(TestsPage.pickedAgain));
 
           await tester.tap(openAtOf(TestsPage.pickedAgain));
-          final flashes = await flashesAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
-            _pickedAgainLine,
+            [_pickedAgainLine],
             frames: 16,
             step: Motion.full.short ~/ 4,
           );
@@ -258,12 +259,18 @@ void main() {
           expect(
             (
               tests: testsView.evaluate().length,
-              once: flashesOnce(flashes),
+              cursor: caretIn(tester, reviewCode),
+              drawn: drawn.single,
               inSight: tester
                   .getRect(reviewCode)
                   .contains(tester.getCenter(codeLine(_pickedAgainLine))),
             ),
-            (tests: 0, once: true, inSight: true),
+            (
+              tests: 0,
+              cursor: (line: _pickedAgainLine, offset: 0),
+              drawn: (grounds: 1, flash: 0.0),
+              inSight: true,
+            ),
           );
         },
       );

@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/model/named_file.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/code_path.dart' show FileMark;
 import 'package:ruddr_flutter/src/shell/mentions.dart' show FileChip;
-import 'package:ruddr_flutter/src/widgets/flash.dart' show FlashFade;
 
 import 'files_fixtures.dart';
 import 'app.dart' show drawingClock;
@@ -192,16 +191,6 @@ Future<void> dragAcross(WidgetTester tester, String from, String to) async {
   await tester.pump();
   await mouse.up();
   await tester.pump();
-}
-
-/// How strong the flash over the code's line [line] finds stands, from 0
-/// with none to 1.
-double flashOver(WidgetTester tester, Finder line) {
-  final flash = find.ancestor(of: line, matching: find.byType(FlashFade));
-  tester.element(line);
-  return flash.evaluate().isEmpty
-      ? 0
-      : 1 - tester.widget<FlashFade>(flash.first).settle.value;
 }
 
 /// Rests the mouse over [words], and waits out a tip's wait.

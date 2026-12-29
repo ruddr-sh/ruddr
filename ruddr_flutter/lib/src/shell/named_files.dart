@@ -229,12 +229,7 @@ class _NamedFileChipState extends ConsumerState<NamedFileChip> {
 
   void _open(FileIn file) => ref
       .read(sidePanelProvider.notifier)
-      .openNamed(
-        widget.said.chat,
-        file,
-        first: widget.named.first,
-        last: widget.named.last,
-      );
+      .openNamed(widget.said.chat, file, line: widget.named.first);
 
   @override
   Widget build(BuildContext context) {

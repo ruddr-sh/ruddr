@@ -7,7 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show GitHubThreadCard, NoteCard, PageBar;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show FaceOf;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy, YourReviewCard;
@@ -27,8 +28,7 @@ import '../support/motion.dart' show midMotion, motionLimit, settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
-import '../support/review_details.dart'
-    show flashesAsFramesPass, flashesOnce, linesFlashAsFramesPass;
+import '../support/review_details.dart' show groundsAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -211,7 +211,7 @@ void main() {
 
     testWidgets(
       "when tvaldez's link to lines 42 to 43 is clicked in Conversation, and the frames pass as the code goes there, "
-      "then the picker's line 42 flashes once as the code lands and settles to no flash.",
+      "then its card stands open under them, and the picker's line 42 keeps its one ground at every frame (L723).",
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
@@ -222,16 +222,19 @@ void main() {
             find.textContaining('Lines 42–43', findRichText: true),
           ),
         );
-        final flashes = await flashesAsFramesPass(
+        final drawn = await groundsAsFramesPass(
           tester,
-          '    if (model == state) return;',
+          ['    if (model == state) return;'],
           frames: 24,
           step: Motion.full.short ~/ 4,
         );
 
         expect(
-          (once: flashesOnce(flashes), last: flashes.last),
-          (once: true, last: 0.0),
+          (
+            card: tester.any(inReviewCode(find.byType(GitHubThreadCard))),
+            drawn: drawn.single,
+          ),
+          (card: true, drawn: (grounds: 1, flash: 0.0)),
         );
       },
     );
@@ -1419,8 +1422,8 @@ void main() {
     },
   );
 
-  // motion.md, *The review*: going to a thread pulses its lines as the code
-  // lands on them, each change they cross (review/p4 A; L315, L333).
+  // Going to a thread, its card open under its lines says where the code is:
+  // nothing lights them (review/p4 A; L723).
   group(
     "Given PR #212's review given a window 1600 tall, tvaldez's thread on the picker's lines 13 to 42, across its two changes,",
     () {
@@ -1446,7 +1449,7 @@ void main() {
 
       testWidgets(
         'when Threads and its row are clicked in its list, and the frames pass as the code goes there, '
-        "then the picker's line 13 and line 42 each flash once as the code lands and settle to no flash.",
+        "then its card stands open under them, and the picker's line 13 and line 42 keep their one ground at every frame (L723).",
         (tester) async {
           await startWithReview(tester, backend, size: tall);
           await openReviewExpanded(tester);
@@ -1454,7 +1457,7 @@ void main() {
           await letPageSettle(tester);
 
           await tester.tap(inReviewList(findWords('Lines 13–42  picker.dart')));
-          final flashes = await linesFlashAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
             [line13, '    if (model == state) return;'],
             frames: 24,
@@ -1463,17 +1466,23 @@ void main() {
 
           expect(
             [
-              for (final line in flashes)
-                (once: flashesOnce(line), last: line.last),
+              for (final line in drawn)
+                (
+                  card: tester.any(inReviewCode(find.byType(GitHubThreadCard))),
+                  drawn: line,
+                ),
             ],
-            [(once: true, last: 0.0), (once: true, last: 0.0)],
+            [
+              (card: true, drawn: (grounds: 1, flash: 0.0)),
+              (card: true, drawn: (grounds: 1, flash: 0.0)),
+            ],
           );
         },
       );
 
       testWidgets(
         "when tvaldez's link to lines 13 to 42 is clicked in Conversation, and the frames pass as the code goes there, "
-        "then the picker's line 13 and line 42 each flash once as the code lands and settle to no flash.",
+        "then its card stands open under them, and the picker's line 13 and line 42 keep their one ground at every frame (L723).",
         (tester) async {
           await startWithReview(tester, backend, size: tall);
           await openReviewExpanded(tester);
@@ -1484,7 +1493,7 @@ void main() {
               find.textContaining('Lines 13–42', findRichText: true),
             ),
           );
-          final flashes = await linesFlashAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
             [line13, '    if (model == state) return;'],
             frames: 24,
@@ -1493,10 +1502,16 @@ void main() {
 
           expect(
             [
-              for (final line in flashes)
-                (once: flashesOnce(line), last: line.last),
+              for (final line in drawn)
+                (
+                  card: tester.any(inReviewCode(find.byType(GitHubThreadCard))),
+                  drawn: line,
+                ),
             ],
-            [(once: true, last: 0.0), (once: true, last: 0.0)],
+            [
+              (card: true, drawn: (grounds: 1, flash: 0.0)),
+              (card: true, drawn: (grounds: 1, flash: 0.0)),
+            ],
           );
         },
       );

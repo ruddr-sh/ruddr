@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewPeek, ReviewPeekLine, ReviewPeekUse;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../support/code_cursor.dart' show caretIn;
 import '../support/files_fixtures.dart';
 import '../support/links.dart';
 import '../support/pages.dart';
@@ -98,6 +99,26 @@ void main() {
               LaunchMode.externalApplication,
             ),
           ]);
+        },
+      );
+
+      testWidgets(
+        'when hcSocketPath is clicked with Ctrl held, then Open file in its definition, '
+        'then socket_path.dart opens, the cursor on hcSocketPath on its line 4 (L723).',
+        (tester) async {
+          const declares =
+              'String hcSocketPath(Map<String, String> environment) {';
+          await showKestrelFiles(tester, backend, links: links);
+          await openFileInFiles(tester, CodeFiles.gateway);
+          await ctrlClickGatewayCall(tester);
+
+          await tester.tap(inFilesPeek(find.text('Open file')));
+          await letPageSettle(tester);
+
+          expect(caretIn(tester, filesCode), (
+            line: declares,
+            offset: declares.indexOf('hcSocketPath'),
+          ));
         },
       );
 

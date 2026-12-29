@@ -15,8 +15,7 @@ import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show eachFrame, midMotion, motionLimit, settle;
 import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
-import '../support/review_details.dart'
-    show flashesOnce, linesFlashAsFramesPass;
+import '../support/review_details.dart' show groundsAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -820,8 +819,8 @@ void main() {
     },
   );
 
-  // motion.md, *The review*: going to a thread pulses its lines as the code
-  // lands on them, each change they cross (review/p4 A; L315, L333).
+  // Going to a thread, its card open under its lines says where the code is:
+  // nothing lights them (review/p4 A; L723).
   group(
     "Given the review given a window 1600 tall, a file of sixty lines before the picker, and your note on the picker's lines 13 to 42, across its two changes,",
     () {
@@ -846,7 +845,7 @@ void main() {
 
       testWidgets(
         'when Threads and its row are clicked in its list, and the frames pass as the code goes there, '
-        'then line 13 and line 42 each flash once as the code lands and settle to no flash.',
+        'then its card stands open under them, and line 13 and line 42 keep their one ground at every frame (L723).',
         (tester) async {
           await startWithReview(tester, backend, size: tall);
           await openReviewExpanded(tester);
@@ -854,7 +853,7 @@ void main() {
           await letPageSettle(tester);
 
           await tester.tap(inReviewList(findWords('Lines 13–42  picker.dart')));
-          final flashes = await linesFlashAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
             [line13, line42],
             frames: 24,
@@ -862,18 +861,18 @@ void main() {
           );
 
           expect(
+            [for (final line in drawn) (card: tester.any(card), drawn: line)],
             [
-              for (final line in flashes)
-                (once: flashesOnce(line), last: line.last),
+              (card: true, drawn: (grounds: 1, flash: 0.0)),
+              (card: true, drawn: (grounds: 1, flash: 0.0)),
             ],
-            [(once: true, last: 0.0), (once: true, last: 0.0)],
           );
         },
       );
 
       testWidgets(
         'when the panel picks your note, and the frames pass as the code goes there, '
-        'then line 13 and line 42 each flash once as the code lands and settle to no flash.',
+        'then its card stands open under them, and line 13 and line 42 keep their one ground at every frame (L723).',
         (tester) async {
           await startWithReview(tester, backend, size: tall);
           await openReviewExpanded(tester);
@@ -881,7 +880,7 @@ void main() {
           containerOf(tester)
               .read(sidePanelProvider.notifier)
               .showOnPage(const PageNoteShows('n1'));
-          final flashes = await linesFlashAsFramesPass(
+          final drawn = await groundsAsFramesPass(
             tester,
             [line13, line42],
             frames: 24,
@@ -889,11 +888,11 @@ void main() {
           );
 
           expect(
+            [for (final line in drawn) (card: tester.any(card), drawn: line)],
             [
-              for (final line in flashes)
-                (once: flashesOnce(line), last: line.last),
+              (card: true, drawn: (grounds: 1, flash: 0.0)),
+              (card: true, drawn: (grounds: 1, flash: 0.0)),
             ],
-            [(once: true, last: 0.0), (once: true, last: 0.0)],
           );
         },
       );

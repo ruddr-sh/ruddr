@@ -82,6 +82,15 @@ void main() {
       },
     );
 
+    testWidgets('when a click puts the cursor on its line 3, '
+        "then that line's number alone is in ink (L723).", (tester) async {
+      await showNested(tester, NestedCode.reviewBackend());
+
+      await clickWord(tester, reviewCode, NestedCode.line(3), 'picked');
+
+      expect(numbersInInk(tester, reviewCode), ['3']);
+    });
+
     testWidgets("when pick's segment picks drop, "
         "then the cursor stands before drop's name.", (tester) async {
       await showNested(tester, NestedCode.reviewBackend());

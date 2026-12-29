@@ -21,14 +21,15 @@ class FileStands {
   /// none, and how far down the view it stood. [lands] is whether the text
   /// shown holds the line, the row its own; else the first in view. [there]
   /// is still to be told that the code is there.
-  ({int line, bool lands, Object? row, double at, VoidCallback? there})? _went;
+  ({int line, bool lands, Object? row, double at, ValueChanged<Object>? there})?
+  _went;
 
   /// Takes the code to [line], as a found line's go does, a third down,
   /// through the one path to a row ([goToCodeRow]; A164), by its row's id.
   /// Past the end of the text it shows, as a line written since that was
   /// read, it goes there once another comes ([textComes]). [there] is told
-  /// as the code is there.
-  void goTo(int line, {VoidCallback? there}) {
+  /// the line's row, by its id, as the code is there.
+  void goTo(int line, {ValueChanged<Object>? there}) {
     if (!_scroll.hasClients) return;
     final rows = _layout.rows;
     final at = rows.indexWhere(
@@ -53,7 +54,7 @@ class FileStands {
         _scroll,
         CodeRowOf(id),
         glide: Duration.zero,
-      ).then((_) => there?.call()),
+      ).then((_) => there?.call(id)),
     );
     // Held there already, for the frame that lays it out.
     _went = switch (_layout.held) {

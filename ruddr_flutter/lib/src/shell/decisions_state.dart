@@ -1840,13 +1840,13 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Opens [file], which a name in words said in chat [said] named (A529),
   /// beside the chat open, or beside [said] where a project's view is, in
-  /// its Code door, over what the door holds: at the lines the name gives,
-  /// [first] to [last], lit for a moment, the panel docked. Its ‹ and Escape
+  /// its Code door, over what the door holds: at [line], the first of those
+  /// the name gives, the cursor on it, the panel docked. Its ‹ and Escape
   /// go back to what the panel showed ([wayBackProvider]), as wide as it was,
   /// but for a name of the file in front of you, which only goes to its lines.
   /// The chat's Find over the panel closes, as when anything else shows, so
   /// what it stood over is what the panel showed.
-  void openNamed(ChatId said, FileIn file, {int? first, int? last}) {
+  void openNamed(ChatId said, FileIn file, {int? line}) {
     final chat = switch (_owner) {
       final ChatId open => open,
       _ => said,
@@ -1856,7 +1856,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     final over = shown == null ? null : ref.read(filesPlaceProvider(shown));
     void go(FilesOf files) => ref
         .read(filesPlaceProvider(files).notifier)
-        .openNamed(file, first: first, last: last, from: over);
+        .openNamed(file, line: line, from: over);
     final here =
         shown != null && shown.project == file.project && over!.shows(file);
     if (here && state.find == null) return go(shown);
