@@ -13177,9 +13177,15 @@ class FakeBackend implements Backend {
   /// account's as it was, as a read that failed does.
   HeldPlan? heldAtCloud;
 
+  /// What the next reads of the plan wait for before they reach the server,
+  /// one each in order, as over a connection that hangs, and are lost with, as
+  /// one fails; none once spent.
+  final planReadsWait = <Future<void>>[];
+
   @override
   Future<void> readPlan() async {
     accountCalls.add('readPlan');
+    if (planReadsWait.isNotEmpty) await planReadsWait.removeAt(0);
     if ((_account, heldAtCloud) case (final SignedIn signedIn, final held?)) {
       account = SignedIn(
         id: signedIn.id,

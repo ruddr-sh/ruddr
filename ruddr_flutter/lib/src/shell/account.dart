@@ -20,6 +20,7 @@ import 'feedback.dart' show AnswerSheet;
 import 'message_text.dart' show launchLinkProvider;
 import 'pair_phone.dart' show thisPcProvider;
 import 'plan.dart';
+import 'sent_once.dart' show askUntilAnswered;
 import 'star_ask.dart' show starAskProvider;
 import 'time.dart';
 import 'window_frame.dart' show windowFrameProvider;
@@ -40,15 +41,17 @@ final accountProvider = StreamProvider<Account>(
 ///
 /// It reads where the account stands then, once, from the server, as what a
 /// phone knew of it is from before it went behind ([accountProvider]); and
-/// it asks ruddr.sh nothing while the server waits for nothing. An older
-/// server doesn't say that it looks for a plan: the window that started the
-/// checkout asks then, as it waits for it ([SignInAsked.checkout]; A438). It
-/// goes by the front's own changes, never by what a frame drew: a phone
-/// behind draws none.
+/// it asks ruddr.sh nothing while the server waits for nothing. It asks until
+/// the server answers ([askUntilAnswered]; A609): an ask the connection lost,
+/// as a phone's that changes networks, goes again once the server is reached,
+/// by where the account stands by then. An older server doesn't say that it
+/// looks for a plan: the window that started the checkout asks then, as it
+/// waits for it ([SignInAsked.checkout]; A438). It goes by the front's own
+/// changes, never by what a frame drew: a phone behind draws none.
 final accountAtFrontProvider = Provider<void>((ref) {
   final backend = ref.watch(backendProvider);
-  StreamSubscription<Account>? reading;
-  ref.onDispose(() => reading?.cancel());
+  Completer<void>? asking;
+  ref.onDispose(() => asking?.complete());
   bool checkoutHere() {
     if (!ref.read(signInAskProvider.exists)) return false;
     final checkout = ref.read(signInAskProvider).checkout;
@@ -56,27 +59,45 @@ final accountAtFrontProvider = Provider<void>((ref) {
         ref.read(clockProvider).now().isBefore(checkout.until);
   }
 
-  void read() {
-    reading?.cancel();
-    reading = backend.watchAccount().take(1).listen((account) {
-      final waits = switch (account) {
-        SigningIn() => true,
-        SignedIn(:final looksForPlan) => looksForPlan ?? checkoutHere(),
-        SignedOut() || AccountUnknown() => false,
-      };
-      if (waits) backend.readPlan().ignore();
-    }, onError: (Object _) {});
+  bool waits(Account account) => switch (account) {
+    SigningIn() => true,
+    SignedIn(:final looksForPlan) => looksForPlan ?? checkoutHere(),
+    SignedOut() || AccountUnknown() => false,
+  };
+
+  void ask() {
+    // The last front's ask, still unanswered, ends for this one.
+    asking?.complete();
+    final ended = (asking = Completer<void>()).future;
+    // Whether it's the ask that the connection may lose, which goes again;
+    // the watch before it opens again by itself.
+    var asks = false;
+    askUntilAnswered(
+      backend.reach,
+      () async {
+        asks = false;
+        final standing = StreamIterator(backend.watchAccount());
+        unawaited(ended.then((_) => standing.cancel()));
+        final waiting = await standing.moveNext() && waits(standing.current);
+        unawaited(standing.cancel());
+        if (!waiting) return;
+        asks = true;
+        await backend.readPlan();
+      },
+      ended: ended,
+      again: () => asks,
+    ).ignore();
   }
 
   final focused = ref.watch(windowFrameProvider)?.focused;
   if (focused == null) {
-    final front = AppLifecycleListener(onResume: read);
+    final front = AppLifecycleListener(onResume: ask);
     ref.onDispose(front.dispose);
-    read();
+    ask();
     return;
   }
   void moved() {
-    if (focused.value) read();
+    if (focused.value) ask();
   }
 
   focused.addListener(moved);

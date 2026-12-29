@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import '../backend/acts.dart' show Acts;
 import '../backend/backend.dart';
 import '../backend/reach.dart';
+import '../backend/server_api.dart' show isUnreached;
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart';
 import 'changes_state.dart' show changesProvider, installedBuildNumberProvider;
@@ -241,6 +242,29 @@ Future<({T made})?> _sendOnce<T>(
     reach.heardAgain.removeListener(back);
   }
 }
+
+/// Gives [ask], which the server may be asked twice, to it until it answers
+/// ([_sendOnce]), or until [ended] comes: one the connection lost goes again
+/// once the server is back, while [again] says so, and so does one that still
+/// hangs in the connection from before. Any other failure is its answer, as
+/// asking again would bring it again.
+Future<void> askUntilAnswered(
+  Reach reach,
+  Future<void> Function() ask, {
+  required Future<void> ended,
+  required bool Function() again,
+}) => _sendOnce(
+  reach,
+  () async {
+    try {
+      await ask();
+    } catch (error) {
+      if (isUnreached(error)) rethrow;
+    }
+  },
+  ended,
+  again: again,
+);
 
 /// Gives [call] a send's id of its own, the same each time, until the
 /// server answers, and answers what it made ([sendOnce]): the server takes
