@@ -5,6 +5,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../machine/process_reads.dart';
 import '../machine/system_reader.dart';
+import 'restart_words.dart' show hcStopReason;
 
 /// What a terminal's programs leave running as they end (S628, S637):
 /// each process that carries the terminal's address on its core, which hc
@@ -176,9 +177,11 @@ final class TerminalLeftovers {
     unawaited(followed.whenComplete(() => _following.remove(followed)));
   }
 
-  /// Whether [terminal]'s program ended, and not as hc lost it.
+  /// Whether [terminal]'s program ended, and not as hc lost it. One hc's own
+  /// stop ended, ended here too (S772): hc ended that program itself, with
+  /// nothing lost to it.
   static bool _endedHere(HcTerminal terminal) =>
-      !terminal.live && !terminal.lost;
+      !terminal.live && (!terminal.lost || terminal.reason == hcStopReason);
 
   /// Ends what each of [terminals] left ([end]), read first of one look at
   /// the system, so that the many that left nothing cost one look.

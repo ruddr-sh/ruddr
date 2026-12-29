@@ -63,8 +63,8 @@ abstract class ChatPause
 
   /// hc's reason for the terminal it lost, when a restart made the pause
   /// (S233; startup.md, The agents after a restart): `stopped_by_restart`,
-  /// `host_shutdown` or `holder_lost`; null for every other pause, and for
-  /// a terminal hc no longer listed.
+  /// `host_shutdown`, `holder_lost` or `server_stop`; null for every other
+  /// pause, and for a terminal hc no longer listed.
   String? reason;
 
   @override
@@ -229,8 +229,8 @@ class ChatPauseTable extends _is.Table<int?> {
 
   /// hc's reason for the terminal it lost, when a restart made the pause
   /// (S233; startup.md, The agents after a restart): `stopped_by_restart`,
-  /// `host_shutdown` or `holder_lost`; null for every other pause, and for
-  /// a terminal hc no longer listed.
+  /// `host_shutdown`, `holder_lost` or `server_stop`; null for every other
+  /// pause, and for a terminal hc no longer listed.
   late final _is.ColumnString reason;
 
   @override

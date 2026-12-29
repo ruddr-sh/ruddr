@@ -2341,6 +2341,12 @@ final class AgentService {
   /// ([resynced]).
   bool get resyncing => _squaring > 0;
 
+  /// Whether hc is away, or stopping (S772): it launches nothing until it's
+  /// back, which [resynced] tells. As it stops, it ends its terminals first,
+  /// each for [hcStopReason], and refuses every launch asked meanwhile.
+  bool get hcAway => _hcStops || !gateway.connected;
+  var _hcStops = false;
+
   /// Asks [move] of chat [chatId]'s record (S168): refused there and
   /// then, or stored, then its effects run. Completes once it's stored or
   /// refused.
@@ -16223,6 +16229,7 @@ final class AgentService {
       case HcResync(:final terminals):
         // Back: what was left going settles from here (§21).
         _cameBackAt = _now();
+        _hcStops = false;
         _forgetUnlisted(terminals);
         _views.clear();
         // hc tells each again: the records hear it from the snapshot.
@@ -16311,6 +16318,11 @@ final class AgentService {
         _reportTerminal(terminal);
       case HcChanged(:final before, :final terminal, :final type):
         _tellMoved(before, terminal);
+        // Its end as it comes: a label of one that ended before says nothing
+        // of hc now.
+        if (before.live && !terminal.live && terminal.reason == hcStopReason) {
+          _hcStops = true;
+        }
         // Its chat's no more, and ended since: hc lets it go (S753).
         if (chatIdOf(terminal) case final chatId? when !terminal.live) {
           _removeOthersOf(chatId);

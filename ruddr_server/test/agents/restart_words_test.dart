@@ -41,6 +41,14 @@ void main() {
     );
 
     test(
+      'when hc told its terminal finished for the reason server_stop, hc stopped by hand, '
+      'then its line says hc was stopped.',
+      () {
+        expect(restartWords('server_stop', onWsl: true), 'hc was stopped');
+      },
+    );
+
+    test(
       'when hc no longer listed its terminal, '
       'then its line says nothing of why.',
       () {
@@ -80,6 +88,14 @@ void main() {
           restartWords('holder_lost', onWsl: false),
           "hc's holder stopped",
         );
+      },
+    );
+
+    test(
+      'when hc told its terminal finished for the reason server_stop, hc stopped by hand, '
+      'then its line says hc was stopped.',
+      () {
+        expect(restartWords('server_stop', onWsl: false), 'hc was stopped');
       },
     );
   });

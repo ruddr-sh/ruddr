@@ -33,9 +33,9 @@ enum InterruptionCause implements _is.SerializableModel {
 
   /// A restart stopped it in its turn (S233; startup.md, The agents after
   /// a restart): hc lost its terminal, `stopped_by_restart`,
-  /// `host_shutdown` or `holder_lost`, or no longer listed it as the
-  /// server came back, while its turn was open. The restart paused it, and
-  /// it goes on from that pause by itself.
+  /// `host_shutdown`, `holder_lost` or `server_stop`, or no longer listed
+  /// it as the server came back, while its turn was open. The restart paused
+  /// it, and it goes on from that pause by itself.
   restart,
 
   /// The model it runs on isn't in its account's plan (S506; agents.md,
