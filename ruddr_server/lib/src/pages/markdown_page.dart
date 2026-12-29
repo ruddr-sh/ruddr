@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:markdown/markdown.dart' as md;
+import 'package:ruddr_client/message_words.dart' show NearAddressSyntax;
 import 'package:ruddr_client/page_kit.dart';
 
 /// The page the server draws of [markdown], a Markdown file (S93; pages.md,
@@ -119,6 +120,8 @@ typedef _Lines = ({int first, int last});
       // line's, which reads no HTML.
       starts.html,
     ],
+    // A message's own link of an address with no dot in its name.
+    inlineSyntaxes: [NearAddressSyntax()],
     extensionSet: md.ExtensionSet(
       const [],
       md.ExtensionSet.gitHubFlavored.inlineSyntaxes,

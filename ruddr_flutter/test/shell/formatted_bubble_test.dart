@@ -473,6 +473,28 @@ void main() {
   );
 
   testWidgets(
+    'Given an answer with localhost\'s address written bare, open in Search\'s chat, '
+    'when you tap the address, '
+    'then its page opens.',
+    (tester) async {
+      final web = FakePageWeb();
+      await pumpApp(
+        tester,
+        backend: searchWith([
+          answer('It runs at http://localhost:18990/tide now.'),
+        ]),
+        overrides: [pageWebProvider.overrideWithValue(web)],
+      );
+      await showChat(tester, ChatState.search.id);
+
+      await tester.tapOnText(rangeOf('http://localhost:18990/tide'));
+      await tester.pump();
+
+      expect(web.shownSite.loads, [Uri.parse('http://localhost:18990/tide')]);
+    },
+  );
+
+  testWidgets(
     'Given an answer whose list item names a call in a code span wider than its line, '
     'when Search\'s chat opens, '
     'then the code takes two lines, clear of the words after it.',
