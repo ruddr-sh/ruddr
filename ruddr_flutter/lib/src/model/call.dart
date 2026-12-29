@@ -145,10 +145,13 @@ class Call {
   /// ([titleWrittenOf]).
   bool get titleWritten => titleWrittenOf(item.type);
 
-  /// What a system notification of it is titled: its chat and its kind, or
-  /// the kind alone for a chat with no name ([headingOf]).
+  /// Its chat's name as it shows, including the same fallback as a push.
+  String? get shownChatName =>
+      chat == null ? chatName : callChatNameOf(chatName);
+
+  /// The system notification's heading.
   String get heading =>
-      headingOf(item.type, decision: decisionKind, chatName: chatName);
+      headingOf(item.type, decision: decisionKind, chatName: shownChatName);
 }
 
 /// Where an app is (calls.md, *S51's answers*): what it runs on, whether

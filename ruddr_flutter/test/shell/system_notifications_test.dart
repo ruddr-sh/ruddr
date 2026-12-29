@@ -5,6 +5,36 @@ import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 import '../support/calls.dart';
 
 void main() {
+  test('Given an untitled chat with a finished turn, '
+      'when its call is written as a Windows notification, '
+      'then its heading is New chat · Finished.', () {
+    final call = Call(
+      id: 44,
+      item: CallsPage.cadernosFinished.item,
+      at: CallsPage.at,
+      avatarSeed: 'tide-44',
+    );
+
+    final xml = toastXml(call);
+
+    expect(xml, contains('<text>New chat · Finished</text>'));
+  });
+
+  test("Given a call about your PC's disk with no chat, "
+      'when the call is written as a Windows notification, '
+      "then its heading is Your PC's disk.", () {
+    final call = Call(
+      id: 45,
+      item: const CallItem(CallType.disk, null),
+      at: CallsPage.at,
+      avatarSeed: 'disk',
+    );
+
+    final xml = toastXml(call);
+
+    expect(xml, contains('<text>Your PC&apos;s disk</text>'));
+  });
+
   test(
     "Given Search's decision, called while the window is behind, "
     'when it is written as a Windows notification, '

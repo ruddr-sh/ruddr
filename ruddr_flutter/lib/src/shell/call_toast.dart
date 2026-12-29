@@ -136,7 +136,7 @@ class _Toast extends ConsumerWidget {
             Flexible(
               child: Text.rich(
                 TextSpan(
-                  text: call.chatName ?? '',
+                  text: call.shownChatName ?? '',
                   children: [
                     if (call.project case final project?)
                       TextSpan(

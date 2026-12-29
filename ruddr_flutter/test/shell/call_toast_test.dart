@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/call_toast.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
@@ -53,6 +54,71 @@ Future<TestGesture> hoverToast(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Given an untitled chat in tide and the desktop app open on Search, '
+    'when the untitled chat finishes its turn, '
+    'then its toast says New chat · tide.',
+    (tester) async {
+      const chat = Chat(
+        id: ChatId(81),
+        name: 'New chat',
+        titled: false,
+        project: 'tide',
+      );
+      final backend = FakeBackend(chats: [ChatState.search, chat]);
+      await readSearchOnDesktop(tester, backend);
+
+      await callIn(
+        tester,
+        backend,
+        Call(
+          id: 45,
+          item: CallItem(CallType.finished, chat.id),
+          at: CallsPage.at,
+          showAs: CallShow.toast,
+          avatarSeed: 'tide-81',
+          project: 'tide',
+        ),
+      );
+
+      expect(
+        onToast(find.text('New chat · tide', findRichText: true)),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('Given an untitled chat in tide and the phone app open on Home, '
+      'when the untitled chat finishes its turn, '
+      'then its toast says New chat · tide.', (tester) async {
+    const chat = Chat(
+      id: ChatId(81),
+      name: 'New chat',
+      titled: false,
+      project: 'tide',
+    );
+    final backend = FakeBackend(chats: [chat]);
+    await showHomeOnPhone(tester, backend);
+
+    await callIn(
+      tester,
+      backend,
+      Call(
+        id: 45,
+        item: CallItem(CallType.finished, chat.id),
+        at: CallsPage.at,
+        showAs: CallShow.toast,
+        avatarSeed: 'tide-81',
+        project: 'tide',
+      ),
+    );
+
+    expect(
+      onToast(find.text('New chat · tide', findRichText: true)),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     "Given the desktop app in front on Search's chat, "
     "when Observações's check calls, "

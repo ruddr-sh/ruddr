@@ -3,7 +3,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/phone/code_screen.dart' show ReviewScreen;
 
-import '../shell/review_folders_test.dart' show inWorkLine;
+import '../shell/review_folders_test.dart' show inWorkLine, workLineSays;
 import '../support/app.dart' show showChat;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -133,6 +133,19 @@ void main() {
         late FakeBackend backend;
 
         setUp(() => backend = FoldersReview.backend(review: review));
+
+        testWidgets('when Design pages shows, '
+            'then Its work says 2 folders and opened over the chat.', (
+          tester,
+        ) async {
+          await showDesignPagesOnPhone(tester, backend);
+          await letPageSettle(tester);
+
+          expect(workLineSays(tester), [
+            'Its work',
+            '2 folders · opened over the chat',
+          ]);
+        });
 
         testWidgets('when the line is tapped, '
             "then the phone's review comes over the chat, its list in kestrel's group and kestrel-optimizer's.", (
