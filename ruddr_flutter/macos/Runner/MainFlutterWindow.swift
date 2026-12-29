@@ -6,6 +6,7 @@ import window_manager
 
 class MainFlutterWindow: NSWindow {
   private var head: WindowHead?
+  private var motion: SystemMotion?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -16,6 +17,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     hearApp(on: flutterViewController.engine.binaryMessenger)
     head = WindowHead(of: self, messenger: flutterViewController.engine.binaryMessenger)
+    motion = SystemMotion(messenger: flutterViewController.engine.binaryMessenger)
     NextVersionChannel.start(on: flutterViewController.engine.binaryMessenger)
 
     keepsItsPlace()

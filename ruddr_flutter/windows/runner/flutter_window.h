@@ -12,6 +12,7 @@
 #include "closed_window.h"
 #include "one_ruddr.h"
 #include "store_updates.h"
+#include "system_motion.h"
 #include "win32_window.h"
 #include "window_place.h"
 #include "windows_asks.h"
@@ -76,6 +77,9 @@ class FlutterWindow : public Win32Window {
 
   // Its icon by the clock, while it's closed (clock_icon.h).
   std::unique_ptr<ClockIcon> clock_icon_;
+
+  // Whether Windows asks for less motion (system_motion.h).
+  std::unique_ptr<SystemMotion> system_motion_;
 
   // The Microsoft Store, for the app's next version (store_updates.h).
   std::unique_ptr<StoreUpdates> store_updates_;

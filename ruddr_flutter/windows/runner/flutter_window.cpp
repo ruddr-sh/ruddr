@@ -71,6 +71,8 @@ bool FlutterWindow::OnCreate() {
                  result) { HandleClosed(call, *result); });
   clock_icon_ = std::make_unique<ClockIcon>(
       flutter_controller_->engine()->messenger(), GetHandle(), asks_.get());
+  system_motion_ = std::make_unique<SystemMotion>(
+      flutter_controller_->engine()->messenger());
   store_updates_ = std::make_unique<StoreUpdates>(
       flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
@@ -84,6 +86,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   store_updates_ = nullptr;
+  system_motion_ = nullptr;
   clock_icon_ = nullptr;
   closed_channel_ = nullptr;
   window_place_ = nullptr;
@@ -190,6 +193,8 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   } else if (message == ClockIcon::TaskbarStarted() && clock_icon_) {
     clock_icon_->PutBack();
   }
+
+  if (system_motion_) system_motion_->Hear(message);
 
   if (store_updates_ && store_updates_->HandleMessage(message, wparam)) {
     return 0;

@@ -79,6 +79,7 @@ import 'src/shell/windows_store.dart';
 import 'src/shell/windows_version.dart';
 import 'src/shell/wsl.dart';
 import 'src/shell/wsl_set_up.dart';
+import 'src/theme/reduced_motion.dart';
 
 /// The server the build names with `--dart-define=RUDDR_SERVER=<url>`, or
 /// none.
@@ -131,6 +132,9 @@ Future<void> main(List<String> given) async {
           widths: SideWidthsFile.here(),
         )
       : null;
+  // Whether Windows or a Mac asks for less motion, as it does and as that
+  // changes.
+  final motion = await SystemMotion.start();
   // Android's or an iPhone's: the phone, with its layout and behaviour
   // (S548).
   final phone = isPhone(defaultTargetPlatform);
@@ -538,29 +542,32 @@ Future<void> main(List<String> given) async {
   if (desktop) unawaited(clearOldDrops(DateTime.now()));
   final desktopKept = runtimes == null ? await kept.read() : null;
   runApp(
-    runtimes != null
-        ? PhoneRoots(
-            runtimes: runtimes,
-            overrides: shared,
-            child: const RuddrApp(),
-          )
-        // The window's root, and the demo's, which Try a demo opens from
-        // a first start's stops (A402).
-        : DesktopRoots(
-            frame: frame,
-            overrides: [
-              backendProvider.overrideWithValue(backend!),
-              // A desktop's web views reach its own localhost links, or,
-              // for a build that names its server, that server's (SPEC §14).
-              localhostHostProvider.overrideWith(
-                (ref) => localhostHostOf(ref, local: local, built: server),
-              ),
-              ...shared,
-              ...launched,
-              ...?desktopKept,
-            ],
-            child: const RuddrApp(),
-          ),
+    ReducedMotion(
+      system: motion,
+      child: runtimes != null
+          ? PhoneRoots(
+              runtimes: runtimes,
+              overrides: shared,
+              child: const RuddrApp(),
+            )
+          // The window's root, and the demo's, which Try a demo opens from
+          // a first start's stops (A402).
+          : DesktopRoots(
+              frame: frame,
+              overrides: [
+                backendProvider.overrideWithValue(backend!),
+                // A desktop's web views reach its own localhost links, or,
+                // for a build that names its server, that server's (SPEC §14).
+                localhostHostProvider.overrideWith(
+                  (ref) => localhostHostOf(ref, local: local, built: server),
+                ),
+                ...shared,
+                ...launched,
+                ...?desktopKept,
+              ],
+              child: const RuddrApp(),
+            ),
+    ),
   );
   // The runner leaves the window hidden for the app to show, where it
   // opens, once its first frame is drawn; or to leave closed.

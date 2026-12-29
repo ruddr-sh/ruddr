@@ -36,6 +36,7 @@ import 'package:ruddr_flutter/src/shell/review_state.dart'
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
+import 'package:ruddr_flutter/src/theme/reduced_motion.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/trail.dart' show startTrailProvider;
 import 'package:ruddr_flutter/src/shell/view_keeper.dart'
@@ -45,6 +46,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 import 'package:ruddr_flutter/src/widgets/state_fade.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -62,7 +64,9 @@ import 'motion.dart';
 /// starts ([startsOnPhone]); with [asItsPlatform], as the platform it runs
 /// on says, as the app does ([onPhoneProvider]). A chat opens whole in its
 /// first frame, or a part a frame, as the app opens it, [inTurn]
-/// ([turnsProvider]).
+/// ([turnsProvider]). [motion] is what the
+/// system's runner says of motion, where it's one that says it
+/// ([SystemMotion]).
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
@@ -72,21 +76,25 @@ Future<void> pumpApp(
   bool? onPhone,
   bool asItsPlatform = false,
   bool inTurn = false,
+  ValueListenable<bool>? motion,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        backendProvider.overrideWithValue(backend ?? FakeBackend()),
-        if (!inTurn) turnsProvider.overrideWithValue(null),
-        windowFrameProvider.overrideWithValue(frame),
-        clockProvider.overrideWithValue(clock ?? drawingClock()),
-        if (seeds != null) seedProvider.overrideWithValue(seeds),
-        if (!asItsPlatform)
-          onPhoneProvider.overrideWithValue(onPhone ?? startsOnPhone(tester)),
-        ...overrides,
-      ],
-      child: const RuddrApp(),
+    ReducedMotion(
+      system: motion,
+      child: ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(backend ?? FakeBackend()),
+          if (!inTurn) turnsProvider.overrideWithValue(null),
+          windowFrameProvider.overrideWithValue(frame),
+          clockProvider.overrideWithValue(clock ?? drawingClock()),
+          if (seeds != null) seedProvider.overrideWithValue(seeds),
+          if (!asItsPlatform)
+            onPhoneProvider.overrideWithValue(onPhone ?? startsOnPhone(tester)),
+          ...overrides,
+        ],
+        child: const RuddrApp(),
+      ),
     ),
   );
   // The backend's first list arrives after the first frame.

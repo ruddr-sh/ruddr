@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -14,6 +15,7 @@ import 'package:ruddr_flutter/src/shell/in_turn.dart' show turnsProvider;
 import 'package:ruddr_flutter/src/shell/time.dart' show clockProvider;
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart' show onPhoneProvider;
+import 'package:ruddr_flutter/src/theme/reduced_motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
 import 'app.dart' show FakeFrame, deliver, drawingClock, startsOnPhone;
@@ -40,6 +42,7 @@ Future<List<DemoBackend>> startFirstRoots(
   WindowFrame? frame,
   Size? window,
   List<Override> overrides = const [],
+  ValueListenable<bool>? motion,
 }) async {
   setDesktopDrawingSize(tester);
   if (window != null) tester.view.physicalSize = window;
@@ -50,26 +53,29 @@ Future<List<DemoBackend>> startFirstRoots(
     }
   });
   await tester.pumpWidget(
-    DesktopRoots(
-      frame: frame ?? FakeFrame(),
-      alike: [
-        turnsProvider.overrideWithValue(null),
-        clockProvider.overrideWithValue(drawingClock(MachinePage.readAt)),
-        onPhoneProvider.overrideWithValue(startsOnPhone(tester)),
-      ],
-      overrides: [
-        backendProvider.overrideWithValue(backend),
-        changesAtStartProvider.overrideWithValue(
-          const KnownChanges(awaitsServer: true),
-        ),
-        ...overrides,
-      ],
-      demo: () {
-        final demo = DemoBackend(clock: drawingClock());
-        demos.add(demo);
-        return demo;
-      },
-      child: const RuddrApp(),
+    ReducedMotion(
+      system: motion,
+      child: DesktopRoots(
+        frame: frame ?? FakeFrame(),
+        alike: [
+          turnsProvider.overrideWithValue(null),
+          clockProvider.overrideWithValue(drawingClock(MachinePage.readAt)),
+          onPhoneProvider.overrideWithValue(startsOnPhone(tester)),
+        ],
+        overrides: [
+          backendProvider.overrideWithValue(backend),
+          changesAtStartProvider.overrideWithValue(
+            const KnownChanges(awaitsServer: true),
+          ),
+          ...overrides,
+        ],
+        demo: () {
+          final demo = DemoBackend(clock: drawingClock());
+          demos.add(demo);
+          return demo;
+        },
+        child: const RuddrApp(),
+      ),
     ),
   );
   await tester.pump();

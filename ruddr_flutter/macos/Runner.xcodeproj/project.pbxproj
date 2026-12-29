@@ -30,6 +30,7 @@
 		A4040C0A2F1B00010000B001 /* WindowHead.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4040C0A2F1B00010000B002 /* WindowHead.swift */; };
 		A4085C0A2F1B00010000C001 /* InstalledCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4085C0A2F1B00010000C002 /* InstalledCopy.swift */; };
 		A4095C0A2F1B00010000D001 /* NextVersionChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4095C0A2F1B00010000D002 /* NextVersionChannel.swift */; };
+		A6945C0A2F1B00010000E001 /* SystemMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6945C0A2F1B00010000E002 /* SystemMotion.swift */; };
 		A4095C0A2F1B00010000D003 /* NextVersion in Frameworks */ = {isa = PBXBuildFile; productRef = A4095C0A2F1B00010000D004 /* NextVersion */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		E5308C0A2F1B00010000A002 /* ServerLoginItem in Frameworks */ = {isa = PBXBuildFile; productRef = E5308C0A2F1B00010000A003 /* ServerLoginItem */; };
@@ -72,6 +73,7 @@
 		A4040C0A2F1B00010000B002 /* WindowHead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowHead.swift; sourceTree = "<group>"; };
 		A4085C0A2F1B00010000C002 /* InstalledCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledCopy.swift; sourceTree = "<group>"; };
 		A4095C0A2F1B00010000D002 /* NextVersionChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextVersionChannel.swift; sourceTree = "<group>"; };
+		A6945C0A2F1B00010000E002 /* SystemMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMotion.swift; sourceTree = "<group>"; };
 		33CEB47222A05771004F2AC0 /* Flutter-Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Debug.xcconfig"; sourceTree = "<group>"; };
 		33CEB47422A05771004F2AC0 /* Flutter-Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Flutter-Release.xcconfig"; sourceTree = "<group>"; };
 		33CEB47722A0578A004F2AC0 /* Flutter-Generated.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Flutter-Generated.xcconfig"; path = "ephemeral/Flutter-Generated.xcconfig"; sourceTree = "<group>"; };
@@ -164,6 +166,7 @@
 				A4040C0A2F1B00010000B002 /* WindowHead.swift */,
 				A4085C0A2F1B00010000C002 /* InstalledCopy.swift */,
 				A4095C0A2F1B00010000D002 /* NextVersionChannel.swift */,
+				A6945C0A2F1B00010000E002 /* SystemMotion.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -416,6 +419,7 @@
 				A4040C0A2F1B00010000B001 /* WindowHead.swift in Sources */,
 				A4085C0A2F1B00010000C001 /* InstalledCopy.swift in Sources */,
 				A4095C0A2F1B00010000D001 /* NextVersionChannel.swift in Sources */,
+				A6945C0A2F1B00010000E001 /* SystemMotion.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);

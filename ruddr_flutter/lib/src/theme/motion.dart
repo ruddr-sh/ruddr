@@ -15,9 +15,10 @@ class Motion {
   /// Reduced motion: every transition reaches its end at once.
   static const instant = Motion._(true);
 
-  /// The motion of [context]: [instant] while the system asks for no
-  /// animations (Windows' animation effects off, Android's Remove animations
-  /// on), [full] otherwise.
+  /// The motion of [context]: [instant] while the system asks for less
+  /// (Windows' Animation effects off, a Mac's or an iPhone's Reduce motion on,
+  /// Android's Remove animations on), as `ReducedMotion` says over the app,
+  /// [full] otherwise.
   static Motion of(BuildContext context) {
     return MediaQuery.disableAnimationsOf(context) ? instant : full;
   }
