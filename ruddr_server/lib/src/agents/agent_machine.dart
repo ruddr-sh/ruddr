@@ -375,11 +375,19 @@ abstract final class AgentMachine {
     } else if (move case TranscriptsRead(
       :final lost?,
       :final atRest?,
+      :final turnIn,
       :final left,
       :final calls,
       forLoss: true,
     )) {
-      _readAfterLoss(step, lost, atRest: atRest, left: left, calls: calls);
+      _readAfterLoss(
+        step,
+        lost,
+        atRest: atRest,
+        turnIn: turnIn,
+        left: left,
+        calls: calls,
+      );
     } else if (move is TranscriptsRead) {
       // Nothing of its own: the rules look again.
     } else if (move case LossUnread(:final lost)) {
@@ -420,6 +428,7 @@ abstract final class AgentMachine {
     _Step step,
     String lost, {
     bool? atRest,
+    TranscriptPlace? turnIn,
     WorkLeft? left,
     Set<String> calls = const {},
   }) {
@@ -431,7 +440,12 @@ abstract final class AgentMachine {
         !heard.lossUnread) {
       return;
     }
-    final rest = atRest ?? !heard.inTurn;
+    // A turn its transcript leaves open that hc's rest ended is over (S732),
+    // unless it began past that one, with the server down.
+    final newer = turnIn != null && heard.isPast(heard.endedIn, turnIn);
+    final rest =
+        (atRest ?? !heard.inTurn) ||
+        (!heard.inTurn && heard.restEnded && !newer);
     final t =
         (left == null
                 ? heard

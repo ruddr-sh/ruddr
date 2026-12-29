@@ -92,6 +92,7 @@ final class ItemEntry extends TranscriptEntry {
     this.sentAs,
     this.endsTurn = false,
     this.callsInTranscript = false,
+    this.callCut = false,
     this.endsSession,
     this.pollsSession,
     this.pollsCell,
@@ -127,6 +128,12 @@ final class ItemEntry extends TranscriptEntry {
   /// line is in gives each its transcript's key after it ([inTranscript]),
   /// so a result answers its own conversation's call, never another's.
   final bool callsInTranscript;
+
+  /// Whether the result it holds is of a call cut short (S732), as
+  /// Antigravity writes one as its terminal ends: the call runs no more,
+  /// and never came to its end, so a pause that cut it names it as its agent
+  /// is back (TranscriptService.callsAtEnd).
+  final bool callCut;
 
   /// Whether its line ends its turn as it draws [item] (S259), as
   /// Antigravity's reply does: a planner's step that calls no tool, its
@@ -196,6 +203,7 @@ final class ItemEntry extends TranscriptEntry {
     sentAs: sentAs,
     endsTurn: endsTurn,
     callsInTranscript: callsInTranscript,
+    callCut: callCut,
     endsSession: endsSession,
     pollsSession: pollsSession,
     pollsCell: pollsCell,
@@ -218,6 +226,7 @@ final class ItemEntry extends TranscriptEntry {
     sentAs: sentAs,
     endsTurn: endsTurn,
     callsInTranscript: callsInTranscript,
+    callCut: callCut,
     endsSession: endsSession,
     pollsSession: pollsSession,
     pollsCell: pollsCell,
@@ -241,6 +250,7 @@ final class ItemEntry extends TranscriptEntry {
     sentAs: sentAs,
     endsTurn: endsTurn,
     callsInTranscript: callsInTranscript,
+    callCut: callCut,
     endsSession: endsSession,
     pollsSession: pollsSession,
     pollsCell: pollsCell,

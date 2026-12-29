@@ -6,6 +6,10 @@ import '../generated/protocol.dart';
 import '../transcripts/chat_tail.dart';
 import 'chat_list.dart';
 
+/// An agent's screen, and the message its turn began with, where its
+/// program needs it to read the one (AgentProgram.askedOnScreen).
+typedef _Screen = ({String text, String? asked});
+
 /// Tells when the step an agent is on as a pause was pulled is over (S699;
 /// shell.md, *A handbrake, not a button*; other-agents.md, part 4), so it
 /// stops there, before the next one:
@@ -183,20 +187,27 @@ final class PauseSteps {
 
   /// The screen that tells what chat [chatId]'s agent is on, where nothing
   /// else does.
-  Future<String?> _screenFor(int chatId) async => _toldStep(chatId) == null
-      ? (await agents.screen(agents.agentOf(chatId)!.id)).text
-      : null;
+  Future<_Screen?> _screenFor(int chatId) async {
+    if (_toldStep(chatId) != null) return null;
+    final agent = agents.agentOf(chatId)!;
+    final text = (await agents.screen(agent.id)).text;
+    return (
+      text: text,
+      asked: await list.transcripts.askedInTurn(chatId),
+    );
+  }
 
   /// What chat [chatId]'s agent is on, by what's told of it as of now, else
   /// by [screen], read a moment before. With neither, what's told of it moved
   /// since that read: it's on something, until it's read again.
-  AgentStep _step(int chatId, {required String? screen}) =>
+  AgentStep _step(int chatId, {required _Screen? screen}) =>
       _toldStep(chatId) ??
       (screen == null ? AgentStep.call : _onScreen(chatId, screen));
 
   /// What [screen], chat [chatId]'s agent's, shows it's on.
-  AgentStep _onScreen(int chatId, String screen) =>
-      programOf(agents.agentOf(chatId)!.kind)!.stepOn(screen);
+  AgentStep _onScreen(int chatId, _Screen screen) => programOf(
+    agents.agentOf(chatId)!.kind,
+  )!.stepOn(screen.text, asked: screen.asked);
 
   /// What hc's word of chat [chatId]'s agent and its transcript tell it's on:
   /// null when its screen alone does.

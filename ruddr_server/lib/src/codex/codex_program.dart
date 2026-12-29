@@ -232,7 +232,7 @@ final class CodexProgram extends AgentProgram {
   /// "Compacting context" through a compaction, and is gone while a message
   /// streams, which its rollout holds once it's whole.
   @override
-  AgentStep stepOn(String screen) {
+  AgentStep stepOn(String screen, {String? asked}) {
     final row = screen.split('\n').where(_workingRow.hasMatch).lastOrNull;
     return switch (row) {
       null => AgentStep.message,

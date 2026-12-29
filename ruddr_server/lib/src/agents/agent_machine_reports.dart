@@ -465,26 +465,44 @@ abstract final class _Reports {
         ? const <AskRec>[]
         : _unprovenBy(record, t, (place: readTo, at: t.readToAt));
     final over = [for (final it in stuck) ..._turnsOf(record, it)];
+    // The turn its rest ends goes as one its transcript ends does (S732),
+    // past each that began by now.
+    final begun = [
+      for (final it in record.liveTurns) ?it.begunIn,
+    ].fold(t.newest, (last, it) => it.isAfter(last) ? it : last);
+    final ended = [
+      if (_Handle.restEndsTurn(
+        record.kind,
+        t.copyWith(status: status, asks: asks),
+      ))
+        for (final it in _endedBy(record, t, (place: begun, at: t.begunAt)))
+          if (!stuck.contains(it.was) && !over.contains(it.was)) it,
+    ];
     return _Own(
-      [t, ...stuck, ...over],
+      [t, ...stuck, ...over, for (final it in ended) it.was],
       (o) => [
-        _Handle.reported(
-          _Handle.waits(
-            readTo == null ? t : t.copyWith(readTo: null),
-            waitsFor,
+        _Handle.restEnds(
+          record.kind,
+          _Handle.reported(
+            _Handle.waits(
+              readTo == null ? t : t.copyWith(readTo: null),
+              waitsFor,
+              status,
+              o.now,
+            ),
             status,
-            o.now,
+            asks: asks,
+            shells: shells,
+            ownBlock: ownBlock,
+            since: since,
+            belongs: belongs,
+            opens: o,
           ),
-          status,
-          asks: asks,
-          shells: shells,
-          ownBlock: ownBlock,
-          since: since,
-          belongs: belongs,
-          opens: o,
+          o.now,
         ),
         for (final it in stuck) _Handle.unproven(it),
         ..._Handle.turnsEnded(over),
+        for (final it in ended) it.now,
       ],
     );
   }
@@ -511,7 +529,24 @@ abstract final class _Reports {
       final turns = record.liveTurns.toList();
       return _Own(turns, (_) => _Handle.turnsEnded(turns));
     }
-    final line = (place: end, at: at);
+    final ended = _endedBy(record, t, (place: end, at: at), read: read);
+    return _Own(
+      [for (final it in ended) it.was, t],
+      (_) => [
+        for (final it in ended) it.now,
+        _Handle.turnOver(t, at, end),
+      ],
+    );
+  }
+
+  /// What a turn's end on [t] at [line] ends with it ([_turnsEnded]): its
+  /// turns, and the asks they were of, each as it was and as it is now.
+  static List<({AgentRec was, AgentRec now})> _endedBy(
+    AgentRecord record,
+    TerminalRec t,
+    _Line line, {
+    bool read = false,
+  }) {
     final gone = _leftUnread(record, t, line);
     final turns = [
       for (final it in record.liveTurns)
@@ -532,16 +567,17 @@ abstract final class _Reports {
           it,
     ];
     final over = _takenBefore(record, t, line);
-    return _Own(
-      [...turns, ...asks, ...over, ...gone, t],
-      (_) => [
-        ..._Handle.turnsEnded(turns),
-        for (final it in asks) it.copyWith(ended: true),
-        for (final it in over) _Handle.answered(it),
-        for (final it in gone) _Handle.taken(it, at, end, over: true),
-        _Handle.turnOver(t, at, end),
-      ],
-    );
+    return [
+      for (final it in turns)
+        (was: it, now: it.copyWith(phase: TurnPhase.ended)),
+      for (final it in asks) (was: it, now: it.copyWith(ended: true)),
+      for (final it in over) (was: it, now: _Handle.answered(it)),
+      for (final it in gone)
+        (
+          was: it,
+          now: _Handle.taken(it, line.at!, line.place!, over: true),
+        ),
+    ];
   }
 
   /// Hc's word that [t] rests since [at], none of its lines there to read
@@ -1808,6 +1844,20 @@ abstract final class _Handle {
       begunByYou: yours || (goesOn && t.begunByYou),
     );
   }
+
+  /// [t], an agent of [kind]'s, its turn over once hc says it rests where
+  /// its transcript may leave that turn with no end, as Antigravity's leaves
+  /// one your Esc stopped (S732; AgentProgram.transcriptEndsEveryCall): so
+  /// one with no end that hc last told at work is one its terminal's end
+  /// cut, which that transcript writes the same.
+  static TerminalRec restEnds(AgentKind kind, TerminalRec t, DateTime now) =>
+      restEndsTurn(kind, t) ? t.copyWith(endedAt: now, endedIn: t.newest) : t;
+
+  /// Whether [t]'s rest ends its turn ([restEnds]).
+  static bool restEndsTurn(AgentKind kind, TerminalRec t) =>
+      (t.status == AgentState.idle || t.status == AgentState.done) &&
+      t.turnOpen &&
+      !(programOf(kind)?.transcriptEndsEveryCall ?? true);
 
   static List<TurnRec> turnsEnded(List<TurnRec> turns) => [
     for (final it in turns) it.copyWith(phase: TurnPhase.ended),

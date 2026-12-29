@@ -1440,6 +1440,7 @@ final class TranscriptsRead extends AgentMove {
   const TranscriptsRead({
     this.lost,
     this.atRest,
+    this.turnIn,
     this.left,
     this.calls = const {},
     this.forLoss = false,
@@ -1454,6 +1455,11 @@ final class TranscriptsRead extends AgentMove {
   /// one that starts one, or a failure's line (summarize's
   /// `sessionAtRest`); null when it tells neither.
   final bool? atRest;
+
+  /// Where the line that starts the turn open there stands, not [atRest]
+  /// (S732): one past the turn hc's rest ended began while the server was
+  /// down. Null when none was read since the server last heard it.
+  final TranscriptPlace? turnIn;
 
   /// What the same transcript shows [lost]'s process left running past its
   /// turn as that terminal was lost, as a [BackgroundRead] tells it (S452):

@@ -208,8 +208,9 @@ final class ChatList {
 
   /// Whether each chat's session's transcript ends at rest (S233), or in a
   /// turn nobody asked anything in (S782), for the session named, as its tail
-  /// or its read last told.
-  final _atRest = <int, ({bool atRest, String? of})>{};
+  /// or its read last told; with where the turn open there began, as this
+  /// server's read found it (S732).
+  final _atRest = <int, ({bool atRest, TranscriptPlace? turnIn, String? of})>{};
 
   /// When each chat's newest turn ended short, as its tail or its read
   /// last told.
@@ -558,7 +559,11 @@ final class ChatList {
         };
       }
       if (read.atRest case final atRest?) {
-        _atRest[chatId] = (atRest: atRest, of: read.restOf);
+        _atRest[chatId] = (
+          atRest: atRest,
+          turnIn: null,
+          of: read.restOf,
+        );
       }
       if (read.lastTurnFailedAt case final at?) _failedAt[chatId] = at;
       if (read.sinceOf case final key?) _sinceOf[chatId] = key;
@@ -2133,15 +2138,15 @@ final class ChatList {
       final unasked = _tails[chatId]?.unasked ?? false;
       switch (event) {
         case TailTurnFinished(failed: false) || TailTurnInterrupted():
-          _atRest[chatId] = (atRest: true, of: session);
+          _atRest[chatId] = (atRest: true, turnIn: null, of: session);
         case TailTurnFailed(:final failure, :final place):
-          _atRest[chatId] = (atRest: unasked, of: session);
+          _atRest[chatId] = (atRest: unasked, turnIn: null, of: session);
           if (place == null ||
               _takes(chatId, SummaryPart.failed, place, failure.at)) {
             _failedAt[chatId] = failure.at;
           }
         case TailTurnFinished() || TailTurnStarted() || TailTurnBegan():
-          _atRest[chatId] = (atRest: unasked, of: session);
+          _atRest[chatId] = (atRest: unasked, turnIn: null, of: session);
         default:
       }
       _keep(chatId);
@@ -2151,9 +2156,9 @@ final class ChatList {
     if ((event, _lastTurnOf(chatId), _atRest[chatId]) case (
       TailItems(),
       TailTurnBegan() || TailTurnStarted(),
-      (atRest: true, :final of),
+      (atRest: true, turnIn: _, :final of),
     ) when !(_tails[chatId]?.unasked ?? true)) {
-      _atRest[chatId] = (atRest: false, of: of);
+      _atRest[chatId] = (atRest: false, turnIn: null, of: of);
       _keep(chatId);
     }
     // How its newest turn ended, kept before its followers hear it, for
@@ -2868,15 +2873,20 @@ final class ChatList {
       // it for that session, where what it read past them tells none
       // (S301).
       Future<void> tellsTurns() {
-        final rest = _atRest[chat.id];
+        final kept = _atRest[chat.id];
+        final rest = switch (summary.sessionAtRest) {
+          final atRest? => (atRest: atRest, turnIn: summary.sessionTurnIn),
+          null when (firstRead || afterLoss) && kept?.of == sessionId => (
+            atRest: kept?.atRest,
+            turnIn: kept?.turnIn,
+          ),
+          null => null,
+        };
         return agents.tellTurnsRead(
           chat.id!,
           lost: lost,
-          atRest:
-              summary.sessionAtRest ??
-              ((firstRead || afterLoss) && rest != null && rest.of == sessionId
-                  ? rest.atRest
-                  : null),
+          atRest: rest?.atRest,
+          turnIn: rest?.turnIn,
         );
       }
 
@@ -3025,7 +3035,11 @@ final class ChatList {
         );
       }
       if (summary.sessionAtRest case final atRest?) {
-        _atRest[chat.id!] = (atRest: atRest, of: sessionId);
+        _atRest[chat.id!] = (
+          atRest: atRest,
+          turnIn: summary.sessionTurnIn,
+          of: sessionId,
+        );
       }
       await tellsTurns();
       _answersRead(

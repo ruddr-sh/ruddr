@@ -31,7 +31,16 @@ import 'antigravity_stops.dart';
 ///   call you deny on its dialog gets no result, nor does its turn get an
 ///   end: the next turn's end ends it in a page, and agy's rest on the
 ///   chat's row ([AgentProgram.transcriptEndsEveryCall]).
+///   One still running once its call's wait is over goes on as a task of
+///   agy's, its result's step `RUNNING` (S732; [AntigravityTasks]).
 /// - `CHECKPOINT` is a compaction, which marks no trigger.
+/// - A step cut short, by your Esc or as its terminal ended, is written
+///   `CANCELED`, the same for either (S732's probe, on 1.6.4): its model's
+///   with the words it had written, none as it thought, and a call's
+///   result with none of its output ([ItemEntry.callCut]). Neither ends its
+///   turn: after your Esc hc's rest does
+///   ([AgentProgram.transcriptEndsEveryCall]), and one its terminal's end
+///   cut goes on as it's back.
 /// - `ERROR_MESSAGE` is one of its own tries that failed, in its turn
 ///   (S359; [antigravityCauseOf]): agy's words of it, a notice of its own,
 ///   never its words to you, marked with the cause they tell, so a lost
@@ -39,14 +48,16 @@ import 'antigravity_stops.dart';
 ///   turn, nor is it a failure each: agy tries again itself, and hc's
 ///   error ends its turn ([antigravityStopAt]).
 ///
-/// Its `SYSTEM_MESSAGE` steps, what agy tells its model, draw nothing; nor
-/// does its `thinking`, as no reader takes a step's items after its words.
+/// Its `SYSTEM_MESSAGE` steps, what agy tells its model, draw nothing, but
+/// one that tells a task's end sets it to work again, a turn of its own
+/// (S732); nor does its `thinking`, as no reader takes a step's items after its words.
 /// No line names its version, nor what it runs on apart from a step of its
 /// model's, which its choices' reader reads ([AntigravityChoices]).
 final class AntigravityAdapter implements TranscriptAdapter {
   const AntigravityAdapter();
 
-  /// It takes a message into the running turn: no queue to rebuild.
+  /// A message typed in its turn waits on its screen alone, and goes in as
+  /// that turn is over (S732's probe): its transcript tells no queue.
   @override
   List<String> get queueHints => const [];
 
@@ -87,10 +98,8 @@ final class AntigravityAdapter implements TranscriptAdapter {
     final at = entryTime(created);
     final id = idOf(created, step);
     return switch (json['type']) {
-      'USER_INPUT' => switch (_request.firstMatch(
-        stringOf(json['content']) ?? '',
-      )) {
-        final request? => messageEntry(id: id, at: at, text: request[1]!),
+      'USER_INPUT' => switch (_askedIn(json)) {
+        final asked? => messageEntry(id: id, at: at, text: asked),
         null => const Skipped(),
       },
       'PLANNER_RESPONSE' => _planned(json, id, step, at),
@@ -102,7 +111,13 @@ final class AntigravityAdapter implements TranscriptAdapter {
           toolCallId: callIdOf(step),
         ),
         callsInTranscript: true,
+        callCut: _cut(json),
       ),
+      'SYSTEM_MESSAGE'
+          when antigravityTaskEnds(
+            stringOf(json['content']) ?? '',
+          ).any((end) => end.finished) =>
+        Skipped(typedAt: at),
       'CHECKPOINT' => ItemEntry(
         chatItem(id: id, kind: ChatItemKind.compaction, at: at),
       ),
@@ -120,6 +135,10 @@ final class AntigravityAdapter implements TranscriptAdapter {
       _ => const Skipped(),
     };
   }
+
+  /// The message a `USER_INPUT` step, [json], holds.
+  static String? _askedIn(Map<String, Object?> json) =>
+      _request.firstMatch(stringOf(json['content']) ?? '')?[1];
 
   /// The words of a message that went in, as agy wraps them, the metadata
   /// it adds after them left out.
@@ -143,9 +162,13 @@ final class AntigravityAdapter implements TranscriptAdapter {
   /// steps from the first.
   static String callIdOf(int step) => 'agy-call:$step';
 
+  /// Whether a step, [json], was cut short (S732).
+  static bool _cut(Map<String, Object?> json) => json['status'] == 'CANCELED';
+
   /// A step of its model's, step [step]: its words, a progress note ahead
   /// of the calls it makes, each after it; else its reply, which ends its
-  /// turn, or the turn's end alone for a step with neither.
+  /// turn, or the turn's end alone for a step with neither. One cut short
+  /// ends none (S732).
   static TranscriptEntry _planned(
     Map<String, Object?> json,
     String id,
@@ -162,7 +185,9 @@ final class AntigravityAdapter implements TranscriptAdapter {
     };
     final context = _contextOf(json, at);
     if (calls.isEmpty) {
-      if (words == null) return TurnFinished(at: at);
+      if (words == null) {
+        return _cut(json) ? const Skipped() : TurnFinished(at: at);
+      }
       return ItemEntry(
         chatItem(
           id: id,
@@ -172,7 +197,7 @@ final class AntigravityAdapter implements TranscriptAdapter {
           messageId: id,
         ),
         context: context,
-        endsTurn: true,
+        endsTurn: !_cut(json),
       );
     }
     final drawn = [
@@ -333,6 +358,31 @@ ToolKind antigravityToolKind(String tool) => switch (tool) {
   'invoke_subagent' => ToolKind.agent,
   _ => ToolKind.other,
 };
+
+/// The message [line] gave Antigravity, whole, as its screen draws it; null
+/// for a line that is none (S732; AgentProgram.askedOnScreen).
+String? antigravityAsked(String line) {
+  if (!line.contains('"USER_INPUT"')) return null;
+  final json = jsonObject(line);
+  return json?['type'] == 'USER_INPUT'
+      ? AntigravityAdapter._askedIn(json!)
+      : null;
+}
+
+/// The tasks whose end a `SYSTEM_MESSAGE` of agy's, [content], tells its
+/// model (S732's probe): "finished with result:" for one that ran to its
+/// end, which sets its agent to work again, or "was canceled with result:"
+/// for one its terminal's end took, told once its session is back.
+Iterable<({String task, bool finished})> antigravityTaskEnds(String content) =>
+    _taskEnds
+        .allMatches(content)
+        .map((end) => (task: end[1]!, finished: end[2] == 'finished'));
+
+final _taskEnds = RegExp(
+  r'^\[Message\] .*? content=Task id "([^"]+)" (finished|was canceled) '
+  r'with result:$',
+  multiLine: true,
+);
 
 /// The calls of agy's that write a file, by their names, each naming it by
 /// its `Path` (L274's probe on agy 1.5.22): `write_file`, which wrote a new

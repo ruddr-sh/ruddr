@@ -132,6 +132,10 @@ final class FakeTerminals {
   /// is slow to stop.
   var killsHang = false;
 
+  /// What a terminal's program does as hc ends it, before hc tells its end,
+  /// as an agent that writes what it was at.
+  void Function(String terminal)? onKill;
+
   /// Runs after `terminal.interrupt` answers.
   void Function(String terminal)? onInterrupt;
 
@@ -549,6 +553,7 @@ final class FakeTerminals {
           ..['state'] = 'finished'
           ..['reason'] = 'killed'
           ..['signal'] = 1;
+        onKill?.call(terminal!);
         _letGo(terminal!);
         push(terminal, 'finished', {
           'exit_code': null,
