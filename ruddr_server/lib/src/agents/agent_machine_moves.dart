@@ -352,6 +352,7 @@ final class Sending extends TerminalMove {
     required this.ask,
     required this.form,
     this.send,
+    this.moveNote = false,
   });
 
   /// The ask it types, as its [TypeIn] named it.
@@ -360,6 +361,10 @@ final class Sending extends TerminalMove {
 
   /// The id the app sent it with; null for none.
   final String? send;
+
+  /// Whether it's the note of its move by itself, Ruddr's own, with your
+  /// command to come after it (S791; [MoveRec.noteAsk]).
+  final bool moveNote;
 
   @override
   Cause get cause => const Cause(Asker.server, 'sending');

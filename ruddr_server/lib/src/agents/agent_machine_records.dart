@@ -2000,6 +2000,7 @@ final class MoveRec extends AgentRec {
     this.leftOn,
     this.heldBy,
     this.awaitsFirst = false,
+    this.noteAsk,
     this.anew = false,
     this.asItRan = false,
     this.mutes = 0,
@@ -2026,6 +2027,11 @@ final class MoveRec extends AgentRec {
   /// [AgentRecord.stillMoving]): from the move's opening, its agent in or
   /// not, until that message is typed or the move fails.
   final bool awaitsFirst;
+
+  /// The ask that typed the move's note by itself, ahead of a command of yours
+  /// (S791), by its id; null for none. Ruddr's own, it's no first message, and
+  /// neither is what went in before it.
+  final int? noteAsk;
 
   /// Whether its launch begins a session of its own, though its chat has one
   /// to go back to: the one a mute agent it starts again named and took
@@ -2091,6 +2097,7 @@ final class MoveRec extends AgentRec {
     int? took,
     NextChoice? next,
     bool? awaitsFirst,
+    int? noteAsk,
     String? stops,
     bool? anew,
     int? mutes,
@@ -2113,6 +2120,7 @@ final class MoveRec extends AgentRec {
     leftOn: leftOn,
     heldBy: heldBy,
     awaitsFirst: awaitsFirst ?? this.awaitsFirst,
+    noteAsk: noteAsk ?? this.noteAsk,
     anew: anew ?? this.anew,
     asItRan: asItRan,
     mutes: mutes ?? this.mutes,
@@ -2130,6 +2138,7 @@ final class MoveRec extends AgentRec {
     'leftOn': ?leftOn,
     'heldBy': ?heldBy?.toJson(),
     if (kind == MoveKind.handover) 'awaitsFirst': awaitsFirst,
+    'noteAsk': ?noteAsk,
     if (anew) 'anew': true,
     if (asItRan) 'asItRan': true,
     if (mutes > 0) 'mutes': mutes,
@@ -2174,6 +2183,7 @@ final class MoveRec extends AgentRec {
         json['kind'] == MoveKind.handover.name &&
             json['phase'] == MovePhase.open.name,
     },
+    noteAsk: json['noteAsk'] as int?,
     anew: json['anew'] == true,
     asItRan: json['asItRan'] == true,
     mutes: json['mutes'] as int? ?? 0,

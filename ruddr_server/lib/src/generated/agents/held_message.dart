@@ -121,10 +121,9 @@ abstract class HeldMessage
   String text;
 
   /// The skills, commands and files you picked in it (S757), where each
-  /// stands in [text], written in the form of the agent it was held for:
-  /// one another agent takes, as its chat moved to it meanwhile, is written
-  /// in that one's form as it goes in. Null for none, and for one held from
-  /// before S757.
+  /// stands in [text], written in the form of the agent it goes to: once
+  /// that's another, as its chat moves to one, it's written again in that
+  /// one's (S804). Null for none, and for one held from before S757.
   List<_ilm8ku4h.MessageChip>? chips;
 
   /// Where it was sent from, or null for yours: its sender's terminal
@@ -581,10 +580,9 @@ class HeldMessageTable extends _is.Table<int?> {
   late final _is.ColumnString text;
 
   /// The skills, commands and files you picked in it (S757), where each
-  /// stands in [text], written in the form of the agent it was held for:
-  /// one another agent takes, as its chat moved to it meanwhile, is written
-  /// in that one's form as it goes in. Null for none, and for one held from
-  /// before S757.
+  /// stands in [text], written in the form of the agent it goes to: once
+  /// that's another, as its chat moves to one, it's written again in that
+  /// one's (S804). Null for none, and for one held from before S757.
   late final _is.ColumnSerializable<List<_ilm8ku4h.MessageChip>> chips;
 
   /// Where it was sent from, or null for yours: its sender's terminal

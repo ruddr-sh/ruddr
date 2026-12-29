@@ -1721,6 +1721,11 @@ final class AgentRecord {
   /// the next one.
   bool get handsOver => choices.handover && choices.next != null;
 
+  /// The agent what's held for it goes to (S804): the next one, once a
+  /// message moves it there ([handsOver]), else its own, which is that next
+  /// one's from its launch on.
+  AgentKind get heldFor => handsOver ? choices.next!.kind : kind;
+
   /// Whether it has had a terminal (S32).
   bool get hadTerminal => terminals.isNotEmpty;
 
