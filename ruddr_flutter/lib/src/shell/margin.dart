@@ -2032,7 +2032,11 @@ class ThreadCardBody extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: gap),
                     child: above,
                   ),
-                GlideColumn(gap: gap, children: [...shown, ...live, ?band]),
+                GlideColumn(
+                  gap: gap,
+                  still: true,
+                  children: [...shown, ...live, ?band],
+                ),
               ],
             ),
           ),

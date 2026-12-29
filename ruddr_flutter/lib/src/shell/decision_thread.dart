@@ -131,7 +131,6 @@ class DecisionThread extends HookConsumerWidget {
         if (queued(entries[at].$2) && queued(entries[at + 1].$2))
           entries[at].$2,
     };
-    final taken = {for (final entry in view.thread) ?entry.sendId};
     Widget entryOf(DecisionEntry entry, {Widget? box}) => _EntryOf(
       decision: decision,
       view: view,
@@ -210,14 +209,10 @@ class DecisionThread extends HookConsumerWidget {
       };
     }
 
-    // Your notes and answers on their way, but those whose entry is in the
-    // thread.
-    final goings = [
-      for (final going in goingFrom(ref, decisionDraft(decision.id)))
-        if (!taken.contains(going.sendId)) going,
-    ];
+    final goings = notesGoing(ref, decision.id, view);
     final column = GlideColumn(
       gap: 12,
+      still: true,
       children: [
         KeyedSubtree(
           key: const ValueKey('heading'),
@@ -436,6 +431,16 @@ class _EntryOf extends StatelessWidget {
       DecisionEntryKind.edit => const SizedBox.shrink(),
     };
   }
+}
+
+/// Your notes and answers on their way to decision [id], but those whose
+/// entry [view]'s thread holds already.
+List<Going> notesGoing(WidgetRef ref, DecisionId id, DecisionView view) {
+  final taken = {for (final entry in view.thread) ?entry.sendId};
+  return [
+    for (final going in goingFrom(ref, decisionDraft(id)))
+      if (!taken.contains(going.sendId)) going,
+  ];
 }
 
 /// The entries of [view]'s thread that call you, as an agent's message does

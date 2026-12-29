@@ -3253,6 +3253,7 @@ class ThreadWhole extends HookConsumerWidget {
                                       ),
                                     GlideColumn(
                                       gap: _gap,
+                                      still: true,
                                       children: [
                                         if (from != null)
                                           Text(

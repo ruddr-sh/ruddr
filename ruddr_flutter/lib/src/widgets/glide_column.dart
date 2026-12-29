@@ -8,6 +8,7 @@ import 'fold.dart';
 import 'glide_items.dart';
 import 'leaving.dart';
 import 'out_of_sight.dart';
+import 'still_list.dart';
 
 /// A column whose children move from where they were to where they go
 /// (motion.md): one that changes place glides there, a new one opens in at its
@@ -17,11 +18,9 @@ import 'out_of_sight.dart';
 /// first children show at once. It lays every child out: a long list is a
 /// [GlideList], which builds only what shows.
 ///
-/// One that is [still] in a scroll leaves what you read where it is as
-/// something opens or folds above it (A434): once you scrolled, the first
-/// child in sight keeps its place, the scroll going by as much as what's
-/// above it grew or shrank. At the scroll's top, what opens there shows, and
-/// the rest glides down.
+/// One that is [still] in a [StillList.read] has its children among the
+/// blocks you read there, one of which that list leaves where it is as
+/// something changes above it (A434, A567).
 ///
 /// Each child needs a key of its own. [selection] is drawn under the child
 /// [selected] names and glides from child to child as that changes. One
@@ -64,8 +63,8 @@ class GlideColumn extends StatefulWidget {
   /// (loading.md, *Motion*). The first children show at once either way.
   final bool fades;
 
-  /// Whether what you read of it stays where it is in the scroll around it,
-  /// down it, as something above that opens or folds.
+  /// Whether each child is a block you read, one of which the
+  /// [StillList.read] around it leaves where it is ([StillItem]).
   final bool still;
 
   @override
@@ -216,25 +215,26 @@ class _GlideColumnState extends State<GlideColumn>
           // Each its own layer, which a glide places again as it moves,
           // painting none of it (A210).
           child: RepaintBoundary(
-            // Open, its child may draw past it, as a line's ground does.
-            child: FoldTransition(
-              sizeFactor: item.size,
-              alignment: alignment,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: item.child is OwnRoom ? 0 : widget.gap,
-                ),
-                child: _faded(
-                  item.size,
-                  Leaving(
-                    leaves: item.leaving,
-                    child: widget.keeps == null
-                        ? item.child
-                        : OutOfSight(
-                            hidden: item.shut,
-                            excludesFocus: false,
-                            child: item.child,
-                          ),
+            child: _still(
+              item,
+              // Open, its child may draw past it, as a line's ground does.
+              FoldTransition(
+                sizeFactor: item.size,
+                alignment: alignment,
+                child: Padding(
+                  padding: EdgeInsets.only(top: _over(item)),
+                  child: _faded(
+                    item.size,
+                    Leaving(
+                      leaves: item.leaving,
+                      child: widget.keeps == null
+                          ? item.child
+                          : OutOfSight(
+                              hidden: item.shut,
+                              excludesFocus: false,
+                              child: item.child,
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -261,7 +261,6 @@ class _GlideColumnState extends State<GlideColumn>
       select: _motion.selecting,
       selected: selected,
       selectedFrom: _motion.selectedFrom,
-      still: widget.still ? Scrollable.maybeOf(context)?.position : null,
       children: [
         if (selection != null)
           _Slot(
@@ -277,6 +276,20 @@ class _GlideColumnState extends State<GlideColumn>
     _slots = slots;
     return column;
   }
+
+  /// The room over what [item] holds, which opens and folds with it.
+  double _over(GlideItem item) => item.child is OwnRoom ? 0 : widget.gap;
+
+  /// [item]'s [child], one of the blocks you read where the column is
+  /// [GlideColumn.still].
+  Widget _still(GlideItem item, Widget child) => widget.still
+      ? StillItem(
+          id: item.key,
+          over: _over(item),
+          leaves: item.leaving,
+          child: child,
+        )
+      : child;
 
   /// [child], fading with [size] as it opens and folds where the column
   /// [GlideColumn.fades].
@@ -365,7 +378,6 @@ class _Glide extends MultiChildRenderObjectWidget {
     required this.select,
     required this.selected,
     required this.selectedFrom,
-    required this.still,
     super.children,
   });
 
@@ -376,7 +388,6 @@ class _Glide extends MultiChildRenderObjectWidget {
   final Animation<double> select;
   final Key? selected;
   final Rect? selectedFrom;
-  final ScrollPosition? still;
 
   @override
   _RenderGlideColumn createRenderObject(BuildContext context) =>
@@ -388,7 +399,6 @@ class _Glide extends MultiChildRenderObjectWidget {
         select: select,
         selected: selected,
         selectedFrom: selectedFrom,
-        still: still,
       );
 
   @override
@@ -401,15 +411,15 @@ class _Glide extends MultiChildRenderObjectWidget {
       ..changes = changes
       ..onMoved = onMoved
       ..selected = selected
-      ..selectedFrom = selectedFrom
-      ..still = still;
+      ..selectedFrom = selectedFrom;
   }
 }
 
 class _RenderGlideColumn extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _GlideParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _GlideParentData> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _GlideParentData>
+    implements StillColumn {
   _RenderGlideColumn({
     required this._gap,
     required this._glide,
@@ -418,7 +428,6 @@ class _RenderGlideColumn extends RenderBox
     required this._select,
     required this._selected,
     required this._selectedFrom,
-    required this.still,
   });
 
   final Animation<double> _glide;
@@ -436,46 +445,10 @@ class _RenderGlideColumn extends RenderBox
   /// Starts the glide from where the children were drawn.
   VoidCallback onMoved;
 
-  /// The scroll it keeps still under what you read; null for none.
-  ScrollPosition? still;
-
-  /// What you read of it as it was laid out last: the first child in sight,
-  /// or none where the column is wholly above the view, and where it stood,
-  /// the column's foot then. Null before its first layout, and at the
-  /// scroll's top, where what opens shows.
-  ({RenderBox? row, double at})? _read() {
-    final position = still;
-    if (position == null ||
-        position.axisDirection != AxisDirection.down ||
-        !position.hasContentDimensions ||
-        position.pixels <= position.minScrollExtent ||
-        !hasSize) {
-      return null;
-    }
-    final viewport = RenderAbstractViewport.maybeOf(this);
-    if (viewport == null) return null;
-    final top = -MatrixUtils.transformPoint(
-      getTransformTo(viewport),
-      Offset.zero,
-    ).dy;
-    for (final row in _rows) {
-      final at = _dataOf(row).laidOutAt?.dy;
-      if (at != null && row.hasSize && at + row.size.height > top) {
-        return (row: row, at: at);
-      }
-    }
-    return (row: null, at: size.height);
-  }
-
-  /// Moves the scroll by as much as what stood at [read] moved, before the
-  /// view lays out its scroll and draws it in this frame.
-  void _keep(({RenderBox? row, double at}) read) {
-    final row = read.row;
-    if (row != null && row.parent != this) return;
-    final by =
-        (row == null ? size.height : _dataOf(row).laidOutAt!.dy) - read.at;
-    if (by != 0) still?.correctBy(by);
-  }
+  /// The child that stays where it stands in the view through the layout it
+  /// is about to make ([StillColumn]); null for none.
+  @override
+  RenderBox? held;
 
   int _changes;
   set changes(int value) {
@@ -570,11 +543,12 @@ class _RenderGlideColumn extends RenderBox
 
   @override
   void performLayout() {
-    final read = _read();
     final width = constraints.maxWidth;
     final measure = _measured != _changes;
     final progress = _glide.value;
-    var moved = false;
+    final held = this.held;
+    final heldAt = held == null ? null : _dataOf(held).laidOutAt;
+    final glides = <_GlideParentData>[];
     final height = _place(
       width,
       (row, constraints) {
@@ -589,7 +563,7 @@ class _RenderGlideColumn extends RenderBox
           data.from = was == null
               ? Offset.zero
               : was + data.from * (1 - progress) - at;
-          moved = moved || data.from != Offset.zero;
+          if (was != null) glides.add(data);
         }
         data
           ..laidOutAt = at
@@ -597,10 +571,17 @@ class _RenderGlideColumn extends RenderBox
       },
     );
     size = constraints.constrain(Size(width, math.max(0, height)));
-    if (read != null) _keep(read);
     if (measure) {
       _measured = _changes;
-      if (moved) onMoved();
+      // The scroll goes by as much as the one held moved: each glides from
+      // where it was drawn in the view, that one from where it stands.
+      if (heldAt != null) {
+        final by = _dataOf(held!).laidOutAt!.dy - heldAt.dy;
+        for (final data in glides) {
+          data.from = data.from.translate(0, by);
+        }
+      }
+      if (glides.any((data) => data.from != Offset.zero)) onMoved();
     }
     _selection?.layout(
       BoxConstraints.tight(selectionRect?.size ?? Size.zero),

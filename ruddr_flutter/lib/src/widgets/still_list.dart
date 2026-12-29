@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show precisionErrorTolerance, setEquals;
+    show ValueListenable, precisionErrorTolerance, setEquals;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import 'wheel_glide.dart' show WheelGlidePosition;
 
 /// A list down a scroll, [child], that never moves under you by itself
 /// (threads.md, *Nothing opens as the pointer passes*; small-r3/p1 A), each
@@ -36,6 +38,9 @@ import '../theme/motion.dart';
 /// [KeptInSight] brings a row into sight after the frame that opened it,
 /// the least way, and holds no head: the card you're in would shake at each
 /// frame as a reply grows one above it.
+///
+/// What you read down a scroll, as a decision or a thread, stands still by
+/// the same piece, its blocks in place of cards ([StillList.read]).
 class StillList extends StatefulWidget {
   const StillList({
     super.key,
@@ -47,7 +52,70 @@ class StillList extends StatefulWidget {
     this.view,
     this.padding = EdgeInsets.zero,
     required this.child,
-  });
+  }) : _blocks = false,
+       atFoot = null,
+       thread = null,
+       yours = const {},
+       starts = null;
+
+  /// What you read down its scroll, [child], as a decision or a thread, its
+  /// blocks each in a [StillItem], as a [GlideColumn.still]'s are. Whatever
+  /// changes around it, one of them stays where it stands in the view, its
+  /// top where it is itself what changes (A434, A567):
+  ///
+  /// - the one the pointer or your finger rests on, at the scroll's top too;
+  /// - else, once you scrolled, the one you tapped last, or the first whole
+  ///   in sight, or the first whose head is, or the one that fills the view,
+  ///   until you scroll again;
+  /// - none at the scroll's top with neither, where what opens shows, and
+  ///   none at its foot, which it follows ([atFoot]).
+  ///
+  /// Where too little is left under it to stand there, the list keeps the
+  /// room under its last until you scroll back. Where nothing of it is left
+  /// in sight, as one you read far down shrank to a few lines, its head
+  /// glides to the view's top.
+  const StillList.read({
+    super.key,
+    this.atFoot,
+    this.thread,
+    this.yours = const {},
+    this.starts,
+    this.padding = EdgeInsets.zero,
+    required this.child,
+  }) : _blocks = true,
+       open = null,
+       whole = const {},
+       reads = false,
+       cards = const {},
+       of = StillList,
+       view = null;
+
+  /// Whether it holds blocks you read, rather than cards.
+  final bool _blocks;
+
+  /// Tells whether its scroll stands at its foot, for one that follows it as
+  /// what's there grows; null for one that follows none.
+  final bool Function(ScrollMetrics metrics)? atFoot;
+
+  /// The block its thread stands in, by its [StillItem.id], where it holds
+  /// more over that, as a decision does its question and its options. While
+  /// its view holds it whole, at its top and its foot alike, it follows its
+  /// foot for what comes in that block alone, and keeps its top for what
+  /// changes over it; and what the pointer or your finger rests on over
+  /// both. Null for one that is all a thread.
+  final Object? thread;
+
+  /// What your own presses did that it shows, as a decision's band says the
+  /// answer you gave here and its thread the note you sent. As one comes,
+  /// it shows, whatever the pointer rests on: a scroll at its top stays
+  /// there, or follows its foot for what comes in its [thread].
+  final Set<Object> yours;
+
+  /// How far down the screen its scroll's view starts, where what stands
+  /// over that can come or go, as an option's picture over its words: what
+  /// stays, stays on the screen. Told as that is laid out, before this is;
+  /// null for a view that starts where it does.
+  final ValueListenable<double>? starts;
 
   /// The card you're in, by its [StillItem.id]; null for none.
   final Object? open;
@@ -121,6 +189,16 @@ class _StillListState extends State<StillList>
     }
   }
 
+  /// Glides the head of what you read to the view's top, from the frame
+  /// after the one that lays it out; false for at once.
+  bool _heads() {
+    if (_coming.duration == Duration.zero) return false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_coming.forward(from: 0));
+    });
+    return true;
+  }
+
   _RenderStillList? get _list =>
       context.findRenderObject() as _RenderStillList?;
 
@@ -140,13 +218,39 @@ class _StillListState extends State<StillList>
     if (!_layingOut) _list?.scrolled();
   }
 
+  void _rests(PointerEvent event) => _list?.restsAt(event.position);
+
+  void _lifts(PointerEvent event) =>
+      _list?.lifts(hovers: event.kind == PointerDeviceKind.mouse);
+
   @override
   Widget build(BuildContext context) => _StillList(
     list: widget,
     position: _position!,
     coming: _eased,
     onOpens: _opens,
-    child: widget.child,
+    onHeads: _heads,
+    child: !widget._blocks
+        ? widget.child
+        // Where the pointer comes to rest, not where a view opens under it.
+        // It hears, and takes nothing from what's under it or behind it.
+        : Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerHover: _rests,
+            onPointerDown: (event) {
+              _list?.presses();
+              _rests(event);
+            },
+            onPointerMove: _rests,
+            onPointerUp: _lifts,
+            onPointerCancel: _lifts,
+            child: MouseRegion(
+              opaque: false,
+              hitTestBehavior: HitTestBehavior.translucent,
+              onExit: (_) => _list?.restsNowhere(),
+              child: widget.child,
+            ),
+          ),
   );
 }
 
@@ -156,6 +260,7 @@ class _StillList extends SingleChildRenderObjectWidget {
     required this.position,
     required this.coming,
     required this.onOpens,
+    required this.onHeads,
     super.child,
   });
 
@@ -163,10 +268,11 @@ class _StillList extends SingleChildRenderObjectWidget {
   final ScrollPosition position;
   final Animation<double> coming;
   final VoidCallback onOpens;
+  final bool Function() onHeads;
 
   @override
   _RenderStillList createRenderObject(BuildContext context) =>
-      _RenderStillList(list, position, coming, onOpens);
+      _RenderStillList(list, position, coming, onOpens, onHeads);
 
   @override
   void updateRenderObject(
@@ -178,25 +284,38 @@ class _StillList extends SingleChildRenderObjectWidget {
 }
 
 class _RenderStillList extends RenderProxyBox {
-  _RenderStillList(this._list, this.position, this._coming, this.onOpens) {
+  _RenderStillList(
+    this._list,
+    this.position,
+    this._coming,
+    this.onOpens,
+    this.onHeads,
+  ) {
     if (_list.open != null) _opens();
   }
 
   final Animation<double> _coming;
   final VoidCallback onOpens;
+  final bool Function() onHeads;
   ScrollPosition position;
 
   StillList _list;
   set list(StillList value) {
     final was = _list;
     _list = value;
+    if (value.starts != was.starts && attached) {
+      was.starts?.removeListener(markNeedsLayout);
+      value.starts?.addListener(markNeedsLayout);
+    }
     if (value.view != was.view || value.padding != was.padding) {
       for (final item in _items) {
         item.markNeedsLayout();
       }
     }
     final folded = was.whole.difference(value.whole);
-    if (value.open != null &&
+    if (value.yours.difference(was.yours).isNotEmpty) {
+      _opens();
+    } else if (value.open != null &&
         (value.open != was.open || (was.reads && !value.reads))) {
       _opens();
     } else if (value.of != was.of) {
@@ -246,6 +365,11 @@ class _RenderStillList extends RenderProxyBox {
   /// How tall its view was as it was last laid out.
   double? _viewed;
 
+  /// The room over what it holds, and how far down the screen its view
+  /// started ([StillList.starts]), as it was last laid out.
+  var _over = 0.0;
+  var _started = 0.0;
+
   /// How tall the open card grows at the most, standing whole in sight; null
   /// for as tall as any.
   double? _grows;
@@ -285,20 +409,55 @@ class _RenderStillList extends RenderProxyBox {
     _plain = false;
   }
 
-  /// It scrolled: the room under its cards goes as they come down to it.
+  /// It scrolled: the room under its cards goes as they come down to it, and
+  /// what you read is another.
   void scrolled() {
+    _swiped = true;
+    _pressed = _kept = _heading = null;
     if (_room > 0) markNeedsLayout();
+  }
+
+  /// Where the pointer or your finger rests, down its scroll's view, and
+  /// whether it scrolled since you pressed; the block you pressed last, and
+  /// the one that has stayed without either, until you scroll.
+  Offset? _on;
+  var _swiped = false;
+  _RenderStillItem? _pressed;
+  _RenderStillItem? _kept;
+
+  /// The block whose head glides to the view's top, none of it left in sight
+  /// where it stood, how far off it that head started, and whether the glide
+  /// has yet to start.
+  _RenderStillItem? _heading;
+  var _headOff = 0.0;
+  var _headWaits = false;
+
+  void restsAt(Offset global) {
+    _on = globalToLocal(global).translate(0, _over - position.pixels);
+    _pressed = _kept = null;
+  }
+
+  void restsNowhere() => _on = _pressed = _kept = null;
+
+  void presses() => _swiped = false;
+
+  /// You let go, a pointer that [hovers] still resting there.
+  void lifts({required bool hovers}) {
+    if (_on case final on? when !_swiped) _pressed = _under(on);
+    if (!hovers) _on = null;
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _coming.addListener(markNeedsLayout);
+    _list.starts?.addListener(markNeedsLayout);
   }
 
   @override
   void detach() {
     _coming.removeListener(markNeedsLayout);
+    _list.starts?.removeListener(markNeedsLayout);
     super.detach();
   }
 
@@ -346,8 +505,217 @@ class _RenderStillList extends RenderProxyBox {
     return first;
   }
 
+  /// Where [item] stands down its scroll and how large, less the room it
+  /// keeps over what it holds, as the layout put it: a row that glides is
+  /// drawn off its place. Null for one never laid out.
+  Rect? _placeOf(_RenderStillItem item) {
+    final laid = item.laid;
+    if (laid == null) return null;
+    var at = Offset(0, _over + item.over);
+    for (RenderObject? node = item; node != this; node = node?.parent) {
+      if (node?.parentData case BoxParentData(:final offset)) at += offset;
+    }
+    return at & Size(laid.width, math.max(0, laid.height - item.over));
+  }
+
+  /// Its blocks with something to read and their places, those that hold
+  /// others apart, as they were last laid out.
+  Iterable<(_RenderStillItem, Rect)> get _read sync* {
+    for (final item in _items) {
+      if (item._holds > 0) continue;
+      final place = _placeOf(item);
+      if (place != null && place.height > 0) yield (item, place);
+    }
+  }
+
+  /// Where [StillList.thread]'s block stands, as it was last laid out; null
+  /// with none.
+  Rect? get _threadStands => switch (_itemOf(_list.thread)) {
+    final item? => _placeOf(item),
+    null => null,
+  };
+
+  /// Whether that block grew since it stood at [was], in its place, nothing
+  /// over it having moved it.
+  bool _threadGrew(Rect? was) => switch ((was, _threadStands)) {
+    (final was?, final now?) => now.top == was.top && now.height > was.height,
+    _ => false,
+  };
+
+  /// The block at [on], down its view; null between two and past them.
+  _RenderStillItem? _under(Offset on) {
+    if (!position.hasContentDimensions ||
+        on.dy < 0 ||
+        on.dy >= position.viewportDimension) {
+      return null;
+    }
+    final at = on.translate(0, position.pixels);
+    for (final (item, place) in _read) {
+      if (place.contains(at)) return item;
+    }
+    return null;
+  }
+
+  /// The block that stays with the scroll at [pixels], as they were last
+  /// laid out ([StillList.read]); null for none.
+  _RenderStillItem? _staysRead(double pixels) {
+    if (!position.hasContentDimensions) return null;
+    final foot = pixels + position.viewportDimension;
+    final sight = [
+      for (final (item, place) in _read)
+        if (place.bottom > pixels && place.top < foot) (item, place),
+    ];
+    _RenderStillItem? inSight(_RenderStillItem? item) =>
+        sight.any((each) => each.$1 == item) ? item : null;
+    final top = pixels <= position.minScrollExtent;
+    if (_items.contains(_heading)) return _heading;
+    if (_opening && top) return null;
+    // One you pressed that leaves, as N more does, keeps its top until it's
+    // gone: what comes in its place comes under it.
+    final pressed = inSight(_pressed);
+    if (pressed != null && pressed.leaves) return pressed;
+    if (_on case final on?) {
+      if (_under(on) case final under?) return under;
+    }
+    if (top) return null;
+    if (pressed != null) return pressed;
+    if (inSight(_kept) case final kept? when !kept.leaves) return kept;
+    // Whole in sight first, then with its head there, each the highest;
+    // then the last that starts over the view.
+    int rank(Rect place) => place.top < pixels - .5
+        ? 2
+        : place.bottom > foot + .5
+        ? 1
+        : 0;
+    _RenderStillItem? first;
+    var (firstRank, firstTop) = (3, 0.0);
+    for (final (item, place) in sight) {
+      if (item.leaves) continue;
+      final ranked = rank(place);
+      final higher = ranked == 2 ? place.top > firstTop : place.top < firstTop;
+      if (ranked < firstRank || (ranked == firstRank && higher)) {
+        (first, firstRank, firstTop) = (item, ranked, place.top);
+      }
+    }
+    return _kept = first;
+  }
+
+  /// The most its scroll's view can stand, and whether it stands or will
+  /// stand as tall, with [content] in it: one that grows with what it holds
+  /// has no room to scroll until then.
+  (double, bool) _mostOf(double content) {
+    final constraints = switch (RenderAbstractViewport.maybeOf(this)) {
+      final RenderBox view => view.constraints,
+      _ => null,
+    };
+    if (constraints == null || !constraints.hasBoundedHeight) {
+      return (_view, true);
+    }
+    final most = constraints.maxHeight;
+    return (
+      most,
+      constraints.hasTightHeight ||
+          content >= most ||
+          (position.hasViewportDimension &&
+              position.viewportDimension >= most - .5),
+    );
+  }
+
+  /// Lays out what you read ([StillList.read]), the scroll going by as much
+  /// as the block that stays moved, in the same frame.
+  void _layOutRead() {
+    final pixels = position.hasPixels ? position.pixels : 0.0;
+    final roomed = _room > 0;
+    // At its foot, but for one whose list keeps room under its last: that
+    // stands where it was read, not at its foot.
+    final atFoot =
+        !roomed &&
+        position.hasContentDimensions &&
+        (_list.atFoot?.call(position) ?? false);
+    final scrolls =
+        position.hasContentDimensions &&
+        position.maxScrollExtent > position.minScrollExtent;
+    final thread = _threadStands;
+    final stays = atFoot && scrolls ? null : _staysRead(pixels);
+    final stood = stays == null ? 0.0 : _placeOf(stays)!.top;
+    final columns = <StillColumn>[];
+    for (RenderObject? node = stays; node != null && node != this;) {
+      final parent = node.parent;
+      if (parent case final StillColumn column) {
+        columns.add(column..held = node as RenderBox);
+      }
+      node = parent;
+    }
+    final tall = child!.hasSize ? child!.size.height : null;
+    child!.layout(constraints, parentUsesSize: true);
+    for (final column in columns) {
+      column.held = null;
+    }
+    _over = _list.padding.top;
+    final started = _started;
+    _started = _list.starts?.value ?? 0;
+    final place = stays == null ? null : _placeOf(stays);
+    final by = place == null ? 0.0 : place.top - stood + _started - started;
+    var to = by == 0 ? pixels : math.max(0.0, pixels + by);
+    if (place != null) to = _headed(stays!, place, to);
+    final content = child!.size.height + _list.padding.vertical;
+    final (most, full) = _mostOf(content);
+    // Not for what an overscroll has it past its end.
+    final past = position.hasContentDimensions
+        ? math.max(0.0, pixels - position.maxScrollExtent)
+        : 0.0;
+    final needs = full && to > 0
+        ? math.max(0.0, to - past + most - content)
+        : 0.0;
+    final changed = to != pixels || child!.size.height != tall;
+    _room = stays != null && changed ? needs : math.min(_room, needs);
+    size = constraints.constrain(
+      Size(child!.size.width, child!.size.height + _room),
+    );
+    if (position.hasPixels) {
+      final moved = to - pixels;
+      if (position case final WheelGlidePosition position) {
+        // While its view holds it whole, what the pointer rests on stays as
+        // its thread grows under it.
+        final follows =
+            scrolls ||
+            _list.thread == null ||
+            (stays == null && _threadGrew(thread));
+        position.keepsRead(by: moved, atFoot: atFoot && follows);
+      } else if (moved != 0) {
+        position.correctBy(moved);
+      }
+    }
+    if (_coming.value == 1) {
+      _opening = false;
+      if (!_headWaits) _heading = null;
+    }
+  }
+
+  /// Where the scroll goes for [item], which stays, at [place] now: [to],
+  /// where its top stays, but with nothing of it left in sight there, to its
+  /// head at the view's top, as near at once as a landing far off glides
+  /// from ([Motion.landingGlide]).
+  double _headed(_RenderStillItem item, Rect place, double to) {
+    final head = math.max(
+      0.0,
+      place.top - math.max(item.over, _list.padding.top),
+    );
+    if (_heading != item) {
+      _heading = null;
+      if (item.leaves || to <= 0 || place.bottom > to) return to;
+      _headWaits = onHeads();
+      if (!_headWaits) return head;
+      _heading = item;
+      _headOff = math.min(to - head, Motion.landingGlide);
+    }
+    if (_coming.value < 1) _headWaits = false;
+    return head + _headOff * (_headWaits ? 1 : 1 - _coming.value);
+  }
+
   @override
   void performLayout() {
+    if (_list._blocks) return _layOutRead();
     final padding = _list.padding;
     final view = _view;
     final pixels = position.hasPixels ? position.pixels : 0.0;
@@ -452,27 +820,59 @@ class _RenderStillList extends RenderProxyBox {
   }
 }
 
+/// A column in a [StillList.read] whose children glide: told, for the layout
+/// it's about to make, which of them stays where it stands in the view, the
+/// scroll moving by as much as it does, so that it glides nowhere itself and
+/// the others glide from where they were drawn.
+abstract interface class StillColumn {
+  set held(RenderBox? row);
+}
+
 /// A card of a [StillList]'s, [child], known by [id] among its cards, no
-/// taller than its list lets it be.
+/// taller than its list lets it be; or a block of a [StillList.read]'s, with
+/// the room [over] what it holds, which isn't it, and whether it [leaves],
+/// folding away.
 class StillItem extends SingleChildRenderObjectWidget {
-  const StillItem({super.key, required this.id, required super.child});
+  const StillItem({
+    super.key,
+    required this.id,
+    this.over = 0,
+    this.leaves = false,
+    required super.child,
+  });
 
   final Object id;
+  final double over;
+  final bool leaves;
 
   @override
   RenderProxyBox createRenderObject(BuildContext context) =>
-      _RenderStillItem(id);
+      _RenderStillItem(id)
+        ..over = over
+        ..leaves = leaves;
 
   @override
   void updateRenderObject(BuildContext context, RenderProxyBox renderObject) =>
-      (renderObject as _RenderStillItem).id = id;
+      (renderObject as _RenderStillItem)
+        ..id = id
+        ..over = over
+        ..leaves = leaves;
 }
 
 class _RenderStillItem extends RenderProxyBox {
   _RenderStillItem(this.id);
 
   Object id;
+  double over = 0;
+  bool leaves = false;
   _RenderStillList? _list;
+
+  /// The item of the same list it stands in, and how many stand in it.
+  _RenderStillItem? _within;
+  var _holds = 0;
+
+  /// Its size as it was last laid out; null before.
+  Size? laid;
 
   /// Where its head stands down its list's scroll, and how tall it is, as
   /// its list last laid it out.
@@ -490,15 +890,20 @@ class _RenderStillItem extends RenderProxyBox {
     super.attach(owner);
     var above = parent;
     while (above != null && above is! _RenderStillList) {
+      if (above is _RenderStillItem) _within ??= above;
       above = above.parent;
     }
     _list = (above as _RenderStillList?)?.._items.add(this);
+    _within?._holds++;
   }
 
   @override
   void detach() {
     _list?._items.remove(this);
     _list = null;
+    _within?._holds--;
+    _within = null;
+    laid = null;
     top = null;
     super.detach();
   }
@@ -511,6 +916,7 @@ class _RenderStillItem extends RenderProxyBox {
       parentUsesSize: true,
     );
     size = child!.size;
+    laid = size;
     _tall = size.height;
   }
 }

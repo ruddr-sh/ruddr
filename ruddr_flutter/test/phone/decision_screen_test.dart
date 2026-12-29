@@ -749,7 +749,7 @@ void main() {
           find
               .ancestor(
                 of: onDecision(find.byType(CaptureWell)),
-                matching: find.byType(CustomMultiChildLayout),
+                matching: find.byType(OptionRoom),
               )
               .first,
         );
@@ -1179,7 +1179,7 @@ void main() {
         find
             .ancestor(
               of: onDecision(find.byType(CaptureWell)),
-              matching: find.byType(CustomMultiChildLayout),
+              matching: find.byType(OptionRoom),
             )
             .first,
       );
@@ -1206,7 +1206,7 @@ void main() {
           find
               .ancestor(
                 of: onDecision(find.byType(CaptureWell)),
-                matching: find.byType(CustomMultiChildLayout),
+                matching: find.byType(OptionRoom),
               )
               .first,
         );
