@@ -287,6 +287,11 @@ final class CodexProgram extends AgentProgram {
   @override
   String get askingState => 'working';
 
+  /// Its hook calls a command Bash.
+  @override
+  ToolKind askedKind(String tool) =>
+      tool == 'Bash' ? ToolKind.run : codexToolKind(tool);
+
   /// That hook's asks, which its descriptor names beside its forwarded
   /// screen (S385).
   @override

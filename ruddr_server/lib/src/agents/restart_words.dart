@@ -1,3 +1,5 @@
+import '../generated/protocol.dart' show ToolKind;
+
 /// What a restart's pause line says stopped its agent's terminal (S233;
 /// startup.md, The agents after a restart; design page 41, section 4,
 /// "Paused at 14:33 · WSL restarted"): hc's reason for a terminal it lost
@@ -51,6 +53,11 @@ const pausedWords = 'you were paused';
 /// - "Your terminal ended at 01:10 on 23 December, and with it the command
 ///   you had running, `sleep 300`: run again what was in flight, and go on
 ///   from there."
+/// - "You were paused at 18:43, before `git push` was allowed: continue
+///   where you stopped." ([waited], [waitedWords]'s; S744)
+/// - "You were paused at 18:43, ending the command you had running, `sleep
+///   300`, before `git push` was allowed: run again what was in flight, then
+///   continue where you stopped."
 /// - "WSL restarted at 22:17. Your cron jobs came back with your session."
 String restartLine({
   required String? words,
@@ -59,10 +66,12 @@ String restartLine({
   required bool turn,
   required List<String> commands,
   bool crons = false,
+  String? waited,
 }) {
   final clock = clockWords(at, now: now);
   final ended = [
-    if (turn) 'your turn',
+    // What it waited for says it was in its turn.
+    if (turn && waited == null) 'your turn',
     if (commands.isNotEmpty) commandsWords(commands),
   ].join(' and ');
   final asks = switch ((commands.isNotEmpty, turn)) {
@@ -71,14 +80,42 @@ String restartLine({
     (true, false) => 'run again what was in flight, and go on from there',
     (false, _) => 'continue where you stopped',
   };
+  final before = waited == null ? '' : ', before $waited was allowed';
   final line = switch ((words, ended)) {
+    (null, '') when waited != null =>
+      'Your terminal ended at $clock$before: $asks.',
+    (final words?, '') when waited != null =>
+      '${_first(words)} at $clock$before: $asks.',
     (null, '') => 'Your terminal ended at $clock.',
-    (null, _) => 'Your terminal ended at $clock, and with it $ended: $asks.',
+    (null, _) =>
+      'Your terminal ended at $clock, and with it $ended$before: $asks.',
     (final words?, '') => '${_first(words)} at $clock.',
-    (final words?, _) => '${_first(words)} at $clock, ending $ended: $asks.',
+    (final words?, _) =>
+      '${_first(words)} at $clock, ending $ended$before: $asks.',
   };
   return crons ? '$line Your cron jobs came back with your session.' : line;
 }
+
+/// What an agent's turn waited on you to allow, as its line names it
+/// ([restartLine]; S744), by its card's [tool] and [summary]: a command as it
+/// is, "`git push`", a file as the edit of it, "your edit of
+/// `lib/parser.dart`", and any other by its tool and what it works on,
+/// "`WebFetch https://dart.dev`". Null for one nothing names, whose line
+/// says that its turn ended.
+String? waitedWords({
+  required String tool,
+  required String summary,
+  required ToolKind kind,
+}) => switch ((summary, tool)) {
+  ('', '') => null,
+  ('', _) => '`$tool`',
+  (_, '') => '`$summary`',
+  _ => switch (kind) {
+    ToolKind.run => '`$summary`',
+    ToolKind.edit => 'your edit of `$summary`',
+    _ => '`$tool $summary`',
+  },
+};
 
 /// What the note of a chat's move to another agent tells that one of the
 /// [commands] the one it came [from] had left running, which ended with its

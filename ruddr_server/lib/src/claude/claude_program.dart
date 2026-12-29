@@ -275,6 +275,9 @@ final class ClaudeProgram extends AgentProgram {
   @override
   bool get hasPermissionHook => true;
 
+  @override
+  ToolKind askedKind(String tool) => claudeToolKind(tool);
+
   /// Its own dialog's keys, by the options its screen shows (ClaudeDialog):
   /// its trust of a folder, and a tool's prompt once its hook gave up. Its
   /// dialog takes no words.

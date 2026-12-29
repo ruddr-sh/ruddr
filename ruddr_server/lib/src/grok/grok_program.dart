@@ -366,6 +366,14 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get hasAllowHook => true;
 
+  /// Its dialog's own names: Run for a command, Edit for a file's change.
+  @override
+  ToolKind askedKind(String tool) => switch (tool) {
+    'Run' => ToolKind.run,
+    'Edit' => ToolKind.edit,
+    _ => grokToolKind(tool),
+  };
+
   /// Its dialog's keys, read off the options its [screen] shows
   /// ([GrokDialog]); a deny's [reason] goes into its box after them.
   @override

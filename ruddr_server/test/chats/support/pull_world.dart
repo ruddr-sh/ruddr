@@ -180,6 +180,94 @@ final class PullWorld {
     return agent;
   }
 
+  /// [agent] waits on you for [summary], hc saying [state], and blocked, of
+  /// [kind], since [since], in [words], at its turn 1; its hook's ask in
+  /// [labels] when given, its screen reading [screen] when it draws its own.
+  /// With [foundAtStart], a server that starts finds it so: hc's snapshot
+  /// alone tells [since], where its events date a block by the real clock.
+  Future<void> waitsOnYou(
+    PulledAgent agent, {
+    required String summary,
+    required String state,
+    String? kind,
+    String? words,
+    DateTime? since,
+    String? screen,
+    Map<String, String> labels = const {},
+    bool foundAtStart = false,
+  }) async {
+    if (screen != null) _world.chats.terminals.screens[agent.agentId] = screen;
+    _world.chats.terminals
+      ..label(agent.agentId, labels)
+      ..status(
+        agent.agentId,
+        state,
+        kind: kind,
+        msg: words,
+        turn: 1,
+        since: since,
+      );
+    if (foundAtStart) await restart();
+    await _recordReads(
+      agent,
+      (record) =>
+          (record.liveTerminal?.waitedOnYou ?? false) &&
+          (record.liveTerminal?.waitsFor?.summary ?? '') == summary,
+      what: 'what it waits on you for in its record',
+    );
+  }
+
+  /// [agent]'s hook takes your answer to its ask [id], [answer], its agent
+  /// not past it yet, and the record takes it.
+  Future<void> hookTakes(
+    PulledAgent agent, {
+    required String id,
+    required String answer,
+  }) async {
+    _world.chats.terminals.label(agent.agentId, {
+      'ruddr.ack.$id': answer,
+      'ruddr.ask.$id': '',
+    });
+    await _recordReads(
+      agent,
+      (record) => switch (record.liveTerminal?.waitsFor) {
+        null => answer == 'allow',
+        final it => answer == 'deny' && it.denied,
+      },
+      what: 'your answer in its record',
+    );
+  }
+
+  /// Your [answer] went to [agent]'s own dialog, whose turn 1 it was, and
+  /// its agent, past it, tells hc [words] as it works on; the record takes
+  /// it.
+  Future<void> dialogTakes(
+    PulledAgent agent, {
+    required String answer,
+    required String words,
+  }) async {
+    _world.chats.terminals
+      ..label(agent.agentId, {'ruddr.dialog.1': answer})
+      ..status(agent.agentId, 'working', msg: words);
+    await _recordReads(
+      agent,
+      // Its terminal may have ended by then: one that thinks on is paused at
+      // once.
+      (record) => switch (record.latestTerminal) {
+        final it? =>
+          it.waitsFor == null && it.denied.isNotEmpty == (answer == 'deny') ||
+              it.waitsFor?.denied == true,
+        null => false,
+      },
+      what: 'your answer in its record',
+    );
+  }
+
+  /// WSL restarts: hc comes back with [agent]'s terminal lost to it.
+  Future<void> loses(PulledAgent agent) async {
+    _world.chats.terminals.finish(agent.agentId, reason: 'stopped_by_restart');
+  }
+
   /// Pause all, pulled at [at], compacting large contexts first with
   /// [compactFirst].
   Future<void> pullAt(DateTime at, {bool compactFirst = false}) async {
