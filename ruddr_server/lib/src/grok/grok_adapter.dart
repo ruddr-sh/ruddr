@@ -101,7 +101,7 @@ final class GrokAdapter implements TranscriptAdapter {
         final kind? => _notice(id, at, kind),
         null =>
           grokGoalEntry(text, id: id, at: at) ??
-              messageEntry(id: id, at: at, text: text),
+              messageEntry(id: id, at: at, text: _asYouTyped(text)),
       },
       'notice' => _notice(id, at, json),
       // Its goal as its store holds it, which its chat's goal reads
@@ -291,6 +291,12 @@ final class GrokAdapter implements TranscriptAdapter {
         ? '$what $how'
         : '$what "${title.trim()}" $how';
   }
+
+  /// [text], a message of yours as Grok writes it, as you typed it: a command
+  /// of its own is a skill it keeps, `/builtin:<name>`, as its `/loop` is
+  /// (S530's probe; S752).
+  static String _asYouTyped(String text) =>
+      text.replaceFirst(RegExp(r'^/builtin:'), '/');
 
   /// What a `userText` line's [text] tells of a message Grok wrote itself,
   /// as a transcript written before S429 holds one (S432): its kind, as a

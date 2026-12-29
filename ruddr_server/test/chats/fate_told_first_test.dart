@@ -11,7 +11,11 @@ import '../threads/support/thread_world.dart';
 import '../transcripts/support/goal_lines.dart' show claudeCronCarry;
 import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
-    show claudeCronDeleteCall, claudeCronDeleted, claudePrompt;
+    show
+        claudeCronDeleteCall,
+        claudeCronDeleted,
+        claudeOwnCommand,
+        claudePrompt;
 import 'support/held_sessions.dart';
 import 'support/sends.dart' show writeLines;
 
@@ -102,6 +106,61 @@ void main() {
               expect(
                 items.singleWhere((item) => item.id == 'line-1').sendId,
                 'app-1',
+              );
+            });
+          });
+        },
+      );
+
+      group(
+        'Given an idle Claude chat, your "/context" sent to it with the id app-2, which it ran itself on a line that draws nothing (S752), and the write that keeps it typed done, its answer yet to reach the server,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            final sessions = HeldSessions(builder);
+            world = await ChatWorld.start(
+              builder,
+              agentSessions: sessions.call,
+              recordedLines: (chatId) => world.agents.sentLinesOf(chatId),
+            );
+            addTearDown(sessions.release);
+            final (chat, path) = await idleWith(world, 'told-first-6', []);
+            agent = chat;
+            await world.agents.sendToChat(
+              agent.chatId,
+              '/context',
+              sendId: 'app-2',
+            );
+            holdTyped(sessions, 'app-2');
+            await writeLines(path, [
+              claudeOwnCommand('ran-1', 'context', DateTime.now()),
+            ]);
+            await untilDone(sessions.held, 'its send written typed');
+          });
+
+          group('when the app asks its fate, and reads the newest page,', () {
+            late SendFate fate;
+            late List<ChatItem> items;
+
+            setUpAll(() async {
+              fate = await world.agents.sendOnce.fateOf('app-2');
+              items = (await world.streams.page(agent.chatId)).items;
+            });
+
+            test('then its fate is typed.', () {
+              expect(fate.kind, SendFateKind.typed);
+            });
+
+            test('then that page holds "/context" once, as your app-2.', () {
+              expect(
+                [
+                  for (final item in items)
+                    if (item.kind == ChatItemKind.userText)
+                      (item.id, item.text, item.sendId),
+                ],
+                [(fate.chatItemId, '/context', 'app-2')],
               );
             });
           });

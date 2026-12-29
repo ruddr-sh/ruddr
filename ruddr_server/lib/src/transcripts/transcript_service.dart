@@ -4510,8 +4510,9 @@ final class TranscriptService {
   /// went into its agent reads, the server's typed notes among it, which draw
   /// nothing (S296; AgentService.readSince), and what tells a `/compact`'s
   /// line. With no [after], as for what a server before S674 kept, that one's
-  /// alone. Read back as far as [_sinceScan] bytes.
-  /// None for a chat with no live agent, or none on a transcript yet.
+  /// alone. Read back as far as [_sinceScan] bytes. With no agent on one, as
+  /// once its terminal went, up to the end of the newest (S752); none with no
+  /// [after] then.
   Future<List<TailEvent>> readSince(
     int chatId, {
     required TranscriptPlace? after,
@@ -4519,7 +4520,7 @@ final class TranscriptService {
     final chat = chatOf(chatId);
     final terminal = _terminalOf(chatId, gateway.terminals);
     final path = terminal?.labels['ruddr.transcript'];
-    if (chat == null || terminal == null || path == null) return const [];
+    if (chat == null) return const [];
     final order = TranscriptOrder(await transcriptsOf(chatId), current: path);
     final since = after == null ? order.ofCurrent : order.since(after);
     final read = [
@@ -4532,9 +4533,9 @@ final class TranscriptService {
           to: stretch.to,
         ),
       // One its label isn't kept of yet.
-      if (order.ofCurrent.isEmpty)
+      if (path != null && order.ofCurrent.isEmpty)
         (
-          key: terminal.labels['ruddr.session'] ?? path,
+          key: terminal?.labels['ruddr.session'] ?? path,
           path: path,
           agent: chat.agentKind,
           from: 0,

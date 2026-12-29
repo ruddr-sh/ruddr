@@ -560,13 +560,17 @@ final class ClaudeAdapter implements TranscriptAdapter {
                 marks.isNotEmpty && imagesAreYours(joined));
         final typed = switch (joined) {
           (:final notes, words: _) => notes.where(isTypedNote).toList(),
-          null => [if (isTypedNote(sent)) text],
+          null => [if (isTypedNote(sent)) sent],
         };
         return Enqueued(
           text: text,
           yourWords: yours ? '$marks${joined.words}' : null,
           joined: joined?.notes ?? const [],
           notes: typed,
+          mails: [
+            for (final note in joined?.notes ?? [sent])
+              ?hcMessageIn(note)?.text,
+          ],
           at: at,
           fromAgent:
               !yours &&
@@ -585,8 +589,6 @@ final class ClaudeAdapter implements TranscriptAdapter {
               joined != null && !yours,
           taskNotice: task,
           beginsNoTurn: task && _killedTask.hasMatch(text),
-          // One whose notes carried images holds their placeholders first
-          // (S84's probe).
           typedNote: !yours && typed.isNotEmpty,
           boxLines: boxLines(recorded),
         );

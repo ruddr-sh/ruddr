@@ -615,7 +615,7 @@ final class FindScan {
     };
     if (kind == null || _full || _seen.contains((item.id, kind))) return;
     final text = kind == ChatFoundKind.yours
-        ? _withoutImages(item.text ?? '')
+        ? withoutImages(item.text ?? '')
         : item.text ?? '';
     final words = messageWordsOf(text);
     if (!_words.heldBy(words)) return;
@@ -642,7 +642,7 @@ final class FindScan {
   /// that stand for them: they're no words of yours. A mark within your
   /// words, `[image 1]`, is one where your bubble draws the image there
   /// ([markedImagesIn]): in code, or past its images, it stays as written.
-  static String _withoutImages(String text) {
+  static String withoutImages(String text) {
     var images = 0;
     final kept = <String>[];
     for (final line in text.split('\n')) {

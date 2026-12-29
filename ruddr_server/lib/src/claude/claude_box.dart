@@ -1,6 +1,6 @@
 import '../agents/agent_program.dart';
 import '../agents/ruled_box.dart';
-import '../transcripts/adapter.dart' show leadingImagePlaceholders, lineForm;
+import '../transcripts/adapter.dart' show leadingImagePlaceholders;
 
 /// How Up takes Claude's queued messages back into its box (S57;
 /// QueuePulls): Up pulls every queued prompt back into the input, one
@@ -23,8 +23,9 @@ final class ClaudeQueuePull implements QueuePull {
 /// pastes a big image (L103), or after a paste that holds a Bidi_Control
 /// character (S335), which its program types none of
 /// (ClaudeProgram.typable). Either way it holds the message in its box.
-final class ClaudeLostEnter implements LostEnter {
-  const ClaudeLostEnter();
+final class ClaudeLostEnter extends LostEnter {
+  const ClaudeLostEnter()
+    : super('Claude', claudeBox, pasted: '[Pasted text #');
 
   /// Whether `Pasting…` shows under its box, as it does while an image
   /// pastes (docs/probes/l103-probe.txt): below the box's closing rule,
@@ -37,35 +38,17 @@ final class ClaudeLostEnter implements LostEnter {
     return lines.skip(rule.last + 1).any((line) => line.contains('Pasting…'));
   }
 
-  /// Whether Claude's [screen] shows the message of [words] and [images]
-  /// in its box, its Enter lost: no `Pasting…` under the box, which holds
-  /// the message's `[Image #N]` for its images, then its words, or a paste
-  /// of them, as it does once a paste ends (docs/probes/l103-probe.txt).
-  /// A message with no images is its words alone, from the box's start.
-  /// The box and the words are compared as a line is ([lineForm]): each
-  /// run of white space one space, as the box wraps a message too.
+  /// `[Image #N]`, for each image, once its paste ends
+  /// (docs/probes/l103-probe.txt).
   @override
-  bool heldIn(String screen, String words, {int images = 0}) {
-    if (pasting(screen)) return false;
-    final box = claudeBox(screen);
-    if (box == null) return false;
-    var start = 0;
-    if (images > 0) {
-      final marks = leadingImagePlaceholders.matchAsPrefix(box);
-      if (marks == null) return false;
-      start = marks.end;
-    }
-    final rest = lineForm(box.substring(start));
-    final said = lineForm(words);
-    if (said.isEmpty) return images > 0 && rest.isEmpty;
-    return rest.startsWith(said.length > 40 ? said.substring(0, 40) : said) ||
-        rest.startsWith('[Pasted text #');
-  }
+  bool get marksImages => true;
 
   @override
-  String get stillInBox =>
-      'Claude\'s box still holds your message that wasn\'t sent: send it '
-      'again, or clear it in its terminal';
+  String? afterImages(String box) =>
+      switch (leadingImagePlaceholders.matchAsPrefix(box)) {
+        final marks? => box.substring(marks.end),
+        null => null,
+      };
 }
 
 /// Claude's hint in its empty box while messages are queued (2.1.322).
@@ -76,14 +59,7 @@ const _queueHint = 'Press up to edit queued messages';
 /// indent left out. Empty for an empty box, Claude's hint for its queue
 /// included; null when the screen shows no box.
 String? claudeBox(String screen) {
-  final lines = screen.split('\n');
-  final box = claudeBoxIn(lines);
-  if (box == null) return null;
-  final inside = lines.sublist(box.first, box.end);
-  final text = [
-    inside.first.trimLeft().substring(1),
-    ...inside.skip(1),
-  ].map((line) => line.trim()).join('\n').trim();
+  final text = ruledBox(screen, pointer: '❯');
   return text == _queueHint ? '' : text;
 }
 

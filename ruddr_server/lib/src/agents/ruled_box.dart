@@ -22,6 +22,22 @@ library;
   return (first: first, end: end);
 }
 
+/// The text in the box behind [pointer] on [screen] ([ruledBoxIn]), that
+/// pointer and each line's indent left out; empty for an empty one, null when
+/// the screen shows none.
+String? ruledBox(String screen, {required String pointer}) {
+  final lines = screen.split('\n');
+  final box = ruledBoxIn(lines, pointer: pointer);
+  return box == null ? null : boxText(lines.sublist(box.first, box.end));
+}
+
+/// The words in a box's [lines], the first behind a pointer of one character,
+/// each without its indent.
+String boxText(List<String> lines) => [
+  lines.first.trimLeft().substring(1),
+  ...lines.skip(1),
+].map((line) => line.trim()).join('\n').trim();
+
 /// The indexes of [lines] that are rules, as the two around a box are: a
 /// line of `─` ten or more long.
 List<int> rulesIn(List<String> lines) {

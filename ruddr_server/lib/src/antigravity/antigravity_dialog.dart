@@ -53,3 +53,33 @@ final class AntigravityDialog {
     return const [];
   }
 }
+
+/// The keys that a dialog, a menu or a panel of Antigravity's names on the
+/// screen's last line (S752's probe of 1.6.4): `Keyboard: ↑/↓ Navigate  esc
+/// Close`, `↑/↓ Navigate · tab Amend`.
+final _keys = RegExp('^(?:Keyboard: )?(?:↑/↓|←/→)');
+
+/// Whether a dialog, a menu or a panel of Antigravity's stands on [screen],
+/// which takes what's typed: many are drawn under its box, empty there. The
+/// commands it lists under a box that begins with `/` are none, their last key
+/// `tab Complete`: the box takes words still.
+bool antigravityPanelOn(String screen) {
+  final last = screen.trimRight().split('\n').last.trimLeft();
+  return _keys.hasMatch(last) && !last.endsWith('tab Complete');
+}
+
+/// What Antigravity's box reads once it knows no command of the name in it,
+/// which it keeps there (S752's probe).
+const _unknown = 'Unknown command: ';
+
+/// The text in Antigravity's input box on [screen], as hc reads it (S661's
+/// look at 1.6.3; [ruledBox]): a command it doesn't know, out of the words it
+/// answers it with. Null when the screen shows no box, or something of its own
+/// stands under it ([antigravityPanelOn]).
+String? antigravityBox(String screen) {
+  if (antigravityPanelOn(screen)) return null;
+  final text = ruledBox(screen, pointer: '>');
+  return text != null && text.startsWith(_unknown)
+      ? text.substring(_unknown.length)
+      : text;
+}

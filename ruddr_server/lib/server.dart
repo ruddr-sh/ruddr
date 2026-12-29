@@ -1216,6 +1216,8 @@ Future<Serverpod> _start(
       ...agents.switchLinesOf(chatId),
       // Your housekeeping its agent did on your ask (S358).
       ...agents.houseLinesOf(chatId),
+      // Yours that went in with no line its transcript draws (S752).
+      ...agents.sentLinesOf(chatId),
       // Its routines, set, changed, turned off or on, or deleted (S682).
       ...routines.linesOf(chatId),
       // Its runs of tries of a lost connection or capacity (S244).

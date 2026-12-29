@@ -305,14 +305,35 @@ final class LeftInBox extends TerminalMove {
   String get name => 'leftInBox';
 }
 
+/// Its agent stands at rest since turn ask [ask] was typed, its box without
+/// it, and its transcript, read to its end, holds no line of it (S752): it
+/// took it and wrote none, as Codex's `/ps`. Its ask closes as taken, and
+/// the turn its typing began with it.
+final class TookUnseen extends TerminalMove {
+  const TookUnseen(super.terminal, {required this.ask});
+
+  /// The ask it resolves, as its [TypeIn] named it.
+  final int ask;
+
+  @override
+  Cause get cause => const Cause(Asker.agent, 'took with no line');
+
+  @override
+  String get name => 'tookUnseen';
+}
+
 /// hc answered the lane's typing of [ask]; before its [Typed], the answer
 /// tells it went in. With no [ask], one that came another way: it resolves
 /// none.
 final class LaneAnswered extends TerminalMove {
-  const LaneAnswered(super.terminal, {this.ask});
+  const LaneAnswered(super.terminal, {this.ask, this.unsure = false});
 
   /// The ask it resolves, as its [TypeIn] named it.
   final int? ask;
+
+  /// Whether that answer was lost, or can't tell: it may have gone in, or
+  /// not (S750, S752; [AskRec.unsure]).
+  final bool unsure;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'lane answered');
@@ -360,6 +381,7 @@ final class Took extends TerminalMove {
     this.queued = false,
     this.line,
     this.whole = false,
+    this.draws = true,
     this.place,
   });
 
@@ -383,6 +405,10 @@ final class Took extends TerminalMove {
   /// turn of its own (S531): a goal paused, resumed or cleared, its ask
   /// over once taken, with no turn's end to wait for.
   final bool whole;
+
+  /// Whether its line draws it: not one of a command its agent ran itself,
+  /// as Claude's `/context`, which draws nothing (S752; [WentInUnseen]).
+  final bool draws;
 
   @override
   Cause get cause => Cause(Asker.agent, queued ? 'queued a message' : 'took');
@@ -2488,6 +2514,45 @@ final class SendTyped extends AgentEffect {
 
   @override
   String toString() => 'SendTyped($send, $line)';
+}
+
+/// Turn ask [ask]'s message, known by its [form], went in [at], and no line
+/// of its transcript draws it (S752): its agent wrote none, wrote one that
+/// draws nothing, or took a later message past it. What you sent stands in
+/// its chat all the same, and the send the app gave it as [send] is typed.
+/// Its store writes that with the record, in the same transaction. A line that
+/// says it in other words stands past [after]; none does where its own line
+/// is known to draw nothing.
+final class WentInUnseen extends AgentEffect {
+  const WentInUnseen(
+    this.ask, {
+    required this.at,
+    this.form,
+    this.send,
+    this.after,
+  });
+
+  final int ask;
+  final DateTime at;
+  final String? form;
+  final String? send;
+  final Place? after;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WentInUnseen &&
+      other.ask == ask &&
+      other.at == at &&
+      other.form == form &&
+      other.send == send &&
+      other.after == after;
+
+  @override
+  int get hashCode => Object.hash(ask, at, form, send, after);
+
+  @override
+  String toString() =>
+      'WentInUnseen($ask, $at${send == null ? '' : ', $send'})';
 }
 
 /// A handover to [to] failed (S650): the chat is back on the agent it

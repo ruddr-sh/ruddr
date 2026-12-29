@@ -3,6 +3,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
     show claudeCompaction, claudePrompt, claudeReply, claudeTurnEnd;
+import '../chats/support/pause_chats.dart' show noEarlierChats;
 import '../chats/support/pause_world.dart';
 import '../chats/support/pick_fixtures.dart';
 import '../chats/support/relaunch_fixtures.dart';
@@ -51,7 +52,7 @@ void main() {
       setUp(() async {
         clock = DateTime.now();
         // The look let go is this scenario's alone.
-        await noEarlierHeld(builder);
+        await noEarlierChats(builder);
       });
 
       /// Starts a server, on [after]'s hc when given, as a restart does.

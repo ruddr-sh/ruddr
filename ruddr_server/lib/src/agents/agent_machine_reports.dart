@@ -261,9 +261,12 @@ abstract final class _Reports {
         ),
       ),
       Typed(:final ask?) => _maybe(_ask(record, t, ask), _Handle.typed),
-      LaneAnswered(:final ask?) => _maybe(
+      LaneAnswered(:final ask?, :final unsure) => _maybe(
         _ask(record, t, ask),
-        _Handle.laneAnswered,
+        (it, o) => _Handle.laneAnswered(
+          unsure && it.isTurn ? it.copyWith(unsure: true) : it,
+          o,
+        ),
       ),
       LaneAnswered() => _Own.none,
       Sending(:final ask, :final form, :final send) => _maybe(
@@ -277,6 +280,7 @@ abstract final class _Reports {
         :final queued,
         :final line,
         :final whole,
+        :final draws,
       ) =>
         _took(
           record,
@@ -287,6 +291,7 @@ abstract final class _Reports {
           queued: queued,
           line: line,
           whole: whole,
+          draws: draws,
         ),
       Pulled(:final form, :final formBefore, :final at, :final line) => _pulled(
         record,
@@ -303,6 +308,7 @@ abstract final class _Reports {
         blocked: blocked,
       ),
       LeftInBox(:final ask) => _leftInBox(record, t, ask),
+      TookUnseen(:final ask) => _tookUnseen(record, t, ask, place),
       TurnsRead() => _Own.none,
       AsksRead(:final endedAt) => _asksRead(record, t, (
         place: place,
@@ -751,6 +757,7 @@ abstract final class _Reports {
     required bool queued,
     String? line,
     bool whole = false,
+    bool draws = true,
   }) {
     if (line != null && t.proven.containsKey(line)) return _Own.none;
     final lane = _untaken(record, t, null, null);
@@ -782,7 +789,7 @@ abstract final class _Reports {
         if (queued)
           ask.copyWith(waiting: true, queuedAt: at, queuedIn: place)
         else
-          _Handle.taken(ask, at, place, over: over, line: line),
+          _Handle.taken(ask, at, place, over: over, line: draws ? line : null),
         for (final it in before) _Handle.superseded(it),
         ..._Handle.turnsEnded(typedTurn),
         if (line == null)
@@ -987,7 +994,9 @@ abstract final class _Reports {
   /// The open turn asks on [t] that a start's read, its newest turn's end
   /// at [end], proves never went in (S296, R4): each asked by then that no
   /// line took, and that waits in no queue. The turn its typing opened goes
-  /// with it.
+  /// with it. What you sent, and what was held for it, isn't told so (S752):
+  /// a command may write no line, so its agent's box tells, once the server
+  /// looks ([TookUnseen], [LeftInBox]).
   static List<AskRec> _unprovenBy(
     AgentRecord record,
     TerminalRec t,
@@ -998,6 +1007,8 @@ abstract final class _Reports {
           it.isTurn &&
           it.takenAt == null &&
           !it.waiting &&
+          it.send == null &&
+          !(it.what == Typing.held && it.phase == AskPhase.typed) &&
           _askedBefore(it, end))
         it,
   ];
@@ -1055,6 +1066,40 @@ abstract final class _Reports {
       [ask, ...turns],
       (_) => [
         ask.copyWith(phase: AskPhase.refused),
+        ..._Handle.turnsEnded(turns),
+      ],
+    );
+  }
+
+  /// Turn ask [id] on [t], typed, whose message its agent took with no line of
+  /// it by [place] ([TookUnseen]; S752): it closes as taken then, and the
+  /// turn its typing began ends with it. Not one hc never said it typed, one
+  /// its transcript shows taken or in Claude's queue, nor while hc says [t]
+  /// works or asks, as its line may be on its way; at work beside its turn's
+  /// background shells alone, it rests.
+  static _Found _tookUnseen(
+    AgentRecord record,
+    TerminalRec t,
+    int id,
+    Place place,
+  ) {
+    final ask = _ask(record, t, id);
+    if (ask == null ||
+        !ask.isTurn ||
+        ask.phase != AskPhase.typed ||
+        ask.unsure ||
+        ask.takenAt != null ||
+        ask.waiting ||
+        t.asks ||
+        t.status == AgentState.working && !t.shells ||
+        t.status == AgentState.blocked) {
+      return _Own.none;
+    }
+    final turns = _turnsOf(record, ask);
+    return _Own(
+      [ask, ...turns],
+      (o) => [
+        _Handle.taken(ask, o.now, place, over: true),
         ..._Handle.turnsEnded(turns),
       ],
     );

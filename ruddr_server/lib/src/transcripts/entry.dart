@@ -623,6 +623,7 @@ final class Enqueued extends TranscriptEntry {
     this.yourWords,
     this.joined = const [],
     this.notes = const [],
+    this.mails = const [],
   });
 
   final String text;
@@ -641,6 +642,10 @@ final class Enqueued extends TranscriptEntry {
   /// The server's typed notes in it, each as its agent recorded it: itself,
   /// or those Claude's box joined (S697).
   final List<String> notes;
+
+  /// Other agents' messages in it, each as it was sent, out of hc's wrapper:
+  /// itself, or those Claude's box joined (S752).
+  final List<String> mails;
 
   /// Whether another agent sent it.
   final bool fromAgent;

@@ -307,6 +307,9 @@ final class AntigravityProgram extends AgentProgram {
   @override
   String get compactLine => '/compact';
 
+  @override
+  LostEnter get lostEnter => const LostEnter('Antigravity', antigravityBox);
+
   /// None: a typed `/model` saves your default model (S259's probe), so a
   /// pick goes in as a relaunch ([picksByRelaunch]).
   @override

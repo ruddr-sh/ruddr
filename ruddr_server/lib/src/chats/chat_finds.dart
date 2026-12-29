@@ -79,10 +79,26 @@ final class ChatFinds {
   }
 
   /// The decisions, pages and threads of chat [chatId]'s whose names hold
-  /// [words], or whose code they are, typed alone, the newest first.
+  /// [words], or whose code they are, typed alone, and your messages that
+  /// hold them and went in with no line of its transcripts, which its record
+  /// draws (S752), the newest first.
   Future<List<ChatFoundItem>> _cardsIn(int chatId, FindWords words) async {
     final found = <ChatFoundItem>[];
     for (final card in await transcripts.recordedLines?.call(chatId) ?? []) {
+      if (card.kind == ChatItemKind.userText) {
+        final said = messageWordsOf(FindScan.withoutImages(card.text ?? ''));
+        if (words.heldBy(said)) {
+          found.add(
+            _item(
+              card.id,
+              ChatFoundKind.yours,
+              card.at,
+              excerptOf(said, words),
+            ),
+          );
+        }
+        continue;
+      }
       final kind = switch (card.kind) {
         ChatItemKind.decisionCard => ChatFoundKind.decision,
         ChatItemKind.pageCard => ChatFoundKind.page,
