@@ -213,6 +213,27 @@ void main() {
       );
     });
 
+    testWidgets('when Pages is turned to pictures, closed and opened again, '
+        'then its pictures show with none asked for again (A729).', (
+      tester,
+    ) async {
+      await startWithPage(tester, backend, web);
+      await openPages(tester);
+      await turnStyle(tester);
+      await closeSidePanel(tester);
+      backend.picturesAsked.clear();
+
+      await openPages(tester);
+
+      expect(
+        (
+          shown: picturesShown(tester).length,
+          asked: backend.picturesAsked.length,
+        ),
+        (shown: 3, asked: 0),
+      );
+    });
+
     testWidgets(
       "when Pages is clicked, kestrel's other pages opened and its style button clicked twice, "
       "then each group shows as a gallery, kestrel's six other pages two pictures a line.",

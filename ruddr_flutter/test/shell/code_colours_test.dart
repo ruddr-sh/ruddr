@@ -206,7 +206,7 @@ void main() {
       });
 
       testWidgets(
-        'its colours drawn, then as many other texts read as the grammars keep, '
+        'its colours drawn, then another text read, the grammars keeping neither, '
         'when the theme turns dark, '
         'then the block draws StatelessWidget in the dark types’ colour.',
         (tester) async {
@@ -215,9 +215,8 @@ void main() {
           await showChat(tester, ChatState.search.id);
           await codeThreadAnswered(tester);
           await letPageSettle(tester);
-          for (var n = 1; n <= CodeGrammar.kept; n++) {
-            CodeGrammar.shared.read('// Another file, $n.', 'dart');
-          }
+          roomForColours(1);
+          CodeGrammar.shared.read('// Another file.', 'dart');
 
           setSystemBrightness(tester, Brightness.dark);
           await letPageSettle(tester);
@@ -227,6 +226,26 @@ void main() {
             threadColourOf(tester, CodeKind.type),
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's review given the window, its colours drawn, then another text read, the grammars keeping neither, "
+    'when the theme turns dark, '
+    'then line 12 draws watch in the dark methods’ colour (A729).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openPicker(tester, ReviewPage.backend());
+      roomForColours(1);
+      CodeGrammar.shared.read('// Another file.', 'dart');
+
+      setSystemBrightness(tester, Brightness.dark);
+      await letPageSettle(tester);
+
+      expect(
+        colourOf(tester, codeTextOf(line12), 'watch'),
+        codeColorOf(CodeKind.method, paletteOf(tester)),
       );
     },
   );

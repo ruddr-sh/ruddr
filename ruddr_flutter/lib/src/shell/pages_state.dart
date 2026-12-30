@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -22,6 +23,7 @@ import 'chat_models.dart' show modelPagesProvider;
 import 'decisions_state.dart';
 import 'kept_boxes.dart';
 import 'kept_follow.dart';
+import 'left_kept.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
 import 'page_web.dart';
@@ -1077,36 +1079,137 @@ List<Decision> questionsInPageOrder(
 }
 
 /// Version [key].$2 of page [key].$1, as rendered, its own script run
-/// (pages.md, *K4's results*): read once, off the window, and kept. It
-/// renders [key].$3, the file the version opens with
-/// ([AgentPageView.file]), as the window shows it: a Markdown page's is the
-/// page the server draws of it, never the Markdown itself, so that its
+/// (pages.md, *K4's results*): read once, off the window, and kept as long as
+/// a page that compared it shows, then among those you left
+/// ([pageChangesProvider]). It renders [key].$3, the file the version opens
+/// with ([AgentPageView.file]), as the window shows it: a Markdown page's is
+/// the page the server draws of it, never the Markdown itself, so that its
 /// changes are its blocks' (L245).
-final renderedPageProvider =
-    FutureProvider.family<List<RenderedElement>, (PageId, int, String)>((
-      ref,
-      key,
-    ) async {
+final renderedPageProvider = FutureProvider.autoDispose
+    .family<List<RenderedElement>, (PageId, int, String)>((ref, key) async {
       final (id, version, file) = key;
       final web = ref.watch(pageWebProvider);
       return web.render(await web.urlOf(id, version, file));
     }, retry: (_, _) => null);
 
+/// Two versions of a page to compare: the page, the older, the newer, and the
+/// file they open with.
+typedef PageVersions = (PageId, int, int, String);
+
+/// What the window keeps of the pages you left ([pagesLeftOf]).
+final pagesLeftKeptProvider = Provider(
+  (ref) => pagesLeftOf(ref, rendered: 8 * 1024 * 1024, changes: 1024 * 1024),
+);
+
+/// What's kept of the pages you left (A729): their versions as rendered, within
+/// [rendered] bytes, 8 MiB being those of some dozen pages; and, apart, what
+/// changed between them, a few paths a page, within [changes] bytes. What
+/// changed since you looked stays past those until you see it, so that a page
+/// you open again shows it in its first frame.
+({LeftKept<PageVersions> rendered, LeftKept<PageVersions> changes}) pagesLeftOf(
+  Ref ref, {
+  required int rendered,
+  required int changes,
+}) => (
+  rendered: LeftKept(within: rendered, keepsLast: false),
+  changes: LeftKept(
+    within: changes,
+    keepsLast: false,
+    waits: (versions) {
+      if (!ref.mounted) return false;
+      final (id, from, to, _) = versions;
+      final page = ref.read(agentPageProvider(id));
+      return page != null &&
+          !page.dropped &&
+          page.seenVersion == from &&
+          page.latestVersion == to;
+    },
+  ),
+);
+
 /// What changed in page [key].$1 from version [key].$2 to [key].$3, both as
 /// rendered from [key].$4, the file its versions open with
 /// ([renderedPageProvider]): none when they differ too much to compare.
-final pageChangesProvider =
-    FutureProvider.family<PageChanges, (PageId, int, int, String)>((
-      ref,
-      key,
-    ) async {
+///
+/// It stays while a page watches it, shown or kept built out of sight, and
+/// among the pages you left once none does ([pagesLeftOf]). The two versions
+/// stay beside it while a page shows it, and then among those you left: the
+/// next one published is compared with one of them, and so waits for its own
+/// rendering alone. One that failed goes as you leave it, and is read again as
+/// its page shows again.
+final pageChangesProvider = FutureProvider.autoDispose
+    .family<PageChanges, PageVersions>((ref, key) async {
       final (id, from, to, file) = key;
       if (from == to) return PageChanges.none;
-      final older = await ref.watch(
-        renderedPageProvider((id, from, file)).future,
-      );
-      final newer = await ref.watch(
-        renderedPageProvider((id, to, file)).future,
-      );
-      return changesOf(older, newer) ?? PageChanges.none;
+      ref.watch(pageWebProvider);
+      final kept = ref.read(pagesLeftKeptProvider);
+      final stays = ref.keepAlive();
+      // The window holds them, never this provider, which a page out of sight
+      // still watches: what's let go of them goes then too. Both asked for at
+      // once, so that one that a page showed a moment ago is still here.
+      final versions = [
+        for (final version in [from, to])
+          ref.container.listen(
+            renderedPageProvider((id, version, file)).future,
+            (_, _) {},
+          ),
+      ];
+      void letGo() {
+        for (final version in versions) {
+          version.close();
+        }
+      }
+
+      var rendered = 0;
+      var outlined = 0;
+      var shows = true;
+      var watches = 0;
+      void renderedLeft() {
+        if (shows || versions.first.closed) return;
+        kept.rendered.left(key, bytes: rendered, go: letGo);
+      }
+
+      void changesLeft() {
+        if (watches > 0) return;
+        kept.changes.left(key, bytes: outlined, go: stays.close);
+      }
+
+      ref
+        ..onCancel(() {
+          shows = false;
+          renderedLeft();
+        })
+        ..onResume(() {
+          shows = true;
+          kept.rendered.opened(key);
+        })
+        ..onAddListener(() {
+          watches++;
+          kept.changes.opened(key);
+        })
+        ..onRemoveListener(() {
+          watches--;
+          changesLeft();
+        })
+        // None may be let go while one goes.
+        ..onDispose(() {
+          kept.rendered.opened(key);
+          kept.changes.opened(key);
+          scheduleMicrotask(letGo);
+        });
+      try {
+        final [older, newer] = await Future.wait([
+          for (final version in versions) version.read(),
+        ]);
+        final changes = changesOf(older, newer) ?? PageChanges.none;
+        rendered = bytesOfRendered(older) + bytesOfRendered(newer);
+        outlined = bytesOfChanges(changes);
+        // Left before it was compared.
+        renderedLeft();
+        changesLeft();
+        return changes;
+      } catch (_) {
+        stays.close();
+        rethrow;
+      }
     }, retry: (_, _) => null);

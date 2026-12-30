@@ -934,6 +934,10 @@ class FakePageWeb implements PageWeb {
   final surfaces = <FakePageSurface>[];
   final renders = <Uri>[];
 
+  /// What each render waits for before it comes, as a page that takes long to
+  /// load, while set.
+  Future<void>? rendersWait;
+
   /// How the server fails each new surface's loads, as the app's server
   /// answers its view: with [status], and why, as the server said; none
   /// for loads that it serves (L256).
@@ -1112,6 +1116,7 @@ class FakePageWeb implements PageWeb {
   @override
   Future<List<RenderedElement>> render(Uri url) async {
     renders.add(url);
+    if (rendersWait case final wait?) await wait;
     final at = RegExp(r'^/p(\d+)/v(\d+)/(.+)$').firstMatch(url.path)!;
     final key = (PageId(int.parse(at[1]!)), int.parse(at[2]!), at[3]!);
     return rendered[key] ?? (throw StateError('no render of $url'));

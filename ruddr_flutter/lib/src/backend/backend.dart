@@ -53,6 +53,7 @@ import '../model/work.dart';
 
 import 'acts.dart';
 import 'clock.dart';
+import 'device_pictures.dart';
 import 'reach.dart';
 
 /// Your first note on an issue no chat holds yet (S591's `noteTo`; A429):
@@ -193,6 +194,10 @@ abstract interface class Backend {
   /// [room], or whole with none. At once where this device holds it, and
   /// read from the server only where it doesn't have it (A585).
   FutureOr<Picture> readPicture(String id, PictureAt at, {PictureRoom? room});
+
+  /// The pictures this device has, yours and the small ones the server draws
+  /// ([DevicePictures.drawn]).
+  DevicePictures get pictures;
 
   /// Presses [chat]'s agent's stop key, which ends its turn: what you queued
   /// goes in as its next one (SPEC §9.4).

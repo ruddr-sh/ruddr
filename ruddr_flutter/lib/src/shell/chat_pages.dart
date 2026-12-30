@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
+import '../backend/device_pictures.dart' show DevicePictures;
 import '../model/chat.dart';
 import '../model/chat_model.dart';
 import '../model/count_label.dart';
@@ -552,31 +553,36 @@ class PagesStyleNotifier extends Notifier<PagesStyle?> {
 }
 
 /// Version [key].$2 of page [key].$1 pictured in the dark theme, [key].$3
-/// true, or the light (S93): kept while the window runs once it comes, as
-/// a version's picture stays as it was taken; none while the server can't
-/// picture it, which a list asks again as it shows the page again.
+/// true, or the light (S93): held once it comes, as a version's picture stays
+/// as it was taken, while a list shows it, and among the device's pictures
+/// after ([DevicePictures.drawn]); none while the server can't picture it,
+/// which a list asks again as it shows the page again.
 final pagePictureProvider = FutureProvider.autoDispose
-    .family<Uint8List?, (PageId, int, bool)>((ref, key) async {
+    .family<Uint8List?, (PageId, int, bool)>((ref, key) {
       final (id, version, dark) = key;
-      final bytes = await ref
-          .watch(backendProvider)
-          .agentPagePicture(id, version, dark: dark);
-      if (bytes != null) ref.keepAlive();
+      final backend = ref.watch(backendProvider);
+      final (:bytes, :left) = backend.pictures.drawn(
+        'page ${id.value} v$version ${dark ? 'dark' : 'light'}',
+        () => backend.agentPagePicture(id, version, dark: dark),
+      );
+      ref.onDispose(left);
       return bytes;
     }, retry: (_, _) => null);
 
 /// The artifact at [key].$2, chat [key].$1's, pictured in the dark theme,
 /// [key].$4 true, or the light (S113), at its version [key].$3, which a
-/// publish moves on: kept while the window runs once it comes; none once
+/// publish moves on: held as a page's is ([pagePictureProvider]); none once
 /// its file has gone or while the server can't picture it, which a list
 /// asks again as it shows the artifact again.
 final artifactPictureProvider = FutureProvider.autoDispose
-    .family<Uint8List?, (ChatId, Uri, int?, bool)>((ref, key) async {
-      final (chat, url, _, dark) = key;
-      final bytes = await ref
-          .watch(backendProvider)
-          .artifactPicture(chat, url, dark: dark);
-      if (bytes != null) ref.keepAlive();
+    .family<Uint8List?, (ChatId, Uri, int?, bool)>((ref, key) {
+      final (chat, url, version, dark) = key;
+      final backend = ref.watch(backendProvider);
+      final (:bytes, :left) = backend.pictures.drawn(
+        'artifact ${chat.value} $url v$version ${dark ? 'dark' : 'light'}',
+        () => backend.artifactPicture(chat, url, dark: dark),
+      );
+      ref.onDispose(left);
       return bytes;
     }, retry: (_, _) => null);
 

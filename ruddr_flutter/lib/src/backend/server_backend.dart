@@ -1556,6 +1556,9 @@ final class ServerBackend implements Backend {
   FutureOr<Picture> readPicture(String id, PictureAt at, {PictureRoom? room}) =>
       _pictures.read(id, at, room: room);
 
+  @override
+  DevicePictures get pictures => _pictures.device;
+
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> interrupt(ChatId chat) async => _api.interrupt(_agentOf(chat));
