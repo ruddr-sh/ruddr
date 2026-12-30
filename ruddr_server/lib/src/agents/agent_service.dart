@@ -3900,7 +3900,7 @@ final class AgentService {
                   denied: ended?.denied ?? const [],
                 ) ??
                 const [])
-          taskOf(call),
+          taskOf(call.command, subagent: call.isSubagent),
       },
       failed: (error) {
         _log('chat $chatId\'s calls at its end weren\'t read: $error');
@@ -3934,6 +3934,7 @@ final class AgentService {
         .where((it) => it.pausedAt.isAtSameMomentAs(at))
         .lastOrNull
         ?.reason;
+    final (:commands, :subagents) = _workOf(owes?.commands);
     return restartLine(
       words: (owes?.paused ?? false)
           ? pausedWords
@@ -3941,7 +3942,8 @@ final class AgentService {
       at: now.isUtc ? at.toUtc() : at.toLocal(),
       now: now,
       turn: turn,
-      commands: _oldestFirst(owes?.commands),
+      commands: commands,
+      subagents: subagents,
       crons: crons,
       waited: switch (owes?.waited) {
         final it? => waitedWords(
@@ -3960,6 +3962,23 @@ final class AgentService {
     for (final task in [...?tasks]..sort())
       task.substring(task.indexOf(' ') + 1),
   ];
+
+  /// What [tasks] name, as [_oldestFirst] does: the commands, and the subagents
+  /// ([taskOf]).
+  static ({List<String> commands, List<String> subagents}) _workOf(
+    Set<String>? tasks,
+  ) {
+    return (
+      commands: _oldestFirst({
+        for (final task in {...?tasks})
+          if (!m.isSubagentTask(task)) task,
+      }),
+      subagents: _oldestFirst({
+        for (final task in {...?tasks})
+          if (m.isSubagentTask(task)) task,
+      }),
+    );
+  }
 
   /// Types [text], the server's own, into [terminal] for chat [chatId]'s
   /// record's [ask], in its lane (§22): hc's answer is the ask's. With
@@ -5099,7 +5118,7 @@ final class AgentService {
   /// end of chat `chatId`'s transcript still ran there, but what it `waited`
   /// on you to allow, and what you `denied` it (S699, S744;
   /// TranscriptService's): the list's, set once it's made. None without it.
-  Future<List<BackgroundCommand>> Function(
+  Future<List<LeftRun>> Function(
     int chatId, {
     m.WaitedFor? waited,
     List<m.WaitedFor> denied,
@@ -5131,10 +5150,10 @@ final class AgentService {
   /// tells nothing either.
   ///
   /// Returns all that runs under that process now, its subagents at work
-  /// among them, which its record counts as before S975 ([LeftRun.counted]),
-  /// oldest first, as the row shows them, once its record took them; none
-  /// with no live terminal; null for a read a switch or a new terminal
-  /// overtook, or that failed.
+  /// among them, which its record counts but those its turn waits for
+  /// ([LeftRun.counted]), oldest first, as the row shows them, once its record
+  /// took them; none with no live terminal; null for a read a switch or a new
+  /// terminal overtook, or that failed.
   Future<RunsNow?> readBackground(int chatId) {
     final read = leftRunning;
     final live = _moves.recordOf(chatId)?.liveTerminal;
@@ -5224,8 +5243,9 @@ final class AgentService {
     final created = _createdOf(chatId, terminal);
     return (
       running: {
-        for (final command in left.commands)
-          if (command.since.millisecondsSinceEpoch >= created) taskOf(command),
+        for (final run in left.runs)
+          if (run.counted && run.newestAt.millisecondsSinceEpoch >= created)
+            taskOf(run.command, subagent: run.isSubagent),
       },
       wakes: {
         for (final (:cron, :due, :since) in left.wakes)
@@ -5252,15 +5272,22 @@ final class AgentService {
       0;
 
   /// A background command's task, as its record counts it: when it
-  /// started and what it runs, nothing for one nothing names yet (S336).
-  static String taskOf(BackgroundCommand command) =>
-      '${command.since.toUtc().toIso8601String()} ${command.command ?? ''}';
+  /// started and what it runs, nothing for one nothing names yet (S336); and
+  /// where it's a [subagent] (S977), that, after when, so that a version from
+  /// before still reads its name.
+  static String taskOf(BackgroundCommand command, {bool subagent = false}) =>
+      '${command.since.toUtc().toIso8601String()}'
+      '${subagent ? m.subagentTaskMark : ''} ${command.command ?? ''}';
 
   /// What chat [chatId]'s record holds running in the background on its
   /// live terminal, oldest first: each task's command, as its row shows it
   /// ([taskOf]).
   List<String> backgroundRunning(int chatId) =>
       _oldestFirst(_moves.recordOf(chatId)?.liveTerminal?.tasks);
+
+  /// Those, the commands apart from the subagents (S977).
+  ({List<String> commands, List<String> subagents}) workLeftBy(int chatId) =>
+      _workOf(_moves.recordOf(chatId)?.liveTerminal?.tasks);
 
   /// Tells chat [chatId]'s record its transcripts were read since the
   /// server started (S133, S233): its live terminal's turns as they told
@@ -12654,7 +12681,7 @@ final class AgentService {
   /// starts fresh now, at rest, once it's back, as before; not when its
   /// record holds it for its next rest, as when a turn began meanwhile, or
   /// a Claude task of its runs, whose end brings it back (S368;
-  /// AgentProgram.commandsBringItBack).
+  /// AgentProgram.commandsBringItBack), or a subagent of its is at work (S977).
   ///
   /// Throws what [startFresh] throws, its new agent's launch's failure
   /// among it.

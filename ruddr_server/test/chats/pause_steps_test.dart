@@ -476,9 +476,9 @@ void main() {
         'Given a Claude chat whose turn waits on its subagent\'s run "Check the lexer" as Pause all was pulled at 18:42,',
         () {
           const line =
-              'You were paused at 18:43, ending your turn and the command you '
-              'had running, `Check the lexer`: look at what it had done '
-              'before you run it again, then continue where you stopped.';
+              'You were paused at 18:43, ending your turn and the subagent you '
+              'had at work, `Check the lexer`: look at what it had done '
+              'before you start it again, then continue where you stopped.';
           late PulledAgent agent;
 
           setUp(() async {

@@ -466,6 +466,11 @@ final class TranscriptService {
   /// The readers of what the subagents of its chats ran, each by its own
   /// transcript, the newest [_keptReaders] asked (S976).
   final _subagentReaders = <String, BackgroundReader>{};
+  static const _keptSubagentReaders = 32;
+
+  /// The own transcript of each subagent looked for so far, by its id, the
+  /// newest [_ranKeptOf]: found once, it stays there (S977).
+  final _subagentPaths = <String, String>{};
 
   /// Whether `run`, a subagent's of chat `chatId`'s whose end its agent doesn't
   /// tell, is at work now, null while nothing says: the list's, set once it's
@@ -481,7 +486,6 @@ final class TranscriptService {
         (String?, DateTime, RunEnding?, int?),
         ({String? path, int? length, RunEnded ended})
       >{};
-
   static const _endsKept = 512;
 
   /// The records of the subagents of each transcript whose pages asked them
@@ -1192,6 +1196,9 @@ final class TranscriptService {
   /// one its record says it was on last, [on] (S707), as another agent the
   /// chat had may have written since; else the chat's newest (S452). Null
   /// for one hc names no transcript of yet, or that isn't the chat's.
+  ///
+  /// A subagent whose own transcript tells its end is out of it too, where its
+  /// agent's may tell none (S977).
   Future<LeftRunning?> leftRunning(
     int chatId,
     String terminal, {
@@ -1207,7 +1214,9 @@ final class TranscriptService {
       path = on ?? (await transcriptsOf(chatId)).lastOrNull?.path;
     }
     if (path == null) return null;
-    return _readerAt(chat, path, await _agentAt(chat, path))?.left();
+    final agent = await _agentAt(chat, path);
+    final left = await _readerAt(chat, path, agent)?.left();
+    return left == null ? null : _endedAsTheyTell(left, path, agent);
   }
 
   /// The commands and the subagents' runs that the turn open at the end of
@@ -1224,7 +1233,7 @@ final class TranscriptService {
   /// work, of those there by the time it asked; nor a command after that one,
   /// which its agent begins once it's done. A transcript that tells no call's
   /// end holds a call once it ran, so there it names none as one waits.
-  Future<List<BackgroundCommand>> callsAtEnd(
+  Future<List<LeftRun>> callsAtEnd(
     int chatId, {
     WaitedFor? waited,
     List<WaitedFor> denied = const [],
@@ -1263,8 +1272,11 @@ final class TranscriptService {
       for (final call in ran)
         if (call.noStep != true &&
             (call.toolKind == ToolKind.run || call.toolKind == ToolKind.agent))
-          (
-            command: call.toolSummary,
+          LeftRun(
+            kind: call.toolKind == ToolKind.agent
+                ? BackgroundRunKind.subagent
+                : BackgroundRunKind.command,
+            words: call.toolSummary,
             code: call.toolSummaryCode,
             since: call.at,
           ),

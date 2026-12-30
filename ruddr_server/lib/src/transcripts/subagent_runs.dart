@@ -123,6 +123,11 @@ final class SubagentRuns {
       },
   };
 
+  /// Whether one its agent started ended by its own transcript alone, its
+  /// agent's telling it at work still: it's out of [all], and what its agent's
+  /// record counts is read again without it (S977).
+  bool get endedUntold => _runs.any((it) => it.subagent?.isOver ?? false);
+
   /// How many subagents' own transcripts it follows now.
   int get followed => _followedIn(_runs);
 
@@ -304,14 +309,19 @@ final class SubagentRuns {
 
 /// One subagent at work, as [SubagentRuns] follows it.
 final class _Subagent {
-  _Subagent(this.run, {required this.since});
+  _Subagent(this.run, {required this._since});
 
   /// It, as its agent's transcript told it last.
   LeftRun run;
 
   /// Since when it's at work: its start, or the task its agent gave it once its
-  /// own transcript had told its end.
-  final DateTime since;
+  /// own transcript had told its end, read before that task came or after it, as
+  /// once the server started again (S977).
+  DateTime get since => switch (overAt) {
+    final at? when !at.isBefore(_since) => run.newestAt,
+    _ => _since,
+  };
+  final DateTime _since;
 
   SubagentRecord? record;
 

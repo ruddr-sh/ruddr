@@ -173,8 +173,8 @@ void main() {
           );
         });
 
-        test('then its chat\'s record counts none.', () {
-          expect(left.commands, isEmpty);
+        test('then its chat\'s record counts it (S977).', () {
+          expect(left.commands.single.command, 'Read one note');
         });
       });
 
@@ -217,8 +217,8 @@ void main() {
           expect((run.id, run.kind), ('45693', command));
         });
 
-        test('then its chat\'s record counts the command alone.', () {
-          expect(left.commands, hasLength(1));
+        test('then its chat\'s record counts both (S977).', () {
+          expect(left.commands, hasLength(2));
         });
       });
     },

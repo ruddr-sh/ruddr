@@ -144,6 +144,47 @@ void main() {
     );
 
     test(
+      'when WSL restarted, ending its subagent "count_txt" alone, '
+      'then its line calls it a subagent, and asks to look at what it had done before it starts it again (S977).',
+      () {
+        expect(
+          restartLine(
+            words: 'WSL restarted',
+            at: at,
+            now: now,
+            turn: false,
+            commands: const [],
+            subagents: const ['count_txt'],
+          ),
+          'WSL restarted at 22:17, ending the subagent you had at work, '
+          '`count_txt`: look at what it had done before you start it again, and '
+          'go on from there.',
+        );
+      },
+    );
+
+    test(
+      'when WSL restarted, ending `sleep 300` and two subagents, '
+      'then its line names the command and the subagents apart (S977).',
+      () {
+        expect(
+          restartLine(
+            words: 'WSL restarted',
+            at: at,
+            now: now,
+            turn: false,
+            commands: const ['sleep 300'],
+            subagents: const ['Count the notes', 'Check the parser'],
+          ),
+          'WSL restarted at 22:17, ending the command you had running, `sleep '
+          '300`, and the 2 subagents you had at work, `Count the notes` and '
+          '`Check the parser`: look at what they had done before you start any '
+          'of them again, and go on from there.',
+        );
+      },
+    );
+
+    test(
       'when a pause ended its turn there, and `sleep 600` with it, '
       'then its line says that it was paused, and what that ended (handbrake/p1 A).',
       () {

@@ -1299,6 +1299,80 @@ void main() {
   );
 
   group(
+    'Given a Codex agent resting on "t1" whose subagent count_txt is at work,',
+    () {
+      late AgentRun run;
+      late int mark;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1', kind: AgentKind.codex)
+          ..ask(
+            const BackgroundRead(
+              't1',
+              running: {'2026-12-29T18:07:14.703Z#subagent count_txt'},
+            ),
+          );
+        mark = run.effects.length;
+      });
+
+      test(
+        'when you start it fresh, '
+        'then its terminal goes on, its fresh start owed (S977).',
+        () {
+          run.ask(const StartFresh());
+
+          expect(
+            [run.record.choices.fresh, run.effects.sublist(mark)],
+            [true, isNot(contains(isA<EndTerminal>()))],
+          );
+        },
+      );
+
+      test(
+        'when its role starts it fresh, '
+        'then its terminal goes on, its fresh start owed (S977).',
+        () {
+          run.ask(const StartFresh(byRole: true));
+
+          expect(
+            [run.record.choices.fresh, run.effects.sublist(mark)],
+            [true, isNot(contains(isA<EndTerminal>()))],
+          );
+        },
+      );
+
+      test(
+        'when you pick Claude for its chat and send it your message, '
+        'then its terminal goes on, the move owed (S977).',
+        () {
+          run.askAll(const [
+            PickAgent(NextChoice(AgentKind.claude)),
+            YourMessage(handsOver: true),
+          ]);
+
+          expect(
+            [run.record.handsOver, run.effects.sublist(mark)],
+            [true, isNot(contains(isA<EndTerminal>()))],
+          );
+        },
+      );
+
+      test(
+        'when you start it fresh, then count_txt ends, '
+        'then its terminal ends for its fresh start (S977).',
+        () {
+          run.askAll([
+            const StartFresh(),
+            const BackgroundRead('t1', running: {}),
+          ]);
+
+          expect(run.effects.sublist(mark), contains(const EndTerminal('t1')));
+        },
+      );
+    },
+  );
+
+  group(
     'Given a Codex agent resting on "t1" that left its command "b1" running past its turn (S368: chat 9\'s fresh start),',
     () {
       late AgentRun run;

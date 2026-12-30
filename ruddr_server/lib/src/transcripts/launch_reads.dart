@@ -198,9 +198,9 @@ final class LeftRun {
 
   /// Whether its chat's record counts it among what its agent left running
   /// (AgentService.taskOf), which a launch at its rest waits for and a
-  /// restart names: a command, and a background subagent of Claude's or
-  /// Grok's as it's started. Never one a turn waits for, one of Codex's, one
-  /// started again, nor what a subagent started (S977).
+  /// restart names (S977): a command, and a subagent at work beside its turns.
+  /// Never one a turn waits for, which is that turn's, nor what a subagent
+  /// started, which is its own.
   final bool counted;
 
   bool get isSubagent => kind == BackgroundRunKind.subagent;
@@ -210,8 +210,10 @@ final class LeftRun {
       (call != null && call == other.call) ||
       (id != null && id == other.id && since == other.since);
 
-  /// It, as its chat's record counts it.
-  BackgroundCommand get command => (command: words, code: code, since: since);
+  /// It, as its chat's record counts it: since the newest its agent had it do,
+  /// as a process counts what it started ([newestAt]).
+  BackgroundCommand get command =>
+      (command: words, code: code, since: newestAt);
 
   LeftRun copyWith({
     String? id,

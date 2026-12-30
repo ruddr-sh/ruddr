@@ -44,11 +44,12 @@ const pausedWords = 'you were paused';
 /// startup.md, The agents after a restart): when that terminal ended, [at],
 /// its day too when that isn't [now]'s, and of what, a restart in its
 /// [words] ([restartWords]), a pause in its own ([pausedWords]; S699), or
-/// with none that it ended; its [turn] and the [commands] it had left running past it, by
-/// their names, the first three and how many more; and what that asks of
-/// it: before it runs one again, to look at what that one had done, as one
-/// that had pushed or paid already would do it twice (S866). A command
-/// nothing names is empty. Its [crons], which its resume
+/// with none that it ended; its [turn], the [commands] it had left running past
+/// it and the [subagents] it had at work, by their names, the first three of each
+/// and how many more, each called what it is, as an agent told of a command looks
+/// for one (S977); and what that asks of it: before it runs or starts one again,
+/// to look at what that one had done, as one that had pushed or paid already
+/// would do it twice (S866). A command nothing names is empty. Its [crons], which its resume
 /// brought back on their own (S452's probe), it names so that it sets none
 /// of them again. The wakes it had set it names none of: those are its
 /// loop's at its own pace, which Ruddr sets again itself once it rests
@@ -58,9 +59,15 @@ const pausedWords = 'you were paused';
 /// - "WSL restarted at 22:17, ending the command you had running, `git
 ///   push`: look at what it had done before you run it again, and go on from
 ///   there."
+/// - "WSL restarted at 22:17, ending the subagent you had at work, `count_txt`:
+///   look at what it had done before you start it again, and go on from
+///   there."
 /// - "WSL restarted at 22:17, ending your turn and the 5 commands you had
 ///   running, `a`, `b`, `c` and 2 more: look at what they had done before you
 ///   run any of them again, then continue where you stopped."
+/// - "WSL restarted at 22:17, ending the command you had running, `sleep 300`,
+///   and the subagent you had at work, `count_txt`: look at what they had done
+///   before you start any of them again, and go on from there."
 /// - "You were paused at 18:42, ending your turn and the command you had
 ///   running, `sleep 600`: look at what it had done before you run it again,
 ///   then continue where you stopped."
@@ -79,21 +86,31 @@ String restartLine({
   required DateTime now,
   required bool turn,
   required List<String> commands,
+  List<String> subagents = const [],
   bool crons = false,
   String? waited,
 }) {
   final clock = timeInWords(at, now: now);
-  final ended = wordList([
+  final left = [
+    if (commands.isNotEmpty) commandsWords(commands),
+    if (subagents.isNotEmpty) subagentsWords(subagents),
+  ].join(', and ');
+  final ended = [
     // What it waited for says it was in its turn.
     if (turn && waited == null) 'your turn',
-    if (commands.isNotEmpty) commandsWords(commands),
-  ]);
+    if (left.isNotEmpty) left,
+  ].join(commands.isEmpty || subagents.isEmpty ? ' and ' : ', ');
+  // Both at once are started again, as one says of either.
+  final (one, again) = subagents.isEmpty
+      ? ('command', 'run')
+      : ('subagent', 'start');
   // One allowed or not beside it is a command too: "it" would be either.
-  final looks = switch (commands.length) {
+  final looks = switch (commands.length + subagents.length) {
     0 => null,
-    1 when waited == null => 'look at what it had done before you run it again',
-    1 => 'look at what that command had done before you run it again',
-    _ => 'look at what they had done before you run any of them again',
+    1 when waited == null =>
+      'look at what it had done before you $again it again',
+    1 => 'look at what that $one had done before you $again it again',
+    _ => 'look at what they had done before you $again any of them again',
   };
   final asks = switch ((looks, turn)) {
     (final looks?, true) => '$looks, then continue where you stopped',
@@ -185,6 +202,22 @@ String commandsWords(
   final names? => '${_countOf(commands, running)}, $names',
   null => _countOf(commands, running),
 };
+
+/// The [subagents] an agent had at work, by their names, as [commandsWords] names
+/// its commands (S977): "the subagent you had at work, `count_txt`", or as
+/// [atWork] says it.
+String subagentsWords(
+  List<String> subagents, {
+  String atWork = 'you had at work',
+}) {
+  final count = subagents.length == 1
+      ? 'the subagent $atWork'
+      : 'the ${subagents.length} subagents $atWork';
+  return switch (_namesOf(subagents)) {
+    final names? => '$count, $names',
+    null => count,
+  };
+}
 
 /// How many [commands], as [running] says of them: "the command you had
 /// running".

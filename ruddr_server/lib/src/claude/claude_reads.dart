@@ -580,7 +580,6 @@ final class _TaskScan extends TranscriptScan {
                 since: entryTime(json['timestamp']),
                 agentType: before?.agentType,
                 model: before?.model,
-                counted: false,
               ),
             );
           }
