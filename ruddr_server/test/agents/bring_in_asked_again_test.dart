@@ -117,7 +117,7 @@ void main() {
       );
 
       test(
-        'Given Claude\'s session "Check the build", running nowhere, with hc holding the launch reply, '
+        'Given Claude\'s session "Check the build", at rest in a process of its own, with hc holding the launch reply, '
         'when you bring it in, and again as hc runs its agent, '
         'then the second answer is the chat of the first, loading, the session\'s one chat.',
         () async {
@@ -126,6 +126,7 @@ void main() {
           final folder = await homes.folder('loading-again');
           final session = newSession();
           await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           final asked = Completer<void>();
           final reply = Completer<void>();
           final usual = world.core.onCall;
@@ -156,7 +157,38 @@ void main() {
       );
 
       test(
-        'Given Claude\'s session "Lead it" busy in a process of its own, brought in and waiting for its turn there, and Claude\'s "Follow it" in its folder, running nowhere, '
+        'Given Claude\'s session "Check the build", running nowhere, '
+        'when you bring it in, and again, '
+        'then the second answer is the chat of the first, in already, the session\'s one chat.',
+        () async {
+          final homes = await OutsideHomes.create();
+          final world = await worldOn(homes);
+          final folder = await homes.folder('at-rest-again');
+          final session = newSession();
+          await homes.claudeSession(session, cwd: folder);
+          final request = LaunchRequest(
+            kind: AgentKind.claude,
+            cwd: folder,
+            session: session,
+          );
+
+          final first = await world.agents.beginBringIn(request);
+          final again = await world.agents.beginBringIn(request);
+
+          expect(
+            (
+              again.outcome,
+              again.chatId,
+              again.coming,
+              chatsOf(world, session),
+            ),
+            (BringInOutcome.alreadyIn, first.chatId, null, 1),
+          );
+        },
+      );
+
+      test(
+        'Given Claude\'s session "Lead it" busy in a process of its own, brought in and waiting for its turn there, and Claude\'s "Follow it" at rest in a process of its own, in its folder, '
         'when you drop "Follow it" onto the first one\'s chat, twice, '
         'then the second answer is the member of the first, in after its coordinator, the session\'s one chat.',
         () async {
@@ -170,6 +202,7 @@ void main() {
             cwd: folder,
             firstMessage: 'Follow it',
           );
+          await homes.claudeRuns(follow);
           final process = await OutsideProcess.start();
           await homes.record(
             process.pid,

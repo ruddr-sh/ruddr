@@ -54,6 +54,7 @@ final class LaunchRec extends AgentRec {
     this.kind = LaunchKind.first,
     this.first = false,
     this.comingIn,
+    this.inLine = false,
     this.phase = LaunchPhase.sent,
     this.terminal,
     this.deadline,
@@ -74,6 +75,10 @@ final class LaunchRec extends AgentRec {
 
   /// A bring-in's wait where it runs, until its terminal comes.
   final ComingIn? comingIn;
+
+  /// Whether that wait is for its turn to load (S944; LoadLine): its session
+  /// is held back by nothing else, and nothing of it was launched yet.
+  final bool inLine;
   final LaunchPhase phase;
 
   /// Its terminal, once hc answered.
@@ -114,6 +119,7 @@ final class LaunchRec extends AgentRec {
     LaunchPhase? phase,
     Object? terminal = _keep,
     Object? comingIn = _keep,
+    bool? inLine,
     Object? deadline = _keep,
     int? expiredSeq,
     bool? over,
@@ -126,6 +132,7 @@ final class LaunchRec extends AgentRec {
     comingIn: identical(comingIn, _keep)
         ? this.comingIn
         : comingIn as ComingIn?,
+    inLine: inLine ?? this.inLine,
     phase: phase ?? this.phase,
     terminal: identical(terminal, _keep) ? this.terminal : terminal as String?,
     deadline: identical(deadline, _keep)
@@ -144,6 +151,7 @@ final class LaunchRec extends AgentRec {
     'kind': kind.name,
     if (first) 'first': true,
     'comingIn': ?comingIn?.name,
+    if (inLine) 'inLine': true,
     'phase': phase.name,
     'terminal': ?terminal,
     'deadline': ?deadline?.toJson(),
@@ -162,6 +170,7 @@ final class LaunchRec extends AgentRec {
       final String step => _known(ComingIn.values, step),
       _ => null,
     },
+    inLine: json['inLine'] == true,
     phase: _known(LaunchPhase.values, json['phase']),
     terminal: json['terminal'] as String?,
     deadline: _deadline(json['deadline']),

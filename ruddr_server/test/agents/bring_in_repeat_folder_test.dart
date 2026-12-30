@@ -84,11 +84,13 @@ void main() {
           elsewhere = await world.homes.folder('elsewhere-live');
           session = newSession();
           await world.homes.claudeSession(session, cwd: folder);
+          await world.homes.claudeRuns(session);
           final agent = (await world.agents.bringIn(
             LaunchRequest(
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           )).agent;
           await until(() => world.agents.agents.containsKey(agent.id));
@@ -151,6 +153,7 @@ void main() {
           elsewhere = await world.homes.folder('elsewhere-stuck');
           session = newSession();
           await world.homes.claudeSession(session, cwd: folder);
+          await world.homes.claudeRuns(session);
           world.loseNextRun = true;
           final launching = world.wait.run(
             () => world.answer.run(
@@ -160,6 +163,7 @@ void main() {
                     kind: AgentKind.claude,
                     cwd: folder,
                     session: session,
+                    stop: true,
                   ),
                 ),
               ),

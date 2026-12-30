@@ -278,6 +278,30 @@ final class OutsideHomes {
     );
   }
 
+  /// Runs Claude's session [id] at rest in a process of its own, outside the
+  /// app: one brought in stops there, and its agent loads it here at once,
+  /// where one that runs nowhere comes in at rest (S944). With [working], a
+  /// turn of its goes on there, until [claudeRests].
+  Future<OutsideProcess> claudeRuns(String id, {bool working = false}) async {
+    final process = await OutsideProcess.start();
+    await record(
+      process.pid,
+      sessionId: id,
+      procStart: process.procStart,
+      status: working ? 'busy' : 'idle',
+    );
+    return process;
+  }
+
+  /// Ends the turn of Claude's session [id] in [process] ([claudeRuns]).
+  Future<void> claudeRests(String id, OutsideProcess process) =>
+      record(process.pid, sessionId: id, procStart: process.procStart);
+
+  /// Opens Codex's thread [id] in a process of its own, as Codex Desktop does,
+  /// which holds its writer lock till it's closed ([OutsideProcess.close]).
+  Future<OutsideProcess> codexOpens(String id) =>
+      OutsideProcess.start(holding: '$codex/thread-writer-locks/$id.lock');
+
   /// Removes the record of [pid], as Claude does when it ends.
   Future<void> removeRecord(int pid) async {
     final file = File('$claude/sessions/$pid.json');
@@ -349,6 +373,12 @@ while True:
 
   /// Its exit code once it ended.
   int? exitCode;
+
+  /// Closes it, as you close Codex Desktop, and waits for its end.
+  Future<void> close() async {
+    Process.killPid(pid);
+    await _process.exitCode.timeout(hangAfter);
+  }
 
   int get pid => _process.pid;
 

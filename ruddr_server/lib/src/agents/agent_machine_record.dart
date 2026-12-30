@@ -893,6 +893,7 @@ final class AgentRecord {
     this.versionMoves = const [],
     this.yoursFirst = false,
     this.forYou,
+    this.cameAtRest = false,
   });
 
   /// When it entered its stand.
@@ -945,6 +946,12 @@ final class AgentRecord {
   /// one of theirs waited for your answer ([waitsOnYou]), until all that's
   /// held for it went in.
   final bool yoursFirst;
+
+  /// Whether its session came in at rest (S944; agents.md, *Bring in*): it
+  /// ran nowhere, so no agent was started for it here. Until its first
+  /// terminal it stands [asleep], as a restart leaves one, with that session
+  /// to start on.
+  final bool cameAtRest;
 
   // The records the rest is worked out from.
 
@@ -1163,12 +1170,17 @@ final class AgentRecord {
   bool get comingPaused =>
       starting?.comingIn != null && liveTerminal == null && donePause != null;
 
+  /// Whether the session it brings in has yet to run here (S944): it waits to
+  /// come in, or came in at rest and nothing has started it.
+  bool get yetToRunHere =>
+      !hadTerminal && (cameAtRest || starting?.comingIn != null);
+
   /// Whether its latest agent has begun nothing yet (S696): no turn, and no
   /// session named, which Codex names only as its first turn begins. Paused
   /// so, it starts anew as it's resumed.
   bool get yetToBegin => switch (latestTerminal) {
     final t? => !t.session && !turns.any((it) => it.terminal == t.address),
-    null => true,
+    null => !cameAtRest,
   };
 
   /// Whether its live agent began a session of its own that took nothing
@@ -1717,22 +1729,23 @@ final class AgentRecord {
   }
 
   /// Whether [launch] brings in a session no agent has had in here yet
-  /// (S693; [TerminalRec.loads]): its first launch on one, or a resume after
-  /// a terminal that never loaded it.
+  /// (S693; [TerminalRec.loads]): its first launch on one, the first of one
+  /// that came in at rest (S944), or a resume after a terminal that never
+  /// loaded it.
   bool bringsIn(LaunchRec launch) =>
       launch.session &&
       switch (launch.kind) {
         LaunchKind.first => true,
         LaunchKind.resume => switch (latestTerminal) {
           final t? => t.loads && !t.firstStatus,
-          null => false,
+          null => cameAtRest,
         },
         LaunchKind.fresh || LaunchKind.undo || LaunchKind.handover => false,
       };
 
   /// Whether it has a session to resume: its latest terminal named one, or
-  /// runs on the one it had.
-  bool get hasSession => latestTerminal?.session ?? false;
+  /// runs on the one it had; or it came in at rest, with none yet (S944).
+  bool get hasSession => latestTerminal?.session ?? cameAtRest;
 
   /// Whether its session has nothing in it, as this record knows it (S770):
   /// it had none as its latest terminal took it ([TerminalRec.blank]), and
@@ -2287,6 +2300,7 @@ final class AgentRecord {
     versionMoves: versionMoves ?? this.versionMoves,
     yoursFirst: yoursFirst ?? this.yoursFirst,
     forYou: identical(forYou, _keep) ? this.forYou : forYou as ForYou?,
+    cameAtRest: cameAtRest,
   );
 
   /// Every record it holds, of every kind.
@@ -2332,6 +2346,7 @@ final class AgentRecord {
       'versionMoves': [for (final it in versionMoves) it.toJson()],
     if (yoursFirst) 'yoursFirst': true,
     'forYou': ?forYou?.toJson(),
+    if (cameAtRest) 'cameAtRest': true,
   };
 
   /// The record [json] stored, as a restart restores it: its records and
@@ -2377,6 +2392,7 @@ final class AgentRecord {
         final Map<Object?, Object?> forYou => ForYou.fromJson(forYou.cast()),
         _ => null,
       },
+      cameAtRest: json['cameAtRest'] == true,
     );
   }
 

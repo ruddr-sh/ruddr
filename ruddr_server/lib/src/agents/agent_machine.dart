@@ -317,6 +317,23 @@ abstract final class AgentMachine {
         'its project is being renamed: start it once its folder moved',
       );
     }
+    // At rest, with nothing to start, whether Pause all stands or not (S944).
+    if (move is BringInAtRest) {
+      return Moved(
+        _atRest(move, world),
+        logs: [
+          MoveLog(
+            move: 'bringIn',
+            cause: move.cause,
+            at: world.now,
+            from: null,
+            to: AgentPhase.paused,
+          ),
+        ],
+        effects: const [],
+        stores: true,
+      );
+    }
     if (world.allPaused && move.cause.who != Asker.you) {
       final waits = _first(move, world, launches: move is BringIn);
       final held = _Step(waits, const Pause(why: PauseCause.pauseAll), world);
@@ -374,13 +391,33 @@ abstract final class AgentMachine {
           at: move is BringIn ? null : world.now,
           // A bring-in runs on the session it brings in, as its row has
           // it: Detach pauses it there (S168, detach_test).
-          session: switch (move) {
-            BringIn() => true,
-            FirstLaunch(:final session) => session,
-          },
+          session: move is BringIn,
         ),
     ],
   );
+
+  /// The record of a session that comes in at rest (S944), as a restart
+  /// leaves an agent that was ([AgentRecord.asleep]; S783).
+  static AgentRecord _atRest(BringInAtRest move, AgentWorld world) =>
+      AgentRecord(
+        since: world.now,
+        cause: move.cause,
+        kind: move.kind,
+        nextId: 2,
+        pausedAt: world.now,
+        pauses: const [
+          PauseRec(
+            1,
+            attempt: 1,
+            cause: PauseCause.server,
+            goal: PauseGoal.paused,
+            step: PauseStep.stop,
+            phase: PausePhase.done,
+            rests: true,
+          ),
+        ],
+        cameAtRest: true,
+      );
 
   /// Whether [move] is a report, hc's word, the lane's, the transcript's
   /// or a wait's end, or the records squared with hc, rather than a

@@ -211,7 +211,7 @@ final class StartReads {
 
   /// Where chat [chatId] stands among the chats that show: the later the
   /// show, the higher; 0 for one that doesn't.
-  int _placeOf(int chatId) {
+  int placeOf(int chatId) {
     if (_forDevice) {
       final shown = _shown.devices[_device];
       return shown != null && shown.chatId == chatId ? shown.place : 0;
@@ -223,7 +223,7 @@ final class StartReads {
     return place;
   }
 
-  bool _shows(int chatId) => _placeOf(chatId) > 0;
+  bool _shows(int chatId) => placeOf(chatId) > 0;
 
   /// Whether a shown chat's read, or its own, runs, or a shown chat's read
   /// waits to be ready: the others wait.
@@ -291,7 +291,7 @@ final class StartReads {
   /// Which of [a] and [b] goes first: the chat shown latest, then the most
   /// recently active, then the one asked first.
   _Read _first(_Read a, _Read b) {
-    final shown = _placeOf(a.chatId).compareTo(_placeOf(b.chatId));
+    final shown = placeOf(a.chatId).compareTo(placeOf(b.chatId));
     if (shown != 0) return shown > 0 ? a : b;
     final active = switch ((activityOf(a.chatId), activityOf(b.chatId))) {
       (final at?, final bt?) => at.compareTo(bt),

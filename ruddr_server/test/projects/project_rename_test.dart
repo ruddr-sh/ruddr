@@ -2476,10 +2476,6 @@ void main() {
                 session: found.session,
               ),
             );
-            await until(
-              () => agents.agentOf(brought.chatId)?.live ?? false,
-              what: 'its Grok terminal',
-            );
             runsIn = agents.chat(brought.chatId)?.cwd;
           });
 
@@ -2499,7 +2495,7 @@ void main() {
 
     group(
       'Given project notes, renamed to ledger since, '
-      'and Grok\'s session "Count the files" that ran in notes outside Ruddr before, brought in from Bring in under ledger, its agent ended since,',
+      'and Grok\'s session "Count the files" that ran in notes outside Ruddr before, brought in from Bring in under ledger, its agent started and ended since,',
       () {
         const session = 'c0ffee00-0000-4000-8000-00000000038c';
         late RenameWorld world;
@@ -2528,10 +2524,7 @@ void main() {
             ),
           );
           chatId = brought.chatId;
-          await until(
-            () => agents.agentOf(chatId)?.live ?? false,
-            what: 'its Grok terminal',
-          );
+          await agents.resume(chatId);
           world.chats.terminals.exit(agents.agentOf(chatId)!.id, exitCode: 0);
           await until(
             () => agents.agentOf(chatId)?.live != true,

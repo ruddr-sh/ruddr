@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' show Asker;
 import 'package:ruddr_server/src/codex/codex_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../chats/support/pause_chats.dart' show holdNoChat, noEarlierChats;
+import '../chats/support/pause_chats.dart'
+    show holdNoChat, idleChat, noEarlierChats;
 import '../chats/support/pause_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -119,6 +121,137 @@ void main() {
       );
 
       group(
+        'Given a Claude session at work in a process of its own, brought in, and Pause all pulled as it waits for that turn\'s end,',
+        () {
+          late OutsideHomes homes;
+          late PauseWorld world;
+          late OutsideProcess there;
+          late String session;
+          late int chatId;
+
+          setUp(() async {
+            await holdNoChat(builder);
+            homes = await OutsideHomes.create();
+            world = await PauseWorld.start(
+              builder,
+              outside: homes.sessions,
+              sessionPoll: const Duration(milliseconds: 20),
+            );
+            world.terminals.outside = homes.sessions;
+            final folder = await homes.folder('at-work-there');
+            session = newSession();
+            await homes.claudeSession(session, cwd: folder);
+            there = await homes.claudeRuns(session, working: true);
+            chatId = (await world.agents.beginBringIn(
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: folder,
+                session: session,
+              ),
+            )).chatId;
+            await until(
+              () => world.list.rowOf(chatId)?.comingIn == ComingIn.afterTurn,
+              what: 'its session waiting for its turn\'s end',
+            );
+            await world.pauses.pauseAll();
+            await until(
+              () => world.agents.heldByAll(chatId),
+              what: 'its chat held',
+            );
+          });
+
+          test(
+            'when its turn there ends, and another you bring in after that is in, '
+            'then its process there runs on, nothing of it started here.',
+            () async {
+              await homes.claudeRests(session, there);
+              final other = newSession();
+              final folder = await homes.folder('brought-in-after');
+              await homes.claudeSession(other, cwd: folder);
+              final otherThere = await homes.claudeRuns(other, working: true);
+              final otherChat = (await world.agents.beginBringIn(
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: folder,
+                  session: other,
+                ),
+              )).chatId;
+              await homes.claudeRests(other, otherThere);
+              await until(
+                () => world.runsOf(otherChat).isNotEmpty,
+                what: 'the other in',
+              );
+
+              expect(
+                (there.running, world.runsOf(chatId).length),
+                (true, 0),
+              );
+            },
+          );
+
+          test(
+            'when its turn there ends, and you pull Resume all, '
+            'then it comes in, launched once, its process there ended.',
+            () async {
+              await homes.claudeRests(session, there);
+              await world.pauses.resumeAll();
+              await until(
+                () => world.agents.rowOf(chatId)?.hcAddress != null,
+                what: 'its terminal',
+              );
+
+              expect(
+                (there.running, world.runsOf(chatId).length),
+                (false, 1),
+              );
+            },
+          );
+        },
+      );
+
+      test(
+        'Given a chat at rest that Pause all holds, and Claude\'s session "Check the build", running nowhere, '
+        'when an agent brings that session in, '
+        'then it\'s in at rest, nothing of it held or started (S944).',
+        () async {
+          await holdNoChat(builder);
+          final homes = await OutsideHomes.create();
+          final folder = await homes.folder('at-rest-under-pause-all');
+          final session = newSession();
+          await homes.claudeSession(session, cwd: folder);
+          final world = await PauseWorld.start(
+            builder,
+            outside: homes.sessions,
+          );
+          final (held, _) = await idleChat(world, 's944-held');
+          await world.pauses.pauseAll();
+          await until(
+            () => world.agents.heldByAll(held.chatId),
+            what: 'the chat held by Pause all',
+          );
+
+          final start = await world.agents.beginBringIn(
+            LaunchRequest(
+              kind: AgentKind.claude,
+              cwd: folder,
+              session: session,
+            ),
+            by: Asker.agent,
+          );
+
+          expect(
+            (
+              start.coming,
+              world.agents.asleep(start.chatId),
+              world.agents.heldByAll(start.chatId),
+              world.runsOf(start.chatId).length,
+            ),
+            (null, true, false, 0),
+          );
+        },
+      );
+
+      group(
         'Given a Claude session brought in, idle to hc and yet to load, with "Go on." sent to it,',
         () {
           late PauseWorld world;
@@ -130,6 +263,7 @@ void main() {
             final folder = await homes.folder('paused-while-loading');
             final session = newSession();
             await homes.claudeSession(session, cwd: folder);
+            await homes.claudeRuns(session);
             world = await PauseWorld.start(builder, outside: homes.sessions);
             world.terminals
               ..outside = homes.sessions
@@ -140,6 +274,7 @@ void main() {
                 kind: AgentKind.claude,
                 cwd: folder,
                 session: session,
+                stop: true,
               ),
             )).agent;
             await world.agents.sendToChat(loading.chatId, 'Go on.');
@@ -223,6 +358,7 @@ void main() {
             final folder = await homes.folder('paused-never-loaded');
             final session = newSession();
             await homes.claudeSession(session, cwd: folder);
+            await homes.claudeRuns(session);
             world = await PauseWorld.start(
               builder,
               outside: homes.sessions,
@@ -237,6 +373,7 @@ void main() {
                 kind: AgentKind.claude,
                 cwd: folder,
                 session: session,
+                stop: true,
               ),
             )).agent;
             await until(

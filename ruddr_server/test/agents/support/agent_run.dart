@@ -48,6 +48,18 @@ final class AgentRun {
     return AgentRun._(first.record, machineEpoch, first)..allPaused = allPaused;
   }
 
+  /// One whose session ran nowhere as you brought it in (S944): at rest, no
+  /// agent of its own yet.
+  factory AgentRun.cameAtRest() {
+    final first =
+        AgentMachine.first(
+              const BringInAtRest(AgentKind.claude),
+              AgentWorld(now: machineEpoch),
+            )
+            as Moved;
+    return AgentRun._(first.record, machineEpoch, first);
+  }
+
   /// A launched one whose terminal [terminal] reported idle, its session
   /// known: Resting; with [leftRunning], that command of its running in the
   /// background still, which is work a pause ends (S783).

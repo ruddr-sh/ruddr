@@ -130,6 +130,7 @@ final class ChatList {
       ..comesAfter = transcripts.comesAfter
       ..hadTurn = ((chatId) => lastTurnEndedAtOf(chatId) != null)
       ..titleOf = _titledOf
+      ..showsAt = startReads.placeOf
       ..titleBack = _titleBack
       ..turnsRead = transcriptsRead
       ..leftRunning = transcripts.leftRunning
@@ -3039,7 +3040,14 @@ final class ChatList {
         await catchUp?.call(chat.agentKind, held);
       }
       // Its threads' lines are theirs (S94): its latest message is its own.
-      final rows = await transcripts.transcriptsOf(chat.id!);
+      var rows = await transcripts.transcriptsOf(chat.id!);
+      // A session brought in whose history is still to be taken, as its
+      // server stopped first, or what its mirror runs on was yet to come
+      // (S944).
+      if (rows.isEmpty && (agents.recordOf(chat.id!)?.yetToRunHere ?? false)) {
+        await agents.takesHistory(chat.id!);
+        rows = await transcripts.transcriptsOf(chat.id!);
+      }
       final files = transcripts.chatFiles(chat.id!, rows);
       final stats = await _statsOf(files);
       final mark = _markOf(stats);
@@ -3698,12 +3706,14 @@ final class ChatList {
 
   /// Whether [chat] has had a terminal (S32): hc answered its launch or its
   /// terminal joined, which its address keeps through its end, or it's
-  /// paused, its address cleared until its resume.
+  /// paused, its address cleared until its resume; or its session had one
+  /// where it came in from, at rest (S944).
   bool _hadTerminal(Chat chat) {
     final columns = _stateOf(chat.id!);
+    final record = agents.recordOf(chat.id!);
     return columns.hcAddress != null ||
         columns.pausedAt != null ||
-        (agents.recordOf(chat.id!)?.hadTerminal ?? false);
+        (record != null && (record.hadTerminal || record.cameAtRest));
   }
 
   /// When [chat]'s agent paused, as its row says it from [columns]: none

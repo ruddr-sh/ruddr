@@ -22,9 +22,11 @@ Usage:
       and context, and no first message. With --stop, a Claude session that
       runs is stopped there once it's idle, then comes in; a Codex session
       open elsewhere, as in Codex Desktop, is refused: close it there first.
-      It answers as its agent starts, `starting <name>, chat <id>`, and is
-      in once that one loaded the session, however long it takes: what you
-      send it meanwhile waits for it. One whose agent ends first, or hc
+      One that runs nowhere is in at once, at rest: its agent starts with
+      the first message you send it. Else it answers as its agent starts,
+      `starting <name>, chat <id>`, and is in once that one loaded the
+      session, however long it takes: what you send it meanwhile waits for
+      it. One whose agent ends first, or hc
       tells nothing of for 5 minutes, calls you as any member's stop does,
       and its chat keeps the session, for the owner to resume. A session it
       brought in already prints `<name> is in already, chat <id>`. A chat of
@@ -46,8 +48,10 @@ Usage:
       <name>, else as its agent titles it, with its own face, model,
       effort and context. A Claude session that runs is stopped there once
       it's idle, then comes in; a Codex one comes in once it's closed
-      where it's open. Prints `brought in <name>, chat <id>`, and how it's
-      coming after a `:`, as `: once its turn there ends`. One a chat
+      where it's open; and one that runs nowhere is in at once, its agent
+      starting with its first message. Prints `brought in <name>, chat <id>`,
+      and how it's coming after a `:`, as `: once its turn there ends`, or
+      `: at rest until its first message`. One a chat
       holds, or that your project's Bring in doesn't list, is refused. It's
       the owner's own chat, which you don't coordinate: a member of your
       team comes in with `agent start --session`. Only a coordinator

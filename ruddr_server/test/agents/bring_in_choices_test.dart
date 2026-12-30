@@ -89,17 +89,18 @@ void main() {
           });
 
           test(
-            'when it is brought in naming no model or effort, '
+            'when it is brought in naming no model or effort, and you resume it, '
             'then hc runs Claude on its claude-haiku-4-5 at high, in permission mode acceptEdits, resuming it.',
             () async {
               final (agents, core) = await start(homes);
-              await agents.bringIn(
+              final brought = await agents.bringIn(
                 LaunchRequest(
                   kind: AgentKind.claude,
                   cwd: folder,
                   session: session,
                 ),
               );
+              await agents.resume(brought.agent.chatId);
 
               expect(choicesRun(core, '--model'), [
                 '--model',
@@ -115,11 +116,11 @@ void main() {
           );
 
           test(
-            'when it is brought in naming opus at max, '
+            'when it is brought in naming opus at max, and you resume it, '
             'then hc runs Claude on opus at max, in its permission mode acceptEdits, resuming it.',
             () async {
               final (agents, core) = await start(homes);
-              await agents.bringIn(
+              final brought = await agents.bringIn(
                 LaunchRequest(
                   kind: AgentKind.claude,
                   cwd: folder,
@@ -128,6 +129,7 @@ void main() {
                   effort: 'max',
                 ),
               );
+              await agents.resume(brought.agent.chatId);
 
               expect(choicesRun(core, '--model'), [
                 '--model',
@@ -303,17 +305,18 @@ void main() {
           });
 
           test(
-            'when it is brought in naming no model or effort, '
+            'when it is brought in naming no model or effort, and you resume it, '
             'then hc runs Codex on gpt-6-luna at medium, on on-request, resuming it in its folder.',
             () async {
               final (agents, core) = await start(homes);
-              await agents.bringIn(
+              final brought = await agents.bringIn(
                 LaunchRequest(
                   kind: AgentKind.codex,
                   cwd: folder,
                   session: thread,
                 ),
               );
+              await agents.resume(brought.agent.chatId);
 
               expect(choicesRun(core, '-m'), [
                 '-m',

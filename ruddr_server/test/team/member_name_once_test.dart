@@ -418,7 +418,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose member "server-implementer" has ended, and a Claude session of the folder "server-work" that runs nowhere, named "server-implementer",',
+        'Given a coordinator whose member "server-implementer" has ended, and a Claude session of the folder "server-work" at rest in a process of its own, named "server-implementer",',
         () {
           late ChatWorld world;
           late Teammate coordinator;
@@ -444,6 +444,7 @@ void main() {
               cwd: folder,
               firstMessage: 'Build the server',
             );
+            await homes.claudeRuns(session);
           });
 
           group(
@@ -515,97 +516,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose member "server-implementer" has ended, a Claude session of the folder "server-work" that runs nowhere, named "server-implementer", and an hc that refuses its launch once the drop has answered,',
-        () {
-          late ChatWorld world;
-          late Teammate coordinator;
-          late Teammate ended;
-          late String folder;
-          late String session;
-          late Completer<void> answered;
-
-          setUpAll(() async {
-            final homes = await OutsideHomes.create();
-            world = await worldOn(homes);
-            coordinator = await coordinatorIn(world);
-            ended = await startIn(
-              world,
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
-            await endIn(world, ended);
-            folder = await homes.folder('server-work');
-            session = newSession();
-            await homes.claudeSession(
-              session,
-              cwd: folder,
-              firstMessage: 'Build the server',
-            );
-            answered = Completer<void>();
-            final normal = world.core.onCall;
-            world.core.onCall = (method, params) async {
-              if (method != 'terminal.run') return normal(method, params);
-              await answered.future;
-              throw FakeHcError('spawn_failed', 'could not start Claude');
-            };
-          });
-
-          group('when you drop the session onto the coordinator,', () {
-            late Chat endedChat;
-            late ChatListRow? endedRow;
-            late List<(int, String)> members;
-
-            setUpAll(() async {
-              final BringInStart started;
-              try {
-                started = await world.team.bringInDropped(
-                  LaunchRequest(
-                    kind: AgentKind.claude,
-                    cwd: folder,
-                    session: session,
-                    name: 'server-implementer',
-                    coordinatorChatId: coordinator.chatId,
-                  ),
-                );
-              } finally {
-                answered.complete();
-              }
-              await until(
-                () => world.agents.chat(started.chatId) == null,
-                what: 'the chat that never came in gone',
-              );
-              endedChat = world.agents.chat(ended.chatId)!;
-              endedRow = world.list.rowOf(ended.chatId);
-              members = membersOn(world.list, coordinator.chatId);
-            });
-
-            test(
-              'then the ended member stays in its team, not archived.',
-              () {
-                expect(
-                  (
-                    endedChat.coordinatorChatId,
-                    endedChat.memberName,
-                    endedRow?.archivedAt,
-                  ),
-                  (coordinator.chatId, 'server-implementer', null),
-                );
-              },
-            );
-
-            test(
-              'then the coordinator\'s row lists server-implementer once, as the ended member.',
-              () {
-                expect(members, [(ended.chatId, 'server-implementer')]);
-              },
-            );
-          });
-        },
-      );
-
-      group(
-        'Given a coordinator whose member "parser" has ended, a Claude session of the folder "parser-work" that runs nowhere, named "parser", and an hc that loses the answer to its launch,',
+        'Given a coordinator whose member "parser" has ended, a Claude session of the folder "parser-work" at rest in a process of its own, named "parser", and an hc that loses the answer to its launch,',
         () {
           late ChatWorld world;
           late Teammate coordinator;
@@ -633,6 +544,7 @@ void main() {
             folder = await homes.folder('parser-work');
             session = newSession();
             await homes.claudeSession(session, cwd: folder);
+            await homes.claudeRuns(session);
             asked = Completer<Map<String, Object?>>();
             normal = world.core.onCall;
             world.core.onCall = (method, params) {
@@ -795,7 +707,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator whose member "server-implementer" has ended, a Claude session of the folder "server-work" that runs nowhere, named "server-implementer", and an agent that finds no conversation for it on its next resume, and exits,',
+        'Given a coordinator whose member "server-implementer" has ended, a Claude session of the folder "server-work" at rest in a process of its own, named "server-implementer", and an agent that finds no conversation for it on its next resume, and exits,',
         () {
           late ChatWorld world;
           late Teammate coordinator;
@@ -821,6 +733,7 @@ void main() {
               cwd: folder,
               firstMessage: 'Build the server',
             );
+            await homes.claudeRuns(session);
             world.terminals
               ..nextLoads = false
               ..onRun = (terminal) {

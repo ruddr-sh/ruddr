@@ -594,7 +594,8 @@ abstract final class _Commands {
   ///   waiting for its resume;
   /// - one whose terminal ends for a move stays down once it has;
   /// - one that comes back by itself, as by a restart's try, is held as it
-  ///   is, and so is a session coming in, where it waits to.
+  ///   is, and so is a session coming in, where it waits to, or for its turn
+  ///   to load (S944).
   ///
   /// False for any other, which pauses as ever.
   static bool _holdsBack(
@@ -620,7 +621,8 @@ abstract final class _Commands {
       case Paused() || Interrupted() || Stopped() when record.comesBack:
         holdForAll(s, compactsFirst: compactsFirst);
       case Starting(comingIn: final wait?)
-          when wait != ComingIn.loading && record.liveTerminal == null:
+          when (wait != ComingIn.loading || record.starting!.inLine) &&
+              record.liveTerminal == null:
         holdForAll(s, compactsFirst: compactsFirst);
       case Starting():
         onItsWay();

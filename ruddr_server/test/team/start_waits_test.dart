@@ -410,7 +410,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator in its turn as you pull Pause all, and a Claude session of its project that runs nowhere,',
+        'Given a coordinator in its turn as you pull Pause all, and a Claude session of its project at rest in a process of its own,',
         () {
           const session = '5e55e540-0696-4a1a-8a1a-000000000001';
           late PauseWorld world;
@@ -425,6 +425,7 @@ void main() {
               cwd: await homes.folder('server-work'),
               firstMessage: 'Build the server',
             );
+            await homes.claudeRuns(session);
             world = await PauseWorld.start(
               builder,
               roles: await teamRoles(),
@@ -452,7 +453,7 @@ void main() {
                   'server',
                   session,
                   AgentKind.claude,
-                  false,
+                  true,
                 );
                 member = world.agents.chats.values
                     .singleWhere((it) => it.coordinatorChatId == lead.chatId)

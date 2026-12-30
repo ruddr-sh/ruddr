@@ -489,6 +489,7 @@ final class TranscriptService {
     await _railMoves.close();
     await _stale.close();
     await _fillsStale.close();
+    await _historiesIn.close();
     await _kept.close();
     await _newestItems.close();
     await Future.wait(_pending.values);
@@ -554,6 +555,41 @@ final class TranscriptService {
     _letGoNewest(chatId);
     await _keeper.forget(chatId);
   }
+
+  /// Names [path] on chat [chatId] as the transcript of [session], [agent]'s,
+  /// which the chat brings in now, [at] (S944): its history shows from here,
+  /// before its agent runs here, to a device that has the chat open already
+  /// too ([historiesIn]). That agent's first word, its hook's label, confirms
+  /// it, or moves it ([_reconcile]), in whose turn this is taken. Nothing for
+  /// a session the chat has.
+  Future<void> comesIn(
+    int chatId,
+    String session, {
+    required String path,
+    required AgentKind agent,
+    required DateTime at,
+  }) async {
+    var came = false;
+    await _inTurn(chatId, () async {
+      if ((await _load(chatId)).containsKey(session)) return;
+      await _store(chatId, [
+        (sessionId: session, path: path, source: 'resume', at: at),
+      ], agent: agent);
+      came = true;
+    });
+    if (!came) return;
+    // What was read of the chat with nothing in it is read anew.
+    await _mapping[chatId];
+    _maps.remove(chatId);
+    _uncut.remove(chatId);
+    _letGoNewest(chatId, readAgain: true);
+    if (!_historiesIn.isClosed) _historiesIn.add(chatId);
+  }
+
+  /// Each chat that shows the history of a session it brings in from now on,
+  /// its agent yet to run here ([comesIn]).
+  Stream<int> get historiesIn => _historiesIn.stream;
+  final _historiesIn = TellsInOrder<int>();
 
   /// Records that chat [chatId]'s transcript of [session] goes on from
   /// [from], the end of its last whole line, at [at], after another of the

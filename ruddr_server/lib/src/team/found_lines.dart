@@ -61,9 +61,13 @@ String? _whereOf(FoundAgent agent) {
 /// What `ruddr agent bring` prints (S565): [start] for the session told by
 /// [shown], as `brought in <shown>, chat <id>`,
 /// `<shown> is in already, chat <id>` or `replayed <shown>, chat <id>`,
-/// and, while it's coming, how, after a `:`.
+/// and, after a `:`, how it's coming, or that it came in at rest
+/// ([restsLine]).
 String broughtLine(BringInStart start, String shown) {
   final chat = start.chatId;
+  if (start.outcome == BringInOutcome.broughtIn && start.coming == null) {
+    return restsLine(shown, chat);
+  }
   final line = switch (start.outcome) {
     BringInOutcome.alreadyIn => '$shown is in already, chat $chat',
     BringInOutcome.replayed => 'replayed $shown, chat $chat',
@@ -79,3 +83,9 @@ String broughtLine(BringInStart start, String shown) {
   };
   return coming == null ? line : '$line: $coming';
 }
+
+/// What `ruddr agent bring`, and `ruddr agent start --session`, print for a
+/// session that ran nowhere (S944): [name]'s chat [chatId] has its history,
+/// its agent yet to start.
+String restsLine(String name, int chatId) =>
+    'brought in $name, chat $chatId: at rest until its first message';

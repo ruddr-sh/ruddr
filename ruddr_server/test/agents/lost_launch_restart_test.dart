@@ -18,7 +18,7 @@ void main() {
     'An uncertain launch across a restart',
     (builder, _) {
       group(
-        'Given a Codex resume whose answer and terminal appearance both timed out,',
+        'Given a Claude resume whose answer and terminal appearance both timed out,',
         () {
           const session = '58c266d9-3333-4111-8111-000000000001';
           late OutsideHomes homes;
@@ -50,7 +50,8 @@ void main() {
           setUpAll(() async {
             homes = await OutsideHomes.create();
             folder = await homes.folder('restart-lost-launch');
-            await homes.codexRollout(session, cwd: folder);
+            await homes.claudeSession(session, cwd: folder);
+            await homes.claudeRuns(session);
             core = await FakeHcCore.start();
             addTearDown(core.stop);
             FakeTerminals(core, outside: homes.sessions);
@@ -75,9 +76,10 @@ void main() {
                 () => outcome(
                   first.launch(
                     LaunchRequest(
-                      kind: AgentKind.codex,
+                      kind: AgentKind.claude,
                       cwd: folder,
                       session: session,
+                      stop: true,
                     ),
                   ),
                 ),
@@ -120,12 +122,12 @@ void main() {
                 addTearDown(restarted.close);
                 await restarted.start();
                 await until(() => restarted.gateway.connected);
-                offered = await restarted.sessions(AgentKind.codex, folder);
+                offered = await restarted.sessions(AgentKind.claude, folder);
                 line = restarted.bringLine(chatId);
                 retry = await outcome(
                   restarted.launch(
                     LaunchRequest(
-                      kind: AgentKind.codex,
+                      kind: AgentKind.claude,
                       cwd: folder,
                       session: session,
                     ),

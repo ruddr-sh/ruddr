@@ -303,12 +303,14 @@ void main() {
               requestedModel: 'claude-opus-5-5',
               effort: 'xhigh',
             );
+            await homes.claudeRuns(session);
             chatId = (await world.team.bringInMember(
               coordinator.token,
               role: 'implementer',
               name: 'server-implementer',
               session: session,
               kind: AgentKind.claude,
+              stop: true,
             )).chatId;
             await until(() => world.agents.agentOf(chatId) != null);
             await world.team.stop(coordinator.token, 'server-implementer');
@@ -367,12 +369,14 @@ void main() {
               requestedModel: 'claude-opus-5-5',
               effort: 'xhigh',
             );
+            await homes.claudeRuns(session);
             chatId = (await world.team.bringInMember(
               coordinator.token,
               role: 'implementer',
               name: 'server-implementer',
               session: session,
               kind: AgentKind.claude,
+              stop: true,
             )).chatId;
             await until(() => world.agents.agentOf(chatId) != null);
             await world.team.stop(coordinator.token, 'server-implementer');
@@ -434,12 +438,14 @@ void main() {
             coordinator = await coordinatorIn(world, cwd: kestrel);
             final first = newSession();
             final firstPath = await homes.claudeSession(first, cwd: kestrel);
+            await homes.claudeRuns(first);
             chatId = (await world.team.bringInMember(
               coordinator.token,
               role: 'reviewer',
               name: 'review',
               session: first,
               kind: AgentKind.claude,
+              stop: true,
             )).chatId;
             await until(() => world.agents.agentOf(chatId) != null);
             final agent = world.agents.agentOf(chatId)!;
@@ -497,12 +503,14 @@ void main() {
               requestedModel: 'claude-haiku-5-5',
               effort: 'low',
             );
+            await homes.claudeRuns(session);
             chatId = (await world.team.bringInMember(
               coordinator.token,
               role: 'reviewer',
               name: 'review',
               session: session,
               kind: AgentKind.claude,
+              stop: true,
             )).chatId;
             await until(() => world.agents.agentOf(chatId) != null);
             // Its session goes on in its transcript, past where it came in.

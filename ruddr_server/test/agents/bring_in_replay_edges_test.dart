@@ -142,12 +142,14 @@ void main() {
           final homes = await OutsideHomes.create();
           folder = await homes.folder('stranger');
           await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           world = await start(homes);
           own = (await world.agents.bringIn(
             LaunchRequest(
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           )).agent;
           world.terminals.label(own.id, {'ruddr.session': session});
@@ -261,12 +263,14 @@ void main() {
           final homes = await OutsideHomes.create();
           folder = await homes.folder('late-after-own-end');
           await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           world = await start(homes);
           first = (await world.agents.bringIn(
             LaunchRequest(
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           )).agent;
           final launch = world.core.calls

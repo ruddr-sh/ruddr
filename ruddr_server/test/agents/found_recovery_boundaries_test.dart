@@ -79,7 +79,7 @@ void main() {
     );
 
     group(
-      'Given an unheld Codex session dropped onto a coordinator still waiting for its outside Claude turn,',
+      'Given a Codex session open in Codex Desktop, dropped onto a coordinator still waiting for its outside Claude turn,',
       () {
         late ChatWorld world;
         late OutsideHomes homes;
@@ -93,6 +93,7 @@ void main() {
           final folder = await homes.folder('waited-member');
           await homes.claudeSession(lead, cwd: folder);
           await homes.codexRollout(follow, cwd: folder);
+          await homes.codexOpens(follow);
           leader = await OutsideProcess.start();
           await homes.record(
             leader.pid,
@@ -121,17 +122,12 @@ void main() {
         });
 
         group(
-          'when Desktop opens the member before its coordinator comes in,',
+          'when its coordinator comes in,',
           () {
             late ComingIn? coming;
             late List<String> resumed;
 
             setUpAll(() async {
-              await OutsideProcess.start(
-                holding:
-                    (homes.sessions.storeOf(AgentKind.codex)! as CodexSessions)
-                        .lockOf(follow),
-              );
               final usual = world.core.onCall;
               world.core.onCall = (method, args) {
                 if (method == 'terminal.run' &&
@@ -173,11 +169,12 @@ void main() {
       },
     );
     group(
-      'Given a Claude session not running when dropped onto a coordinator still waiting for its outside turn,',
+      'Given a Claude session at rest in a process of its own, dropped onto a coordinator still waiting for its outside turn,',
       () {
         late ChatWorld world;
         late OutsideHomes homes;
         late OutsideProcess leader;
+        late OutsideProcess process;
         late String folder;
         late int leadId;
         late int memberId;
@@ -192,6 +189,12 @@ void main() {
             follow,
             cwd: folder,
             model: 'claude-opus-5-5',
+          );
+          process = await OutsideProcess.start(arguments: ['--effort', 'max']);
+          await homes.record(
+            process.pid,
+            sessionId: follow,
+            procStart: process.procStart,
           );
           leader = await OutsideProcess.start();
           await homes.record(
@@ -234,9 +237,6 @@ void main() {
             late String coordinatorTerminal;
 
             setUpAll(() async {
-              final process = await OutsideProcess.start(
-                arguments: ['--effort', 'max'],
-              );
               await homes.record(
                 process.pid,
                 sessionId: follow,
@@ -323,6 +323,7 @@ void main() {
           final folder = await homes.folder('repeat-member');
           const session = '5100c000-0000-4a1a-8a1a-000000000004';
           await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           world = await ChatWorld.start(
             db,
             outside: homes.sessions,

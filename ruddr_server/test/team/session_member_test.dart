@@ -63,7 +63,7 @@ void main() {
           });
 
           group(
-            'when the coordinator brings it in as "server-implementer", in the role "implementer",',
+            'when the coordinator brings it in as "server-implementer", in the role "implementer", and you resume it,',
             () {
               late BringInOutcome outcome;
               late Chat member;
@@ -85,6 +85,7 @@ void main() {
                   coordinator.chatId,
                   'server-implementer',
                 );
+                await world.agents.resume(member.id!);
                 address = world.agents.rowOf(member.id!)?.hcAddress;
                 run = runOf(world.core, member.id!);
                 await until(
@@ -244,8 +245,8 @@ void main() {
               );
             });
 
-            test('then hc ran only the coordinator and the member.', () {
-              expect(runs, 2);
+            test('then hc ran the coordinator alone.', () {
+              expect(runs, 1);
             });
           });
 
@@ -307,7 +308,7 @@ void main() {
       );
 
       group(
-        'Given a coordinator, and a Claude session of the folder "server-work", whose first launch hc never answers,',
+        'Given a coordinator, and a Claude session of the folder "server-work" at rest in a process of its own, whose first launch hc never answers,',
         () {
           late OutsideHomes homes;
           late ChatWorld world;
@@ -326,6 +327,7 @@ void main() {
               session,
               cwd: await homes.folder('server-work'),
             );
+            await homes.claudeRuns(session);
             final answer = world.core.onCall;
             var first = true;
             world.core.onCall = (method, params) {
@@ -352,6 +354,7 @@ void main() {
                       name: 'server-implementer',
                       session: session,
                       kind: AgentKind.claude,
+                      stop: true,
                     )
                     .then<Object?>(
                       (_) => null,
@@ -429,7 +432,7 @@ void main() {
           });
 
           group(
-            'when the coordinator brings it in as "server-reviewer", in the role "reviewer",',
+            'when the coordinator brings it in as "server-reviewer", in the role "reviewer", and you resume it,',
             () {
               late Map<String, Object?> run;
 
@@ -441,6 +444,7 @@ void main() {
                   session: thread,
                   kind: AgentKind.codex,
                 );
+                await world.agents.resume(brought.chatId);
                 run = runOf(world.core, brought.chatId);
               });
 

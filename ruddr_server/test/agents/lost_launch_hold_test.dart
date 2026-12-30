@@ -20,7 +20,7 @@ import 'support/timer_gate.dart';
 void main() {
   withServerpod('A lost launch\'s session', (sessionBuilder, endpoints) {
     group(
-      'Given a Codex session coming in whose launch hc takes but never answers,',
+      'Given a Claude session coming in whose launch hc takes but never answers,',
       () {
         const session = '58c266d9-2222-4111-8111-000000000001';
         late OutsideHomes homes;
@@ -35,7 +35,8 @@ void main() {
         setUpAll(() async {
           homes = await OutsideHomes.create();
           folder = await homes.folder('lost-launch');
-          await homes.codexRollout(session, cwd: folder);
+          await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           core = await FakeHcCore.start();
           addTearDown(core.stop);
           FakeTerminals(core, outside: homes.sessions);
@@ -90,9 +91,10 @@ void main() {
                   () => _outcome(
                     agents.launch(
                       LaunchRequest(
-                        kind: AgentKind.codex,
+                        kind: AgentKind.claude,
                         cwd: folder,
                         session: session,
+                        stop: true,
                       ),
                     ),
                   ),
@@ -110,11 +112,11 @@ void main() {
               wait.fire();
               await until(() => agents.rowOf(chatId)?.endedAt != null);
               line = agents.bringLine(chatId);
-              offered = await agents.sessions(AgentKind.codex, folder);
+              offered = await agents.sessions(AgentKind.claude, folder);
               again = await _outcome(
                 agents.launch(
                   LaunchRequest(
-                    kind: AgentKind.codex,
+                    kind: AgentKind.claude,
                     cwd: folder,
                     session: session,
                   ),
