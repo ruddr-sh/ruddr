@@ -44,6 +44,7 @@ import 'package:ruddr_client/asks.dart' show issueAsk;
 import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_client/find_words.dart' show FindWords;
 import 'package:ruddr_client/line_marks.dart' show linesStanding;
+import 'package:ruddr_client/log_words.dart' show logWordsOf;
 import 'package:ruddr_client/message_words.dart'
     show lineWordsOf, startedNameOf, titleTextsOf, writtenMentions;
 import 'package:ruddr_client/note_words.dart' show placementsFor;
@@ -75,7 +76,6 @@ import '../model/files.dart';
 import '../model/found.dart';
 import '../model/issues.dart';
 import '../model/goals.dart';
-import '../model/log_text.dart' show logTextOf;
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/routine.dart';
@@ -13065,7 +13065,7 @@ class FakeBackend implements Backend {
     final first = given?.check.log.firstLine ?? 1;
     final lines = [
       for (final (at, line) in (given?.lines ?? const []).indexed)
-        if (looks.heldBy(logTextOf(line.text).text)) first + at,
+        if (looks.heldBy(logWordsOf(line.text))) first + at,
     ];
     return (lines: lines.take(checkFoundMost).toList(), all: lines.length);
   }

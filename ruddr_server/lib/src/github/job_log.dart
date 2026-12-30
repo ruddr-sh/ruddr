@@ -6,6 +6,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:ruddr_client/find_words.dart';
+import 'package:ruddr_client/log_words.dart';
 
 import '../generated/protocol.dart';
 import 'check_end.dart';
@@ -316,10 +317,7 @@ ReviewCheckStep? endedAtStep(List<ReviewCheckStep> steps) =>
         .where((step) => step.state == ReviewChecksState.cancelled)
         .firstOrNull;
 
-/// A line's colours (ANSI), and whatever else a terminal is told in it.
-final _colours = RegExp(r'\x1b\[[0-?]*[ -/]*[@-~]');
-
-/// Whether [line] holds [words], as every Find of Ruddr's reads them
-/// ([FindWords]), whatever its colours.
+/// Whether [line], as it's drawn ([logWordsOf]), holds [words], as every Find of
+/// Ruddr's reads them ([FindWords]).
 bool lineHolds(ReviewCheckLine line, FindWords words) =>
-    words.heldBy(line.text.replaceAll(_colours, ''));
+    words.heldBy(logWordsOf(line.text));

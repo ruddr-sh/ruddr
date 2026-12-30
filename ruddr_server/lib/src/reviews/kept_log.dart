@@ -282,9 +282,9 @@ final class KeptLog {
     );
   }
 
-  /// The numbers of its lines that hold [words], as every Find reads them
-  /// ([FindWords]) and whatever their colours, the first [most] of them, and how
-  /// many there are in all: gone through off the server's loop.
+  /// The numbers of its lines that hold [words] as they're drawn ([lineHolds]),
+  /// the first [most] of them, and how many there are in all: gone through off the
+  /// server's loop.
   ///
   /// Throws [FileSystemException] as [lines] does.
   Future<ReviewCheckFound> find(String words, {required int most}) {
