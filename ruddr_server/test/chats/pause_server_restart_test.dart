@@ -337,8 +337,36 @@ void main() {
 
           expect(told, ['/compact']);
         },
-        skip:
-            'On main already: a check for a large context can read an agent\'s row before the rows are in. Mended in the fifth.',
+      );
+
+      test(
+        'Given a Claude chat at 160,000 tokens running `sleep 600` in its turn, pausing for Pause all since 18:42, compacting large contexts first, '
+        'when the server stops and is back at 18:44, its minute over meanwhile, hc\'s word in before the chats\' rows, and its turn stops there, '
+        'then it compacts.',
+        () async {
+          final agent = await world.inTurn(
+            's768-compacts-before-rows',
+            lines: [
+              claudePrompt('u1', 'Check the parser.', startedAt),
+              claudeReply('r1', 'I\'ll wait.', startedAt, tokens: 160000),
+              claudeCommandCall('c1', 'sleep 600', startedAt),
+            ],
+            screen: working,
+          );
+          await world.pullAt(pulledAt, compactFirst: true);
+
+          await world.restart(at: lateAt, rowsAfterHc: true);
+          await world.turnStops(
+            agent,
+            lines: [
+              claudeCommandEnded('c1', 'Stopped.', lateAt),
+              claudeInterrupt('i1', lateAt),
+            ],
+          );
+          final told = await world.told(agent, count: 1);
+
+          expect(told, ['/compact']);
+        },
       );
 
       test(

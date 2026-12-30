@@ -213,6 +213,20 @@ void main() {
               expect(told, ['/compact']);
             },
           );
+
+          test(
+            'when the server restarts as Resume all brings it back at 19:42, at rest by then, hc\'s word in before the chats\' rows, '
+            'then it compacts first.',
+            () async {
+              world.moveTo(lateAt);
+              await world.resumeAll();
+              await world.untilJoining(agent);
+              await world.restart(rests: [agent], rowsAfterHc: true);
+              final told = await world.toldBack(agent, count: 1);
+
+              expect(told, ['/compact']);
+            },
+          );
         },
       );
 

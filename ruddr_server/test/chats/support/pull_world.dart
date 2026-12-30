@@ -78,18 +78,30 @@ final class PullWorld {
   /// [at] when given, once each agent of [last] wrote its lines with no
   /// server there. Its pauses under way ask the step of each agent at hc's
   /// first word, and its transcripts open once those asks had the time to be
-  /// answered without them, as on a server with many chats (S768).
+  /// answered without them, as on a server with many chats (S768). The latest
+  /// terminal of each of [rests] came to rest with no server there. With
+  /// [rowsAfterHc], its chats' rows are built only once its records went on
+  /// from that word.
   Future<void> restart({
     DateTime? at,
     Map<PulledAgent, List<String>> last = const {},
+    List<PulledAgent> rests = const [],
+    bool rowsAfterHc = false,
   }) async {
     await _world.close();
     for (final MapEntry(key: agent, value: lines) in last.entries) {
       await _world.writes(agent.path, lines);
     }
+    for (final agent in rests) {
+      final latest = _world.latestTerminalOf(agent.chatId);
+      _world.chats.terminals.status(latest, 'idle');
+    }
     if (at != null) moveTo(at);
     final opens = Completer<void>();
-    await _startAgain(tailPace: (_) => opens.future);
+    await _startAgain(
+      tailPace: (_) => opens.future,
+      rowsAfterHc: rowsAfterHc,
+    );
     final agents = _world.chats.agents;
     final live = [
       for (final agent in agents.agents.values)
@@ -143,6 +155,7 @@ final class PullWorld {
     bool waitsForHc = true,
     Future<void> Function()? beforePauses,
     Future<void>? Function(int chatId)? tailPace,
+    bool rowsAfterHc = false,
   }) async {
     final restart = _boots.start();
     await restart.begin();
@@ -156,6 +169,7 @@ final class PullWorld {
       keepsReads: true,
       tailPace: tailPace,
       pausesAtOnce: true,
+      rowsAfterHc: rowsAfterHc,
       roles: _roles,
     );
     _world.startCompactor();

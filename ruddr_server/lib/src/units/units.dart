@@ -13465,7 +13465,7 @@ final class Units implements OwedLines, TeamUnits {
 
   TeamMemberView _withWork(TeamMemberView view) {
     final chat = agents.chat(view.chatId);
-    final context = compactor?.list.rowOf(view.chatId)?.contextTokens;
+    final context = compactor?.list.contextTokensOf(view.chatId);
     final teamId = chat?.coordinatorChatId;
     final name = chat?.memberName;
     if (teamId == null || name == null) {
@@ -14086,7 +14086,7 @@ final class Units implements OwedLines, TeamUnits {
       UnitStatus.queued => true,
       _ => false,
     };
-    return first && compactor?.list.rowOf(chatId)?.lastTurnEndedAt != null;
+    return first && compactor?.list.lastTurnEndedAtOf(chatId) != null;
   }
 
   /// Starts member chat [chatId]'s agent fresh before its next unit, as its
@@ -14138,9 +14138,11 @@ final class Units implements OwedLines, TeamUnits {
   /// is over the threshold.
   bool _compactsFirst(int chatId, TeamUnit unit) {
     final threshold = _thresholdFor(unit);
-    final row = compactor?.list.rowOf(chatId);
-    if (threshold == null || row?.lastTurnEndedAt == null) return false;
-    return threshold == 0 || (row?.contextTokens ?? 0) > threshold;
+    final list = compactor?.list;
+    if (threshold == null || list?.lastTurnEndedAtOf(chatId) == null) {
+      return false;
+    }
+    return threshold == 0 || (list?.contextTokensOf(chatId) ?? 0) > threshold;
   }
 
   /// Compacts member chat [chatId]'s agent before it's handed [unit], as
