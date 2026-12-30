@@ -87,6 +87,7 @@ void main() {
                 byChatId: 4,
                 by: 'Docs pass',
                 inBox: false,
+                comment: true,
               ),
             ],
           ),
@@ -114,6 +115,7 @@ void main() {
             writtenAt: DateTime.utc(2026, 12, 3, 9),
             byChat: const ChatId(4),
             by: 'Docs pass',
+            comment: true,
           ),
         ]);
       },

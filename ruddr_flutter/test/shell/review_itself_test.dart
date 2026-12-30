@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show CardFoot, NoteCard;
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show CardFoot, NoteCard, PageBar;
 
 import '../support/app.dart' show inChatArea;
 import '../support/big_review.dart' show scrollReviewList;
@@ -21,7 +22,10 @@ import 'review_notes_test.dart' show noteBackend;
 // a thread on lines' do.
 
 /// Note, on the review's bar.
-Finder get noteButton => inReview(find.text('Note'));
+Finder get noteButton => find.descendant(
+  of: inReview(find.byType(PageBar)),
+  matching: find.text('Note'),
+);
 
 /// The new note's box in the review's list, a thread's card there, and
 /// one alone in the code's place.

@@ -813,23 +813,38 @@ abstract interface class ServerApi {
   /// `issues.watch(projectId, number)` (S569): the issue at a glance, as
   /// the server read it from GitHub, with your reply, then again each time
   /// either moves.
-  Stream<wire.IssueGlance> watchIssue(int projectId, int number);
+  ///
+  /// With its `repository`, as each call of an issue takes it, it's that one's
+  /// (S709), as a pull request's Conversation is of its own (A784).
+  Stream<wire.IssueGlance> watchIssue(
+    int projectId,
+    int number, {
+    String? repository,
+  });
 
-  /// `issues.reply(projectId, number, words, joins: joins)` (S569; A620).
+  /// `issues.reply(projectId, number, words, joins:, box:, takes:)` (S569; A620;
+  /// A784).
   Future<void> replyToIssue(
     int projectId,
     int number,
     String words, {
     required bool joins,
+    String? repository,
+    wire.DraftPlace? box,
+    int? takes,
   });
 
   /// `issues.discardReply(projectId, number)` (S569): a server from before
   /// [dropIssueReply]'s.
-  Future<void> discardIssueReply(int projectId, int number);
+  Future<void> discardIssueReply(
+    int projectId,
+    int number, {
+    String? repository,
+  });
 
   /// `issues.replyFromBox(projectId, number)` (S709): the words left on the
   /// Reply side of the issue's box become your reply, and leave the box.
-  Future<void> replyFromBox(int projectId, int number);
+  Future<void> replyFromBox(int projectId, int number, {String? repository});
 
   /// `unposted.watch(projectId)` (S709): what you haven't posted on GitHub in
   /// the project, a row for each PR and each issue that holds some, then
@@ -845,7 +860,11 @@ abstract interface class ServerApi {
 
   /// `unposted.dropReply(projectId, number)` (A670): returns what
   /// [restoreUnposted] takes.
-  Future<String> dropIssueReply(int projectId, int number);
+  Future<String> dropIssueReply(
+    int projectId,
+    int number, {
+    String? repository,
+  });
 
   /// `unposted.restore(dropped)` (S709).
   Future<void> restoreUnposted(String dropped);
@@ -854,10 +873,19 @@ abstract interface class ServerApi {
   Future<void> seenIssue(int projectId, int number, int upTo);
 
   /// `issues.postSheet(projectId, number)` (S569).
-  Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number);
+  Future<wire.IssuePostSheet> issuePostSheet(
+    int projectId,
+    int number, {
+    String? repository,
+  });
 
   /// `issues.post(projectId, number, words)` (S569).
-  Future<void> postIssueReply(int projectId, int number, String words);
+  Future<void> postIssueReply(
+    int projectId,
+    int number,
+    String words, {
+    String? repository,
+  });
 
   /// `issues.watchOpen(projectId)` (S579): a snapshot of the server's copy
   /// of the project's open issues, with each tab's look, then each row as
@@ -1238,7 +1266,7 @@ abstract interface class ServerApi {
   });
 
   /// `reviews.draftOnLines(pageId, path, address, text, images: images,
-  /// chips: chips, sendId: sendId)` (S516).
+  /// chips: chips, sendId: sendId, takes: takes)` (S516; A784).
   Future<wire.PageEntry> draftOnLines(
     int pageId,
     String path,
@@ -1248,6 +1276,7 @@ abstract interface class ServerApi {
     List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   });
 
   /// `reviews.setBox(pageId, box)` (S492).
@@ -3853,8 +3882,13 @@ class ClientApi implements ServerApi {
       client.pullRequests.removeCollaborator(projectId, login);
 
   @override
-  Stream<wire.IssueGlance> watchIssue(int projectId, int number) =>
-      _watched(() => streams.issues.watch(projectId, number));
+  Stream<wire.IssueGlance> watchIssue(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => _watched(
+    () => streams.issues.watch(projectId, number, repository: repository),
+  );
 
   @override
   Future<void> replyToIssue(
@@ -3862,15 +3896,29 @@ class ClientApi implements ServerApi {
     int number,
     String words, {
     required bool joins,
-  }) => client.issues.reply(projectId, number, words, joins: joins);
+    String? repository,
+    wire.DraftPlace? box,
+    int? takes,
+  }) => client.issues.reply(
+    projectId,
+    number,
+    words,
+    joins: joins,
+    repository: repository,
+    box: box,
+    takes: takes,
+  );
 
   @override
-  Future<void> discardIssueReply(int projectId, int number) =>
-      client.issues.discardReply(projectId, number);
+  Future<void> discardIssueReply(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => client.issues.discardReply(projectId, number, repository: repository);
 
   @override
-  Future<void> replyFromBox(int projectId, int number) =>
-      client.issues.replyFromBox(projectId, number);
+  Future<void> replyFromBox(int projectId, int number, {String? repository}) =>
+      client.issues.replyFromBox(projectId, number, repository: repository);
 
   @override
   Stream<wire.UnpostedEvent> watchUnposted(int projectId) =>
@@ -3884,8 +3932,11 @@ class ClientApi implements ServerApi {
       client.unposted.dropDraft(pageId, note);
 
   @override
-  Future<String> dropIssueReply(int projectId, int number) =>
-      client.unposted.dropReply(projectId, number);
+  Future<String> dropIssueReply(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => client.unposted.dropReply(projectId, number, repository: repository);
 
   @override
   Future<void> restoreUnposted(String dropped) =>
@@ -3896,12 +3947,19 @@ class ClientApi implements ServerApi {
       client.issues.seen(projectId, number, upTo);
 
   @override
-  Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number) =>
-      client.issues.postSheet(projectId, number);
+  Future<wire.IssuePostSheet> issuePostSheet(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => client.issues.postSheet(projectId, number, repository: repository);
 
   @override
-  Future<void> postIssueReply(int projectId, int number, String words) =>
-      client.issues.post(projectId, number, words);
+  Future<void> postIssueReply(
+    int projectId,
+    int number,
+    String words, {
+    String? repository,
+  }) => client.issues.post(projectId, number, words, repository: repository);
 
   @override
   Stream<wire.IssuesEvent> watchIssues(int projectId) =>
@@ -4382,6 +4440,7 @@ class ClientApi implements ServerApi {
     List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   }) => client.reviews.draftOnLines(
     pageId,
     path,
@@ -4391,6 +4450,7 @@ class ClientApi implements ServerApi {
     chips: chips,
     sendId: sendId,
     box: box,
+    takes: takes,
   );
 
   @override

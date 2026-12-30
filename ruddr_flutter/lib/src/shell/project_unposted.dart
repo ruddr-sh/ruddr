@@ -35,6 +35,7 @@ import 'phone_line.dart' show PanelHereOf, phoneLineProvider;
 import 'project_prs.dart' show pullRequestsToldProvider;
 import 'rail_state.dart' show ProjectPage;
 import 'review_post.dart' show PostGoes, PostReviewSheet, postKeptProvider;
+import 'review_state.dart' show reviewPlaceProvider;
 import 'standing_card.dart';
 import 'time.dart';
 import 'unposted_state.dart';
@@ -196,8 +197,9 @@ class UnpostedList extends HookConsumerWidget {
     );
   }
 
-  /// Opens [row] where you wrote it: its review beside the list, or its
-  /// issue in the list's place, as their lists' rows open theirs.
+  /// Opens [row] where you wrote it: its review beside the list, on its
+  /// Conversation where your comment there waits alone (A784), or its issue in
+  /// the list's place, as their lists' rows open theirs.
   void _open(
     WidgetRef ref,
     Unposted row,
@@ -205,7 +207,7 @@ class UnpostedList extends HookConsumerWidget {
     required bool atGlance,
   }) => switch (row.kind) {
     UnpostedKind.review => switch (row.page) {
-      final page? => ref.read(chatActionsProvider).reviewPage(page, row.number),
+      final page? => _openReview(ref, row, page),
       null => ref.read(chatActionsProvider).reviewPull(project.id, row.number),
     },
     UnpostedKind.reply when atGlance =>
@@ -218,12 +220,19 @@ class UnpostedList extends HookConsumerWidget {
           .open(row.number, from: ProjectPage.issues),
   };
 
+  static void _openReview(WidgetRef ref, Unposted row, PageId page) {
+    if (row.state == UnpostedState.open && !row.postsReview) {
+      ref.read(reviewPlaceProvider(page).notifier).showConversation();
+    }
+    ref.read(chatActionsProvider).reviewPage(page, row.number);
+  }
+
   /// Deletes all that's kept here on [row] ([NoteToast.deleteUnposted]).
   Future<void> _delete(WidgetRef ref, Unposted row) => ref
       .read(noteToastProvider.notifier)
       .deleteUnposted(
         (backend) => backend.dropUnposted(row.key),
-        said: row.kind.deletedLabel,
+        said: row.deletedLabel,
         line: row.titleLabel,
       );
 }
@@ -315,10 +324,11 @@ class UnpostedTile extends HookConsumerWidget {
                 (
                   // Its sheet's own.
                   glyph: switch (row.kind) {
-                    UnpostedKind.review => Glyphs.review,
+                    UnpostedKind.review when row.postsReview => Glyphs.review,
+                    UnpostedKind.review => Glyphs.pullRequest,
                     UnpostedKind.reply => Glyphs.issue,
                   },
-                  label: row.kind.postLabel,
+                  label: row.postLabel,
                   onTap: () => onPost(ref, null),
                 ),
               if (onDelete case final onDelete?)
@@ -365,7 +375,7 @@ class UnpostedTile extends HookConsumerWidget {
                 if (onPost case final onPost?)
                   Builder(
                     builder: (button) => Button(
-                      label: row.kind.postLabel,
+                      label: row.postLabel,
                       small: true,
                       onPressed: () => onPost(ref, button),
                     ),
@@ -491,9 +501,10 @@ class _Under extends StatelessWidget {
   }
 }
 
-/// What a project's Post card is on: a review's page, or an issue, by its
-/// number.
-typedef _Posting = ({PageId? page, int number});
+/// What a project's Post card is on: a review's page, or your reply to an issue
+/// or your comment on a pull request ([onPull]; A784), of its [repository], by
+/// its number.
+typedef _Posting = ({PageId? page, int number, String repository, bool onPull});
 
 /// A project's PRs' or Issues' view, [builder], given what opens Post's own
 /// card for a row of what you haven't posted: Post review's
@@ -509,9 +520,11 @@ typedef _Posting = ({PageId? page, int number});
 /// over the list as you go back from the code, or press its Post review.
 ///
 /// A review begun on GitHub alone has its page made first, as a click on
-/// its pull request makes it; a reply still in its issue's box is kept
-/// first, as the box's own Post reply keeps it. One the server refuses says
-/// why in the menu's toast.
+/// its pull request makes it; a reply, or a comment on a pull request, still in
+/// its box is kept first, as the box's own Post reply keeps it. Where a review
+/// and a comment wait on one pull request, the review goes first, and the
+/// comment's Post reply comes once it's gone ([Unposted.postsReview]). One the
+/// server refuses says why in the menu's toast.
 class UnpostedPost extends HookConsumerWidget {
   const UnpostedPost({super.key, required this.project, required this.builder});
 
@@ -542,14 +555,23 @@ class UnpostedPost extends HookConsumerWidget {
       final refused = ref.read(menuToastProvider.notifier);
       final backend = ref.read(backendProvider);
       try {
-        final page = switch (row.kind) {
-          UnpostedKind.review =>
-            row.page ?? (await backend.openPull(project, row.number)).id,
-          UnpostedKind.reply => null,
-        };
-        if (row.inBox) await backend.keepIssueBox(project, row.number);
+        final page = row.postsReview
+            ? row.page ?? (await backend.openPull(project, row.number)).id
+            : null;
+        if (row.inBox && page == null) {
+          await backend.keepIssueBox(
+            project,
+            row.number,
+            repository: row.repository,
+          );
+        }
         if (!context.mounted) return;
-        posts.value = (page: page, number: row.number);
+        posts.value = (
+          page: page,
+          number: row.number,
+          repository: row.repository,
+          onPull: row.kind == UnpostedKind.review,
+        );
         opened.value = row.key;
         at == null ? asks.ask() : stands.show(at: at);
       } on Object catch (error, stack) {
@@ -561,33 +583,37 @@ class UnpostedPost extends HookConsumerWidget {
 
     Widget card(VoidCallback close, {required bool sheet}) =>
         switch (posts.value) {
-          (page: final page?, :final number) => PostReviewSheet(
-            key: ValueKey(page),
-            page: page,
-            covers: () => sheet,
-            onGo: (goes) => _open(
-              ref,
-              page,
-              number,
-              goes,
-              back: sheet
-                  ? () {
-                      ref.read(phoneLineProvider.notifier).back();
-                      // Over the list, once the review's screen leaves it.
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (context.mounted) asks.ask();
-                      });
-                    }
-                  : null,
+          (page: final page?, :final number, repository: _, onPull: _) =>
+            PostReviewSheet(
+              key: ValueKey(page),
+              page: page,
+              covers: () => sheet,
+              onGo: (goes) => _open(
+                ref,
+                page,
+                number,
+                goes,
+                back: sheet
+                    ? () {
+                        ref.read(phoneLineProvider.notifier).back();
+                        // Over the list, once the review's screen leaves it.
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (context.mounted) asks.ask();
+                        });
+                      }
+                    : null,
+              ),
+              close: close,
             ),
-            close: close,
-          ),
-          (page: null, :final number) => PostReplySheet(
-            key: ValueKey(number),
-            project: project,
-            number: number,
-            close: close,
-          ),
+          (page: null, :final number, :final repository, :final onPull) =>
+            PostReplySheet(
+              key: ValueKey(number),
+              project: project,
+              number: number,
+              repository: repository.isEmpty ? null : repository,
+              onPull: onPull,
+              close: close,
+            ),
           null => const SizedBox.shrink(),
         };
     return StandingCard(

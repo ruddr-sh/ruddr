@@ -5857,6 +5857,8 @@ class _IssuesEndpoint {
     String words, {
     String? repository,
     bool? joins,
+    _i7b1k3mo.DraftPlace? box,
+    int? takes,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5875,6 +5877,8 @@ class _IssuesEndpoint {
             'words': words,
             'repository': repository,
             'joins': joins,
+            'box': box,
+            'takes': takes,
           }),
           serializationManager: _serializationManager,
         );
@@ -12424,6 +12428,7 @@ class _ReviewsEndpoint {
     List<_ihhibz0x.MessageChip>? chips,
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    int? takes,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -12445,6 +12450,7 @@ class _ReviewsEndpoint {
             'chips': chips,
             'sendId': sendId,
             'box': box,
+            'takes': takes,
           }),
           serializationManager: _serializationManager,
         );

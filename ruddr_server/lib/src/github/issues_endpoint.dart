@@ -19,6 +19,11 @@ import '../services.dart';
 /// names it (`unposted.watch`), so one of a repository the project left, by
 /// your pick of the other, still opens, posts and goes. With none, it's the
 /// repository the project reads now.
+///
+/// **A PR's Conversation** takes the same calls by the PR's number, as GitHub
+/// numbers both alike (A784): [watch], [reply], [discardReply],
+/// [replyFromBox], [postSheet], [post] and [setDraft]. A note there is its
+/// review's (`pages.note`, `reviews.draftOnLines`), never an issue's page's.
 class IssuesEndpoint extends Endpoint {
   /// Every call takes a token (S446; SPEC §15), as Serverpod's dispatch
   /// checks it: yours, a paired app's, which each call checks
@@ -57,6 +62,11 @@ class IssuesEndpoint extends Endpoint {
   /// An app from before A620 says neither, and its words take the place.
   /// Nothing reaches GitHub until Post. Blank words are refused. An agent's
   /// process is refused.
+  /// Taken, it empties what it was written in (A784): the issue's own box, of
+  /// the draft it [takes], by its number, one written since on another device
+  /// staying; or the [box] that edits the reply where it waits (S748;
+  /// `drafts.set`). From an app before A784, which names neither, both stay, for
+  /// it to clear itself.
   Future<void> reply(
     Session session,
     int projectId,
@@ -64,13 +74,20 @@ class IssuesEndpoint extends Endpoint {
     String words, {
     String? repository,
     bool? joins,
+    DraftPlace? box,
+    int? takes,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.reviews.replyToIssue(
-      projectId,
-      number,
-      words,
-      repository: repository,
-      joins: joins ?? false,
+    await RuddrServices.sentFrom(
+      box,
+      null,
+      () => RuddrServices.reviews.replyToIssue(
+        projectId,
+        number,
+        words,
+        repository: repository,
+        joins: joins ?? false,
+        takes: takes,
+      ),
     );
   });
 

@@ -181,6 +181,7 @@ void main() {
             words: 'Good to go.',
             writtenAt: last.at,
             inBox: false,
+            comment: false,
           ).toJson(),
         });
       },
@@ -243,6 +244,127 @@ void main() {
             expect(
               [for (final events in devices) events.last.kind],
               [UnpostedEventKind.removed, UnpostedEventKind.removed],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given harbor\'s PR #11, its review open with nothing in it, "Yes, both do." in the box at its Conversation\'s foot, and a device watching what you haven\'t posted,',
+      () {
+        late HarborPulls harbor;
+        late Page review;
+        late List<UnpostedEvent> events;
+
+        setUp(() async {
+          (:harbor, :review) = await harborWithFerry(
+            pullEvery: const Duration(milliseconds: 50),
+          );
+          harbor.putIssue({
+            ...issueShape(
+              repository: repository,
+              number: 11,
+              title: 'Moor the ferry',
+              author: 'mira',
+              at: opened,
+            ),
+            'pull_request': {
+              'html_url': 'https://github.com/$repository/pull/11',
+            },
+          }, modified: updated);
+          await harbor.world.reviews.setIssueDraft(
+            harbor.projectId,
+            11,
+            'Yes, both do.',
+            note: false,
+          );
+          events = await harbor.watchUnposted();
+        });
+
+        test(
+          'when the device reads it, '
+          'then #11 is its one row, with your comment alone, still in its box (A784).',
+          () {
+            final row = unpostedHeld(events).single;
+
+            expect(
+              [
+                row.kind,
+                row.number,
+                row.comment,
+                row.inBox,
+                row.comments,
+                row.summary,
+                row.words,
+                row.byYou,
+              ],
+              [
+                UnpostedKind.review,
+                11,
+                true,
+                true,
+                0,
+                false,
+                'Yes, both do.',
+                false,
+              ],
+            );
+          },
+        );
+
+        test(
+          'when you also comment "Moor it at the pier" on its lines, delete the row, then undo, '
+          'then all of it left at once, and all of it is back (A784).',
+          () async {
+            await comments(harbor, review, 'Moor it at the pier');
+            final before = await rowOnce(
+              events,
+              (row) => row.comments == 1,
+              what: 'both on #11\'s row',
+            );
+            final dropped = await harbor.world.reviews.dropUnposted(before.key);
+            await goneOnce(events);
+            final left = unpostedHeld(events);
+            await harbor.world.reviews.restoreUnposted(dropped);
+            final back = await rowOnce(
+              events,
+              (row) => row.comments == 1 && row.comment!,
+              what: 'both back on #11\'s row',
+            );
+
+            expect([left, back.toJson()], [isEmpty, before.toJson()]);
+          },
+        );
+
+        test(
+          'when #11 merges on GitHub, and you post your comment from its row, '
+          'then GitHub gets it, and the row leaves (A784).',
+          () async {
+            harbor.closeWhole(11, at: later, merged: true);
+            final merged = await rowOnce(
+              events,
+              (row) => row.state == UnpostedState.merged,
+              what: '#11 told merged',
+            );
+            final reviews = harbor.world.reviews;
+            await reviews.replyToIssueFromBox(harbor.projectId, 11);
+            await reviews.postIssueReply(
+              harbor.projectId,
+              11,
+              words: 'Yes, both do.',
+            );
+            await goneOnce(events);
+
+            expect(
+              [
+                merged.posts,
+                for (final write in harbor.github.writes) write.body,
+              ],
+              [
+                true,
+                {'body': 'Yes, both do.'},
+              ],
             );
           },
         );
@@ -435,17 +557,20 @@ void main() {
         );
 
         test(
-          'when you delete the comment in its review, undo, delete it again, and the first undo is asked again, '
+          'when you delete the comment in its review, undo, delete it again, ask the first undo again, and the server starts again, '
           'then it stays deleted, as that undo brought back its one (A670).',
           () async {
             final reviews = harbor.world.reviews;
             final first = await reviews.dropDraft(review.id!, comment.note!);
             await reviews.restoreUnposted(first);
             await reviews.dropDraft(review.id!, comment.note!);
-
             await reviews.restoreUnposted(first);
+            // A watch holds the rows as they were last read, a change's read after
+            // it: a new start's first watch reads them as they're kept.
+            await harbor.restart();
+            final rows = unpostedHeld(await harbor.watchUnposted());
 
-            expect(unpostedHeld(await harbor.watchUnposted()), isEmpty);
+            expect(rows, isEmpty);
           },
         );
 
@@ -519,6 +644,18 @@ void main() {
           events = await harbor.watchUnposted();
         });
 
+        /// Its agent drafts [words] as your comment in #11's Conversation, from
+        /// a note of its own on the review (mechanics only).
+        Future<void> draftsComment(String words) async {
+          final note = await harbor.world.pages.openNote(
+            coordinator.token,
+            'pr-harbor-11',
+            on: 'review',
+            markdown: 'mira asks which piers.',
+          );
+          await harbor.world.pages.draft(coordinator.token, note, words);
+        }
+
         test(
           'when a second device watches, '
           'then its row is drafted by the coordinator, by its name.',
@@ -587,6 +724,43 @@ void main() {
         );
 
         test(
+          'when it drafts "Both do." for #11\'s Conversation too, and #11 merges on GitHub, '
+          'then its row leaves with that (github.md, *What you haven\'t posted*).',
+          () async {
+            await draftsComment('Both do.');
+            await rowOnce(events, (row) => row.comment!, what: 'its comment');
+            harbor.closeWhole(11, at: later, merged: true);
+            await goneOnce(events);
+
+            expect(events.last.kind, UnpostedEventKind.removed);
+          },
+        );
+
+        test(
+          'when it drafts "Both do." for #11\'s Conversation too, you change that to "Both do, by May.", and #11 merges on GitHub, '
+          'then its row stays with your comment alone, and Post takes it (github.md, *What you haven\'t posted*).',
+          () async {
+            await draftsComment('Both do.');
+            await harbor.world.reviews.replyToIssue(
+              harbor.projectId,
+              11,
+              'Both do, by May.',
+            );
+            harbor.closeWhole(11, at: later, merged: true);
+            final row = await rowOnce(
+              events,
+              (row) => row.state == UnpostedState.merged,
+              what: '#11 told merged',
+            );
+
+            expect(
+              (row.words, row.comment, row.comments, row.posts),
+              ('Both do, by May.', true, 0, true),
+            );
+          },
+        );
+
+        test(
           'when you delete it, then undo, '
           'then its row is the coordinator\'s again.',
           () async {
@@ -606,7 +780,7 @@ void main() {
         );
 
         test(
-          'when you change its draft, and the coordinator\'s chat is deleted, '
+          'when you change its draft, the coordinator\'s chat is deleted, and the server starts again, '
           'then its row stays, with your words.',
           () async {
             await harbor.world.reviews.editDraft(
@@ -615,6 +789,7 @@ void main() {
               'Moor it by the crane',
             );
             await harbor.world.decisions.deleteChat!(coordinator.chatId);
+            await harbor.restart();
             final again = await harbor.watchUnposted();
 
             expect(

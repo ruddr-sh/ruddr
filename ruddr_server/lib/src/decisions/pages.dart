@@ -1499,23 +1499,31 @@ final class PageService {
   /// the draft's full id, as `pr-rocket-sled-7/n5`.
   ///
   /// Throws [AgentException]: as [reply] does, and `invalid` for a page of
-  /// no PR's review, a note on the review itself, or a thread where a draft of
-  /// yours stands.
+  /// no PR's review, or a thread where a draft of yours stands.
   ///
   /// On an issue's page (S591), it's the issue's one reply, by the same rule,
   /// which waits for Post reply: no entry of the thread
   /// ([_IssuePages._drafted]). Returns the note's full id then, as
-  /// `issue-harbor-5/n3`.
+  /// `issue-harbor-5/n3`. So is one on a PR's review itself, your comment in
+  /// the PR's Conversation (A784): with no entry there that answers you, your
+  /// Draft reply is resolved by it, so that its review doesn't stay open for it.
   Future<String> draft(String token, String note, String markdown) async {
     final caller = await _decisions._callerOf(token);
     final (topic, id) = _fullIdOf(note);
-    if (_pageOf(caller.place, topic)?.kind == PageKind.issue) {
-      return _decisions.reviews._issuePages._drafted(
+    final page = _pageOf(caller.place, topic);
+    if (page?.kind == PageKind.issue || await _isOnPull(page, id)) {
+      final row = _heldBy(caller, topic);
+      final drafted = await _decisions.reviews._issuePages._drafted(
         caller,
-        _heldBy(caller, topic),
+        row,
         id,
         markdown,
       );
+      if (row.kind == PageKind.review &&
+          _draftAskIn(await _threadOf(row), _fullIdOf(drafted).$2) != null) {
+        await resolve(token, drafted);
+      }
+      return drafted;
     }
     return _answer(
       token,
@@ -1542,6 +1550,23 @@ final class PageService {
         return starter;
       },
     );
+  }
+
+  /// Whether note [id] on [page] is on a PR's review itself, whose draft is a
+  /// comment in its PR's Conversation (A784).
+  Future<bool> _isOnPull(Page? page, String id) async {
+    if (page == null || _decisions.reviews._unposted._pullOf(page) == null) {
+      return false;
+    }
+    return _isOnItself(await _threadOf(page), id);
+  }
+
+  /// Whether [id], an entry of a review's [thread], is in the thread of a note
+  /// on the review itself.
+  static bool _isOnItself(List<Map<String, Object?>> thread, Object? id) {
+    final starter = _noteOf(thread, '$id');
+    return starter != null &&
+        thread.any((entry) => entry['id'] == starter && _onItself(entry));
   }
 
   /// Your last ask, in the thread of note [note] among [thread]'s, that its
@@ -2258,7 +2283,10 @@ final class PageService {
   /// With [draft], it's Draft comment on a PR's review's lines, from a new
   /// note's card (S516; [_PullGitHub.draftOnLines]): marked `draft`, it
   /// asks its agent for your comment on GitHub on them, and [text] may be
-  /// blank. It's on lines, never on the review itself.
+  /// blank. On the review itself, it's Draft reply, for your comment in its
+  /// PR's Conversation (A784), marked with the one that waits there, `again`.
+  /// A note there that [takes] a draft is from that Conversation's box, and
+  /// takes it as an issue's does.
   ///
   /// An issue's note (S591) is on [element], its post, a comment or the
   /// whole issue ([_IssuePages._placeFor]), on the [words] you selected in
@@ -2290,18 +2318,24 @@ final class PageService {
     int? takes,
   }) async {
     await _decisions._read.future;
-    final box = switch (_rows[pageId]) {
-      Page(:final projectId, :final repository, :final issue?)
-          when !keepsDraft =>
-        await _decisions.reviews._issuePages._boxOf(
-          projectId,
-          issue,
-          element,
-          repository: repository,
-          takes: takes,
-        ),
+    final reviews = _decisions.reviews;
+    // What it's the box's of: its issue, or its review's PR.
+    final of = switch (_rows[pageId]) {
+      final page? when page.kind == PageKind.issue && !keepsDraft =>
+        reviews._issuePages._answersOn(page),
+      final page? when path.trim() == reviewItselfPath && takes != null =>
+        reviews._issuePages._answersOn(page),
       _ => null,
     };
+    final box = of == null
+        ? null
+        : await reviews._issuePages._boxOf(
+            of.projectId,
+            of.number,
+            _rows[pageId]!.kind == PageKind.issue ? element : _IssuePages.whole,
+            repository: of.repository,
+            takes: takes,
+          );
     final noted = await _noted(
       pageId,
       version: version,
@@ -2317,7 +2351,7 @@ final class PageService {
       box: box,
     );
     if ((_rows[pageId], noted.box) case (final page?, final box?)) {
-      await _decisions.reviews._issuePages._boxSent(page, box);
+      await reviews._issuePages._boxSent(page, box);
     }
     return noted.entry;
   }
@@ -2365,8 +2399,12 @@ final class PageService {
               words,
               draft: draft,
             )
-          : path.trim() == reviewItselfPath && !draft
-          ? const {'path': reviewItselfPath}
+          : path.trim() == reviewItselfPath
+          ? {
+              'path': reviewItselfPath,
+              if (draft)
+                'again': ?await _decisions.reviews._issuePages._waitingOf(page),
+            }
           : {
               ...await _decisions.reviews._linesOf(
                 _undropped(page, unsent: 'note'),
@@ -3496,7 +3534,7 @@ final class PageService {
     final goes = under.goes[yours.entry['id']];
     return (
       line: _watchedLineOf(row, entry, quoted: quoted),
-      below: goes == null || quoted != null ? null : _reads.belowOf(goes),
+      below: goes == null || quoted != null ? null : _reads.belowOf(row, goes),
     );
   }
 
@@ -3608,8 +3646,8 @@ final class PageService {
   /// at 74271bd · “…”`, then those lines' text there, a line each, the words
   /// you selected first here too (S949); one on
   /// the review itself (S206), the review, `review-picker page note n4 on
-  /// the review · “…”`. An issue's Draft reply says when you edited the reply
-  /// that waits, [quoted], where it quotes one of yours (S979).
+  /// the review · “…”`. An issue's Draft reply, or a PR's, says when you edited
+  /// the reply that waits, [quoted], where it quotes one of yours (S979).
   String _watchedLineOf(
     Page row,
     Map<String, Object?> entry, {
@@ -3618,7 +3656,7 @@ final class PageService {
     final line = _noteLineOf(row, entry);
     if (entry['draft'] != true) return line;
     final thread = _threadIdOf(entry);
-    if (row.kind == PageKind.issue) {
+    if (row.kind == PageKind.issue || _onItself(entry)) {
       final edited = quoted == null ? '' : ', ${_reads.asEdited(quoted)}';
       return '$line${_IssuePages._draftAskOf(row, entry, thread, edited)}';
     }

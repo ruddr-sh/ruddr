@@ -1,7 +1,8 @@
 part of 'decision_service.dart';
 
 /// A thread's draft for GitHub as it stands (S979; [_NoteReads]): the [note]
-/// whose thread it's in, null for an issue's one reply; the [id] it's known
+/// whose thread it's in, null for an issue's one reply, or your comment in a
+/// PR's Conversation ([_NoteReads._takesReply]); the [id] it's known
 /// by ([DraftGiven.draft]); its [words] and when they were written, [at];
 /// whether they're [yours], else the chat whose agent wrote them, [by]; and
 /// what its agent had written there [before] yours, null for one that was
@@ -40,7 +41,8 @@ typedef _Said = ({DateTime at, String head, String words});
 /// so, or that it read itself, by what the page keeps ([Page.draftsGiven]),
 /// for as long as the words it went in with count as given: an Undo owes both
 /// again. An agent's own draft is never sent back to it, and your edit alone
-/// sends nothing. An issue has one reply, for all its threads.
+/// sends nothing. An issue has one reply, for all its threads, and a PR's
+/// Conversation one comment of yours, for those on its review itself (A784).
 ///
 /// **`ruddr note show`** ([show]) prints one thread, and **`ruddr note ls`**
 /// ([list]) a line for each of a page's, both of the thread as the server
@@ -75,8 +77,10 @@ final class _NoteReads {
       if (!_isOwed(row, draft)) continue;
       final there = [
         for (final (:entry, id: _, stand: _) in gives)
-          if (draft.note == null ||
-              PageService._threadIdOf(entry) == draft.note)
+          if (switch ((draft.note, PageService._threadIdOf(entry))) {
+            (null, final note) => _takesReply(row, thread, note),
+            (final there, final note) => note == there,
+          })
             entry,
       ];
       if (there.isEmpty) continue;
@@ -116,11 +120,26 @@ final class _NoteReads {
     );
   }
 
-  /// [draft] as it stands under your words: `  The draft for GitHub there, as
-  /// the owner edited it at 16:07:`, then its words, quoted.
-  String belowOf(_Draft draft) {
+  /// Whether the thread of [note] on [row], whose thread is [thread], is one
+  /// the reply it has no note for goes with: any of an issue's, and one on a
+  /// PR's review itself, where your comment in its Conversation is drafted.
+  static bool _takesReply(
+    Page row,
+    List<Map<String, Object?>> thread,
+    Object? note,
+  ) => row.kind == PageKind.issue || PageService._isOnItself(thread, note);
+
+  /// What the reply that waits on [row], known by no note, is.
+  static String _replyNamed(Page row) => row.kind == PageKind.issue
+      ? 'the reply on the issue'
+      : 'the comment on the pull request';
+
+  /// [draft] as it stands on [row] under your words: `  The draft for GitHub
+  /// there, as the owner edited it at 16:07:`, then its words, quoted.
+  String belowOf(Page row, _Draft draft) {
+    final reply = _replyNamed(row);
     final what = draft.note == null
-        ? 'The reply on the issue that waits'
+        ? '${reply[0].toUpperCase()}${reply.substring(1)} that waits'
         : 'The draft for GitHub there';
     return '  $what, ${asEdited(draft)}:\n${quoted(draft.words)}';
   }
@@ -136,7 +155,8 @@ final class _NoteReads {
       words.split('\n').map((line) => '  > $line').join('\n');
 
   /// Each draft for GitHub that stands on [row], whose thread is [thread]: a
-  /// review's in its threads, an issue's one reply.
+  /// review's in its threads, and an issue's one reply, or your comment in its
+  /// PR's Conversation ([_replyOn]).
   Future<List<_Draft>> _draftsOf(
     Page row,
     List<Map<String, Object?>> thread,
@@ -163,29 +183,38 @@ final class _NoteReads {
             null => null,
           },
         ),
+      ?await _replyOn(row),
     ],
-    PageKind.issue => [
-      if (await _decisions.reviews._glances._replyOf(_IssuePages._keyOf(row))
-          case final reply?)
-        (
-          note: null,
-          id: reply.writtenAt.toUtc().toIso8601String(),
-          words: reply.words,
-          at: reply.writtenAt,
-          yours: reply.byChatId == null,
-          by: reply.byChatId,
-          before: switch ((reply.agentWords, reply.agentWroteAt)) {
-            (final words?, final at?) => (
-              words: words,
-              at: at,
-              by: reply.agentChatId,
-            ),
-            _ => null,
-          },
-        ),
-    ],
+    PageKind.issue => [?await _replyOn(row)],
     PageKind.file || PageKind.unknown => const [],
   };
+
+  /// Your reply that waits on what [row] answers, its issue or its review's PR
+  /// ([_IssuePages._answersOn]); null for none.
+  Future<_Draft?> _replyOn(Page row) async {
+    final reviews = _decisions.reviews;
+    final reply = switch (reviews._issuePages._answersOn(row)) {
+      final key? => await reviews._glances._replyOf(key),
+      null => null,
+    };
+    if (reply == null) return null;
+    return (
+      note: null,
+      id: reply.writtenAt.toUtc().toIso8601String(),
+      words: reply.words,
+      at: reply.writtenAt,
+      yours: reply.byChatId == null,
+      by: reply.byChatId,
+      before: switch ((reply.agentWords, reply.agentWroteAt)) {
+        (final words?, final at?) => (
+          words: words,
+          at: at,
+          by: reply.agentChatId,
+        ),
+        _ => null,
+      },
+    );
+  }
 
   static DateTime _atOf(Map<String, Object?> entry) =>
       DateTime.parse(entry['at']! as String);
@@ -214,16 +243,18 @@ final class _NoteReads {
       return _ofDecision(caller, match.group(1)!, match.group(2)!);
     }
     final (topic, id) = PageService._fullIdOf(note);
-    final (:row, :sent, :drafts, :posted) = await _decisions._write(() async {
-      final row = _heldBy(caller, topic);
-      final thread = await _pages._threadOf(row);
-      return (
-        row: row,
-        sent: _sentOf(row, thread),
-        drafts: await _draftsOf(row, thread),
-        posted: await _postedOn(row),
-      );
-    });
+    final (:row, :sent, :drafts, :lastPosted) = await _decisions._write(
+      () async {
+        final row = _heldBy(caller, topic);
+        final thread = await _pages._threadOf(row);
+        return (
+          row: row,
+          sent: _sentOf(row, thread),
+          drafts: await _draftsOf(row, thread),
+          lastPosted: await _postedOn(row),
+        );
+      },
+    );
     final starter = PageService._noteOf(sent, id);
     final first = _startersOf(
       sent,
@@ -233,24 +264,32 @@ final class _NoteReads {
     final (:on, :shows) = PageService._placeOf(row, first);
     // GitHub's comments, read below, are what its thread's line quotes.
     final under = onGitHub != null && first['github'] != null ? '' : shows;
-    final issue = posted == null && first['element'] == _IssuePages.whole
-        ? null
-        : await _issueOf(row);
+    final takesReply = _takesReply(row, sent, starter);
+    final posted = takesReply ? lastPosted : null;
+    final onIssue =
+        row.kind == PageKind.issue && first['element'] != _IssuePages.whole;
+    final issue = posted != null || onIssue ? await _issueOf(row) : null;
     final said = [
       ..._saidIn(caller, row, sent, '$starter'),
       if (onGitHub != null) ..._saidOnGitHub(sent, '$starter', onGitHub),
-      ?_saidOnIssue(issue, first, posted),
+      if (onIssue) ?_saidOnIssue(issue, first, posted),
       if (posted != null) _saidPosted(issue, posted),
     ];
     final standing = drafts
-        .where((draft) => draft.note == null || draft.note == starter)
+        .where(
+          (draft) => draft.note == null ? takesReply : draft.note == starter,
+        )
         .firstOrNull;
     final text = [
       '$topic/$starter · '
-          '${_turnOf(row, sent, '$starter', _repliedAt(drafts, posted))} · $on'
-          '$under',
+          '${_turnOf(
+            row,
+            sent,
+            '$starter',
+            takesReply ? _repliedAt(drafts, posted) : null,
+          )} · $on$under',
       ..._inOrder(said),
-      if (standing != null) ..._drafted(caller, standing),
+      if (standing != null) ..._drafted(caller, row, standing),
     ].join('\n\n');
     if (standing != null) await _hasRead(caller, row.id!, standing);
     return text;
@@ -259,7 +298,8 @@ final class _NoteReads {
   /// The threads of the caller's page on [topic], as `ruddr note ls` prints
   /// them, a line each in the order they were begun: its id, what it's on,
   /// whose turn it is, and the draft for GitHub that stands in it, whose words
-  /// and since when; and an issue's one reply that waits, by itself.
+  /// and since when; and an issue's one reply that waits, or your comment in a
+  /// PR's Conversation, by itself.
   ///
   /// Throws [AgentException]: as [show] for the caller and [topic]; `notFound`
   /// for no page on it.
@@ -277,12 +317,17 @@ final class _NoteReads {
           [
             '$topic/${first['id']}',
             PageService._placeOf(row, first).on,
-            _turnOf(row, sent, '${first['id']}', repliedAt),
+            _turnOf(
+              row,
+              sent,
+              '${first['id']}',
+              _takesReply(row, sent, first['id']) ? repliedAt : null,
+            ),
             if (drafts[first['id']] case final draft?)
               'draft ${_wroteBy(caller, draft)}',
           ].join(' · '),
         if (drafts[null] case final reply?)
-          'the reply on the issue · ${_wroteBy(caller, reply)}',
+          '${_replyNamed(row)} · ${_wroteBy(caller, reply)}',
       ];
       return lines.isEmpty ? 'no notes on $topic' : lines.join('\n');
     });
@@ -487,13 +532,14 @@ final class _NoteReads {
     words: words.trim(),
   );
 
-  /// Issue page [row]'s issue as last read ([_IssueGlances.held]); null for any
-  /// other page, and with GitHub out of reach, where a note's thread is printed
-  /// all the same.
+  /// Issue page [row]'s issue, or its review's PR read as one, as last read
+  /// ([_IssueGlances.held]); null for any other page, and with GitHub out of
+  /// reach, where a note's thread is printed all the same.
   Future<_IssueRead?> _issueOf(Page row) async {
-    if (row.kind != PageKind.issue) return null;
+    final key = _decisions.reviews._issuePages._answersOn(row);
+    if (key == null) return null;
     try {
-      return await _decisions.reviews._glances.held(_IssuePages._keyOf(row));
+      return await _decisions.reviews._glances.held(key);
     } on AgentException catch (error) {
       _decisions._log('${row.topic}: its issue not read: ${error.message}');
       return null;
@@ -542,13 +588,12 @@ final class _NoteReads {
     return _saidBy(said.login, said.at, said.body);
   }
 
-  /// Your last Post reply on [row]'s issue; null for none, and for any other
-  /// page.
+  /// Your last Post reply on [row]'s issue, or in its review's PR's
+  /// Conversation; null for none, and for any other page.
   Future<_Posted?> _postedOn(Page row) async {
-    if (row.kind != PageKind.issue) return null;
-    final yours = await _decisions.reviews._issueBoxes.of(
-      _IssuePages._keyOf(row),
-    );
+    final key = _decisions.reviews._issuePages._answersOn(row);
+    if (key == null) return null;
+    final yours = await _decisions.reviews._issueBoxes.of(key);
     return switch (yours?.repliedAt) {
       final at? => (
         at: at,
@@ -573,10 +618,10 @@ final class _NoteReads {
   static String _under(String head, String words) =>
       words.isEmpty ? '[$head]' : '[$head]\n$words';
 
-  /// [draft] as it stands, then its agent's own from before your edit.
-  List<String> _drafted(_Caller caller, _Draft draft) => [
+  /// [draft] as it stands on [row], then its agent's own from before your edit.
+  List<String> _drafted(_Caller caller, Page row, _Draft draft) => [
     _under(
-      '${draft.note == null ? 'the reply on the issue' : 'the draft for GitHub'}'
+      '${draft.note == null ? _replyNamed(row) : 'the draft for GitHub'}'
       ', not posted · ${_wroteBy(caller, draft)}',
       draft.words,
     ),

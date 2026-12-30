@@ -42,6 +42,7 @@ abstract class UnpostedRow
     this.byChatId,
     this.by,
     required this.inBox,
+    this.comment,
   });
 
   factory UnpostedRow({
@@ -67,6 +68,7 @@ abstract class UnpostedRow
     int? byChatId,
     String? by,
     required bool inBox,
+    bool? comment,
   }) = _UnpostedRowImpl;
 
   factory UnpostedRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -99,6 +101,9 @@ abstract class UnpostedRow
       byChatId: jsonSerialization['byChatId'] as int?,
       by: jsonSerialization['by'] as String?,
       inBox: _is.BoolJsonExtension.fromJson(jsonSerialization['inBox']),
+      comment: jsonSerialization['comment'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['comment']),
     );
   }
 
@@ -135,11 +140,12 @@ abstract class UnpostedRow
   _iby7pgxx.UnpostedState state;
 
   /// Whether Post would take it now: false for a review that closed with its
-  /// PR; true for a reply to a closed issue, which GitHub takes.
+  /// PR; true for a reply to a closed issue, and for a [comment], which
+  /// GitHub takes.
   bool posts;
 
   /// The review's page, which holds what's kept here; null for a review
-  /// begun on GitHub alone, and for a reply.
+  /// begun on GitHub alone, one whose agent dropped it, and for a reply.
   int? pageId;
 
   /// What's kept here of a review: its comments on lines, its replies in
@@ -171,10 +177,15 @@ abstract class UnpostedRow
 
   String? by;
 
-  /// Whether [words] are still in the issue's box, on its Reply side: newer
-  /// than the reply kept, or alone. `issues.replyFromBox` keeps them as the
-  /// reply, for Post.
+  /// Whether the reply, or the [comment], is still in the issue's box, or the
+  /// PR's, on its Reply side: newer than the one kept, or alone.
+  /// `issues.replyFromBox` keeps it as the reply, for Post.
   bool inBox;
+
+  /// Whether your comment in the PR's Conversation waits (A784), with the
+  /// review or alone: `issues.post` sends it, by the PR's number, and never
+  /// Post review. Null from a server before A784.
+  bool? comment;
 
   /// Returns a shallow copy of this [UnpostedRow]
   /// with some or all fields replaced by the given arguments.
@@ -202,6 +213,7 @@ abstract class UnpostedRow
     int? byChatId,
     String? by,
     bool? inBox,
+    bool? comment,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -229,6 +241,7 @@ abstract class UnpostedRow
       if (byChatId != null) 'byChatId': byChatId,
       if (by != null) 'by': by,
       'inBox': inBox,
+      if (comment != null) 'comment': comment,
     };
   }
 
@@ -258,6 +271,7 @@ abstract class UnpostedRow
       if (byChatId != null) 'byChatId': byChatId,
       if (by != null) 'by': by,
       'inBox': inBox,
+      if (comment != null) 'comment': comment,
     };
   }
 
@@ -293,6 +307,7 @@ class _UnpostedRowImpl extends UnpostedRow {
     int? byChatId,
     String? by,
     required bool inBox,
+    bool? comment,
   }) : super._(
          key: key,
          kind: kind,
@@ -316,6 +331,7 @@ class _UnpostedRowImpl extends UnpostedRow {
          byChatId: byChatId,
          by: by,
          inBox: inBox,
+         comment: comment,
        );
 
   /// Returns a shallow copy of this [UnpostedRow]
@@ -345,6 +361,7 @@ class _UnpostedRowImpl extends UnpostedRow {
     Object? byChatId = _Undefined,
     Object? by = _Undefined,
     bool? inBox,
+    Object? comment = _Undefined,
   }) {
     return UnpostedRow(
       key: key ?? this.key,
@@ -371,6 +388,7 @@ class _UnpostedRowImpl extends UnpostedRow {
       byChatId: byChatId is int? ? byChatId : this.byChatId,
       by: by is String? ? by : this.by,
       inBox: inBox ?? this.inBox,
+      comment: comment is bool? ? comment : this.comment,
     );
   }
 }

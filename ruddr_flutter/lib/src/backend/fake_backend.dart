@@ -9400,15 +9400,15 @@ class FakeBackend implements Backend {
     pageNotes.add((id, entry));
     _heardOnPage(id, view.gained(entry));
     // The box's note on a whole issue takes its box's draft with it, for
-    // every device (S591).
-    if (page.issue case final issue?
-        when box != null && entry.path == issueNotePath) {
-      final draft = _issues[(page.project, issue)]?.draft;
-      if (draft != null &&
-          draft.text.isNotEmpty &&
-          draft.version == (box.draft ?? draft.version)) {
-        _draftIssue(page.project, issue, '');
-      }
+    // every device (S591), and so does one on a review itself from the box at
+    // its Conversation's foot (A784).
+    final whole = switch (page.issue) {
+      final issue? when entry.path == issueNotePath => issue,
+      null when onReviewItself(entry.path ?? '') => _pullOf(id),
+      _ => null,
+    };
+    if (whole != null && box != null && box.isIssue) {
+      _boxTaken(page.project, whole, box);
     }
     // One on a review no chat holds waits, given to no agent, until a chat
     // takes it (S567).
@@ -9418,6 +9418,31 @@ class FakeBackend implements Backend {
     }
     return entry;
   }
+
+  /// What went from the box of [project]'s issue [number] took the draft that
+  /// [box] names, for every device; one written since stays.
+  void _boxTaken(ProjectId project, int number, DraftPlace box) {
+    final draft = _issues[(project, number)]?.draft;
+    if (draft != null &&
+        draft.text.isNotEmpty &&
+        draft.version == (box.draft ?? draft.version)) {
+      _draftIssue(project, number, '');
+    }
+  }
+
+  /// The number of the pull request review [page] is of; none for another page.
+  int? _pullOf(PageId page) => _reviews[page]?.pull?.number;
+
+  /// The review of [project]'s pull request [number]; none for a number that is
+  /// an issue's.
+  Review? _reviewOfPull(ProjectId project, int number) => _reviews.values
+      .where(
+        (review) =>
+            review.pull?.number == number &&
+            (review.page == _pullOpens[(project, number)]?.id ||
+                _pageNamed(review.page)?.project == project),
+      )
+      .firstOrNull;
 
   /// Page [id]'s view [gained] what the server took, its watchers hearing
   /// of it once [notesHeardAfter] lets them, when set.
@@ -11795,20 +11820,55 @@ class FakeBackend implements Backend {
   /// refuses it in these words, and the reply stays your draft.
   String? issuePostRefusal;
 
+  /// As a pull request's Conversation is read (A784), its review [review]'s:
+  /// what you wrote for it, nothing yet, under your login there.
+  static IssueGlance _answersIn(Review review, int number) => IssueGlance(
+    number: number,
+    title: review.title ?? '',
+    url: review.url ?? '',
+    post: IssueComment(
+      id: number,
+      login: _openerOf(review) ?? '',
+      at: review.github?.talk.firstOrNull?.at ?? DateTime.utc(2026),
+      body: '',
+    ),
+    login: review.github?.login ?? 'you',
+  );
+
+  static String? _openerOf(Review review) => review.github?.talk
+      .where((item) => item.kind == ReviewTalkKind.description)
+      .firstOrNull
+      ?.who;
+
+  /// The repository each of an issue's calls named, in order, with its number,
+  /// where it named one (A784): a pull request's own.
+  final issuesIn = <(String, int)>[];
+
+  void _named(String? repository, int number) {
+    if (repository != null) issuesIn.add((repository, number));
+  }
+
   @override
-  Stream<IssueGlance> watchIssue(ProjectId project, int number) =>
-      Stream.multi((listener) {
-        final key = (project, number);
-        if (!_issuesHeld.contains(key)) {
+  Stream<IssueGlance> watchIssue(
+    ProjectId project,
+    int number, {
+    String? repository,
+  }) => Stream.multi((listener) {
+    final key = (project, number);
+    _named(repository, number);
+    if (_reviewOfPull(project, number) case final review?) {
+      _issues.putIfAbsent(key, () => _answersIn(review, number));
+    }
+    if (!_issuesHeld.contains(key)) {
+      if (_issues[key] case final issue?) listener.add(issue);
+    }
+    final changes = _issueChanges.stream
+        .where((changed) => changed == key)
+        .listen((_) {
           if (_issues[key] case final issue?) listener.add(issue);
-        }
-        final changes = _issueChanges.stream
-            .where((changed) => changed == key)
-            .listen((_) {
-              if (_issues[key] case final issue?) listener.add(issue);
-            });
-        listener.onCancel = changes.cancel;
-      });
+        });
+    listener.onCancel = changes.cancel;
+  });
 
   /// Holds project [project]'s issue [number] unread: each watch opened
   /// from now tells nothing until [tellIssue], as while the server reads
@@ -11834,13 +11894,26 @@ class FakeBackend implements Backend {
   /// Keeps [words] as the issue's one reply, at the fake's clock, under the
   /// one that waits where it [joins] that, and tells each watch of it, as the
   /// server would, once its wait ends ([issueRepliesWait]); blank words are
-  /// refused.
+  /// refused. The draft of its [box] they were goes with them (A784).
   @override
   Future<void> replyToIssue(
     ProjectId project,
     int number,
     String words, {
     bool joins = false,
+    String? repository,
+    DraftPlace? box,
+  }) => _from(box, null, () async {
+    _named(repository, number);
+    await _replies(project, number, words, joins: joins);
+    if (box != null && box.isIssue) _boxTaken(project, number, box);
+  });
+
+  Future<void> _replies(
+    ProjectId project,
+    int number,
+    String words, {
+    required bool joins,
   }) async {
     await _waitFirst(issueRepliesWait);
     if (words.trim().isEmpty) throw const Refused('a reply needs its words');
@@ -11927,16 +12000,16 @@ class FakeBackend implements Backend {
   /// [issue]'s reply waits in [project] while it stands, on its card or on
   /// its box's Reply side, whichever was written last (S709).
   void _replyWaits(ProjectId project, IssueGlance issue) {
+    // A comment in a pull request's Conversation is its review's row's (A784).
+    if (_reviewOfPull(project, issue.number) case final review?) {
+      return _reviewWaits(review.page);
+    }
     final key = 'reply/${project.value}/${issue.number}';
-    final reply = issue.reply;
-    final typed = (issue.draftNote ?? false) ? '' : issue.draft?.text.trim();
-    final at = _issueTypedAt[(project, issue.number)] ?? _clock.now();
-    final inBox =
-        (typed ?? '').isNotEmpty && (reply == null || at.isAfter(reply.at));
+    final waits = _waitsOn(project, issue);
     _waits(
       project,
       key,
-      reply == null && !inBox
+      waits == null
           ? null
           : Unposted(
               key: key,
@@ -11948,22 +12021,58 @@ class FakeBackend implements Backend {
               avatarUrl: issue.post.avatarUrl,
               byYou: issue.post.login == issue.login,
               state: issue.open ? UnpostedState.open : UnpostedState.closed,
-              words: inBox ? typed! : reply!.words,
-              writtenAt: inBox ? at : reply!.at,
-              byChat: (typed ?? '').isEmpty ? reply!.byChat : null,
-              inBox: inBox,
+              words: waits.words,
+              writtenAt: waits.at,
+              byChat: waits.byChat,
+              inBox: waits.inBox,
             ),
     );
   }
 
+  /// What waits of your reply to [issue], of [project]: the words written last,
+  /// on its card or on its box's Reply side, and the chat whose agent drafted
+  /// all of it; null for none.
+  ({String words, DateTime at, bool inBox, ChatId? byChat})? _waitsOn(
+    ProjectId project,
+    IssueGlance issue,
+  ) {
+    final reply = issue.reply;
+    final typed = (issue.draftNote ?? false)
+        ? ''
+        : issue.draft?.text.trim() ?? '';
+    final at = _issueTypedAt[(project, issue.number)] ?? _clock.now();
+    if (typed.isNotEmpty && (reply == null || at.isAfter(reply.at))) {
+      return (words: typed, at: at, inBox: true, byChat: null);
+    }
+    if (reply == null) return null;
+    return (
+      words: reply.words,
+      at: reply.at,
+      inBox: false,
+      byChat: typed.isEmpty ? reply.byChat : null,
+    );
+  }
+
   /// PR review [page]'s drafts wait in its project while any stands
-  /// (S709), what its row says of its pull request kept.
+  /// (S709), and your comment in its Conversation with them (A784), what its
+  /// row says of its pull request kept.
   void _reviewWaits(PageId page) {
     final opened = _pullOpens.entries
         .where((each) => each.value.id == page)
         .firstOrNull;
-    if (opened == null) return;
-    final (project, number) = opened.key;
+    final answered = switch ((_pageNamed(page)?.project, _pullOf(page))) {
+      (final project?, final number?)
+          when _issues.containsKey((project, number)) =>
+        (project, number),
+      _ => null,
+    };
+    final pullKey = opened?.key ?? answered;
+    if (pullKey == null) return;
+    final (project, number) = pullKey;
+    final comment = switch (_issues[pullKey]) {
+      final issue? => _waitsOn(project, issue),
+      null => null,
+    };
     final thread = _pageViews[page]?.thread ?? const <PageEntry>[];
     final drafts = reviewDraftsOf(thread).values.toList();
     final rows = _unposted[project]?.values ?? const <Unposted>[];
@@ -11975,7 +12084,7 @@ class FakeBackend implements Backend {
         )
         .firstOrNull;
     final key = was?.key ?? 'review/${project.value}/$number';
-    if (drafts.isEmpty) {
+    if (drafts.isEmpty && comment == null) {
       if (was?.page == null) return;
       return _waits(project, key, was!.begun ? was.begunAlone : null);
     }
@@ -11984,7 +12093,13 @@ class FakeBackend implements Backend {
     };
     int of(ReviewDraftKind kind) =>
         drafts.where((draft) => kinds[draft.note] == kind).length;
-    final newest = drafts.reduce((a, b) => b.at.isBefore(a.at) ? a : b);
+    final newest = drafts.isEmpty
+        ? null
+        : drafts.reduce((a, b) => b.at.isBefore(a.at) ? a : b);
+    final last =
+        newest == null || comment != null && !comment.at.isBefore(newest.at)
+        ? (words: comment!.words, at: comment.at)
+        : (words: newest.words ?? '', at: newest.at);
     final pull = _pullRequests[project]
         ?.where((row) => row.number == number)
         .firstOrNull;
@@ -12008,11 +12123,16 @@ class FakeBackend implements Backend {
         summary: of(ReviewDraftKind.summary) > 0,
         begun: was?.begun ?? false,
         begunComments: was?.begunComments,
-        words: newest.words ?? '',
-        writtenAt: newest.at,
+        words: last.words,
+        writtenAt: last.at,
         byChat: drafts.any((draft) => draft.byYou)
             ? null
-            : drafts.map((draft) => draft.byChat).toSet().singleOrNull,
+            : {
+                for (final draft in drafts) draft.byChat,
+                if (comment != null) comment.byChat,
+              }.singleOrNull,
+        inBox: comment?.inBox ?? false,
+        comment: comment != null,
       ),
     );
   }
@@ -12030,6 +12150,8 @@ class FakeBackend implements Backend {
         (throw const Refused('nothing waits there'));
     unpostedDropped.add(key);
     final dropped = 'dropped ${unpostedDropped.length}';
+    // Your comment on a pull request goes with its review (A784).
+    final answers = row.comment ? _issues[(project, row.number)] : null;
     if (row.page case final page? when _pageViews.containsKey(page)) {
       final view = _pageViews[page]!;
       var after = view;
@@ -12040,9 +12162,20 @@ class FakeBackend implements Backend {
       }
       _unpostedBack[dropped] = () {
         tellPage(page, view);
+        if (answers != null) tellIssue(project, answers);
         _waits(project, key, row);
       };
       tellPage(page, after);
+      if (answers != null) {
+        tellIssue(
+          project,
+          answers
+              .replied(null)
+              .drafted(
+                ChatDraft(text: '', version: (answers.draft?.version ?? 0) + 1),
+              ),
+        );
+      }
     } else if (_issues[(project, row.number)] case final issue?
         when row.kind == UnpostedKind.reply &&
             (issue.reply != null || row.inBox)) {
@@ -12122,7 +12255,12 @@ class FakeBackend implements Backend {
   /// does (A670), its box as it is; one with none is refused. Its Undo puts it
   /// back unless a newer one waits.
   @override
-  Future<String?> dropIssueReply(ProjectId project, int number) async {
+  Future<String?> dropIssueReply(
+    ProjectId project,
+    int number, {
+    String? repository,
+  }) async {
+    _named(repository, number);
     if (unpostedRefusal case final refusal?) throw Refused(refusal);
     final issue = _issueOf(project, number);
     if (issue.reply == null) throw const Refused('nothing waits there');
@@ -12162,7 +12300,12 @@ class FakeBackend implements Backend {
   /// reply that waits stays, and it's refused with neither, or with a picture
   /// there, as the server does (S709; A620).
   @override
-  Future<void> keepIssueBox(ProjectId project, int number) async {
+  Future<void> keepIssueBox(
+    ProjectId project,
+    int number, {
+    String? repository,
+  }) async {
+    _named(repository, number);
     issueBoxesKept.add((project, number));
     final issue = _issueOf(project, number);
     final typed = (issue.draftNote ?? false) ? '' : issue.draft?.text ?? '';
@@ -12177,7 +12320,7 @@ class FakeBackend implements Backend {
       final extra? => (jsonDecode(extra) as Map)[editsBeside],
       null => null,
     };
-    await replyToIssue(
+    await _replies(
       project,
       number,
       typed,
@@ -12415,6 +12558,10 @@ class FakeBackend implements Backend {
   /// project, its number, its words and whether it's on the box's Note.
   final issueDraftsWritten = <(ProjectId, int, String, bool)>[];
 
+  /// Whether the connection is gone for what a box of an issue holds: no write
+  /// of it reaches the server, and each fails (A784).
+  var issueDraftsUnreached = false;
+
   /// Those of an issue of a repository its project no longer reads, in order:
   /// that repository, its number, its words and whether it's on the box's Note.
   final issueDraftsElsewhere = <(String, int, String, bool)>[];
@@ -12440,7 +12587,12 @@ class FakeBackend implements Backend {
     String? extra,
     DraftTyped? typed,
   }) async {
-    if (repository != null && repository != _gitHubOf(project)) {
+    if (issueDraftsUnreached) throw StateError('The connection is gone.');
+    _named(repository, number);
+    // A pull request's Conversation is of its review's repository (A784).
+    if (repository != null &&
+        repository != _gitHubOf(project) &&
+        _reviewOfPull(project, number) == null) {
       issueDraftsElsewhere.add((repository, number, text, note));
       return ChatDraft(
         text: text,
@@ -12502,15 +12654,21 @@ class FakeBackend implements Backend {
   /// to the project's repository, GitHub notifying the issue's people but
   /// you, and the reply's words. With no reply, it's refused.
   @override
-  Future<IssuePostSheet> issuePostSheet(ProjectId project, int number) async {
+  Future<IssuePostSheet> issuePostSheet(
+    ProjectId project,
+    int number, {
+    String? repository,
+  }) async {
+    _named(repository, number);
     final issue = _issueOf(project, number);
     final reply = issue.reply;
     if (reply == null) throw const Refused('no reply waits for Post');
-    final repository =
-        _projects.where((each) => each.id == project).firstOrNull?.gitHub ?? '';
     return IssuePostSheet(
       login: issue.login,
-      repository: repository,
+      repository:
+          repository ??
+          _projects.where((each) => each.id == project).firstOrNull?.gitHub ??
+          '',
       notifies: [
         for (final login in {
           issue.post.login,
@@ -12523,14 +12681,17 @@ class FakeBackend implements Backend {
   }
 
   /// Posts the reply as GitHub would, once: it joins the issue's comments,
-  /// as yours, and the draft goes; refused while [issuePostRefusal] is set,
+  /// as yours, or a pull request's Conversation, in its review (A784), and the
+  /// draft goes; refused while [issuePostRefusal] is set,
   /// or when the reply no longer reads [words], the draft kept.
   @override
   Future<void> postIssueReply(
     ProjectId project,
     int number, {
     required String words,
+    String? repository,
   }) async {
+    _named(repository, number);
     final issue = _issueOf(project, number);
     if (issuePostRefusal case final refusal?) throw Refused(refusal);
     final reply = issue.reply;
@@ -12538,6 +12699,29 @@ class FakeBackend implements Backend {
       throw const Refused('the reply changed since its sheet read it');
     }
     issueRepliesPosted.add((project, number, words));
+    if (_reviewOfPull(project, number) case final review?) {
+      final id = 900000 + issueRepliesPosted.length;
+      final read = review.github ?? const ReviewGitHub();
+      tellReview(
+        review.withGitHub(
+          ReviewGitHub(
+            talk: [
+              ...read.talk,
+              ReviewTalk(
+                kind: ReviewTalkKind.comment,
+                who: issue.login,
+                at: _clock.now(),
+                body: words,
+                url: '${review.url}#issuecomment-$id',
+              ),
+            ],
+            threads: read.threads,
+            pending: read.pending,
+            login: read.login,
+          ),
+        ),
+      );
+    }
     tellIssue(
       project,
       issue.commented(
@@ -12560,11 +12744,17 @@ class FakeBackend implements Backend {
     }
   }
 
-  /// Project [project]'s issue [number] as the fake holds it; none is
-  /// refused.
+  /// Project [project]'s issue [number] as the fake holds it, or what you
+  /// answer on its pull request of that number ([_answersIn]); none is refused.
   IssueGlance _issueOf(ProjectId project, int number) =>
       _issues[(project, number)] ??
-      (throw Refused('no issue #$number in project ${project.value}'));
+      switch (_reviewOfPull(project, number)) {
+        final review? => _issues[(project, number)] = _answersIn(
+          review,
+          number,
+        ),
+        null => throw Refused('no issue #$number in project ${project.value}'),
+      };
 
   /// Moves project [project]'s pull requests by [login] to [lane], and
   /// tells each watch of them.
@@ -13817,6 +14007,8 @@ class FakeBackend implements Backend {
     if (pageRefusals[page] case final reason?) throw Refused(reason);
     if (chips.isNotEmpty) chipsSent.add((page, chips));
     final kept = trimmedWithChips(words, chips);
+    // On the review itself, as a note there keeps its path alone.
+    final itself = onReviewItself(path);
     return _takeOnPage(
       page,
       (number) => PageEntry(
@@ -13827,13 +14019,14 @@ class FakeBackend implements Backend {
         words: kept.text,
         images: _keptOnPage(page, images),
         chips: kept.chips,
-        version: 0,
+        version: itself ? null : 0,
         path: path,
-        text: '',
-        address: address,
+        text: itself ? null : '',
+        address: itself ? null : address,
         asksDraft: true,
         sendId: _carried(sendId),
       ),
+      box: box,
     );
   });
 

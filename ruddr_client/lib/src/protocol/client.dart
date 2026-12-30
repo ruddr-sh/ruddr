@@ -3087,6 +3087,11 @@ class EndpointFiles extends _isc.EndpointRef {
 /// names it (`unposted.watch`), so one of a repository the project left, by
 /// your pick of the other, still opens, posts and goes. With none, it's the
 /// repository the project reads now.
+///
+/// **A PR's Conversation** takes the same calls by the PR's number, as GitHub
+/// numbers both alike (A784): [watch], [reply], [discardReply],
+/// [replyFromBox], [postSheet], [post] and [setDraft]. A note there is its
+/// review's (`pages.note`, `reviews.draftOnLines`), never an issue's page's.
 /// {@category Endpoint}
 class EndpointIssues extends _isc.EndpointRef {
   EndpointIssues(_isc.EndpointCaller caller) : super(caller);
@@ -3130,12 +3135,19 @@ class EndpointIssues extends _isc.EndpointRef {
   /// An app from before A620 says neither, and its words take the place.
   /// Nothing reaches GitHub until Post. Blank words are refused. An agent's
   /// process is refused.
+  /// Taken, it empties what it was written in (A784): the issue's own box, of
+  /// the draft it [takes], by its number, one written since on another device
+  /// staying; or the [box] that edits the reply where it waits (S748;
+  /// `drafts.set`). From an app before A784, which names neither, both stay, for
+  /// it to clear itself.
   _ida.Future<void> reply(
     int projectId,
     int number,
     String words, {
     String? repository,
     bool? joins,
+    _isp1h15t.DraftPlace? box,
+    int? takes,
   }) => caller.callServerEndpoint<void>(
     'issues',
     'reply',
@@ -3145,6 +3157,8 @@ class EndpointIssues extends _isc.EndpointRef {
       'words': words,
       'repository': repository,
       'joins': joins,
+      'box': box,
+      'takes': takes,
     },
   );
 
@@ -4632,7 +4646,8 @@ class EndpointPages extends _isc.EndpointRef {
   /// written there since. An app built before A622 never says so. Else it
   /// [takes] the draft of that number, as the device that sent it knew the box,
   /// and one written since on another stays (S832); from an app before that, the
-  /// one that stands.
+  /// one that stands. One on a PR's review itself that [takes] a draft is from
+  /// the box at the foot of its PR's Conversation, and takes that one (A784).
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
     int version,
@@ -6711,6 +6726,11 @@ class EndpointReviews extends _isc.EndpointRef {
   /// [sendId], the app's id for it, it's taken once (S491). An agent's
   /// process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  ///
+  /// On the review itself, `review` for [path] and no [address], it's Draft
+  /// reply from the box at the foot of its PR's Conversation (A784): its agent
+  /// drafts your comment there, which waits for Post reply, and it [takes] that
+  /// box's draft of that number, as `pages.note` takes an issue's.
   _ida.Future<_ie1o6zhp.PageEntry> draftOnLines(
     int pageId,
     String path,
@@ -6720,6 +6740,7 @@ class EndpointReviews extends _isc.EndpointRef {
     List<_ib9qcymk.MessageChip>? chips,
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    int? takes,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'draftOnLines',
@@ -6732,6 +6753,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'chips': chips,
       'sendId': sendId,
       'box': box,
+      'takes': takes,
     },
   );
 

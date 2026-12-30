@@ -574,7 +574,7 @@ void _back(Ref ref, KeptSend kept, Object? box, String why) {
   // Words for your agent, never up for Post; and your reply, on its own side.
   final side = switch (kept.to) {
     ToIssue() => ReviewBox.note,
-    ToPress() when box is IssueReplyBox => ReviewBox.note,
+    ToNewNote() || ToPress() when box is IssueReplyBox => ReviewBox.note,
     ToIssueReply() => ReviewBox.comment,
     _ => null,
   };

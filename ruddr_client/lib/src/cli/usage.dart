@@ -1318,8 +1318,9 @@ const commandHelps = [
       owner's Post review: nothing reaches GitHub before it. Prints the
       draft's id. On an issue's note, as issue-harbor-5/n3, when their
       Draft reply asks for it, it's the owner's one reply on the issue, in
-      place of any that waits, until their Post reply. Prints the note's
-      id.'''),
+      place of any that waits, until their Post reply. So it is on a note
+      on the PR's review itself: their comment in its Conversation. Prints
+      the note's id.'''),
   CommandHelp('note', 'resolve', 'Resolves a note with no change.', '''
   $cliName note resolve <note>
       Resolves the note <note>, as design/n3, with no change, as when you

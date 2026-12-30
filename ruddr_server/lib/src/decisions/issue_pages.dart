@@ -284,13 +284,21 @@ final class _IssuePages {
     ),
   );
 
-  /// A note of yours on [page], an issue's, went with the box's draft numbered
-  /// [box]: its words go, on every device, but any written since. None goes
-  /// with null.
+  /// A note of yours on [page], an issue's or a PR's review's, went with the
+  /// box's draft numbered [box]: its words go, on every device, but any written
+  /// since. None goes with null.
   Future<void> _boxSent(Page page, int? box) async {
     if (box == null) return;
-    await _reviews._issueBoxes.cleared(_keyOf(page), box);
+    await _reviews._issueBoxes.cleared(_answersOn(page)!, box);
   }
+
+  /// What a reply drafted from [page] is on: its issue, or the PR its review is
+  /// of (A784); null for any other page.
+  _IssueKey? _answersOn(Page page) => switch (page.kind) {
+    PageKind.issue => _keyOf(page),
+    PageKind.review => _reviews._unposted._pullOf(page),
+    PageKind.file || PageKind.unknown => null,
+  };
 
   /// Draft reply on project [projectId]'s issue [number]: your [text], which
   /// may be blank, asks its agent for your reply on GitHub, in note [note]'s
@@ -354,11 +362,19 @@ final class _IssuePages {
     });
   }
 
+  /// The words of your reply that waits on what [page] answers, yours or an
+  /// agent's ([_answersOn]); null for none.
+  Future<String?> _waitingOf(Page page) async => switch (_answersOn(page)) {
+    final key? => await _glances.replyWaiting(key),
+    null => null,
+  };
+
   /// The reply for GitHub [caller]'s agent drafted, [markdown], on note [id]
   /// of issue page [row], as `ruddr note draft` puts it: the issue's one reply,
-  /// in place of an agent's before it, which waits for your Post. It's its
-  /// agent's word for you, as a reply is. Returns the note's full id, as
-  /// `issue-harbor-5/n3`.
+  /// in place of an agent's before it, which waits for your Post; on a PR's
+  /// review itself, your comment in its Conversation, by the same rule (A784).
+  /// It's its agent's word for you, as a reply is. Returns the note's full id,
+  /// as `issue-harbor-5/n3`.
   ///
   /// Throws [AgentException]: `notFound` for no such note; `invalid` for no
   /// Markdown, or while words of yours stand there that no Draft reply on this
@@ -377,7 +393,7 @@ final class _IssuePages {
     final note = PageService._starterOf(row, thread, id);
     final asked = PageService._draftAskIn(thread, note);
     final at = await _glances.drafted(
-      _keyOf(row),
+      _answersOn(row)!,
       words,
       by: caller.chatId,
       again: asked?['again'] as String?,
@@ -456,7 +472,8 @@ final class _IssuePages {
     return '${PageService._onWordsOf(entry)}$on';
   }
 
-  /// The call that answers [entry], your Draft reply on [row] in the thread
+  /// The call that answers [entry], your Draft reply on [row], an issue's page
+  /// or a PR's review, in the thread
   /// of note [note], on lines of its own, with the reply it's to write
   /// again, if one waited as you asked, [edited] saying that you did, and
   /// when (S979).
@@ -751,7 +768,8 @@ final class _IssueBoxes {
   /// Whether the draft in [row], issue [key]'s, went, though the box's own
   /// write was cut, or refused by a full disk (S802): what took it keeps its
   /// number, as a chat's message does ([SentMessage.draftVersion]), a note of
-  /// yours on the whole issue, whose chat has it, or the reply that waits for
+  /// yours on the whole issue, whose chat has it, or on a PR's review itself,
+  /// whoever has that (A784), or the reply that waits for
   /// Post. Never by when they were written: a draft is dated by when it was
   /// typed (A589), and one typed before a note went out can come after it.
   Future<bool> _went(_IssueKey key, IssueYours row) async {
@@ -768,9 +786,12 @@ final class _IssueBoxes {
       ),
     );
     if (replied > 0) return true;
-    final page = _reviews._issuePages._pageOf(key);
-    if (page?.holder == null) return false;
-    final thread = await _decisions.pages._threadOf(page!);
+    final issue = _reviews._issuePages._pageOf(key);
+    final page = issue?.holder == null
+        ? _reviews._unposted._reviewOf(key)
+        : issue;
+    if (page == null) return false;
+    final thread = await _decisions.pages._threadOf(page);
     final gone = deletedIn(thread);
     return thread.any(
       (entry) => entry['box'] == draft && !gone.contains(entry['id']),
@@ -1092,9 +1113,10 @@ final class _IssueBoxes {
   }
 
   /// Something of yours waits on issue [key], or waited until now: what's
-  /// known of the issue is kept with it, and its row is read again.
+  /// known of the issue is kept with it, and its row is read again. A PR's
+  /// review knows the PR.
   Future<void> waits(_IssueKey key) async {
-    await subjectOf(key);
+    if (!_reviews._unposted._isPull(key)) await subjectOf(key);
     _reviews._unposted.issueMoved(key);
   }
 
@@ -1143,8 +1165,8 @@ final class _IssueBoxes {
 
   /// GitHub gave [read] of [repository]'s issues, by their numbers, and
   /// [closed] of them as closed; with [whole], [read] holds every open one,
-  /// so any it lacks closed. What's kept of each with something of yours
-  /// moves with it.
+  /// so any it lacks closed, but a PR, which is in none of them. What's kept of
+  /// each with something of yours moves with it.
   void issuesRead(
     String repository, {
     required Map<int, Map<String, Object?>> read,
@@ -1173,7 +1195,8 @@ final class _IssueBoxes {
               );
               if (read[row.number] case final issue?) {
                 await known(key, issue);
-              } else if ((await of(key))?.closed != true) {
+              } else if ((await of(key))?.closed != true &&
+                  !_reviews._unposted._isPull(key)) {
                 await _write(
                   key,
                   (row) => row.copyWith(closed: true),

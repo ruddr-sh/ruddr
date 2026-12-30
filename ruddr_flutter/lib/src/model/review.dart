@@ -2055,6 +2055,15 @@ class Review implements ReviewHead {
   /// show (S258).
   bool get ofPull => source == ReviewSource.pr;
 
+  /// The pull request it's of, as its page on GitHub names it, by its
+  /// repository, `acme/rocket-sled`, and its number; null for a review of none.
+  ({String repository, int number})? get pull {
+    final at = RegExp(
+      r'^https?://[^/]+/([^/]+/[^/]+)/pull/(\d+)',
+    ).firstMatch(url ?? '');
+    return at == null ? null : (repository: at[1]!, number: int.parse(at[2]!));
+  }
+
   /// It with its file at [path]'s [read] code, as a `code` event tells.
   Review withCode(String path, ReviewFileCode read) =>
       _with(code: Map.unmodifiable({...code, path: read}));

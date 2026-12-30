@@ -99,12 +99,9 @@ class IssuePhoneBar extends ConsumerWidget {
 
 /// An issue's foot on the phone: Start, or, once a chat works on the issue,
 /// its face in Start's place, which opens it; beside the issue's box, one
-/// line at rest, in the side's words it writes, or yours kept there. A tap
-/// opens the box in a sheet, the same box ([IssueBox]), which goes once its
-/// words go or Cancel empties it, and stays kept as you put it away. Post
-/// reply opens Post's sheet as the box's goes. Your first note asks who
-/// answers in Start's sheet, [asksWho].
-class IssueFoot extends HookConsumerWidget {
+/// line at rest ([BoxAtRest]). Your first note asks who answers in Start's
+/// sheet, [asksWho].
+class IssueFoot extends ConsumerWidget {
   const IssueFoot({
     super.key,
     required this.project,
@@ -147,13 +144,130 @@ class IssueFoot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final issue = this.issue;
-    final box = issueReplyBoxOf(
-      project,
-      ref.watch(projectGitHubProvider(project)),
-      number,
+    final works = issue?.chat;
+    final listed = ref.watch(drawnOf(works, (_) => true)) ?? false;
+    // Its room alone until the issue is read, so that what stands there
+    // comes whole with it, nothing folding in.
+    if (issue == null) return SizedBox(height: _height + _room.vertical);
+    return Padding(
+      padding: _room,
+      child: Row(
+        children: [
+          // As a chat takes the issue, Start folds away and its face opens
+          // in its place, the box growing as they go. A chat not listed
+          // here has neither, as nothing it could open.
+          Fold(
+            axis: Axis.horizontal,
+            fades: true,
+            child: works != null
+                ? null
+                : Padding(
+                    padding: const EdgeInsetsDirectional.only(end: _gap),
+                    child: IntrinsicWidth(
+                      child: StartIssueButton(
+                        project: project,
+                        number: number,
+                        title: issue.title,
+                        openOn: asksWho,
+                        first: first,
+                        onGone: onAsked,
+                        button: (toggle) => Button(
+                          label: StartIssueSheet.head,
+                          glyph: Glyphs.start,
+                          wide: true,
+                          onPressed: toggle,
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          Fold(
+            axis: Axis.horizontal,
+            fades: true,
+            child: works == null || !listed
+                ? null
+                : Padding(
+                    padding: const EdgeInsetsDirectional.only(end: _gap),
+                    child: _Face(chat: works, onTap: () => onChat(works)),
+                  ),
+          ),
+          Expanded(
+            child: BoxAtRest(
+              project: project,
+              number: number,
+              issue: issue,
+              page: page,
+              onFirstNote: onFirstNote,
+              onNoted: onNoted,
+            ),
+          ),
+        ],
+      ),
     );
+  }
+}
+
+/// The foot of a pull request's Conversation on the phone (A784; design page
+/// 153's `.phf`): an issue's box at rest, across it ([BoxAtRest]).
+class PullFoot extends StatelessWidget {
+  const PullFoot({
+    super.key,
+    required this.pull,
+    required this.answers,
+    required this.onNoted,
+  });
+
+  final PullTalk pull;
+  final IssueGlance? answers;
+  final ValueChanged<String> onNoted;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: IssueFoot._room,
+    child: BoxAtRest(
+      project: pull.project,
+      number: pull.number,
+      issue: answers,
+      pull: pull,
+      onNoted: onNoted,
+    ),
+  );
+}
+
+/// An issue's box at rest on the phone, or a pull request's, [pull] (A784): one
+/// line, in the side's words it writes, or yours kept there. A tap opens the
+/// box in a sheet, the same box ([IssueBox]), which goes once its words go or
+/// Cancel empties it, and stays kept as you put it away. Post reply opens
+/// Post's sheet as the box's goes.
+class BoxAtRest extends HookConsumerWidget {
+  const BoxAtRest({
+    super.key,
+    required this.project,
+    required this.number,
+    required this.issue,
+    this.page,
+    this.pull,
+    this.onFirstNote,
+    required this.onNoted,
+  });
+
+  final ProjectId project;
+  final int number;
+  final IssueGlance? issue;
+  final AgentPage? page;
+  final PullTalk? pull;
+
+  /// As its box asks ([IssueBox.onFirstNote], [IssueBox.onNoted]).
+  final ValueChanged<FirstNoteOn>? onFirstNote;
+  final ValueChanged<String> onNoted;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final pull = this.pull;
+    final reads = ref.watch(projectGitHubProvider(project));
+    final box = pull?.box ?? issueReplyBoxOf(project, reads, number);
     final words = ref.watch(
       composerDraftsProvider.select((all) => all[box] ?? ''),
     );
@@ -164,8 +278,7 @@ class IssueFoot extends HookConsumerWidget {
     );
     // Another device's words show here, its box not open.
     useIssueDraft(ref, box, issue?.draft);
-    final works = issue?.chat;
-    final listed = ref.watch(drawnOf(works, (_) => true)) ?? false;
+    final works = pull == null ? issue?.chat : pull.chat;
     // The box's sheet, asked for by a tap.
     final typeIn = useState(KeysAsk());
     final boxAsks = useMemoized(PopoverAsks.new);
@@ -192,114 +305,68 @@ class IssueFoot extends HookConsumerWidget {
         null => 'Write a note',
       },
     };
-    // Its room alone until the issue is read, so that what stands there
-    // comes whole with it, nothing folding in.
-    if (issue == null) return SizedBox(height: _height + _room.vertical);
     final written = words.trim();
-    return Padding(
-      padding: _room,
-      child: Stack(
-        children: [
-          Row(
-            children: [
-              // As a chat takes the issue, Start folds away and its face opens
-              // in its place, the box growing as they go. A chat not listed
-              // here has neither, as nothing it could open.
-              Fold(
-                axis: Axis.horizontal,
-                fades: true,
-                child: works != null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsetsDirectional.only(end: _gap),
-                        child: IntrinsicWidth(
-                          child: StartIssueButton(
-                            project: project,
-                            number: number,
-                            title: issue.title,
-                            openOn: asksWho,
-                            first: first,
-                            onGone: onAsked,
-                            button: (toggle) => Button(
-                              label: StartIssueSheet.head,
-                              glyph: Glyphs.start,
-                              wide: true,
-                              onPressed: toggle,
-                            ),
-                          ),
-                        ),
-                      ),
+    return Stack(
+      children: [
+        Control(
+          onTap: openBox,
+          opaque: true,
+          says: ControlSays.label,
+          label: hint,
+          value: written.isEmpty ? null : written,
+          child: Container(
+            height: IssueFoot._height,
+            alignment: AlignmentDirectional.centerStart,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: ControlDecoration(color: palette.well),
+            child: Text(
+              written.isEmpty ? hint : written.replaceAll(RegExp(r'\s+'), ' '),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.m,
+                color: written.isEmpty ? palette.ink3 : palette.ink,
               ),
-              Fold(
-                axis: Axis.horizontal,
-                fades: true,
-                child: works == null || !listed
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsetsDirectional.only(end: _gap),
-                        child: _Face(chat: works, onTap: () => onChat(works)),
-                      ),
-              ),
-              Expanded(
-                child: Control(
-                  onTap: openBox,
-                  opaque: true,
-                  says: ControlSays.label,
-                  label: hint,
-                  value: written.isEmpty ? null : written,
-                  child: Container(
-                    height: _height,
-                    alignment: AlignmentDirectional.centerStart,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: ControlDecoration(color: palette.well),
-                    child: Text(
-                      written.isEmpty
-                          ? hint
-                          : written.replaceAll(RegExp(r'\s+'), ' '),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: FontSizes.m,
-                        color: written.isEmpty ? palette.ink3 : palette.ink,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Popover(
-            asks: boxAsks,
-            // Your words and their button come first: over a keyboard that
-            // leaves it little room, as on a phone on its side, it takes the
-            // gap above it too (phone.md; A418).
-            toTop: true,
-            anchor: (context, toggle) => const SizedBox.shrink(),
-            panel: (context, close) => _BoxSheet(
-              project: project,
-              number: number,
-              page: page,
-              typeIn: typeIn.value,
-              onFirstNote: onFirstNote,
-              onNoted: onNoted,
-              onDone: close,
-              // Kept once you left the issue, your words open no Post.
-              onPost: () {
-                if (gone.value) return;
-                postAsks.ask();
-              },
             ),
           ),
-          Popover(
-            asks: postAsks,
-            sheetWidth: PostReplySheet.width,
-            anchor: (context, toggle) => const SizedBox.shrink(),
-            panel: (context, close) =>
-                PostReplySheet(project: project, number: number, close: close),
+        ),
+        Popover(
+          asks: boxAsks,
+          // Your words and their button come first: over a keyboard that
+          // leaves it little room, as on a phone on its side, it takes the
+          // gap above it too (phone.md; A418).
+          toTop: true,
+          anchor: (context, toggle) => const SizedBox.shrink(),
+          panel: (context, close) => _BoxSheet(
+            project: project,
+            number: number,
+            page: page,
+            pull: pull,
+            typeIn: typeIn.value,
+            onFirstNote: onFirstNote,
+            onNoted: onNoted,
+            onDone: close,
+            // Kept once you left the issue, your words open no Post.
+            onPost: () {
+              if (gone.value) return;
+              postAsks.ask();
+            },
           ),
-        ],
-      ),
+        ),
+        Popover(
+          asks: postAsks,
+          sheetWidth: PostReplySheet.width,
+          anchor: (context, toggle) => const SizedBox.shrink(),
+          panel: (context, close) => PostReplySheet(
+            project: project,
+            number: number,
+            repository: pull?.repository,
+            onPull: pull != null,
+            close: close,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -334,13 +401,14 @@ class _Face extends HookConsumerWidget {
   }
 }
 
-/// An issue's box in the phone's sheet (page 120's `reply`): the same box,
-/// as its read stands ([IssueBox]).
+/// An issue's box in the phone's sheet (page 120's `reply`), or a pull
+/// request's, [pull]: the same box, as its read stands ([IssueBox]).
 class _BoxSheet extends ConsumerWidget {
   const _BoxSheet({
     required this.project,
     required this.number,
     required this.page,
+    required this.pull,
     required this.typeIn,
     required this.onFirstNote,
     required this.onNoted,
@@ -351,8 +419,9 @@ class _BoxSheet extends ConsumerWidget {
   final ProjectId project;
   final int number;
   final AgentPage? page;
+  final PullTalk? pull;
   final KeysAsk typeIn;
-  final ValueChanged<FirstNoteOn> onFirstNote;
+  final ValueChanged<FirstNoteOn>? onFirstNote;
   final ValueChanged<String> onNoted;
   final VoidCallback onDone;
   final VoidCallback onPost;
@@ -368,9 +437,13 @@ class _BoxSheet extends ConsumerWidget {
     child: IssueBox(
       project: project,
       number: number,
-      issue: ref.watch(issueReadProvider((project, number))).value,
+      issue: switch (pull) {
+        final pull? => ref.watch(pullAnswersProvider(pull.box)).value,
+        null => ref.watch(issueReadProvider((project, number))).value,
+      },
       typeIn: typeIn,
       page: page,
+      pull: pull,
       onFirstNote: onFirstNote,
       onNoted: onNoted,
       onDone: onDone,

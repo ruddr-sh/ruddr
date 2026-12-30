@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
 import 'package:ruddr_flutter/src/shell/review_steps.dart';
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
+import 'package:ruddr_flutter/src/widgets/glide_list.dart' show GlideList;
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart';
 
@@ -24,6 +25,7 @@ import '../support/pages.dart' show openPageIn;
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
+import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/review_steps.dart';
 import '../support/reviews.dart' show openWhole, reviewCode, startWithReview;
@@ -203,10 +205,15 @@ void main() {
       );
 
       testWidgets(
-        'when its conversation comes while its code is fetched, '
+        'when its conversation comes while its code is fetched, a comment of yours on its lines drafted before, '
         'then your review stands at its foot, Post review taking no click yet (A662).',
         (tester) async {
-          final review = ComingReview();
+          final review = ComingReview(
+            backend: HarborAsk.backend(
+              review: HarborAsk.review.withChecks(ComingReview.checks),
+              thread: [ReviewPage.note, PullReview.lineDrafted],
+            ),
+          );
           await startOnHarbor(
             tester,
             review.backend,
@@ -331,7 +338,11 @@ void main() {
           await waitOutMotion(tester);
           await tester.enterText(
             find.descendant(
-              of: find.byType(ReviewConversation),
+              // The note's, in the talk; the box at its foot is another.
+              of: find.descendant(
+                of: find.byType(ReviewConversation),
+                matching: find.byType(GlideList),
+              ),
               matching: find.byType(EditableText),
             ),
             'Which reader still skips the header?',

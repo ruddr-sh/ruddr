@@ -217,6 +217,26 @@ void main() {
           );
 
           test(
+            'when you Save it as your comment that waits in the PR\'s Conversation (A784), '
+            'then the box is empty.',
+            () async {
+              final page = (await pull.world.pageRowsOf(pull.first)).single;
+
+              await endpoints.issues.reply(
+                asOwner(builder),
+                page.projectId,
+                PullOnGitHub.number,
+                'Name this constant.',
+                repository: PullOnGitHub.repository,
+                box: box,
+              );
+              final held = await wordsIn(drafts, box);
+
+              expect(held, isNull);
+            },
+          );
+
+          test(
             'when you Post your review with it as its summary, '
             'then the box is empty.',
             () async {
