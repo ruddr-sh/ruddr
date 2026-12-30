@@ -107,6 +107,7 @@ import 'composer_images.dart' show AttachButton, keptImagesOf;
 import 'composer_text.dart' show ComposerMarks, composerStylesOf;
 import 'on_its_way.dart'
     show ViewFailed, ViewReading, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
+import 'copy_button.dart' show CopyButton;
 import 'decision_seen.dart';
 import 'decision_thread.dart';
 import 'decision_view.dart';
@@ -120,6 +121,7 @@ import 'issue_glance.dart' show IssueBox, issueReadProvider;
 import 'kept_boxes.dart';
 import 'margin.dart';
 import 'mentions.dart';
+import 'menu_toast.dart' show menuToastProvider;
 import 'message_images.dart' show PageImages;
 import 'message_text.dart';
 import 'on_show.dart';

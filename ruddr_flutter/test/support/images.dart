@@ -302,6 +302,9 @@ Completer<void> setSlowClipboardText(WidgetTester tester, String text) {
 final class FakeClipboard {
   /// The text on it, what Copy and Cut put there.
   String text = '';
+
+  /// Why it takes nothing put on it, if it doesn't.
+  PlatformException? refusal;
 }
 
 /// Keeps the system's clipboard in [tester] until the test ends, as a field
@@ -312,6 +315,7 @@ FakeClipboard fakeClipboard(WidgetTester tester) {
   messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
     switch (call.method) {
       case 'Clipboard.setData':
+        if (clipboard.refusal case final refusal?) throw refusal;
         clipboard.text = (call.arguments as Map)['text'] as String;
         return null;
       case 'Clipboard.getData':

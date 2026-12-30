@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/code_grammar.dart' show grammarOf;
+import '../model/files.dart' show lineTextOf;
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
@@ -14,6 +15,7 @@ import 'review_code.dart'
         CodeRow,
         CodeThread,
         codeLinesOf,
+        numberAt,
         opensAlone,
         outdatedFileOf,
         pathAt,
@@ -192,10 +194,31 @@ CodeLines? reviewThreadLinesOf(ReviewThread thread, Review? review) =>
 /// [path]'s lines [first] to [last] at [review]'s head, one to a line:
 /// from its file's whole text once it came (S172), else from its changes'
 /// lines, which its code shows; none while they hold one of them neither.
-String? headLinesOf(Review review, String path, int first, int last) {
-  final file = review.fileAt(path);
-  if (file == null || first < 1 || last < first) return null;
-  final whole = review.linesAt(file, CodeSide.head);
+String? headLinesOf(Review review, String path, int first, int last) =>
+    reviewTextOf(review, (
+      file: path,
+      first: first,
+      last: last,
+      side: CodeSide.head,
+    ));
+
+/// The text of [lines] as [review] has them at their end, one to a line
+/// ([fileTextOf]).
+String? reviewTextOf(Review review, CodeLines lines) {
+  final file = review.files
+      .where((each) => pathAt(each, lines.side) == lines.file)
+      .firstOrNull;
+  return file == null
+      ? null
+      : fileTextOf(file, lines, review.linesAt(file, lines.side));
+}
+
+/// The text of [lines] of [file], one to a line: from the [whole] file's at
+/// their end once it came (S172), else from its changes' lines, which its
+/// code shows; none while they hold one of them neither.
+String? fileTextOf(ReviewFile file, CodeLines lines, List<String>? whole) {
+  final (file: _, :first, :last, :side) = lines;
+  if (first < 1 || last < first) return null;
   if (whole != null) {
     return last <= whole.length
         ? whole.sublist(first - 1, last).join('\n')
@@ -204,10 +227,10 @@ String? headLinesOf(Review review, String path, int first, int last) {
   final shown = <int, String>{
     for (final change in file.changes)
       for (final line in change.lines)
-        if (line.newLine != null) line.newLine!: line.text,
+        ?numberAt(line, side): lineTextOf(line.text),
   };
-  final lines = [for (var at = first; at <= last; at++) shown[at]];
-  return lines.contains(null) ? null : lines.join('\n');
+  final read = [for (var at = first; at <= last; at++) shown[at]];
+  return read.contains(null) ? null : read.join('\n');
 }
 
 /// What every list of a review's threads says of one whose lines changed

@@ -2228,6 +2228,40 @@ class NewNoteCard extends StatelessWidget {
   }
 }
 
+/// Copy in a new note's sheet on the phone, beside its lines' name
+/// (review-phone/p2 A): it puts [text], those lines, on the clipboard, and
+/// the sheet goes, [onClose], a toast saying how many it copied. With
+/// something of yours in it already, which [holds] says, the sheet stays as
+/// it is, and Copy's own check says it.
+class CopyLines extends ConsumerWidget {
+  const CopyLines({
+    super.key,
+    required this.text,
+    required this.holds,
+    required this.onClose,
+  });
+
+  /// The lines as their file has them, a line break between two.
+  final String text;
+  final bool Function() holds;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => CopyButton(
+    text: text,
+    label: 'Copy',
+    ghost: true,
+    onCopied: () {
+      if (holds()) return;
+      final count = '\n'.allMatches(text).length + 1;
+      ref
+          .read(menuToastProvider.notifier)
+          .show('${countLabel(count, 'line')} copied');
+      onClose();
+    },
+  );
+}
+
 /// A question's card in the margin (design page 9's `.card.q`): its code
 /// and its question, where it stands, and what it's on at which state,
 /// muted once settled, as a resolved thread's card is (L135); a click opens

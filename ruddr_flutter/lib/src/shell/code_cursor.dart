@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../model/files.dart' show lineTextOf;
 import '../model/review.dart';
 import 'code_layout.dart';
 import 'code_wrap.dart';
@@ -170,26 +171,28 @@ class CodeCursor extends ChangeNotifier {
 
   /// What Ctrl C copies of [layout]'s lines: its selection's text, a line
   /// break between its lines; with nothing selected, the cursor's line
-  /// whole, its line break after it, as VS Code copies it.
+  /// whole, its line break after it, as VS Code copies it. Each line is as its
+  /// file's text reads it ([lineTextOf]), as Copy on the phone has it (A657).
   String? copiedIn(CodeLayout layout) {
     final rows = layout.rows;
     final range = rangeIn(layout);
     if (range == null) {
       final index = _at == null ? null : layout.indexOf(_at!.row);
       if (index == null || rows[index] is! CodeLine) return null;
-      return '${(rows[index] as CodeLine).line.text}\n';
+      return '${lineTextOf((rows[index] as CodeLine).line.text)}\n';
     }
     return [
       for (var index = range.first; index <= range.last; index++)
         if (rows[index] case final CodeLine row when readable(row))
-          row.line.text.substring(
-            index == range.first
-                ? math.min(range.from.offset, row.line.text.length)
-                : 0,
-            index == range.last
-                ? math.min(range.to.offset, row.line.text.length)
-                : row.line.text.length,
-          ),
+          if (lineTextOf(row.line.text) case final text)
+            text.substring(
+              index == range.first
+                  ? math.min(range.from.offset, text.length)
+                  : 0,
+              index == range.last
+                  ? math.min(range.to.offset, text.length)
+                  : text.length,
+            ),
     ].join('\n');
   }
 

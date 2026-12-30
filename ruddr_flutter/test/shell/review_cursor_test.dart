@@ -1409,6 +1409,42 @@ void main() {
   });
 
   testWidgets(
+    "Given helpers.dart, two lines long with Windows' line ends, shown in the review, "
+    'when Ctrl C copies both its lines, selected, '
+    'then the clipboard holds them with a plain line break between, as Copy on the phone does.',
+    (tester) async {
+      final clipboard = fakeClipboard(tester);
+      await showChanged(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.reviewOf(
+            files: [
+              ReviewPage.addedLines(
+                'ruddr_flutter/lib/src/shell/helpers.dart',
+                2,
+                end: '\r',
+              ),
+            ],
+          ),
+        ),
+        'helpers.dart',
+      );
+      await clickWord(tester, reviewCode, 'line1\r', 'line1');
+      await pressKeys(tester, [LogicalKeyboardKey.home]);
+      await pressKeys(tester, [
+        LogicalKeyboardKey.arrowDown,
+        LogicalKeyboardKey.end,
+      ], held: LogicalKeyboardKey.shiftLeft);
+
+      await pressKeys(tester, [
+        LogicalKeyboardKey.keyC,
+      ], held: LogicalKeyboardKey.controlLeft);
+
+      expect(clipboard.text, 'line1\nline2');
+    },
+  );
+
+  testWidgets(
     'Given the review on all changes, '
     "when the down arrow moves the cursor on from the nested picker's last line, "
     "then it stands on keeper.dart's first, past its file's head.",
