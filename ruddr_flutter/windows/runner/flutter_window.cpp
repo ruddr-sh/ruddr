@@ -75,6 +75,8 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger());
   system_hours_ = std::make_unique<SystemHours>(
       flutter_controller_->engine()->messenger());
+  stay_awake_ = std::make_unique<StayAwake>(
+      flutter_controller_->engine()->messenger(), GetHandle());
   copied_picture_ =
       CopiedPictureChannel(flutter_controller_->engine()->messenger());
   store_updates_ = std::make_unique<StoreUpdates>(
@@ -91,6 +93,7 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   store_updates_ = nullptr;
   copied_picture_ = nullptr;
+  stay_awake_ = nullptr;
   system_hours_ = nullptr;
   system_motion_ = nullptr;
   clock_icon_ = nullptr;
@@ -202,6 +205,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   if (system_motion_) system_motion_->Hear(message);
   if (system_hours_) system_hours_->Hear(message);
+  if (stay_awake_) stay_awake_->Hear(message, wparam);
 
   if (store_updates_ && store_updates_->HandleMessage(message, wparam)) {
     return 0;

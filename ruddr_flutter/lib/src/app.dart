@@ -18,6 +18,7 @@ import 'shell/page_web.dart';
 import 'shell/sends_go_on.dart';
 import 'shell/sign_in_start.dart';
 import 'shell/system_drops.dart';
+import 'shell/stays_awake.dart' show staysAwakeProvider;
 import 'shell/theme_choice.dart';
 import 'shell/view_keeper.dart';
 import 'shell/window_bar.dart' show FrameKeepsKeys;
@@ -100,6 +101,8 @@ class _Frame extends HookConsumerWidget {
     if (reads) ref.listen(sendsGoOnProvider, (_, _) {});
     // What you've begun writing, on any device, stands in its boxes (A533).
     if (reads) ref.listen(boxDraftsProvider, (_, _) {});
+    // The computer stays awake while your agents work (A667).
+    if (reads) ref.listen(staysAwakeProvider, (_, _) {});
     // What you may have finished in your browser is asked of as you come
     // back, whichever frame it is (S784).
     if (reads) ref.listen(accountAtFrontProvider, (_, _) {});

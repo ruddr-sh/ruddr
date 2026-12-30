@@ -1502,6 +1502,16 @@ function Invoke-Places {
   }
 }
 
+# What `powercfg /requests` lists under $kind, SYSTEM or DISPLAY: each program
+# that holds it awake, and why. Its heads are in capitals, and a reason isn't.
+function Get-Holds([string] $kind) {
+  $under = ''
+  foreach ($line in (& powercfg.exe /requests)) {
+    if ($line -cmatch '^([A-Z]+):') { $under = $Matches[1] }
+    elseif ($under -eq $kind -and $line.Trim()) { $line.Trim() }
+  }
+}
+
 # Closed while an agent answers: whether anything calls, and what it opens on.
 function Invoke-ClosedWindow {
   Clear-Toasts
@@ -2748,6 +2758,22 @@ function Invoke-ByTheClock {
       (Wait-Until 5 { [Hand]::GetForegroundWindow() -eq $window })
   }
   Save-Step 'opened-by-the-call'
+  $window = Get-Opened
+  Clear-Toasts
+  Test-Held 'Closed with its agent at work, it holds Windows awake, and never the screen.' -As 'held awake' -Needs 'closed' {
+    Set-Front | Out-Null
+    Enter-Box
+    Send-Typed 'slow 20 that holds it awake'
+    [Hand]::Press(0x11, 0x0D)
+    Start-Sleep -Seconds 3
+    if (-not (Close-ByX)) { throw "its window didn't go" }
+    $held = Wait-Until 15 { @(Get-Holds 'SYSTEM') -match 'Ruddr: agents at work' }
+    Note 'note' "What holds the system: '$(@(Get-Holds 'SYSTEM') -join ' | ')'. The screen: '$(@(Get-Holds 'DISPLAY') -join ' | ')'."
+    $held -and -not (@(Get-Holds 'DISPLAY') -match 'Ruddr')
+  }
+  Test-Held 'Minutes after its work ended, it lets Windows sleep.' -Needs 'held awake' {
+    Wait-Until 240 { -not (@(Get-Holds 'SYSTEM') -match 'Ruddr') }
+  }
   $window = Get-Opened
   Clear-Toasts
   Test-Held 'Closed as its agent asks, it calls you.' -As 'asked' -Needs 'closed' {

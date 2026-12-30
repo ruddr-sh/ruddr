@@ -19,6 +19,7 @@ add_executable(${BINARY_NAME} WIN32
   "running_ruddr.cpp"
   "sign_in_start.cpp"
   "stale_win.cpp"
+  "stay_awake.cpp"
   "store_updates.cpp"
   "system_hours.cpp"
   "system_motion.cpp"
@@ -59,6 +60,8 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 # The interfaces of the networks Windows marks Private (network_marks.cpp).
 target_link_libraries(${BINARY_NAME} PRIVATE "iphlpapi.lib")
+# The word that the computer goes to sleep (stay_awake.cpp).
+target_link_libraries(${BINARY_NAME} PRIVATE "powrprof.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # The calls' Windows notifications and the Microsoft Store, through C++/WinRT
 # (call_notifications.cpp, store_updates.cpp).

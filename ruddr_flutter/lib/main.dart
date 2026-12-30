@@ -63,6 +63,7 @@ import 'src/shell/review_left.dart' show startReviewSpotsProvider;
 import 'src/shell/review_state.dart' show startReviewPlacesProvider;
 import 'src/shell/side_widths.dart';
 import 'src/shell/sign_in_start.dart';
+import 'src/shell/stays_awake.dart' show WindowsAwake, computerAwakeProvider;
 import 'src/shell/startup.dart' show foundAtStart, serverFoundAtStartProvider;
 import 'src/shell/system_drops.dart';
 import 'src/shell/system_hours.dart';
@@ -185,6 +186,11 @@ Future<void> main(List<String> given) async {
     ),
     _ => null,
   };
+  // Windows, which the app holds awake while your agents work, for the server
+  // of this computer alone (A667).
+  final computerAwake = windows && local != null
+      ? await WindowsAwake.start()
+      : null;
   // The WebKit beside the executable, which draws pages and sites on Linux
   // where a page's sandbox holds (A485).
   final webKit = defaultTargetPlatform == TargetPlatform.linux
@@ -526,6 +532,7 @@ Future<void> main(List<String> given) async {
     wifiForwardProvider.overrideWithValue(forward),
     systemNotificationsProvider.overrideWithValue(notifications),
     clockIconProvider.overrideWithValue(clockIcon),
+    computerAwakeProvider.overrideWithValue(computerAwake),
     closedNoteProvider.overrideWithValue(switch (notifications) {
       final ClosedNote note => note,
       _ => null,
