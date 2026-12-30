@@ -502,6 +502,8 @@ Future<ClientApi> apiBehind({
     built: built,
     within: within,
     anywhere: anywhere,
+    // It calls, and opens no stream.
+    streams: false,
   );
   return ClientApi.local(ways.server);
 }

@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart' show addTearDown;
+import 'package:ruddr_client/local_server.dart' show findWithin;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
@@ -74,18 +75,19 @@ final class StandingPhone {
   /// The error nobody caught there, which ended its isolate.
   final Future<Object?> _broke;
 
-  /// One that keeps [keep] and dials the way through Anywhere [anywhere]
-  /// makes there, once its watch heard the machine. It ends as the test
-  /// ends.
+  /// One that keeps [keep], waits [within] for each way in it asks, and
+  /// dials the way through Anywhere [anywhere] makes there, once its watch
+  /// heard the machine. It ends as the test ends.
   static Future<StandingPhone> start(
     MemoryTokens keep, {
     AnywhereWay Function(TokenKeep keep)? anywhere,
+    Duration within = findWithin,
   }) async {
     final stands = ReceivePort();
     final gone = ReceivePort();
     await Isolate.spawn(
       _standing,
-      (keep: keep, anywhere: anywhere, stands: stands.sendPort),
+      (keep: keep, anywhere: anywhere, within: within, stands: stands.sendPort),
       onExit: gone.sendPort,
       onError: stands.sendPort,
     );
@@ -257,6 +259,7 @@ Future<bool> _signInGoesOn(_Standing phone) async => !phone.signInEnded;
 typedef _Stand = ({
   MemoryTokens keep,
   AnywhereWay Function(TokenKeep keep)? anywhere,
+  Duration within,
   SendPort stands,
 });
 
@@ -266,6 +269,7 @@ Future<void> _standing(_Stand stand) async {
   final ways = await PhoneWays.start(
     keep: stand.keep,
     built: null,
+    within: stand.within,
     anywhere: way == null ? null : _Left(way),
   );
   final moves = StreamController<PhoneMove>.broadcast(sync: true);

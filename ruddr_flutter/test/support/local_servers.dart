@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_address.dart';
 
+import 'pc_tls.dart';
+
 export '../../../ruddr_client/test/support/free_ports.dart';
 
 // Servers on scratch loopback ports for the app's search for this machine's
@@ -69,7 +71,9 @@ typedef MadeCall = ({String path, String? key});
 /// a paired app's token. Each call the app makes is told to [made], and
 /// each stream it opens to [opened], when given. It listens at [address], 127.0.0.1 unless given, over https
 /// with [secure]'s certificate when given, as a PC the phone paired with on
-/// the Wi-Fi (A309). With [stallsStreams], it takes each WebSocket's
+/// the Wi-Fi (A309), each connection's handshake waiting for what [takes]
+/// gives, when given: false closes it, as a phone closes one to a machine
+/// that holds another key than its PC's (A616). With [stallsStreams], it takes each WebSocket's
 /// upgrade and never answers it, as a slow link holds a stream's connect,
 /// while it answers its calls. Each upgrade waits for what [upgrades]
 /// gives as it comes, and each stream's opening for what [opens] gives, when
@@ -98,6 +102,7 @@ Future<FakeServer> fakeRuddr(
       const {},
   InternetAddress? address,
   SecurityContext? secure,
+  Future<bool> Function()? takes,
   bool stallsStreams = false,
   Future<void> Function()? upgrades,
   Future<void> Function(OpenedStream stream)? opens,
@@ -107,9 +112,12 @@ Future<FakeServer> fakeRuddr(
   Set<String> mute = const {},
 }) async {
   final at = address ?? InternetAddress.loopbackIPv4;
-  final server = secure == null
+  final secured = secure == null
+      ? null
+      : _Taking(await ServerSocket.bind(at, port), secure, takes);
+  final server = secured == null
       ? await HttpServer.bind(at, port)
-      : await HttpServer.bindSecure(at, port, secure);
+      : HttpServer.listenOn(secured);
   final sockets = <WebSocket>[];
   var stopped = false;
   Future<void> stop() async {
@@ -118,6 +126,8 @@ Future<FakeServer> fakeRuddr(
     // state still reads open; the app's own close goes on being read till
     // it comes.
     stopped = true;
+    // The server leaves its port open, as another's.
+    await secured?.close();
     for (final socket in sockets) {
       await socket.close();
     }
@@ -181,6 +191,102 @@ Future<FakeServer> fakeRuddr(
     await request.response.close();
   });
   return (port: server.port, stop: stop);
+}
+
+/// Takes a connection once [answers] is done, for a `takes` that has a PC
+/// answer when the test says.
+Future<bool> takenOnce(Completer<void> answers) =>
+    answers.future.then((_) => true);
+
+/// A connection a [SilentPc] took: what was sent on it, and its end.
+final class TakenConnection {
+  /// Every byte sent on it, its handshake's aside.
+  final sent = <int>[];
+  final _ended = Completer<void>();
+
+  /// Done once the phone closed it.
+  Future<void> get ended => _ended.future;
+}
+
+/// A PC's https at [address]'s [port], with the test PC's certificate, that
+/// says nothing: it holds each connection whose handshake it took until the
+/// phone closes it, each handshake waiting for what [takes] gives. Its stop,
+/// as its server goes, ends them and takes no more.
+final class SilentPc {
+  SilentPc._(this._server);
+
+  static Future<SilentPc> at(
+    InternetAddress address,
+    int port, {
+    Future<bool> Function()? takes,
+  }) async {
+    final server = await ServerSocket.bind(address, port);
+    final pc = SilentPc._(server);
+    addTearDown(pc.stop);
+    _Taking(server, testPcSecurity(), takes).listen((socket) {
+      final taken = TakenConnection();
+      pc.taken.add(taken);
+      pc._open.add(socket);
+      socket.listen(
+        taken.sent.addAll,
+        onError: (Object _) {},
+        onDone: taken._ended.complete,
+      );
+    });
+    return pc;
+  }
+
+  final ServerSocket _server;
+  final _open = <Socket>[];
+
+  /// Each connection it took, in order.
+  final taken = <TakenConnection>[];
+
+  Future<void> stop() async {
+    await _server.close();
+    for (final socket in _open) {
+      socket.destroy();
+    }
+  }
+}
+
+/// [_socket]'s connections over https, with a certificate, each once
+/// [takes] took it, as an `HttpServer` serves them.
+final class _Taking extends StreamView<Socket> implements ServerSocket {
+  _Taking(this._socket, SecurityContext secure, Future<bool> Function()? takes)
+    : super(_secured(_socket, secure, takes));
+
+  final ServerSocket _socket;
+
+  static Stream<Socket> _secured(
+    ServerSocket socket,
+    SecurityContext secure,
+    Future<bool> Function()? takes,
+  ) {
+    final secured = StreamController<Socket>();
+    socket.listen((connection) async {
+      if (!(await takes?.call() ?? true)) return connection.destroy();
+      try {
+        final taken = await SecureSocket.secureServer(connection, secure);
+        secured.isClosed ? taken.destroy() : secured.add(taken);
+      } on Object {
+        // One whose handshake failed, as from a phone that keeps another key.
+      }
+    }, onDone: secured.close);
+    return secured.stream;
+  }
+
+  @override
+  int get port => _socket.port;
+
+  @override
+  InternetAddress get address => _socket.address;
+
+  @override
+  Future<ServerSocket> close() async {
+    await _socket.close();
+    return this;
+  }
 }
 
 /// What [fakeRuddr] answers on its WebSocket: a pong to each ping, and to

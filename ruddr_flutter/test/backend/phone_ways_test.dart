@@ -479,12 +479,7 @@ void main() {
           port,
           address: InternetAddress('127.0.0.2'),
           secure: testPcSecurity(),
-          calls: {
-            '/ruddr/identify': (_) async {
-              await wifiAnswers.future;
-              return 'ruddr';
-            },
-          },
+          takes: () => takenOnce(wifiAnswers),
         );
         await fakeRuddr(port, secure: testPcSecurity());
       });
@@ -536,10 +531,13 @@ void main() {
 
         test('when the Wi-Fi\'s answers again and the phone looks again, '
             "then it goes back to the Wi-Fi's.", () async {
+          final moves = Completer<void>();
+          ways.server.moved.addListener(moves.complete);
           wifiAnswers.complete();
-          final address = await ways.server.lookAgain();
+          await ways.server.lookAgain();
+          await moves.future.timeout(const Duration(seconds: 20));
 
-          expect(address, Uri.parse('https://127.0.0.2:$port/'));
+          expect(ways.server.address, Uri.parse('https://127.0.0.2:$port/'));
         });
       });
     },
@@ -1063,7 +1061,7 @@ void main() {
     () {
       late int b;
       late PairedPc studio;
-      late Future<void> aIdentifies;
+      late Future<void> aAnswers;
       late List<MadeCall> madeAtB;
       late MemoryTokens keep;
       late PhoneWays ways;
@@ -1079,16 +1077,14 @@ void main() {
 
       setUp(() async {
         final [nowhere] = await freePorts(1);
-        aIdentifies = Future.value();
+        aAnswers = Future.value();
         final a = (await fakeRuddr(
           0,
           address: InternetAddress('127.0.0.2'),
           secure: testPcSecurity(),
-          calls: {
-            '/ruddr/identify': (_) async {
-              await aIdentifies;
-              return 'ruddr';
-            },
+          takes: () async {
+            await aAnswers;
+            return true;
           },
         )).port;
         madeAtB = [];
@@ -1214,7 +1210,7 @@ void main() {
         () {
           setUp(() async {
             final held = Completer<void>();
-            aIdentifies = held.future;
+            aAnswers = held.future;
             final aLook = ways.server.lookAgain();
             await backend.pairOnWiFi(qrOfB());
             held.complete();
@@ -1914,16 +1910,6 @@ void main() {
     /// How many times the Wi-Fi's way in was asked.
     var wifiAsks = 0;
 
-    Future<Object?> Function(Map<String, Object?>) holding(
-      Completer<void> Function() answers,
-    ) => (_) async {
-      await answers().future.timeout(
-        const Duration(minutes: 1),
-        onTimeout: () {},
-      );
-      return 'ruddr';
-    };
-
     setUp(() async {
       final [port] = await freePorts(1);
       wifiAnswers = Completer<void>();
@@ -1934,18 +1920,16 @@ void main() {
         build: 'wifi',
         address: InternetAddress('127.0.0.2'),
         secure: testPcSecurity(),
-        calls: {
-          '/ruddr/identify': (arguments) {
-            wifiAsks++;
-            return holding(() => wifiAnswers)(arguments);
-          },
+        takes: () {
+          wifiAsks++;
+          return takenOnce(wifiAnswers);
         },
       );
       await fakeRuddr(
         port,
         build: 'tailnet',
         secure: testPcSecurity(),
-        calls: {'/ruddr/identify': holding(() => tailnetAnswers)},
+        takes: () => takenOnce(tailnetAnswers),
       );
       final hears = StreamController<MadeCall>(sync: true);
       hears.stream.listen((throughAnywhere = []).add);

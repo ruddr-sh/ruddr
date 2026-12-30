@@ -175,17 +175,23 @@ final class LocalServer {
 
   /// Looks for it again, one look at a time, a call while one runs sharing
   /// it: where it is then, or where it was last found while nothing
-  /// answers. While it's looked for nearer, it looks after that, and only
-  /// where nothing nearer answered.
+  /// answers. A look for it nearer gives way to it, as it asks the same ways
+  /// and more, and never holds it (A616): only one that found it nearer
+  /// already, and opens its streams' connection there, goes first, and this
+  /// one looks where that moved nothing.
   Future<Uri> lookAgain() {
     if (_looking case final looking?) return looking;
     final told = _told;
-    final looking = switch (_lookingNearer) {
-      null => _look(),
-      final nearer => nearer.then<Uri>(
+    final Future<Uri> looking;
+    if (_lookingNearer case final nearer? when _opensNearer) {
+      looking = nearer.then(
         (moved) async => moved || told != _told ? _address : _look(),
-      ),
-    };
+      );
+    } else {
+      _lookingNearer = null;
+      _nearerLooks++;
+      looking = _look();
+    }
     _looking = looking;
     looking.whenComplete(() {
       if (identical(_looking, looking)) _looking = null;
@@ -215,6 +221,14 @@ final class LocalServer {
   /// that follows the look under way, of either kind.
   Future<bool>? _lookingNearer;
   Future<void>? _nearerNext;
+
+  /// How many looks for it nearer started or gave way ([lookAgain]): one
+  /// goes on only while none did since.
+  var _nearerLooks = 0;
+
+  /// Whether the look for it nearer found it, and opens its streams'
+  /// connection there.
+  var _opensNearer = false;
 
   /// Looks whether it answers nearer than where it is ([nearer]), as once
   /// the phone's network changed (A435): there, once its streams'
@@ -263,15 +277,21 @@ final class LocalServer {
 
   Future<bool> _nearerBy(Future<Uri?> Function(Uri at) asks) async {
     final told = _told;
+    final look = ++_nearerLooks;
+    _opensNearer = false;
     Uri? found;
     var opened = true;
     try {
       found = await asks(_address);
+      if (look != _nearerLooks) return false;
       if (found != null && told == _told) {
+        _opensNearer = true;
         opened = await opensAt?.call(found) ?? true;
       }
     } catch (_) {
       return false;
+    } finally {
+      if (look == _nearerLooks) _opensNearer = false;
     }
     if (found == null || !opened || told != _told) return false;
     _address = found;

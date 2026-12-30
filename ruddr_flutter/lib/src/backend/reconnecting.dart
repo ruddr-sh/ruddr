@@ -33,7 +33,9 @@ Duration backoff(int attempt) {
 /// there ([ServerGone]), and each event, as the server heard (loading.md,
 /// *Out of reach*); [Reach.tryNow] ends its wait at once, and
 /// [Reach.tryAnew] does and has the waits after it grow from the first
-/// again.
+/// again. One that was open until then, as while the phone slept, its end
+/// heard only as you're back, opens again at once, that once (A616): the next
+/// wait is the first.
 ///
 /// With [repaired], the server's refusal of the app's token
 /// ([isTokenRefusal]) is no drop (S446): the server is there, and the app
@@ -66,23 +68,31 @@ Stream<T> reconnecting<T>(
   // The attempt its waits grow from, and how many times [reach] had begun
   // them anew by then.
   var first = 0;
-  var anew = 0;
+  var anew = reach?.anew ?? 0;
   var over = false;
   // What opens it again once the server that lacks it is back.
   void Function()? whenBack;
+  // Whether it brought something since it last opened.
+  var heard = false;
   late final void Function() connect;
 
   bool ends(Object error) =>
       error is wire.AgentException && !(transient?.call(error) ?? false);
 
+  /// Whether [reach] began its waits anew since its last try, which then
+  /// grow from the first.
+  bool beginsAnew() {
+    if (reach == null || reach.anew == anew) return false;
+    anew = reach.anew;
+    first = attempt;
+    return true;
+  }
+
   void again({bool gone = false}) {
     if (over) return;
     if (dropped != null) listener.add(dropped());
-    if (reach != null && reach.anew != anew) {
-      anew = reach.anew;
-      first = attempt;
-    }
-    final after = wait(attempt - first);
+    final atOnce = beginsAnew() && heard;
+    final after = atOnce ? Duration.zero : wait(attempt - first);
     reach?.waits(
       listener,
       after: after,
@@ -90,10 +100,12 @@ Stream<T> reconnecting<T>(
       now: () {
         if (!(waiting?.isActive ?? false)) return;
         waiting?.cancel();
+        // The try it's given as the phone is back.
+        beginsAnew();
         connect();
       },
     );
-    attempt++;
+    if (!atOnce) attempt++;
     waiting = Timer(after, connect);
   }
 
@@ -119,6 +131,7 @@ Stream<T> reconnecting<T>(
   connect = () {
     if (over) return;
     reach?.connects(listener);
+    heard = false;
     // Asked before it opens: a pairing after a refused opening opens it
     // again, however soon after it came.
     final pairedSince = repaired?.call();
@@ -135,6 +148,7 @@ Stream<T> reconnecting<T>(
     current = stream.listen(
       (event) {
         attempt = first = 0;
+        heard = true;
         reach?.answered(listener);
         listener.add(event);
         if (last?.call(event) ?? false) end();

@@ -351,15 +351,9 @@ void main() {
           0,
           secure: testPcSecurity(),
           pairing: wire.PairingStand.paired,
+          takes: () => takenOnce(answers),
+          // What the list waits for besides its own rows.
           calls: {
-            '/ruddr/identify': (_) async {
-              await answers.future.timeout(
-                const Duration(minutes: 1),
-                onTimeout: () {},
-              );
-              return 'ruddr';
-            },
-            // What the list waits for besides its own rows.
             '/projects/list': (_) => const <wire.ProjectView>[],
             '/agents/descriptors': (_) => [
               for (final agent in FakeAgents.all.all) wireDescriptorOf(agent),

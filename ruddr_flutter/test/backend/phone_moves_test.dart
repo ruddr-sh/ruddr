@@ -169,11 +169,9 @@ void main() {
               port,
               address: InternetAddress('127.0.0.2'),
               secure: testPcSecurity(),
-              calls: {
-                '/ruddr/identify': (_) {
-                  if (++looks == 2) twice.complete();
-                  return 'weather';
-                },
+              takes: () async {
+                if (++looks == 2) twice.complete();
+                return false;
               },
             );
             // One look at a time: the second asks once the first has ended.
@@ -297,11 +295,9 @@ void main() {
               address: InternetAddress('127.0.0.2'),
               secure: testPcSecurity(),
               stallsStreams: true,
-              calls: {
-                '/ruddr/identify': (_) {
-                  if (++looks == 2) twice.complete();
-                  return 'ruddr';
-                },
+              takes: () async {
+                if (++looks == 2) twice.complete();
+                return true;
               },
             );
             // The second look asks once the first gave the streams up.
@@ -505,17 +501,15 @@ void main() {
               build: 'wifi',
               address: InternetAddress('127.0.0.2'),
               secure: testPcSecurity(),
-              calls: {
-                '/ruddr/identify': (_) async {
-                  final look = ++looks;
-                  atOnce = ++now > atOnce ? now : atOnce;
-                  if (look == 1) {
-                    looked.complete();
-                    await answers.future.timeout(const Duration(seconds: 20));
-                  }
-                  now--;
-                  return look == 1 ? 'weather' : 'ruddr';
-                },
+              takes: () async {
+                final look = ++looks;
+                atOnce = ++now > atOnce ? now : atOnce;
+                if (look == 1) {
+                  looked.complete();
+                  await answers.future.timeout(const Duration(seconds: 20));
+                }
+                now--;
+                return look > 1;
               },
             );
             await phone.networkChanges(times: 3);
@@ -550,16 +544,14 @@ void main() {
               build: 'wifi',
               address: InternetAddress('127.0.0.2'),
               secure: testPcSecurity(),
-              calls: {
-                '/ruddr/identify': (_) async {
-                  if (!asked.isCompleted) {
-                    asked.complete();
-                    await answers.future.timeout(const Duration(seconds: 20));
-                  } else if (!answers.isCompleted) {
-                    askedWhileUnanswered++;
-                  }
-                  return 'ruddr';
-                },
+              takes: () async {
+                if (!asked.isCompleted) {
+                  asked.complete();
+                  await answers.future.timeout(const Duration(seconds: 20));
+                } else if (!answers.isCompleted) {
+                  askedWhileUnanswered++;
+                }
+                return true;
               },
             );
             await fakeRuddr(
@@ -573,6 +565,8 @@ void main() {
             await phone.untilHeard(2);
             await phone.networkChanges();
             await _reaches('127.0.0.2', port);
+            // The test's own connection.
+            askedWhileUnanswered--;
             answers.complete();
             await phone.untilHeard(3);
             stands = await phone.stands();
@@ -655,11 +649,9 @@ void main() {
               port,
               address: InternetAddress('127.0.0.2'),
               secure: testPcSecurity(),
-              calls: {
-                '/ruddr/identify': (_) {
-                  if (++looks == 2) twice.complete();
-                  return 'weather';
-                },
+              takes: () async {
+                if (++looks == 2) twice.complete();
+                return false;
               },
             );
             // One look at a time: the second asks once the first has ended.
@@ -772,11 +764,9 @@ void main() {
           build: 'wifi',
           address: InternetAddress('127.0.0.2'),
           secure: testPcSecurity(),
-          calls: {
-            '/ruddr/identify': (_) {
-              looks++;
-              return 'ruddr';
-            },
+          takes: () async {
+            looks++;
+            return true;
           },
         );
         await fakeRuddr(
@@ -810,6 +800,8 @@ void main() {
             await phone.networkChanges();
             await phone.networkChanges();
             await _reaches('127.0.0.2', port);
+            // The test's own connection.
+            looks--;
             stands = await phone.stands();
           });
 

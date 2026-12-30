@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate' show Isolate;
+import 'dart:typed_data' show Uint8List;
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
@@ -36,7 +37,7 @@ import 'token_keep.dart';
 /// the override that stands at its first opening, and keeps it. A pairing
 /// has its own, for the PC it pairs with alone ([PhoneWays.pairingWith]).
 final class PinnedHttps extends HttpOverrides {
-  PinnedHttps._([this.pc]);
+  PinnedHttps._([this._pc]);
 
   /// This isolate's.
   static final here = PinnedHttps._();
@@ -65,7 +66,13 @@ final class PinnedHttps extends HttpOverrides {
 
   /// The PC whose key it takes; none before the phone paired on the
   /// Wi-Fi.
-  PairedPc? pc;
+  PairedPc? get pc => _pc;
+  PairedPc? _pc;
+  set pc(PairedPc? pc) {
+    // What stands, or is still knocked at, is the PC's before it.
+    if (pc?.key != _pc?.key || pc?.port != _pc?.port) forget();
+    _pc = pc;
+  }
 
   /// Anywhere's way to [pc]'s server, which [PhoneWays.anywhere]'s
   /// connections take; none where the phone dials no Anywhere.
@@ -75,6 +82,121 @@ final class PinnedHttps extends HttpOverrides {
   /// of its streams: a slow network brings them long before the event or the
   /// answer they're of is whole ([Reach.hears]; A597).
   void Function({required bool streams})? heard;
+
+  /// The connections looks left standing ([knocks]), by their way in's host,
+  /// for what opens there next.
+  final _standing = <String, _Standing>{};
+
+  /// The knock under way at each way in, by its host.
+  final _knocking = <String, Future<bool>>{};
+
+  /// The ways it serves, the last that started: what stands is theirs.
+  PhoneWays? ways;
+
+  /// How many times it [forget]s: a knock from before one leaves nothing.
+  var _forgotten = 0;
+
+  /// Whether [pc] is at [way], one of its ways in or Anywhere's: its https
+  /// opens there within [within], under a certificate of [pc]'s key, which
+  /// nobody else holds, so that nothing is asked of it (A616). The connection
+  /// stays, with nothing sent on it, for what opens there next to go on,
+  /// until it's [letGo] or [_Standing.lasts] has passed: the streams' alone
+  /// to take, as in the app, whose list comes by it, or, with no [streams],
+  /// any call's, as in the push handler, which opens none. A knock at a way
+  /// where one stands is answered at once, and one while another is under
+  /// way there shares it, unless asked [anew], as once the phone's network
+  /// is back, when the one before may never be answered.
+  Future<bool> knocks(
+    Uri way, {
+    required Duration within,
+    bool anew = false,
+    bool streams = true,
+  }) {
+    if (standsAt(way)) return Future.value(true);
+    if (_knocking[way.host] case final under? when !anew) return under;
+    final knocking = _knocking[way.host] = _knocks(way, within, streams);
+    unawaited(
+      knocking.whenComplete(() {
+        if (identical(_knocking[way.host], knocking)) {
+          _knocking.remove(way.host);
+        }
+      }),
+    );
+    return knocking;
+  }
+
+  Future<bool> _knocks(Uri way, Duration within, bool streams) async {
+    final since = _forgotten;
+    final ConnectionTask<Socket> opening;
+    final Socket socket;
+    try {
+      opening = await _opens(way);
+    } on Object {
+      return false;
+    }
+    try {
+      socket = await opening.socket.timeout(within);
+    } on Object {
+      opening.cancel();
+      // One that opens after its time is closed as it comes.
+      opening.socket.then((late) => late.destroy()).ignore();
+      return false;
+    }
+    if (since != _forgotten) {
+      socket.destroy();
+      return false;
+    }
+    heard?.call(streams: false);
+    // One asked anew left its own meanwhile.
+    if (standsAt(way)) {
+      socket.destroy();
+      return true;
+    }
+    final standing = _standing[way.host] = _Standing(socket, streams: streams);
+    unawaited(
+      standing.ended.then((_) {
+        if (identical(_standing[way.host], standing)) {
+          _standing.remove(way.host);
+        }
+      }),
+    );
+    return true;
+  }
+
+  /// Whether what a knock left at [way] stands, for one to go on.
+  bool standsAt(Uri way) => _standing[way.host]?.stands ?? false;
+
+  /// Closes what stands, and has the knocks under way leave nothing, nor
+  /// answer for the next at their ways in: as its ways end, or once it pairs
+  /// with another PC.
+  void forget() {
+    _forgotten++;
+    _knocking.clear();
+    letGo();
+  }
+
+  /// Closes what stands at each way [unless] doesn't keep; all of it with
+  /// none given.
+  void letGo({bool Function(String host)? unless}) {
+    for (final host in [..._standing.keys]) {
+      if (unless?.call(host) ?? false) continue;
+      _standing.remove(host)?.letGo();
+    }
+  }
+
+  /// The connection that stands at [url]'s way in, which it goes on, no
+  /// one else's from then on; none where none does, nor for a call while
+  /// what stands is the streams'.
+  Socket? _taken(Uri url) {
+    final standing = _standing[url.host];
+    if (standing == null || standing.streams && !_streams(url)) return null;
+    _standing.remove(url.host);
+    return standing.take();
+  }
+
+  /// Whether [url] is the streams' connection: Serverpod's own path for
+  /// their WebSocket.
+  static bool _streams(Uri url) => url.path == '/v1/websocket';
 
   /// The ways in of [pc] whose certificate held another key than its own,
   /// by their host: a PC whose key changed, or another server at its
@@ -107,8 +229,7 @@ final class PinnedHttps extends HttpOverrides {
   /// [connecting] to [url], telling [heard] of each byte it brings once it's
   /// open.
   ConnectionTask<Socket> _hearing(ConnectionTask<Socket> connecting, Uri url) {
-    // Serverpod's own path for its streams' WebSocket.
-    final streams = url.path == '/v1/websocket';
+    final streams = _streams(url);
     final socket = connecting.socket.then(
       (socket) => SocketBringing(
         socket,
@@ -134,17 +255,17 @@ final class PinnedHttps extends HttpOverrides {
         SocketException('A phone that paired with no PC reaches none'),
       );
     }
-    if (PhoneWays.throughAnywhere(url)) {
-      return _overAnywhere(url).then((it) => _hearing(it, url));
-    }
-    if (_pinned(url)) {
-      return SecureSocket.startConnect(
-        url.host,
-        url.port,
-        context: _noRoots,
-        onBadCertificate: (certificate) =>
-            takes(certificate.der, host: url.host, port: url.port),
-      ).then((it) => _hearing(it, url));
+    if (PhoneWays.throughAnywhere(url) || _pinned(url)) {
+      final standing = _taken(url);
+      return (standing == null
+              ? _opens(url)
+              : Future.value(
+                  ConnectionTask.fromSocket(
+                    Future.value(standing),
+                    standing.destroy,
+                  ),
+                ))
+          .then((it) => _hearing(it, url));
     }
     // Every other, as the client would connect with no factory.
     if (proxyHost != null && proxyPort != null) {
@@ -154,6 +275,19 @@ final class PinnedHttps extends HttpOverrides {
         ? SecureSocket.startConnect(url.host, url.port, context: context)
         : Socket.startConnect(url.host, url.port);
   }
+
+  /// A new connection to [way], one of [pc]'s ways in or Anywhere's, under
+  /// TLS that takes [pc]'s key alone.
+  Future<ConnectionTask<Socket>> _opens(Uri way) =>
+      PhoneWays.throughAnywhere(way)
+      ? _overAnywhere(way)
+      : SecureSocket.startConnect(
+          way.host,
+          way.port,
+          context: _noRoots,
+          onBadCertificate: (certificate) =>
+              takes(certificate.der, host: way.host, port: way.port),
+        );
 
   /// A connection to [url], Anywhere's: a stream of the connection to
   /// [pc]'s server, under TLS that takes [pc]'s key alone, as its Wi-Fi's
@@ -204,6 +338,11 @@ final class PinnedHttps extends HttpOverrides {
   }
 }
 
+/// What a look asked its PC's ways in at once ([PhoneWays._find]): the way
+/// the [first] of them to answer is, the Wi-Fi's ahead of the tailnet's, and
+/// [each] in its own time, in order; none for one that doesn't.
+typedef _Asked = ({Future<Uri?> first, List<Future<Uri?>> each});
+
 /// What the phone's ways in hear of the phone ([PhoneWays.hear]).
 enum PhoneMove {
   /// Its network changed, or came back (A435, A566): it has one.
@@ -215,6 +354,73 @@ enum PhoneMove {
   /// It has no network at all, as on a plane (L673): as the app starts
   /// listening, or since.
   offline,
+}
+
+/// A connection a look left standing at one of the PC's ways in
+/// ([PinnedHttps.knocks]), its key checked and nothing sent on it: it's heard
+/// ending, and brings what it's sent to who [take]s it.
+final class _Standing {
+  _Standing(this._socket, {required this.streams}) {
+    _coming = _socket.listen(
+      _brought.add,
+      onError: _brought.addError,
+      onDone: () {
+        _ends();
+        _brought.close();
+      },
+    );
+    _brought
+      ..onPause = _coming.pause
+      ..onResume = _coming.resume
+      ..onCancel = _coming.cancel;
+    _lasts = Timer(lasts, letGo);
+  }
+
+  /// How long it stands with nobody taking it: longer than a stream waits to
+  /// open again ([backoff]).
+  static const lasts = Duration(seconds: 5);
+
+  /// Whether it's a stream's alone to take.
+  final bool streams;
+
+  final Socket _socket;
+  final _brought = StreamController<Uint8List>();
+  late final StreamSubscription<Uint8List> _coming;
+  late final Timer _lasts;
+
+  /// By the wall's clock, as a phone's timers stand still while it sleeps.
+  final _since = DateTime.now();
+
+  final _ended = Completer<void>();
+
+  /// Done once it ended, by the PC or as it was let go.
+  Future<void> get ended => _ended.future;
+
+  void _ends() {
+    _lasts.cancel();
+    if (!_ended.isCompleted) _ended.complete();
+  }
+
+  /// Whether it stands still, for one to take.
+  bool get stands =>
+      !_ended.isCompleted && DateTime.now().difference(_since).abs() < lasts;
+
+  /// It, for the one that goes on it from now on; none once it stands no
+  /// more.
+  Socket? take() {
+    if (!stands) {
+      letGo();
+      return null;
+    }
+    _lasts.cancel();
+    return SocketBringing(_socket, _brought.stream);
+  }
+
+  /// Closes it, untaken.
+  void letGo() {
+    _ends();
+    _socket.destroy();
+  }
 }
 
 /// How long the phone's look waits for its PC's Wi-Fi's way in once its
@@ -255,6 +461,8 @@ final class PhoneWays {
     this._anywhere,
     this._anywhereWithin,
     this._anywhereAhead,
+    this._last,
+    this._streams,
   ) {
     _refusals = _anywhere?.notAdmitted.listen((server) {
       if (server == _pc?.endpointId) _refused.value++;
@@ -269,7 +477,9 @@ final class PhoneWays {
   /// asked in at once within [within], has: away from the Wi-Fi, the
   /// tailnet's way in [wifiAhead] after it answered ([_find]), and
   /// [anywhere]'s, when given, dialled beside them once they left it
-  /// unanswered for [ahead], within [anywhereWithin].
+  /// unanswered for [ahead], within [anywhereWithin]. What a look leaves
+  /// standing is the [streams]' connection's, or, where the isolate opens no
+  /// stream, a call's ([PinnedHttps.knocks]).
   static Future<PhoneWays> start({
     required TokenKeep keep,
     required Uri? built,
@@ -277,6 +487,7 @@ final class PhoneWays {
     AnywhereWay? anywhere,
     Duration anywhereWithin = IrohAnywhere.dialsWithin,
     Duration ahead = anywhereAhead,
+    bool streams = true,
   }) async {
     final ways = await ready(
       keep: keep,
@@ -285,6 +496,7 @@ final class PhoneWays {
       anywhere: anywhere,
       anywhereWithin: anywhereWithin,
       ahead: ahead,
+      streams: streams,
     );
     await ways.begin();
     return ways;
@@ -303,7 +515,12 @@ final class PhoneWays {
     AnywhereWay? anywhere,
     Duration anywhereWithin = IrohAnywhere.dialsWithin,
     Duration ahead = anywhereAhead,
+    bool streams = true,
   }) async {
+    final last = keep.lastWay().then<String?>(
+      (host) => host,
+      onError: (Object _) => null,
+    );
     PairedPc? pc;
     try {
       pc = await keep.readPc();
@@ -320,7 +537,10 @@ final class PhoneWays {
       anywhere,
       anywhereWithin,
       ahead,
+      await last,
+      streams,
     );
+    pins.ways = ways;
     ways.server = LocalServer(
       find: ways._find,
       fallback: pc?.ways.first ?? built ?? nowhere,
@@ -352,6 +572,8 @@ final class PhoneWays {
   Future<void> end() async {
     _ended = true;
     unawaited(_back.close());
+    // Not a runtime's that took its place already.
+    if (identical(pins.ways, this)) pins.forget();
     await _changes?.cancel();
     await _refusals?.cancel();
     await _anywhere?.close();
@@ -488,18 +710,21 @@ final class PhoneWays {
   /// from home; each look again goes back to the Wi-Fi's as it answers. Once
   /// neither answered for [anywhereAhead], or both failed, Anywhere's is
   /// asked beside them ([_overAnywhere]; A615), and the first that answers
-  /// is taken: a nearer one lets the dial go ([_goesBy]), and one that
-  /// answers after Anywhere's, in its own time, takes the phone over
-  /// ([_takesOver]). Each time the phone is back meanwhile ([hear]; A566), it
-  /// asks them all again from the start, Anywhere's too, beside what it asked
-  /// before, which may never answer, and takes the first of them all that
-  /// does. Or, with none kept, the build's address. None looks before
-  /// [begin], nor once it [end]ed.
+  /// is taken. The way the phone went by last waits for no other: it's asked
+  /// at once, and taken as it answers (A616). A nearer one lets the dial go
+  /// ([_goesBy]), and one that answers after the one taken, in its own time,
+  /// takes the phone over ([_takesOver]). Each time the phone is back
+  /// meanwhile, on another network or at the front ([hear]; A566), it begins
+  /// the asks anew, beside what it asked before, which may never answer, and
+  /// takes the first of them all that does: Anywhere's too, whose dial then
+  /// asks ruddr.sh again, once each time. Or, with none kept, the build's
+  /// address. None looks before [begin], nor once it [end]ed.
   Future<Uri?> _find() async {
     await _begun.future;
     if (_ended) return _never();
     final pc = _pc;
     if (pc == null) return built;
+    final last = _last;
     final found = Completer<Uri?>();
     var asked = 0;
     Future<void> ask(Future<Uri?> Function() ways) async {
@@ -515,51 +740,120 @@ final class PhoneWays {
       if (way != null || asked == 0) found.complete(way);
     }
 
-    final asksNear = <Future<Uri?>>[];
-    void askAll() {
-      final near = _firstOf(pc.ways);
-      asksNear.add(near);
+    // Every way, the one it went by last on its own, [anew] beside what was
+    // asked of it before.
+    final asks = <_Asked>[];
+    void askAll({bool anew = false}) {
+      final near = _firstOf(pc.ways, anew: anew);
+      final each = {
+        for (final way in pc.ways)
+          way.host: _knocks(way).then((there) => there ? way : null),
+      };
+      asks.add((first: near, each: [...each.values]));
       unawaited(ask(() => near));
+      if (each[last] case final first?) unawaited(ask(() => first));
       if (_anywhere == null) return;
       unawaited(
         ask(() async {
-          final ahead = Completer<void>();
-          final waits = Timer(_anywhereAhead, ahead.complete);
-          await Future.any([near, ahead.future]);
-          waits.cancel();
+          if (last != anywhere.host) {
+            final ahead = Completer<void>();
+            final waits = Timer(_anywhereAhead, ahead.complete);
+            await Future.any([near, ahead.future]);
+            waits.cancel();
+          }
           if (_ended || found.isCompleted) return null;
-          return _overAnywhere(pc, unless: () => found.isCompleted);
+          return _overAnywhere(
+            pc,
+            answers: (way) => _knocks(way, anew: anew),
+            unless: () => found.isCompleted,
+          );
         }),
       );
     }
 
+    _finding++;
     askAll();
-    final backs = _back.stream.listen((_) => askAll());
+    final backs = _back.stream.listen((_) => askAll(anew: true));
     final way = await found.future;
+    _finding--;
     unawaited(backs.cancel());
     if (!_offline) {
       _unasked = false;
       // One that found it says so as the server takes it.
       if (way == null) _tellAnswers();
     }
-    if (way == anywhere) {
-      for (final near in asksNear) {
-        unawaited(_takesOver(pc, near));
+    if (way != null) {
+      for (final asked in asks) {
+        unawaited(_takesOver(pc, asked));
       }
     }
     return way;
   }
 
-  /// Once one of [pc]'s ways in answers [near], asked by a look that took
-  /// Anywhere's before, the phone goes by it, asking it no second time
-  /// ([LocalServer.heardNearer]): a PC at home that was slow for a second
-  /// keeps no phone on the relay (A615).
-  Future<void> _takesOver(PairedPc pc, Future<Uri?> near) async {
-    final way = await near;
-    if (way == null || _ended) return;
-    await server.heardNearer(
-      (at) => at == anywhere && _pc?.key == pc.key ? way : null,
+  /// How many looks are under way.
+  var _finding = 0;
+
+  /// The host of the way the phone went by last, in this run or the one
+  /// before, which waits for no other as a look asks it ([_find]; A616).
+  String? _last;
+
+  /// Whether this isolate opens streams, which what a look leaves is for.
+  final bool _streams;
+
+  /// Its PC's ways in, in order; none with none kept.
+  List<Uri> get _waysIn => _pc?.ways ?? const [];
+
+  /// Whether [way] is nearer than [than], in the order the phone goes by:
+  /// the Wi-Fi's, the tailnet's, then Anywhere's.
+  bool _isNearer(String way, {required String than}) {
+    final hosts = [for (final way in _waysIn) way.host, anywhere.host];
+    final (at, before) = (hosts.indexOf(way), hosts.indexOf(than));
+    return at != -1 && at < before;
+  }
+
+  /// Whether the PC is at [way] ([PinnedHttps.knocks]), its connection left
+  /// for what opens there next, or closed at once where the phone goes by a
+  /// nearer way already.
+  Future<bool> _knocks(Uri way, {bool anew = false}) async {
+    final there = await _outside(
+      () => pins.knocks(way, within: _within, anew: anew, streams: _streams),
     );
+    if (there != true) return false;
+    if (_finding == 0 &&
+        server.found &&
+        !_stays(way.host, by: server.address.host)) {
+      pins.letGo(unless: (host) => host != way.host);
+    }
+    return true;
+  }
+
+  /// Whether what a look left standing at [way] stays, the phone going [by]
+  /// another: its own, and a nearer one's, which takes it over.
+  bool _stays(String way, {required String by}) =>
+      way == by || _isNearer(way, than: by);
+
+  /// Has the phone go over to a way in nearer than the one a look took, as
+  /// one [asked] by it answers in the time it has left, by that answer, asking
+  /// it no second time ([LocalServer.heardNearer]): a PC at home that was slow
+  /// for a second keeps no phone on the relay (A615), nor on the way it went
+  /// by away from home (A616). The first of them to answer goes first, as a
+  /// look takes it, then each other in its own time: one answer is gone by
+  /// once, whether or not its streams' connection opened there.
+  Future<void> _takesOver(PairedPc pc, _Asked asked) async {
+    Future<void> goesBy(Uri? way) async {
+      if (way == null || _ended) return;
+      await server.heardNearer(
+        (at) => _pc?.key == pc.key && _isNearer(way.host, than: at.host)
+            ? way
+            : null,
+      );
+    }
+
+    final first = await asked.first;
+    await goesBy(first);
+    for (final each in asked.each) {
+      unawaited(each.then((way) => way == first ? null : goesBy(way)));
+    }
   }
 
   /// The first to answer of the PC's ways in nearer than [at], the one the
@@ -582,14 +876,14 @@ final class PhoneWays {
 
   /// The first of [ways] that answers, the Wi-Fi's [wifiAhead] of the
   /// tailnet's.
-  Future<Uri?> _firstOf(List<Uri> ways) => _outside(() {
+  Future<Uri?> _firstOf(List<Uri> ways, {bool anew = false}) => _outside(() {
     final asks = <Future<bool>>[];
     final first = firstAnswering(
       ways,
       within: _within,
       ahead: wifiAhead,
       answers: (way, {within = findWithin}) {
-        final answers = answersAsRuddr(way, within: within);
+        final answers = _knocks(way, anew: anew);
         asks.add(answers);
         return answers;
       },
@@ -602,28 +896,36 @@ final class PhoneWays {
   /// those they took another before included.
   Future<void> _asked = Future.value();
 
-  /// The phone goes by [way] now: by one of its PC's ways in, it leaves
-  /// Anywhere ([AnywhereWay.leave]).
+  /// The phone goes by [way] now: what a look left standing farther away
+  /// closes, and, by one of its PC's ways in, it leaves Anywhere
+  /// ([AnywhereWay.leave]). The keychain keeps which way, for the next start
+  /// ([_last]).
   void _goesBy(Uri way) {
+    pins.letGo(unless: (host) => _stays(host, by: way.host));
     if (way != anywhere) _anywhere?.leave();
+    if (_pc == null || way.host == _last) return;
+    _last = way.host;
+    // One it can't keep only waits for the others at the next start.
+    unawaited(_keep.keepLastWay(way.host).then((_) {}, onError: (Object _) {}));
   }
 
   /// [anywhere], where the phone reaches [pc]'s server through Anywhere and
-  /// it answers there as Ruddr's, over the https the look runs under,
-  /// within [_anywhereWithin]; none where it doesn't, or where the phone
-  /// dials no Anywhere. A dial that takes longer goes on, for the next look
+  /// it [answers] there, over the https the look runs under, within
+  /// [_anywhereWithin]; none where it doesn't, or where the phone dials no
+  /// Anywhere. A dial that takes longer goes on, for the next look
   /// to take. Nothing is asked through one that ends once [unless] says that
   /// the phone goes by a nearer way.
-  Future<Uri?> _overAnywhere(PairedPc pc, {bool Function()? unless}) async {
+  Future<Uri?> _overAnywhere(
+    PairedPc pc, {
+    required Future<bool> Function(Uri way) answers,
+    bool Function()? unless,
+  }) async {
     final way = _anywhere;
     if (way == null) return null;
     Future<Uri?> trying() async {
       if (await _outside(() => way.reach(pc)) != true) return null;
       if (unless?.call() ?? false) return null;
-      final answers = await _outside(
-        () => answersAsRuddr(anywhere, within: _within),
-      );
-      return answers == true ? anywhere : null;
+      return await answers(anywhere) ? anywhere : null;
     }
 
     return trying().timeout(_anywhereWithin, onTimeout: () => null);
@@ -661,7 +963,13 @@ final class PhoneWays {
     final way = _anywhere;
     if (way == null || ticket == null || pc.endpointId == null) return null;
     if (await _outside(() => way.admit(pc, ticket)) != true) return null;
-    return _overAnywhere(pc);
+    // Asked as its ways in are, over this pairing's own https, which leaves
+    // nothing standing.
+    return _overAnywhere(
+      pc,
+      answers: (way) async =>
+          await _outside(() => answersAsRuddr(way, within: _within)) ?? false,
+    );
   }
 
   /// The phone paired with [pc] at [address], the way in [pairingWith]
