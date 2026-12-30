@@ -47,6 +47,19 @@ String subagentsAtWorkLabel(int count) =>
 String moreSubagentsLabel(int count) =>
     count == 1 ? '1 more subagent' : '$count more subagents';
 
+/// What the step that [started] a subagent says in its call's place: how many
+/// work, as the lines under it say what each does (chat.md, *What runs under its
+/// agent*, 2). Null, for the call's own words, where one alone does and none of
+/// [lines], those that stand under the step, is its; and for any other step.
+String? startedLabel(
+  StartedSubagent? started, {
+  Set<String> lines = const {},
+}) => switch (started) {
+  (:final id, :final atWork) when atWork > 1 || lines.contains(id) =>
+    subagentsAtWorkLabel(atWork),
+  _ => null,
+};
+
 /// What an agent left running, [left], in the words its row in Chats, its step
 /// in its team and its thread's foot share (held/p1 A): one by its own, more by
 /// their count, its subagents first.
@@ -187,6 +200,19 @@ typedef FootShows = ({
   PlaceShows? more,
   PlaceShows? commands,
 });
+
+extension SubagentsShown on FootShows {
+  /// The subagents that have a line there, by their ids, whichever place it's in.
+  Set<String> get lines => {
+    for (final place in [
+      step,
+      for (final (_, shows) in subagents) shows,
+      more,
+      commands,
+    ])
+      if (place case ShowsSubagent(:final subagent)) subagent.id,
+  };
+}
 
 /// Which lines stand at a chat's foot for what its agent does now and what runs
 /// beside its turn (design page 150, `#rest` and `#work`): the step's; one for

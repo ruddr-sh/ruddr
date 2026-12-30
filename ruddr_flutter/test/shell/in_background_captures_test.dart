@@ -13,7 +13,9 @@ import '../support/system.dart';
 // coordinator to hold to the drawings: `#rest-a`, `#rest-aw`, `#rest-one`,
 // `#work-a`, `#work-six`, `#open-list` and `#open-many` on the desktop at 1280 ×
 // 800, and `#phone`'s At rest, At work, The list and Eight, each in the light and
-// the dark theme.
+// the dark theme. And, which the page draws none of, the step that is the call that
+// started a subagent, with one at work and with two (A771; chat.md, *What runs
+// under its agent*, 2).
 
 /// Release desk at rest, with the page's eight commands, and with one.
 final _eight = HeldPage.desk(HeldPage.eight);
@@ -30,6 +32,15 @@ final _two = HeldPage.drawings(
 final _six = HeldPage.drawings(
   BackgroundRuns([...HeldPage.six, ...HeldPage.three]),
 );
+
+/// Review drawings at the call that started its one subagent, and the second of
+/// its two.
+final _startsOne = HeldPage.drawings(
+  BackgroundRuns([HeldPage.map]),
+).copyWith(step: HeldPage.starts(HeldPage.map));
+final _startsTwo = HeldPage.drawings(
+  BackgroundRuns([HeldPage.map, HeldPage.styles]),
+).copyWith(step: HeldPage.starts(HeldPage.styles));
 
 /// Shows [chat], its subagents where [at] has them, in [brightness], on the
 /// desktop or [onPhone], and with [clicking], the list the line that reads it
@@ -184,6 +195,58 @@ void main() {
   );
 
   testWidgets(
+    'Given Review drawings open, its agent at the call that started its one subagent, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await _show(tester, _startsOne, Brightness.light, at: HeldPage.twoAt);
+
+      final size = await captureWindow(tester, 'held-starts-one.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Review drawings open, its agent at the call that started its one subagent, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await _show(tester, _startsOne, Brightness.dark, at: HeldPage.twoAt);
+
+      final size = await captureWindow(tester, 'held-starts-one.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Review drawings open, its agent at the call that started the second of its two subagents, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await _show(tester, _startsTwo, Brightness.light, at: HeldPage.twoAt);
+
+      final size = await captureWindow(tester, 'held-starts-two.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Review drawings open, its agent at the call that started the second of its two subagents, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      await _show(tester, _startsTwo, Brightness.dark, at: HeldPage.twoAt);
+
+      final size = await captureWindow(tester, 'held-starts-two.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
     'Given Review drawings open, its agent at work with two subagents and three commands beside it, in the light theme, '
     'when you click 3 commands running and the window is captured, '
     'then the capture is the size of a desktop drawing.',
@@ -316,6 +379,25 @@ void main() {
       );
 
       final size = await captureWindow(tester, 'held-phone-work.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Review drawings open on the phone, its agent at the call that started the second of its two subagents, in the light theme, '
+    'when the window is captured, '
+    "then the capture is the size of the phone's drawing.",
+    (tester) async {
+      await _show(
+        tester,
+        _startsTwo,
+        Brightness.light,
+        at: HeldPage.twoAt,
+        onPhone: true,
+      );
+
+      final size = await captureWindow(tester, 'held-phone-starts-two.light');
 
       expect(size, phoneDrawing);
     },

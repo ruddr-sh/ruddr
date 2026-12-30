@@ -159,6 +159,10 @@ class BackgroundRuns {
   int get hashCode => Object.hash(listed, Object.hashAll(all));
 }
 
+/// The subagent that the call an agent is at started, by its [id], and how many
+/// work under that agent now, [atWork], it among them.
+typedef StartedSubagent = ({String id, int atWork});
+
 /// What an agent left running once its turn ended, as one line says it: how
 /// many [commands] and how many [subagents]; and of one alone that its agent has
 /// words for, its [words], whether they're [code], and [since] when it runs. It

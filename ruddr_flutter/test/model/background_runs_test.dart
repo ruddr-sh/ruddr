@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 
 /// A chat whose agent rests, or works on a turn where [atWork], its [step] in
 /// it, with [background] listed, null from an older server, whose one [command]
-/// stands beside [running].
+/// stands beside [running], and nothing new since [latestAt].
 Chat _chat({
   bool atWork = false,
   LiveStep? step,
@@ -16,6 +16,7 @@ Chat _chat({
   bool running = false,
   String? command,
   bool stopping = false,
+  DateTime? latestAt,
 }) => Chat(
   id: const ChatId(1),
   name: 'Release desk',
@@ -27,6 +28,7 @@ Chat _chat({
   background: background,
   running: running,
   stopping: stopping,
+  latestAt: latestAt,
   command: command,
   commandSince: command == null ? null : DateTime(2026, 11, 6, 14, 19),
 );
@@ -36,6 +38,40 @@ const _build = BackgroundCommand(id: 'build', words: 'Build the web app');
 const _map = Subagent(id: 'map', type: 'Explore', words: 'Map the pane');
 
 void main() {
+  test(
+    'Given an agent at work with a subagent alone beside its turn, nothing new since 14:00, '
+    'when its avatar asks at 15:00 whether it is quiet, '
+    'then it is not, as its subagent works.',
+    () {
+      final chat = _chat(
+        atWork: true,
+        latestAt: DateTime(2026, 11, 6, 14),
+        background: const BackgroundRuns([_map]),
+      );
+
+      final quiet = chat.quietAt(DateTime(2026, 11, 6, 15));
+
+      expect(quiet, isFalse);
+    },
+  );
+
+  test(
+    'Given an agent at work with nothing beside its turn, as its server lists, and nothing new since 14:00, '
+    'when its avatar asks at 15:00 whether it is quiet, '
+    'then it is.',
+    () {
+      final chat = _chat(
+        atWork: true,
+        latestAt: DateTime(2026, 11, 6, 14),
+        background: BackgroundRuns.none,
+      );
+
+      final quiet = chat.quietAt(DateTime(2026, 11, 6, 15));
+
+      expect(quiet, isTrue);
+    },
+  );
+
   test(
     'Given an agent at rest with a subagent and two commands left running, '
     'when its row asks what it left running, '

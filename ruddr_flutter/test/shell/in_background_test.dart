@@ -575,6 +575,79 @@ void main() {
   );
 
   group(
+    'Given Review drawings open, its agent at work on the call that started its one subagent, Map the review pane as built,',
+    () {
+      late FakeBackend backend;
+      late Chat drawings;
+
+      setUp(() {
+        drawings = HeldPage.drawings(
+          BackgroundRuns([HeldPage.map]),
+        ).copyWith(step: HeldPage.starts(HeldPage.map));
+        backend = HeldPage.backend(drawings, subagentsAt: HeldPage.twoAt);
+      });
+
+      testWidgets(
+        'when its thread shows, '
+        "then its step says 1 subagent at work, over the line that says that one's task (held/p2 A).",
+        (tester) async {
+          await startOnHeld(tester, backend, chat: drawings.id);
+
+          expect(footReads(tester), [
+            '1 subagent at work',
+            '6:16',
+            'Explore',
+            'Map the review pane as built',
+            '36.6k · 15 s',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when its agent starts a second beside it, '
+        'then its step says 2 subagents at work, over a line for each (held/p2 A).',
+        (tester) async {
+          await startOnHeld(tester, backend, chat: drawings.id);
+
+          await changeChat(
+            tester,
+            backend,
+            drawings.id,
+            (chat) => chat.copyWith(
+              step: HeldPage.starts(HeldPage.styles),
+              background: BackgroundRuns([HeldPage.map, HeldPage.styles]),
+            ),
+          );
+
+          expect(footReads(tester), [
+            '2 subagents at work',
+            '6:16',
+            'Explore',
+            'Map the review pane as built',
+            '36.6k · 15 s',
+            'Explore',
+            "Extract the viewer's styles",
+            '33.5k · 14 s',
+          ]);
+        },
+      );
+
+      testWidgets('when that one ends, its call still the step, '
+          "then the step says the call's own words, with no line under it.", (
+        tester,
+      ) async {
+        await startOnHeld(tester, backend, chat: drawings.id);
+
+        await _runsNow(tester, backend, drawings, BackgroundRuns.none);
+        // The change is just in: its line folds away from here.
+        await letHeld(tester);
+
+        expect(footReads(tester), ['Map the review pane as built', '6:16']);
+      });
+    },
+  );
+
+  group(
     'Given Review drawings open, its agent at work with six subagents of its own and three commands left running,',
     () {
       late FakeBackend backend;
@@ -1128,6 +1201,36 @@ void main() {
           expect(footFace, findsOneWidget);
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given Review drawings' long thread read a little up from its end, its agent at work with nothing beside its step, "
+    'when its agent starts a subagent on Map the review pane as built, '
+    "then what you read stays where it is, and the step says the call's own words, as that one's line waits for you at the end (held/p2 A).",
+    (tester) async {
+      final drawings = HeldPage.drawings(BackgroundRuns.none);
+      final backend = HeldPage.backend(
+        drawings,
+        subagentsAt: HeldPage.twoAt,
+        items: _messages(40),
+      );
+      await startOnHeld(tester, backend, chat: drawings.id);
+      await _readALittleUp(tester);
+      final read = tester.getRect(find.text('Message 40'));
+
+      await changeChat(
+        tester,
+        backend,
+        drawings.id,
+        (chat) => chat.copyWith(
+          step: HeldPage.starts(HeldPage.map),
+          background: BackgroundRuns([HeldPage.map]),
+        ),
+      );
+
+      expect(tester.getRect(find.text('Message 40')), read);
+      expect(footReads(tester), ['Map the review pane as built', '6:16']);
     },
   );
 

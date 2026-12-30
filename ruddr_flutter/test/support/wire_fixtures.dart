@@ -59,6 +59,42 @@ wire.ChatListRow retryFixRow({
   createdAt: createdAt,
 );
 
+/// The command [id] an agent left running since [since], as its chat's row lists
+/// it, by [words], which are its agent's own for it, or [code] (S975).
+wire.BackgroundRun commandRun(
+  String id, {
+  String? words,
+  bool? code = false,
+  required DateTime since,
+  String? startedBy,
+}) => wire.BackgroundRun(
+  id: id,
+  kind: wire.BackgroundRunKind.command,
+  words: words,
+  code: code,
+  since: since,
+  startedBy: startedBy,
+);
+
+/// The subagent [id] an agent started at [since] on [words], as its chat's row
+/// lists it, of kind [type], on [model] (S975).
+wire.BackgroundRun subagentRun(
+  String id, {
+  String? words,
+  String? type = 'Explore',
+  String? model,
+  required DateTime since,
+  String? startedBy,
+}) => wire.BackgroundRun(
+  id: id,
+  kind: wire.BackgroundRunKind.subagent,
+  words: words,
+  agentType: type,
+  model: model,
+  since: since,
+  startedBy: startedBy,
+);
+
 /// hc's status of an agent in [state], with its own [word].
 wire.AgentStatusView statusOf(
   wire.AgentState state, {

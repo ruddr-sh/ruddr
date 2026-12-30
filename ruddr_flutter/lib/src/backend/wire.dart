@@ -202,6 +202,14 @@ Chat chatOf(
     commandSince: row.runningSince,
     // A server before S426 marks none: its line reads it as before.
     commandCode: row.runningCommandCode,
+    // All that runs beside its turn (S975): null from a server before it,
+    // which tells the newest command alone.
+    background: switch (row.background) {
+      final runs? => BackgroundRuns(
+        List.unmodifiable([for (final run in runs) ?backgroundRunOf(run)]),
+      ),
+      null => null,
+    },
     coordinator: switch (row.coordinatorChatId) {
       final chat? => ChatId(chat),
       null => null,
@@ -3458,12 +3466,18 @@ LiveStep? liveStepOf(wire.ChatStep? step) {
       since: since,
     ),
     (wire.ChatStepKind.call, _, final item?) => switch (itemOf(item)) {
-      final call? => StepCall(call, thread: thread, since: since),
+      final call? => StepCall(
+        call,
+        run: step.runId,
+        thread: thread,
+        since: since,
+      ),
       null => null,
     },
     (wire.ChatStepKind.waits, final command?, final poll) => StepWaits(
       command,
       code: poll?.waitsOnCode,
+      run: step.runId,
       thread: thread,
       since: since,
     ),
@@ -4707,6 +4721,27 @@ ThreadPage pageOf(wire.ChatPage page) {
     },
   );
 }
+
+/// [run], one of what a chat's agent runs beside its turn, as its row lists it
+/// (S975); null for one of a kind this app doesn't know, from a newer server.
+BackgroundRun? backgroundRunOf(wire.BackgroundRun run) => switch (run.kind) {
+  wire.BackgroundRunKind.command => BackgroundCommand(
+    id: run.id,
+    words: run.words,
+    code: run.code,
+    since: run.since,
+    startedBy: run.startedBy,
+  ),
+  wire.BackgroundRunKind.subagent => Subagent(
+    id: run.id,
+    words: run.words,
+    type: run.agentType,
+    model: run.model,
+    since: run.since,
+    startedBy: run.startedBy,
+  ),
+  wire.BackgroundRunKind.unknown => null,
+};
 
 /// [run], the subagent a call started or wrote to, as its line has it (S976);
 /// null for a call of none.

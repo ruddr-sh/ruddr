@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/background_run.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/pause_all.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -13,6 +14,7 @@ import 'package:ruddr_flutter/src/widgets/toggle_switch.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/held_fixtures.dart';
 import '../support/motion.dart';
 import '../support/pause_all.dart';
 import '../support/pause_steps.dart';
@@ -486,6 +488,41 @@ void main() {
         'Search | dart analyze | 9 s',
         'Home | Thinking',
       ]);
+    },
+  );
+
+  testWidgets(
+    'Given two agents at work, each at the call that started a subagent, one with one at work and one with two, '
+    'when Pause all is held its whole second, '
+    "then the first's row says that call's own words, and the second's 2 subagents at work (held/p2 A).",
+    (tester) async {
+      await pullOnDesktop(tester, [
+        for (final chat in PauseStepsPage.atRest)
+          if (chat.id == ChatState.search.id)
+            chat.copyWith(
+              state: AgentState.working,
+              step: HeldPage.starts(HeldPage.map),
+              background: BackgroundRuns([HeldPage.map]),
+            )
+          else if (chat.id == ChatState.home.id)
+            chat.copyWith(
+              state: AgentState.working,
+              step: HeldPage.starts(HeldPage.styles),
+              background: BackgroundRuns([HeldPage.map, HeldPage.styles]),
+            )
+          else
+            chat,
+      ], backend: PauseStepsPage.backend);
+
+      expect(
+        [
+          for (final row in atWorkRows(tester)) [...row.split(' | ').take(2)],
+        ],
+        [
+          ['Search', 'Map the review pane as built'],
+          ['Home', '2 subagents at work'],
+        ],
+      );
     },
   );
 

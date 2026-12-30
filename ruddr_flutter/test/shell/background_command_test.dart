@@ -420,6 +420,54 @@ void main() {
     },
   );
 
+  group(
+    "Given Search's prototyper on its turn, at the call that started its second subagent, the first still at work,",
+    () {
+      final chats = withMember(
+        TeamState.atRest,
+        TeamState.prototyper.copyWith(
+          machineAtWork: true,
+          running: true,
+          command: "Extract the viewer's styles",
+          commandSince: DateTime(2026, 11, 6, 14, 26),
+          step: HeldPage.starts(HeldPage.styles),
+          background: BackgroundRuns([HeldPage.map, HeldPage.styles]),
+        ),
+      );
+
+      testWidgets(
+        "when Search's strip opens, "
+        "then the prototyper's row says 2 subagents at work, as its chat's foot does (held/p1 A).",
+        (tester) async {
+          await openStrip(
+            tester,
+            TeamState.search.id,
+            backend: FakeBackend(chats: chats),
+          );
+
+          expect(stripTextsOf(tester, 'prototyper').sublist(2), [
+            'working',
+            '2 subagents at work',
+          ]);
+        },
+      );
+
+      testWidgets("when Search's team sheet opens on the phone, "
+          "then the prototyper's row says the same words (held/p1 A).", (
+        tester,
+      ) async {
+        setPhoneDrawingSize(tester);
+
+        await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
+
+        expect(sheetTextsOf(tester, 'prototyper').sublist(2), [
+          'working',
+          '2 subagents at work',
+        ]);
+      });
+    },
+  );
+
   testWidgets(
     "Given Search's prototyper on its turn, polling Run the tests, which it left running 5 minutes ago, while a subagent of its own is on a task of the same words, "
     "when Search's strip opens, "

@@ -179,6 +179,20 @@ abstract final class HeldPage {
     background: runs,
   );
 
+  /// The call that started [subagent], which its agent waits for, as its step.
+  static StepCall starts(Subagent subagent) => StepCall(
+    ToolCall(
+      id: 'starts-${subagent.id}',
+      at: subagent.since!,
+      name: 'Agent',
+      kind: ToolKind.agent,
+      summary: subagent.words,
+      summaryCode: false,
+      running: true,
+    ),
+    run: subagent.id,
+  );
+
   /// What Review drawings' agent does now.
   static const step = 'Listing the captures each review capture test takes';
 
