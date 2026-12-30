@@ -30,6 +30,7 @@ import '../support/motion.dart';
 import '../support/row_selection.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
+import '../support/typed_folder.dart' show rowsSayingTab;
 
 /// Finds [text] in the chat area.
 Finder inChatArea(String text) =>
@@ -565,6 +566,18 @@ void main() {
           ]);
         },
       );
+
+      testWidgets('when you type ~/code/kes, '
+          'then kestrel alone says Tab, which writes it (L747).', (
+        tester,
+      ) async {
+        await openPath(tester);
+
+        await tester.enterText(pathField, '~/code/kes');
+        await settle(tester);
+
+        expect(rowsSayingTab(tester), ['~/code/kestrel']);
+      });
 
       testWidgets('when you type ~/code/kes, press ↓ and press Enter, '
           'then the chat moves to kestrel_site, and the menu goes (L732).', (
