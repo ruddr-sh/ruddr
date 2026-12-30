@@ -5,6 +5,8 @@ import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show PageId;
 import 'package:ruddr_flutter/src/model/unposted.dart';
+import 'package:ruddr_flutter/src/shell/project_unposted.dart'
+    show UnpostedTile;
 import 'package:ruddr_flutter/src/shell/find_field.dart' show FindField;
 import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart' show PostReplySheet;
@@ -462,13 +464,21 @@ void main() {
       );
 
       testWidgets('when its row is clicked, '
-          'then its review opens where the list was.', (tester) async {
+          'then its review opens beside the list, its row marked (A659).', (
+        tester,
+      ) async {
         await show(tester);
 
         await tester.tap(unpostedRow(5602));
         await settle(tester);
 
-        expect(pullReview, findsOneWidget);
+        expect(
+          (
+            review: pullReview.evaluate().length,
+            marked: tester.widget<UnpostedTile>(unpostedRow(5602)).selected,
+          ),
+          (review: 1, marked: true),
+        );
       });
 
       testWidgets('when its Post review… is clicked, '

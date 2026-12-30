@@ -368,17 +368,14 @@ void main() {
 
   testWidgets("Given harbor's PRs, "
       "when #5602's review is opened from its row and Escape pressed to the end, "
-      'then you go back to the lane, never docked beside it.', (tester) async {
+      'then you go back to the lane (A659).', (tester) async {
     await startOnHarbor(tester, HarborAsk.backend());
     await openPullFromRow(tester, 5602);
     await letPageSettle(tester);
 
     final way = await escapeToTheEnd(tester);
 
-    expect(way, [
-      "a review, given the window, over harbor's PRs",
-      "harbor's PRs",
-    ]);
+    expect(way, ["a review beside harbor's PRs", "harbor's PRs"]);
   });
 
   testWidgets(
@@ -720,31 +717,33 @@ void main() {
     },
   );
 
-  testWidgets("Given #5983 open in harbor's Issues, which PR #5602 closes, "
-      "when #5602 is clicked in it and Escape pressed to the end, "
-      'then you go back to the issue, never docked beside it, then its list.', (
-    tester,
-  ) async {
-    await startOnIssues(
-      tester,
-      HarborIssues.backend()..tellIssue(
-        MadeUp.harbor.id,
-        HarborIssues.glanceOf(HarborIssues.poolTimeout),
-      ),
-    );
-    await showIssueTab(tester, IssueTab.community);
-    await tapAndSettle(tester, issueRow(5983));
-    await tester.tap(find.byType(IssueClosedBy));
-    await letPageSettle(tester);
+  testWidgets(
+    "Given #5983 open in harbor's Issues, which PR #5602 closes, "
+    "when #5602 is clicked in it and Escape pressed three times, "
+    'then you go back from the review beside the issue to the issue, your cursor in its box, then out of the box, then to its list.',
+    (tester) async {
+      await startOnIssues(
+        tester,
+        HarborIssues.backend()..tellIssue(
+          MadeUp.harbor.id,
+          HarborIssues.glanceOf(HarborIssues.poolTimeout),
+        ),
+      );
+      await showIssueTab(tester, IssueTab.community);
+      await tapAndSettle(tester, issueRow(5983));
+      await tester.tap(find.byType(IssueClosedBy));
+      await letPageSettle(tester);
 
-    final way = await escapeToTheEnd(tester);
+      final way = await escapes(tester, 3);
 
-    expect(way, [
-      "a review, given the window, over #5983 in harbor's Issues",
-      "#5983 in harbor's Issues",
-      "harbor's Issues",
-    ]);
-  });
+      expect(way, [
+        (shows: "a review beside #5983 in harbor's Issues", typing: false),
+        (shows: "#5983 in harbor's Issues", typing: true),
+        (shows: "#5983 in harbor's Issues", typing: false),
+        (shows: "harbor's Issues", typing: false),
+      ]);
+    },
+  );
 
   testWidgets("Given Design pages' Decisions listed beside its chat, "
       'when a new page is asked for by Ctrl+T and Escape pressed to the end, '

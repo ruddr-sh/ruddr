@@ -177,6 +177,46 @@ void main() {
       },
     );
 
+    testWidgets(
+      'when what it opens comes to show beside its list, '
+      "then from the next frame the hover's ground comes in a step at each frame until it stands whole (A659).",
+      (tester) async {
+        setWindowSize(tester, const Size(1280, 800));
+        final beside = ValueNotifier(false);
+        addTearDown(beside.dispose);
+        await pumpOnGround(
+          tester,
+          placedWide(
+            ValueListenableBuilder(
+              valueListenable: beside,
+              builder: (context, shows, _) => ListRowGround(
+                padding: const EdgeInsets.all(4),
+                onTap: () {},
+                selected: shows,
+                child: const Text('Overview'),
+              ),
+            ),
+          ),
+        );
+        final palette = paletteOf(tester, row);
+        double ground() => groundShareOf(
+          tester,
+          row,
+          rest: palette.hover.withValues(alpha: 0),
+          whole: palette.hover,
+        );
+
+        beside.value = true;
+        await tester.pump();
+        final frames = [
+          ground(),
+          ...await eachFrame(tester, motionLimit, ground),
+        ];
+
+        expect(frames, stepsEachFrameTo(1));
+      },
+    );
+
     testWidgets('when a screen reader reads the page, '
         'then it finds Overview as a button it can press.', (tester) async {
       setWindowSize(tester, const Size(1280, 800));

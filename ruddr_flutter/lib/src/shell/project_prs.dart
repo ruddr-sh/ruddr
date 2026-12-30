@@ -43,6 +43,7 @@ import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, AskRowMenu;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
+import 'phone_line.dart' show PanelHereOf;
 import 'project_unposted.dart';
 import 'project_work.dart' show WorkChip;
 import 'rail_state.dart' show ProjectPage;
@@ -659,6 +660,8 @@ class _Lane extends HookConsumerWidget {
           );
     final spots = ref.read(listSpotsProvider);
     final listed = (lane, project.gitHub);
+    // The PR whose review stands beside the lane, its row marked (A659).
+    final shown = ref.pullBeside();
     final sides = _sidesOf(context);
     // Under the phone's switch, which keeps its own room.
     final padding = EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24);
@@ -668,6 +671,7 @@ class _Lane extends HookConsumerWidget {
       key: ValueKey(('pr', row.number)),
       row: row,
       columns: columns,
+      selected: columns == null ? null : row.number == shown,
       now: now,
       onPin: (ref) => ref
           .read(backendProvider)
@@ -682,8 +686,8 @@ class _Lane extends HookConsumerWidget {
         ),
         null => null,
       },
-      // Its review where the lane was, yours alone until an agent joins
-      // (github-prs/p3 A).
+      // Its review beside the lane, yours alone until an agent joins
+      // (github-prs/p3 A; A659).
       onOpen: () =>
           ref.read(chatActionsProvider).reviewPull(project.id, row.number),
       ask: ({onOpen, openOn, button}) => AskAgentButton(
@@ -860,6 +864,7 @@ class PullRequestTile extends HookConsumerWidget {
     super.key,
     required this.row,
     this.columns,
+    this.selected,
     required this.now,
     required this.onPin,
     this.onGitHub,
@@ -871,6 +876,9 @@ class PullRequestTile extends HookConsumerWidget {
 
   /// Its lane's columns; null on the phone, where it stands in lines.
   final LaneColumns? columns;
+
+  /// Whether its review shows beside the lane; null on the phone.
+  final bool? selected;
   final DateTime now;
   final void Function(WidgetRef ref) onPin;
   final VoidCallback? onOpen;
@@ -1077,6 +1085,7 @@ class PullRequestTile extends HookConsumerWidget {
         vertical: 5,
       ),
       minHeight: 48,
+      selected: selected,
       onHover: (over) => hovered.value = over,
       onTap: onOpen ?? () {},
       child: columns.row(

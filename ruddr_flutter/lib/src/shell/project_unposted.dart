@@ -32,6 +32,7 @@ import 'list_spots.dart';
 import 'menu_toast.dart';
 import 'message_text.dart' show gitHubTitleSpans, messageLineSpans;
 import 'notes_state.dart' show noteToastProvider;
+import 'phone_line.dart' show PanelHereOf;
 import 'project_decisions.dart' show NoneFound;
 import 'project_prs.dart'
     show ColumnName, PullRequestTile, pullRequestsToldProvider;
@@ -157,6 +158,8 @@ class UnpostedList extends HookConsumerWidget {
     final now = useTime(ref.watch(clockProvider), nextMidnight);
     final finding = find.trim().isNotEmpty;
     final spots = ref.read(listSpotsProvider);
+    // The PR whose review stands beside the list, its row marked (A659).
+    final shown = ref.pullBeside();
     return Semantics(
       container: true,
       label: label,
@@ -186,6 +189,9 @@ class UnpostedList extends HookConsumerWidget {
                 UnpostedTile(
                   key: ValueKey(row.key),
                   row: row,
+                  selected: phone
+                      ? null
+                      : row.kind == UnpostedKind.review && row.number == shown,
                   now: now,
                   onOpen: (at, {required atGlance}) =>
                       _open(ref, row, at, atGlance: atGlance),
@@ -202,9 +208,8 @@ class UnpostedList extends HookConsumerWidget {
     );
   }
 
-  /// Opens [row] where you wrote it: its review, given the window where the
-  /// list was, or its issue in the list's place, as their lists' rows open
-  /// theirs.
+  /// Opens [row] where you wrote it: its review beside the list, or its
+  /// issue in the list's place, as their lists' rows open theirs.
   void _open(
     WidgetRef ref,
     Unposted row,
@@ -212,7 +217,7 @@ class UnpostedList extends HookConsumerWidget {
     required bool atGlance,
   }) => switch (row.kind) {
     UnpostedKind.review => switch (row.page) {
-      final page? => ref.read(chatActionsProvider).reviewPage(page),
+      final page? => ref.read(chatActionsProvider).reviewPage(page, row.number),
       null => ref.read(chatActionsProvider).reviewPull(project.id, row.number),
     },
     UnpostedKind.reply when atGlance =>
@@ -300,6 +305,7 @@ class UnpostedTile extends HookConsumerWidget {
   const UnpostedTile({
     super.key,
     required this.row,
+    this.selected,
     required this.now,
     required this.onOpen,
     this.onPost,
@@ -307,6 +313,9 @@ class UnpostedTile extends HookConsumerWidget {
   });
 
   final Unposted row;
+
+  /// Whether its review shows beside the list; null on the phone.
+  final bool? selected;
   final DateTime now;
   final void Function(Offset at, {required bool atGlance}) onOpen;
   final void Function(WidgetRef ref)? onPost;
@@ -420,6 +429,7 @@ class UnpostedTile extends HookConsumerWidget {
         child: ListRowGround(
           padding: const EdgeInsets.symmetric(horizontal: UnpostedColumns.side),
           minHeight: UnpostedColumns.height,
+          selected: selected,
           onHover: (over) => hovered.value = over,
           onTap: opened,
           child: UnpostedColumns.row(
