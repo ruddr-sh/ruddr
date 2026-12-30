@@ -1348,6 +1348,125 @@ class FilesPageView extends ConsumerWidget {
   );
 }
 
+/// How a save of your changes to [page]'s file is sent, made at its click
+/// ([MarkdownSend]), and what Files reads again of it, once it's answered, in
+/// [windows]: who's told of it, and, while Files [shows] it, the file as it stands.
+MarkdownSend filesSendOf(
+  ProviderContainer windows,
+  FilesPage page, {
+  required bool Function() shows,
+}) {
+  final at = page.at;
+  final backend = windows.read(backendProvider);
+  return (sent) async {
+    final opened =
+        page.textOf(sent.version) ??
+        (throw StateError('no text of v${sent.version} of ${at.path}'));
+    final done = await backend.filesSave(
+      at.project,
+      at.worktree,
+      at.path,
+      opened: opened,
+      changes: sent.pending,
+    );
+    // The chat told is the one that last wrote the file, else the one
+    // working there, as the save wrote it, which the server reads from
+    // their records as they stand then, as Files reads them again now,
+    // before its toast names it (A269's answer 1).
+    if (done.saved.isNotEmpty) {
+      try {
+        await windows.refresh(filesWorktreesProvider(at.project).future);
+        await windows.refresh(filesWriterProvider(at).future);
+      } on Exception catch (error, stack) {
+        reportError(error, stack, "while reading who's told of a save");
+      }
+    }
+    // Files reads it again: saved, the page draws what was written
+    // (#files-d); refused, Markdown shows the words its agent wrote there,
+    // as the file stands (A269's answer 3). Gone, it reads it again as it
+    // opens it.
+    if (shows()) windows.invalidate(filesShownProvider(at));
+    return done;
+  };
+}
+
+/// The toast of a save of [page]'s file, naming the chat told: the one a note on its
+/// lines goes to, else the one working in its [worktree].
+class FilesSavedToast extends HookConsumerWidget {
+  const FilesSavedToast({
+    super.key,
+    required this.page,
+    required this.worktree,
+  });
+
+  final FilesPage page;
+  final FilesWorktree worktree;
+
+  /// The name of the chat told, whom the server reads from every chat's records.
+  String? _toldIn(WidgetRef ref) {
+    final told =
+        ref.watch(filesWriterProvider(page.at)).value ??
+        worktree.answers ??
+        worktree.chats.firstOrNull;
+    if (told == null) return null;
+    return ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == told).firstOrNull?.name,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final editing = page.life.editing;
+    final saves = useMemoized(
+      () => Listenable.merge([editing, editing.saved]),
+      [editing],
+    );
+    // Asked from the save's start, which reads it again before its toast.
+    bool asks() => editing.saving || editing.saved.value != null;
+    // And held from then on: a save answered before the next frame would find
+    // nobody asking, and its toast begin with no answer.
+    useEffect(() {
+      ProviderSubscription<AsyncValue<ChatId?>>? told;
+      void hold() {
+        if (asks()) {
+          told ??= ref.listenManual(filesWriterProvider(page.at), (_, _) {});
+        } else {
+          told?.close();
+          told = null;
+        }
+      }
+
+      hold();
+      saves.addListener(hold);
+      return () {
+        saves.removeListener(hold);
+        told?.close();
+      };
+    }, [page]);
+    return ListenableBuilder(
+      listenable: saves,
+      builder: (context, _) => Consumer(
+        builder: (context, ref, _) {
+          final name = asks() ? _toldIn(ref) : null;
+          return SavedToast(
+            saved: editing.saved,
+            words: (_) => (
+              'Saved',
+              name == null ? null : "· $name's agent is told what changed",
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// What the head of a file of Files' says of your changes that the last save left out.
+String filesRefused(MarkdownEdits _) => 'Changed since you opened it';
+
 /// The file open, given the window (`.rv3 .cd`, `.mg`): its head, its
 /// path and its symbols; its lines in the
 /// review's code view, highlighted, a hover on a name showing its type and
@@ -1893,42 +2012,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   bool get editsMarkdown => false;
 
   @override
-  MarkdownSend get sendOf {
-    final page = _page!;
-    final at = _at;
-    final backend = ref.read(backendProvider);
-    final windows = ProviderScope.containerOf(context, listen: false);
-    return (sent) async {
-      final opened =
-          page.textOf(sent.version) ??
-          (throw StateError('no text of v${sent.version} of ${at.path}'));
-      final done = await backend.filesSave(
-        at.project,
-        at.worktree,
-        at.path,
-        opened: opened,
-        changes: sent.pending,
-      );
-      // The chat told is the one that last wrote the file, else the one
-      // working there, as the save wrote it, which the server reads from
-      // their records as they stand then, as Files reads them again now,
-      // before its toast names it (A269's answer 1).
-      if (done.saved.isNotEmpty) {
-        try {
-          await windows.refresh(filesWorktreesProvider(at.project).future);
-          await windows.refresh(filesWriterProvider(at).future);
-        } on Exception catch (error, stack) {
-          reportError(error, stack, "while reading who's told of a save");
-        }
-      }
-      // Files reads it again: saved, the page draws what was written
-      // (#files-d); refused, Markdown shows the words its agent wrote there,
-      // as the file stands (A269's answer 3). Gone, it reads it again as it
-      // opens it.
-      if (mounted) ref.invalidate(filesShownProvider(at));
-      return done;
-    };
-  }
+  MarkdownSend get sendOf => filesSendOf(
+    ProviderScope.containerOf(context, listen: false),
+    _page!,
+    shows: () => mounted,
+  );
 
   /// Whether it shows the file's lines in the code view: code, or a
   /// Markdown file in Markdown (#files-c).
@@ -2418,20 +2506,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   Widget _asPage(FilesPage page, Widget code, String name) {
     final palette = Palette.of(context);
     final life = page.life;
-    final told =
-        ref.watch(filesWriterProvider(_at)).value ??
-        widget.worktree.answers ??
-        widget.worktree.chats.firstOrNull;
-    final toldName = told == null
-        ? null
-        : ref.watch(
-            chatsProvider.select(
-              (chats) => chats.value
-                  ?.where((each) => each.id == told)
-                  .firstOrNull
-                  ?.name,
-            ),
-          );
     final view = FilesPageView(page: page, name: name);
     return Stack(
       fit: StackFit.expand,
@@ -2447,16 +2521,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           left: 0,
           right: 0,
           bottom: 0,
-          child: SavedToast(
-            saved: life.editing.saved,
-            words: (_) => (
-              'Saved',
-              switch (toldName) {
-                final name? => "· $name's agent is told what changed",
-                null => null,
-              },
-            ),
-          ),
+          child: FilesSavedToast(page: page, worktree: widget.worktree),
         ),
       ],
     );
@@ -3124,9 +3189,6 @@ class _MarkdownToolsState extends State<_MarkdownTools> {
   static const _modesFolds = 2;
   static const _changesFolds = 3;
 
-  /// What the changes' words say of those the last save left out.
-  static String _refusedOf(MarkdownEdits _) => 'Changed since you opened it';
-
   /// What folded into ⋯, as the row last told it after its frame.
   Set<int> _folded = const {};
 
@@ -3156,7 +3218,7 @@ class _MarkdownToolsState extends State<_MarkdownTools> {
               child: PageEditsBar(
                 editing: editing,
                 save: 'Save',
-                refusedOf: _refusedOf,
+                refusedOf: filesRefused,
               ),
             ),
           ),
@@ -3194,7 +3256,7 @@ class _MarkdownToolsState extends State<_MarkdownTools> {
                           label: PageEditsBar.saysOf(
                             editing,
                             edits,
-                            _refusedOf,
+                            filesRefused,
                           ),
                           lead: (size) => const _ChangesDot(),
                         ),

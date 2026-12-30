@@ -1544,10 +1544,11 @@ class PagePhoneBar extends ConsumerWidget {
     this.editing,
   });
 
-  /// Your edit of the Markdown page it's of (design page 151; A762): a pen before
-  /// Threads begins it, lit until you read again; and while your changes wait, what
-  /// the head holds is theirs ([_PhoneEdits]). Null for a page you can't edit.
-  final PageEditing? editing;
+  /// Your edit of the Markdown it's of (design page 151; A762), a page's or a file's
+  /// of Files' (A769): a pen before Threads begins it, lit until you read again; and
+  /// while your changes wait, what the head holds is theirs ([_PhoneEdits]). Null for
+  /// what you can't edit.
+  final PhoneEditing? editing;
 
   final AgentPage? page;
   final int? shown;
@@ -1603,7 +1604,7 @@ class PagePhoneBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => switch (editing) {
-    final editing? => ListenableBuilder(
+    (:final editing, save: _, refusedOf: _, without: _) => ListenableBuilder(
       listenable: editing,
       builder: (context, _) => _built(context, ref),
     ),
@@ -1745,7 +1746,7 @@ class PagePhoneBar extends ConsumerWidget {
           onPressed: onSeen,
         ),
       ...actions,
-      if (editing case final editing?)
+      if (editing?.editing case final editing?)
         _BarButton(
           key: const ValueKey('edit'),
           glyph: Glyphs.rename,
@@ -1835,21 +1836,16 @@ class PagePhoneBar extends ConsumerWidget {
         overflow: TextOverflow.ellipsis,
         child: ScreenHeadLines(title: titled, under: under),
       ),
-      actions: switch ((editing, page)) {
+      actions: switch (editing) {
         // Its tools and your changes' take each other's place as a small change of
         // state does (motion.md).
-        (final editing?, final page?) => [
+        final edit? => [
           CrossFade(
             alignment: Alignment.centerRight,
             child: KeyedSubtree(
-              key: ValueKey(editing.holds),
-              child: editing.holds
-                  ? _PhoneEdits(
-                      page: page,
-                      editing: editing,
-                      threads: threads,
-                      onList: onList,
-                    )
+              key: ValueKey(edit.editing.holds),
+              child: edit.editing.holds
+                  ? _PhoneEdits(edit: edit, threads: threads, onList: onList)
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       spacing: PhoneAppBar.gap,
@@ -1858,26 +1854,35 @@ class PagePhoneBar extends ConsumerWidget {
             ),
           ),
         ],
-        _ => tools,
+        null => tools,
       },
     );
   }
 }
 
+/// Your edit of a page, or of a file of Files', as the phone's head has it
+/// ([PagePhoneBar.editing]): what its Save says, what its count says of the changes
+/// the last save left out, as [PageEditsBar] does, and what there is [without] them,
+/// as *the page reads as v1 has it*.
+typedef PhoneEditing = ({
+  PageEditing editing,
+  String save,
+  String Function(MarkdownEdits edits) refusedOf,
+  String Function(MarkdownEdits edits) without,
+});
+
 /// Your changes to a page, at the end of the phone's head while they wait (design
 /// page 151's `type`): how many, which a tap shows in the page, or goes back to
 /// typing from; Save, which writes the page's next version; and ⋯, with Discard,
 /// which asks first, and the Threads that stood in its place.
-class _PhoneEdits extends HookConsumerWidget {
+class _PhoneEdits extends HookWidget {
   const _PhoneEdits({
-    required this.page,
-    required this.editing,
+    required this.edit,
     required this.threads,
     required this.onList,
   });
 
-  final AgentPage page;
-  final PageEditing editing;
+  final PhoneEditing edit;
   final int threads;
   final VoidCallback onList;
 
@@ -1888,27 +1893,13 @@ class _PhoneEdits extends HookConsumerWidget {
   static const _beside = 84.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final chat = page.chat;
-    final chatName = chat == null
-        ? null
-        : ref.watch(
-            chatsProvider.select(
-              (chats) => chats.value
-                  ?.where((each) => each.id == chat)
-                  .firstOrNull
-                  ?.name,
-            ),
-          );
+  Widget build(BuildContext context) {
     final asked = useState(0);
+    final (:editing, :save, :refusedOf, :without) = edit;
     final edits = editing.edits;
     if (edits == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
-    final says = PageEditsBar.saysOf(
-      editing,
-      edits,
-      PageEditsBar.refusedBy(chatName),
-    );
+    final says = PageEditsBar.saysOf(editing, edits, refusedOf);
     final count = countLabel(edits.count, 'change');
     final across = MediaQuery.sizeOf(context).width;
     return ConstrainedBox(
@@ -1941,9 +1932,7 @@ class _PhoneEdits extends HookConsumerWidget {
           ),
           const SizedBox(width: 4),
           Button(
-            label: editing.saving
-                ? 'Saving…'
-                : 'Save as v${page.latestVersion + 1}',
+            label: editing.saving ? 'Saving…' : save,
             look: ButtonLook.primary,
             onPressed: editing.saving ? null : () => editing.actions?.save(),
           ),
@@ -1990,9 +1979,7 @@ class _PhoneEdits extends HookConsumerWidget {
                 asked: asked.value,
                 builder: (context, asked) => AskOnce(
                   title: 'Discard $count?',
-                  words:
-                      'What you typed goes, and the page reads as '
-                      'v${edits.version} has it.',
+                  words: 'What you typed goes, and ${without(edits)}.',
                   yes: 'Discard',
                   openOn: asked,
                   onYes: () {

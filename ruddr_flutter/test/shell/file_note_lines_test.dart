@@ -372,7 +372,7 @@ void main() {
   );
 
   group(
-    "Given threads.md in kestrel's Files, its First paragraph on line 1, a link's definition on its last, 5, and your note on each,",
+    "Given threads.md in kestrel's Files, its First paragraph on line 1, a link's definition on its last, 15, and your note on each,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -382,10 +382,10 @@ void main() {
           [
             CodeFiles.markdown(
               CodeFiles.threadsDoc,
-              'First paragraph.\n\nSee the [chart].\n\n[chart]: harbor.md\n',
+              'First paragraph.\n\nSee the [chart].\n${'\n' * 11}[chart]: harbor.md\n',
             ),
           ],
-          notes: [berthNote(1), berthNote(3)],
+          notes: [berthNote(1), berthNote(8)],
         );
         web = FakePageWeb();
       });
@@ -399,14 +399,14 @@ void main() {
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
           expect(
-            tester.getRect(cardOf(berthNote(3))).bottom,
+            tester.getRect(cardOf(berthNote(8))).bottom,
             lessThan(tester.getRect(cardOf(berthNote(1))).top),
           );
         },
       );
 
       testWidgets('when Edit is chosen and a note sent on the definition, '
-          'then it goes on line 5.', (tester) async {
+          'then it goes on line 15.', (tester) async {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
 
@@ -414,13 +414,13 @@ void main() {
         await _noteOn(tester, '[chart]: harbor.md', words);
 
         expect(await notedOn(backend, saying: words), (
-          line: 5,
+          line: 15,
           reads: '[chart]: harbor.md',
         ));
       });
 
       testWidgets('when it is opened and Markdown chosen, '
-          "then the definition's note stands level with line 5.", (
+          "then the definition's note stands level with line 15.", (
         tester,
       ) async {
         await showFilesOn(tester, backend, web);
@@ -431,7 +431,7 @@ void main() {
         expect(
           underLine(
             tester,
-            cardOf(berthNote(3)),
+            cardOf(berthNote(8)),
             line: filesLineText('[chart]: harbor.md'),
           ).abs(),
           lessThan(tester.getSize(filesLineText('[chart]: harbor.md')).height),

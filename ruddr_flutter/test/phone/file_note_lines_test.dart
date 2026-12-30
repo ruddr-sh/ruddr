@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/file_threads.dart' show NewFileNote;
+import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
 
 import '../shell/files_markdown_test.dart'
     show changeBlock, draftDoc, filesBackend, writtenDraftDoc;
@@ -18,6 +19,7 @@ import '../support/noted_lines.dart';
 import '../support/keys.dart' show findTip;
 import '../support/pages.dart' show FakePageWeb, doorTo, letPageSettle;
 import '../support/phone.dart' show phoneDrawing, setWindowSize;
+import '../support/phone_typing.dart' show tapInHead;
 import '../support/read_page.dart'
     show clickRead, isReadInSight, ringedOnRead, textOfRead;
 import '../support/reviews.dart' show lineTextReading;
@@ -70,6 +72,13 @@ Future<void> _writeNote(WidgetTester tester, String words) async {
   await tester.enterText(inFileSheet(find.byType(EditableText)).last, words);
   await tester.pump();
   await tapSend(tester);
+}
+
+/// Taps Threads in the head's ⋯, where it stands while your changes wait.
+Future<void> tapThreadsInMore(WidgetTester tester) async {
+  await tapInHead(tester, 'More');
+  await tester.tap(find.widgetWithText(MenuItem, 'Threads'));
+  await letPageSettle(tester);
 }
 
 Future<void> tapSend(WidgetTester tester) async {
@@ -280,7 +289,7 @@ void main() {
       );
 
       testWidgets(
-        'when its agent writes a New paragraph above them, the file is opened again, a note is sent on the First paragraph, its sheet closed and opened again by Threads in its bar, and its row tapped, '
+        'when its agent writes a New paragraph above them, the file is opened again, a note is sent on the First paragraph, its sheet closed and opened again by Threads in its ⋯, and its row tapped, '
         'then its page goes to the First paragraph, and rings it.',
         (tester) async {
           await given(tester);
@@ -288,10 +297,8 @@ void main() {
 
           await openFileInFiles(tester, CodeFiles.threadsDoc);
           await noteTyped(tester, 'First paragraph.', words);
-          await tester.tap(inFileScreen(findTip('Threads')));
-          await letPageSettle(tester);
-          await tester.tap(inFileScreen(findTip('Threads')));
-          await letPageSettle(tester);
+          await tapThreadsInMore(tester);
+          await tapThreadsInMore(tester);
           await tester.tap(fileThreadRow(words));
           await letPageSettle(tester);
 

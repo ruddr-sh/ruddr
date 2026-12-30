@@ -312,9 +312,10 @@ Future<void> followFromThreads(
   await letPageSettle(tester);
 }
 
-/// Presses Save and lets frames come until its toast shows.
-Future<void> saveUntilToast(WidgetTester tester) async {
-  await tester.tap(inHead('Save'));
+/// Presses [save], the desktop's Save unless given, and lets frames come until its
+/// toast shows.
+Future<void> saveUntilToast(WidgetTester tester, {Finder? save}) async {
+  await tester.tap(save ?? inHead('Save'));
   for (var frame = 0; find.text('Saved').evaluate().isEmpty; frame++) {
     if (frame == 6) throw StateError('no toast after Save');
     await tester.pump();

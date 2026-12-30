@@ -27,7 +27,8 @@ import 'tablet_test.dart' show becomes, tablet;
 
 // A Markdown file in Files on the phone (A302; docs.md, *A Markdown file in
 // Files*): it opens as it reads, its page drawn as the desktop's Files
-// draws it, alone, with no switch and no Save; a go to a line of it shows
+// draws it, with a pen, no switch, and no Save before you change it (A769;
+// files_typing_test); a go to a line of it shows
 // its lines there, as for any file (A302's answer); a long press on a
 // block notes its lines (A302's round 1 answer); and a file that isn't
 // Markdown shows its code as before.
@@ -93,7 +94,7 @@ void main() {
 
       testWidgets(
         'when threads.md is tapped in the tree, '
-        'then it reads alone: no switch, no Save, no wrap button, and its lines in no code view (A302).',
+        'then it reads as its page, with a pen: no switch, no Save, no wrap button, and its lines in no code view (docs.md#38).',
         (tester) async {
           await showFilesOnPhone(tester, backend, web: web);
 
@@ -101,6 +102,9 @@ void main() {
 
           expect(
             (
+              pen: inFileScreen(
+                find.bySemanticsLabel('Edit'),
+              ).evaluate().length,
               modes: inFileScreen(
                 find.byType(Tabs<PageMode>),
               ).evaluate().length,
@@ -110,7 +114,7 @@ void main() {
                 find.byType(ReviewPhoneCode),
               ).evaluate().length,
             ),
-            (modes: 0, save: 0, wrap: 0, code: 0),
+            (pen: 1, modes: 0, save: 0, wrap: 0, code: 0),
           );
         },
       );
