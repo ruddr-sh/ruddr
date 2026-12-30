@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/composer.dart' show Composer;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/find_field.dart' show FindField;
+import 'package:ruddr_flutter/src/shell/margin.dart' show ThreadCardBody;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PagePane;
 import 'package:ruddr_flutter/src/shell/reopen.dart' show ReopenButton;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show WindowBody;
@@ -32,6 +33,8 @@ import '../support/side_lines.dart';
 import '../support/system.dart' show setReducedMotion;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
+import 'chat_threads_test.dart' show longReply;
+import 'thread_long_test.dart' show underHeadOf;
 
 // Threads in a lane of its own between the chat and its panel, on a window
 // with room for it (threads.md, *A lane on a wide window*; threads-lane/p1 A;
@@ -157,6 +160,30 @@ void main() {
       ));
     });
   });
+
+  testWidgets(
+    'Given P8 beside Design pages in a window of 1544 points, the last message of its thread A context with no window a 40-line reply of yours, '
+    "when the chat's Threads is clicked, "
+    "then what shows of that thread's messages in the lane starts one gap under its head.",
+    (tester) async {
+      await startWithPage(
+        tester,
+        withThreads(PagesPage.backend())
+          ..writeToThread(Threaded.context.id, [longReply]),
+        FakePageWeb(),
+        frame: FakeFrame(),
+        size: _windowOf(1544),
+      );
+      await _openP8(tester);
+
+      await goThrough(tester, PanelKind.threads);
+
+      expect(
+        underHeadOf(tester, Threaded.context),
+        moreOrLessEquals(ThreadCardBody.gap * Shell.zoom),
+      );
+    },
+  );
 
   testWidgets('Given P8 beside Design pages in a window of 1543 points, '
       "when the chat's Threads is clicked, "

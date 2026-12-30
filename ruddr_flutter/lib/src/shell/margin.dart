@@ -28,6 +28,7 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
 import '../widgets/buttons.dart' show IconButtonGhost;
 import '../widgets/glide_column.dart';
+import '../widgets/glide_size.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/thread_keyboard.dart';
 import '../widgets/touch_target.dart';
@@ -432,13 +433,13 @@ class _CardFold extends InheritedWidget {
 /// click anywhere on [child] opens it ([onOpen]), and anywhere on it once
 /// [open] folds it ([onFold]), but on a part that takes its own click: its
 /// box, a link, an icon or anything else that shows the click's pointer,
-/// or a part marked [OwnClick], which neither opens nor folds it; a title
-/// that renames, marked [OwnClick.opening], opens it as it renames, and
-/// never folds it. Nor does a click that ends a text selection, a drag or
-/// a double click. A click on its words open waits a double click's time
-/// before it folds, so that a double click selects a word. With no
-/// [onFold], a click on it open does nothing, as on the phone, where Back
-/// folds it.
+/// or a part marked [OwnClick], as the title of one open, which neither opens
+/// nor folds it; an earlier message's line, marked [OwnClick.opening], opens it
+/// as it opens itself, and never folds it. Nor does a click that ends a text
+/// selection, a drag or a double click. A click on its words open waits a
+/// double click's time before it folds, so that a double click selects a word.
+/// With no [onFold], a click on it open does nothing, as on the phone, where
+/// Back folds it.
 class CardClicks extends StatefulWidget {
   const CardClicks({
     super.key,
@@ -544,7 +545,7 @@ class _CardClicksState extends State<CardClicks> {
       if (target is RenderPointerListener && target.onPointerDown == _pressed) {
         break;
       }
-      // A title that renames holds parts of its own, which it marks whole.
+      // A message's line lies over parts of its own, which it marks whole.
       if (target case RenderMetaData(
         :final metaData,
       ) when identical(metaData, OwnClick.opening)) {
@@ -592,9 +593,9 @@ class _CardClicksState extends State<CardClicks> {
 }
 
 /// A part of a margin's card that takes its own clicks, [child], as an
-/// icon: a click on it neither opens its card nor folds it; or, [opens], a
-/// title that renames, whose click opens its card as it takes it and never
-/// folds it ([CardClicks]).
+/// icon, or the title of one open, which renames: a click on it neither opens
+/// its card nor folds it; or, [opens], an earlier message's line, whose click
+/// opens its card as it takes it and never folds it ([CardClicks]).
 class OwnClick extends StatelessWidget {
   const OwnClick({super.key, this.opens = false, required this.child});
 
@@ -1511,9 +1512,16 @@ class NoteFace extends HookConsumerWidget {
 /// lays itself out again as it lays out. It is as wide as its room at once,
 /// as where Expand gives its panel the window, so that its words never
 /// slide across it (A353).
+///
+/// With [glidesOn], its height glides only as that changes, and is its child's
+/// in every other frame ([GlideSize]): in a list that holds what you read or
+/// write in a card still ([StillCards]), the card has to stand as tall as what
+/// opens in it in that very frame. An AnimatedSize is told of a change by the
+/// frame that draws it, and follows from the next one on.
 class CardShift extends StatelessWidget {
-  const CardShift({super.key, required this.child});
+  const CardShift({super.key, this.glidesOn, required this.child});
 
+  final Object? glidesOn;
   final Widget child;
 
   @override
@@ -1537,12 +1545,20 @@ class CardShift extends StatelessWidget {
         ? content
         : SizedBox(
             width: double.infinity,
-            child: AnimatedSize(
-              duration: motion.medium,
-              curve: Motion.curve,
-              alignment: Alignment.topCenter,
-              child: content,
-            ),
+            child: switch (glidesOn) {
+              final glidesOn? => GlideSize(
+                duration: motion.medium,
+                alignment: Alignment.topCenter,
+                glidesOn: glidesOn,
+                child: content,
+              ),
+              null => AnimatedSize(
+                duration: motion.medium,
+                curve: Motion.curve,
+                alignment: Alignment.topCenter,
+                child: content,
+              ),
+            },
           );
   }
 }
@@ -1729,9 +1745,14 @@ class MarginThreadCard extends HookWidget {
     this.edge,
     this.darkens = false,
     this.boxed = true,
+    this.glidesOn,
   });
 
   final bool boxed;
+
+  /// What its height glides on as it changes, in a list that holds its cards
+  /// still; null where it glides on any change ([CardShift.glidesOn]).
+  final Object? glidesOn;
 
   /// Whether its line darkens under the pointer, as in a list a click opens
   /// its cards in ([CardGround.under]).
@@ -1808,7 +1829,7 @@ class MarginThreadCard extends HookWidget {
               raised: raised,
               under: darkens ? under.value : null,
               edge: edge,
-              child: CardShift(child: shown),
+              child: CardShift(glidesOn: glidesOn, child: shown),
             ),
           ),
         ),
@@ -1832,7 +1853,8 @@ class MarginThreadCard extends HookWidget {
 /// it, as your click opens it (the owner, 2026-12-02; L310).
 /// Not [whole], it takes at most half the room the margin gives it, so that it
 /// stands under its group's head rather than in a pile, its head and box in
-/// sight (L171); on the phone's screen, which scrolls, it's as tall as it is.
+/// sight (L171); in a list that scrolls, as a chat's Threads, it's as tall as
+/// what it holds.
 ///
 /// Each earlier message of it stands as a line, which a click opens where it
 /// stands, the oldest under one row, the same in each of its looks and places
@@ -2087,28 +2109,39 @@ class ThreadCardBody extends ConsumerWidget {
       top: box == null ? heading : ThreadKeyboard(child: heading),
       body: _Over(
         over: over,
-        child: FollowsFoot(
-          entries: before.length + entries.length + live.length,
-          calls: calls,
-          sends: sends,
-          opensAtFoot: opensAtFoot,
-          toFoot: toFoot,
-          onToFoot: onToFoot,
-          onAway: onAway,
-          padding: around,
-          child: column,
+        // The gap under its head never scrolls away: what's read above stops
+        // there, not at the title's own foot.
+        child: Padding(
+          padding: EdgeInsets.only(top: around.top),
+          child: FollowsFoot(
+            entries: before.length + entries.length + live.length,
+            calls: calls,
+            sends: sends,
+            opensAtFoot: opensAtFoot,
+            toFoot: toFoot,
+            onToFoot: onToFoot,
+            onAway: onAway,
+            padding: around.copyWith(top: 0),
+            child: column,
+          ),
         ),
       ),
       foot: under,
     );
-    if (whole) return body;
-    return LayoutBuilder(
-      builder: (context, room) => ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: room.maxHeight / 2),
-        child: body,
-      ),
+    // One tree in each of its looks, so that what you press in it as it opens
+    // is still there, opening from where it stood.
+    return ConstraintsTransformBox(
+      alignment: Alignment.topLeft,
+      constraintsTransform: whole
+          ? ConstraintsTransformBox.unmodified
+          : _inHalf,
+      child: body,
     );
   }
+
+  /// Half of the [room] it's given, at the most.
+  static BoxConstraints _inHalf(BoxConstraints room) =>
+      room.copyWith(maxHeight: math.max(room.minHeight, room.maxHeight / 2));
 }
 
 /// [child], a card under a review's lines, whose place the code goes to: an

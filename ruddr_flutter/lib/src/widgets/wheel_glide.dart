@@ -486,17 +486,25 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
   /// in opens there and a box gives back the room it took, it ends there when
   /// it would have. From further off than [Motion.landingGlide], past what's
   /// [given] back as it goes, it jumps that near first, as a landing far off
-  /// does ([jumpThenGlide]). Its future ends as it lands, or as a scroll of
-  /// yours takes it.
-  Future<void> glideToFoot(Duration glide, {double given = 0}) {
-    final short = maxScrollExtent - pixels;
+  /// does ([jumpThenGlide]). With a [foot], as a card's in a list, it goes to
+  /// where that says it stands with that foot in its place, asked at each frame,
+  /// as far as it scrolls. Its future ends as it lands, or as a scroll of yours
+  /// takes it.
+  Future<void> glideToFoot(
+    Duration glide, {
+    double given = 0,
+    double Function()? foot,
+  }) {
+    final to = math.min(foot?.call() ?? maxScrollExtent, maxScrollExtent);
+    final short = to - pixels;
     if (short <= precisionErrorTolerance) return SynchronousFuture(null);
     if (glide == Duration.zero) {
-      jumpTo(maxScrollExtent);
+      jumpTo(to);
       return SynchronousFuture(null);
     }
     final gliding = _FootGlide(
       this,
+      foot: foot,
       short: math.min(short, given + Motion.landingGlide),
       duration: glide,
       vsync: context.vsync,
@@ -562,11 +570,13 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
   }
 }
 
-/// A glide to its scroll's foot ([WheelGlidePosition.glideToFoot]), from
-/// [short] of it. It lets the pointer through, as a wheel's does.
+/// A glide to its scroll's foot, or to another [foot] in it
+/// ([WheelGlidePosition.glideToFoot]), from [short] of it. It lets the pointer
+/// through, as a wheel's does.
 class _FootGlide extends ScrollActivity {
   _FootGlide(
     WheelGlidePosition super.delegate, {
+    this.foot,
     required this.short,
     required Duration duration,
     required TickerProvider vsync,
@@ -577,8 +587,13 @@ class _FootGlide extends ScrollActivity {
   }
 
   final WheelGlidePosition _position;
+  final double Function()? foot;
   final double short;
   late final AnimationController _way;
+
+  /// Where [foot] said it stands, as this frame started: asked before anything
+  /// in it is laid out.
+  double? _foot;
   final _done = Completer<void>();
 
   /// Ends as it lands, or as another activity takes its place.
@@ -587,13 +602,17 @@ class _FootGlide extends ScrollActivity {
   /// Where the view stands now in [metrics], as much short of its foot as is
   /// left of the way.
   double placeIn(ScrollMetrics metrics) => clampDouble(
-    metrics.maxScrollExtent - short * (1 - Motion.curve.transform(_way.value)),
+    (_foot ?? metrics.maxScrollExtent) -
+        short * (1 - Motion.curve.transform(_way.value)),
     metrics.minScrollExtent,
     metrics.maxScrollExtent,
   );
 
   /// Stands where it is by now.
-  void show() => delegate.setPixels(placeIn(_position));
+  void show() {
+    _foot = foot?.call();
+    delegate.setPixels(placeIn(_position));
+  }
 
   void _landed() {
     if (!_done.isCompleted) delegate.goBallistic(0);
@@ -720,9 +739,13 @@ class _WheelGlidePosition extends ScrollPositionWithSingleContext
   }
 
   @override
-  Future<void> glideToFoot(Duration glide, {double given = 0}) {
+  Future<void> glideToFoot(
+    Duration glide, {
+    double given = 0,
+    double Function()? foot,
+  }) {
     _opening = false;
-    return super.glideToFoot(glide, given: given);
+    return super.glideToFoot(glide, given: given, foot: foot);
   }
 }
 

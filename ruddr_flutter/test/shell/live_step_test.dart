@@ -11,10 +11,10 @@ import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart' show ThreadCardBody;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/widgets/follows_foot.dart';
 
 import '../support/app.dart';
 import '../support/decision_panel.dart' show foldShown;
+import '../support/decision_read.dart' show allAt, topsOf;
 import '../support/fixtures.dart';
 import '../support/motion.dart' show midMotion, motionLimit, settle;
 import '../support/pages.dart' show goThrough, letPageSettle;
@@ -25,6 +25,7 @@ import '../support/threads.dart';
 import 'live_line_test.dart' show chatsWith;
 import 'one_card_test.dart' show latestDotShown, latestIn;
 import 'thread_foot_test.dart' show endsIn, talkIn;
+import 'thread_long_test.dart' show scrollToFootOf, theThreads;
 
 // The live line drawn from the step the server's one machine decides (S336,
 // A227; chat.md, *One machine decides it*; design page 60): what the row's
@@ -94,7 +95,8 @@ Chat designPagesAtWork({required DateTime since, required LiveStep step}) =>
     Threaded.chat.copyWith(state: AgentState.working, since: since, step: step);
 
 /// Sixteen more replies of Design pages' agent in A context with no window,
-/// after its reply at 15:21, so that its card holds more than it shows.
+/// after its reply at 15:21, so that its card in the Threads list, and its
+/// thread given the whole panel, stand taller than the view they scroll in.
 final sixteenReplies = [
   for (var reply = 1; reply <= 16; reply++)
     AgentMessage(
@@ -113,14 +115,14 @@ ToolCall callAt(int second, String command) => ToolCall(
   summary: command,
 );
 
-/// Reads up from the foot of the talk in [what], as turns of the mouse's
-/// wheel over it do, down to its foot, then up: a drag there selects its
-/// words.
+/// Reads up from the foot of the talk in [what], a thread given the whole
+/// panel, as turns of the mouse's wheel over it do, down to its foot, then up:
+/// a drag there selects its words.
 Future<void> readUp(WidgetTester tester, Finder what) async {
   final talk = tester.getCenter(talkIn(what));
   await turnWheel(tester, talk, 4000);
   await letPageSettle(tester);
-  // A second later, so that it's a scroll of its own, which the card takes
+  // A second later, so that it's a scroll of its own, which the talk takes
   // (A694).
   await tester.pump(const Duration(seconds: 1));
   await turnWheel(tester, talk, -240);
@@ -144,18 +146,29 @@ Future<void> sendInCard(
   await letPageSettle(tester);
 }
 
-/// The scroll of [thread]'s card, which follows its foot.
-ScrollPosition cardScroll(WidgetTester tester, ChatThread thread) => tester
-    .state<ScrollableState>(
-      find.descendant(
-        of: find.descendant(
-          of: cardOf(thread),
-          matching: find.byType(FollowsFoot),
-        ),
-        matching: find.byType(Scrollable),
-      ),
-    )
-    .position;
+/// Reads up from the foot of [thread]'s card in the Threads list, which scrolls
+/// it, a card standing as tall as what it holds (L748): from that foot at the
+/// view's, up by a turn of the mouse's wheel over it, so that the first of the
+/// [sixteenReplies] stands whole in the view and the last ends under it.
+Future<void> readUpInList(WidgetTester tester, ChatThread thread) async {
+  await scrollToFootOf(tester, thread);
+  await turnWheel(tester, tester.getCenter(threadsList), -280);
+  await letPageSettle(tester);
+  final view = tester.getRect(threadsList);
+  final first = tester.getRect(replySaying(thread, sixteenReplies.first.text));
+  final last = tester.getRect(replySaying(thread, sixteenReplies.last.text));
+  if (first.top < view.top ||
+      first.bottom > view.bottom ||
+      last.bottom <= view.bottom) {
+    throw StateError('Its replies stood from $first to $last in $view.');
+  }
+}
+
+/// The words [text] of a reply in [thread]'s card.
+Finder replySaying(ChatThread thread, String text) => find.descendant(
+  of: cardOf(thread),
+  matching: find.text(text, findRichText: true),
+);
 
 void main() {
   testWidgets(
@@ -650,7 +663,7 @@ void main() {
   );
 
   group(
-    "Given Design pages with A context with no window open from its line in the chat, sixteen more replies of its agent in it, its agent at work since 15:45:54 on a turn run there, its call of dart test at 15:45:56 in it, its row's step naming that call in that thread, its card scrolled to its top,",
+    "Given Design pages with A context with no window given the whole panel, sixteen more replies of its agent in it, its agent at work since 15:45:54 on a turn run there, its call of dart test at 15:45:56 in it, its row's step naming that call in that thread, scrolled from the panel's foot to its top,",
     () {
       late ThreadedBackend backend;
 
@@ -680,15 +693,27 @@ void main() {
         ];
       });
 
+      /// Opens the thread in the whole panel, scrolls it to its foot and then
+      /// to its top, and gives its scroll.
+      Future<ScrollPosition> openAtTop(WidgetTester tester) async {
+        await startThreaded(tester, backend);
+        await tapThenSettle(tester, lineOf(Threaded.context));
+        await tapThenSettle(tester, iconNamed('Open in the panel'));
+        final scroll = tester
+            .state<ScrollableState>(talkIn(find.byType(ThreadWhole)))
+            .position;
+        scroll.jumpTo(scroll.maxScrollExtent);
+        await letPageSettle(tester);
+        scroll.jumpTo(scroll.minScrollExtent);
+        await letPageSettle(tester);
+        return scroll;
+      }
+
       testWidgets(
         'when its agent writes The tests passed. there and goes to rest, '
         'then its run stays folded into its line, the view where you read.',
         (tester) async {
-          await startThreaded(tester, backend);
-          await tapThenSettle(tester, lineOf(Threaded.context));
-          final scroll = cardScroll(tester, Threaded.context);
-          scroll.jumpTo(scroll.minScrollExtent);
-          await tester.pump();
+          final scroll = await openAtTop(tester);
           final reading = scroll.pixels;
 
           backend.writeToThread(Threaded.context.id, [
@@ -709,7 +734,7 @@ void main() {
               runLines: find
                   .descendant(
                     of: find.descendant(
-                      of: cardOf(Threaded.context),
+                      of: find.byType(ThreadWhole),
                       matching: find.byType(InfoRun),
                     ),
                     matching: find.byType(InfoLine),
@@ -725,13 +750,9 @@ void main() {
 
       testWidgets(
         'when its agent goes to rest, '
-        'then its line keeps its place with no words, the card reaching as far down as it did.',
+        'then its line keeps its place with no words, the thread reaching as far down as it did.',
         (tester) async {
-          await startThreaded(tester, backend);
-          await tapThenSettle(tester, lineOf(Threaded.context));
-          final scroll = cardScroll(tester, Threaded.context);
-          scroll.jumpTo(scroll.minScrollExtent);
-          await tester.pump();
+          final scroll = await openAtTop(tester);
           final reach = scroll.maxScrollExtent;
 
           backend.chats = [
@@ -740,14 +761,14 @@ void main() {
           ];
           await letPageSettle(tester);
 
-          final card = cardOf(Threaded.context);
+          final panel = find.byType(ThreadWhole);
           expect(
             (
               lines: find
-                  .descendant(of: card, matching: find.byType(LiveLine))
+                  .descendant(of: panel, matching: find.byType(LiveLine))
                   .evaluate()
                   .length,
-              words: lineIn(tester, card).join(),
+              words: lineIn(tester, panel).join(),
               reach: scroll.maxScrollExtent,
             ),
             (lines: 1, words: '', reach: reach),
@@ -756,14 +777,10 @@ void main() {
       );
 
       testWidgets(
-        'when its agent goes to rest and the card is scrolled back to its foot, '
+        'when its agent goes to rest and the thread is scrolled back to its foot, '
         'then its line folds away.',
         (tester) async {
-          await startThreaded(tester, backend);
-          await tapThenSettle(tester, lineOf(Threaded.context));
-          final scroll = cardScroll(tester, Threaded.context);
-          scroll.jumpTo(scroll.minScrollExtent);
-          await tester.pump();
+          final scroll = await openAtTop(tester);
 
           backend.chats = [
             Threaded.chat.copyWith(state: AgentState.idle),
@@ -775,7 +792,7 @@ void main() {
 
           expect(
             find.descendant(
-              of: cardOf(Threaded.context),
+              of: find.byType(ThreadWhole),
               matching: find.byType(LiveLine),
             ),
             findsNothing,
@@ -786,7 +803,7 @@ void main() {
   );
 
   group(
-    "Given Design pages with A context with no window open from its line in the chat, sixteen more replies of its agent in it, its agent at work since 15:45:54 on a turn run there, its row's step saying Checking the composer in that thread, read up from its card's foot,",
+    "Given Design pages with A context with no window open from its line in the chat, sixteen more replies of its agent in it, its agent at work since 15:45:54 on a turn run there, its row's step saying Checking the composer in that thread, the Threads list read up from its card's foot,",
     () {
       late ThreadedBackend backend;
 
@@ -807,12 +824,16 @@ void main() {
 
       testWidgets(
         'when its agent writes The composer is done. there, '
-        'then the reply waits undrawn under what you read, and To the latest wears its dot.',
+        "then the reply stands under the list's view, what you read where it stood, and To the latest wears its dot (L748).",
         (tester) async {
           await startThreaded(tester, backend);
           await tapThenSettle(tester, lineOf(Threaded.context));
-          final card = cardOf(Threaded.context);
-          await readUp(tester, card);
+          await readUpInList(tester, Threaded.context);
+          final reading = replySaying(
+            Threaded.context,
+            sixteenReplies.first.text,
+          );
+          final stood = tester.getTopLeft(reading).dy;
 
           backend.writeToThread(Threaded.context.id, [
             AgentMessage(
@@ -825,41 +846,28 @@ void main() {
 
           expect(
             (
-              reply: find
-                  .descendant(
-                    of: card,
-                    matching: find.text(
-                      'The composer is done.',
-                      findRichText: true,
-                    ),
-                  )
-                  .evaluate()
-                  .length,
-              read: find
-                  .descendant(
-                    of: card,
-                    matching: find.text(
-                      sixteenReplies.last.text,
-                      findRichText: true,
-                    ),
-                  )
-                  .evaluate()
-                  .length,
-              dot: latestDotShown(tester, card),
+              under:
+                  tester
+                      .getRect(
+                        replySaying(Threaded.context, 'The composer is done.'),
+                      )
+                      .top >=
+                  tester.getRect(threadsList).bottom,
+              reading: tester.getTopLeft(reading).dy,
+              dot: latestDotShown(tester, theThreads),
             ),
-            (reply: 0, read: 1, dot: 1.0),
+            (under: true, reading: stood, dot: 1.0),
           );
         },
       );
 
       testWidgets(
         'when its agent writes The composer is done. there and you press To the latest, '
-        "then the reply opens in at the card's foot, in sight.",
+        "then the reply ends in the list's view (L748).",
         (tester) async {
           await startThreaded(tester, backend);
           await tapThenSettle(tester, lineOf(Threaded.context));
-          final card = cardOf(Threaded.context);
-          await readUp(tester, card);
+          await readUpInList(tester, Threaded.context);
 
           backend.writeToThread(Threaded.context.id, [
             AgentMessage(
@@ -869,32 +877,30 @@ void main() {
             ),
           ]);
           await letPageSettle(tester);
-          await tester.tap(latestIn(card));
-          await letPageSettle(tester);
+          await tester.tap(latestIn(theThreads));
+          await settle(tester);
 
           expect(
             tester.getRect(
-              find.descendant(
-                of: card,
-                matching: find.text(
-                  'The composer is done.',
-                  findRichText: true,
-                ),
-              ),
+              replySaying(Threaded.context, 'The composer is done.'),
             ),
-            endsIn(tester.getRect(talkIn(card))),
+            endsIn(tester.getRect(threadsList)),
           );
         },
       );
 
       testWidgets(
         'when its call of dart test arrives there, its row naming it, '
-        'then no run is drawn under what you read, and To the latest wears its dot.',
+        "then its run stands folded into the line, which reads dart test, under the list's view, what you read staying where it stands, frame by frame (L748).",
         (tester) async {
           await startThreaded(tester, backend);
           await tapThenSettle(tester, lineOf(Threaded.context));
-          final card = cardOf(Threaded.context);
-          await readUp(tester, card);
+          await readUpInList(tester, Threaded.context);
+          final reading = replySaying(
+            Threaded.context,
+            sixteenReplies.first.text,
+          );
+          final stood = tester.getTopLeft(reading).dy;
 
           final dartTest = callAt(58, 'dart test');
           backend.writeToThread(Threaded.context.id, [dartTest]);
@@ -905,46 +911,56 @@ void main() {
             ),
             Threaded.syncV2,
           ];
-          await letPageSettle(tester);
+          await deliver(tester);
+          final tops = await topsOf(tester, reading);
 
+          final card = cardOf(Threaded.context);
+          final run = find.descendant(of: card, matching: find.byType(InfoRun));
+          expect(tops, allAt(stood));
           expect(
             (
-              runs: find
-                  .descendant(of: card, matching: find.byType(InfoRun))
+              runs: run.evaluate().length,
+              lines: find
+                  .descendant(of: run, matching: find.byType(InfoLine))
                   .evaluate()
                   .length,
-              dot: latestDotShown(tester, card),
+              reads: lineIn(tester, card).first,
+              under:
+                  tester.getTopLeft(run).dy >=
+                  tester.getRect(threadsList).bottom,
             ),
-            (runs: 0, dot: 1.0),
+            (runs: 1, lines: 0, reads: 'dart test', under: true),
           );
         },
       );
 
       testWidgets(
-        'when its call of dart test arrives there, its row naming it, and you press To the latest, '
-        'then its run opens in over the line.',
+        'when its agent goes to rest, '
+        "then its line folds away at its card's foot, what you read staying where it stands, frame by frame (L748).",
         (tester) async {
           await startThreaded(tester, backend);
           await tapThenSettle(tester, lineOf(Threaded.context));
-          final card = cardOf(Threaded.context);
-          await readUp(tester, card);
+          await readUpInList(tester, Threaded.context);
+          final reading = replySaying(
+            Threaded.context,
+            sixteenReplies.first.text,
+          );
+          final stood = tester.getTopLeft(reading).dy;
 
-          final dartTest = callAt(58, 'dart test');
-          backend.writeToThread(Threaded.context.id, [dartTest]);
           backend.chats = [
-            designPagesAtWork(
-              since: Threaded.at(15, 45).add(const Duration(seconds: 54)),
-              step: StepCall(dartTest, thread: Threaded.context.id),
-            ),
+            Threaded.chat.copyWith(state: AgentState.idle),
             Threaded.syncV2,
           ];
-          await letPageSettle(tester);
-          await tester.tap(latestIn(card));
-          await letPageSettle(tester);
+          await deliver(tester);
+          final tops = await topsOf(tester, reading);
 
+          expect(tops, allAt(stood));
           expect(
-            find.descendant(of: card, matching: find.byType(InfoRun)),
-            findsOneWidget,
+            find.descendant(
+              of: cardOf(Threaded.context),
+              matching: find.byType(LiveLine),
+            ),
+            findsNothing,
           );
         },
       );
@@ -952,7 +968,7 @@ void main() {
   );
 
   group(
-    "Given Design pages with A context with no window open from its line in the chat, sixteen more replies of its agent in it, its agent at work since 15:45:54 on a turn run there, its calls of git status, git diff, dart format and dart test at 15:45:55 to 58 in it, its row's step naming dart test in that thread, its run opened from its line, read up from its card's foot,",
+    "Given Design pages with A context with no window given the whole panel, sixteen more replies of its agent in it, its agent at work since 15:45:54 on a turn run there, its calls of git status, git diff, dart format and dart test at 15:45:55 to 58 in it, its row's step naming dart test in that thread, its run opened from its line, read up from the panel's foot,",
     () {
       late ThreadedBackend backend;
 
@@ -975,12 +991,16 @@ void main() {
         ];
       });
 
-      /// Opens the run from its line in [card], then reads up from its foot.
-      Future<void> openRunAndReadUp(WidgetTester tester, Finder card) async {
-        final line = find.descendant(of: card, matching: find.byType(LiveLine));
+      /// Opens the run from its line in [panel], then reads up from its foot.
+      Future<void> openRunAndReadUp(WidgetTester tester, Finder panel) async {
+        final line = find.descendant(
+          of: panel,
+          matching: find.byType(LiveLine),
+        );
         await tester.ensureVisible(line);
+        await letPageSettle(tester);
         await tapThenSettle(tester, line);
-        await readUp(tester, card);
+        await readUp(tester, panel);
       }
 
       testWidgets(
@@ -989,8 +1009,9 @@ void main() {
         (tester) async {
           await startThreaded(tester, backend);
           await tapThenSettle(tester, lineOf(Threaded.context));
-          final card = cardOf(Threaded.context);
-          await openRunAndReadUp(tester, card);
+          await tapThenSettle(tester, iconNamed('Open in the panel'));
+          final panel = find.byType(ThreadWhole);
+          await openRunAndReadUp(tester, panel);
 
           final dartAnalyze = callAt(59, 'dart analyze');
           backend.writeToThread(Threaded.context.id, [dartAnalyze]);
@@ -1008,14 +1029,14 @@ void main() {
               first: find
                   .descendant(
                     of: find.descendant(
-                      of: card,
+                      of: panel,
                       matching: find.byType(InfoRun),
                     ),
                     matching: find.text('git status', findRichText: true),
                   )
                   .evaluate()
                   .length,
-              dot: latestDotShown(tester, card),
+              dot: latestDotShown(tester, panel),
             ),
             (first: 1, dot: 1.0),
           );
@@ -1028,8 +1049,9 @@ void main() {
         (tester) async {
           await startThreaded(tester, backend);
           await tapThenSettle(tester, lineOf(Threaded.context));
-          final card = cardOf(Threaded.context);
-          await openRunAndReadUp(tester, card);
+          await tapThenSettle(tester, iconNamed('Open in the panel'));
+          final panel = find.byType(ThreadWhole);
+          await openRunAndReadUp(tester, panel);
 
           final dartAnalyze = callAt(59, 'dart analyze');
           backend.writeToThread(Threaded.context.id, [dartAnalyze]);
@@ -1041,12 +1063,12 @@ void main() {
             Threaded.syncV2,
           ];
           await letPageSettle(tester);
-          await tester.tap(latestIn(card));
+          await tester.tap(latestIn(panel));
           await letPageSettle(tester);
 
           expect(
             find.descendant(
-              of: find.descendant(of: card, matching: find.byType(InfoRun)),
+              of: find.descendant(of: panel, matching: find.byType(InfoRun)),
               matching: find.text('dart analyze', findRichText: true),
             ),
             findsOneWidget,
@@ -1193,11 +1215,41 @@ void main() {
           );
         },
       );
+
+      testWidgets(
+        'when its call of dart test arrives there, its row naming it, and you press To the latest, '
+        'then its run opens in over the line.',
+        (tester) async {
+          await startThreaded(tester, backend);
+          await tapThenSettle(tester, lineOf(Threaded.context));
+          await tapThenSettle(tester, iconNamed('Open in the panel'));
+          final panel = find.byType(ThreadWhole);
+          await readUp(tester, panel);
+
+          final dartTest = callAt(58, 'dart test');
+          backend.writeToThread(Threaded.context.id, [dartTest]);
+          backend.chats = [
+            designPagesAtWork(
+              since: Threaded.at(15, 45).add(const Duration(seconds: 54)),
+              step: StepCall(dartTest, thread: Threaded.context.id),
+            ),
+            Threaded.syncV2,
+          ];
+          await letPageSettle(tester);
+          await tester.tap(latestIn(panel));
+          await letPageSettle(tester);
+
+          expect(
+            find.descendant(of: panel, matching: find.byType(InfoRun)),
+            findsOneWidget,
+          );
+        },
+      );
     },
   );
 
   group(
-    "Given Design pages with A context with no window open from its line in the chat, sixteen more replies of its agent in it, read as it opened, its agent at rest, read up from its card's foot,",
+    "Given Design pages with A context with no window open from its line in the chat, sixteen more replies of its agent in it, its agent at rest, read to its card's foot, and the Threads list read up from there,",
     () {
       late ThreadedBackend backend;
 
@@ -1207,12 +1259,12 @@ void main() {
       });
 
       testWidgets('when its agent replies there at 15:55, '
-          'then the thread waits on you still, read only as it opened.', (
+          'then the thread waits on you still, read only before that reply.', (
         tester,
       ) async {
         await startThreaded(tester, backend);
         await tapThenSettle(tester, lineOf(Threaded.context));
-        await readUp(tester, cardOf(Threaded.context));
+        await readUpInList(tester, Threaded.context);
 
         backend.tellThread(Threaded.contextReplied);
         await letPageSettle(tester);
@@ -1224,19 +1276,18 @@ void main() {
 
       testWidgets(
         'when its agent replies there at 15:55 and you press To the latest, '
-        'then the thread is read again as its reply opens in.',
+        'then the thread is read again as its reply comes into sight.',
         (tester) async {
           await startThreaded(tester, backend);
           await tapThenSettle(tester, lineOf(Threaded.context));
-          final card = cardOf(Threaded.context);
-          await readUp(tester, card);
+          await readUpInList(tester, Threaded.context);
 
           backend.tellThread(Threaded.contextReplied);
           await letPageSettle(tester);
           backend.writeToThread(Threaded.context.id, [Threaded.laterReply]);
           await letPageSettle(tester);
-          await tester.tap(latestIn(card));
-          await letPageSettle(tester);
+          await tester.tap(latestIn(theThreads));
+          await settle(tester);
 
           expect(backend.threadsRead, [
             Threaded.context.id,

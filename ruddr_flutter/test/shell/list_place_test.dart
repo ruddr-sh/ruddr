@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/home.dart' show Home;
+import 'package:ruddr_flutter/src/shell/chat_area.dart' show ChatArea;
 import 'package:ruddr_flutter/src/widgets/section_label.dart' show SectionLabel;
 import 'package:ruddr_flutter/src/shell/rail_choices.dart';
 
@@ -162,6 +163,36 @@ void main() {
       final (:before, midway: _, :after) = await clickRow(tester, 'Task 3');
 
       expect(after, moreOrLessEquals(before, epsilon: 1));
+    },
+  );
+
+  testWidgets(
+    'Given 40 chats on the desktop, Task 20 cut in half by the foot of their list, '
+    "when the last point of the list's view is clicked, "
+    'then Task 20 opens.',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: LongRail.tasks(1, 40)));
+      await readDecisions(tester);
+      final row = railRowOf('Task 20');
+      await tester.scrollUntilVisible(row, 100, scrollable: railList);
+      // Laid out where that left it, before its places are read.
+      await tester.pump();
+      final view = tester.getRect(railList);
+      final position = tester.state<ScrollableState>(railList).position;
+      position.jumpTo(position.pixels + tester.getCenter(row).dy - view.bottom);
+      await tester.pump();
+
+      await tester.tapAt(view.bottomCenter - const Offset(0, 1));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(ChatArea),
+          matching: find.text('Task 20'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 

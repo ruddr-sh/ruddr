@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/widgets.dart';
 
 /// Where a child stands in the view of the lists that scroll it, as
@@ -30,6 +31,16 @@ class ViewShare {
     final shown = child.intersect(view).height;
     final whole = child.height < view.height ? child.height : view.height;
     return shown >= whole / 2;
+  }
+
+  /// Whether its foot shows in the view, as that of what you read to its end;
+  /// so it does where no list scrolls it.
+  bool get foot {
+    final view = this.view;
+    if (view == null) return true;
+    return !view.isEmpty &&
+        child.bottom > view.top &&
+        child.bottom <= view.bottom + precisionErrorTolerance;
   }
 
   @override

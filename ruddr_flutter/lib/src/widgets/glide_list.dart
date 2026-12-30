@@ -242,6 +242,10 @@ class GlideRows {
 /// positioned_sliver_list takes it to be.
 const _unknownExtent = 100.0;
 
+/// Where a list has one of its children, built or not: how far down it, and how
+/// tall, the gap over it in it.
+typedef _Stands = ({double at, double height});
+
 class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
   /// Its children as they come and go, their glide and its selection's
   /// ([GlideMotion], as [GlideColumn]'s).
@@ -448,10 +452,13 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       return places[key];
     }
 
-    double? standsAt(Key key) => switch (placeOf(key)) {
-      final at? when _controller.isAttached =>
-        _controller.estimateOffsetToReveal(at, 0) -
+    _Stands? standsAt(Key key) => switch (placeOf(key)) {
+      final at? when _controller.isAttached => (
+        at:
+            _controller.estimateOffsetToReveal(at, 0) -
             _controller.estimateOffsetToReveal(0, 0),
+        height: _controller.extentForIndex(at).$1,
+      ),
       _ => null,
     };
 
@@ -768,7 +775,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
   final Key? holdsUnder;
   final StillCards? still;
   final bool fillsAtOnce;
-  final double? Function(Key key) standsAt;
+  final _Stands? Function(Key key) standsAt;
 
   @override
   _RenderGlideList createRenderObject(BuildContext context) => _RenderGlideList(
@@ -967,10 +974,14 @@ class _RenderGlideList extends RenderProxySliver
     final row = _rows.where((row) => row.id == card).firstOrNull;
     if (row != null) return _cardOf(row);
     // Not in a list yet laid out, or not in this one, or come since it was.
-    final at = _laidOutIn == null ? null : _stoodAt?.call(card as Key);
-    if (at == null) return null;
-    final top = _starts + at + _gap;
-    return (top: top, foot: top + (rows?._wholes[card] ?? _unknownExtent));
+    final stands = _laidOutIn == null ? null : _stoodAt?.call(card as Key);
+    if (stands == null) return null;
+    // As tall as the list last found it, in the layout under way too: one that
+    // folds from far taller than the view in one slow frame leaves what the
+    // list builds as it's laid out.
+    final top = _starts + stands.at;
+    final foot = top + stands.height;
+    return (top: math.min(foot, top + _gap), foot: foot);
   }
 
   @override
@@ -982,10 +993,19 @@ class _RenderGlideList extends RenderProxySliver
   }
 
   @override
-  void laysOut({bool cards = false}) {
-    if (cards) _still?.laysOutCards();
-    markNeedsLayout();
+  PartIn? get written => switch (_written) {
+    (:final row, :final field) => (card: row, part: field),
+    null => null,
+  };
+
+  @override
+  double? downIn(PartIn part) {
+    final row = _rows.where((row) => row.id == part.card).firstOrNull;
+    return row == null ? null : laidOutIn(row, part.part);
   }
+
+  @override
+  void laysOut() => markNeedsLayout();
 
   /// Where [row]'s card stands down the scroll, the gap over it left out: as
   /// this layout has it, once that placed its rows, else as the last did.
@@ -1012,14 +1032,15 @@ class _RenderGlideList extends RenderProxySliver
   bool get opensWhole => fillsAtOnce;
 
   /// How far down the list the child [key] names stands, built or not, by how
-  /// tall the list takes each over it to be; null for one not in it. The list
+  /// tall the list takes each over it to be, and how tall it takes that one to
+  /// be, the gap over it in it; null for one not in it. The list
   /// knows them by their places, as it was last laid out, so this is asked once
   /// a layout has laid out the children it has now; until then, [_stoodAt].
-  double? Function(Key key) standsAt;
+  _Stands? Function(Key key) standsAt;
 
   /// [standsAt] as the list was last laid out, by the children it had then: one
   /// that came since has no place yet, and those it moved stand where they did.
-  double? Function(Key key)? _stoodAt;
+  _Stands? Function(Key key)? _stoodAt;
 
   /// The child this layout holds: the one [held], or with [holdsSight] the
   /// one you write in, else the one [held] while it's in sight, else the first
@@ -1098,7 +1119,7 @@ class _RenderGlideList extends RenderProxySliver
   /// ([GlideRows.offsetOf]).
   double? offsetOf(Key key) {
     final row = _rows.where((row) => row.id == key).firstOrNull;
-    return switch ((startsAt, row?.laidOutAt ?? _stoodAt?.call(key))) {
+    return switch ((startsAt, row?.laidOutAt ?? _stoodAt?.call(key)?.at)) {
       (final startsAt?, final at?) => startsAt + at,
       _ => null,
     };
@@ -1466,6 +1487,7 @@ class _RenderGlideList extends RenderProxySliver
         laid.cacheExtent,
         calculateCacheOffset(constraints, from: 0, to: extent),
       ),
+      hitTestExtent: math.max(paint, laid.hitTestExtent),
       hasVisualOverflow: laid.hasVisualOverflow,
     );
   }
@@ -1488,7 +1510,7 @@ class _RenderGlideList extends RenderProxySliver
         _list.childScrollOffset(row)! + _asideOf(row) + _downHeld(row),
         holdAt,
       ),
-      null => (standsAt(holding), math.max(_justInView, holdAt)),
+      null => (standsAt(holding)?.at, math.max(_justInView, holdAt)),
     };
     return at == null ? null : at + _top - stood;
   }
@@ -1517,6 +1539,25 @@ class _RenderGlideList extends RenderProxySliver
   /// How near where it stood the held child stands there.
   static const _close = .001;
 
+  /// The list, drawn [_over] higher than it's laid out, shows that much more of
+  /// itself at the view's end, where a click lands on it too.
+  @override
+  bool hitTestChildren(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) => _over > 0
+      ? _list.hitTestChildren(
+          result,
+          mainAxisPosition: mainAxisPosition,
+          crossAxisPosition: crossAxisPosition,
+        )
+      : super.hitTestChildren(
+          result,
+          mainAxisPosition: mainAxisPosition,
+          crossAxisPosition: crossAxisPosition,
+        );
+
   /// [laid], its list's, drawn as much higher as stands over its top. What
   /// follows it starts at its end, once that's in view: while it runs on
   /// past the view's end it fills the view, as [laid] does.
@@ -1530,6 +1571,7 @@ class _RenderGlideList extends RenderProxySliver
         math.max(0.0, extent - constraints.scrollOffset),
       ),
       maxPaintExtent: math.max(laid.paintExtent, laid.maxPaintExtent - _over),
+      hitTestExtent: laid.hitTestExtent + _over,
     );
   }
 

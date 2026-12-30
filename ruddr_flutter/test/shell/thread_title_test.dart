@@ -10,19 +10,22 @@ import 'package:ruddr_flutter/src/widgets/fold.dart' show FoldTransition;
 
 import '../support/app.dart';
 import '../support/chat_menu.dart' show chooseInChatMenu;
+import '../support/files_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
-import '../support/pages.dart' show goThrough;
+import '../support/pages.dart' show goThrough, letPageSettle;
 import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
+import 'files_test.dart' show showKestrelFiles, socketPathRows;
+import 'sent_shows_threads_test.dart' show fileNoteBackend;
 
 // A thread's title on the desktop (threads.md, *A title that holds its
 // first message whole stands alone*; L165): a thread whose first message is
 // its title shows the title alone in its card; a click on the title edits
 // it in place, and once it reads anything else, the message opens in under
 // it; titled blank, it takes its first words again and the message folds
-// away.
+// away. The click that opens its card only opens it, on its title too (L748).
 
 /// The question a thread starts with, short enough to be its title whole.
 const question = 'How do I open a random browser tab for a search?';
@@ -82,6 +85,13 @@ Future<void> clickTitle(WidgetTester tester, ChatThread thread) async {
 Finder titleFieldOf(ChatThread thread) => find.descendant(
   of: find.descendant(of: cardOf(thread), matching: find.byType(ThreadTitle)),
   matching: find.byType(EditableText),
+);
+
+/// Whether you're in [thread]'s card, which a click on it opened, and how many
+/// fields its title is.
+({bool open, int fields}) openedIn(WidgetTester tester, ChatThread thread) => (
+  open: tester.widget<ThreadCard>(cardOf(thread)).focused,
+  fields: titleFieldOf(thread).evaluate().length,
 );
 
 /// Types [title] in [thread]'s title's field and presses Enter.
@@ -291,6 +301,67 @@ void main() {
           look: lookOf(tester, Threaded.pause),
         ),
         (field: Threaded.pause.topic, look: ThreadCardLook.whole),
+      );
+    },
+  );
+
+  group(
+    "Given kestrel's Files on socket_path.dart, your note's card beside its lines, you in no card,",
+    () {
+      Future<void> open(WidgetTester tester) async {
+        await showKestrelFiles(tester, fileNoteBackend(replies: 1));
+        await openInTree(tester, socketPathRows);
+      }
+
+      testWidgets("when the card's title is clicked, "
+          'then the card opens, its title no field (L748).', (tester) async {
+        await open(tester);
+
+        await clickTitle(tester, CodeFiles.macNote);
+        await letPageSettle(tester);
+
+        expect(openedIn(tester, CodeFiles.macNote), (open: true, fields: 0));
+      });
+
+      testWidgets(
+        "when the card's title is clicked, and clicked again once the card is open, "
+        'then the title turns into a field holding it (L748).',
+        (tester) async {
+          await open(tester);
+
+          await clickTitle(tester, CodeFiles.macNote);
+          await letPageSettle(tester);
+          await clickTitle(tester, CodeFiles.macNote);
+
+          expect(
+            tester
+                .widget<EditableText>(titleFieldOf(CodeFiles.macNote))
+                .controller
+                .text,
+            CodeFiles.macNote.topic,
+          );
+        },
+      );
+
+      testWidgets(
+        'when the mouse rests on the card until it shows whole, and clicks its title, '
+        'then the card opens, its title no field (L748).',
+        (tester) async {
+          await open(tester);
+
+          final mouse = await restOn(tester, cardOf(CodeFiles.macNote));
+          final rested = lookOf(tester, CodeFiles.macNote);
+          final title = tester.getCenter(headOfCard(CodeFiles.macNote));
+          await mouse.moveTo(title);
+          await mouse.down(title);
+          await mouse.up();
+          await letPageSettle(tester);
+
+          expect(
+            (rested: rested, now: openedIn(tester, CodeFiles.macNote)),
+            (rested: ThreadCardLook.whole, now: (open: true, fields: 0)),
+          );
+        },
       );
     },
   );

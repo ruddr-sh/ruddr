@@ -10,13 +10,13 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart' show DecisionFoot;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
-import 'package:ruddr_flutter/src/shell/margin.dart' show ThreadCardBody;
 import 'package:ruddr_flutter/src/shell/mentions.dart' show MentionsFor;
 import 'package:ruddr_flutter/src/shell/window_bar.dart' show WindowDrag;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_views.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewCode;
+import 'package:ruddr_flutter/src/widgets/fold.dart' show RestsOnFoot;
 import 'package:ruddr_flutter/src/widgets/follows_foot.dart' show FollowsFoot;
 
 import '../support/app.dart';
@@ -388,10 +388,12 @@ void main() {
       await openReviewDocked(tester);
       final read = backend.pageReads.join(' ');
 
+      // Its messages, and not its box, whose text field builds once as the panel
+      // goes still (A280's answer A).
       final work = await workUnder(
         find.descendant(
           of: find.byType(NoteCard, skipOffstage: false),
-          matching: find.byType(ThreadCardBody, skipOffstage: false),
+          matching: find.byType(RestsOnFoot, skipOffstage: false),
         ),
         () async {
           await chooseNewChat(tester);
@@ -406,8 +408,6 @@ void main() {
         ('${(ReviewPage.id, 'n2')}', 0, 0, 0),
       );
     },
-    // A674's card builds once more as its panel goes: mended in the next part.
-    skip: true,
   );
 
   testWidgets(

@@ -15,7 +15,7 @@ import '../support/motion.dart';
 import '../support/pages.dart' show goThrough;
 import '../support/phone.dart';
 import '../support/thread_fixtures.dart';
-import '../support/threads.dart' show cardOf, iconNamed, tapThenSettle;
+import '../support/threads.dart' show headOfCard, iconNamed, tapThenSettle;
 import 'emergency_test.dart' show enterKey, stagedTab;
 import 'sideways_test.dart' show setKeyboard, setSideways, sideways;
 
@@ -412,7 +412,11 @@ void main() {
       openChat(tester, Threaded.chat.id);
       await settle(tester);
       await goThrough(tester, PanelKind.threads);
-      await tapThenSettle(tester, cardOf(Threaded.context));
+      // Its card is taller than the list there: its head at the list's top,
+      // clear of what stands over the list's foot.
+      await tester.ensureVisible(headOfCard(Threaded.context));
+      await settle(tester);
+      await tapThenSettle(tester, headOfCard(Threaded.context));
       await tapThenSettle(tester, iconNamed('Open in the panel'));
       final screen = find.byType(ThreadWhole);
       final field = find.descendant(
