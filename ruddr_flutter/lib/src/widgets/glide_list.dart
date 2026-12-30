@@ -12,6 +12,8 @@ import 'leaving.dart';
 import 'opens_in_sight.dart';
 import 'out_of_sight.dart';
 import 'selection_lines.dart';
+import 'still_list.dart';
+import 'still_read.dart';
 
 /// A list whose children move as a [GlideColumn]'s do (motion.md, *Lists*),
 /// built only as far as it shows (A161): a sliver, on positioned_sliver_list's
@@ -47,7 +49,10 @@ import 'selection_lines.dart';
 /// With [holdsSight], the first child in sight stays so as others come, open,
 /// grow or go above it, out of sight, so that what you read stays where it is
 /// (A475); at the list's top, where nothing is above it, they come in. One in
-/// sight that grows by itself, as a note does as you type, grows down. The
+/// sight that grows by itself, as a note does as you type, grows down; but one
+/// with blocks of its own ([StillRow]), its top gone over the view's, has one
+/// of them stay where it stands, by the rule of what you read ([StillRead]), so
+/// that what comes over that in the same child moves it no more (A749). The
 /// child [holdsUnder] names is never the one that stays: with it in sight too,
 /// the first under it does, as far as the list has scrolled.
 class GlideList extends StatefulWidget {
@@ -538,7 +543,7 @@ class _GlideRow extends SingleChildRenderObjectWidget {
   }
 }
 
-class _RenderGlideRow extends RenderProxyBox {
+class _RenderGlideRow extends RenderProxyBox implements StillRowHost {
   _RenderGlideRow({
     required this.id,
     required this._glide,
@@ -551,6 +556,10 @@ class _RenderGlideRow extends RenderProxyBox {
 
   /// Which child it is, for the selection.
   Key id;
+
+  /// What it holds with blocks of its own ([StillRow]); null for none.
+  @override
+  RenderStillRow? stillRow;
 
   /// How open it stands ([GlideItem.size]). One that comes back from shut
   /// opens in at its place, as a new one does, rather than gliding from
@@ -870,6 +879,12 @@ class _RenderGlideList extends RenderProxySliver
   /// first in sight before it.
   Key? _holding;
 
+  /// The block of its own that stays where it stands in that child, in place
+  /// of its top ([StillRow]); null for its top. And which that is, kept until
+  /// you scroll.
+  ({RenderStillRow row, Object id})? _block;
+  final _reading = StillRead<(Key, Object)>();
+
   /// Whether any child was on its way as it last laid them out.
   var _moving = false;
 
@@ -982,6 +997,41 @@ class _RenderGlideList extends RenderProxySliver
     return scrolled && !inSight ? null : at;
   }
 
+  /// The block of [row]'s own that stays, [row] standing [at] under the top of
+  /// what shows before this layout, over what shows under the heads there: by
+  /// the rule of what you read down a scroll ([StillRead]).
+  ({RenderStillRow row, Object id})? _blockIn(_RenderGlideRow row, double at) {
+    final still = row.stillRow;
+    final from = math.max(rows?.over ?? 0, constraints.overlap);
+    if (_held != null || still == null || at >= from) return null;
+    final down = at + still.down;
+    final stays = _reading.stays(
+      [
+        for (final block in still.blocks)
+          (
+            what: (row.id, block.id),
+            top: down + block.top,
+            foot: down + block.foot,
+            leaves: block.leaves,
+          ),
+      ],
+      from: from,
+      to: constraints.remainingPaintExtent,
+      atTop: false,
+      under: (_) => null,
+    );
+    if (stays == null) return null;
+    _reading.keeps(stays);
+    return (row: still, id: stays.$2);
+  }
+
+  /// How far down the child it holds what stays of it was last laid out: its
+  /// top, or a block of its own.
+  double get _downHeld => switch (_block) {
+    (:final row, :final id) => row.down + (row.topOf(id) ?? 0),
+    null => 0,
+  };
+
   /// The children the list builds now, by their keys.
   Set<Key> get built => {for (final row in _rows) row.id};
 
@@ -1082,7 +1132,16 @@ class _RenderGlideList extends RenderProxySliver
     );
     if (_holdAt == null) {
       _holding = _held ?? (holdsSight ? _firstInSight : null);
-      if (_rowHeld case final row?) _holdAt = _heldAt(row);
+      if (constraints.scrollOffset != _laidOutIn?.scrollOffset) {
+        _reading.scrolled();
+      }
+      if (_rowHeld case final row?) {
+        if (_heldAt(row) case final at?) {
+          _block = _blockIn(row, at);
+          _block?.row.stays = _block?.id;
+          _holdAt = at + _downHeld;
+        }
+      }
     }
     super.performLayout();
     fillAfterOpening();
@@ -1133,6 +1192,8 @@ class _RenderGlideList extends RenderProxySliver
     final by = math.max(_awayFromHeld() ?? 0, -constraints.scrollOffset);
     if (by.abs() > _close) return by;
     _holdAt = null;
+    _block?.row.stays = null;
+    _block = null;
     return null;
   }
 
@@ -1150,7 +1211,10 @@ class _RenderGlideList extends RenderProxySliver
     final holding = _holding;
     if (holdAt == null || holding == null) return null;
     final (at, stood) = switch (_rowHeld) {
-      final row? => (_list.childScrollOffset(row)! + _asideOf(row), holdAt),
+      final row? => (
+        _list.childScrollOffset(row)! + _asideOf(row) + _downHeld,
+        holdAt,
+      ),
       null => (standsAt(holding), math.max(_justInView, holdAt)),
     };
     return at == null ? null : at - constraints.scrollOffset - stood;

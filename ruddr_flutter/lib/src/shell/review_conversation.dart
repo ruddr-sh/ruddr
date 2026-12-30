@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show clampDouble;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -16,10 +18,13 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/github_face.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/shown_fade.dart';
+import '../widgets/still_list.dart' show StillRow;
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'card_in_code.dart' show BoxesCarried;
@@ -30,20 +35,25 @@ import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'draft_in_place.dart' show draftEditsProvider;
+import 'message_text.dart' show SuggestedLines, suggestionFence;
 import 'page_pane.dart'
     show PageDraftInPlace, pageDraftBox, replyDraft, useNoteDraftEdit;
 import 'pages_state.dart'
     show agentPageProvider, noteOnItsWay, pageViewProvider;
 import 'review_history.dart' show HistoryMark, HistoryMarkKind;
+import 'review_left.dart' show cardLandsAt;
 import 'review_post.dart';
 import 'review_state.dart';
+import 'review_threads.dart' show ReviewThread, suggestedLinesOf;
 import 'kept_sends.dart' show keptSendsProvider;
 import 'send_to.dart' show ToReviewSummary;
+import 'thread_landing.dart' show CardRing;
 import 'time.dart';
 
 // A PR's Conversation (S258; review.md, *The list*: "Conversation is the
 // PR's own, as GitHub keeps it: its description, its people's comments and
-// reviews, and its pushes, each comment on lines linking to its thread.
+// reviews, and its pushes, each comment on lines linking to its thread, the
+// answers to it under it (A749; design page 148, B).
 // Your review waits at its foot, its summary drafted by the coordinator,
 // until Post review"), in the code's place, as round 4's `.cnv` draws it.
 
@@ -105,7 +115,9 @@ void useNoteBoxAtTop(
 /// box (review.md, *Note*: "its thread stands at the top of Conversation");
 /// then its items, oldest first, on one line ([ReviewTalkItem]); then your
 /// review ([YourReviewCard]). A review's link to one of GitHub's threads
-/// opens it, [onThread] (A197). It scrolls as every list does,
+/// opens it, [onThread] (A197); what says that answers came goes to the first
+/// of them, which rings as a card does that a chat goes back to
+/// ([CardRing]; A749). It scrolls as every list does,
 /// its wheel gliding, built only as far as it shows, what comes opening in
 /// at its place and what goes folding away (motion.md, *Lists*). Each of
 /// [top] needs a key of its own.
@@ -160,8 +172,55 @@ class ReviewConversation extends HookConsumerWidget {
       open: noting,
       focus: newNoteFocus,
     );
-    final talk = review.github?.talk ?? const <ReviewTalk>[];
-    final keys = talkKeysOf(talk);
+    final talk = review.github?.conversation ?? const <TalkStanding>[];
+    final keys = talkKeysOf([for (final item in talk) item.talk]);
+    // Where each answer in it stands, by its comment's id on GitHub, and the
+    // one a line went to, ringed for a moment.
+    final rows = useMemoized(GlideRows.new);
+    final answers = useMemoized(() => <int, GlobalKey>{});
+    GlobalKey answerOf(int id) => answers.putIfAbsent(id, GlobalKey.new);
+    final ringed = useState<int?>(null);
+    final holds = Motion.of(context).short + Motion.holdFor;
+    useEffect(() {
+      if (ringed.value == null) return null;
+      return Timer(holds, () => ringed.value = null).cancel;
+    }, [ringed.value]);
+    Future<void> goToAnswer(int id) async {
+      final card = talk.indexWhere(
+        (item) => item.threads.any(
+          (thread) => thread.answers.any((answer) => answer.id == id),
+        ),
+      );
+      if (card < 0) return;
+      ringed.value = null;
+      RenderBox? stands() =>
+          answerOf(id).currentContext?.findRenderObject() as RenderBox?;
+      // The list builds what shows: its card first, where it's far.
+      if (stands() == null) {
+        await rows.goTo(ValueKey(keys[card]), under: gap);
+        if (!context.mounted) return;
+      }
+      final answer = stands();
+      if (answer == null || !scroll.hasClients) return;
+      final position = scroll.position;
+      final at = RenderAbstractViewport.of(answer).getOffsetToReveal(answer, 0);
+      await jumpThenGlide(
+        position,
+        clampDouble(
+          at.offset -
+              cardLandsAt(
+                answer.size.height,
+                tall: position.viewportDimension,
+                under: gap,
+              ),
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+        Motion.of(context).medium,
+      );
+      if (context.mounted) ringed.value = id;
+    }
+
     // Each part at most as wide as round 4's `.cnv-b`, at its start.
     Widget part(Key key, Widget child) => KeyedSubtree(
       key: key,
@@ -199,8 +258,11 @@ class ReviewConversation extends HookConsumerWidget {
             ValueKey(keys[at]),
             ReviewTalkItem(
               item: item,
-              github: review.github!,
+              review: review,
               onThread: onThread,
+              onAnswer: (id) => unawaited(goToAnswer(id)),
+              answerOf: answerOf,
+              ringed: ringed.value,
               // Its part of the one line its items stand on.
               line: OnTalkLine.lineAt(at, talk.length),
             ),
@@ -227,11 +289,15 @@ class ReviewConversation extends HookConsumerWidget {
                   : const EdgeInsets.fromLTRB(28, 2, 28, 28),
               slivers: [
                 GlideList(
+                  rows: rows,
                   gap: gap,
                   // Note's box, a thread's and your review's stay built as they
                   // scroll away while they hold the focus.
                   keepsAlive: true,
-                  holdsSight: over != null,
+                  // An answer opens in under the comment it answers, over
+                  // what you read by then, in the same card too ([StillRow];
+                  // A749).
+                  holdsSight: true,
                   holdsUnder: const ValueKey('over'),
                   whole: comesNow
                       ? {for (final each in talked) each.key!}
@@ -287,22 +353,36 @@ enum TalkLine { none, below, above, through }
 /// One item of a PR's Conversation (round 4's `.ev`): its description, a
 /// comment or a review as a card beside its author's face, who and what
 /// they did and when, a review's verdict tagged, over its words, drawn as
-/// a thread's are, then a link to each of its threads on lines (`.cnv-ln`),
-/// [onThread]; a push or a force push as a line (`.ev.sm`), its icon on the
-/// line, who pushed which commits, or how many and which a force push
-/// replaced, and when at its end.
+/// a thread's are, then its threads on lines ([_ThreadsSaid]), a link to each
+/// (`.cnv-ln`), [onThread], what others say in it whole under that; a push or
+/// a force push as a line (`.ev.sm`), its icon on the line, who pushed which
+/// commits, or how many and which a force push replaced, and when at its end;
+/// and answers alone that came to comments above as a line too (A749; design
+/// page 148's `.evs`), who answered how many, a click on which goes to the
+/// first, [onAnswer]. A review that says more says so under its words, in its
+/// card.
 class ReviewTalkItem extends HookConsumerWidget {
   const ReviewTalkItem({
     super.key,
     required this.item,
-    required this.github,
-    this.onThread,
+    required this.review,
+    required this.onThread,
+    required this.onAnswer,
+    required this.answerOf,
+    required this.ringed,
     this.line = TalkLine.none,
   });
 
-  final ReviewTalk item;
-  final ReviewGitHub github;
+  final TalkStanding item;
+  final Review review;
   final ValueChanged<ReviewGitHubThread>? onThread;
+
+  /// Goes to an answer in Conversation, by its comment's id on GitHub.
+  final ValueChanged<int> onAnswer;
+
+  /// The key each answer stands by, and the one that's ringed; none for none.
+  final GlobalKey Function(int id) answerOf;
+  final int? ringed;
 
   /// Its part of the line Conversation's items stand on, behind its face
   /// or its icon, across the room over it to the item before.
@@ -322,97 +402,414 @@ class ReviewTalkItem extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => DateTime(now.year + 1),
     );
+    final talk = item.talk;
     final day = dayLabel(item.at, now);
-    final who = item.who;
+    final who = talk.who;
     final mono = TextStyle(
       fontFamily: Fonts.mono,
       fontSize: 11.5,
       color: palette.ink2,
     );
-    switch (item.kind) {
+    final answered = countLabel(item.answered.length, 'comment');
+    final goes = switch (item.first) {
+      final first? => () => onAnswer(first),
+      null => null,
+    };
+    switch (talk.kind) {
+      case ReviewTalkKind.review when item.line:
+        return _Goes(
+          onTap: goes,
+          child: _TalkRow(
+            mark: _onLine(palette, Glyphs.thread),
+            words: [
+              TextSpan(text: [?who, 'replied to $answered, above'].join(' ')),
+            ],
+            day: day,
+          ),
+        );
       case ReviewTalkKind.push || ReviewTalkKind.forcePush:
-        final force = item.kind == ReviewTalkKind.forcePush;
+        final force = talk.kind == ReviewTalkKind.forcePush;
         // A force push, the dashed hollow ring History draws where one
         // replaced commits (round 4's `.tdot.fp`; review.md, *Commits*),
         // names those it replaced (S374), once GitHub says them.
-        final commits = force ? item.replaced : item.commits;
+        final commits = force ? talk.replaced : talk.commits;
         String counted(int count) => countLabel(count, 'commit');
         final did = switch ((force, commits.length)) {
           (true, 0) => 'force-pushed',
           (true, final count) => 'force-pushed: ${counted(count)} replaced',
           (false, final count) => 'pushed ${counted(count)}',
         };
-        return Row(
-          spacing: 12,
-          children: [
-            SizedBox(
-              width: 24,
-              child: Center(
-                child: force
-                    ? const HistoryMark(kind: HistoryMarkKind.push)
-                    : ColoredBox(
-                        color: palette.page,
-                        child: Glyph(
-                          Glyphs.commit,
-                          size: 14,
-                          color: palette.ink3,
-                        ),
-                      ),
-              ),
-            ),
-            Expanded(
-              child: WholeLine(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: [?who, did].join(' ')),
-                      for (final sha in commits) ...[
-                        const TextSpan(text: ' '),
-                        TextSpan(text: shortSha(sha), style: mono),
-                      ],
-                    ],
-                  ),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, color: palette.ink3),
-                ),
-              ),
-            ),
-            Text(day, style: TextStyle(fontSize: 12.5, color: palette.ink3)),
+        return _TalkRow(
+          mark: force
+              ? const HistoryMark(kind: HistoryMarkKind.push)
+              : _onLine(palette, Glyphs.commit),
+          words: [
+            TextSpan(text: [?who, did].join(' ')),
+            for (final sha in commits) ...[
+              const TextSpan(text: ' '),
+              TextSpan(text: shortSha(sha), style: mono),
+            ],
           ],
+          day: day,
         );
       case ReviewTalkKind.description ||
           ReviewTalkKind.comment ||
           ReviewTalkKind.review:
-        final did = switch (item.kind) {
+        // An answer whose comment's review isn't here says what it is.
+        final did = switch (talk.kind) {
           ReviewTalkKind.description => 'opened it',
+          ReviewTalkKind.review when talk.answers => 'replied',
           ReviewTalkKind.review => 'reviewed',
           _ => 'commented',
         };
-        final threads = [for (final id in item.threads) ?github.threadOf(id)];
-        return TalkCard(
-          face: GitHubFace(login: who ?? '', url: item.avatarUrl),
-          who: who ?? '',
-          did: '$did · $day',
-          tag: item.state?.label,
-          body: DecisionText(item.body?.trim() ?? ''),
-          blank: (item.body?.trim() ?? '').isEmpty,
-          // Each opens its thread, outdated ones in their file's pile
-          // (A197).
-          after: [
-            for (final thread in threads)
-              ThreadLink(
-                thread: thread,
-                onTap: switch (onThread) {
-                  final onThread? => () => onThread(thread),
-                  null => null,
-                },
-              ),
-          ],
+        return StillRow(
+          child: TalkCard(
+            face: GitHubFace(login: who ?? '', url: talk.avatarUrl),
+            who: who ?? '',
+            did: '$did · $day',
+            tag: talk.answers ? null : talk.state?.label,
+            body: DecisionText(talk.body?.trim() ?? ''),
+            blank: (talk.body?.trim() ?? '').isEmpty,
+            after: [
+              if (item.answered.isNotEmpty)
+                _Goes(
+                  onTap: goes,
+                  child: _RepliedAbove('Replied to $answered, above'),
+                ),
+              if (item.threads.isNotEmpty)
+                _ThreadsSaid(
+                  threads: item.threads,
+                  review: review,
+                  now: now,
+                  onThread: onThread,
+                  answerOf: answerOf,
+                  ringed: ringed,
+                ),
+            ],
+          ),
         );
     }
   }
+
+  /// [glyph] on the one line its items stand on, whose ground it cuts.
+  static Widget _onLine(Palette palette, GlyphData glyph) => ColoredBox(
+    color: palette.page,
+    child: Glyph(glyph, size: 14, color: palette.ink3),
+  );
+}
+
+/// [child], a line of a Conversation's, which a click on takes to what it
+/// says, [onTap]; with none, itself alone.
+class _Goes extends StatelessWidget {
+  const _Goes({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = this.onTap;
+    if (onTap == null) return child;
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// That a review with more to say also answers comments above, [says], as a
+/// line under its words, in its card (A749).
+class _RepliedAbove extends StatelessWidget {
+  const _RepliedAbove(this.says);
+
+  final String says;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      spacing: 8,
+      children: [
+        Glyph(Glyphs.thread, size: 14, color: palette.ink3),
+        Expanded(
+          child: Text(
+            says,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, color: palette.ink3),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// An item of Conversation as one line (round 4's `.ev.sm`): its [mark] on
+/// the line its items stand on, its [words], cut short at the room they
+/// have, and its [day] at its end.
+class _TalkRow extends StatelessWidget {
+  const _TalkRow({required this.mark, required this.words, required this.day});
+
+  final Widget mark;
+  final List<InlineSpan> words;
+  final String day;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(fontSize: 12.5, color: Palette.of(context).ink3);
+    return Row(
+      spacing: 12,
+      children: [
+        SizedBox(width: 24, child: Center(child: mark)),
+        Expanded(
+          child: WholeLine(
+            child: Text.rich(
+              TextSpan(children: words),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ),
+        Text(day, style: style),
+      ],
+    );
+  }
+}
+
+/// A review's [threads] on lines in its card in Conversation (A749; design
+/// page 148, B): each a link that opens it, [onThread], an outdated one in
+/// its file's pile (A197); under it what its review says there where that's
+/// another's, whole; then each answer to it, its author's face beside it,
+/// another's whole ([_Answer]) and yours one line that opens the thread
+/// ([_YourAnswer]), the one [ringed] in its ring. An answer that comes opens in
+/// under the last (motion.md, *Lists*), and what you read under it stays where
+/// it stands ([StillRow]).
+class _ThreadsSaid extends StatelessWidget {
+  const _ThreadsSaid({
+    required this.threads,
+    required this.review,
+    required this.now,
+    required this.onThread,
+    required this.answerOf,
+    required this.ringed,
+  });
+
+  final List<ThreadStanding> threads;
+  final Review review;
+  final DateTime now;
+  final ValueChanged<ReviewGitHubThread>? onThread;
+  final GlobalKey Function(int id) answerOf;
+  final int? ringed;
+
+  /// What opens [thread]; null where nothing does.
+  VoidCallback? _opening(ReviewGitHubThread thread) => switch (onThread) {
+    final onThread? => () => onThread(thread),
+    null => null,
+  };
+
+  /// The words of [comment], one of [thread]'s, as the thread draws them, a
+  /// suggestion among them as the change it makes to its lines.
+  Widget _wordsOf(ReviewGitHubThread thread, ReviewGitHubComment comment) {
+    final lines = comment.body.contains(suggestionFence)
+        ? suggestedLinesOf(ReviewThread.ofGitHub(thread), review)
+        : null;
+    return SuggestedLines(
+      text: lines?.text,
+      grammar: lines?.grammar,
+      child: _TalkWords(DecisionText(comment.body.trim())),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => GlideColumn(
+    still: true,
+    children: [
+      for (final (at, ThreadStanding(:thread, :said, :answers))
+          in threads.indexed) ...[
+        // The room between a thread and the next stands in part under its
+        // last words, so that none moves but by what comes in.
+        Padding(
+          key: ValueKey(('thread', thread.id)),
+          padding: EdgeInsets.only(top: at == 0 ? 0 : 6),
+          child: ThreadLink(
+            thread: thread,
+            first: !said.contains(thread.comments.firstOrNull),
+            onTap: _opening(thread),
+          ),
+        ),
+        for (final comment in said)
+          Padding(
+            key: ValueKey(('said', comment.id)),
+            padding: EdgeInsets.only(top: 6, bottom: _underSaid(at)),
+            child: _wordsOf(thread, comment),
+          ),
+        for (final (n, comment) in answers.indexed)
+          Padding(
+            key: ValueKey(('answer', comment.id)),
+            padding: EdgeInsetsDirectional.only(
+              start: 32,
+              top:
+                  8 -
+                  (n > 0
+                      ? _underAnswer(at)
+                      : said.isEmpty
+                      ? 0
+                      : _underSaid(at)),
+              bottom: _underAnswer(at),
+            ),
+            child: CardRing(
+              on: comment.id == ringed,
+              child: KeyedSubtree(
+                key: answerOf(comment.id),
+                child: review.github?.isYou(comment.who) ?? false
+                    ? _YourAnswer(
+                        comment: comment,
+                        now: now,
+                        onTap: _opening(thread),
+                      )
+                    : _Answer(
+                        comment: comment,
+                        now: now,
+                        words: _wordsOf(thread, comment),
+                      ),
+              ),
+            ),
+          ),
+      ],
+    ],
+  );
+
+  /// The room under what the review says in thread [at], and under an answer
+  /// there, before the next thread's own.
+  double _underSaid(int at) => at == threads.length - 1 ? 0 : 6;
+  double _underAnswer(int at) => at == threads.length - 1 ? 2 : 4;
+}
+
+/// An answer to a comment on lines, under it in Conversation (A749; design
+/// page 148's `.und`): its author's small face beside who it is and when,
+/// over its [words].
+class _Answer extends StatelessWidget {
+  const _Answer({
+    required this.comment,
+    required this.now,
+    required this.words,
+  });
+
+  final ReviewGitHubComment comment;
+  final DateTime now;
+  final Widget words;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [
+      GitHubFace(login: comment.who, url: comment.avatarUrl, size: 18),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 2,
+          children: [
+            _WhoDid(who: comment.who, did: dayLabel(comment.at, now)),
+            words,
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// Your answer to a comment on lines, under it in Conversation (A749): your
+/// small face, your name, when, and its words cut to the room one line has; a
+/// click opens its thread, [onTap].
+class _YourAnswer extends StatelessWidget {
+  const _YourAnswer({
+    required this.comment,
+    required this.now,
+    required this.onTap,
+  });
+
+  final ReviewGitHubComment comment;
+  final DateTime now;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => _Goes(
+    onTap: onTap,
+    child: Row(
+      spacing: 8,
+      children: [
+        GitHubFace(login: comment.who, url: comment.avatarUrl, size: 18),
+        Expanded(
+          child: _WhoDid(
+            who: comment.who,
+            did: '${dayLabel(comment.at, now)} · ${_inOneLine(comment.body)}',
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// [words] on one line, whatever lines and room they hold.
+String _inOneLine(String words) => words.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// Who said something in a Conversation, and what they did and when, [did],
+/// on one line over their words (round 4's `.ev-h`).
+class _WhoDid extends StatelessWidget {
+  const _WhoDid({required this.who, required this.did});
+
+  final String who;
+  final String did;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: who,
+            style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
+          ),
+          TextSpan(text: '  $did'),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+    );
+  }
+}
+
+/// What someone said in a Conversation, [child], in its type.
+class _TalkWords extends StatelessWidget {
+  const _TalkWords(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DefaultTextStyle.merge(
+    style: TextStyle(
+      fontSize: FontSizes.m,
+      height: 1.5,
+      color: Palette.of(context).ink,
+    ),
+    child: child,
+  );
 }
 
 /// [child], an item of a Conversation, with its part of the one line its
@@ -514,40 +911,12 @@ class TalkCard extends StatelessWidget {
                   spacing: 7,
                   children: [
                     Flexible(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: who,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: palette.ink,
-                              ),
-                            ),
-                            TextSpan(text: '  $did'),
-                          ],
-                        ),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          color: palette.ink3,
-                        ),
-                      ),
+                      child: _WhoDid(who: who, did: did),
                     ),
                     if (tag case final tag?) _Tag(tag),
                   ],
                 ),
-                if (!blank)
-                  DefaultTextStyle.merge(
-                    style: TextStyle(
-                      fontSize: FontSizes.m,
-                      height: 1.5,
-                      color: palette.ink,
-                    ),
-                    child: body,
-                  ),
+                if (!blank) _TalkWords(body),
                 ...after,
               ],
             ),
@@ -581,11 +950,19 @@ class _Tag extends StatelessWidget {
 /// A review's link to one of its threads on lines in Conversation (round
 /// 4's `.cnv-ln`): its lines, then its file's name and its first comment's
 /// words, cut short, and Resolved at its end once GitHub resolved it
-/// (S258's ruling). A click, [onTap], opens its thread (A197).
+/// (S258's ruling). A click, [onTap], opens its thread (A197). Where its
+/// [first] comment's words stand whole under it, it says its place alone
+/// (A749).
 class ThreadLink extends StatelessWidget {
-  const ThreadLink({super.key, required this.thread, this.onTap});
+  const ThreadLink({
+    super.key,
+    required this.thread,
+    this.first = true,
+    this.onTap,
+  });
 
   final ReviewGitHubThread thread;
+  final bool first;
   final VoidCallback? onTap;
 
   @override
@@ -598,9 +975,10 @@ class ThreadLink extends StatelessWidget {
       (final line?, _) => 'Line $line',
     };
     final file = thread.path.split('/').last;
-    final first = thread.comments.firstOrNull?.body
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    final words = switch (thread.comments.firstOrNull) {
+      final comment? when first => _inOneLine(comment.body),
+      _ => null,
+    };
     final onTap = this.onTap;
     final line = Container(
       margin: const EdgeInsets.only(top: 4),
@@ -621,7 +999,7 @@ class ThreadLink extends StatelessWidget {
                       color: palette.ink2,
                     ),
                   ),
-                  TextSpan(text: '  ${[file, ?first].join(' · ')}'),
+                  TextSpan(text: '  ${[file, ?words].join(' · ')}'),
                 ],
               ),
               maxLines: 1,

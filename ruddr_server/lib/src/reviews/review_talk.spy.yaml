@@ -27,6 +27,12 @@ fields:
   ### ([ReviewGitHubThread.id]), in the order GitHub lists them: those
   ### holding one of its comments. Null for anything else.
   threads: List<int>?
+  ### A review's own comments on lines (A749), by their ids
+  ### ([ReviewGitHubComment.id]), in the order GitHub lists them: what it
+  ### says in each of [threads], whose first comment may be another's. GitHub
+  ### keeps an answer written by itself as a review of its own, with no words
+  ### and one of these. Null for anything else, and from a server before it.
+  comments: List<int>?
   ### A push's commits, oldest first, by sha; a force push's, the head it
   ### pushed. Null for anything else.
   commits: List<String>?

@@ -32,6 +32,7 @@ abstract class ReviewTalk
     this.stateWord,
     this.url,
     this.threads,
+    this.comments,
     this.commits,
     this.replaced,
   });
@@ -46,6 +47,7 @@ abstract class ReviewTalk
     String? stateWord,
     String? url,
     List<int>? threads,
+    List<int>? comments,
     List<String>? commits,
     List<_ic8nu88s.ReviewBlameCommit>? replaced,
   }) = _ReviewTalkImpl;
@@ -70,6 +72,11 @@ abstract class ReviewTalk
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<int>>(
               jsonSerialization['threads'],
+            ),
+      comments: jsonSerialization['comments'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<int>>(
+              jsonSerialization['comments'],
             ),
       commits: jsonSerialization['commits'] == null
           ? null
@@ -116,6 +123,13 @@ abstract class ReviewTalk
   /// holding one of its comments. Null for anything else.
   List<int>? threads;
 
+  /// A review's own comments on lines (A749), by their ids
+  /// ([ReviewGitHubComment.id]), in the order GitHub lists them: what it
+  /// says in each of [threads], whose first comment may be another's. GitHub
+  /// keeps an answer written by itself as a review of its own, with no words
+  /// and one of these. Null for anything else, and from a server before it.
+  List<int>? comments;
+
   /// A push's commits, oldest first, by sha; a force push's, the head it
   /// pushed. Null for anything else.
   List<String>? commits;
@@ -141,6 +155,7 @@ abstract class ReviewTalk
     String? stateWord,
     String? url,
     List<int>? threads = const _is.$UndefinedList<int>(),
+    List<int>? comments = const _is.$UndefinedList<int>(),
     List<String>? commits = const _is.$UndefinedList<String>(),
     List<_ic8nu88s.ReviewBlameCommit>? replaced =
         const _is.$UndefinedList<_ic8nu88s.ReviewBlameCommit>(),
@@ -158,6 +173,7 @@ abstract class ReviewTalk
       if (stateWord != null) 'stateWord': stateWord,
       if (url != null) 'url': url,
       if (threads != null) 'threads': threads?.toJson(),
+      if (comments != null) 'comments': comments?.toJson(),
       if (commits != null) 'commits': commits?.toJson(),
       if (replaced != null)
         'replaced': replaced?.toJson(valueToJson: (v) => v.toJson()),
@@ -177,6 +193,7 @@ abstract class ReviewTalk
       if (stateWord != null) 'stateWord': stateWord,
       if (url != null) 'url': url,
       if (threads != null) 'threads': threads?.toJson(),
+      if (comments != null) 'comments': comments?.toJson(),
       if (commits != null) 'commits': commits?.toJson(),
       if (replaced != null)
         'replaced': replaced?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -202,6 +219,7 @@ class _ReviewTalkImpl extends ReviewTalk {
     String? stateWord,
     String? url,
     List<int>? threads,
+    List<int>? comments,
     List<String>? commits,
     List<_ic8nu88s.ReviewBlameCommit>? replaced,
   }) : super._(
@@ -214,6 +232,7 @@ class _ReviewTalkImpl extends ReviewTalk {
          stateWord: stateWord,
          url: url,
          threads: threads,
+         comments: comments,
          commits: commits,
          replaced: replaced,
        );
@@ -232,6 +251,7 @@ class _ReviewTalkImpl extends ReviewTalk {
     Object? stateWord = _Undefined,
     Object? url = _Undefined,
     List<int>? threads = const _is.$UndefinedList<int>(),
+    List<int>? comments = const _is.$UndefinedList<int>(),
     List<String>? commits = const _is.$UndefinedList<String>(),
     List<_ic8nu88s.ReviewBlameCommit>? replaced =
         const _is.$UndefinedList<_ic8nu88s.ReviewBlameCommit>(),
@@ -248,6 +268,9 @@ class _ReviewTalkImpl extends ReviewTalk {
       threads: threads is _is.UndefinedSentinel
           ? this.threads?.map((e0) => e0).toList()
           : threads,
+      comments: comments is _is.UndefinedSentinel
+          ? this.comments?.map((e0) => e0).toList()
+          : comments,
       commits: commits is _is.UndefinedSentinel
           ? this.commits?.map((e0) => e0).toList()
           : commits,

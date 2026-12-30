@@ -272,8 +272,9 @@ class _StillList extends SingleChildRenderObjectWidget {
 typedef StillStood = ({Object id, double top, double foot, bool leaves});
 
 /// What holds blocks you read down a scroll, each a [StillItem]: a
-/// [StillList.read], whose own scroll keeps one of them still; or a thread's
-/// card under a review's lines, whose blocks the code's scroll carries (A708).
+/// [StillList.read], whose own scroll keeps one of them still; a thread's
+/// card under a review's lines, whose blocks the code's scroll carries (A708);
+/// or a row of a list that does ([StillRow]).
 mixin StillBlocks on RenderBox {
   final _items = <_RenderStillItem>{};
 
@@ -341,6 +342,69 @@ mixin StillBlocks on RenderBox {
       if (place != null && place.height > 0) yield (item, place);
     }
   }
+}
+
+/// [child], in a row of a list that holds what's in sight
+/// ([GlideList.holdsSight]), with blocks of its own that you read, each a
+/// [StillItem], as a review's card in Conversation holds what's said on lines
+/// (A749): with its top gone over the view's, one of them stays where it
+/// stands, as those down a [StillList.read] do, whatever comes or goes above
+/// it in the row.
+class StillRow extends SingleChildRenderObjectWidget {
+  const StillRow({super.key, required super.child});
+
+  @override
+  RenderStillRow createRenderObject(BuildContext context) => RenderStillRow();
+}
+
+/// A list's row, told of what it holds with blocks ([StillRow]).
+abstract interface class StillRowHost {
+  RenderStillRow? stillRow;
+}
+
+class RenderStillRow extends RenderProxyBox with StillBlocks {
+  /// The block that stays where it stands through the layout it is about to
+  /// make, by its id, as its list says; null for none.
+  Object? stays;
+
+  StillRowHost? _host;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    var above = parent;
+    while (above != null && above is! StillRowHost) {
+      above = above.parent;
+    }
+    _host = (above as StillRowHost?)?..stillRow = this;
+  }
+
+  @override
+  void detach() {
+    if (_host?.stillRow == this) _host?.stillRow = null;
+    _host = null;
+    super.detach();
+  }
+
+  /// How far down its list's row it starts, as it was last laid out.
+  double get down {
+    var down = 0.0;
+    for (RenderObject? at = this; at != null; at = at.parent) {
+      if (identical(at, _host)) break;
+      if (at.parentData case BoxParentData(:final offset)) down += offset.dy;
+    }
+    return down;
+  }
+
+  /// How far down it the block named [id] starts, as it was last laid out;
+  /// null with none.
+  double? topOf(Object id) {
+    final item = _items.where((item) => item.id == id).firstOrNull;
+    return item == null ? null : _placeOf(item)?.top;
+  }
+
+  @override
+  void performLayout() => holding(stays, () => super.performLayout());
 }
 
 class _RenderStillList extends RenderProxyBox with StillBlocks {

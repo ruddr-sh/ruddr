@@ -181,6 +181,51 @@ void main() {
     );
 
     test(
+      "when its snapshot comes with tvaldez's review holding its comment 501, "
+      "then the app's review holds comment 501 (A749).",
+      () async {
+        final github = githubBy('fxschwartz');
+        github.talk.last.comments = [501];
+        api.reviewStreams[reviewPage]!.last.add(
+          wire.ReviewEvent(
+            kind: wire.ReviewEventKind.snapshot,
+            view: viewAt(first),
+            state: stateAt(first),
+            github: github,
+          ),
+        );
+        final review = await reviews.next;
+
+        expect(review.github!.talk.last.comments, [501]);
+      },
+    );
+
+    test(
+      "when its snapshot comes with tvaldez's review not saying its comments, as from a server before A749, "
+      "then the app's review says none, its thread 501 still its own.",
+      () async {
+        api.reviewStreams[reviewPage]!.last.add(
+          wire.ReviewEvent(
+            kind: wire.ReviewEventKind.snapshot,
+            view: viewAt(first),
+            state: stateAt(first),
+            github: githubBy('fxschwartz'),
+          ),
+        );
+        final review = await reviews.next;
+        final talk = review.github!.talk.last;
+
+        expect(
+          [talk.comments, talk.threads],
+          [
+            null,
+            [501],
+          ],
+        );
+      },
+    );
+
+    test(
       'when its snapshot comes with a thread outdated, written on lines 10 to 11, carrying their text as written, '
       "then the app's thread carries the text of lines 10 to 11 as written.",
       () async {
