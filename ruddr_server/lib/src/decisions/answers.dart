@@ -137,9 +137,9 @@ final class _Answers {
       b.pageId ?? b.decisionId!,
     );
     if (row != 0) return row;
-    return DecisionService._numberOf(
+    return entryNumberOf(
       a.note,
-    ).compareTo(DecisionService._numberOf(b.note));
+    ).compareTo(entryNumberOf(b.note));
   }
 
   static bool _same(List<AnsweredThread> a, List<AnsweredThread> b) =>
