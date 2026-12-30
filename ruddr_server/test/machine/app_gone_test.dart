@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
+import 'package:ruddr_server/src/ends_in_time.dart';
 import 'package:ruddr_server/src/machine/app_gone.dart';
 import 'package:test/test.dart';
 
@@ -227,6 +228,7 @@ void main() {
             leaveAgents: () async =>
                 done.add('lines, command ${cli.existsSync()}'),
             cli: cli.path,
+            endsInTime: (_) {},
             stop: () async => done.add('stop, command ${cli.existsSync()}'),
             forgetBoot: () async {},
             letGo: () async => done.add('launchd'),
@@ -249,6 +251,7 @@ void main() {
           isBack: () async => false,
           leaveAgents: () async {},
           cli: cli.path,
+          endsInTime: (_) {},
           stop: () async {},
           forgetBoot: () async {},
           letGo: () async {},
@@ -260,6 +263,33 @@ void main() {
 
       test(
         'when it leaves with the app, '
+        'then it has a time to be gone by from its stop on, never while its agents end (S983).',
+        () async {
+          await leaveWithApp(
+            stopAgents: () async => done.add('agents'),
+            isBack: () async => false,
+            leaveAgents: () async => done.add('lines'),
+            cli: cli.path,
+            endsInTime: (within) =>
+                done.add('gone in time: ${within > EndsInTime.endsWithin}'),
+            stop: () async => done.add('stop'),
+            forgetBoot: () async {},
+            letGo: () async => done.add('service'),
+            log: said.add,
+          );
+
+          expect(done, [
+            'agents',
+            'lines',
+            'gone in time: true',
+            'stop',
+            'service',
+          ]);
+        },
+      );
+
+      test(
+        'when it leaves with the app, '
         'then it forgets its boot once it stopped, before its service goes.',
         () async {
           await leaveWithApp(
@@ -267,6 +297,7 @@ void main() {
             isBack: () async => false,
             leaveAgents: () async {},
             cli: cli.path,
+            endsInTime: (_) {},
             stop: () async => done.add('stop'),
             forgetBoot: () async => done.add('boot'),
             letGo: () async => done.add('service'),
@@ -286,6 +317,7 @@ void main() {
             isBack: () async => true,
             leaveAgents: () async {},
             cli: cli.path,
+            endsInTime: (_) => done.add('gone in time'),
             stop: () async => done.add('stop'),
             forgetBoot: () async => done.add('boot'),
             letGo: () async => done.add('service'),
@@ -306,6 +338,7 @@ void main() {
           isBack: () async => false,
           leaveAgents: () async {},
           cli: cli.path,
+          endsInTime: (_) {},
           stop: () async => done.add('stop'),
           forgetBoot: () async {},
           letGo: () async => done.add('launchd'),

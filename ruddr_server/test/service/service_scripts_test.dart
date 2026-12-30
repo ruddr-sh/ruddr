@@ -106,6 +106,7 @@ Environment="RUDDR_DART=${scripts.root.replaceAll('%', '%%')}/bin/dart"
 Environment="XDG_DATA_HOME=${scripts.root.replaceAll('%', '%%')}/${scripts.dataFolder}"
 Restart=on-failure
 RestartSec=2
+TimeoutStopSec=10
 
 [Install]
 WantedBy=default.target

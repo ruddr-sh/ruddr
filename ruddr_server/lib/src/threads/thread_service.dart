@@ -1328,6 +1328,9 @@ final class ThreadService implements ThreadIndex {
             threadId: run.threadId,
           ))?.end;
       return ended != null && ended >= end.offset ? run.threadId : null;
+    } on ReadsOver {
+      // Its call isn't made without its thread: the next start's is (S983).
+      rethrow;
     } on Object catch (error) {
       _log('could not read which thread chat $chatId answered in: $error');
       return null;
@@ -1340,6 +1343,9 @@ final class ThreadService implements ThreadIndex {
     try {
       final words = (await page(threadId)).items.where(isAgentWords).lastOrNull;
       return words == null ? null : rowTextOf(words);
+    } on ReadsOver {
+      // Its call is owed still, and the next start sends it (S983).
+      rethrow;
     } on Object catch (error) {
       _log('could not read the words of thread $threadId: $error');
       return null;

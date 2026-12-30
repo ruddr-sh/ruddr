@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show untilReadsOver;
 import '../timing/call_timing.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
@@ -117,7 +118,7 @@ final class ChatWarming {
       ..add(transcripts.fillsStale.listen(_fillAgain))
       ..add(transcripts.newestItems.listen((told) => _keepMap(told.chatId)))
       ..add(list.changes.listen(_onRow));
-    unawaited(_warm().whenComplete(_warmed.complete));
+    untilReadsOver(_warm().whenComplete(_warmed.complete));
   }
 
   Future<void> _warm() async {

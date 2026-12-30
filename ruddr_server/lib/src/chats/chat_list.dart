@@ -8,6 +8,7 @@ import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../keyed_reads.dart';
+import '../reads_aside.dart' show ReadsOver, untilReadsOver;
 import '../routines/routines.dart';
 import '../server_clock.dart';
 import '../state/state_service.dart';
@@ -545,7 +546,13 @@ final class ChatList {
 
   /// Done once the rows are ready and each read its transcripts' end once
   /// ([summarized]).
-  final _summarized = Completer<void>();
+  final _summarized = Completer<void>()..future.ignore();
+
+  /// The server stops before each row read its transcripts' end: who waits
+  /// for that hears so, and goes no further ([summarized]; S983).
+  void _readsOver(ReadsOver error) {
+    if (!_summarized.isCompleted) _summarized.completeError(error);
+  }
 
   /// Done once the list began ([start]), or closed: what a start recovers of
   /// the chats comes after it (S840), each chat's apart, behind a gate that only
@@ -784,7 +791,7 @@ final class ChatList {
       switch (shows) {
         case true:
           startReads.show(chatId, device: device);
-          unawaited(startReads.opening(chatId, () => _openTurn(chat)));
+          untilReadsOver(startReads.opening(chatId, () => _openTurn(chat)));
         case false:
           startReads.hide(chatId, device: device);
         case null:
@@ -972,7 +979,7 @@ final class ChatList {
     _closed = true;
     await kept;
     if (!_ready.isCompleted) _ready.complete();
-    if (!_summarized.isCompleted) _summarized.complete();
+    _readsOver(ReadsOver());
     if (!_begun.isCompleted) _begun.complete();
     // A record being read for its artifacts keeps what it read first.
     await _artifactReads;
@@ -1120,7 +1127,7 @@ final class ChatList {
 
   /// Done once the rows know their agents, as hc's first snapshot has
   /// them, and each read its transcripts' end once, so that when each chat
-  /// last wrote holds (S140); or once the list closes.
+  /// last wrote holds (S140). [ReadsOver] once the server stops first (S983).
   Future<void> get summarized => _summarized.future;
 
   /// Whether [chatId]'s row has read its transcripts once since the server
@@ -1231,10 +1238,11 @@ final class ChatList {
         // Each snapshot may bring transcripts made while the server was
         // away: read every chat's end again, once the rows are ready
         // (S545), so none of it stands before them.
-        unawaited(
+        untilReadsOver(
           (_isReady
                   ? _summarizeAll()
                   : _ready.future.then((_) => _summarizeAll()))
+              .onError<ReadsOver>((error, _) => _readsOver(error))
               .whenComplete(() {
                 if (!_summarized.isCompleted) _summarized.complete();
               }),
@@ -1270,7 +1278,7 @@ final class ChatList {
           _setAgent(chat.id!, agent, announce: false);
           _emit(ChatListEventKind.added, _rows[chat.id]!);
           _setMembers(chat.coordinatorChatId);
-          unawaited(_summarize(chat));
+          untilReadsOver(_summarize(chat));
           _readArtifactsOf(chat.id!);
         } else {
           _setAgent(chat.id!, agent);
@@ -1946,6 +1954,9 @@ final class ChatList {
       try {
         await readToEnd(chatId);
         if (_lastTurnOf(chatId) == null) back = await _failedTurnBack(chatId);
+      } on ReadsOver {
+        // The next start reads up to it (S983).
+        return;
       } on Object catch (error) {
         _log('could not read chat $chatId\'s transcript to its error: $error');
       }
@@ -2193,7 +2204,7 @@ final class ChatList {
         // started, which only the transcript's end tells (S96), in the
         // start's order (S520).
         if (agents.chat(chatId) case final chat?) {
-          unawaited(
+          untilReadsOver(
             startReads.run(
               chatId,
               () => _summarize(chat, unlessUnchanged: true),
@@ -2570,7 +2581,7 @@ final class ChatList {
         // tail reads it from its end, as a resumed session's: only the
         // transcripts' end tells it, as at the tail's start (S96, S474).
         if (agents.chat(chatId) case final chat? when fromEnd) {
-          unawaited(_summarize(chat, unlessUnchanged: true));
+          untilReadsOver(_summarize(chat, unlessUnchanged: true));
         }
         // Its record's open asks proved against the lines there that no
         // tail told, where its session's file wasn't the one named before
@@ -3342,6 +3353,9 @@ final class ChatList {
           _rows[chat.id]?.sessionSince == null) {
         await _readSessionSince(chat.id!, files: files, taken: session);
       }
+    } on ReadsOver {
+      // Nothing it would have read is told, nor taken for read (S983).
+      rethrow;
     } on Object catch (error) {
       _log('could not read chat ${chat.id}\'s transcripts: $error');
     } finally {
@@ -3538,7 +3552,7 @@ final class ChatList {
     _rows[chat.id!] = _emptyRow(chat, _membersOf(chat.id!));
     _emit(ChatListEventKind.added, _rows[chat.id]!);
     _setMembers(chat.coordinatorChatId);
-    unawaited(_summarize(chat));
+    untilReadsOver(_summarize(chat));
     _readArtifactsOf(chat.id!);
   }
 

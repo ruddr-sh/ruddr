@@ -356,6 +356,7 @@ class StartedServer {
     this._executable,
     this._environment,
     this._listeners,
+    this._reading,
   );
 
   /// The ports this server listens on, lowest first.
@@ -366,6 +367,7 @@ class StartedServer {
   final String _executable;
   final Map<String, String> _environment;
   final int _listeners;
+  final List<StreamSubscription<String>> _reading;
 
   /// The API's port, for a server that serves the API only, its proxy for
   /// localhost links (S375) and its Wi-Fi listener (S448) aside.
@@ -493,8 +495,10 @@ class StartedServer {
     int listeners,
   ) async {
     final output = StringBuffer();
-    process.stdout.transform(systemEncoding.decoder).listen(output.write);
-    process.stderr.transform(systemEncoding.decoder).listen(output.write);
+    final reading = [
+      for (final said in [process.stdout, process.stderr])
+        said.transform(systemEncoding.decoder).listen(output.write),
+    ];
     final ports = await untilListening(
       process,
       output: output.toString,
@@ -508,12 +512,32 @@ class StartedServer {
       executable,
       environment,
       listeners,
+      reading,
     );
+  }
+
+  /// Reads no more of what it prints from now on, as a log whose reader is
+  /// stuck: it ends up with its words waiting.
+  void leavesItsLogUnread() {
+    for (final each in _reading) {
+      each.pause();
+    }
   }
 
   /// What its process ended with, once it ends by itself.
   Future<int> get ended =>
       untilDone(_process.exitCode, 'the server to end by itself');
+
+  /// Asks this server to end, as an install does, by its pid: what it ended
+  /// with, or null where it still runs after [within], killed then.
+  Future<int?> endsWithin(Duration within) async {
+    _process.kill(ProcessSignal.sigterm);
+    final ended = await _process.exitCode
+        .then<int?>((code) => code)
+        .timeout(within, onTimeout: () => null);
+    if (ended == null) await kill();
+    return ended;
+  }
 
   /// This server's process stopped, by its pid, its folder kept, for a
   /// test to read or clear what it left before it starts again

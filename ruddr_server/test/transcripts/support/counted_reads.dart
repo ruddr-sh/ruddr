@@ -11,7 +11,7 @@ import 'dart:typed_data';
 /// they are. With [listed], the files a folder's list gives are counted too,
 /// as those of the agents' homes.
 final class CountedReads {
-  CountedReads({this.only, this.listed = false});
+  CountedReads({this.only, this.listed = false, this.onClosed});
 
   /// Whether the file at a path is counted; every one when null.
   final bool Function(String path)? only;
@@ -21,6 +21,10 @@ final class CountedReads {
 
   /// Each read, the file it read, and from where to where.
   final ranges = <({String path, int start, int end})>[];
+
+  /// Told the file of each handle once it's closed (S983): what read it has
+  /// what it read, or failed.
+  final void Function(String path)? onClosed;
 
   /// The file each look at one's stat was at, in order (S922).
   final looks = <String>[];
@@ -217,7 +221,10 @@ final class _CountedHandle implements RandomAccessFile {
   }
 
   @override
-  Future<void> close() => _handle.close();
+  Future<void> close() async {
+    await _handle.close();
+    _reads.onClosed?.call(path);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

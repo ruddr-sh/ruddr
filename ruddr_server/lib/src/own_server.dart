@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart';
 
+import 'timing/call_timing.dart';
+
 /// One of the servers Ruddr answers on, the API's or the Wi-Fi listener's
 /// (S955; SPEC §15): Serverpod's own [over], its endpoints and its database,
 /// behind a door that answers Ruddr's own programs, and no web page.
@@ -20,6 +22,7 @@ base class OwnServer extends Server {
     EndpointDispatch? endpoints,
     this.pinned = false,
     this.isPaired,
+    this.drains,
   }) : super(
          serverpod: over.serverpod,
          serverId: over.serverId,
@@ -56,6 +59,10 @@ base class OwnServer extends Server {
   /// for one: far more than a claim with a code does.
   static const mostUnpaired = 16 * 1024;
 
+  /// What a stop has written beside the calls under way, while all of the server
+  /// still stands (S983); nothing without it.
+  final Future<void> Function()? drains;
+
   @override
   Database createDatabase(Session session) => over.createDatabase(session);
 
@@ -67,6 +74,30 @@ base class OwnServer extends Server {
     router.use('/', _door);
     super.injectIn(router);
   }
+
+  /// How long a stop waits for the calls and the streams under way, and for what
+  /// it writes beside them ([drains]; S983).
+  static const callsEndWithin = Duration(seconds: 6);
+
+  /// Serverpod waits for each call under way for as long as it takes, and only
+  /// then has the rest of the server end. One may wait for minutes, as an
+  /// agent's compact, a fetch or a long read of a transcript does, so it's let
+  /// go of after [callsEndWithin], and its caller asks again.
+  @override
+  Future<void> shutdown() =>
+      Future.wait<void>([
+        super.shutdown(),
+        ?drains?.call(),
+      ]).timeout(
+        callsEndWithin,
+        onTimeout: () {
+          final calls = [...CallTiming.underWay]..sort();
+          stderr.writeln(
+            'server: its stop waits no longer for ${calls.isEmpty ? 'a stream, or a write' : calls.join(', ')}',
+          );
+          return const [];
+        },
+      );
 
   /// Why it refused, each once, as its log says it: enough to see that it
   /// was one of ours, and never a page's to fill.

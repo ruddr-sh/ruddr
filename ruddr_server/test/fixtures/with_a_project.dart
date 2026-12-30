@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/server.dart' as server;
@@ -19,8 +20,27 @@ import 'whole_file.dart';
 /// so that chat's first read since is held till the test writes there, and
 /// the list waits for none of it (S840). Started again, its `project`
 /// written already, it makes none of them again: the server's start alone.
+/// With `HELD_BY` set, once its folder has a `hold` it writes `held` there, and
+/// is held by what that names (S983): `work`, its loop with one piece of work
+/// that doesn't end; `its log`, its loop with a megabyte to write there, which
+/// waits for whoever reads it. With `its stop`, a step of its stop never ends.
 Future<void> main(List<String> args) async {
   final pod = await server.run(args);
+  if (Platform.environment['HELD_BY'] case final held?) {
+    if (held == 'its stop') {
+      pod.experimental.shutdownTasks.addTask(
+        'Held',
+        () => Completer<void>().future,
+      );
+    }
+    Timer.periodic(const Duration(milliseconds: 50), (looks) {
+      if (!File('hold').existsSync()) return;
+      looks.cancel();
+      File('held').writeAsStringSync('');
+      if (held == 'its log') stdout.write('.' * (1 << 20));
+      while (held == 'work') {}
+    });
+  }
   if (File('project').existsSync()) return;
   final folder = Platform.environment['PROJECT_FOLDER']!;
   final project = await RuddrServices.projects.make(folder, name: 'Sled');

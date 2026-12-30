@@ -46,6 +46,17 @@ final _errno = _system
       Platform.isMacOS ? '__error' : '__errno_location',
     );
 
+final _exitNow = _system
+    .lookupFunction<Void Function(Int32), void Function(int)>('_exit');
+
+/// Ends this process with [code] at once, whatever its threads do (S983;
+/// _exit(2)). Dart's own [exit] first writes out what C holds of the log, so
+/// where nobody reads that log, and a write to it stands, it never ends.
+Never exitNow(int code) {
+  if (!Platform.isWindows) _exitNow(code);
+  exit(code);
+}
+
 // macOS's alone; a `clockid_t` is an enum, 32 bits.
 final _clockNanoseconds = _system
     .lookupFunction<Uint64 Function(Int32), int Function(int)>(

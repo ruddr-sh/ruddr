@@ -15,6 +15,7 @@ import '../machine/late_start.dart' show LateStart;
 import '../machine/provider_accounts.dart' show AccountException, LoginStatus;
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
+import '../reads_aside.dart' show ReadsOver, untilReadsOver;
 import '../refusals.dart';
 import '../said_time.dart';
 import '../server_clock.dart';
@@ -402,7 +403,7 @@ final class AutoResume {
     _serial = done.then<void>(
       (_) {},
       onError: (Object error) {
-        _log('auto resume: $error');
+        if (error is! ReadsOver) _log('auto resume: $error');
       },
     );
     return done;
@@ -441,7 +442,7 @@ final class AutoResume {
     // and their transcripts read since (S452): the reads begin at once,
     // and no try is timed before they're all in.
     follow(agents.resynced, (_) {
-      final reading = _readLosses();
+      final reading = _readLosses()..ignore();
       _track(
         _inTurn(() async {
           await reading;
@@ -499,12 +500,17 @@ final class AutoResume {
     if (_closed) return;
     // The terminals a restart lost, as at this start, or as hc lost them
     // before the last server stopped, are read first (S452).
-    final reading = _readLosses();
-    await _inTurn(() async {
-      await reading;
-      await agents.leaveGoneSubscriptions();
-      await _takeUp();
-    });
+    final reading = _readLosses()..ignore();
+    try {
+      await _inTurn(() async {
+        await reading;
+        await agents.leaveGoneSubscriptions();
+        await _takeUp();
+      });
+    } on ReadsOver {
+      // The next start takes them up (S983).
+      return;
+    }
     _watchLogins();
     // Each login's status, ahead of any agent's stop (S371).
     _track(_readLogins());
@@ -741,7 +747,7 @@ final class AutoResume {
   /// Keeps [trying] among the tries under way until it's done.
   void _track(Future<void> trying) {
     _trying.add(trying);
-    unawaited(trying.whenComplete(() => _trying.remove(trying)));
+    untilReadsOver(trying.whenComplete(() => _trying.remove(trying)));
   }
 
   /// Resume (agents.md, Auto resume): tries chat [chatId]'s agent now, a
@@ -3118,10 +3124,11 @@ final class AutoResume {
     if (lost == null) return;
     final read = _readLoss(chatId, lost);
     _lossReads[chatId] = read;
-    unawaited(
+    untilReadsOver(
       read.whenComplete(() {
         _lossReads.remove(chatId);
-        if (_lossReads.isEmpty && !agents.resyncing) {
+        // None once the server stops: what they'd go by may be unread (S983).
+        if (_lossReads.isEmpty && !agents.resyncing && !ReadsOver.stands) {
           _track(_inTurn(_restartsFirst));
         }
       }),
@@ -3141,6 +3148,9 @@ final class AutoResume {
     });
     try {
       await Future.any([list.readLoss(chatId), bound.future]);
+    } on ReadsOver {
+      // Its loss stands unread, for the next start to read (S983).
+      rethrow;
     } on Object catch (error) {
       _log('auto resume: chat $chatId\'s transcript wasn\'t read: $error');
     } finally {

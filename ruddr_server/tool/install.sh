@@ -1081,6 +1081,7 @@ ExecStart="$(unit_path "$service_dir/bundle/bin/main")" --mode production --appl
 ExecStopPost=/bin/sh -c 'printf "%%s %%s %%s\n" "\$\$SERVICE_RESULT" "\$\$EXIT_CODE" "\$\$EXIT_STATUS" > last-end'
 ${dart_env}${data_env}${app_env}Restart=on-failure
 RestartSec=2
+TimeoutStopSec=10
 
 [Install]
 WantedBy=default.target

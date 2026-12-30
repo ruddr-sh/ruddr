@@ -5,6 +5,7 @@ import '../chats/support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/cut_reads.dart';
 import 'support/call_world.dart';
 
 /// What a call says it's about (S834): an answer in a side thread, its
@@ -23,7 +24,9 @@ void main() {
         DateTime after(int seconds) => at.add(Duration(seconds: seconds));
 
         setUp(() async {
-          world = await CallWorld.start(sessionBuilder, threads: true);
+          world = await CallWorld.start(sessionBuilder, threads: true)
+            // A phone gets each push, so a start sends none of them again.
+            ..reaches = const [3];
           agent = await world.launch(status: 'idle');
           at = DateTime.now().toUtc();
           await world.write(agent, await world.transcriptOf(agent), [
@@ -65,6 +68,39 @@ void main() {
             expect([for (final push in world.pushes) push.threadId], [thread]);
           });
         });
+
+        test(
+          'when it answers "The docs have them too." in the thread as the server is asked to end, and the server starts again, '
+          "then one push goes, and says the thread's answer (S983).",
+          () async {
+            final transcript = await world.transcriptOf(agent);
+            await withReadsCut(() async {
+              await world.write(agent, transcript, [
+                claudePrompt(
+                  'p2',
+                  '[thread t1 · Docs] And the docs?',
+                  after(6),
+                ),
+                claudeReply(
+                  'r2',
+                  'The docs have them too.',
+                  after(7),
+                  tokens: 9,
+                ),
+                claudeTurnEnd('e2', after(8)),
+              ], end: after(8));
+              await world.made();
+              await world.stop();
+            });
+            await world.restart();
+            await world.made();
+
+            expect(
+              [for (final words in world.pushedWords) words?.title],
+              ['The docs have them too.'],
+            );
+          },
+        );
 
         group(
           'when it answers "Yes, by date." to a message of yours in the chat itself,',

@@ -63,6 +63,8 @@ void main() {
               '\t\t<key>SuccessfulExit</key>\n'
               '\t\t<false/>\n'
               '\t</dict>\n'
+              '\t<key>ExitTimeOut</key>\n'
+              '\t<integer>10</integer>\n'
               '\t<key>ProcessType</key>\n'
               '\t<string>Interactive</string>\n'
               '\t<key>StandardOutPath</key>\n'

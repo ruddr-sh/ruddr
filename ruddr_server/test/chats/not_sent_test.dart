@@ -10,6 +10,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles, tokenOf;
+import '../support/cut_reads.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
@@ -941,6 +942,36 @@ void main() {
               expect(shownIn(world, agent.chatId), [
                 ('Fix the parser.', 'its agent ended'),
               ]);
+            },
+          );
+
+          test(
+            'when its agent takes it and ends, and the server\'s stop cuts the read that tells so, '
+            'then the next server finds it went in, and nothing is Not sent.',
+            () async {
+              world.transcripts.stopReading();
+              await appendLines(path, [
+                claudePrompt('p1', 'Fix the parser.', DateTime.now().toUtc()),
+              ]);
+              await withReadsCut(() async {
+                final cut = Completer<void>();
+                final read = world.agents.readSince!;
+                world.agents.readSince = (chatId, {required after}) =>
+                    read(chatId, after: after).whenComplete(() {
+                      if (!cut.isCompleted) cut.complete();
+                    });
+                world.terminals.exit(agent.id, exitCode: 1);
+                await untilDone(cut.future, 'the read cut');
+                await world.agents.recordHeard(agent.chatId);
+                await world.close();
+              });
+              final next = await restarted(builder, world);
+              await until(
+                () => next.agents.heldOf(agent.chatId).isEmpty,
+                what: 'the next server\'s own read of it',
+              );
+
+              expect(shownIn(next, agent.chatId), isEmpty);
             },
           );
         },
