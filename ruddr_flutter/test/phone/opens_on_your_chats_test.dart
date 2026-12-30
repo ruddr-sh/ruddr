@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert' show latin1, utf8;
 import 'dart:io';
 import 'dart:typed_data';
@@ -23,8 +24,11 @@ import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
 import 'package:ruddr_flutter/src/phone/phone_runtime.dart';
 import 'package:ruddr_flutter/src/shell/calls.dart' show threadWithin;
+import 'package:ruddr_flutter/src/shell/changes_state.dart'
+    show installedBuildNumberProvider;
 import 'package:ruddr_flutter/src/shell/chat_models.dart'
     show chatModelsProvider;
+import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/kept_sends.dart';
 import 'package:ruddr_flutter/src/shell/message_images.dart' show MessageShot;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
@@ -36,7 +40,7 @@ import 'package:ruddr_flutter/src/shell/send_to.dart';
 import '../backend/bring_in_wire_test.dart' show designPagesOnTheWire;
 import '../backend/calls_test.dart' show called, hearsShown;
 import '../backend/decisions_test.dart'
-    show decisionsOf, p3Row, p8Row, p8Snapshot;
+    show changedTo, decisionsOf, p3Row, p8Row, p8Snapshot;
 import '../backend/project_colours_test.dart'
     show projectsSnapshot, weatherAppView;
 import '../backend/projects_test.dart' show larchView, pebbleSyncView;
@@ -46,14 +50,18 @@ import '../support/app.dart' show drawingClock;
 import '../support/begun.dart' show Device, heldIn;
 import '../support/calls.dart' show onToast;
 import '../support/fake_api.dart';
-import '../support/focus.dart' show chatRowOf;
+import '../support/focus.dart' show chatRowOf, countsOn, rowReads;
 import '../support/images.dart' show searchScreen;
 import '../support/machine.dart' show onFoot;
 import '../support/motion.dart';
 import '../support/phone_copy.dart';
-import '../support/phone_decision.dart' show wordsOnDecision;
+import '../support/late_ask.dart' show onCard;
+import '../support/phone_decision.dart'
+    show answerButton, onDecision, swipeRight, wordsOnDecision;
 import '../support/sign_in.dart' show toastPlace;
+import '../support/standing_sheets.dart' show toastWords;
 import '../support/system.dart' show moveAppTo;
+import '../support/wire_fixtures.dart' show pushRequest, retryFixRow, statusOf;
 import 'opens_at_once_test.dart' show untilSo;
 
 // Ruddr opens on your phone with your chats as you last saw them (A619;
@@ -124,12 +132,14 @@ String? _written(KeptPhone phone, [String name = 'lists']) {
 
 /// Opens Ruddr on [phone] over [api], by a tap on the notification of
 /// [startedBy] where given, and waits until it read every chat kept there:
-/// only then does it ask its PC for them.
+/// only then does it ask its PC for them. With [build7], this Ruddr's build is
+/// 7, by which it knows what a PC's own can do.
 Future<PhoneRuntimes> _open(
   WidgetTester tester,
   KeptPhone phone,
   FakeApi api, {
   String build = 'build-1',
+  bool build7 = false,
   CallItem? startedBy,
 }) async {
   final runtimes = await openKept(
@@ -137,6 +147,12 @@ Future<PhoneRuntimes> _open(
     phone,
     api,
     build: build,
+    kept: [
+      if (build7) ...[
+        ...Device().start,
+        installedBuildNumberProvider.overrideWithValue(7),
+      ],
+    ],
     startedBy: startedBy,
   );
   await untilSo(
@@ -242,6 +258,70 @@ double _figureShown(WidgetTester tester, String label) {
   });
   return shown;
 }
+
+/// Brief's row, whose decision P8 is.
+final _brief = searchRow().copyWith(chatId: 3, name: 'Brief');
+
+/// P8's row once its agent settled it on B.
+final _p8SettledOnB = p8Row(state: wire.DecisionState.settled).copyWith(
+  chosen: [wire.TitledOption(id: 'B', title: 'Always its own window')],
+);
+
+/// P8's settle on B, as its thread has it.
+final _settledOnB = wire.DecisionEntry(
+  kind: wire.DecisionEntryKind.settle,
+  at: DateTime.utc(2026, 11, 6, 17, 44),
+  options: ['B'],
+);
+
+/// Retry fix's row, its agent blocked on [asks].
+wire.ChatListRow _asking(List<wire.ApprovalRequest> asks) => retryFixRow(
+  status: statusOf(wire.AgentState.blocked, blockKind: 'permission'),
+  approvals: asks,
+);
+
+/// Lets time pass until every stream of [api]'s that the silence ended is open
+/// again, each trying a while after the last.
+Future<void> _openAgain(WidgetTester tester, FakeApi api) async {
+  bool open() => [
+    api.lists.last,
+    api.modelStreams.last,
+    api.decisionLists.last,
+    ?api.decisionViews[8]?.last,
+  ].every((stream) => !stream.isClosed);
+  for (var tries = 0; !open(); tries++) {
+    if (tries == 60) fail("The PC's streams never opened again.");
+    await tester.pump(const Duration(seconds: 1));
+  }
+}
+
+/// The phone reaches [api]'s PC again, which runs build [build] and does [act],
+/// telling what it holds on the streams that open again: what waited for it
+/// goes.
+Future<void> _isBack(
+  WidgetTester tester,
+  FakeApi api,
+  Future<void> Function() act, {
+  required int build,
+}) async {
+  api
+    ..isThere = true
+    ..serverChanges = wire.ServerChanges(
+      build: 'build-$build',
+      buildNumber: build,
+      changes: [],
+    );
+  await _openAgain(tester, api);
+  await _tells(tester, act);
+  await _tells(tester, () async {});
+}
+
+/// The answers to P8 that [api]'s PC got, in order.
+List<String> _answers(FakeApi api) => [
+  for (final call in api.calls)
+    if (call case ['answer', 8, _, final List<String> options, ...])
+      'P8: ${options.join(', ')}',
+];
 
 void main() {
   group(
@@ -1440,6 +1520,452 @@ void main() {
           );
 
           expect(heldIn(tester, _box), '');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a phone that kept P8 waiting on you, opened on it, and its PC out of reach,',
+    () {
+      late KeptPhone phone;
+      late FakeApi api;
+
+      setUp(() async {
+        phone = KeptPhone();
+        api = FakeApi()..isThere = false;
+        await phone.left(
+          lists: _lists.copyWith(
+            rows: {3: _brief},
+            decisions: {8: p8Row()},
+            opened: {
+              8: [p8Snapshot()],
+            },
+          ),
+        );
+      });
+
+      /// Opens P8 in Ruddr of build 7, and answers it with its option A.
+      Future<void> answersA(WidgetTester tester) async {
+        await _open(tester, phone, api, build7: true, startedBy: _decision(8));
+        await _toOptionA(tester);
+        await tester.tap(answerButton);
+        await settle(tester);
+      }
+
+      /// The phone reaches its PC again, of build [build], which tells P8 as
+      /// [row] and [view] have it.
+      Future<void> isBack(
+        WidgetTester tester, {
+        required int build,
+        required wire.Decision row,
+        required wire.DecisionViewEvent view,
+      }) => _isBack(tester, api, build: build, () async {
+        await api.list(snapshotOf([_brief]));
+        api.decisionLists.last.add(decisionsOf([row]));
+        api.decisionViews[8]!.last.add(view);
+      });
+
+      testWidgets('when P8 is answered with A, and ten seconds pass, '
+          'then it says that it was answered and is on its way, and no more.', (
+        tester,
+      ) async {
+        await answersA(tester);
+
+        await tester.pump(const Duration(seconds: 10));
+        await settle(tester);
+
+        expect(
+          onDecision(find.textContaining('answered, on its way')),
+          findsOneWidget,
+        );
+        expect(_answers(api), isEmpty);
+      });
+
+      testWidgets(
+        'when P8 is answered with A, and its PC is back a minute later, P8 still open there, '
+        'then the PC gets A once.',
+        (tester) async {
+          await answersA(tester);
+          await tester.pump(const Duration(minutes: 1));
+
+          await isBack(tester, build: 7, row: p8Row(), view: p8Snapshot());
+
+          expect(_answers(api), ['P8: A']);
+        },
+      );
+
+      testWidgets(
+        "when P8 is answered with A, its PC is back, and Ruddr's first two asks for what it runs are lost, "
+        'then the PC gets A once.',
+        (tester) async {
+          await answersA(tester);
+          api.losesChanges = 2;
+
+          await isBack(tester, build: 7, row: p8Row(), view: p8Snapshot());
+          await tester.pump(const Duration(seconds: 5));
+          await settle(tester);
+
+          expect(_answers(api), ['P8: A']);
+        },
+      );
+
+      testWidgets(
+        'when P8 is answered with A, and its PC is back and says that P8 waits on its agent, '
+        'then P8 needs you no more in its chat.',
+        (tester) async {
+          await answersA(tester);
+          await isBack(tester, build: 7, row: p8Row(), view: p8Snapshot());
+
+          await _tells(
+            tester,
+            () async => api.decisionLists.last.add(
+              changedTo(
+                p8Row().copyWith(
+                  waitsOn: wire.DecisionWaitsOn.agent,
+                  answered: [
+                    wire.TitledOption(id: 'A', title: 'Docked, with Pop out'),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.binding.handlePopRoute();
+          await settle(tester);
+
+          expect(
+            (
+              rows: chatRowOf('Brief').evaluate().length,
+              needs: countsOn(tester, 'Brief'),
+            ),
+            (rows: 1, needs: ''),
+          );
+        },
+      );
+
+      testWidgets(
+        'when P8 is answered with A, and its PC is back, P8 settled on B there since, '
+        'then it says that P8 is settled, and on B.',
+        (tester) async {
+          await answersA(tester);
+          api.decisionRefusal = wire.AgentException(
+            kind: wire.AgentErrorKind.invalid,
+            message:
+                'shell/p8 is settled: it takes only notes, replies and links',
+          );
+
+          await isBack(
+            tester,
+            build: 7,
+            row: _p8SettledOnB,
+            view: p8Snapshot().copyWith(thread: [_settledOnB]),
+          );
+          await swipeRight(tester);
+
+          expect(
+            onDecision(
+              find.text(
+                'Not sent · shell/p8 is settled: it takes only notes, replies '
+                'and links.',
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(onDecision(find.text('Settled on B')), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when P8 is answered with A, and its PC is back on an older build, which may take one answer twice, '
+        "then A doesn't go to it again by itself.",
+        (tester) async {
+          await answersA(tester);
+
+          await isBack(tester, build: 6, row: p8Row(), view: p8Snapshot());
+          final lost = tester.takeException();
+
+          expect(lost, isA<SocketException>());
+          expect(_answers(api), isEmpty);
+        },
+      );
+    },
+  );
+
+  testWidgets('Given a phone that kept Search, and its PC out of reach, '
+      'when "And the empty state." is sent there, and its PC is back, '
+      'then the PC gets it once.', (tester) async {
+    final phone = KeptPhone();
+    await tester.runAsync(
+      () => phone.left(
+        lists: _lists,
+        models: toldModels([
+          modelSaying(2, ['Two layouts are ready.']),
+        ]),
+      ),
+    );
+    final api = FakeApi()..isThere = false;
+    await _open(tester, phone, api, build7: true);
+    await _openSearch(tester);
+
+    await tester.enterText(_box, 'And the empty state.');
+    await tester.pump();
+    await tester.tap(find.byType(SendButton));
+    await settle(tester);
+    await _isBack(tester, api, build: 7, () async {
+      await api.list(snapshotOf([_search]));
+      await api.tellModels(modelSaying(2, ['Two layouts are ready.']));
+    });
+
+    expect(
+      [
+        for (final call in api.calls)
+          if (call.first == 'sendToChat') call[2],
+      ],
+      ['And the empty state.'],
+    );
+  });
+
+  group(
+    "Given a phone that kept Retry fix's Allow? of its push, and its PC out of reach for a minute,",
+    () {
+      late KeptPhone phone;
+      late FakeApi api;
+
+      setUp(() async {
+        phone = KeptPhone();
+        api = FakeApi()..isThere = false;
+        await phone.left(
+          lists: _lists.copyWith(
+            rows: {
+              1: _asking([pushRequest()]),
+            },
+            projects: {5: pebbleSyncView()},
+            agents: api.agentDescriptors,
+          ),
+          models: toldModels([
+            modelSaying(1, ['The push needs your OK.']),
+          ]),
+        );
+      });
+
+      /// Opens Retry fix in Ruddr of build 7, its PC unheard for a minute, and
+      /// allows its push.
+      Future<void> allows(WidgetTester tester) async {
+        await _open(tester, phone, api, build7: true);
+        await tester.pump(const Duration(minutes: 1));
+        await tester.tap(chatRowOf('Retry fix'));
+        await settle(tester);
+        await tester.tap(onCard('Allow'));
+        await settle(tester);
+      }
+
+      /// The phone reaches its PC again, Retry fix's agent blocked on [asks],
+      /// or at work with none.
+      Future<void> isBack(
+        WidgetTester tester, {
+        required List<wire.ApprovalRequest> asks,
+      }) => _isBack(
+        tester,
+        api,
+        build: 7,
+        () => api.list(
+          snapshotOf([
+            asks.isEmpty
+                ? retryFixRow(status: statusOf(wire.AgentState.working))
+                : _asking(asks),
+          ]),
+        ),
+      );
+
+      testWidgets(
+        'when the push is allowed, and ten seconds pass, '
+        "then Retry fix's row says that it's on its way, and its thread doesn't say Allowed.",
+        (tester) async {
+          await allows(tester);
+
+          await tester.pump(const Duration(seconds: 10));
+          final allowed = onCard('Allowed').evaluate().length;
+          await tester.binding.handlePopRoute();
+          await settle(tester);
+          final row = rowReads(tester, 'Retry fix').time;
+          // None of its streams waits to open again as it closes.
+          await _openAgain(tester, api);
+
+          expect((row: row, allowed: allowed), (row: 'On its way', allowed: 0));
+        },
+      );
+
+      testWidgets(
+        'when the push is allowed, and its PC is back, asks for the push still, and takes the Allow, '
+        "then its agent gets it once, the Allow? doesn't come back, and nothing more is said.",
+        (tester) async {
+          final taken = api.holdsAnswers = Completer();
+          await allows(tester);
+
+          await isBack(tester, asks: [pushRequest()]);
+          taken.complete();
+          await settle(tester);
+
+          expect(api.allows, [('push', true)]);
+          expect(onCard('Allow'), findsNothing);
+          expect(toastWords(tester), isEmpty);
+        },
+      );
+
+      testWidgets(
+        "when the push is allowed, and its PC is back, telling its decisions, then its chats once hc told it its agents five seconds later, the push still asked, "
+        "then the agent gets the Allow once, the Allow? doesn't come back, and nothing more is said.",
+        (tester) async {
+          api.answerRefusal = wire.AgentException(
+            kind: wire.AgentErrorKind.unavailable,
+            message: "hc hasn't told this server its terminals yet",
+          );
+          await allows(tester);
+
+          await _isBack(
+            tester,
+            api,
+            build: 7,
+            () async => api.decisionLists.last.add(decisionsOf([])),
+          );
+          await tester.pump(const Duration(seconds: 5));
+          final refused = api.calls.any((call) => call.first == 'answer');
+          api.answerRefusal = null;
+          await _tells(
+            tester,
+            () => api.list(
+              snapshotOf([
+                _asking([pushRequest()]),
+              ]),
+            ),
+          );
+
+          expect(
+            (refused: refused, got: api.allows.join()),
+            (refused: true, got: ('push', true).toString()),
+          );
+          expect(onCard('Allow'), findsNothing);
+          expect(toastWords(tester), isEmpty);
+        },
+      );
+
+      testWidgets(
+        'when the push is allowed, and its PC is back, where you had denied it, '
+        'then the agent gets no Allow, nothing asks, and a toast says that it was denied already.',
+        (tester) async {
+          api.approvalsWent['push'] = wire.ApprovalAnswer(
+            outcome: wire.ApprovalOutcome.alreadyAnswered,
+            allow: false,
+          );
+          await allows(tester);
+
+          await isBack(tester, asks: []);
+
+          expect(api.allows, isEmpty);
+          expect(onCard('Allow'), findsNothing);
+          expect(toastWords(tester), ['Retry fix', 'Already denied']);
+        },
+      );
+
+      testWidgets(
+        'when the push is allowed, and its PC is back, where you had allowed it, '
+        'then a toast says that it was allowed already.',
+        (tester) async {
+          api.approvalsWent['push'] = wire.ApprovalAnswer(
+            outcome: wire.ApprovalOutcome.alreadyAnswered,
+            allow: true,
+          );
+          await allows(tester);
+
+          await isBack(tester, asks: []);
+
+          expect(toastWords(tester), ['Retry fix', 'Already allowed']);
+        },
+      );
+
+      testWidgets(
+        'when the push is allowed, its PC is back, and its word that the agent got the Allow is lost on the way, '
+        'then the agent got it once, and a toast says that it was allowed already.',
+        (tester) async {
+          api.losesNextAllow = true;
+          await allows(tester);
+
+          await isBack(tester, asks: [pushRequest()]);
+          await tester.pump(const Duration(seconds: 5));
+          await settle(tester);
+
+          expect(api.allows, [('push', true)]);
+          expect(toastWords(tester), ['Retry fix', 'Already allowed']);
+        },
+      );
+
+      testWidgets(
+        'when the push is allowed, and its PC is back, telling its decisions, then its chats once hc told it its agents five seconds later, where you had allowed the push meanwhile, '
+        'then the agent gets no second Allow, nothing asks, and a toast says that it was allowed already.',
+        (tester) async {
+          api.answerRefusal = wire.AgentException(
+            kind: wire.AgentErrorKind.unavailable,
+            message: "hc hasn't told this server its terminals yet",
+          );
+          await allows(tester);
+
+          await _isBack(
+            tester,
+            api,
+            build: 7,
+            () async => api.decisionLists.last.add(decisionsOf([])),
+          );
+          await tester.pump(const Duration(seconds: 5));
+          final refused = api.calls.any((call) => call.first == 'answer');
+          api
+            ..answerRefusal = null
+            ..approvalsWent['push'] = wire.ApprovalAnswer(
+              outcome: wire.ApprovalOutcome.alreadyAnswered,
+              allow: true,
+            );
+          await _tells(
+            tester,
+            () => api.list(
+              snapshotOf([
+                retryFixRow(status: statusOf(wire.AgentState.working)),
+              ]),
+            ),
+          );
+
+          expect(
+            (refused: refused, got: api.allows.length),
+            (refused: true, got: 0),
+          );
+          expect(onCard('Allow'), findsNothing);
+          expect(toastWords(tester), ['Retry fix', 'Already allowed']);
+        },
+      );
+
+      testWidgets(
+        'when the push is allowed, and its PC is back, its agent asking to remove the build instead, '
+        'then the agent gets no Allow, the removal is asked still, and a toast says that the push is asked no longer.',
+        (tester) async {
+          api.approvalsWent['push'] = wire.ApprovalAnswer(
+            outcome: wire.ApprovalOutcome.expired,
+          );
+          await allows(tester);
+
+          await isBack(
+            tester,
+            asks: [
+              pushRequest().copyWith(id: 'remove', summary: 'rm -rf build'),
+            ],
+          );
+
+          expect(api.allows, isEmpty);
+          expect(
+            (
+              asks: onCard('rm -rf build').evaluate().length,
+              allow: onCard('Allow').evaluate().length,
+            ),
+            (asks: 1, allow: 1),
+          );
+          expect(toastWords(tester), ['Retry fix', 'It no longer asks']);
         },
       );
     },

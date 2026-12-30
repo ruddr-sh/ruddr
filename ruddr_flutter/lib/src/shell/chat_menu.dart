@@ -69,6 +69,7 @@ import 'new_chat.dart' show NewChat, chatKeysProvider, newChatDraftsProvider;
 import 'review_state.dart' show reviewPlaceProvider;
 import 'roles_view.dart';
 import 'routines_state.dart';
+import 'sent_once.dart' show pressUntilAnswered;
 import 'status_bar.dart';
 import 'team.dart';
 import 'thread_state.dart' show boxOf;
@@ -171,9 +172,14 @@ class FreshToast extends Notifier<({ChatId chat, int shown})?> {
 final chatActionsProvider = Provider<ChatActions>(ChatActions.new);
 
 class ChatActions {
-  ChatActions(this._ref);
+  ChatActions(this._ref) {
+    _ref.onDispose(_closed.complete);
+  }
 
   final Ref _ref;
+
+  /// Once the window closed, which its acts go with.
+  final _closed = Completer<void>();
 
   /// A new session in [chat], its name, face, place and role kept:
   /// "Starting fresh…" stands at its thread's foot and on its row from the
@@ -461,16 +467,36 @@ class ChatActions {
   /// leaves from the frame you answer it, every count with it
   /// ([answeringAllow]); one answer, however often Allow and Deny are
   /// pressed; one the server refuses comes back in its place, and the
-  /// chat's toast says why (A426's answer 3).
+  /// chat's toast says why (A426's answer 3). One lost on the way goes again
+  /// once the server is heard, as from a phone that opened on what it kept
+  /// with no signal (phone-open/p3 A): the server takes one answer to each
+  /// Allow?, by its id, so that one it had already, and one its agent asks no
+  /// more, answer nothing. The chat's toast says so then: "Already denied",
+  /// "Already allowed", or "It no longer asks"; and so it does where the first
+  /// was yours, its answer lost on the way, as the server tells what was
+  /// answered, never by which press.
   void answer(ChatId chat, Approval approval, {required bool allow}) {
     final what = (chat: chat, approval: approval.id);
     if (_ref.read(actsProvider).any((act) => act.what == what)) return;
+    ApprovalEnd? before;
     _act(
       chat,
       [answeringAllow(chat, approval)],
-      (backend) => backend.answer(chat, approval, allow: allow),
+      (backend) async =>
+          before = await backend.answer(chat, approval, allow: allow),
       'while answering an Allow?',
       what: what,
+      goesAgain: true,
+      then: () {
+        final words = switch (before) {
+          null => null,
+          ApprovalEnd.allowed => 'Already allowed',
+          ApprovalEnd.denied => 'Already denied',
+          ApprovalEnd.noAnswer => 'It no longer asks',
+        };
+        if (words == null) return;
+        _ref.read(menuToastProvider.notifier).showOf(chat, words);
+      },
     );
   }
 
@@ -481,7 +507,10 @@ class ChatActions {
   /// set, and says why in the chat's toast, in the server's words, under
   /// its name as its row has it (L320), unless it [toasts] none, and
   /// [failed] hears it; one whose answer was lost stays on its way, its row
-  /// saying so past [Acts.wait], and [failed] hears it with no refusal.
+  /// saying so past [Acts.wait], and [failed] hears it with no refusal, unless
+  /// it [goesAgain], as what the server takes once however often it goes: one
+  /// the connection lost, or that the server can't take yet, goes again then
+  /// ([pressUntilAnswered]).
   /// Every failure goes to the error log, as [doing], but for one that's
   /// [quiet], and none once the window has gone. Once the server answered
   /// it, what it touches from then on is what [landed] says, where it
@@ -494,15 +523,26 @@ class ChatActions {
     Object? what,
     bool toasts = true,
     bool quiet = false,
+    bool goesAgain = false,
     List<Touch<Object>>? Function()? landed,
     VoidCallback? then,
     void Function(Refused? refusal)? failed,
   }) => unawaited(
     _ref
         .read(actsProvider.notifier)
-        .act<void>(
+        .actThatWaits<void>(
           touches,
-          () => call(_ref.read(backendProvider)),
+          (waits) {
+            final backend = _ref.read(backendProvider);
+            return goesAgain
+                ? pressUntilAnswered(
+                    backend.reach,
+                    () => call(backend),
+                    ended: _closed.future,
+                    waits: waits,
+                  )
+                : call(backend);
+          },
           what: what,
           landed: landed == null ? null : (_) => landed(),
         )

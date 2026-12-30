@@ -56,14 +56,18 @@ class MenuToast extends Notifier<MenuToastSaid?> {
     shown: ++_shown,
   );
 
-  /// Says [refusal]'s words, as the server gave them, under [chat]'s name
-  /// as its row has it; alone, once the chat is gone (L320).
-  void showRefused(ChatId chat, Refused refusal) {
+  /// Says [refusal]'s words, as the server gave them, of [chat] ([showOf]).
+  void showRefused(ChatId chat, Refused refusal) =>
+      showOf(chat, refusal.reason);
+
+  /// Says [words] under [chat]'s name as its row has it; alone, once the chat
+  /// is gone (L320).
+  void showOf(ChatId chat, String words) {
     switch (nameOf(chat)) {
       case final name?:
-        show(name, line: refusal.reason);
+        show(name, line: words);
       case null:
-        show(refusal.reason);
+        show(words);
     }
   }
 

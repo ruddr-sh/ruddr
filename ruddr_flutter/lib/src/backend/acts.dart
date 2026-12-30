@@ -53,6 +53,7 @@ final class Touch<T extends Object> {
     required T Function(T held) this._makes,
     required bool Function(T held) this._shows,
     this.adds,
+    this.goesAgain = false,
     this._finds,
     this._reads,
   }) : _fromTold = null,
@@ -72,6 +73,7 @@ final class Touch<T extends Object> {
        _finds = null,
        _reads = null,
        adds = null,
+       goesAgain = false,
        removes = false;
 
   /// One that takes the thing away, as the server will, as a chat you
@@ -83,6 +85,7 @@ final class Touch<T extends Object> {
       _finds = null,
       _reads = null,
       adds = null,
+      goesAgain = false,
       removes = true;
 
   final ActsOn<T> on;
@@ -95,6 +98,11 @@ final class Touch<T extends Object> {
 
   /// The thing it adds, while the server tells none of it.
   final T? adds;
+
+  /// Whether its act goes again once the server is heard after a drop, where
+  /// the others on what it touches don't, as an Allow does among what you do to
+  /// a chat ([ActsOn.goesAgain]; A785).
+  final bool goesAgain;
 
   /// Whether it takes the thing away.
   final bool removes;
@@ -206,6 +214,12 @@ final class Act {
     relisted: relisted ?? this.relisted,
     onFound: onFound,
   );
+
+  /// Whether it goes again after a drop, so that what the server lists of [on]
+  /// then has no word on it until it's answered.
+  bool _goesAgain(ActsOn<Object> on) =>
+      on.goesAgain ||
+      touches.any((touch) => identical(touch.on, on) && touch.goesAgain);
 
   /// Whether it touches [key] of [on].
   bool touchesKey(ActsOn<Object> on, Object? key) =>
@@ -440,7 +454,7 @@ class Acts extends Notifier<List<Act>> {
   /// does after a dropped connection, what it lists has the last word on
   /// every act it answered or lost, and on one still on its way once its
   /// answer comes (A426), but where such an act goes again after the drop
-  /// ([ActsOn.goesAgain]).
+  /// ([ActsOn.goesAgain], [Touch.goesAgain]).
   ///
   /// Where [held] is one of the places that show a thing, and a place that
   /// doesn't hold it has nothing to bring, [absentBrings]: a touch on a
@@ -477,7 +491,9 @@ class Acts extends Notifier<List<Act>> {
       );
       if ((relisted && heard.answered) || ((relisted || whole) && heard.lost)) {
         heard = heard._broughtOn(on);
-      } else if (relisted && !on.goesAgain && !heard.relisted.contains(on)) {
+      } else if (relisted &&
+          !heard._goesAgain(on) &&
+          !heard.relisted.contains(on)) {
         heard = heard._with(relisted: {...heard.relisted, on});
       }
       // What a touch that adds found as its own, told as the hearing ends.

@@ -1592,17 +1592,27 @@ final class ServerBackend implements Backend {
   ];
 
   /// The first answer counts, from any device: one that comes too late, or
-  /// after another, leaves the Allow? as the server settled it. The
-  /// server's refusal, as while hc is out of reach, comes as [Refused], in
-  /// its words.
+  /// after another, leaves the Allow? as the server settled it, which it
+  /// answers. The server's refusal, as while hc is out of reach, comes as
+  /// [Refused], in its words.
   @override
-  Future<void> answer(
+  Future<ApprovalEnd?> answer(
     ChatId chat,
     Approval approval, {
     required bool allow,
-  }) async {
-    await _api.answer(approval.id, allow: allow);
-  }
+  }) async => switch (await _api.answer(approval.id, allow: allow)) {
+    wire.ApprovalAnswer(
+      outcome: wire.ApprovalOutcome.alreadyAnswered,
+      allow: final first?,
+    ) =>
+      first ? ApprovalEnd.allowed : ApprovalEnd.denied,
+    wire.ApprovalAnswer(
+      outcome: wire.ApprovalOutcome.alreadyAnswered ||
+          wire.ApprovalOutcome.expired,
+    ) =>
+      ApprovalEnd.noAnswer,
+    _ => null,
+  };
 
   /// The server's `agents.sizedTerminal`, opened again after each drop as
   /// the app's other streams are ([reconnecting]), and after hc's

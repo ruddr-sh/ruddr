@@ -32,7 +32,7 @@ import 'notes_state.dart';
 import 'review_post.dart' show PostFrame;
 import 'send_to.dart' show KeptSend, ToNewIssue;
 import 'sends_go_on.dart' show postUnconfirmed;
-import 'sent_once.dart' show sendsAgainProvider, serverAsNewProvider;
+import 'sent_once.dart' show serverAsNewProvider;
 
 // Post as an issue (github.md, *A note as an issue*; design page 25's
 // post): any note as one new issue in its project's repository on GitHub,
@@ -248,7 +248,7 @@ class PostIssueSheet extends HookConsumerWidget {
 
   /// What it says of a Post whose answer was lost.
   static String _noAnswer(WidgetRef ref) =>
-      ref.read(sendsAgainProvider) ? noAnswerToPost : noAnswerFromServer;
+      ref.read(serverAsNewProvider) ? noAnswerToPost : noAnswerFromServer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

@@ -334,10 +334,13 @@ List<Touch<Chat>> deleting(ChatId chat, List<Chat>? chats) => [
 
 /// [chat]'s Allow? [approval] answered (SPEC §10): it leaves its chat from
 /// the frame you answer it, and every count with it, and an agent stopped
-/// at Claude's own dialog works again, as the server will make it.
+/// at Claude's own dialog works again, as the server will make it. It goes
+/// until the server answers it ([ChatActions.answer]), so the Allow? that the
+/// server lists still as it's heard again stays gone.
 Touch<Chat> answeringAllow(ChatId chat, Approval approval) => Touch(
   chatActs,
   chat,
+  goesAgain: true,
   makes: (row) {
     final left = row.copyWith(
       approvals: [
