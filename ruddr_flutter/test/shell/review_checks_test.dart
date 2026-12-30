@@ -420,9 +420,9 @@ void main() {
   });
 
   testWidgets(
-    "Given PR #212's review, a check of its cancelled and one passed, "
+    "Given PR #212's review, a check of its neutral and one passed, "
     'when Checks is clicked, '
-    'then the cancelled one has a line of its own, 1 neutral, after 1 passed.',
+    'then the neutral one has a line of its own, 1 neutral, after 1 passed.',
     (tester) async {
       final backend = PullChecks.backend(
         PullChecks.of([
@@ -438,6 +438,73 @@ void main() {
       await _openOnChecks(tester, backend);
 
       expect(checksRead(tester), ['1 passed', '1 neutral']);
+    },
+  );
+
+  group(
+    "Given PR #212's review, one of its 3 checks failed, one cancelled and one passed (S897),",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = PullChecks.backend(PullChecks.withCancelled));
+
+      testWidgets('when it opens given the window, '
+          'then Checks reads 1 of 3 failed, 1 cancelled.', (tester) async {
+        await startWithReview(tester, backend);
+
+        await openReviewExpanded(tester);
+
+        expect(checksRowRead(tester), [
+          '✕',
+          'Checks',
+          '1 of 3 failed, 1 cancelled',
+        ]);
+      });
+
+      testWidgets(
+        'when Checks is clicked, '
+        'then the cancelled one stands under its own name after what failed, and the one that passed on a line that opens.',
+        (tester) async {
+          await _openOnChecks(tester, backend);
+
+          expect(checksRead(tester), [
+            'Failed',
+            '✕ | App tests · 3 of 4  failed at Run the tests | 6 min 12 s',
+            'Cancelled',
+            '✕ | Linux build | 2 min 5 s',
+            '1 passed',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given PR #212's review, one of its 2 checks cancelled and the other passed (S897),",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PullChecks.backend(
+          PullChecks.of([PullChecks.passed.first, PullChecks.cancelled]),
+        ),
+      );
+
+      testWidgets('when it opens given the window, '
+          "then Checks reads 1 of 2 cancelled, in the negative's ink.", (
+        tester,
+      ) async {
+        await startWithReview(tester, backend);
+
+        await openReviewExpanded(tester);
+
+        final words = find.text('1 of 2 cancelled');
+        expect(checksRowRead(tester), ['✕', 'Checks', '1 of 2 cancelled']);
+        expect(
+          tester.widget<Text>(words).style?.color,
+          Palette.of(tester.element(words)).negative,
+        );
+      });
     },
   );
 

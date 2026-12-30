@@ -9,6 +9,7 @@ import '../machine/login_shell.dart';
 import '../machine/system_reader.dart';
 import '../git_folder.dart';
 import '../git_runs.dart';
+import '../github/check_end.dart';
 import '../process_tree.dart';
 import '../said_duration.dart' show limitWords;
 import '../server_clock.dart';
@@ -2217,7 +2218,7 @@ final class Landing {
     if (read.exitCode != 0) throw LandException(gitWords(read));
     return _fitted([
       for (final (:name, :conclusion, :failed) in _jobsOf(read))
-        if (name != gateJob && _failedJob.contains(conclusion))
+        if (name != gateJob && (CheckEnd.of(conclusion)?.failsItsRun ?? false))
           _failuresOf(name, conclusion, logs[name] ?? const [], failed),
     ]).join('\n').trim();
   }
@@ -2391,7 +2392,7 @@ final class Landing {
           if (job case {
             'name': final String name,
             'conclusion': final ended,
-          } when name != gateJob && _failedJob.contains(ended))
+          } when name != gateJob && (CheckEnd.of(ended)?.failsItsRun ?? false))
             (name: name, unread: ended == 'failure' && _unread(job['steps'])),
       ];
       return (
@@ -2671,16 +2672,6 @@ final class Landing {
   /// (`.github/workflows/ci.yml`): its lines say nothing of their own
   /// (S431; [failedLog]).
   static const gateJob = 'checks';
-
-  /// How a job that failed ended, as GitHub says it (S431): as gh reads
-  /// one failed, or cancelled.
-  static const _failedJob = {
-    'failure',
-    'timed_out',
-    'startup_failure',
-    'action_required',
-    'cancelled',
-  };
 
   /// The jobs of a run, in its order, as `gh run view --json jobs` gives
   /// them (S431), each with the first of its own steps that [failed], and

@@ -175,6 +175,34 @@ void main() {
       );
     });
 
+    test('when the server tells that it was cancelled, '
+        'then it stands cancelled, and one is counted so (S897).', () async {
+      api.reviewStreams[reviewPage]!.last.add(
+        wire.ReviewEvent(
+          kind: wire.ReviewEventKind.checksMoved,
+          checksMove: wire.ReviewChecksMove(
+            head: first,
+            checks: 2,
+            runningChecks: 0,
+            failedChecks: 0,
+            cancelledChecks: 1,
+            failingCheck: 'App tests',
+            moved: [_tests(wire.ReviewChecksState.cancelled)],
+            gone: [],
+          ),
+        ),
+      );
+      final checks = (await reviews.next).checks;
+
+      expect(
+        (
+          checks?.cancelledChecks,
+          checks?.standing(ReviewChecksState.cancelled).single.name,
+        ),
+        (1, 'App tests'),
+      );
+    });
+
     test('when a new commit comes, its checks not read yet, '
         'then those of the commit before it stay.', () async {
       api.reviewStreams[reviewPage]!.last.add(

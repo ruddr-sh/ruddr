@@ -59,6 +59,15 @@ abstract final class PullChecks {
     endedAt: pagesTime,
   );
 
+  /// A Linux build, cancelled after 2 min 5 s (S897).
+  static const cancelledName = 'Linux build';
+  static final cancelled = _ended(
+    'run/15',
+    cancelledName,
+    ReviewChecksState.cancelled,
+    const Duration(minutes: 2, seconds: 5),
+  );
+
   /// The eleven that passed.
   static final passed = [
     for (final (id, name, took) in const [
@@ -107,16 +116,24 @@ abstract final class PullChecks {
       checks: rows.length,
       runningChecks: standing(ReviewChecksState.running),
       failedChecks: standing(ReviewChecksState.failed),
-      failingCheck: rows
-          .where((row) => row.state == ReviewChecksState.failed)
-          .firstOrNull
-          ?.name,
+      cancelledChecks: standing(ReviewChecksState.cancelled),
+      failingCheck: [
+        for (final state in const [
+          ReviewChecksState.failed,
+          ReviewChecksState.cancelled,
+        ])
+          for (final row in rows)
+            if (row.state == state) row.name,
+      ].firstOrNull,
       rows: rows,
     );
   }
 
   /// The fourteen of them, in no order the review lists them in.
   static final drawn = of([...passed, skipped, running, failed]);
+
+  /// Three of them (S897): one failed, one cancelled and one passed.
+  static final withCancelled = of([passed.first, cancelled, failed]);
 
   /// PR #212's review with [checks], as the fake holds it; none for a server
   /// that never read them.

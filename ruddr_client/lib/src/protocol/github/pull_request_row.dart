@@ -41,6 +41,7 @@ abstract class PullRequestRow
     required this.checks,
     required this.runningChecks,
     required this.failedChecks,
+    this.cancelledChecks,
     this.failingCheck,
     required this.openedAt,
     this.pin,
@@ -68,6 +69,7 @@ abstract class PullRequestRow
     required int checks,
     required int runningChecks,
     required int failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     required DateTime openedAt,
     int? pin,
@@ -107,6 +109,7 @@ abstract class PullRequestRow
       checks: jsonSerialization['checks'] as int,
       runningChecks: jsonSerialization['runningChecks'] as int,
       failedChecks: jsonSerialization['failedChecks'] as int,
+      cancelledChecks: jsonSerialization['cancelledChecks'] as int?,
       failingCheck: jsonSerialization['failingCheck'] as String?,
       openedAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['openedAt'],
@@ -174,7 +177,8 @@ abstract class PullRequestRow
 
   /// Its CI on its head (`check-runs`, with the older commit statuses):
   /// how many checks ran, none for none, how many of them failed, and the
-  /// first that failed, by its name; null while none did.
+  /// first that failed, else the first cancelled, by its name; null while
+  /// none did.
   int checks;
 
   /// How many of its checks still run, none once all are done: while
@@ -183,6 +187,10 @@ abstract class PullRequestRow
   int runningChecks;
 
   int failedChecks;
+
+  /// How many were cancelled (S897); null from a
+  /// server before it, which counts them among those that ended.
+  int? cancelledChecks;
 
   String? failingCheck;
 
@@ -229,6 +237,7 @@ abstract class PullRequestRow
     int? checks,
     int? runningChecks,
     int? failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     DateTime? openedAt,
     int? pin,
@@ -258,6 +267,7 @@ abstract class PullRequestRow
       'checks': checks,
       'runningChecks': runningChecks,
       'failedChecks': failedChecks,
+      if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'openedAt': openedAt.toJson(),
       if (pin != null) 'pin': pin,
@@ -289,6 +299,7 @@ abstract class PullRequestRow
       'checks': checks,
       'runningChecks': runningChecks,
       'failedChecks': failedChecks,
+      if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'openedAt': openedAt.toJson(),
       if (pin != null) 'pin': pin,
@@ -326,6 +337,7 @@ class _PullRequestRowImpl extends PullRequestRow {
     required int checks,
     required int runningChecks,
     required int failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     required DateTime openedAt,
     int? pin,
@@ -351,6 +363,7 @@ class _PullRequestRowImpl extends PullRequestRow {
          checks: checks,
          runningChecks: runningChecks,
          failedChecks: failedChecks,
+         cancelledChecks: cancelledChecks,
          failingCheck: failingCheck,
          openedAt: openedAt,
          pin: pin,
@@ -382,6 +395,7 @@ class _PullRequestRowImpl extends PullRequestRow {
     int? checks,
     int? runningChecks,
     int? failedChecks,
+    Object? cancelledChecks = _Undefined,
     Object? failingCheck = _Undefined,
     DateTime? openedAt,
     Object? pin = _Undefined,
@@ -408,6 +422,9 @@ class _PullRequestRowImpl extends PullRequestRow {
       checks: checks ?? this.checks,
       runningChecks: runningChecks ?? this.runningChecks,
       failedChecks: failedChecks ?? this.failedChecks,
+      cancelledChecks: cancelledChecks is int?
+          ? cancelledChecks
+          : this.cancelledChecks,
       failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
       openedAt: openedAt ?? this.openedAt,
       pin: pin is int? ? pin : this.pin,

@@ -7,6 +7,7 @@ fields:
   checks: int
   runningChecks: int
   failedChecks: int
+  cancelledChecks: int?
   failingCheck: String?
   ### Each check that's new or moved, whole, in place of its id's.
   moved: List<ReviewChecksRow>

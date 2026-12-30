@@ -51,6 +51,7 @@ abstract class PullCopy
     required this.checks,
     required this.doneChecks,
     required this.failedChecks,
+    this.cancelledChecks,
     this.failingCheck,
     required this.reviewPending,
     this.pendingComments,
@@ -86,6 +87,7 @@ abstract class PullCopy
     required int checks,
     required int doneChecks,
     required int failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     required bool reviewPending,
     int? pendingComments,
@@ -139,6 +141,7 @@ abstract class PullCopy
       checks: jsonSerialization['checks'] as int,
       doneChecks: jsonSerialization['doneChecks'] as int,
       failedChecks: jsonSerialization['failedChecks'] as int,
+      cancelledChecks: jsonSerialization['cancelledChecks'] as int?,
       failingCheck: jsonSerialization['failingCheck'] as String?,
       reviewPending: _is.BoolJsonExtension.fromJson(
         jsonSerialization['reviewPending'],
@@ -220,12 +223,15 @@ abstract class PullCopy
   bool countedByGit;
 
   /// Its head's CI: how many checks it has, how many are done, how many
-  /// failed, and the first that failed.
+  /// failed, how many were cancelled (S897), null as one kept before it
+  /// was counted, and the first that failed, else the first cancelled.
   int checks;
 
   int doneChecks;
 
   int failedChecks;
+
+  int? cancelledChecks;
 
   String? failingCheck;
 
@@ -282,6 +288,7 @@ abstract class PullCopy
     int? checks,
     int? doneChecks,
     int? failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     bool? reviewPending,
     int? pendingComments,
@@ -320,6 +327,7 @@ abstract class PullCopy
       'checks': checks,
       'doneChecks': doneChecks,
       'failedChecks': failedChecks,
+      if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'reviewPending': reviewPending,
       if (pendingComments != null) 'pendingComments': pendingComments,
@@ -392,6 +400,7 @@ class _PullCopyImpl extends PullCopy {
     required int checks,
     required int doneChecks,
     required int failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     required bool reviewPending,
     int? pendingComments,
@@ -425,6 +434,7 @@ class _PullCopyImpl extends PullCopy {
          checks: checks,
          doneChecks: doneChecks,
          failedChecks: failedChecks,
+         cancelledChecks: cancelledChecks,
          failingCheck: failingCheck,
          reviewPending: reviewPending,
          pendingComments: pendingComments,
@@ -465,6 +475,7 @@ class _PullCopyImpl extends PullCopy {
     int? checks,
     int? doneChecks,
     int? failedChecks,
+    Object? cancelledChecks = _Undefined,
     Object? failingCheck = _Undefined,
     bool? reviewPending,
     Object? pendingComments = _Undefined,
@@ -509,6 +520,9 @@ class _PullCopyImpl extends PullCopy {
       checks: checks ?? this.checks,
       doneChecks: doneChecks ?? this.doneChecks,
       failedChecks: failedChecks ?? this.failedChecks,
+      cancelledChecks: cancelledChecks is int?
+          ? cancelledChecks
+          : this.cancelledChecks,
       failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
       reviewPending: reviewPending ?? this.reviewPending,
       pendingComments: pendingComments is int?
@@ -658,6 +672,11 @@ class PullCopyUpdateTable extends _is.UpdateTable<PullCopyTable> {
     value,
   );
 
+  _is.ColumnValue<int, int> cancelledChecks(int? value) => _is.ColumnValue(
+    table.cancelledChecks,
+    value,
+  );
+
   _is.ColumnValue<String, String> failingCheck(String? value) =>
       _is.ColumnValue(
         table.failingCheck,
@@ -793,6 +812,10 @@ class PullCopyTable extends _is.Table<int?> {
       'failedChecks',
       this,
     );
+    cancelledChecks = _is.ColumnInt(
+      'cancelledChecks',
+      this,
+    );
     failingCheck = _is.ColumnString(
       'failingCheck',
       this,
@@ -884,12 +907,15 @@ class PullCopyTable extends _is.Table<int?> {
   late final _is.ColumnBool countedByGit;
 
   /// Its head's CI: how many checks it has, how many are done, how many
-  /// failed, and the first that failed.
+  /// failed, how many were cancelled (S897), null as one kept before it
+  /// was counted, and the first that failed, else the first cancelled.
   late final _is.ColumnInt checks;
 
   late final _is.ColumnInt doneChecks;
 
   late final _is.ColumnInt failedChecks;
+
+  late final _is.ColumnInt cancelledChecks;
 
   late final _is.ColumnString failingCheck;
 
@@ -940,6 +966,7 @@ class PullCopyTable extends _is.Table<int?> {
     checks,
     doneChecks,
     failedChecks,
+    cancelledChecks,
     failingCheck,
     reviewPending,
     pendingComments,

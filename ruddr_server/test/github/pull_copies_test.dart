@@ -788,6 +788,48 @@ void main() {
         },
       );
 
+      test(
+        'Given harbor\'s open PR #11, its last commit\'s "build" cancelled, kept by a server from before S897, which counted none cancelled and named none, '
+        'when the server restarts and the view opens and is read, '
+        'then #11 names "build", with 1 cancelled.',
+        () async {
+          final harbor = await harborPulls(sessionBuilder);
+          await harbor.put([
+            HarborPull(
+              11,
+              title: 'Moor the ferries',
+              author: 'tove',
+              association: 'CONTRIBUTOR',
+              at: opened,
+              runs: [
+                checkRunShape(
+                  'build',
+                  conclusion: 'cancelled',
+                  completed: opened,
+                ),
+              ],
+            ),
+          ], updated: updated);
+          await harbor.readOnce();
+          final session = sessionBuilder.build();
+          final kept = await PullCopy.db.findFirstRow(
+            session,
+            where: (t) =>
+                t.repository.equals(HarborPulls.repository) &
+                t.number.equals(11),
+          );
+          await PullCopy.db.updateRow(
+            session,
+            kept!.copyWith(cancelledChecks: null, failingCheck: null),
+          );
+          await harbor.restart();
+
+          final row = rowsHeld(await harbor.readOnce())[11]!;
+
+          expect((row.cancelledChecks, row.failingCheck), (1, 'build'));
+        },
+      );
+
       group(
         'Given harbor\'s open PR #11, closing its open issue #5, its PRs read, then its issues, then its PRs again, '
         'when the server restarts with GitHub out of reach, and both views open,',

@@ -50,10 +50,12 @@ fields:
   ### the next read counts it again.
   countedByGit: bool
   ### Its head's CI: how many checks it has, how many are done, how many
-  ### failed, and the first that failed.
+  ### failed, how many were cancelled (S897), null as one kept before it
+  ### was counted, and the first that failed, else the first cancelled.
   checks: int
   doneChecks: int
   failedChecks: int
+  cancelledChecks: int?
   failingCheck: String?
   ### Whether your review begun on GitHub waits there unsubmitted.
   reviewPending: bool

@@ -10,6 +10,8 @@
 /// each has its most PRs.
 library;
 
+import '../generated/protocol.dart' show ReviewChecksState;
+import 'check_end.dart';
 import 'pull_facts.dart';
 
 /// How many PRs [standingPullsQuery] lists a page, and how many each of the
@@ -117,8 +119,9 @@ ${_each(numbers, 'p', 'pullRequest', 'standing')}
 fragment standing on PullRequest { state updatedAt headRefOid ...checks }
 $_checks''';
 
-/// The checks that failed of the commits [heads], each under `c<its place>`
-/// ([failuresIn]).
+/// The checks that failed of the commits [heads], and apart those cancelled
+/// (S897), as a run that ends at its first failure may cancel hundreds; each
+/// commit under `c<its place>` ([failuresIn]).
 String firstFailuresQuery(List<String> heads) =>
     '''
 query FirstFailures(\$owner: String!, \$name: String!) {
@@ -135,6 +138,10 @@ fragment failures on Commit {
     nodes {
       checkRuns(first: 100, filterBy: {checkType: LATEST,
           conclusions: [FAILURE, TIMED_OUT, STARTUP_FAILURE]}) {
+        nodes { name status conclusion completedAt }
+      }
+      cancelled: checkRuns(first: 100, filterBy: {checkType: LATEST,
+          conclusions: [CANCELLED]}) {
         nodes { name status conclusion completedAt }
       }
     }
@@ -435,16 +442,14 @@ const _running = {
   'REQUESTED',
 };
 
-/// The states that fail a check, a run's and a status's, as [checkRowsOf]
-/// reads them of REST's.
-const _failed = {'FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'};
+/// How many checks a head has, how many are done, how many failed and how
+/// many were cancelled (S897).
+typedef CountedChecks = ({int checks, int done, int failed, int cancelled});
 
-/// How many checks the head of [pull] has, how many are done and how many
-/// failed, as either question gives them, by [checksOf]'s count. The first
-/// that failed is another question's ([firstFailuresQuery]).
-({int checks, int done, int failed}) countedChecksOf(
-  Map<String, Object?> pull,
-) {
+/// How many checks the head of [pull] has, by [checksOf]'s count, as either
+/// question gives them. The first that failed, or was cancelled, is another
+/// question's ([firstFailuresQuery]).
+CountedChecks countedChecksOf(Map<String, Object?> pull) {
   final counts = switch (_nodesOf(pull['commits']).lastOrNull) {
     {
       'commit': {
@@ -455,7 +460,7 @@ const _failed = {'FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'};
     // A head with no check has no roll-up.
     _ => const <String, Object?>{},
   };
-  int of(Set<String> states) => [
+  int of(bool Function(String state) takes) => [
     for (final list in [
       counts['checkRunCountsByState'],
       counts['statusContextCountsByState'],
@@ -464,21 +469,24 @@ const _failed = {'FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'};
         if (each case {
           'state': final String state,
           'count': final int count,
-        } when states.contains(state))
+        } when takes(state))
           count,
   ].fold(0, (sum, count) => sum + count);
+  int ended(ReviewChecksState stands) =>
+      of((state) => CheckEnd.of(state)?.stands == stands);
   final checks =
       (counts['checkRunCount'] as int? ?? 0) +
       (counts['statusContextCount'] as int? ?? 0);
   return (
     checks: checks,
-    done: checks - of(_running),
-    failed: of(_failed),
+    done: checks - of(_running.contains),
+    failed: ended(ReviewChecksState.failed),
+    cancelled: ended(ReviewChecksState.cancelled),
   );
 }
 
-/// The first check that failed of [commit], as [firstFailuresQuery] gives
-/// one, by its name, as [checksOf] picks it; null for none. Not [whole] when
+/// The first check that failed of [commit], else the first cancelled, as
+/// [firstFailuresQuery] gives them, by its name, as [checksOf] picks it; null for none. Not [whole] when
 /// it has more suites than were read.
 ({String? name, bool whole}) failuresIn(Map<String, Object?> commit) {
   final suites = commit['checkSuites'];
@@ -491,7 +499,10 @@ const _failed = {'FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'};
       checkRowsOf(
         [
           for (final suite in _nodesOf(suites))
-            for (final run in _nodesOf(suite['checkRuns']))
+            for (final run in [
+              ..._nodesOf(suite['checkRuns']),
+              ..._nodesOf(suite['cancelled']),
+            ])
               {
                 'name': run['name'],
                 'status': 'completed',

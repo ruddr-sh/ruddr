@@ -13,8 +13,19 @@ abstract interface class CheckCounts {
   int get runningChecks;
   int get failedChecks;
 
-  /// The first that failed, by its name; null while none did.
+  /// How many were cancelled before they ended (S897), apart from those that
+  /// failed.
+  int get cancelledChecks;
+
+  /// The first that failed, else the first cancelled, by its name; null while
+  /// none did.
   String? get failingCheck;
+}
+
+/// Whether any of a PR's checks failed or was cancelled, which GitHub counts
+/// together as not successful (S897).
+extension CheckCountsEnd on CheckCounts {
+  bool get notSuccessful => failedChecks > 0 || cancelledChecks > 0;
 }
 
 /// How a check of a PR stands (S698).
@@ -22,12 +33,15 @@ enum ReviewChecksState {
   /// It failed, timed out or never started, as the lane counts one failed.
   failed,
 
+  /// It was cancelled before it ended (S897).
+  cancelled,
+
   /// It runs, or waits its turn.
   running,
   passed,
   skipped,
 
-  /// It ended and is none of those, as one cancelled.
+  /// It ended and is none of those, as one GitHub calls neutral.
   neutral,
 }
 
@@ -91,6 +105,7 @@ class ReviewChecks implements CheckCounts {
     required this.checks,
     this.runningChecks = 0,
     this.failedChecks = 0,
+    this.cancelledChecks = 0,
     this.failingCheck,
     this.rows = const [],
   });
@@ -106,14 +121,16 @@ class ReviewChecks implements CheckCounts {
   @override
   final int failedChecks;
   @override
+  final int cancelledChecks;
+  @override
   final String? failingCheck;
 
   /// Each of them, in no order of its own ([standing]).
   final List<ReviewChecksRow> rows;
 
   /// Those that stand as [state], in the order the review lists them: what
-  /// failed by when it ended, the soonest first, as the lane names the
-  /// first; what runs by when it began, those waiting their turn last; any
+  /// failed or was cancelled by when it ended, the soonest first, as the lane
+  /// names the first; what runs by when it began, those waiting their turn last; any
   /// other by its name.
   List<ReviewChecksRow> standing(ReviewChecksState state) =>
       [
@@ -121,7 +138,8 @@ class ReviewChecks implements CheckCounts {
           if (row.state == state) row,
       ]..sort((a, b) {
         final by = switch (state) {
-          ReviewChecksState.failed => _byTime(a.endedAt, b.endedAt),
+          ReviewChecksState.failed ||
+          ReviewChecksState.cancelled => _byTime(a.endedAt, b.endedAt),
           ReviewChecksState.running => _byTime(a.startedAt, b.startedAt),
           _ => 0,
         };
@@ -139,6 +157,7 @@ class ReviewChecks implements CheckCounts {
       checks: move.checks,
       runningChecks: move.runningChecks,
       failedChecks: move.failedChecks,
+      cancelledChecks: move.cancelledChecks,
       failingCheck: move.failingCheck,
       rows: List.unmodifiable([
         for (final row in rows)
@@ -155,6 +174,7 @@ class ReviewChecks implements CheckCounts {
       other.checks == checks &&
       other.runningChecks == runningChecks &&
       other.failedChecks == failedChecks &&
+      other.cancelledChecks == cancelledChecks &&
       other.failingCheck == failingCheck &&
       listEquals(other.rows, rows);
 
@@ -164,6 +184,7 @@ class ReviewChecks implements CheckCounts {
     checks,
     runningChecks,
     failedChecks,
+    cancelledChecks,
     failingCheck,
     Object.hashAll(rows),
   );
@@ -179,6 +200,7 @@ class ReviewChecksMove implements CheckCounts {
     required this.checks,
     this.runningChecks = 0,
     this.failedChecks = 0,
+    this.cancelledChecks = 0,
     this.failingCheck,
     this.moved = const [],
     this.gone = const [],
@@ -191,6 +213,8 @@ class ReviewChecksMove implements CheckCounts {
   final int runningChecks;
   @override
   final int failedChecks;
+  @override
+  final int cancelledChecks;
   @override
   final String? failingCheck;
   final List<ReviewChecksRow> moved;

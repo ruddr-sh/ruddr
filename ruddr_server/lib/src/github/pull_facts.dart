@@ -5,6 +5,7 @@
 library;
 
 import '../generated/protocol.dart';
+import 'check_end.dart';
 
 /// dependabot's login, which starts on every Collaborators list (github.md,
 /// *Bots follow their association, except dependabot*).
@@ -41,30 +42,44 @@ PullRequestLane laneOf(
 }
 
 /// A head's CI: how many checks it has, how many of them are done, how
-/// many failed, and the first that failed, by its name.
-typedef PullChecks = ({int checks, int done, int failed, String? failing});
-
-/// The conclusions of a check run that fail it.
-const _failing = {'failure', 'timed_out', 'startup_failure'};
+/// many failed, how many were cancelled (S897), and the first that failed,
+/// else the first cancelled, by its name.
+typedef PullChecks = ({
+  int checks,
+  int done,
+  int failed,
+  int cancelled,
+  String? failing,
+});
 
 /// The CI of a head, counted from its [rows] ([checkRowsOf]): done once one
-/// no longer runs. The first that failed is the first of [failedFirst].
+/// no longer runs. The first that failed is the first of [failedFirst], and
+/// the first cancelled is told so.
 PullChecks checksOf(List<ReviewChecksRow> rows) {
   final failed = failedFirst(rows);
+  final cancelled = _endedFirst(rows, ReviewChecksState.cancelled);
   return (
     checks: rows.length,
     done: rows.where((row) => row.state != ReviewChecksState.running).length,
     failed: failed.length,
-    failing: failed.firstOrNull?.name,
+    cancelled: cancelled.length,
+    failing: (failed.firstOrNull ?? cancelled.firstOrNull)?.name,
   );
 }
 
 /// Those of [rows] that failed, the one that finished first before the
 /// others, then by their names; those whose end GitHub doesn't tell last.
 List<ReviewChecksRow> failedFirst(List<ReviewChecksRow> rows) =>
+    _endedFirst(rows, ReviewChecksState.failed);
+
+/// Those of [rows] that ended as [state], in [failedFirst]'s order.
+List<ReviewChecksRow> _endedFirst(
+  List<ReviewChecksRow> rows,
+  ReviewChecksState state,
+) =>
     [
       for (final row in rows)
-        if (row.state == ReviewChecksState.failed) row,
+        if (row.state == state) row,
     ]..sort(
       (a, b) => switch ((a.endedAt, b.endedAt)) {
         (final at?, final other?) when !at.isAtSameMomentAs(other) =>
@@ -78,9 +93,9 @@ List<ReviewChecksRow> failedFirst(List<ReviewChecksRow> rows) =>
 /// A head's checks, from its check runs as GitHub lists them
 /// (`commits/{sha}/check-runs`, the latest of each) and its commit
 /// statuses (`commits/{sha}/status`'s `statuses`): each one check, a run
-/// while it isn't completed, or a status while it's `pending`, running. A
-/// failure, a time out or a start that failed fails a run, as `failure`
-/// and `error` do a status.
+/// while it isn't completed, or a status while it's `pending`, running, and
+/// each that ended as [CheckEnd] has it; neutral where GitHub's word for it
+/// isn't known.
 List<ReviewChecksRow> checkRowsOf(
   List<Object?> runs,
   List<Object?> statuses,
@@ -90,14 +105,9 @@ List<ReviewChecksRow> checkRowsOf(
       ReviewChecksRow(
         id: 'run/${run['id'] ?? name}',
         name: name,
-        state: switch ((run['status'], run['conclusion'])) {
-          ('completed', final conclusion) when _failing.contains(conclusion) =>
-            ReviewChecksState.failed,
-          ('completed', 'success') => ReviewChecksState.passed,
-          ('completed', 'skipped') => ReviewChecksState.skipped,
-          ('completed', _) => ReviewChecksState.neutral,
-          _ => ReviewChecksState.running,
-        },
+        state: run['status'] == 'completed'
+            ? _standsBy(run['conclusion'])
+            : ReviewChecksState.running,
         // GitHub dates a run that waits its turn too, as it was asked for.
         startedAt: switch (run['status']) {
           'completed' || 'in_progress' => _timeOf(run['started_at']),
@@ -113,12 +123,9 @@ List<ReviewChecksRow> checkRowsOf(
       ReviewChecksRow(
         id: 'status/$name',
         name: name,
-        state: switch (status['state']) {
-          'pending' => ReviewChecksState.running,
-          'success' => ReviewChecksState.passed,
-          'failure' || 'error' => ReviewChecksState.failed,
-          _ => ReviewChecksState.neutral,
-        },
+        state: status['state'] == 'pending'
+            ? ReviewChecksState.running
+            : _standsBy(status['state']),
         startedAt: status['state'] == 'pending'
             ? _timeOf(status['created_at'])
             : null,
@@ -128,6 +135,10 @@ List<ReviewChecksRow> checkRowsOf(
         url: status['target_url'] as String?,
       ),
 ];
+
+/// How a check GitHub ended by [word] stands.
+ReviewChecksState _standsBy(Object? word) =>
+    CheckEnd.of(word)?.stands ?? ReviewChecksState.neutral;
 
 /// [at], a time in GitHub's shape, in UTC; null for none.
 DateTime? _timeOf(Object? at) =>
@@ -150,7 +161,7 @@ String? failedStepOf(Object? job) => switch (job) {
       if (step case {
         'name': final String name,
         'conclusion': final ended,
-      } when _failing.contains(ended))
+      } when _standsBy(ended) == ReviewChecksState.failed)
         name,
   ].firstOrNull,
   _ => null,

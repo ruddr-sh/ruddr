@@ -23,6 +23,7 @@ abstract class ReviewChecksMove
     required this.checks,
     required this.runningChecks,
     required this.failedChecks,
+    this.cancelledChecks,
     this.failingCheck,
     required this.moved,
     required this.gone,
@@ -33,6 +34,7 @@ abstract class ReviewChecksMove
     required int checks,
     required int runningChecks,
     required int failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     required List<_irktpmlt.ReviewChecksRow> moved,
     required List<String> gone,
@@ -44,6 +46,7 @@ abstract class ReviewChecksMove
       checks: jsonSerialization['checks'] as int,
       runningChecks: jsonSerialization['runningChecks'] as int,
       failedChecks: jsonSerialization['failedChecks'] as int,
+      cancelledChecks: jsonSerialization['cancelledChecks'] as int?,
       failingCheck: jsonSerialization['failingCheck'] as String?,
       moved: _i9eg9cwp.Protocol().deserialize<List<_irktpmlt.ReviewChecksRow>>(
         jsonSerialization['moved'],
@@ -63,6 +66,8 @@ abstract class ReviewChecksMove
 
   int failedChecks;
 
+  int? cancelledChecks;
+
   String? failingCheck;
 
   /// Each check that's new or moved, whole, in place of its id's.
@@ -79,6 +84,7 @@ abstract class ReviewChecksMove
     int? checks,
     int? runningChecks,
     int? failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     List<_irktpmlt.ReviewChecksRow>? moved,
     List<String>? gone,
@@ -91,6 +97,7 @@ abstract class ReviewChecksMove
       'checks': checks,
       'runningChecks': runningChecks,
       'failedChecks': failedChecks,
+      if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'moved': moved.toJson(valueToJson: (v) => v.toJson()),
       'gone': gone.toJson(),
@@ -105,6 +112,7 @@ abstract class ReviewChecksMove
       'checks': checks,
       'runningChecks': runningChecks,
       'failedChecks': failedChecks,
+      if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'moved': moved.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'gone': gone.toJson(),
@@ -125,6 +133,7 @@ class _ReviewChecksMoveImpl extends ReviewChecksMove {
     required int checks,
     required int runningChecks,
     required int failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     required List<_irktpmlt.ReviewChecksRow> moved,
     required List<String> gone,
@@ -133,6 +142,7 @@ class _ReviewChecksMoveImpl extends ReviewChecksMove {
          checks: checks,
          runningChecks: runningChecks,
          failedChecks: failedChecks,
+         cancelledChecks: cancelledChecks,
          failingCheck: failingCheck,
          moved: moved,
          gone: gone,
@@ -147,6 +157,7 @@ class _ReviewChecksMoveImpl extends ReviewChecksMove {
     int? checks,
     int? runningChecks,
     int? failedChecks,
+    Object? cancelledChecks = _Undefined,
     Object? failingCheck = _Undefined,
     List<_irktpmlt.ReviewChecksRow>? moved,
     List<String>? gone,
@@ -156,6 +167,9 @@ class _ReviewChecksMoveImpl extends ReviewChecksMove {
       checks: checks ?? this.checks,
       runningChecks: runningChecks ?? this.runningChecks,
       failedChecks: failedChecks ?? this.failedChecks,
+      cancelledChecks: cancelledChecks is int?
+          ? cancelledChecks
+          : this.cancelledChecks,
       failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
       moved: moved ?? this.moved.map((e0) => e0.copyWith()).toList(),
       gone: gone ?? this.gone.map((e0) => e0).toList(),

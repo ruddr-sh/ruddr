@@ -18,12 +18,16 @@ enum ReviewChecksState implements _is.SerializableModel {
   /// failed.
   failed,
 
+  /// It was cancelled before it ended (S897): counted apart from what
+  /// failed. An app from before it reads one as neutral.
+  cancelled,
+
   /// It runs, or waits its turn.
   running,
   passed,
   skipped,
 
-  /// It ended and is none of those: neutral, cancelled, stale, or waiting
+  /// It ended and is none of those: neutral, stale, or waiting
   /// for someone's action.
   neutral,
   unknown;
@@ -32,6 +36,8 @@ enum ReviewChecksState implements _is.SerializableModel {
     switch (name) {
       case 'failed':
         return ReviewChecksState.failed;
+      case 'cancelled':
+        return ReviewChecksState.cancelled;
       case 'running':
         return ReviewChecksState.running;
       case 'passed':

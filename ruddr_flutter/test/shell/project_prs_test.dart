@@ -517,6 +517,33 @@ void main() {
   );
 
   group(
+    "Given a Collaborators lane of dependabot's #2, #3 and #4, #3 failing CI and #4's checks cancelled with none failed (S897),",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(2, days: 8, dependabot: true),
+          pr(3, days: 7, dependabot: true, failedChecks: 2, cancelledChecks: 1),
+          pr(4, days: 6, dependabot: true, cancelledChecks: 2),
+        ]),
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        'then the upgrades fold reads 3 upgrades, by dependabot · 1 failing CI, 1 with CI cancelled.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(laneRead(tester), [
+            '3 upgrades, by dependabot · 1 failing CI, 1 with CI cancelled',
+          ]);
+        },
+      );
+    },
+  );
+
+  group(
     "Given a Collaborators lane of #1, dependabot's #2, #3 and #4, #3 alone failing CI, and the drafts #5 and #6, #6 Review requested of you,",
     () {
       late FakeBackend backend;
@@ -1539,6 +1566,52 @@ void main() {
           expect(
             rowRead(tester, 1).sublist(5, 7).join(' / '),
             '✕ Unit tests / 1 of 20 failed',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given harbor on GitHub with #1, 2 of its 20 checks cancelled, Nightly first, and #2, 3 of its 20 failed, Unit tests first, and 2 cancelled (S897),',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = HarborPulls.backend([
+          pr(
+            1,
+            days: 2,
+            checks: 20,
+            cancelledChecks: 2,
+            failingCheck: 'Nightly',
+          ),
+          pr(
+            2,
+            days: 3,
+            checks: 20,
+            failedChecks: 3,
+            cancelledChecks: 2,
+            failingCheck: 'Unit tests',
+          ),
+        ]),
+      );
+
+      testWidgets(
+        'when its PRs show, '
+        'then #1 reads ✕ Nightly over 2 of 20 cancelled, and #2 ✕ Unit tests over 3 of 20 failed, 2 cancelled.',
+        (tester) async {
+          await startOnHarbor(tester, backend);
+
+          expect(
+            [
+              for (final number in [1, 2])
+                rowRead(tester, number).sublist(5, 7).join(' / '),
+            ],
+            [
+              '✕ Nightly / 2 of 20 cancelled',
+              '✕ Unit tests / 3 of 20 failed, 2 cancelled',
+            ],
           );
         },
       );

@@ -26,6 +26,10 @@ String issueAsk(int number) => 'Work on #$number$_issue';
 String failedCheckAsk(String name, int? number) =>
     '$name failed${_on(number)}$_failed';
 
+/// [failedCheckAsk], for a check that was cancelled (S897).
+String cancelledCheckAsk(String name, int? number) =>
+    '$name was cancelled${_on(number)}$_failed';
+
 /// [failedCheckAsk], for a check that still runs.
 String runningCheckAsk(String name, int? number) =>
     '$name still runs${_on(number)}$_running';
@@ -37,6 +41,7 @@ String endedCheckAsk(String name, int? number) => '$name${_on(number)}$_ended';
 /// whichever way the check stands.
 List<String> checkAsks(String name, int? number) => [
   failedCheckAsk(name, number),
+  cancelledCheckAsk(name, number),
   runningCheckAsk(name, number),
   endedCheckAsk(name, number),
 ];
