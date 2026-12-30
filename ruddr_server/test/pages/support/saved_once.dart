@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 /// Runs [body], the thread file at [path] taking its first save alone, as
@@ -45,10 +44,9 @@ final class _SavedNever implements File {
   String get path => _file.path;
 
   @override
-  Future<File> writeAsString(
-    String contents, {
+  Future<File> writeAsBytes(
+    List<int> bytes, {
     FileMode mode = FileMode.write,
-    Encoding encoding = utf8,
     bool flush = false,
   }) => throw FileSystemException(
     'Cannot open file',
@@ -76,17 +74,11 @@ final class _SavedOnce implements File {
   String get path => _file.path;
 
   @override
-  Future<File> writeAsString(
-    String contents, {
+  Future<File> writeAsBytes(
+    List<int> bytes, {
     FileMode mode = FileMode.write,
-    Encoding encoding = utf8,
     bool flush = false,
-  }) => _file.writeAsString(
-    contents,
-    mode: mode,
-    encoding: encoding,
-    flush: flush,
-  );
+  }) => _file.writeAsBytes(bytes, mode: mode, flush: flush);
 
   @override
   Future<File> rename(String newPath) async {

@@ -601,6 +601,7 @@ final class DecisionService {
   /// again.
   late final _threads = HeldThreads(
     (lines) => _PullGitHub.postedOnce(_edited(lines)),
+    log: _log,
   );
 
   /// Each decision's latest version's Markdown, by its folder's path
@@ -4249,6 +4250,7 @@ final class DecisionService {
         final number = _numberOf(entry['id']);
         return number > last ? number : last;
       }) +
+      ThreadView.lostAfter(thread) +
       1;
 
   /// [markdown] without its blank lines at either end.

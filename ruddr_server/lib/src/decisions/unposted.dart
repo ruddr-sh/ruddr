@@ -464,7 +464,7 @@ final class _Unposted {
       back.add({
         for (final MapEntry(:key, :value) in draft.entries)
           if (key != 'sendId') key: value,
-        'id': 'n${PageService._nextNumber([...thread, ...back])}',
+        'id': 'n${PageService._nextNumber(thread) + back.length}',
         'restores': draft['id'],
       });
     }

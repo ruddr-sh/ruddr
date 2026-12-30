@@ -563,7 +563,8 @@ final class ThreadService implements ThreadIndex {
     ];
     if (rows.isEmpty) return const [];
     final said = await _saidIn([
-      for (final row in rows) _fileOf(row),
+      // Read in an isolate of its own, which the log can't go to.
+      for (final row in rows) ThreadFile(_pathOf(row)),
     ], transcripts.readAside);
     return [
       for (final (index, row) in rows.indexed)
@@ -2051,9 +2052,20 @@ final class ThreadService implements ThreadIndex {
     ),
   );
 
-  /// [row]'s file of its agent's messages, as a page's thread is kept.
-  ThreadFile _fileOf(ChatThread row) =>
-      ThreadFile('$directory/threads/${row.chatId}/t${row.number}.jsonl');
+  /// [row]'s file of its agent's messages, as a page's thread is kept: read
+  /// at each ask, the lines that can't be read logged once.
+  ThreadFile _fileOf(ChatThread row) => ThreadFile(
+    _pathOf(row),
+    log: (message) {
+      if (_lostTold.add(message)) _log(message);
+    },
+  );
+
+  String _pathOf(ChatThread row) =>
+      '$directory/threads/${row.chatId}/t${row.number}.jsonl';
+
+  /// What was logged of the lines of its files that can't be read.
+  final _lostTold = <String>{};
 
   /// [row]'s agent's messages through `ruddr thread`, as its pages draw
   /// them: each its agent's words, marked with it, numbered from 1 in the
