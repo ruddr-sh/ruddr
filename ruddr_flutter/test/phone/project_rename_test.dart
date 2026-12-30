@@ -66,16 +66,17 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('when its ⋮ is tapped, '
-        'then its sheet holds Rename… and Colour…, with no New chat.', (
-      tester,
-    ) async {
-      await showOverview(tester);
+    testWidgets(
+      'when its ⋮ is tapped, '
+      'then its sheet holds Rename…, Colour…, Archive and Delete…, with no New chat.',
+      (tester) async {
+        await showOverview(tester);
 
-      await tapAndSettle(tester, screenMore);
+        await tapAndSettle(tester, screenMore);
 
-      expect(menuShown(tester), 'Rename…, Colour…');
-    });
+        expect(menuShown(tester), 'Rename…, Colour…, —, Archive, Delete…');
+      },
+    );
 
     testWidgets(
       'when Rename… is chosen in its ⋮, '

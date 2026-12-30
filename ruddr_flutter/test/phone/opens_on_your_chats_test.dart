@@ -35,7 +35,9 @@ import 'package:ruddr_flutter/src/shell/send_to.dart';
 import '../backend/bring_in_wire_test.dart' show designPagesOnTheWire;
 import '../backend/decisions_test.dart'
     show decisionsOf, p3Row, p8Row, p8Snapshot;
-import '../backend/projects_test.dart' show larchView;
+import '../backend/project_colours_test.dart'
+    show projectsSnapshot, weatherAppView;
+import '../backend/projects_test.dart' show larchView, pebbleSyncView;
 import '../backend/server_backend_test.dart' show searchRow, snapshotOf;
 import '../shell/attention_test.dart' show inThread;
 import '../support/app.dart' show drawingClock;
@@ -686,6 +688,33 @@ void main() {
         ),
         (1, 0),
       );
+    },
+  );
+
+  testWidgets(
+    'Given a phone that kept pebble_sync and weather_app, Ruddr open on it, '
+    'when its PC says that weather_app was deleted, and Ruddr goes behind, '
+    'then the phone keeps pebble_sync alone.',
+    (tester) async {
+      final phone = KeptPhone();
+      final (kept, deleted) = (pebbleSyncView(), weatherAppView());
+      await tester.runAsync(
+        () => phone.left(
+          lists: _lists.copyWith(
+            projects: {kept.id: kept, deleted.id: deleted},
+          ),
+        ),
+      );
+      final api = FakeApi()..projectViews = [kept, deleted];
+      await _open(tester, phone, api);
+
+      await _tells(
+        tester,
+        () => api.tellProjects(projectsSnapshot([pebbleSyncView()])),
+      );
+      final lists = await _behindThenKept(tester, phone);
+
+      expect(lists.projects!.keys, [kept.id]);
     },
   );
 

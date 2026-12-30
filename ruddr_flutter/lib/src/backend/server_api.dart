@@ -421,6 +421,26 @@ abstract interface class ServerApi {
   /// `projects.rename(projectId, name)` (S129).
   Future<wire.ProjectView> renameProject(int projectId, String name);
 
+  /// `projects.archive(projectId)`, and `projects.reopen(projectId)` (S837).
+  Future<void> archiveProject(int projectId);
+  Future<void> reopenProject(int projectId);
+
+  /// `projects.deletion(projectId)` (S837): what its delete takes along.
+  Future<wire.ProjectDeletion> projectDeletion(int projectId);
+
+  /// `projects.delete(projectId)` (S837).
+  Future<void> deleteProject(int projectId);
+
+  /// `projects.folderFits(projectId, folder)` (S837).
+  Future<wire.ProjectFit> folderFits(int projectId, String folder);
+
+  /// `projects.pointAt(projectId, folder, yes)` (S837).
+  Future<wire.ProjectView> pointProjectAt(
+    int projectId,
+    String folder, {
+    String? yes,
+  });
+
   /// `projects.folders()`: New project's folders.
   Future<List<wire.ProjectFolder>> projectFolders();
 
@@ -2869,6 +2889,33 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ProjectView> renameProject(int projectId, String name) =>
       client.projects.rename(projectId, name);
+
+  @override
+  Future<void> archiveProject(int projectId) =>
+      client.projects.archive(projectId);
+
+  @override
+  Future<void> reopenProject(int projectId) =>
+      client.projects.reopen(projectId);
+
+  @override
+  Future<wire.ProjectDeletion> projectDeletion(int projectId) =>
+      client.projects.deletion(projectId);
+
+  @override
+  Future<void> deleteProject(int projectId) =>
+      client.projects.delete(projectId);
+
+  @override
+  Future<wire.ProjectFit> folderFits(int projectId, String folder) =>
+      client.projects.folderFits(projectId, folder);
+
+  @override
+  Future<wire.ProjectView> pointProjectAt(
+    int projectId,
+    String folder, {
+    String? yes,
+  }) => client.projects.pointAt(projectId, folder, yes: yes);
 
   @override
   Future<List<wire.ProjectFolder>> projectFolders() =>

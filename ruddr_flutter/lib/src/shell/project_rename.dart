@@ -261,7 +261,10 @@ class RenameSheet extends ConsumerWidget {
     final phone = Popover.inSheet(context);
     final from = project.folder;
     final to = '${from.substring(0, from.lastIndexOf('/'))}/$name';
-    final agents = projectCounts(chats, project.id).agents;
+    final agents = projectCounts([
+      for (final chat in chats)
+        if (!chat.archived) chat,
+    ], project).agents;
     final pause = switch (agents) {
       0 => null,
       1 => 'Its agent pauses while it moves, and resumes there as it ran.',

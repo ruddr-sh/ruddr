@@ -345,18 +345,22 @@ final quickNoteProjectProvider = Provider<Project?>((ref) {
 
 /// The project a note files into, its chip having chosen [picked] and [last]
 /// the one you used last, as [look] reads the rest: the dialog's notifier
-/// reads it as it keeps the note, and its chip watches it.
+/// reads it as it keeps the note, and its chip watches it. One you archived
+/// takes it only while you look at it, or picked it.
 Project? _filesInto(
   T Function<T>(ProviderListenable<T> provider) look, {
   required ProjectId? picked,
   required ProjectId? last,
 }) {
   final projects = look(projectsProvider).value ?? const <Project>[];
+  final away = look(archivedProjectsProvider);
   final id =
       picked ??
       look(projectInViewProvider) ??
-      last ??
-      byActivity(look(chatsProvider).value ?? const []).firstOrNull?.projectId;
+      (away.contains(last) ? null : last) ??
+      byActivity(
+        look(chatsProvider).value ?? const [],
+      ).where((chat) => !away.contains(chat.projectId)).firstOrNull?.projectId;
   return projects.where((project) => project.id == id).firstOrNull;
 }
 

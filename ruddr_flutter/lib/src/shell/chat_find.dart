@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart'
-    show agentProvider, drawnChats, projectsProvider;
+    show agentProvider, archivedProjectsProvider, drawnChats, projectsProvider;
 import '../model/chat.dart';
 import '../model/chat_find.dart' show FoundKind, MessagesIn;
 import '../model/project.dart';
@@ -62,6 +62,7 @@ final projectsFindProvider = NotifierProvider<FindText, String>(FindText.new);
       project: null,
       choices: choices,
       needing: ref.watch(neededThoughHiddenProvider),
+      away: ref.watch(archivedProjectsProvider),
     ),
     focus: choices.lens == ChatsLens.focus,
   );

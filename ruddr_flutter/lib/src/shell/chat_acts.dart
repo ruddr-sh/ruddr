@@ -4,6 +4,7 @@ import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/chat_model.dart';
+import '../model/project.dart' show Project;
 import '../model/thread.dart' show Pause, ThreadItem;
 
 // What your acts on a chat make of its row, as the server will once it
@@ -290,34 +291,40 @@ List<Touch<Chat>> archiving(
   ChatId chat,
   List<Chat>? chats, {
   required DateTime at,
-}) => [
-  for (final each in _teamOf(chat, chats))
+}) => [for (final each in _teamOf(chat, chats)) chatPutAway(each, at)];
+
+/// [chat] archived [at], by its own Archive, its coordinator's or its
+/// project's: [withProject], [at] stands whatever its row says until the
+/// project's is told too, as the two are one instant ([Project.putAway]).
+Touch<Chat> chatPutAway(ChatId chat, DateTime at, {bool withProject = false}) =>
     Touch(
       chatActs,
-      each,
+      chat,
       makes: (row) => row.copyWith(
-        archivedAt: row.archivedAt ?? at,
+        archivedAt: withProject ? at : row.archivedAt ?? at,
         pausedAt: row.pausedAt ?? at,
         asleep: false,
         pausing: false,
         resuming: false,
       ),
       shows: (row) => row.archived,
-    ),
-];
+    );
 
 /// Archived [chat] reopened, a coordinator's members with it, as [chats]
 /// list them: back in its place from the frame you reopen it, its session
 /// resuming.
 List<Touch<Chat>> reopening(ChatId chat, List<Chat>? chats) => [
-  for (final each in _teamOf(chat, chats))
-    Touch(
-      chatActs,
-      each,
-      makes: (row) => row.copyWith(archivedAt: null, resuming: row.paused),
-      shows: (row) => !row.archived,
-    ),
+  for (final each in _teamOf(chat, chats)) chatBack(each),
 ];
+
+/// Archived [chat] back, its session resuming, by its own Reopen, its
+/// coordinator's or its project's.
+Touch<Chat> chatBack(ChatId chat) => Touch(
+  chatActs,
+  chat,
+  makes: (row) => row.copyWith(archivedAt: null, resuming: row.paused),
+  shows: (row) => !row.archived,
+);
 
 /// [chat] deleted, a coordinator's members with it, as [chats] list them:
 /// gone from the frame you delete it.

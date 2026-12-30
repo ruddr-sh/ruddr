@@ -31,7 +31,8 @@ import 'page_screen.dart';
 /// its glass (github.md, *Pull requests on the phone*, *Issues on the
 /// phone*; A472, A473). ← brings Projects
 /// back. The Overview's is the project's own: its name under Overview
-/// renames it ([ProjectName]), Renaming… after it while it does, and ⋮
+/// renames it ([ProjectName]), Renaming… after it while it does, Reopen
+/// stands before ⋮ in one you archived ([ReopenProject]), and ⋮
 /// holds the project's menu ([ProjectMenuButton]; navigation.md, *Doors,
 /// menus and keys*, the phone), with no +: a new chat comes from Home's +
 /// in Chats (navigation.md, *One + per page*).
@@ -80,6 +81,7 @@ class ProjectScreen extends StatelessWidget {
     findAsGlass: page == ProjectPage.issues,
     actions: switch (page) {
       ProjectPage.overview => [
+        ReopenProject(project: project),
         ProjectMenuButton(project: project.id, appBar: true),
       ],
       ProjectPage.pages => const [PagesStyleButton()],

@@ -549,6 +549,7 @@ class _ViewsOf extends HookConsumerWidget {
       project: project,
       choices: choices,
       needing: ref.watch(neededThoughHiddenProvider),
+      away: ref.watch(archivedProjectsProvider),
     );
     final focus = !projects && choices.lens == ChatsLens.focus;
     final divider = PixelLine(margin: sizes.divider, color: palette.line);

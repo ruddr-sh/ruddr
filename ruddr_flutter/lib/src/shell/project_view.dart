@@ -60,9 +60,11 @@ import 'notes_state.dart';
 import 'open_chat.dart';
 import 'pause.dart' show startingLabel;
 import 'post_issue.dart';
+import 'project_acts.dart';
 import 'project_choice_menu.dart';
 import 'project_colour.dart';
 import 'project_decisions.dart';
+import 'project_gone.dart';
 import 'project_issues.dart' show IssueTabSwitch, IssuesFind, ProjectIssuesList;
 import 'project_prs.dart';
 import 'project_rename.dart';
@@ -593,17 +595,25 @@ class _TerminalsHeader extends ConsumerWidget {
   );
 }
 
+/// Whether [chat], one of [project]'s, stands among its Overview's chats, and
+/// not under their Archived foot: one you haven't archived, and, in a project
+/// you archived, one its Archive put away, as the project opens as it was
+/// (agents.md, *A project you're done with*).
+bool standsIn(Project project, Chat chat) =>
+    !chat.archived || project.putAway(chat);
+
 /// How many chats and agents [project] has among [chats], as its
-/// Overview's header counts them: its chats listed, but its archived ones
+/// Overview's header counts them: its chats that stand in it ([standsIn]),
+/// but its archived ones
 /// (design page 17, parchived), and each with its members.
-({int chats, int agents}) projectCounts(List<Chat> chats, ProjectId project) {
+({int chats, int agents}) projectCounts(List<Chat> chats, Project project) {
   final its = [
     for (final chat in chats)
-      if (chat.projectId == project) chat,
+      if (chat.projectId == project.id) chat,
   ];
   final listed = [
     for (final chat in listedChats(its))
-      if (!chat.archived) chat,
+      if (standsIn(project, chat)) chat,
   ];
   return (
     chats: listed.length,
@@ -615,7 +625,8 @@ class _TerminalsHeader extends ConsumerWidget {
 
 /// The Overview's header: the project's dot, which opens its colour (A94),
 /// its name, which renames it ([ProjectName]), how many chats and agents it
-/// has and its folder, Renaming… in their place while it renames. It has no
+/// has and its folder, Renaming… in their place while it renames; and at its
+/// end, of a project you archived, Reopen ([ReopenProject]). It has no
 /// +: a new chat comes from Chats' + (navigation.md, *One + per page*).
 class _OverviewHeader extends ConsumerWidget {
   const _OverviewHeader({required this.project});
@@ -626,7 +637,7 @@ class _OverviewHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final (:chats, :agents) = ref.watch(
       chatsProvider.select(
-        (chats) => projectCounts(chats.value ?? const <Chat>[], project.id),
+        (chats) => projectCounts(chats.value ?? const <Chat>[], project),
       ),
     );
     final renaming = ref.watch(projectRenamingProvider(project.id)) != null;
@@ -648,9 +659,36 @@ class _OverviewHeader extends ConsumerWidget {
                 : null,
           ),
         ),
+        ReopenProject(project: project),
       ],
     );
   }
+}
+
+/// Reopen in the head of a project you archived (agents.md, *A project
+/// you're done with*; design page 133), on both devices: it opens in as the
+/// project is archived, and folds away as it's back.
+class ReopenProject extends ConsumerWidget {
+  const ReopenProject({super.key, required this.project});
+
+  final Project project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Fold(
+    axis: Axis.horizontal,
+    fades: true,
+    child: project.archived
+        ? Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Button(
+              label: 'Reopen',
+              small: true,
+              onPressed: () =>
+                  ref.read(projectActionsProvider).reopen(project.id),
+            ),
+          )
+        : null,
+  );
 }
 
 /// A project's Overview (shell.md, *A project's Overview*): the pause sheet's
@@ -669,7 +707,8 @@ class _OverviewHeader extends ConsumerWidget {
 /// that they couldn't be read (loading.md). Once the chats are read, a
 /// project with none says so over Ruddr's face at rest, and where one
 /// starts, Chats' + (github.md, *A view that holds nothing says so with its
-/// face at rest*; L550), until its first comes.
+/// face at rest*; L550), until its first comes. While its folder is gone, its
+/// card stands over them all, with chats or none ([ProjectGoneCard]).
 class ProjectOverview extends ConsumerWidget {
   const ProjectOverview({super.key, required this.project});
 
@@ -703,7 +742,7 @@ class ProjectOverview extends ConsumerWidget {
     return WaitsFor(
       wait:
           wait ??
-          (chats.isNotEmpty
+          (chats.isNotEmpty || project.gone != null
               ? null
               : told
               ? const ViewNone(
@@ -759,7 +798,7 @@ class _OverviewTree extends HookConsumerWidget {
       for (final routine in routines) (routine.name, false),
       if (!phone)
         for (final chat in all)
-          if (!chat.archived) ...[
+          if (standsIn(project, chat)) ...[
             (chat.name, false),
             for (final member in membersOf(chat, found))
               (teamNameOf(member, chat), true),
@@ -787,6 +826,10 @@ class _OverviewTree extends HookConsumerWidget {
       // What Find finds stands from its top.
       of: finding ? null : ProjectPage.overview,
       side: phone ? TreeFaces.phoneSide : ProjectTree.drawnSide,
+      over: switch (project.gone) {
+        final gone? => ProjectGoneCard(project: project, gone: gone),
+        null => null,
+      },
       first: [
         if (waits || routines.isNotEmpty)
           WaitsInPlace(
@@ -812,7 +855,7 @@ class _OverviewTree extends HookConsumerWidget {
       ],
       groups: [
         for (final chat in all)
-          if (!chat.archived)
+          if (standsIn(project, chat))
             (
               chat: chat.id,
               rows: [
@@ -833,7 +876,9 @@ class _OverviewTree extends HookConsumerWidget {
             ),
       ],
       archived: [
-        for (final chat in archivedLatestFirst(all))
+        for (final chat in archivedLatestFirst(
+          all.where((chat) => !project.putAway(chat)),
+        ))
           (
             chat: chat.id,
             rows: [
@@ -914,6 +959,7 @@ class ProjectTree extends HookConsumerWidget {
     required this.project,
     this.of,
     this.side = drawnSide,
+    this.over,
     this.first = const [],
     required this.groups,
     this.archived = const [],
@@ -927,6 +973,10 @@ class ProjectTree extends HookConsumerWidget {
   /// How far in from its sides its rows stand, and how far as drawn.
   final double side;
   static const drawnSide = 24.0;
+
+  /// What stands over them all, with no line under it, as the card of a
+  /// project whose folder is gone; it opens in as it comes, and folds away.
+  final Widget? over;
 
   final List<Widget> first;
   final List<TreeGroup> groups;
@@ -942,6 +992,8 @@ class ProjectTree extends HookConsumerWidget {
     final open = openIn.value == project;
     final palette = Palette.of(context);
     final children = [
+      if (over case final over?)
+        KeyedSubtree(key: const ValueKey('over'), child: over),
       ...first,
       for (final (index, (:chat, :rows)) in groups.indexed) ...[
         if (index > 0 || first.isNotEmpty)

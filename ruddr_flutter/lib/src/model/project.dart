@@ -224,11 +224,127 @@ class RepositoryPulls {
   String toString() => 'RepositoryPulls($repository, open: $open)';
 }
 
+/// A project's folder gone from where it stood (agents.md, *A project whose
+/// folder is gone says so*): where the same repository stands now, among
+/// those New project finds, and whether a link stays at the old place once
+/// the project is pointed at another, as a rename leaves one.
+@immutable
+class FolderGone {
+  const FolderGone({this.foundAt, this.leavesLink = true});
+
+  /// Where the same repository stands, absolute; null where none was found.
+  final String? foundAt;
+
+  /// Whether a link stays at the old place: not where something new stands
+  /// there.
+  final bool leavesLink;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FolderGone &&
+      other.foundAt == foundAt &&
+      other.leavesLink == leavesLink;
+
+  @override
+  int get hashCode => Object.hash(foundAt, leavesLink);
+
+  @override
+  String toString() => 'FolderGone(found: $foundAt, link: $leavesLink)';
+}
+
+/// How a folder suits a project whose own is gone, as the server reads it
+/// before you point the project at it: whether a folder is there; what it
+/// [asks] you once where that isn't the project's own repository, a sentence
+/// to draw as it is, and what it [holds], which your yes takes back to the
+/// server and is never drawn; and why it would refuse it, in its words, as
+/// another project's.
+@immutable
+class FolderFit {
+  const FolderFit({this.there = true, this.asks, this.holds, this.refusal});
+
+  /// No folder there.
+  static const none = FolderFit(there: false);
+
+  final bool there;
+  final String? asks;
+  final String? holds;
+  final String? refusal;
+
+  /// Whether the project can be pointed at it.
+  bool get takes => there && refusal == null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FolderFit &&
+      other.there == there &&
+      other.asks == asks &&
+      other.holds == holds &&
+      other.refusal == refusal;
+
+  @override
+  int get hashCode => Object.hash(there, asks, holds, refusal);
+
+  @override
+  String toString() =>
+      'FolderFit(there: $there, asks: $asks, holds: $holds, $refusal)';
+}
+
+/// What goes with a project you delete, counted (agents.md, *A project
+/// you're done with*): its [chats], each with its team, archived ones too,
+/// its [decisions], [pages] and [notes].
+@immutable
+class ProjectDeletion {
+  const ProjectDeletion({
+    this.chats = 0,
+    this.decisions = 0,
+    this.pages = 0,
+    this.notes = 0,
+  });
+
+  final int chats;
+  final int decisions;
+  final int pages;
+  final int notes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProjectDeletion &&
+      other.chats == chats &&
+      other.decisions == decisions &&
+      other.pages == pages &&
+      other.notes == notes;
+
+  @override
+  int get hashCode => Object.hash(chats, decisions, pages, notes);
+
+  @override
+  String toString() =>
+      'ProjectDeletion($chats chats, $decisions decisions, $pages pages, '
+      '$notes notes)';
+}
+
+/// The projects you use, and those you put away, of a list of them in the
+/// order they were made.
+extension ProjectsPutAway on List<Project> {
+  /// Those not archived, in their order.
+  List<Project> get inUse => [
+    for (final project in this)
+      if (!project.archived) project,
+  ];
+
+  /// Those archived, the latest first, as archived chats stand.
+  List<Project> get putAway => [
+    for (final project in this)
+      if (project.archived) project,
+  ]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+}
+
 /// A project (SPEC §19): a folder its chats run in, named after it, with its
 /// palette, how many notes it has, its rename while one runs, whether its
 /// folder is a git repository's, its repository on GitHub, with your fork's
-/// source beside your fork where its folder holds both, and when you last
-/// opened its flags (A130).
+/// source beside your fork where its folder holds both, when you last
+/// opened its flags (A130), when you archived it, and what's known of its
+/// folder once it's gone.
 @immutable
 class Project {
   const Project({
@@ -242,6 +358,8 @@ class Project {
     this.gitHubFork,
     this.repository = true,
     this.notesMovedAt,
+    this.archivedAt,
+    this.gone,
   });
 
   final ProjectId id;
@@ -281,6 +399,27 @@ class Project {
   /// Its Notes are read again as it changes, though its count stays.
   final DateTime? notesMovedAt;
 
+  /// When you archived it (agents.md, *A project you're done with*): it
+  /// waits at the foot of the projects' list, its chats out of Chats and its
+  /// questions out of Needs you, until Reopen. Each chat that Archive put
+  /// away has this for its own [Chat.archivedAt]; one you had archived
+  /// before keeps its own. Null for every project not archived.
+  final DateTime? archivedAt;
+
+  /// Whether it is archived.
+  bool get archived => archivedAt != null;
+
+  /// What the server knows of its folder once it's gone from [folder]; null
+  /// while it's there.
+  final FolderGone? gone;
+
+  /// Whether its Archive put [chat] away, one of its own: it comes back with
+  /// it, and stands in its Overview as it was meanwhile.
+  bool putAway(Chat chat) =>
+      archivedAt != null &&
+      chat.projectId == id &&
+      chat.archivedAt == archivedAt;
+
   /// Its repository's own name on GitHub, `ruddr` of `owner/ruddr`; null
   /// for none.
   String? get gitHubName => switch (gitHub) {
@@ -293,33 +432,12 @@ class Project {
 
   /// It reading [repository] on GitHub, one of its [gitHubFork]'s two, as
   /// your pick of it leaves it (S673).
-  Project readingGitHub(String repository) => Project(
-    id: id,
-    name: name,
-    folder: folder,
-    palette: palette,
-    notes: notes,
-    renaming: renaming,
-    gitHub: repository,
-    gitHubFork: gitHubFork,
-    repository: this.repository,
-    notesMovedAt: notesMovedAt,
-  );
+  Project readingGitHub(String repository) => _with(gitHub: repository);
 
   /// It with [other]'s count of its notes, and when a note last moved in
   /// or out of it: the newer of two tellings of it (S501).
-  Project withNotesOf(Project other) => Project(
-    id: id,
-    name: name,
-    folder: folder,
-    palette: palette,
-    notes: other.notes,
-    renaming: renaming,
-    gitHub: gitHub,
-    gitHubFork: gitHubFork,
-    repository: repository,
-    notesMovedAt: other.notesMovedAt,
-  );
+  Project withNotesOf(Project other) =>
+      _with(notes: other.notes, notesMovedAt: other.notesMovedAt);
 
   /// It with a note changed in it, or moved into it or out of it, at [at].
   Project withNoteMoved(DateTime at) => _with(notesMovedAt: at);
@@ -327,40 +445,55 @@ class Project {
   /// It drawn in [palette], as a colour tried on it.
   Project withPalette(ProjectPalette palette) => _with(palette: palette);
 
-  Project _with({
-    ProjectPalette? palette,
-    int? notes,
-    DateTime? notesMovedAt,
-  }) => Project(
-    id: id,
-    name: name,
-    folder: folder,
-    palette: palette ?? this.palette,
-    notes: notes ?? this.notes,
-    renaming: renaming,
-    gitHub: gitHub,
-    gitHubFork: gitHubFork,
-    repository: repository,
-    notesMovedAt: notesMovedAt ?? this.notesMovedAt,
-  );
-
   /// It renamed [name], its folder [folder], as the server keeps it once
   /// it moved, or with its [renaming] while it does.
   Project renamed({
     String? name,
     String? folder,
     required ProjectRenaming? renaming,
+  }) => _with(name: name, folder: folder, renaming: renaming);
+
+  /// It put away [at], or with null brought back, as your Archive and your
+  /// Reopen leave it.
+  Project archivedSince(DateTime? at) => _with(archivedAt: at);
+
+  /// It at [folder], which is there, as it's pointed at one.
+  Project standingAt(String folder) => _with(folder: folder, gone: null);
+
+  /// It with its folder gone, as [gone] says, or with null back in its place.
+  Project withGone(FolderGone? gone) => _with(gone: gone);
+
+  static const _same = Object();
+
+  Project _with({
+    String? name,
+    String? folder,
+    ProjectPalette? palette,
+    int? notes,
+    Object? renaming = _same,
+    Object? gitHub = _same,
+    Object? notesMovedAt = _same,
+    Object? archivedAt = _same,
+    Object? gone = _same,
   }) => Project(
     id: id,
     name: name ?? this.name,
     folder: folder ?? this.folder,
-    palette: palette,
-    notes: notes,
-    renaming: renaming,
-    gitHub: gitHub,
+    palette: palette ?? this.palette,
+    notes: notes ?? this.notes,
+    renaming: identical(renaming, _same)
+        ? this.renaming
+        : renaming as ProjectRenaming?,
+    gitHub: identical(gitHub, _same) ? this.gitHub : gitHub as String?,
     gitHubFork: gitHubFork,
     repository: repository,
-    notesMovedAt: notesMovedAt,
+    notesMovedAt: identical(notesMovedAt, _same)
+        ? this.notesMovedAt
+        : notesMovedAt as DateTime?,
+    archivedAt: identical(archivedAt, _same)
+        ? this.archivedAt
+        : archivedAt as DateTime?,
+    gone: identical(gone, _same) ? this.gone : gone as FolderGone?,
   );
 
   @override
@@ -375,7 +508,9 @@ class Project {
       other.gitHub == gitHub &&
       other.gitHubFork == gitHubFork &&
       other.repository == repository &&
-      other.notesMovedAt == notesMovedAt;
+      other.notesMovedAt == notesMovedAt &&
+      other.archivedAt == archivedAt &&
+      other.gone == gone;
 
   @override
   int get hashCode => Object.hash(
@@ -389,6 +524,8 @@ class Project {
     gitHubFork,
     repository,
     notesMovedAt,
+    archivedAt,
+    gone,
   );
 
   @override

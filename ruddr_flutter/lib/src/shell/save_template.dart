@@ -15,6 +15,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import 'chat_menu.dart';
+import 'delete_sheet.dart';
 import 'chat_name.dart';
 import 'new_team.dart';
 import 'roles_view.dart';

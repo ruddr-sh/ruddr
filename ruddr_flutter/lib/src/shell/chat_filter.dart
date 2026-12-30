@@ -22,7 +22,8 @@ import 'rail_state.dart';
 /// The list's filter (design page 1, *Filter and group*, notes 1 and 2): a
 /// button in the rail's header, and in the phone's app bar over Home,
 /// whose popover is titled Projects, with how many of them show, then
-/// each project with its colour and its tick, in the order they were made,
+/// each project you use with its colour and its tick, in the order they were
+/// made,
 /// then Group by project. The ticks narrow the list of chats in Chats to
 /// their projects, and Group by project splits it by them; Needs you always
 /// shows everything, a hidden project's among it
@@ -59,7 +60,7 @@ class ChatFilter extends ConsumerWidget {
         ref.watch(railProvider.select((rail) => rail.view)) ==
         RailView.projects;
     final hidden = hiddenLabel(
-      ref.watch(projectsProvider).value ?? const <Project>[],
+      (ref.watch(projectsProvider).value ?? const <Project>[]).inUse,
       ref.watch(railChoicesProvider),
     );
     return Popover(
@@ -92,7 +93,8 @@ class _FilterPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final projects = ref.watch(projectsProvider).value ?? const <Project>[];
+    final projects =
+        (ref.watch(projectsProvider).value ?? const <Project>[]).inUse;
     final choices = ref.watch(railChoicesProvider);
     final kept = ref.read(railChoicesProvider.notifier);
     final line = PixelLine(

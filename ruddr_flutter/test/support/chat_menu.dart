@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/chat_menu.dart';
+import 'package:ruddr_flutter/src/shell/delete_sheet.dart';
 import 'package:ruddr_flutter/src/shell/menu_toast.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';

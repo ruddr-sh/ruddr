@@ -15,7 +15,8 @@ import '../widgets/whole_pixels.dart';
 
 /// A menu of the projects to choose one from: a new chat's project chip's,
 /// a new note's, and a note's Move to another project (S501). Every
-/// project, in the order of the list at the rail's foot, but the one it
+/// project, in the order of the list at the rail's foot, but those you
+/// archived, unless one is [chosen], and the one it
 /// [leaves] out, as a note's own, the [chosen] one checked; then, where a chat can start in
 /// none ([onNoProject]), as a new chat's can, No project, checked while
 /// it's [noProject] (agents.md, *Chats with no project*); then, where a
@@ -70,7 +71,8 @@ class _ProjectChoiceMenuState extends ConsumerState<ProjectChoiceMenu> {
       width: onTyped == null ? null : 300,
       children: [
         for (final project in projects)
-          if (project.id != widget.leaves)
+          if (project.id != widget.leaves &&
+              (!project.archived || project.id == widget.chosen))
             MenuItem(
               label: project.name,
               chosen: project.id == widget.chosen,

@@ -13,14 +13,17 @@ import '../theme/tokens.dart';
 import '../widgets/beam.dart';
 import '../widgets/control.dart';
 import '../widgets/count_pill.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/wheel_glide.dart' show KeptInSight;
 import 'chat_terminals.dart' show PrintedDot;
 import 'chat_list.dart' show rowGround;
+import 'chat_menu.dart' show ArchivedFoot;
 import 'find_field.dart' show findsIn;
 import 'needs_you.dart';
 import 'project_menu.dart';
@@ -312,9 +315,10 @@ class ProjectViewRow extends StatelessWidget {
   }
 }
 
-/// Those of [projects] a Find looking for [find] finds, by their names.
+/// Those of [projects] a Find looking for [find] finds, by their names, down
+/// the list: those you use, then those under Archived.
 List<Project> projectsFound(List<Project> projects, String find) => [
-  for (final project in projects)
+  for (final project in [...projects.inUse, ...projects.putAway])
     if (findsIn(find, [project.name])) project,
 ];
 
@@ -335,7 +339,13 @@ List<Project> projectsFound(List<Project> projects, String find) => [
 /// and chats (the shell page's phone, note 3). While Home's Find looks for [find] in
 /// Projects, every project whose name holds it, folded or not, and those
 /// alone (L391).
-class ProjectList extends ConsumerWidget {
+///
+/// Unfolded, it ends in the projects you archived (agents.md, *A project
+/// you're done with*; design page 133), as the chats' list ends in its own
+/// ([ArchivedFoot]): how many, which a click opens under it, the latest
+/// first, and folds back up; those a Find finds show open under it, with
+/// nothing to fold. None of them calls you.
+class ProjectList extends HookConsumerWidget {
   const ProjectList({super.key, this.find = '', this.picked});
 
   /// What the rail's Find looks for in Projects, or Home's on the phone.
@@ -354,40 +364,73 @@ class ProjectList extends ConsumerWidget {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final decisions = ref.watch(decisionsProvider).value ?? const <Decision>[];
     final needing = {
-      for (final project in projects)
+      for (final project in projects.inUse)
         if (needsYouIn(project.id, chats, decisions)) project.id,
     };
     final count = needing.where((id) => id != open?.id).length;
     final looks = find.trim().isNotEmpty;
-    final shown = looks
-        ? projectsFound(projects, find)
-        : [
-            for (final project in projects)
-              if (!folded || project.id == open?.id) project,
-          ];
+    final found = looks ? projectsFound(projects, find) : projects;
+    // Folded, the open one alone, an archived one too; with none open, there
+    // is none to fold to.
+    final shown = folded && !looks && open != null ? [open] : found.inUse;
+    final archived = folded && !looks && open != null
+        ? const <Project>[]
+        : found.putAway;
+    final opened = useState(false);
     final selected = looks ? picked ?? open?.id : open?.id;
+    Widget rows(List<Project> projects) => GlideColumn(
+      gap: 1,
+      selected: projects.any((each) => each.id == selected)
+          ? ValueKey(selected)
+          : null,
+      selection: const _RailSelection(),
+      children: [
+        for (final project in projects)
+          ProjectRow(
+            key: ValueKey(project.id),
+            project: project,
+            open: project.id == open?.id,
+            folded: folded,
+            needsYou: needing.contains(project.id),
+            foldedNeeding: project.id == open?.id && folded ? count : 0,
+            onTap: project.id == open?.id
+                ? ref.read(railChoicesProvider.notifier).fold
+                : () => ref
+                      .read(railProvider.notifier)
+                      .pickProject(project.id, overview: !phone),
+          ),
+      ],
+    );
     return Semantics(
       container: true,
       label: 'Projects',
-      child: GlideColumn(
-        gap: 1,
-        selected: selected == null ? null : ValueKey(selected),
-        selection: const _RailSelection(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final project in shown)
-            ProjectRow(
-              key: ValueKey(project.id),
-              project: project,
-              open: project.id == open?.id,
-              folded: folded,
-              needsYou: needing.contains(project.id),
-              foldedNeeding: project.id == open?.id && folded ? count : 0,
-              onTap: project.id == open?.id
-                  ? ref.read(railChoicesProvider.notifier).fold
-                  : () => ref
-                        .read(railProvider.notifier)
-                        .pickProject(project.id, overview: !phone),
-            ),
+          rows(shown),
+          Fold(
+            fades: true,
+            child: archived.isEmpty
+                ? null
+                : KeptInSight(
+                    kept: opened.value,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ArchivedFoot(
+                          count: archived.length,
+                          open: looks || opened.value,
+                          onTap: looks
+                              ? null
+                              : () => opened.value = !opened.value,
+                        ),
+                        Fold(
+                          child: looks || opened.value ? rows(archived) : null,
+                        ),
+                      ],
+                    ),
+                  ),
+          ),
         ],
       ),
     );

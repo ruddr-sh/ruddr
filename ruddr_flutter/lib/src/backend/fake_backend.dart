@@ -5914,6 +5914,7 @@ class FakeBackend implements Backend {
     if (chatMenuRefusal case final refusal?) throw refusal;
     final reopening = _chats.where((each) => each.id == chat).firstOrNull;
     if (reopening == null) return;
+    _bringBack(reopening.projectId);
     final team = {chat, for (final member in reopening.members) member.chat};
     chats = [
       for (final each in _chats)
@@ -6908,6 +6909,180 @@ class FakeBackend implements Backend {
     final renamed = now().renamed(name: named, folder: to, renaming: null);
     tell(renamed);
     return renamed;
+  }
+
+  /// The projects archived, reopened and deleted, in order, and each pointed
+  /// at a folder, with it.
+  final projectArchives = <ProjectId>[];
+  final projectReopens = <ProjectId>[];
+  final projectDeletes = <ProjectId>[];
+  final projectsPointed = <(ProjectId, String, {String? yes})>[];
+
+  /// What an Archive, a Reopen and a Delete of a project, and its pointing
+  /// at a folder, wait for before the server takes them, as from a slow one;
+  /// done at once unless set.
+  Future<void>? projectActsAfter;
+
+  /// The server's words each next one of them is refused in, in order,
+  /// nothing changed.
+  final projectRefusals = <String>[];
+
+  /// What the count of what goes with a project waits for; done at once
+  /// unless set.
+  Future<void>? deletionsAfter;
+
+  /// How each folder suits a project whose own is gone, by its path under
+  /// [home]; one not named is the same repository where there is a folder,
+  /// and no folder otherwise.
+  final folderFit = <String, FolderFit>{};
+
+  void _tellProject(ProjectId project, Project Function(Project told) make) =>
+      projects = [
+        for (final each in _projects) each.id == project ? make(each) : each,
+      ];
+
+  Future<void> _takesProjectAct() async {
+    await projectActsAfter;
+    if (projectRefusals.isNotEmpty) throw Refused(projectRefusals.removeAt(0));
+  }
+
+  /// As the server archives it (S837): it, and each of its chats not
+  /// archived already, from the one instant.
+  @override
+  Future<void> archiveProject(ProjectId project) async {
+    projectArchives.add(project);
+    await _takesProjectAct();
+    final now = _clock.now();
+    final away = {
+      for (final chat in _chats)
+        if (chat.projectId == project && !chat.archived) chat.id,
+    };
+    _tellProject(project, (each) => each.archivedSince(now));
+    chats = [
+      for (final chat in _chats)
+        if (away.contains(chat.id))
+          chat.copyWith(
+            state: AgentState.idle,
+            agentId: null,
+            pausedAt: chat.pausedAt ?? now,
+            asleep: false,
+            archivedAt: now,
+          )
+        else
+          chat,
+    ];
+    _endTerminalsOf(away);
+  }
+
+  /// As the server reopens it (S837): with the chats its Archive put away,
+  /// and none archived before.
+  @override
+  Future<void> reopenProject(ProjectId project) async {
+    projectReopens.add(project);
+    await _takesProjectAct();
+    final back = _projects.firstWhere((each) => each.id == project);
+    final chats = [
+      for (final chat in _chats)
+        if (back.putAway(chat))
+          chat.copyWith(
+            agentId: _newAgent('reopened', chat.id),
+            pausedAt: null,
+            archivedAt: null,
+          )
+        else
+          chat,
+    ];
+    _tellProject(project, (each) => each.archivedSince(null));
+    this.chats = chats;
+  }
+
+  /// Brings [project] back as one of its chats is reopened by itself, or a
+  /// new one starts in it: with that chat alone.
+  void _bringBack(ProjectId? project) {
+    if (project == null) return;
+    if (!_projects.any((each) => each.id == project && each.archived)) return;
+    _tellProject(project, (each) => each.archivedSince(null));
+  }
+
+  @override
+  Future<ProjectDeletion> projectDeletion(ProjectId project) async {
+    await deletionsAfter;
+    final its = [
+      for (final chat in _chats)
+        if (chat.projectId == project) chat,
+    ];
+    return ProjectDeletion(
+      chats: its.where((chat) => chat.coordinator == null).length,
+      decisions: _decisions.where((each) => each.project == project).length,
+      pages: _pages
+          .where(
+            (page) => page.project == project && !page.dropped && !page.review,
+          )
+          .length,
+      notes: _projects.firstWhere((each) => each.id == project).notes,
+    );
+  }
+
+  @override
+  Future<void> deleteProject(ProjectId project) async {
+    projectDeletes.add(project);
+    await _takesProjectAct();
+    final gone = {
+      for (final chat in _chats)
+        if (chat.projectId == project) chat.id,
+    };
+    chats = [
+      for (final chat in _chats)
+        if (!gone.contains(chat.id)) chat,
+    ];
+    _endTerminalsOf(gone);
+    projects = [
+      for (final each in _projects)
+        if (each.id != project) each,
+    ];
+  }
+
+  @override
+  Future<FolderFit> folderFits(ProjectId project, String folder) async {
+    final path = _underHome(await folderHere(folder));
+    return folderFit[path] ??
+        (_foldersThere.contains(path) ? const FolderFit() : FolderFit.none);
+  }
+
+  /// As the server points it (S837): it stands at [folder], and its chats
+  /// with it, once [yes] answers what that folder asks as it is now.
+  @override
+  Future<Project> pointProjectAt(
+    ProjectId project,
+    String folder, {
+    String? yes,
+  }) async {
+    projectsPointed.add((project, folder, yes: yes));
+    await _takesProjectAct();
+    final path = _underHome(await folderHere(folder));
+    if (folderFit[path] case FolderFit(
+      :final asks?,
+      :final holds,
+    ) when holds != yes) {
+      throw Refused(asks);
+    }
+    final from = _projects.firstWhere((each) => each.id == project).folder;
+    _tellProject(project, (each) => each.standingAt(path));
+    chats = [
+      for (final chat in _chats)
+        if (chat.projectId != project)
+          chat
+        else
+          chat.copyWith(
+            folder: switch (chat.folder) {
+              final folder?
+                  when folder == from || folder.startsWith('$from/') =>
+                '$path${folder.substring(from.length)}',
+              final folder => folder,
+            },
+          ),
+    ];
+    return _projects.firstWhere((each) => each.id == project);
   }
 
   /// The projects [chats] are in, as the server lists them when none are

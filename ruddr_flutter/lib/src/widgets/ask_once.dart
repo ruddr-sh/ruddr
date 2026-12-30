@@ -41,6 +41,7 @@ class AskOnce extends StatefulWidget {
     required this.title,
     required this.words,
     this.room,
+    this.waits = false,
     this.more,
     required this.yes,
     this.look = ButtonLook.negative,
@@ -61,6 +62,10 @@ class AskOnce extends StatefulWidget {
   /// keep until it comes ([RoomToCome]), as Delete's of the chat's routines
   /// (S745); none with nothing on its way.
   final String? room;
+
+  /// Whether [yes] is off until [words] say it all, as a project's Delete
+  /// until what goes with it is counted (A631).
+  final bool waits;
 
   /// Words of a paragraph of their own under [words], as Delete's that the
   /// chat's session stays its agent's.
@@ -457,7 +462,7 @@ class _AskedOnceState extends State<AskedOnce> {
       firstClickOnly: true,
       look: ask.look,
       tall: centred,
-      onPressed: _doing || ask.off != null ? null : _yes,
+      onPressed: _doing || ask.waits || ask.off != null ? null : _yes,
     );
     final said = [
       RouteTitle(
