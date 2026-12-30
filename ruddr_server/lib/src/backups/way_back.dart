@@ -516,13 +516,16 @@ const backOnDataArgument = '--back-on-data';
 
 /// The builds whose servers were started on data this one wrote, and whose
 /// lists came whole there, by their numbers (S862): a line each from the
-/// release's rehearsal, none until one was.
+/// release's rehearsal.
 ///
 /// Only that start shows it. The migrations between two builds may all only
 /// add, and each enum read a value it doesn't know, and the older server still
 /// never come whole: 1.1.0-49's takes connections on the data of the builds
 /// after it, and shows no list (S843, the update's rehearsal).
-const startedOnThisData = <int>{};
+const startedOnThisData = <int>{
+  // What ran before the update of 29 December 2026.
+  3416,
+};
 
 /// Why the version whose folder is [build] can't go back on your data as this
 /// one has it, in words; null where it can: it's one of [started].
