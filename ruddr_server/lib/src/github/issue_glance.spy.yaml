@@ -40,3 +40,11 @@ fields:
   ### Note, to your agent, false for its Comment, on GitHub, and for none
   ### kept. Null from a server before S591.
   draftNote: bool?
+  ### When what it shows last matched GitHub (S986). Null from a server before
+  ### S986.
+  readAt: DateTime?
+  ### Whether GitHub was reached the last time it was read (S986); null before a
+  ### read since the server started, and from a server before S986. While it
+  ### isn't, it stands as it was at `readAt`, and says since when, as the
+  ### issues' list does ([IssuesEvent]).
+  reached: bool?

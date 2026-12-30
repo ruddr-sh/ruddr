@@ -947,6 +947,7 @@ final class ReviewService {
     _issueLists._names.remove(projectId);
     _glances._replies.removeWhere((key, _) => key.projectId == projectId);
     _glances._read.removeWhere((key, _) => key.projectId == projectId);
+    _glances._alone.removeWhere((key, _) => key.projectId == projectId);
     _issueBoxes._rows.removeWhere((key, _) => key.projectId == projectId);
     _unposted._forgetProject(projectId);
   }

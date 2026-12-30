@@ -440,6 +440,12 @@ final class DecisionService implements YoursOwed {
   /// its ETag, so an unchanged read costs none of the rate limit.
   final Duration pullEvery;
 
+  /// Whether what last came back from GitHub, at [cameBack], may be asked for
+  /// again, by whoever wants it: once every [pullEvery] (S986). Null for none
+  /// that did.
+  bool _isDue(DateTime? cameBack) =>
+      cameBack == null || !_now().isBefore(cameBack.add(pullEvery));
+
   /// How long a card, a definition or a search in a review waits for its
   /// package to be prepared (S875): an app gives a call up after 20 s, its
   /// language's server's start and its answer among them.

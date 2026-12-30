@@ -10,12 +10,17 @@ typedef _ReplyTaken = ({IssueReplyDraft? reply, ChatDraft? box});
 /// kept as its one draft until Post sends it, as every write to GitHub
 /// waits for Post (AGENTS.md, *GitHub*).
 ///
-/// A glance is read from GitHub as its first watch opens, then again as
-/// the lanes read its issue and find it moved, its comments or its last
-/// update (github.md, *Reads and refresh*: "An issue's comments are
-/// re-read when its `comments` count or `updated_at` moves"), so it's
-/// fresh when the lane is. What it last read well stands until it reads
-/// well again. Post's sheet reads it again as it opens.
+/// A glance opens from the server's copy of its repository's issues, at once
+/// ([_IssueLists]), or from GitHub where the copy doesn't hold it, as one
+/// that's closed. What others wrote since is read behind it, as each device
+/// opens it and every [DecisionService.pullEvery] while one has it open, once
+/// for whoever asks within that time ([_readBehind]; S986): the repository's
+/// changes, into the copy, or the issue alone. It's read again too as the
+/// lanes find it moved, its comments or its last update (github.md, *Reads and
+/// refresh*: "An issue's comments are re-read when its `comments` count or
+/// `updated_at` moves"). What it last read well stands until it reads
+/// well again, and says since when while GitHub is out of reach. Post's sheet
+/// reads it again as it opens.
 ///
 /// Your reply is kept in the database, by project, repository and issue
 /// (`issue_reply_draft`), so it outlives the server, and nothing of it
@@ -42,11 +47,25 @@ final class _IssueGlances {
 
   /// What you posted on each issue read now, in any project, since that read
   /// began, for it to take in, as GitHub may have answered it before
-  /// ([_said]; S985).
-  final _postedMeanwhile = <_IssueKey, List<Map<String, Object?>>>{};
+  /// ([_said]; S985), each by when it came ([asks]).
+  final _postedMeanwhile =
+      <_IssueKey, List<({Map<String, Object?> comment, int came})>>{};
+
+  /// The next place among the reads of issues, each as it's asked, and what
+  /// Post brings back, each as it comes: a read asked before a reply of yours
+  /// came never drops it ([_IssueRead.then]; S986).
+  int asks() => ++_asks;
+  var _asks = 0;
+
+  /// The last read of each issue by itself, from GitHub (S986): when it came
+  /// back, null for one that failed, and whether GitHub was reached.
+  final _alone = <_IssueKey, ({DateTime? cameBack, bool reached})>{};
 
   /// How many streams watch each glance.
   final _watchers = <_IssueKey, int>{};
+
+  /// Each watched glance's next read behind it ([_readLater]).
+  final _polls = <_IssueKey, Timer>{};
 
   /// Each issue's reads, replies and Posts, one after another.
   final _turns = KeyedSerial<_IssueKey>('issue glances');
@@ -98,15 +117,23 @@ final class _IssueGlances {
               key = _keyOf(projectId, reads, number);
               await _turns.run(key, () async {
                 await _replyOf(key);
-                // Read as its first watch opens, its comments only when
-                // they moved since; a later one takes what's held, which
-                // the lanes keep fresh. GitHub's refusal of a first read
+                // Read as its first watch opens, from the copy where it
+                // holds it, else from GitHub, its comments only when they
+                // moved since; a later one takes what's held. What came
+                // since is read behind it. GitHub's refusal of a first read
                 // goes on the stream in its words.
                 if ((_watchers[key] ?? 0) == 0 || _read[key] == null) {
-                  await _gitHub(
-                    'read #$number',
-                    () => _readNow(key, reads),
-                  );
+                  final lists = _reviews._issueLists;
+                  await lists._copyOf(key.repository);
+                  // Read by itself within the interval, it isn't again (S986).
+                  if (_read[key] == null ||
+                      lists.copyWith(key) != null ||
+                      _decisions._isDue(_alone[key]?.cameBack)) {
+                    await _gitHub(
+                      'read #$number',
+                      () => _readNow(key, reads),
+                    );
+                  }
                 }
               });
               if (repository != null) break;
@@ -117,14 +144,21 @@ final class _IssueGlances {
             }
             if (gone) return;
             watching = true;
-            _watchers[key] = (_watchers[key] ?? 0) + 1;
+            if ((_watchers[key] = (_watchers[key] ?? 0) + 1) == 1) {
+              _readLater(key);
+            }
           },
           snapshot: () => (repository: key.repository, glance: _glanceOf(key)),
+          after: () async {
+            await _readBehind(key);
+            return null;
+          },
           left: () async {
             gone = true;
             if (!watching) return;
             if ((_watchers[key] = _watchers[key]! - 1) == 0) {
               _watchers.remove(key);
+              _polls.remove(key)?.cancel();
             }
           },
         )
@@ -140,6 +174,65 @@ final class _IssueGlances {
               told.glance?.number == number,
         )
         .map((told) => told.glance!);
+  }
+
+  /// Reads issue [key] again behind its glance (S986), once for whoever asks
+  /// within [DecisionService.pullEvery]: its repository's changes, into the
+  /// copy, which tells the glance ([copyMoved]), or the issue alone where the
+  /// copy doesn't hold it. What fails is logged. Never throws.
+  Future<void> _readBehind(_IssueKey key) async {
+    try {
+      final lists = _reviews._issueLists;
+      if (lists.copyWith(key) case final copy?) {
+        return await lists.readBehind(copy);
+      }
+      await _turns.run(key, () async {
+        final held = _read[key];
+        if (held == null || !_decisions._isDue(_alone[key]?.cameBack)) return;
+        await _readNow(key, held.repository);
+      });
+    } on Object catch (error) {
+      _decisions._log(
+        '${key.repository}#${key.number}: not read behind its glance: $error',
+      );
+    }
+  }
+
+  /// Whether nothing keeps issue [key] as last read fresh ([held]).
+  bool _isBehind(_IssueKey key) =>
+      (_watchers[key] ?? 0) == 0 &&
+      _reviews._issueLists.copyWith(key) == null &&
+      _decisions._isDue(_alone[key]?.cameBack);
+
+  /// Has issue [key] read behind its glance once that's due again, and so on
+  /// for as long as a device has it open (S986).
+  void _readLater(_IssueKey key) {
+    final copy = _reviews._issueLists.copyWith(key);
+    final cameBack = copy == null ? _alone[key]?.cameBack : copy.read.readAt;
+    final every = _decisions.pullEvery;
+    final left = cameBack?.add(every).difference(_decisions._now()) ?? every;
+    late final Timer poll;
+    poll = _polls[key] = Timer(
+      // One due already is being read as its device opens it, or failed: never
+      // asked again with no pause.
+      left > Duration.zero ? left : every,
+      () async {
+        await _readBehind(key);
+        // Left and opened again meanwhile, it has its own.
+        if (identical(_polls[key], poll)) _readLater(key);
+      },
+    );
+  }
+
+  /// GitHub was reached by the reads of the copy of [repository]'s issues, or no
+  /// longer is (S986): each glance of one it holds says so.
+  void reachMoved(String repository) {
+    for (final key in [..._watchers.keys]) {
+      if (key.repository == repository &&
+          _reviews._issueLists.copyWith(key) != null) {
+        _tell(key);
+      }
+    }
   }
 
   /// Project [projectId] reads [repository] now (S673): each watch of an
@@ -260,16 +353,19 @@ final class _IssueGlances {
   Future<String?> replyWaiting(_IssueKey key) =>
       _turns.run(key, () async => (await _replyOf(key))?.words);
 
-  /// Issue [key] as last read, read from GitHub now when it never was.
+  /// Issue [key] as last read, read from GitHub now when it never was, or when
+  /// nothing keeps what was read fresh: no device has it open, the copy doesn't
+  /// hold it, as once it closed, and it's due again (S986).
   ///
   /// Throws [AgentException]: `notFound` for no such issue; `failed` for one
   /// GitHub can't read now.
   Future<_IssueRead> held(_IssueKey key) async {
-    if (_read[key] case final read?) return read;
+    if (_read[key] case final read? when !_isBehind(key)) return read;
     return _turns.run(key, () async {
-      if (_read[key] case final read?) return read;
+      final read = _read[key];
+      if (read != null && !_isBehind(key)) return read;
       try {
-        await _readNow(key, key.repository);
+        await _readNow(key, read?.repository ?? key.repository);
       } on GitHubException catch (error) {
         if (error.status == HttpStatus.notFound) {
           throw DecisionService._notFound(
@@ -481,11 +577,12 @@ final class _IssueGlances {
           at: error.until,
         );
       }
+      final came = asks();
       await _dropReply(key);
       await _replied(key, answer, draft.words);
       await _reviews._issueBoxes.posted(key, draft.words);
       if (answer case final Map<String, Object?> comment) {
-        _read[key] = _read[key]!.withComment(comment);
+        _read[key] = _read[key]!.withComment(comment, came: came);
       }
       _tell(key);
     });
@@ -536,7 +633,8 @@ final class _IssueGlances {
     bool forPost = false,
     Map<String, Object?>? issue,
   }) async {
-    final posted = _postedMeanwhile[key] = [];
+    final posted = _postedMeanwhile[key] =
+        <({Map<String, Object?> comment, int came})>[];
     try {
       await _readWith(
         posted,
@@ -552,7 +650,7 @@ final class _IssueGlances {
 
   /// [_readNow], what it read taken with [posted], yours since it began.
   Future<void> _readWith(
-    List<Map<String, Object?>> posted,
+    List<({Map<String, Object?> comment, int came})> posted,
     _IssueKey key,
     String repository, {
     required bool forPost,
@@ -562,9 +660,13 @@ final class _IssueGlances {
     final github = _decisions.github!;
     final path = '/repos/$repository/issues/$number';
     final held = _read[key];
+    // What the lanes read may be from before what's held, its turn come late:
+    // it brings nothing then (S986).
+    if (issue != null && held != null && !_hasMoved(held.issue, issue)) return;
+    final copy = forPost ? null : _reviews._issueLists.copyWith(key);
     // The project's copy of its issues holds it as fresh as the lanes'
     // read, or fresher (S579): taken from there, as its reads keep it.
-    final copied = forPost
+    final copied = copy == null
         ? null
         : _reviews._issueLists.copiedOf(repository, number);
     final fromCopy =
@@ -574,14 +676,17 @@ final class _IssueGlances {
     final Map<String, Object?> now;
     final DateTime at;
     final List<Object?> comments;
+    final asked = fromCopy ? copy!.asked : asks();
+    final reachedBefore = _alone[key]?.reached ?? true;
     try {
       if (fromCopy) {
         now = copied.issue;
-        at = _decisions._now().toUtc();
+        at = _copiedAt(key);
         comments = copied.comments;
       } else {
+        // None that came back, until this one does, whatever it answers.
+        _alone[key] = (cameBack: null, reached: reachedBefore);
         now = issue ?? (await github.read(path)).json! as Map<String, Object?>;
-        at = _decisions._now().toUtc();
         comments =
             forPost ||
                 held == null ||
@@ -589,17 +694,25 @@ final class _IssueGlances {
                 held.issue['updated_at'] != now['updated_at']
             ? (await github.readPages('$path/comments?per_page=100')).items
             : held.comments;
+        at = _decisions._now().toUtc();
+        _alone[key] = (cameBack: at, reached: true);
       }
     } on GitHubException catch (error) {
+      // It was reached where it refuses this one, as an issue deleted there.
+      final reached =
+          error.failure == GitHubFailure.refused && (error.status ?? 500) < 500;
+      _alone[key] = (cameBack: null, reached: reached);
+      if (reached != reachedBefore) _tell(key);
       if (forPost || held == null) rethrow;
       _decisions._log(
         '$repository#$number: not read now, as last read: $error',
       );
       return;
     }
-    String login;
+    // The copy keeps it with its issues, so one opens with no wait for GitHub.
+    var login = fromCopy ? copy!.read.login : null;
     try {
-      login = await github.login();
+      login ??= await github.login();
     } on GitHubException catch (error) {
       _decisions._log('your login not read now: $error');
       login = _read[key]?.login ?? '';
@@ -607,41 +720,61 @@ final class _IssueGlances {
     // What's yours in it, which its glance tells with it (S591).
     await _replyOf(key);
     await _reviews._issueBoxes.of(key);
-    await _reviews._issueBoxes.known(key, now, waits: _replies[key] != null);
-    final read = _read[key] = posted.fold(
-      _IssueRead(
-        at: at,
-        repository: repository,
-        issue: now,
-        comments: [...comments.whereType<Map<String, Object?>>()],
-        login: login,
+    final read = _took(
+      key,
+      posted.fold(
+        _IssueRead(
+          at: at,
+          asked: asked,
+          repository: repository,
+          issue: now,
+          comments: [...comments.whereType<Map<String, Object?>>()],
+          login: login,
+        ),
+        (read, yours) => read.withComment(yours.comment, came: yours.came),
       ),
-      (read, comment) => read.withComment(comment),
     );
+    await _reviews._issueBoxes.known(
+      key,
+      read.issue,
+      waits: _replies[key] != null,
+    );
+    // Read again with nothing moved, as each minute it's open: nothing to say.
+    if (held != null &&
+        !fromCopy &&
+        (_watchers[key] ?? 0) > 0 &&
+        reachedBefore &&
+        identical(comments, held.comments) &&
+        login == held.login &&
+        posted.isEmpty) {
+      return;
+    }
     _tell(key);
     _reviews._issuePages.issueRead(key, read);
   }
 
-  /// The copy of [repository]'s issues moved issue [number] (S579): each
-  /// glance of it watched now takes it from there again, and its watches
-  /// are told. One nobody watches takes it at once, as an agent reads that
-  /// next ([held]; S985), but where the issue left the copy.
-  void copyMoved(String repository, int number) {
-    final copied = _reviews._issueLists.copiedOf(repository, number);
+  /// A read of the copy of [repository]'s issues, in lower case, ended, and
+  /// [moved] moved in it, or left it (S579): each glance of one of those watched
+  /// now takes it from there again, and its watches are told. One nobody
+  /// watches takes it at once, as an agent reads that next ([held]; S985), but
+  /// where the issue left the copy.
+  void copyMoved(String repository, Set<int> moved) {
     for (final MapEntry(key: key, value: read) in [..._read.entries]) {
-      if (key.number != number || key.repository != repository.toLowerCase()) {
-        continue;
-      }
+      final number = key.number;
+      if (key.repository != repository || !moved.contains(number)) continue;
       if ((_watchers[key] ?? 0) == 0) {
-        // Post's own read may be from after the copy's.
-        if (copied != null &&
-            !_updatedOf(copied.issue).isBefore(_updatedOf(read.issue))) {
-          _read[key] = _IssueRead(
-            at: _decisions._now().toUtc(),
-            repository: read.repository,
-            issue: copied.issue,
-            comments: copied.comments,
-            login: read.login,
+        final copied = _reviews._issueLists.copiedOf(repository, number);
+        if (copied != null) {
+          _took(
+            key,
+            _IssueRead(
+              at: _copiedAt(key),
+              asked: _reviews._issueLists.copyWith(key)!.asked,
+              repository: read.repository,
+              issue: copied.issue,
+              comments: copied.comments,
+              login: read.login,
+            ),
           );
         }
         continue;
@@ -657,6 +790,27 @@ final class _IssueGlances {
         }),
       );
     }
+  }
+
+  /// Keeps [read] of issue [key], whoever brought it: a read of its own, Post's,
+  /// the lanes' notice or the copy's. What's held that's newer stands
+  /// ([_IssueRead.then]; S986). Returns what's kept.
+  _IssueRead _took(_IssueKey key, _IssueRead read) =>
+      _read[key] = _read[key]?.then(read) ?? read;
+
+  /// When the copy that holds issue [key] last matched GitHub (S986).
+  DateTime _copiedAt(_IssueKey key) =>
+      _reviews._issueLists.copyWith(key)?.read.readAt ??
+      _decisions._now().toUtc();
+
+  /// Whether [issue], as REST gives one, moved since it was [held]: updated
+  /// later, or in the same second with another count of comments.
+  static bool _hasMoved(
+    Map<String, Object?> held,
+    Map<String, Object?> issue,
+  ) {
+    final since = _updatedOf(issue).compareTo(_updatedOf(held));
+    return since > 0 || since == 0 && issue['comments'] != held['comments'];
   }
 
   /// When [issue], as REST gives one, was last updated.
@@ -728,6 +882,7 @@ final class _IssueGlances {
   /// ([_IssueLists.posted]), of each other project's glance of it, and of the
   /// first one a read under way makes ([_postedMeanwhile]).
   Future<void> _said(_IssueKey key, Map<String, Object?> comment) async {
+    final came = asks();
     try {
       await _reviews._issueLists.posted(key.repository, key.number, comment);
     } on Object catch (error) {
@@ -741,11 +896,11 @@ final class _IssueGlances {
         other.repository == key.repository;
     for (final MapEntry(key: other, value: posted)
         in _postedMeanwhile.entries) {
-      if (isElsewhere(other)) posted.add(comment);
+      if (isElsewhere(other)) posted.add((comment: comment, came: came));
     }
     for (final MapEntry(key: other, value: read) in [..._read.entries]) {
       if (!isElsewhere(other)) continue;
-      _read[other] = read.withComment(comment);
+      _read[other] = read.withComment(comment, came: came);
       _tell(other);
     }
   }
@@ -901,6 +1056,7 @@ final class _IssueGlances {
     final read = _read[key]!;
     final issue = read.issue;
     final yours = _reviews._issueBoxes.heldOf(key);
+    final copy = _reviews._issueLists.copyWith(key);
     return IssueGlance(
       number: key.number,
       title: issue['title'] as String? ?? '',
@@ -937,6 +1093,11 @@ final class _IssueGlances {
       ),
       draft: _reviews._issueBoxes.draftOf(key),
       draftNote: yours?.draftNote ?? false,
+      readAt: switch (copy?.read.readAt) {
+        final at? when at.isAfter(read.at) => at,
+        _ => read.at,
+      },
+      reached: copy == null ? _alone[key]?.reached : copy.reached,
     );
   }
 
@@ -1042,6 +1203,10 @@ final class _IssueGlances {
   /// Ends every watch, once each issue's read, reply or Post under way
   /// ends, as the lanes wait for theirs.
   Future<void> close() async {
+    for (final poll in _polls.values) {
+      poll.cancel();
+    }
+    _polls.clear();
     await _turns.idle;
     await _feed.close();
   }
@@ -1051,43 +1216,110 @@ final class _IssueGlances {
 /// `owner/name` in lower case, as GitHub compares them (S673).
 typedef _IssueKey = ({int projectId, String repository, int number});
 
-/// An issue as a glance last read it from GitHub (S569), and when: its
-/// repository, the issue, its comments, oldest first, and your login then.
+/// An issue as a glance last read it from GitHub, or from the copy (S569), and
+/// when it matched GitHub: its repository, the issue, its comments, oldest
+/// first, and your login then.
 final class _IssueRead {
   const _IssueRead({
     required this.at,
+    required this.asked,
     required this.repository,
     required this.issue,
     required this.comments,
     required this.login,
+    this.posted = const {},
   });
 
   final DateTime at;
+
+  /// Where it was asked for among the reads of issues ([_IssueGlances.asks]).
+  final int asked;
+
+  /// Your replies that Post brought back, by GitHub's ids, and when each came
+  /// ([_IssueGlances.asks]), until a read asked after that has come.
+  final Map<Object?, int> posted;
   final String repository;
   final Map<String, Object?> issue;
   final List<Map<String, Object?>> comments;
   final String login;
 
-  /// It with [comment], yours just posted, as GitHub answered it, among its
-  /// comments, oldest first ([_IssueLists.byTime]), until the next read gives
-  /// them; as it is where it was read since.
-  _IssueRead withComment(Map<String, Object?> comment) {
-    if (comments.any((each) => each['id'] == comment['id'])) return this;
+  /// It once [next] was read, after it or late, from before it (S986): what's
+  /// older never takes the place of what's newer. The issue's own words, its
+  /// title, state and labels, go by its `updated_at`, and each comment by its
+  /// own; where they tie, [next] stands.
+  ///
+  /// A comment that the newer of the two issues lacks was deleted, unless it was
+  /// written since that was updated, or is yours that Post brought back, with no
+  /// read asked since that has come ([posted]).
+  _IssueRead then(_IssueRead next) {
+    final latestAsked = math.max(asked, next.asked);
+    final yours = <Object?, int>{
+      for (final MapEntry(key: id, value: came) in [
+        ...posted.entries,
+        ...next.posted.entries,
+      ])
+        if (came > latestAsked) id: came,
+    };
+    DateTime updatedOf(Map<String, Object?> item) =>
+        _IssueGlances._updatedOf(item);
+    final newer = updatedOf(next.issue).isBefore(updatedOf(issue))
+        ? this
+        : next;
+    final updated = updatedOf(newer.issue);
+    final kept = {for (final each in newer.comments) each['id']};
+    final latest = <Object?, Map<String, Object?>>{};
+    for (final each in [...comments, ...next.comments]) {
+      final had = latest[each['id']];
+      if (had == null || !updatedOf(each).isBefore(updatedOf(had))) {
+        latest[each['id']] = each;
+      }
+    }
+    return _IssueRead(
+      at: at.isAfter(next.at) ? at : next.at,
+      asked: latestAsked,
+      posted: yours,
+      repository: next.repository,
+      issue: newer.issue,
+      comments: _inOrder([
+        for (final MapEntry(key: id, value: each) in latest.entries)
+          if (kept.contains(id) ||
+              yours.containsKey(id) ||
+              _IssueGlances._commentOf(each).at.isAfter(updated))
+            each,
+      ]),
+      login: next.login,
+    );
+  }
+
+  /// [comments], oldest first ([_IssueLists.byTime]).
+  static List<Map<String, Object?>> _inOrder(
+    List<Map<String, Object?>> comments,
+  ) => comments
+    ..sort((a, b) {
+      final (said, other) = (
+        _IssueGlances._commentOf(a),
+        _IssueGlances._commentOf(b),
+      );
+      return _IssueLists.byTime(
+        (at: said.at, id: said.id),
+        (at: other.at, id: other.id),
+      );
+    });
+
+  /// It with [comment], yours, as GitHub answered Post, which [came] then
+  /// ([_IssueGlances.asks]), among its comments, once, until a read asked after
+  /// that has come ([posted]).
+  _IssueRead withComment(Map<String, Object?> comment, {required int came}) {
+    final id = comment['id'];
     return _IssueRead(
       at: at,
+      asked: asked,
+      posted: {...posted, id: came},
       repository: repository,
       issue: issue,
-      comments: [...comments, comment]
-        ..sort((a, b) {
-          final (said, other) = (
-            _IssueGlances._commentOf(a),
-            _IssueGlances._commentOf(b),
-          );
-          return _IssueLists.byTime(
-            (at: said.at, id: said.id),
-            (at: other.at, id: other.id),
-          );
-        }),
+      comments: comments.any((each) => each['id'] == id)
+          ? comments
+          : _inOrder([...comments, comment]),
       login: login,
     );
   }
