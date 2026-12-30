@@ -15,6 +15,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_quay.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/threads.dart' show iconNamed;
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
 import 'files_tree_fold_test.dart' show treeButton;
@@ -74,6 +75,25 @@ void main() {
 
         expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
       });
+
+      testWidgets(
+        'when Expand and then its ✕ are clicked, Ruddr is closed and started again, and Design pages is opened, '
+        'then its line 120 stands where it stood.',
+        (tester) async {
+          final stood = await readTo120(tester);
+
+          await tester.tap(iconNamed('Expand'));
+          await letPageSettle(tester);
+          await tester.tap(iconNamed('Close the panel'));
+          await letPageSettle(tester);
+          await closeRuddr(tester);
+          await startRuddr(tester, backend, kept: kept);
+          await showChat(tester, ReviewPage.chat.id);
+          await letPageSettle(tester);
+
+          expect(topOfCode(tester, 'berth120'), moreOrLessEquals(stood));
+        },
+      );
 
       testWidgets(
         'when it rests, the power goes with no goodbye, and Ruddr is started again, '

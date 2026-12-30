@@ -12,11 +12,13 @@ import 'package:ruddr_flutter/src/shell/chat_pages.dart'
 import 'package:ruddr_flutter/src/shell/list_groups.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show OnItsWayFace, onItsWayAfter;
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
 
 import '../support/app.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/semantics.dart' show heardOf;
 import '../support/threads.dart' show restOn;
 import '../support/keys.dart' show findTip;
 
@@ -366,6 +368,30 @@ void main() {
           ),
           (remove: 1, time: 0),
         );
+      },
+    );
+
+    testWidgets(
+      "when Pages is clicked and the pointer rests on the pull request's row, "
+      'then a screen reader hears its × once, by its name.',
+      (tester) async {
+        final reader = tester.ensureSemantics();
+        await startWithPage(tester, backend, web);
+        await openPages(tester);
+
+        await restOn(tester, linkRow('github.com/acme/pebble_sync/pull/203'));
+
+        expect(
+          heardOf(
+            tester,
+            find.descendant(
+              of: findTip('Remove from Pages'),
+              matching: find.byType(Glyph),
+            ),
+          ),
+          (name: 'Remove from Pages', tip: '', off: false),
+        );
+        reader.dispose();
       },
     );
 

@@ -32,8 +32,9 @@ class ReviewLeft extends CodeLeft<ReviewSpot> {
 
   /// Where you left the code as it showed [shows], [goes] picks in
   /// ([ReviewPlace.goes]); none once you, or what opened the review, picked
-  /// where it goes since.
-  ReviewSpot? at(ReviewShows? shows, int goes) => switch (spot) {
+  /// where it goes since. Where it stands [now] in a pane that still shows
+  /// it, as one gives way to another in one frame, whichever is told first.
+  ReviewSpot? at(ReviewShows? shows, int goes) => switch (now) {
     final spot? when spot.shows == shows && spot.goes == goes => spot,
     _ => null,
   };

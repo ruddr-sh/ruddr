@@ -840,6 +840,11 @@ class CodeLayout extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Has its rows laid out again as they are, for the row it holds to stand
+  /// where it's [held], as code that was kept out of sight comes back: with
+  /// nothing changed in it, nothing else lays it out.
+  void layAgain() => notifyListeners();
+
   /// [rows] stand: each one's own height, where each still one starts, and
   /// which move. A line stands as many rows as its length takes
   /// ([_rowsOfLength]), reading nothing more of it, unless it was measured

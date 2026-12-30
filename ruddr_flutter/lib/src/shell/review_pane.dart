@@ -301,7 +301,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return CodeStands(
       onComes: () => _codeComes(shows, goes),
       onLeaves: () => _codeLeaves(layout, review, shows, places, goes),
-      rests: _phone,
       child: code,
     );
   }
@@ -325,9 +324,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return _spotOf(_layout, review, shows, goes);
   }
 
-  /// The code goes off screen with the pane, or as the list takes its place:
-  /// where it stands is where you left it. Unpicked, what it shows stays
-  /// what the review shows, wherever its first file stands since.
+  /// The code goes off screen with the pane, or as the list takes its place
+  /// ([CodeStands]): where it stands is where you left it. Unpicked, what it
+  /// shows stays what the review shows, wherever its first file stands since,
+  /// but as the list takes its place.
   void _codeLeaves(
     CodeLayout layout,
     Review? review,
@@ -343,9 +343,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final spot = _spotOf(layout, review, shows, goes);
     if (spot == null) return;
     _left.spot = spot;
-    // Once the pane is gone, as nothing changes while the tree does.
+    // Once the pane is off show, as nothing changes while the tree does.
     scheduleMicrotask(() {
-      if (!mounted) places.stayAt(shows);
+      if (!mounted || !OnShow.now(context)) places.stayAt(shows);
     });
   }
 
@@ -454,6 +454,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
 
     hold();
+    // In a pane kept built, it may stand where the pane was last read.
+    if (_scroll.hasClients &&
+        (_layout.inView(index, _scroll.position.pixels) - spot.at).abs() > .5) {
+      _layout.layAgain();
+    }
     final whole =
         !_backReads && (file.blobAt(spot.line.side) == null || text != null);
     WidgetsBinding.instance.addPostFrameCallback((_) {

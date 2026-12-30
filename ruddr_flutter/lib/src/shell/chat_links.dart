@@ -248,6 +248,7 @@ class _RemoveLink extends StatelessWidget {
     return Tip(
       tip: label,
       onPhone: true,
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
         label: label,
