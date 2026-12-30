@@ -1243,9 +1243,11 @@ abstract final class _Reports {
   /// The open turn asks on [t] that a start's read, its newest turn's end
   /// at [end], proves never went in (S296, R4): each asked by then that no
   /// line took, and that waits in no queue. The turn its typing opened goes
-  /// with it. What you sent, and what was held for it, isn't told so (S752):
-  /// a command may write no line, so its agent's box tells, once the server
-  /// looks ([TookUnseen], [LeftInBox]).
+  /// with it. What you sent, and what was or is held for it, isn't told so
+  /// (S752): a command may write no line, so its agent's box tells, once the
+  /// server looks ([TookUnseen], [LeftInBox]). So does it of a message that a row
+  /// keeps ([HeldAs]), as one ↑ took out of Claude's queue, which waits by that
+  /// look alone to go in again (S1005).
   static List<AskRec> _unprovenBy(
     AgentRecord record,
     TerminalRec t,
@@ -1257,8 +1259,9 @@ abstract final class _Reports {
           it.takenAt == null &&
           !it.waiting &&
           it.send == null &&
-          // Its look tells of it, as its words are kept (S853).
-          !(it.what == Typing.message && it.said != null && !it.said!.yours) &&
+          // Its look tells of it, as its words are kept (S853), by a row too.
+          !(it.what == Typing.message &&
+              (it.held != null || it.said != null && !it.said!.yours)) &&
           !(it.what == Typing.held && it.phase == AskPhase.typed) &&
           _askedBefore(it, end))
         it,

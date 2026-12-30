@@ -44,9 +44,13 @@ final class QueueingClaude {
     return claude;
   }
 
-  /// [chat]'s on [world], a server started again as it worked, its queue empty.
-  static QueueingClaude goingOn(ThreadWorld world, ThreadChat chat) =>
-      QueueingClaude._(world, chat, atRest: false).._answers();
+  /// [chat]'s on [world], a server started again as it worked, its queue empty,
+  /// or, [atRest], once its turn ended ([endsTurn]).
+  static QueueingClaude goingOn(
+    ThreadWorld world,
+    ThreadChat chat, {
+    bool atRest = false,
+  }) => QueueingClaude._(world, chat, atRest: atRest).._answers();
 
   final ThreadWorld world;
   final ThreadChat chat;
@@ -100,6 +104,13 @@ final class QueueingClaude {
   /// Ends its turn, takes what its queue holds, each in a turn of its own, and
   /// rests.
   Future<void> rests() async {
+    await endsTurn();
+    await tellsRest();
+  }
+
+  /// Ends its turn in its transcript, and takes what its queue holds, each in a
+  /// turn of its own: hc's word that it rests is [tellsRest]'s.
+  Future<void> endsTurn() async {
     atRest = true;
     final next = [...queue];
     queue.clear();
@@ -112,13 +123,15 @@ final class QueueingClaude {
         claudeTurnEnd('end-$_turns', _next()),
       ],
     ]);
-    await statusShown(
-      world.chats.agents,
-      world.chats.terminals,
-      chat.agent.id,
-      'idle',
-    );
   }
+
+  /// hc tells the server that it rests.
+  Future<void> tellsRest() => statusShown(
+    world.chats.agents,
+    world.chats.terminals,
+    chat.agent.id,
+    'idle',
+  );
 
   /// Waits until its chat shows [count] of yours queued.
   Future<void> showsQueued(int count) => until(
