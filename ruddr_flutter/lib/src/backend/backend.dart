@@ -94,10 +94,15 @@ abstract interface class Backend {
   /// A phone's first one tells the chats it kept before the server's (A619),
   /// as of no server yet ([ChatsListed.asKept]), the one you have open ahead
   /// of the others, which [opens] says, however you opened it.
+  ///
+  /// While [rests] is true, as with nobody seeing the window, it hears
+  /// nothing from the server: it says that it dropped as [rests] turns, and
+  /// opens again as after a drop once it turns back (A653).
   Stream<ChatModelChange> watchModels({
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
     ChatId? Function()? opens,
+    ValueListenable<bool>? rests,
   });
 
   /// [chat]'s model as it stands (S154, `chat.model`), in the stream's

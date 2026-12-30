@@ -2,13 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show CustomScrollView, Offset;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show backendProvider;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/files.dart' show FilesWorktree;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
 import 'package:ruddr_flutter/src/model/work.dart';
+import 'package:ruddr_flutter/src/shell/chat_models.dart'
+    show chatModelsProvider;
+import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -635,6 +640,36 @@ void main() {
           pane: find.byType(PagePane).evaluate().length,
         ),
         (kind: PanelKind.code, review: ReviewPage.id, page: null, pane: 0),
+      );
+    },
+  );
+
+  test(
+    "Given Design pages' review open as a page in its panel, its row not told yet, and a server slow to list the pages, "
+    "when Design pages' model tells its row, "
+    "then the review stands in Design pages' Code door, and no page in its place.",
+    () async {
+      final backend = ReviewPage.backend()
+        ..agentPages = []
+        ..pagesHeld = Completer<void>().future;
+      final window = ProviderContainer.test(
+        overrides: [backendProvider.overrideWithValue(backend)],
+      );
+      window
+        ..listen(chatModelsProvider, (_, _) {})
+        ..listen(sidePanelProvider, (_, _) {});
+      window.read(openChatIdProvider.notifier).open(ReviewPage.chat.id);
+      await pumpEventQueue();
+      window.read(sidePanelProvider.notifier).bringPage(ReviewPage.id);
+      await pumpEventQueue();
+
+      backend.agentPages = [ReviewPage.row];
+      await pumpEventQueue();
+
+      final panel = window.read(sidePanelProvider);
+      expect(
+        (kind: panel.kind, review: panel.code.review, page: panel.agentPage),
+        (kind: PanelKind.code, review: ReviewPage.id, page: null),
       );
     },
   );

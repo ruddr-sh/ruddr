@@ -10,12 +10,12 @@ import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/box_draft.dart' show DraftPlace;
 import '../model/chat.dart' show ChatId;
-import '../model/chat_model.dart' show ChatModel, ChatPageState;
+import '../model/chat_model.dart' show ChatPageState;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/review.dart' show reviewDraftsOf;
-import 'chat_models.dart' show liveChatModelsProvider;
+import 'chat_models.dart' show modelPagesProvider;
 import 'count_label.dart';
 import 'decisions_state.dart';
 import 'kept_boxes.dart';
@@ -53,26 +53,26 @@ final heldPageProvider = Provider.autoDispose.family<HeldPage?, PageId>((
   ref,
   id,
 ) {
-  final held = ref.watch(
-    liveChatModelsProvider.select((models) => _heldOf(models, id)),
-  );
+  final held = ref.watch(heldPagesProvider.select((held) => held[id]));
   if (held == null) return null;
   final state = actedOn(ref, chatPageActs, id, held.state);
   return identical(state, held.state) ? held : (chat: held.chat, state: state);
 });
 
-/// Page [id] as [models] hold it: its own chat's, else another's whose
-/// turn holds it; none while none does.
-HeldPage? _heldOf(Map<ChatId, ChatModel> models, PageId id) {
-  HeldPage? another;
-  for (final MapEntry(key: chat, value: model) in models.entries) {
-    final held = model.pages[id];
-    if (held == null) continue;
-    if (held.page.chat == chat) return (chat: chat, state: held);
-    another ??= (chat: chat, state: held);
+/// Each page the live models hold, by its id: as its own chat's holds it,
+/// else as the first other whose turn does.
+final heldPagesProvider = Provider<Map<PageId, HeldPage>>((ref) {
+  bool own(HeldPage held) => held.state.page.chat == held.chat;
+  final pages = <PageId, HeldPage>{};
+  for (final (chat, held) in ref.watch(modelPagesProvider)) {
+    for (final MapEntry(key: id, value: state) in held.entries) {
+      final here = (chat: chat, state: state);
+      final had = pages[id];
+      if (had == null || own(here) && !own(had)) pages[id] = here;
+    }
   }
-  return another;
-}
+  return pages;
+});
 
 /// Page [id]'s row, from whoever holds the page ([heldPageProvider]),
 /// whenever a live model does, which the server keeps current (S166); the
@@ -106,6 +106,18 @@ final agentPageProvider = Provider.autoDispose.family<AgentPage?, PageId>((
   );
   return opened == null ? null : actedOn(ref, issuePageActs, id, opened);
 });
+
+/// Page [id]'s row as the models or the server's list tell it, as [reads] has
+/// them. What runs as one of them tells its news reads the row with this, never
+/// by [agentPageProvider], which the same news may not have reached yet: it
+/// would be made of what they held before, then a second time in the frame
+/// ([askedOn] is the same of a question).
+AgentPage? pageRowTold(
+  T Function<T>(ProviderListenable<T> provider) reads,
+  PageId id,
+) =>
+    reads(heldPagesProvider)[id]?.state.page ??
+    reads(agentPagesProvider).value?.where((page) => page.id == id).firstOrNull;
 
 /// The issues opened in this window, by their pages, as each opened (S591;
 /// github.md, *An issue, opened*): its view puts it here

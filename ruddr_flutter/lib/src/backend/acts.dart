@@ -255,6 +255,9 @@ class Acts extends Notifier<List<Act>> {
   /// keys: what an act made now is held to.
   final _told = <ActsOn<Object>, Map<Object?, Object>>{};
 
+  /// What tells each kind that nobody tells as it changes ([toldBy]).
+  final _tellers = <ActsOn<Object>, void Function()>{};
+
   final _waits = <int, Timer>{};
 
   @override
@@ -272,6 +275,12 @@ class Acts extends Notifier<List<Act>> {
   /// [key], whatever an act on its way makes of it.
   bool tells(ActsOn<Object> on, Object? key) =>
       _told[on]?.containsKey(key) ?? false;
+
+  /// [tell] tells [on] whole ([heard]) as an act that touches it is made, for
+  /// one whose holder tells it only while an act does ([touchesAny]), as the
+  /// chats' models: what they hold is gone through for your acts alone, never
+  /// at each line an agent writes (A653).
+  void toldBy(ActsOn<Object> on, void Function() tell) => _tellers[on] = tell;
 
   /// Makes the act of [touches] on its way, at once, then gives it to the
   /// server with [send], and answers what [send] answered. Once it's
@@ -309,6 +318,9 @@ class Acts extends Notifier<List<Act>> {
     List<Touch<Object>>? Function(T answer)? landed,
     void Function(Object? key)? found,
   }) async {
+    for (final on in {for (final touch in touches) touch.on}) {
+      if (!touchesAny(on)) _tellers[on]?.call();
+    }
     final number = ++_made;
     final open = {
       for (final act in state)

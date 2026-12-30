@@ -138,10 +138,8 @@ class FreshToast extends Notifier<({ChatId chat, int shown})?> {
   }
 
   /// A new fresh line in a chat whose Start fresh you asked shows its
-  /// toast, in place of the one that said it waits; each chat's fresh
-  /// lines are what a Start fresh on its way waits for ([freshActs]).
+  /// toast, in place of the one that said it waits.
   void _heard(Map<ChatId, ChatModel> models) {
-    heardFreshLines(ref.read(actsProvider.notifier), models);
     for (final MapEntry(key: chat, value: asked) in [..._asked.entries]) {
       if (freshLinesOf(models[chat]).difference(asked.lines).isEmpty) {
         continue;

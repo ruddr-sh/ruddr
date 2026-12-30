@@ -317,6 +317,8 @@ void main() {
         'then the thread shows Done. too.',
         () async {
           await comesBack(api);
+          // Its read by itself answers no sooner than the stream.
+          api.modelReadsHeld[2] = Completer();
 
           await tell(api, [
             listed([1, 2]),
@@ -780,10 +782,26 @@ void main() {
         'then the window holds P9 for its card.',
         () async {
           await comesBack(api);
+          // Its read by itself answers no sooner than the stream.
+          api.modelReadsHeld[1] = Completer();
           await tell(api, [
             listed([2, 1]),
             broughtBy(newTurn),
           ]);
+
+          expect(recordIn(window, 1, 9), (held: true, coming: false));
+        },
+      );
+
+      test(
+        'when the stream drops, the chat is read by itself again, and the next stream brings it on its new turn and says that it caught up, '
+        'then the window holds P9 for its card.',
+        () async {
+          await comesBack(api);
+          await tell(api, [
+            listed([2, 1]),
+          ]);
+          await tell(api, [broughtBy(newTurn), caughtUpWith(1, key: 'first')]);
 
           expect(recordIn(window, 1, 9), (held: true, coming: false));
         },

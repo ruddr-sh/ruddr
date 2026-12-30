@@ -34,6 +34,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart'
     show
         SynchronousFuture,
+        ValueListenable,
         ValueNotifier,
         immutable,
         listEquals,
@@ -1588,6 +1589,7 @@ class FakeBackend implements Backend {
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
     ChatId? Function()? opens,
+    ValueListenable<bool>? rests,
   }) => Stream.multi((listener) {
     modelWatches++;
     viewsTold.add(view);
@@ -1604,6 +1606,7 @@ class FakeBackend implements Backend {
     // Tells [change], and, once it changes what the window holds of its
     // chat as it was marked, that it's marked no more.
     void tell(ChatModelChange change) {
+      if (rests?.value ?? false) return;
       listener.add(_statesHeld(change));
       if (_unmarkedBy(change) case final chat?
           when marks.remove(chat) != null) {
@@ -1936,11 +1939,16 @@ class FakeBackend implements Backend {
       list();
     }
 
+    void rest() =>
+        rests!.value ? listener.add(const ChatModelsDropped()) : list();
+
+    rests?.addListener(rest);
     _modelStreams.add(drop);
     _tailsFollowing.add(tailFollowing);
     _partsComing.add(partsComing);
     _tellsOf.add(tells);
     listener.onCancel = () {
+      rests?.removeListener(rest);
       _modelStreams.remove(drop);
       _tailsFollowing.remove(tailFollowing);
       _partsComing.remove(partsComing);

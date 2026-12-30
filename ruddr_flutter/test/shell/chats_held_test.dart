@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
@@ -25,7 +27,9 @@ import 'chat_models_test.dart' show gone, listed, tell;
 // Coming back, the window keeps the chats it holds (A460; phone-open/p1):
 // the server marks each with what it tells of it, the window gives each
 // mark back as its stream opens again, and the server alone says what still
-// stands. What stands isn't touched; the rest comes as it always did.
+// stands. What stands isn't touched; the rest comes as it always did, but for
+// the chat you have open, which is read by itself where others come ahead of
+// it, so that you see what came meanwhile before the others' (A653).
 
 /// [event] with its chat's [mark] as the server gives it, empty for none.
 wire.ChatModelEvent marked(wire.ChatModelEvent event, String mark) =>
@@ -245,7 +249,7 @@ void main() {
 
       test(
         'when it comes back and you open chat 2 before the server answers for it, '
-        "then no chat's model is read by itself.",
+        "then chat 2's model alone is read by itself (A653).",
         () async {
           await comesBack(api);
           await tell(api, [
@@ -253,7 +257,7 @@ void main() {
           ]);
           await open(window, 2);
 
-          expect(readsOf(api), isEmpty);
+          expect(readsOf(api), [2]);
         },
       );
     },
@@ -648,6 +652,8 @@ void main() {
             ),
           ]);
           await comesBack(api);
+          // Its read by itself answers no sooner than the stream.
+          api.modelReadsHeld[2] = Completer();
           await tell(api, [
             listed([1, 3, 2]),
             marked(
@@ -664,6 +670,153 @@ void main() {
 
           expect(api.modelsHolds.last, {1: 'one', 2: 'three'});
         },
+      );
+    },
+  );
+
+  group(
+    'Given chat 2 open with the reply Reading., chat 1 held beside it, and the connection dropped and back, chat 2 with the reply Done. since,',
+    () {
+      late FakeApi api;
+      late ProviderContainer window;
+
+      /// Chat 2's model as the server has it now.
+      final now = modelWith(2, [
+        reply('Reading.', minute: 1),
+        reply('Done.', minute: 2),
+      ]);
+
+      setUp(() async {
+        api = FakeApi()..wholeModels[2] = messagesFirst(now, key: 'back');
+        window = windowOver(api);
+        await pumpEventQueue();
+        await tell(api, [
+          listed([1, 2]),
+          marked(broughtBy(modelWith(1, [])), 'one'),
+          marked(
+            broughtBy(modelWith(2, [reply('Reading.', minute: 1)])),
+            'two',
+          ),
+        ]);
+        await open(window, 2);
+        await comesBack(api);
+      });
+
+      test('when the server lists chat 1 ahead of it, '
+          'then its thread shows Done. with chat 1 still to come.', () async {
+        await tell(api, [
+          listed([1, 2]),
+        ]);
+
+        expect(saidIn(window, 2), ['Reading.', 'Done.']);
+      });
+
+      test('when the server lists it first, '
+          "then no chat's model is read by itself.", () async {
+        await tell(api, [
+          listed([2, 1]),
+        ]);
+
+        expect(readsOf(api), isEmpty);
+      });
+
+      group(
+        'when the server lists chat 1 ahead of it, and then brings both and says that chat 2 caught up,',
+        () {
+          setUp(() async {
+            await tell(api, [
+              listed([1, 2]),
+            ]);
+            await tell(api, [
+              stands(1),
+              marked(broughtBy(now), 'three'),
+              caughtUpWith(2, key: 'back'),
+            ]);
+          });
+
+          test('then its thread shows Reading. and Done., each once.', () {
+            expect(saidIn(window, 2), ['Reading.', 'Done.']);
+          });
+
+          test('then the window is caught up with it.', () {
+            expect(modelIn(window, 2).caughtUp, isTrue);
+          });
+
+          test('then it was read by itself once.', () {
+            expect(readsOf(api), [2]);
+          });
+        },
+      );
+    },
+  );
+
+  test(
+    'Given chat 2 open with nothing new since, chat 1 held beside it, and the connection dropped and back, '
+    'when the server lists chat 1 ahead of it, answers for it by itself, and then says that it stands, '
+    'then the window is caught up with it.',
+    () async {
+      final held = modelWith(2, [reply('Reading.', minute: 1)]);
+      final api = FakeApi()..wholeModels[2] = messagesFirst(held, key: 'back');
+      final window = windowOver(api);
+      await pumpEventQueue();
+      await tell(api, [
+        listed([1, 2]),
+        marked(broughtBy(modelWith(1, [])), 'one'),
+        marked(broughtBy(held), 'two'),
+      ]);
+      await open(window, 2);
+      await comesBack(api);
+
+      await tell(api, [
+        listed([1, 2]),
+      ]);
+      await tell(api, [stands(1), stands(2), caughtUpWith(2, key: 'back')]);
+
+      expect(
+        (said: saidIn(window, 2).join(' '), all: modelIn(window, 2).caughtUp),
+        (said: 'Reading.', all: true),
+      );
+    },
+  );
+
+  test(
+    'Given chat 2 open and scrolled up to the page above its turn, whose records were on their way as the connection dropped, chat 1 held beside it, '
+    'when it comes back and chat 2 is read by itself ahead of chat 1, '
+    'then that page is read again, for its records.',
+    () async {
+      final held = modelWith(2, [reply('Reading.', minute: 1)], before: '40');
+      final api = FakeApi()
+        ..wholeModels[2] = messagesFirst(held, key: 'back')
+        ..histories[(2, '40')] = wire.ChatHistory(
+          items: [reply('Started.', minute: 0)],
+          decisions: [],
+          pages: [],
+          follows: [wire.ChatModelPart.records],
+        );
+      final window = windowOver(api);
+      await pumpEventQueue();
+      await tell(api, [
+        listed([1, 2]),
+        marked(broughtBy(modelWith(1, [])), 'one'),
+        marked(broughtBy(held), 'two'),
+      ]);
+      await open(window, 2);
+      await window.read(threadProvider(const ChatId(2)).notifier).loadOlder();
+
+      await comesBack(api);
+      await tell(api, [
+        listed([1, 2]),
+      ]);
+
+      expect(
+        [
+          for (final call in api.calls)
+            if (call.first == 'history') call,
+        ],
+        [
+          ['history', 2, '40', true],
+          ['history', 2, '40', true],
+        ],
       );
     },
   );

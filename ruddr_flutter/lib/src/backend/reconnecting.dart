@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
 
@@ -53,6 +54,10 @@ Duration backoff(int attempt) {
 /// opens again at once, where the PC is now, with its [dropped] event, as
 /// what it told starts over: [reach] hears nothing of it, as the server
 /// never went.
+///
+/// While [rests] is true, as with the window minimised, nothing is open and
+/// nothing waits (A653): what was goes, with its [dropped] event, [reach]
+/// hearing nothing of it, and it opens again as [rests] turns.
 Stream<T> reconnecting<T>(
   Stream<T> Function() open, {
   Duration Function(int attempt) wait = backoff,
@@ -61,6 +66,7 @@ Stream<T> reconnecting<T>(
   bool Function(wire.AgentException error)? transient,
   Reach? reach,
   Future<void> Function()? repaired,
+  ValueListenable<bool>? rests,
 }) => Stream.multi((listener) {
   StreamSubscription<T>? current;
   Timer? waiting;
@@ -74,6 +80,8 @@ Stream<T> reconnecting<T>(
   void Function()? whenBack;
   // Whether it brought something since it last opened.
   var heard = false;
+  // Which opening is the one that counts: one a rest ended says nothing more.
+  var opening = 0;
   late final void Function() connect;
 
   bool ends(Object error) =>
@@ -120,8 +128,22 @@ Stream<T> reconnecting<T>(
     reach.heardAgain.addListener(whenBack = back);
   }
 
+  void turn() {
+    // One the server lacks waits for another server, rest or none.
+    if (whenBack != null) return;
+    if (!rests!.value) return connect();
+    opening++;
+    waiting?.cancel();
+    reach?.forget(listener);
+    unawaited(current?.cancel());
+    current = null;
+    attempt = first = 0;
+    if (dropped != null) listener.add(dropped());
+  }
+
   void end([Object? error, StackTrace? stack]) {
     over = true;
+    rests?.removeListener(turn);
     reach?.forget(listener);
     unawaited(current?.cancel());
     if (error != null) listener.addError(error, stack);
@@ -129,7 +151,8 @@ Stream<T> reconnecting<T>(
   }
 
   connect = () {
-    if (over) return;
+    if (over || (rests?.value ?? false)) return;
+    final here = ++opening;
     reach?.connects(listener);
     heard = false;
     // Asked before it opens: a pairing after a refused opening opens it
@@ -168,12 +191,14 @@ Stream<T> reconnecting<T>(
         }
       },
       onDone: () {
-        if (over) return;
+        if (over || here != opening) return;
         if (moved) {
           if (dropped != null) listener.add(dropped());
           connect();
         } else if (refused) {
-          pairedSince!.then((_) => connect()).ignore();
+          pairedSince!.then((_) {
+            if (here == opening) connect();
+          }).ignore();
         } else if (lacked) {
           reach == null ? end() : waitsForAnother(reach);
         } else {
@@ -183,9 +208,11 @@ Stream<T> reconnecting<T>(
     );
   };
 
+  rests?.addListener(turn);
   connect();
   listener.onCancel = () {
     over = true;
+    rests?.removeListener(turn);
     reach?.forget(listener);
     if (whenBack case final back?) reach?.heardAgain.removeListener(back);
     waiting?.cancel();

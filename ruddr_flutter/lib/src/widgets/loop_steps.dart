@@ -10,7 +10,8 @@ import '../theme/motion.dart';
 /// every loop, so that one frame draws them all. It tells the frames'
 /// clock, as the page runs every avatar on one, which starts with the app;
 /// it runs while a loop moves, and set going again, it stands where that
-/// clock does.
+/// clock does. While no frame is drawn, as with the window minimised, it
+/// rests, and goes on with the next frame (A653).
 class LoopSteps {
   LoopSteps._();
 
@@ -28,6 +29,8 @@ class LoopSteps {
   /// What each moving loop steps by.
   final _loops = <VoidCallback>{};
 
+  /// What asks each step's frame; none while no loop moves, nor while the
+  /// frame of the step before is still to come.
   Timer? _timer;
 
   /// The frame the step due asked, until it comes.
@@ -53,9 +56,7 @@ class LoopSteps {
 
   void _start() {
     _catchUp();
-    _timer = Timer.periodic(Motion.loopStep, (_) {
-      _frame ??= SchedulerBinding.instance.scheduleFrameCallback(_step);
-    });
+    _run();
   }
 
   /// Stands the clock at this frame. A loop joins as it builds, in a frame but
@@ -67,10 +68,22 @@ class LoopSteps {
     }
   }
 
+  /// Asks a frame every [Motion.loopStep], until one asked hasn't come by the
+  /// next: none is drawn then, and the one asked runs it again as it comes.
+  void _run() => _timer = Timer.periodic(Motion.loopStep, (_) {
+    if (_frame == null) {
+      _frame = SchedulerBinding.instance.scheduleFrameCallback(_step);
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  });
+
   /// Steps every loop to [time], the frame's, before the frame builds and
   /// paints them.
   void _step(Duration time) {
     _frame = null;
+    if (_timer == null) _run();
     _now = time;
     for (final loop in [..._loops]) {
       loop();
