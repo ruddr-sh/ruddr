@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -77,6 +78,11 @@ Future<Directory> scratchFolder() async {
 /// Writes [lines] to [path], each ended by a newline.
 Future<File> writeLines(String path, Iterable<String> lines) =>
     File(path).writeAsString(lines.map((line) => '$line\n').join());
+
+/// The [line] of a text of as many x's as makes it [bytes] long, its
+/// newline among them.
+String lineOf(int bytes, String Function(String text) line) =>
+    line('x' * (bytes - 1 - utf8.encode(line('')).length));
 
 /// [tail]'s events as they come, from its read back on; the tail closes
 /// after the test or group that made it.

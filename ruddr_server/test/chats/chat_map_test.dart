@@ -800,6 +800,148 @@ void main() {
       );
 
       group(
+        'Given a Claude chat of 35 messages, yours and its agent\'s by turns, each of 512 bytes, on pages of six items at least read in windows of 4 KB, its map kept in a folder and read once,',
+        () {
+          late Directory folder;
+          late ChatWorld world;
+          late AgentView agent;
+          late ChatMap map;
+          final messages = [for (var n = 1; n <= 35; n++) 'm$n'];
+
+          setUp(() async {
+            folder = await Directory.systemTemp.createTemp('maps.');
+            addTearDown(() => folder.delete(recursive: true));
+            world = await worldOf(
+              minItems: 6,
+              window: 4096,
+              maps: MapKeeper(directory: folder.path),
+            );
+            (agent, _) = await chatOf(world, [
+              (
+                's-1',
+                [
+                  for (var n = 1; n <= 35; n++)
+                    lineOf(
+                      512,
+                      (text) => n.isOdd
+                          ? claudePrompt(
+                              'm$n',
+                              text,
+                              DateTime.utc(2026, 11, 14, 12, n),
+                            )
+                          : claudeReply(
+                              'm$n',
+                              text,
+                              DateTime.utc(2026, 11, 14, 12, n),
+                              tokens: 1000,
+                            ),
+                    ),
+                ],
+              ),
+            ]);
+            map = await world.streams.map(agent.chatId);
+          });
+
+          /// The messages each stretch's page holds, read from [on] by the
+          /// stretch's cursor.
+          Future<List<List<String>>> byCursor(ChatWorld on) async => [
+            for (final stretch in map.stretches)
+              idsOf(
+                await on.streams.page(agent.chatId, before: stretch.cursor),
+              ),
+          ];
+
+          test(
+            'when each of its stretches is read by its cursor, '
+            'then they hold every message, in order, none left between two.',
+            () async {
+              final pages = await byCursor(world);
+
+              expect([for (final page in pages) ...page], messages);
+            },
+          );
+
+          test(
+            'when a server that reads pages in windows of 1 KB takes its place, and each stretch is read by its cursor, '
+            'then they hold every message, in order, none left between two.',
+            () async {
+              await world.close();
+              final after = await worldOf(
+                minItems: 6,
+                window: 1024,
+                before: world,
+                maps: MapKeeper(directory: folder.path),
+              );
+              await until(
+                () => after.agents.chat(agent.chatId) != null,
+                what: 'the chat after the restart',
+              );
+
+              final pages = await byCursor(after);
+
+              expect([for (final page in pages) ...page], messages);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat of 11 messages, yours and its agent\'s by turns, each of 512 bytes, on pages of six items at least read in windows of 4 KB, its map read once,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String path;
+
+          /// Message [n], your prompt or the agent's reply, 512 bytes long.
+          String message(int n) {
+            final at = DateTime.utc(2026, 11, 14, 12, n);
+            return lineOf(
+              512,
+              (text) => n.isOdd
+                  ? claudePrompt('m$n', text, at)
+                  : claudeReply('m$n', text, at, tokens: 1000),
+            );
+          }
+
+          setUp(() async {
+            world = await worldOf(minItems: 6, window: 4096);
+            final (launched, paths) = await chatOf(world, [
+              ('s-1', [for (var n = 1; n <= 11; n++) message(n)]),
+            ]);
+            agent = launched;
+            path = paths.single;
+            await world.streams.map(agent.chatId);
+          });
+
+          test(
+            'when 13 more come, its map is read again and each stretch is read by its cursor, '
+            'then the stretches hold messages 1 to 11, 12 to 16, fewer than a page, and 17 to 24, none of them twice.',
+            () async {
+              await appendLines(path, [
+                for (var n = 12; n <= 24; n++) message(n),
+              ]);
+              final map = await world.streams.map(agent.chatId);
+              final pages = [
+                for (final stretch in map.stretches)
+                  idsOf(
+                    await world.streams.page(
+                      agent.chatId,
+                      before: stretch.cursor,
+                    ),
+                  ),
+              ];
+
+              expect(pages, [
+                [for (var n = 1; n <= 11; n++) 'm$n'],
+                [for (var n = 12; n <= 16; n++) 'm$n'],
+                [for (var n = 17; n <= 24; n++) 'm$n'],
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Codex chat on the default pages whose session on the 14th was left with your message and the agent\'s view_image call with no output, then fifty messages after /clear on the 16th,',
         () {
           late ChatWorld world;

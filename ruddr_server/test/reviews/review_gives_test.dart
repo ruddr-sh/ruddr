@@ -2109,8 +2109,9 @@ void main() {
             pager: (adapter) => TranscriptPager(
               adapter: adapter,
               minItems: 2,
-              window: 400,
-              firstWindow: 400,
+              // Shorter than a line: its newest page may begin at any.
+              window: 64,
+              firstWindow: 64,
             ),
           );
           page = await harbor.world.reviews.openPull(harbor.projectId, 11);

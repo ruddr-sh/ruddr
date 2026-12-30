@@ -66,8 +66,11 @@ void main() {
     /// long, shorter than the first's: what fills it needn't fill that one.
     final narrowDesktop = desktop.copyWith(height: 720, textWidth: 250);
 
-    /// A world whose pages stop at two items, read in windows of 512 bytes,
-    /// each page counted in [reads], as a long chat's are read in pages;
+    /// A world whose pages stop at two items, read in windows shorter than
+    /// a line, so that its newest page may begin at any (S824), or of 512
+    /// bytes with [lookAhead], which one that grows for a line would read
+    /// past, each page counted in [reads], as a long chat's are read in
+    /// pages;
     /// its chats' maps kept by [maps] when given; after [after], stopped;
     /// its decisions' clock [now] when given; reading [lookAhead] bytes
     /// past a page's end for its calls' results when given; each read of a
@@ -99,8 +102,8 @@ void main() {
             ? TranscriptPager(
                 adapter: adapter,
                 minItems: 2,
-                window: 512,
-                firstWindow: 512,
+                window: 64,
+                firstWindow: 64,
               )
             : TranscriptPager(
                 adapter: adapter,

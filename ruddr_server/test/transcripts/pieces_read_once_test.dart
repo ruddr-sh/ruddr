@@ -627,7 +627,7 @@ void main() {
 
           test(
             'when the page above each of those cursors is read by pieces, '
-            'then the six that end in a run\'s rest say the turn there is yours, as its job was.',
+            'then the nine that end in a run\'s rest say the turn there is yours, as its job was.',
             () async {
               final pages = [
                 for (final before in cursors)
@@ -642,7 +642,7 @@ void main() {
                 [
                   for (final page in pages) ?_restAbove(page)?.lead?.yours,
                 ],
-                [true, true, true, true, true, true],
+                [true, true, true, true, true, true, true, true, true],
               );
             },
           );
