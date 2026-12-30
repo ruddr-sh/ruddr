@@ -1576,6 +1576,18 @@ final class AskRec extends AgentRec {
   @override
   bool get open => phase == AskPhase.asked || phase == AskPhase.typed;
 
+  /// Whether it's a held typing hc hasn't been asked for yet (S938): its [form]
+  /// is stored before hc is ([Sending]). One a server left so as it stopped
+  /// never went in.
+  bool get unhanded =>
+      what == Typing.held && phase == AskPhase.asked && form == null;
+
+  /// Whether it's a held typing hc refused (S938): its words went nowhere. One
+  /// left in its agent's box reads as refused too, but [awaits] its line, as you
+  /// may press Enter there.
+  bool get refusedHeld =>
+      what == Typing.held && phase == AskPhase.refused && !awaits;
+
   /// Whether it closed with no line of it, which may still come (S857): it went
   /// in, its line late, as on a slow disk (S752), or was left in its box, where
   /// you may press Enter in its terminal (S335; [AskPhase.refused]).
