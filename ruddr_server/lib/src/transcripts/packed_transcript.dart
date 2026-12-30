@@ -246,13 +246,19 @@ final class _Packed implements FileStat {
   /// writing: of one that broke off, or states no length.
   static final _ends = <_Writing, int>{};
 
+  /// How long what a packed one holds is, as it states, by its writing, null
+  /// for one that states nothing: read once, so a look at one that stands as it
+  /// did opens nothing (S1018).
+  static final _stated = <_Writing, int?>{};
+
   /// How long what [writing] holds is, as a read of it told, else as it
   /// states; null where nothing tells yet.
   static int? _sizeOf(_Writing writing) {
     if (_ends[writing] case final end?) return end;
+    if (_stated.containsKey(writing)) return _stated[writing];
     final raf = File(writing.path).openSync();
     try {
-      return _statedIn(raf.readSync(18), writing.size);
+      return _stated[writing] = _statedIn(raf.readSync(18), writing.size);
     } finally {
       raf.closeSync();
     }
