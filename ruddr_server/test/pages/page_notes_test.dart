@@ -259,6 +259,53 @@ void main() {
           });
         },
       );
+
+      group(
+        'Given the page on "design" open by its coordinator, its notes at once, and your note "Too hard?" on #rules typed into its agent,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late int pageId;
+
+          setUp(() async {
+            world = await DecisionWorld.start(
+              sessionBuilder,
+              typesNotes: true,
+            );
+            final repository = await gitRepository(name: 'app');
+            coordinator = await world.coordinatorInRepository(repository);
+            pageId = await openPage(world, repository, coordinator);
+            await world.pages.setNotes(pageId, PageNotes.atOnce);
+            await world.pages.note(
+              pageId,
+              version: 1,
+              path: '#rules',
+              element: 'Rules',
+              text: 'Too hard?',
+            );
+            await world.nextWatch(coordinator);
+          });
+
+          test(
+            'when the server starts again, and you note "Fewer?" on #rules, '
+            'then what is typed into its agent next is that note alone (S909).',
+            () async {
+              await world.restart();
+              await world.pages.note(
+                pageId,
+                version: 1,
+                path: '#rules',
+                element: 'Rules',
+                text: 'Fewer?',
+              );
+
+              final next = await world.nextWatch(coordinator);
+
+              expect(next, 'design page note n2 on #rules “Rules” · “Fewer?”');
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

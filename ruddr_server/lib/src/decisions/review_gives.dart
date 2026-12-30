@@ -403,12 +403,7 @@ final class _ReviewGives {
       if (holder == null) return null;
       final reviewer = row.reviewerChatId == holder ? holder : null;
       final moved = await _pages._moveTo(page, null, line: reviewer == null);
-      if (row.givenBefore case final before? when before < moved.watchedUpTo) {
-        await _pages._update(
-          moved.copyWith(watchedUpTo: before),
-          (t) => [t.watchedUpTo],
-        );
-      }
+      await _pages._owedAgain(moved, row.givenBefore);
       _reviews._rows[pageId] = await _reviews._updated(
         row.copyWith(reviewerChatId: null, givenBefore: null),
         (t) => [t.reviewerChatId, t.givenBefore],
@@ -445,12 +440,7 @@ final class _ReviewGives {
         : page.watchedUpTo;
     if (!again) page = await _pages._moveTo(page, chatId);
     final notes = await _pages._toGive(page);
-    if (notes.upTo > page.watchedUpTo) {
-      await _pages._update(
-        page.copyWith(watchedUpTo: notes.upTo),
-        (t) => [t.watchedUpTo],
-      );
-    }
+    await _pages._wentIn(page, notes.wentIn);
     _reviews._rows[pageId] = await _reviews._updated(
       row.copyWith(
         reviewerChatId: reviewer || (again && row.reviewerChatId == chatId)

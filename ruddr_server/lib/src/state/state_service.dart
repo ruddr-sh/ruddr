@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:pool/pool.dart';
 import 'package:ruddr_client/counts.dart';
@@ -14,6 +15,7 @@ import '../agents/message_chips.dart';
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';
 import '../decisions/decision_service.dart';
+import '../decisions/given_yours.dart';
 import '../decisions/owed_lines.dart';
 import '../decisions/thread_file.dart';
 import '../files_at_once.dart';
@@ -2544,28 +2546,34 @@ final class StateService implements OwedQuestions {
         ),
   ];
 
-  @override
-  bool owes(int chatId) => _rows.values.any(
-    (row) =>
-        row.chatId == chatId &&
-        _threadOf(row).any(
-          (entry) =>
-              entry.kind == StateEntryKind.question &&
-              _numberOf(entry.id) > row.typedUpTo,
-        ),
+  /// Your questions on [row]'s block, in order.
+  Iterable<StateEntry> _questionsOn(StateBlock row) =>
+      _threadOf(row).where((entry) => entry.kind == StateEntryKind.question);
+
+  /// How far [row]'s agent was given your questions on its block: each goes
+  /// at once.
+  GivenYours _givenOf(StateBlock row) => GivenYours(
+    latest: _questionsOn(
+      row,
+    ).fold(0, (last, asked) => math.max(last, _numberOf(asked.id))),
+    given: row.typedUpTo,
   );
+
+  @override
+  bool owes(int chatId) =>
+      _rows.values.any((row) => row.chatId == chatId && _givenOf(row).owesAny);
 
   @override
   ({List<OwedOfYours> lines, Map<int, int> upTo}) owedTo(int chatId) {
     final lines = <OwedOfYours>[];
     final upTo = <int, int>{};
     for (final row in _rowsOf(chatId)) {
-      var last = row.typedUpTo;
-      for (final entry in _threadOf(row)) {
-        final number = _numberOf(entry.id);
-        if (entry.kind != StateEntryKind.question || number <= row.typedUpTo) {
-          continue;
-        }
+      final given = _givenOf(row);
+      final owed = [
+        for (final asked in _questionsOn(row))
+          if (given.owes(_numberOf(asked.id))) asked,
+      ];
+      for (final entry in owed) {
         lines.add((
           at: entry.at,
           taken: decisions?.takenAt(_keyOf(row, entry)) ?? 0,
@@ -2583,9 +2591,11 @@ final class StateService implements OwedQuestions {
           paths: _pathsOf(row.chatId, entry),
           then: null,
         ));
-        if (number > last) last = number;
       }
-      if (last > row.typedUpTo) upTo[row.id!] = last;
+      if (given.movedBy([for (final asked in owed) _numberOf(asked.id)])
+          case final last?) {
+        upTo[row.id!] = last;
+      }
     }
     return (lines: lines, upTo: upTo);
   }
@@ -2597,11 +2607,13 @@ final class StateService implements OwedQuestions {
   Future<void> given(Map<int, int> upTo) => _write(() async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
       final row = _rows[id];
-      if (row == null || last <= row.typedUpTo) continue;
+      if (row == null) continue;
+      final moved = _givenOf(row).movedBy([last]);
+      if (moved == null) continue;
       _rows[id] = await withSession(
         (session) => StateBlock.db.updateRow(
           session,
-          row.copyWith(typedUpTo: last),
+          row.copyWith(typedUpTo: moved),
           columns: (t) => [t.typedUpTo],
         ),
       );
