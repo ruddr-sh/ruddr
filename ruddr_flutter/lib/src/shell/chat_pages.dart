@@ -326,6 +326,12 @@ final chatOwnPagesProvider = Provider.autoDispose
       (ref, id) => ref.watch(_ownPagesProvider(id)) ?? const [],
     );
 
+/// Whether what tells chat [id]'s own pages has told them yet
+/// ([chatOwnPagesProvider]).
+final chatOwnPagesToldProvider = Provider.autoDispose.family<bool, ChatId>(
+  (ref, id) => ref.watch(_ownPagesProvider(id)) != null,
+);
+
 /// [chatOwnPagesProvider], null while chat [id]'s model is on its way, or
 /// an archived one's project's kept list is, for its list to wait on.
 final _ownPagesProvider = Provider.autoDispose

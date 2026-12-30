@@ -870,6 +870,103 @@ class _BegunReplies extends Notifier<List<ThreadReply>> {
       !listEquals(previous, next);
 }
 
+/// The box of a new thread you're in on this device, its title or its words,
+/// a card's from a message or the one at the Threads' foot ([_InNewThread]);
+/// null while you're in none.
+final _newThreadInProvider = NotifierProvider<_NewThreadIn, KeptBox?>(
+  _NewThreadIn.new,
+);
+
+class _NewThreadIn extends Notifier<KeptBox?> {
+  @override
+  KeptBox? build() => null;
+
+  /// You're in [box].
+  void into(KeptBox box) => state = box;
+
+  /// You left [box], or it left the screen.
+  void left(KeptBox box) {
+    if (ref.mounted && state == box) state = null;
+  }
+}
+
+/// [child], which holds a new thread's [box], and tells whether you're in it
+/// ([_newThreadInProvider]): not once it leaves the screen, as Threads closes.
+class _InNewThread extends HookConsumerWidget {
+  const _InNewThread({required this.box, required this.child});
+
+  final KeptBox box;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inIt = ref.read(_newThreadInProvider.notifier);
+    useEffect(
+      // After the tree builds, which no provider changes in.
+      () =>
+          () => scheduleMicrotask(() => inIt.left(box)),
+      [box],
+    );
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onFocusChange: (within) => within ? inIt.into(box) : inIt.left(box),
+      child: child,
+    );
+  }
+}
+
+/// Whether something of yours waits behind each chat's Threads where it may
+/// have no thread yet, for its door ([chatDoorProvider]; A632): a new thread
+/// you've begun, on any of your devices, from a message
+/// ([_begunRepliesProvider]) or in the box at their foot ([newThreadDraft]),
+/// or one on its way to the server, which stands among them already
+/// ([chatThreadsProvider]). One you begin here is in front of you, and waits
+/// there once you leave its box ([_newThreadInProvider]), so that no door
+/// comes as you type; from then on it does until its words go.
+final threadBegunProvider = NotifierProvider.autoDispose
+    .family<ThreadBegun, bool, ChatId>(ThreadBegun.new);
+
+class ThreadBegun extends Notifier<bool> {
+  ThreadBegun(this.chat);
+
+  final ChatId chat;
+
+  /// Whether one waited there as this last looked.
+  var _waited = false;
+
+  @override
+  bool build() {
+    final foot = newThreadDraft(chat);
+    final atFoot =
+        ref.watch(
+          composerDraftsProvider.select(
+            (words) => (words[foot] ?? '').trim().isNotEmpty,
+          ),
+        ) ||
+        ref.watch(
+          boxTitlesProvider.select((titles) => titles.containsKey(foot)),
+        ) ||
+        ref.watch(
+          composerNotSentProvider.select((whys) => whys.containsKey(foot)),
+        );
+    final begun = {
+      if (atFoot) foot,
+      for (final ThreadReply(:from, :words) in ref.watch(
+        _begunRepliesProvider(chat),
+      ))
+        replyInThreadDraft(chat, from, words),
+    };
+    final inIt = ref.watch(_newThreadInProvider);
+    return _waited =
+        ref.watch(
+          chatThreadsProvider(chat).select((threads) => threads.isNotEmpty),
+        ) ||
+        begun.any((box) => _waited || box != inIt);
+  }
+}
+
 /// Asks a chat's new thread's box to take the cursor, as New thread in its
 /// menu does: the chat, until its box at the Threads' foot takes the ask
 /// ([NewThreadBox]), as Rename's ask is its name's ([RenameAsk]).
@@ -994,7 +1091,10 @@ class ChatThreads extends HookConsumerWidget {
                       around: 12,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                        child: NewThreadBox(chat: chat),
+                        child: _InNewThread(
+                          box: newThreadDraft(chat),
+                          child: NewThreadBox(chat: chat),
+                        ),
                       ),
                     ),
             ),
@@ -1294,11 +1394,14 @@ class _ThreadCards extends HookConsumerWidget {
       for (final each in replies)
         carded(
           _replyKey(each),
-          ReplyCard(
-            chat: chat,
-            from: each.from,
-            quoted: each.words,
-            focused: each == reply,
+          _InNewThread(
+            box: replyInThreadDraft(chat, each.from, each.words),
+            child: ReplyCard(
+              chat: chat,
+              from: each.from,
+              quoted: each.words,
+              focused: each == reply,
+            ),
           ),
         ),
       if (parts.isEmpty && replies.isEmpty && shown == ThreadsFilter.resolved)
