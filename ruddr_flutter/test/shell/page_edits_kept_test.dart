@@ -15,6 +15,7 @@ import '../support/pages.dart';
 import '../support/phone_typing.dart';
 import '../support/read_page.dart';
 import '../support/semantics.dart';
+import '../support/type_in_page.dart' show caretInRead;
 import 'files_markdown_test.dart'
     show
         changeBlock,
@@ -196,9 +197,12 @@ void main() {
             FakePageWeb(),
             overrides: kept.window,
           );
-          await changeFirstItem(tester);
+          await caretInRead(tester, firstItemReads, before: '.');
+          final keyboard = SystemKeyboard(tester);
+          await keyboard.type(yours);
+          await letPageSettle(tester);
 
-          await SystemKeyboard(tester).type('!');
+          await keyboard.type('!');
           await tester.binding.handleRequestAppExit();
           final left = PageEditsFile.decode(kept.kept!).values.single;
 

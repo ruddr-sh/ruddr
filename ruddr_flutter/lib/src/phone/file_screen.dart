@@ -7,7 +7,7 @@ import 'package:ruddr_client/message_words.dart' show LineRun;
 
 import '../backend/keyed_reads.dart';
 import '../model/chat_thread.dart';
-import '../model/files.dart' show FilesFile;
+import '../model/files.dart' show FilesFile, FilesWorktree;
 import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
 import '../theme/palette.dart';
@@ -33,7 +33,16 @@ import '../shell/on_its_way.dart' show WaitsFor, waitOf;
 import '../shell/on_show.dart';
 import '../shell/page_host.dart';
 import '../shell/page_pane.dart'
-    show PagePhoneBar, PageSheet, SheetTop, heldInSheet, sheetShareIn;
+    show
+        MarkdownEditor,
+        MarkdownSend,
+        PagePhoneBar,
+        PageSheet,
+        SheetTop,
+        heldInSheet,
+        sheetShareIn;
+import '../shell/page_edit.dart' show PageEditing;
+import '../shell/page_life.dart' show AgentPageLife;
 import '../shell/message_text.dart' show openPageLink;
 import '../shell/page_links.dart' show openFileLink;
 import '../shell/page_web.dart'
@@ -54,9 +63,10 @@ import '../shell/thread_state.dart' show threadDraft;
 /// third down. Hover, definitions and an edit stay on the desk. Back steps
 /// down the sheet first, then leaves for the tree.
 ///
-/// A Markdown file reads as its page draws it, alone, as a phone's page
-/// does: no switch and no Save (A302; docs.md, *A Markdown file in Files*,
-/// *Read, Edit, Markdown*). A found line's go shows its lines at that line
+/// A Markdown file reads as its page draws it (A302; docs.md, *A Markdown file in
+/// Files*), and is typed in there as a phone's page is, from the pen in its head
+/// (A769; docs.md, *You type into the page*). A found line's go shows its lines at that
+/// line
 /// instead, as for any file (A302's answer); a thread's go, from the chat's
 /// Threads or a pick of its row in the sheet, takes the drawn page to the
 /// block that holds its lines, ringed, as the desktop's Files does (A340); and
@@ -177,6 +187,8 @@ class FilesFileScreen extends HookConsumerWidget {
     final laid = useRef<({String path, int opens, FilesFile? file})?>(null);
     // The page of a Markdown file that reads drawn, while it does.
     final asDrawn = useRef<FilesPage?>(null);
+    // And your edit of it, which its head has, told once it's built.
+    final edited = useState<PageEditing?>(null);
     final stands = useMemoized(
       () => FileStands<FilesSpot>(
         layout,
@@ -416,11 +428,21 @@ class FilesFileScreen extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Out of sight while its sheet takes all the room the keyboard
-              // leaves, kept as it was until it comes back, as a page's.
-              ValueListenableBuilder(
-                valueListenable: sheetTakesAll,
-                builder: (context, all, bar) =>
-                    Fold(keeps: true, child: all ? null : bar),
+              // leaves, or the page you type in does, kept as it was until it
+              // comes back, as a page's.
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  sheetTakesAll,
+                  edited.value?.takesAll,
+                ]),
+                builder: (context, bar) => Fold(
+                  keeps: true,
+                  child:
+                      sheetTakesAll.value ||
+                          (edited.value?.takesAll.value ?? false)
+                      ? null
+                      : bar,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -441,6 +463,15 @@ class FilesFileScreen extends HookConsumerWidget {
                       // *File icons*).
                       titleLead: FileMark(path: path),
                       detail: [worktreeLabel(worktree), ?folder].join(' · '),
+                      editing: switch (edited.value) {
+                        final editing? when drawn => (
+                          editing: editing,
+                          save: 'Save',
+                          refusedOf: filesRefused,
+                          without: (_) => 'the file reads as it stands',
+                        ),
+                        _ => null,
+                      },
                       // Its lines wrap; a drawn page has none to.
                       actions: [if (!asPage) const CodeWrapButton(phone: true)],
                     ),
@@ -482,7 +513,7 @@ class FilesFileScreen extends HookConsumerWidget {
                             ? OnShow(
                                 active: PanelHere.showsIn(context),
                                 child: LayoutBuilder(
-                                  builder: (context, room) => _FileAsPage(
+                                  builder: (within, room) => _FileAsPage(
                                     key: ValueKey(path),
                                     files: files,
                                     at: (
@@ -490,6 +521,7 @@ class FilesFileScreen extends HookConsumerWidget {
                                       worktree: worktree.path,
                                       path: path,
                                     ),
+                                    worktree: worktree,
                                     shown: shown,
                                     left: cameBack.value,
                                     onPage: (page, {required shows}) {
@@ -498,6 +530,14 @@ class FilesFileScreen extends HookConsumerWidget {
                                       } else if (asDrawn.value == page) {
                                         asDrawn.value = null;
                                       }
+                                      // The screen's own context, which stays
+                                      // as a page goes.
+                                      WidgetsBinding.instance
+                                          .addPostFrameCallback((_) {
+                                            if (!context.mounted) return;
+                                            edited.value =
+                                                asDrawn.value?.life.editing;
+                                          });
                                     },
                                     onNote: startNote,
                                     goes: (place.goes, picks.value),
@@ -525,7 +565,7 @@ class FilesFileScreen extends HookConsumerWidget {
                                         focused.were == null,
                                     under: sheet == null
                                         ? 0
-                                        : sheetShareIn(context, room.maxHeight),
+                                        : sheetShareIn(within, room.maxHeight),
                                   ),
                                 ),
                               )
@@ -621,11 +661,13 @@ class FilesFileScreen extends HookConsumerWidget {
 /// A Markdown file on the phone as it reads (A302): the page Files draws of
 /// it, the desktop's ([FilesPages]), read again as Files reads the file
 /// ([FilesPage.read]), in the app's colours, shown as the desktop shows it
-/// ([FilesPageView]), with nothing to switch or save; let go as it closes.
-class _FileAsPage extends HookConsumerWidget {
+/// ([FilesPageView]), and typed in there (A769), as a page's is; let go as it closes,
+/// but while your changes wait.
+class _FileAsPage extends StatefulHookConsumerWidget {
   const _FileAsPage({
     super.key,
     required this.at,
+    required this.worktree,
     required this.shown,
     required this.files,
     required this.left,
@@ -639,6 +681,7 @@ class _FileAsPage extends HookConsumerWidget {
   });
 
   final FilesAt at;
+  final FilesWorktree worktree;
 
   /// Whose Files show it, where a link on it opens another file.
   final FilesOf files;
@@ -679,7 +722,45 @@ class _FileAsPage extends HookConsumerWidget {
   final double under;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_FileAsPage> createState() => _FileAsPageState();
+}
+
+class _FileAsPageState extends ConsumerState<_FileAsPage>
+    with MarkdownEditor<_FileAsPage> {
+  late FilesPage _page;
+
+  @override
+  AgentPageLife get editedLife => _page.life;
+
+  @override
+  bool get onPhone => true;
+
+  /// Its Markdown is the file as it stands, which the phone shows as its lines.
+  @override
+  bool get editsMarkdown => false;
+
+  @override
+  MarkdownSend get sendOf => filesSendOf(
+    ProviderScope.containerOf(context, listen: false),
+    _page,
+    shows: () => mounted,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final _FileAsPage(
+      :at,
+      :files,
+      :shown,
+      :left,
+      :onPage,
+      :onNote,
+      :goes,
+      :focusing,
+      :lines,
+      :ringed,
+      :under,
+    ) = widget;
     final pages = ref.watch(filesPagesProvider);
     final page = useMemoized(() {
       final page = pages.take(at);
@@ -693,13 +774,23 @@ class _FileAsPage extends HookConsumerWidget {
       }
       return page;
     }, [pages, at]);
+    _page = page;
     useEffect(() {
       onPage(page, shows: true);
+      final editing = page.life.editing..actions = this;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(editing.actions, this)) editing.opens = true;
+      });
       // A text that moved as its page drew it is Files' to read again.
       page.onMoved = () => ref.invalidate(filesShownProvider(at));
       return () {
         onPage(page, shows: false);
         page.onMoved = null;
+        if (identical(editing.actions, this)) {
+          editing
+            ..actions = null
+            ..opens = false;
+        }
         pages.release(page);
       };
     }, [page]);
@@ -786,7 +877,6 @@ class _FileAsPage extends HookConsumerWidget {
     // threads read; a card focused with no go, as a note sent, stays put.
     final wentFor = useRef(left?.path == at.path ? goes : null);
     useEffect(() {
-      final lines = this.lines;
       if (goes == wentFor.value || (focusing && lines == null)) return null;
       wentFor.value = goes;
       if (lines == null) return null;
@@ -796,6 +886,17 @@ class _FileAsPage extends HookConsumerWidget {
       });
       return null;
     }, [page, goes, lines]);
-    return FilesPageView(page: page, name: at.path.split('/').last);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        FilesPageView(page: page, name: at.path.split('/').last),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: FilesSavedToast(page: page, worktree: widget.worktree),
+        ),
+      ],
+    );
   }
 }

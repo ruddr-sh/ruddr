@@ -1918,7 +1918,15 @@ class _PagePaneState extends ConsumerState<PagePane>
               ),
               child: PagePhoneBar(
                 page: page,
-                editing: PageHeadMode.takes(page) ? _life.editing : null,
+                editing: page != null && PageHeadMode.takes(page)
+                    ? (
+                        editing: _life.editing,
+                        save: 'Save as v${page.latestVersion + 1}',
+                        refusedOf: PageEditsBar.refusedBy(chatName),
+                        without: (edits) =>
+                            'the page reads as v${edits.version} has it',
+                      )
+                    : null,
                 title: title == null ? null : [LineRun(title)],
                 shown: shown,
                 threads: threads,

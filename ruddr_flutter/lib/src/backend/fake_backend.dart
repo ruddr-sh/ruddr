@@ -14026,6 +14026,9 @@ class FakeBackend implements Backend {
   /// file there.
   final filesWriters = <(String, String), ChatId?>{};
 
+  /// The files whose writer was asked for, by their paths, in order.
+  final filesWritersAsked = <String>[];
+
   /// Whether the server says who last wrote a file: not one from before
   /// S792; and what its answer waits for, if anything.
   var tellsFilesWriters = true;
@@ -14037,6 +14040,7 @@ class FakeBackend implements Backend {
     String worktree,
     String path,
   ) async {
+    filesWritersAsked.add(path);
     await filesWriterAfter;
     if (!tellsFilesWriters) return null;
     return (chat: _writerOf(project, worktree, path));
