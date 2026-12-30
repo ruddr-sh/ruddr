@@ -40,6 +40,8 @@ import 'package:ruddr_server/src/generated/agents/launch_request.dart'
 import 'package:ruddr_server/src/generated/agents/message_chip.dart'
     as _ihhibz0x;
 import 'package:ruddr_server/src/generated/agents/next_agent.dart' as _inzw1516;
+import 'package:ruddr_server/src/generated/agents/pulled_message.dart'
+    as _ibh8wwow;
 import 'package:ruddr_server/src/generated/agents/pulled_messages.dart'
     as _i6kp6txl;
 import 'package:ruddr_server/src/generated/agents/send_fate.dart' as _iz5xf61r;
@@ -1126,6 +1128,41 @@ class _AgentsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_i6kp6txl.PulledMessages?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ibh8wwow.PulledMessage>> pullQueueOf(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId, {
+    int? threadId,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'pullQueueOf',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'pullQueueOf',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'threadId': threadId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ibh8wwow.PulledMessage>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

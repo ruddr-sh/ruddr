@@ -30,6 +30,15 @@ final class TailView {
   /// another agent's and its notices alike.
   List<QueuedMessage> get queuedMessages => _tail.queuedMessages;
 
+  /// Has each of your queued messages that [stays] tells stay shown as Up takes
+  /// it out ([ChatTail.staysShown]).
+  void staysShown(bool Function(QueuedMessage message) stays) =>
+      _tail.staysShown(stays);
+
+  /// Ends [staysShown] ([ChatTail.staysNoMore]).
+  void staysNoMore({Set<String> held = const {}}) =>
+      _tail.staysNoMore(held: held);
+
   /// The calls its transcript runs now, as the tail read them (S279).
   List<ChatItem> get running => _tail.running;
 

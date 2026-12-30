@@ -1488,7 +1488,7 @@ abstract final class _Commands {
     }
     s.ask(
       s.record.asks.last
-          .copyWith(form: move.form, said: move.said)
+          .copyWith(form: move.form, said: move.said, held: move.held)
           .giving(move.gives),
     );
     return null;

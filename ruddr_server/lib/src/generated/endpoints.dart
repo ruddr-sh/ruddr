@@ -555,6 +555,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['chatId'],
                   ),
         ),
+        'pullQueueOf': _is.MethodConnector(
+          name: 'pullQueueOf',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'threadId': _is.ParameterDescription(
+              name: 'threadId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).pullQueueOf(
+                    session,
+                    params['chatId'],
+                    threadId: params['threadId'],
+                  ),
+        ),
         'pause': _is.MethodConnector(
           name: 'pause',
           params: {

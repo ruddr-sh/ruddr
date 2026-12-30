@@ -102,6 +102,17 @@ fields:
   ### ready (SPEC §21), which Cancel deletes while it waits: queued, not
   ### yet Claude's own.
   held: bool, default=false
+  ### The id this message of yours stood under until it was put back (S934),
+  ### as Up in another box took your agent's whole queue out: [queued] again
+  ### under a new id, or [held], or [notSent]. The change that brings it tells
+  ### that id gone, so that one takes the other's place. Null for any other
+  ### item, and once the server started again.
+  was: String?
+  ### Whether this [queued] message of yours is an ask you sent from a review's
+  ### or an issue's sheet (S900): it draws your words as any does, but came from
+  ### no box of its chat, so Up in none takes it back (S934). It says so while
+  ### it's queued, [held] or [notSent]; null for any other item.
+  fromAsk: bool?
   ### Why a message of yours the server held never went in (S766), in
   ### Ruddr's words, one short line, such as "its agent ended": it's Not
   ### sent, still [held] and [queued] by the same id, for an app from

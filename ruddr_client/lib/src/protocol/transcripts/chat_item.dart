@@ -59,6 +59,8 @@ abstract class ChatItem
     this.waitsOnCode,
     required this.queued,
     bool? held,
+    this.was,
+    this.fromAsk,
     this.notSent,
     this.chips,
     this.ruddrResume,
@@ -126,6 +128,8 @@ abstract class ChatItem
     bool? waitsOnCode,
     required bool queued,
     bool? held,
+    String? was,
+    bool? fromAsk,
     String? notSent,
     List<_ilm8ku4h.MessageChip>? chips,
     bool? ruddrResume,
@@ -216,6 +220,10 @@ abstract class ChatItem
       held: jsonSerialization['held'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['held']),
+      was: jsonSerialization['was'] as String?,
+      fromAsk: jsonSerialization['fromAsk'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['fromAsk']),
       notSent: jsonSerialization['notSent'] as String?,
       chips: jsonSerialization['chips'] == null
           ? null
@@ -455,6 +463,19 @@ abstract class ChatItem
   /// yet Claude's own.
   final bool held;
 
+  /// The id this message of yours stood under until it was put back (S934),
+  /// as Up in another box took your agent's whole queue out: [queued] again
+  /// under a new id, or [held], or [notSent]. The change that brings it tells
+  /// that id gone, so that one takes the other's place. Null for any other
+  /// item, and once the server started again.
+  final String? was;
+
+  /// Whether this [queued] message of yours is an ask you sent from a review's
+  /// or an issue's sheet (S900): it draws your words as any does, but came from
+  /// no box of its chat, so Up in none takes it back (S934). It says so while
+  /// it's queued, [held] or [notSent]; null for any other item.
+  final bool? fromAsk;
+
   /// Why a message of yours the server held never went in (S766), in
   /// Ruddr's words, one short line, such as "its agent ended": it's Not
   /// sent, still [held] and [queued] by the same id, for an app from
@@ -686,6 +707,8 @@ abstract class ChatItem
     bool? waitsOnCode,
     bool? queued,
     bool? held,
+    String? was,
+    bool? fromAsk,
     String? notSent,
     List<_ilm8ku4h.MessageChip>? chips =
         const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
@@ -849,6 +872,16 @@ abstract class ChatItem
                   held,
                 ) ||
                 other.held == held) &&
+            (identical(
+                  other.was,
+                  was,
+                ) ||
+                other.was == was) &&
+            (identical(
+                  other.fromAsk,
+                  fromAsk,
+                ) ||
+                other.fromAsk == fromAsk) &&
             (identical(
                   other.notSent,
                   notSent,
@@ -1085,6 +1118,8 @@ abstract class ChatItem
       waitsOnCode,
       queued,
       held,
+      was,
+      fromAsk,
       notSent,
       const _iss.DeepCollectionEquality().hash(chips),
       ruddrResume,
@@ -1156,6 +1191,8 @@ abstract class ChatItem
       if (waitsOnCode != null) 'waitsOnCode': waitsOnCode,
       'queued': queued,
       'held': held,
+      if (was != null) 'was': was,
+      if (fromAsk != null) 'fromAsk': fromAsk,
       if (notSent != null) 'notSent': notSent,
       if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
@@ -1228,6 +1265,8 @@ abstract class ChatItem
       if (waitsOnCode != null) 'waitsOnCode': waitsOnCode,
       'queued': queued,
       'held': held,
+      if (was != null) 'was': was,
+      if (fromAsk != null) 'fromAsk': fromAsk,
       if (notSent != null) 'notSent': notSent,
       if (chips != null)
         'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -1373,6 +1412,8 @@ class _ChatItemImpl extends ChatItem {
     bool? waitsOnCode,
     required bool queued,
     bool? held,
+    String? was,
+    bool? fromAsk,
     String? notSent,
     List<_ilm8ku4h.MessageChip>? chips,
     bool? ruddrResume,
@@ -1438,6 +1479,8 @@ class _ChatItemImpl extends ChatItem {
          waitsOnCode: waitsOnCode,
          queued: queued,
          held: held,
+         was: was,
+         fromAsk: fromAsk,
          notSent: notSent,
          chips: chips,
          ruddrResume: ruddrResume,
@@ -1509,6 +1552,8 @@ class _ChatItemImpl extends ChatItem {
     Object? waitsOnCode = _Undefined,
     bool? queued,
     bool? held,
+    Object? was = _Undefined,
+    Object? fromAsk = _Undefined,
     Object? notSent = _Undefined,
     List<_ilm8ku4h.MessageChip>? chips =
         const _isc.$UndefinedList<_ilm8ku4h.MessageChip>(),
@@ -1584,6 +1629,8 @@ class _ChatItemImpl extends ChatItem {
       waitsOnCode: waitsOnCode is bool? ? waitsOnCode : this.waitsOnCode,
       queued: queued ?? this.queued,
       held: held ?? this.held,
+      was: was is String? ? was : this.was,
+      fromAsk: fromAsk is bool? ? fromAsk : this.fromAsk,
       notSent: notSent is String? ? notSent : this.notSent,
       chips: chips is _isc.UndefinedSentinel
           ? this.chips?.map((e0) => e0.copyWith()).toList()

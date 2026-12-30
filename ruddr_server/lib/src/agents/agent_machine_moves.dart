@@ -1971,6 +1971,7 @@ final class YourNote extends AgentMove {
     this.form,
     this.said,
     this.gives,
+    this.held,
   });
 
   /// As [YourMessage.sessionKept].
@@ -2001,6 +2002,9 @@ final class YourNote extends AgentMove {
 
   /// As [AskRec.gives].
   final String? gives;
+
+  /// The row that keeps what goes [back], as [AskRec.held] (S934).
+  final int? held;
 
   @override
   bool get bringsWork => true;

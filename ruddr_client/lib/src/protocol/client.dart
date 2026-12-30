@@ -31,6 +31,8 @@ import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
 import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
     as _ib9qcymk;
 import 'package:ruddr_client/src/protocol/agents/next_agent.dart' as _irq6nqr5;
+import 'package:ruddr_client/src/protocol/agents/pulled_message.dart'
+    as _if9job9e;
 import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
     as _ivjgagnv;
 import 'package:ruddr_client/src/protocol/agents/send_fate.dart' as _immqaodv;
@@ -511,6 +513,25 @@ class EndpointAgents extends _isc.EndpointRef {
         'pullQueue',
         {'chatId': chatId},
       );
+
+  /// Pulls back what you queued in chat [chatId] from one box of it alone, as
+  /// Up does in that box (S934): its composer's messages, or, with a
+  /// [threadId], that thread's replies. Answers those that came back, the
+  /// oldest first; none when the agent took them first, or when nothing from
+  /// that box was queued, and then no key is pressed. What was queued from the
+  /// others stays queued, in its order.
+  /// Refused as [pullQueue] is.
+  _ida.Future<List<_if9job9e.PulledMessage>> pullQueueOf(
+    int chatId, {
+    int? threadId,
+  }) => caller.callServerEndpoint<List<_if9job9e.PulledMessage>>(
+    'agents',
+    'pullQueueOf',
+    {
+      'chatId': chatId,
+      'threadId': threadId,
+    },
+  );
 
   /// Chat [chatId]'s live terminal, for the screen view (S142; shell.md, The
   /// agent's live terminal), sized by the views open on it (S228;

@@ -34,4 +34,10 @@ enum Whose {
 extension WhoseHeld on HeldMessage {
   /// Whose it is ([Whose.of]).
   Whose get whose => Whose.of(text, caller: caller, pulledBack: pulledBack);
+
+  /// Whether nobody waits to hear of it: what Up pulled back, Ruddr's own, or
+  /// another agent's whose row names no sender, its wrapper in its text. It goes
+  /// once hc takes it, and where it can't go in, with no word. One that names its
+  /// sender stays until its own line, and its sender is told (S934).
+  bool get goesAsTaken => pulledBack && caller == null;
 }

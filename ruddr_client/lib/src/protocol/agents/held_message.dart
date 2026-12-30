@@ -121,7 +121,9 @@ abstract class HeldMessage
   /// Whether Up pulled it back out of Claude's queue with yours (S57):
   /// another agent's message, the server's typed note or hc's notice, its
   /// text whole, wrapper and all, typed back as it is. It never shows, as
-  /// in Claude's queue, and goes once hc takes it.
+  /// in Claude's queue, and goes once hc takes it; but one that names its
+  /// sender ([caller]) has its words alone, and stays until its agent took it,
+  /// so that its sender hears where it never went in (S934).
   bool pulledBack;
 
   /// Returns a shallow copy of this [HeldMessage]

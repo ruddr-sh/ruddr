@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
+import 'package:ruddr_server/src/agents/queue_pulls.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart'
     show
@@ -12,16 +13,19 @@ import 'package:ruddr_server/src/generated/protocol.dart'
         ChatListRow,
         Compaction,
         CompactionCause,
-        PauseAllTold;
+        PauseAllTold,
+        PulledMessage;
 import 'package:ruddr_server/src/roles/roles.dart' show Roles;
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeLineIn;
 import 'package:test/test.dart' show addTearDown, pumpEventQueue;
 
+import '../../agents/support/pull_world.dart' show claudeScreen;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/held_reads.dart' show HeldReads;
 import 'boots.dart';
+import 'compaction_world.dart' show claudeEnqueue, claudePopAll;
 import 'fake_clock.dart';
 import 'pause_chats.dart' show holdNoChat;
 import 'resume_world.dart';
@@ -649,6 +653,38 @@ final class PullWorld {
     caller: from?.agentId,
     images: images,
   );
+
+  /// Your ↑ in the composer of [agent]'s chat, its box empty: Claude's queue,
+  /// [queue], comes out whole, [then] what comes before hc answers, and what
+  /// goes in again is queued as it's typed. Done once the rest is back in.
+  Future<List<PulledMessage>> pressUp(
+    PulledAgent agent, {
+    required List<String> queue,
+    required Future<void> Function() then,
+  }) async {
+    final terminals = _world.chats.terminals;
+    terminals
+      ..screens[agent.agentId] = claudeScreen(
+        'Press up to edit queued messages',
+      )
+      ..answeringSend = ((terminal, text) => terminal == agent.agentId
+          ? writes(agent, [claudeEnqueue(text, _world.clock.now())])
+          : null)
+      ..onKeys = ((terminal, keys) async {
+        if (terminal != agent.agentId || keys.first != 'up') return;
+        await writes(agent, [
+          for (final message in queue)
+            claudePopAll(message, _world.clock.now()),
+        ]);
+        await then();
+      });
+    final back = await QueuePulls(
+      agents: _world.chats.agents,
+      transcripts: _world.chats.transcripts,
+    ).pullOf(agent.chatId);
+    await _world.chats.agents.pulling(agent.agentId, () async {});
+    return back;
+  }
 
   /// Your Compact now on [agent]'s chat, as its menu asks it.
   Future<void> compact(PulledAgent agent) => _world.compact(agent.chatId);

@@ -1531,12 +1531,22 @@ final class ChatList {
     );
   }
 
-  /// Has chat [chatId]'s row say on what it says as waiting, held message [id],
-  /// as its transcript takes that one ([_took]).
-  void _goesIn(int chatId, String id) {
+  /// Has chat [chatId]'s row say [item] on, a held message its transcript takes
+  /// ([_took]), where none of yours that waits is newer: what the row says as
+  /// waiting, though its agent's queue shows it already (S934).
+  void _goesIn(int chatId, ChatItem item) {
+    if (!_mayWait(item)) return;
     final waiting = _waitingOf(chatId);
-    if (waiting != null && waiting.id == id) _took[chatId] = waiting;
+    if (waiting == null || !waiting.at.isAfter(item.at)) _took[chatId] = item;
   }
+
+  /// Whether [item] is words of yours, in the chat itself, that may wait for its
+  /// agent ([_waitingOf]).
+  static bool _mayWait(ChatItem item) =>
+      item.kind == ChatItemKind.userText &&
+      item.threadId == null &&
+      item.notSent == null &&
+      !isTypedWhole(item.text ?? '');
 
   /// The newest message of yours that waits for chat [chatId]'s agent, as
   /// you wrote it (L602): one the server holds for it, or the last of those
@@ -1550,12 +1560,7 @@ final class ChatList {
       ...agents.sentLinesOf(chatId),
       ...agents.heldOf(chatId),
     ]) {
-      if (item.kind != ChatItemKind.userText ||
-          item.threadId != null ||
-          item.notSent != null ||
-          isTypedWhole(item.text ?? '')) {
-        continue;
-      }
+      if (!_mayWait(item)) continue;
       if (newest == null || !item.at.isBefore(newest.at)) newest = item;
     }
     return newest;

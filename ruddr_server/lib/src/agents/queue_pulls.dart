@@ -24,7 +24,10 @@ final class QueuePulls {
     this.accountWait = const Duration(seconds: 2),
     this.boxWait = const Duration(milliseconds: 500),
     this.boxEvery = const Duration(milliseconds: 100),
+    this.log,
   });
+
+  final void Function(String message)? log;
 
   final AgentService agents;
   final TranscriptService transcripts;
@@ -45,20 +48,42 @@ final class QueuePulls {
   /// line or a few.
   static const spareLines = 6;
 
-  /// Pulls chat [chatId]'s queued messages back, as Up does in Claude's box,
-  /// and answers your messages that came back, oldest first, each as you
-  /// sent it (SPEC §9.4, pastes whole), joined with a line break as
-  /// Claude's box holds them, with the images they carried (S72): each
-  /// one's words as its queued item shows them, Claude's placeholders left
-  /// out. Claude's box is left empty. Answers null when none came back:
-  /// the agent took them first, or nothing of yours was queued, and then
-  /// no key is pressed.
+  /// Pulls back what you queued in chat [chatId], as Up does in Claude's box,
+  /// from every box of it, and answers your messages that came back, oldest
+  /// first, each as you sent it (SPEC §9.4, pastes whole), joined with a line
+  /// break as Claude's box holds them, with the images they carried (S72): each
+  /// one's words as its queued item shows them, Claude's placeholders left out.
+  /// Answers null when none came back: the agent took them first, or nothing of
+  /// yours was queued, and then no key is pressed. What an app from before
+  /// [pullOf] asks for.
   ///
-  /// Another agent's message, the server's typed note or hc's notice that
-  /// Up pulled back with yours is typed back at once, in order
-  /// ([AgentService.typeBack]); one Ruddr didn't type, as Claude's own,
-  /// isn't (S220). One pull at a time: a second waits for the first, then
-  /// takes what of yours was queued since.
+  /// Throws as [pullOf] does.
+  Future<PulledMessages?> pull(int chatId) async {
+    final (:back, :over) = await _pullOf(chatId, comesBack: (_) => true);
+    final yours = await back;
+    // Yours are out whatever came of the rest.
+    await over.then<void>((_) {}, onError: (_) {});
+    return yours.isEmpty
+        ? null
+        : PulledMessages(
+            text: [for (final message in yours) message.text].join('\n'),
+            images: [for (final message in yours) ...message.images],
+          );
+  }
+
+  /// Pulls back what you queued in chat [chatId] from one box of it alone, its
+  /// composer's messages, or, with a [threadId], that thread's replies (S934),
+  /// oldest first, each by its queued item's id, answered as soon as they're out.
+  /// None when the agent took them first, or when nothing from that box was
+  /// queued, though others are, and then no key is pressed.
+  ///
+  /// Claude gives its queue whole, so the rest goes out with it, and is put back
+  /// at once, in its order, ahead of anything new: yours from the other boxes,
+  /// another agent's, the server's typed note or hc's notice
+  /// ([AgentService.typeBack]). It's on disk before Up is pressed
+  /// ([AgentService.keepRest]), and shows as queued all the while
+  /// ([TailView.staysShown]). One pull at a time: a second waits until the first's
+  /// rest is queued again, then takes what of yours its box has queued.
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `invalid` for a chat whose agent's queue isn't verified, as
@@ -66,7 +91,35 @@ final class QueuePulls {
   /// `blocked` while a dialog is open, as Up would move its choice;
   /// `failed` when Claude's box holds text typed in its terminal, or the
   /// screen shows no box; `unavailable` when hc can't be reached.
-  Future<PulledMessages?> pull(int chatId) async {
+  Future<List<PulledMessage>> pullOf(int chatId, {int? threadId}) async {
+    final (:back, over: _) = await _pullOf(
+      chatId,
+      // An ask of yours on a review or an issue came from its own sheet's box,
+      // and draws your words alone here (S900).
+      comesBack: (message) =>
+          message.ask == null && message.item?.threadId == threadId,
+    );
+    return await back;
+  }
+
+  /// The ids each of yours in a chat's queue stood under before its own, the
+  /// oldest first, by chat and by that id, as the chat's last pull found them
+  /// ([PulledMessage.was]): each item names the last alone ([ChatItem.was]).
+  final _stood = <int, Map<String, List<String>>>{};
+
+  /// The ids [item] stood under before its own, [before] the last pull's.
+  static List<String> _stoodAs(
+    ChatItem item,
+    Map<String, List<String>> before,
+  ) => before[item.id] ?? [...?before[item.was], ?item.was];
+
+  /// Pulls back your messages queued in chat [chatId] that [comesBack]: they're
+  /// [back] once its agent's queue is accounted for, and the pull is over once
+  /// the rest is queued again.
+  Future<({Future<List<PulledMessage>> back, Future<void> over})> _pullOf(
+    int chatId, {
+    required bool Function(QueuedMessage message) comesBack,
+  }) async {
     if (!agents.isLoaded) await agents.loaded;
     final chat = agents.chat(chatId);
     if (chat == null) {
@@ -92,18 +145,41 @@ final class QueuePulls {
         says: 'This chat has no agent running.',
       );
     }
-    return agents.pulling(
+    final back = Completer<List<PulledMessage>>();
+    final over = agents.pulling(
       agent.id,
-      () => _pull(chatId, agent.id, program.name, queue),
+      () => _pull(
+        chatId,
+        agent.id,
+        program.name,
+        queue,
+        comesBack: comesBack,
+        back: back,
+      ),
     );
+    unawaited(
+      over.then<void>(
+        (_) {},
+        // Before it's answered, it's the asker's to be told.
+        onError: (Object error) {
+          if (!back.isCompleted) return back.completeError(error);
+          log?.call('what chat $chatId had queued wasn\'t put back: $error');
+        },
+      ),
+    );
+    return (back: back.future, over: over);
   }
 
-  Future<PulledMessages?> _pull(
+  /// Takes the queue of chat [chatId]'s agent out, completing [back] with yours
+  /// that [comesBack], and puts the rest back.
+  Future<void> _pull(
     int chatId,
     String agentId,
     String name,
-    QueuePull queue,
-  ) async {
+    QueuePull queue, {
+    required bool Function(QueuedMessage message) comesBack,
+    required Completer<List<PulledMessage>> back,
+  }) async {
     // The chat's one tail, its rail's, from where it stands (S520): what
     // was queued is never read back again for a pull.
     final tail = await transcripts.tailOf(chatId);
@@ -116,70 +192,104 @@ final class QueuePulls {
         says: 'This chat has no agent running.',
       );
     }
-    // What left the queue once Up was on its way, and whether Up pulled it.
+    bool isAsked(QueuedMessage message) =>
+        message.item != null && comesBack(message);
+    // What left the queue since it was looked at, and whether Up pulled it.
     final left = <QueuedMessage, bool>{};
-    var pressing = false;
+    var looked = false;
     void Function()? moved;
     final subscription = tail.events.listen((event) {
-      if (!pressing) return;
+      if (!looked) return;
       if (event case TailDequeued(:final message, :final pulled)) {
         left[message] = pulled;
         moved?.call();
       }
     });
+    var rest = const <GoesBack>[];
     try {
-      if (tail.queued.isEmpty) return null;
+      final before = _stood[chatId] ?? const {};
+      final stood = {
+        for (final item in tail.queued) item.id: _stoodAs(item, before),
+      };
+      stood.isEmpty ? _stood.remove(chatId) : _stood[chatId] = stood;
+      if (!tail.queuedMessages.any(isAsked)) return back.complete(const []);
       // A dialog's screen holds no box: it answers blocked at once, and
       // again should one open as the box empties.
       _refuseBlocked(chatId, agentId);
       await _emptyBox(agentId, name, queue);
-      _refuseBlocked(chatId, agentId);
       // Up takes what is queued now, but a background task's notice.
       final queued = [
         for (final message in tail.queuedMessages)
           if (!message.taskNotice) message,
       ];
-      if (!queued.any((message) => message.item != null)) return null;
+      looked = true;
+      rest = agents.restOf(chatId, agentId, queued, comesBack: comesBack);
+      final kept = agents.keptOf(chatId, agentId, queued);
+      await agents.keepRest(chatId, agentId, rest);
+      _refuseBlocked(chatId, agentId);
+      // Its agent may have taken them as the rest was kept.
+      if (!queued.any((it) => isAsked(it) && !left.containsKey(it))) {
+        return back.complete(const []);
+      }
+      tail.staysShown((message) => !comesBack(message));
       final accounted = Completer<void>();
       moved = () {
         if (!accounted.isCompleted && queued.every(left.containsKey)) {
           accounted.complete();
         }
       };
-      pressing = true;
       final lines = queued.fold(0, (sum, message) => sum + message.boxLines);
-      await agents.pressAll(agentId, queue.keysFor(lines + spareLines));
+      // hc may have pressed them, its answer lost: their lines tell.
+      final lost = await agents.pressAll(
+        agentId,
+        queue.keysFor(lines + spareLines),
+      );
       moved();
       // Its queue goes with its agent, which accounts for none of it then.
       await Future.any([
         accounted.future,
         agents.gateway.whileRuns(agentId, within: accountWait),
       ]);
+      if (lost != null && !left.containsValue(true)) throw lost;
       // Each queued at Up that Up pulled or that never left, then any
       // other it pulled, in the order they came.
-      final pulled = [
-        for (final message in queued)
-          if (left[message] ?? true) message,
+      final since = [
         for (final MapEntry(key: message, value: wasPulled) in left.entries)
           if (wasPulled && !queued.contains(message)) message,
       ];
       final yours = [
-        for (final message in pulled) ?message.item,
-      ];
-      // Another agent's and the server's, each by itself where Claude's box
-      // joined them, to yours too (L103, S697), go back into the agent; one
-      // Ruddr didn't type, as Claude's own, goes with Up (S220).
-      await agents.typeBack(chatId, agentId, [
-        for (final message in pulled)
-          if (message.typedAgain) ...message.others,
+        for (final message in queued)
+          if (left[message] ?? lost == null) message,
+        ...since,
+      ].where(isAsked).toList();
+      back.complete([
+        for (final message in yours)
+          if (message.item case final item?)
+            PulledMessage(
+              id: item.id,
+              text: item.text ?? '',
+              images: [...?item.images],
+              was: _stoodAs(item, stood),
+            ),
       ]);
-      return yours.isEmpty
-          ? null
-          : PulledMessages(
-              text: [for (final item in yours) item.text ?? ''].join('\n'),
-              images: [for (final item in yours) ...?item.images],
-            );
+      await agents.cameBack(chatId, [
+        for (final message in yours) ?kept[message],
+      ]);
+      rest = [
+        ...rest,
+        ...agents.restOf(chatId, agentId, since, comesBack: comesBack),
+      ];
+      // One on disk goes back only once its own line says it's out, whenever
+      // that comes: its queue may have it still.
+      final out = [
+        for (final each in rest)
+          if (left[each.message] ?? lost == null && each.row == null) each,
+      ];
+      await agents.typeBack(chatId, agentId, out);
+      await agents.untilQueued(chatId, agentId, out, within: accountWait);
     } finally {
+      agents.endRest(chatId, rest);
+      tail.staysNoMore(held: agents.shownOf(chatId, rest));
       await subscription.cancel();
       await tail.close();
     }

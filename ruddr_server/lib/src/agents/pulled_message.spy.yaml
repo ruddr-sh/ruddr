@@ -1,0 +1,16 @@
+### A message of yours Up took back from a chat's queue into the box it was
+### queued from (S934): its words, as its queued item showed them, and the
+### chat's own images it carried, by their ids, in order (S72). An image the
+### server couldn't find stays `[image]` among the words.
+class: PulledMessage
+fields:
+  ### Its queued item's id, as its chat and its thread showed it.
+  id: String
+  text: String
+  images: List<String>
+
+  ### Every id it stood under in the queue before [id], the oldest first, for
+  ### one put back since it was queued, as ↑ in another box took it out
+  ### ([ChatItem.was] names the last of them alone); empty for any other. This
+  ### answer may come before the stream tells the last one.
+  was: List<String>

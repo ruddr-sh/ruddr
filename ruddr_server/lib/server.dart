@@ -1904,7 +1904,11 @@ Future<Serverpod> _start(
     'Disk troubles',
     () => lastWords.close().whenComplete(troubles.close),
   );
-  RuddrServices.pulls = QueuePulls(agents: agents, transcripts: transcripts);
+  RuddrServices.pulls = QueuePulls(
+    agents: agents,
+    transcripts: transcripts,
+    log: (message) => stderr.writeln('pulls: $message'),
+  );
   RuddrServices.memberAnswers = MemberAnswers(
     withSession: sessionsOf('member answers'),
     team: team,
