@@ -238,7 +238,9 @@ void main() {
       late Completer<void> notes;
 
       setUp(() async {
-        notes = Completer();
+        // Sync, as it is made outside the test's clock: it hands on as it
+        // completes.
+        notes = Completer.sync();
         addTearDown(() => notes.isCompleted ? null : notes.complete());
         backend = await backendAnswering(
           issue: longLocalDatabase(30),
@@ -410,6 +412,60 @@ void main() {
           await settle(tester);
 
           expect(desktopShows(tester), 'Release notes');
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Release notes with an answer on harbor's #6150, and a list of the issues you opened from before you opened #6150,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> read;
+
+      setUp(() async {
+        // Sync, as it is made outside the test's clock: it hands on as it
+        // completes.
+        read = Completer.sync();
+        addTearDown(() => read.isCompleted ? null : read.complete());
+        backend = await backendAnswering(
+          note: 'Which berth hits it?',
+          answer: 'Berth 12, on Windows alone.',
+        );
+        backend
+          ..issuePagesBefore = const []
+          ..pagesAgainHeld = read.future;
+      });
+
+      testWidgets(
+        "when the answer's chip is clicked, a second passes and the list read since comes, "
+        'then the waiting face stood meanwhile, nothing of a page, and #6150 opens (A751).',
+        (tester) async {
+          await startOnIssues(
+            tester,
+            backend,
+            overrides: [pageWebProvider.overrideWithValue(FakePageWeb())],
+          );
+          await showChat(tester, HarborAsk.releaseNotes.id);
+          await tester.tap(find.byType(AnsweredChip));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          final meanwhile = (
+            panes: find.byType(PagePane).evaluate().length,
+            faces: find.byType(OnItsWayFace).evaluate().length,
+            reads: backend.pagesReadAgain,
+          );
+
+          read.complete();
+          await waitOutMotion(tester);
+
+          expect(
+            (meanwhile: meanwhile, shows: desktopShows(tester)),
+            (
+              meanwhile: (panes: 0, faces: 1, reads: 1),
+              shows: "#6150 in harbor's Issues",
+            ),
+          );
         },
       );
     },

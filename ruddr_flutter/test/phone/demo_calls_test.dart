@@ -266,6 +266,7 @@ const asTheFakeDoes = {
   'pinPullRequest',
   'ignorePullRequest',
   'watchIssuePages',
+  'readPagesAgain',
   'watchIssues',
   'lookedAtIssues',
   'findIssues',

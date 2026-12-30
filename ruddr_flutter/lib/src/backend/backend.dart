@@ -1066,6 +1066,13 @@ abstract interface class Backend {
   /// notes go to, how they go, and which its agent was given.
   Stream<List<AgentPage>> watchIssuePages();
 
+  /// Reads the pages from the server again, for one you opened that neither
+  /// list has, as a phone's that slept since (A751): done once
+  /// [watchAgentPages] and [watchIssuePages], which one watch tells, told them
+  /// as they are now. It waits while the server can't be reached, and fails as
+  /// the watch does.
+  Future<void> readPagesAgain();
+
   /// Page [id]'s latest version as its panel shows it, with the page's
   /// thread and its notes with a reply you haven't read, then the view
   /// again after each new entry of the thread, which a reply marks and a

@@ -2808,9 +2808,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         state.agentPage == page &&
         ref.read(pagesThereProvider).contains(page);
     _openPage(page, shows: shows, from: from);
-    if (!stood &&
-        !_isReview(page) &&
-        ref.read(pageNamedProvider(page)).hasValue) {
+    // One that nothing says what it is yet may be an issue's (A751).
+    final named = ref.read(agentPageProvider(page)) != null;
+    if (!stood && named && !_isReview(page)) {
       openPageElsewhere(ref.container, page);
     }
   }

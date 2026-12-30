@@ -127,10 +127,10 @@ AgentPage? pageRowTold(
     reads(issuePagesProvider).value?.where((page) => page.id == id).firstOrNull;
 
 /// Whether the app knows what page [id] is (A751): once its row says so, a
-/// file's or a review, or the issues' list came without it. On its way until
-/// then, and where the list can't be read, why: its place draws nothing of a
-/// file meanwhile ([pageWaitOf]), and an issue's nothing ever, since it goes on
-/// to its issue.
+/// file's or a review, or the lists read since you opened it came without it,
+/// as one that's gone, which its pane says. On its way until then, and where a
+/// list can't be read, why: its place draws nothing of a file meanwhile
+/// ([pageWaitOf]), and an issue's nothing ever, since it goes on to its issue.
 final pageNamedProvider = Provider.autoDispose.family<AsyncValue<void>, PageId>(
   (ref, id) {
     final issue = ref.watch(
@@ -138,12 +138,22 @@ final pageNamedProvider = Provider.autoDispose.family<AsyncValue<void>, PageId>(
         id,
       ).select((page) => page == null ? null : page.issue != null),
     );
-    return switch (issue) {
-      true => const AsyncLoading(),
-      false => const AsyncData(null),
-      null => ref.watch(issuePagesProvider.select(readingOf)),
-    };
+    if (issue != null) {
+      return issue ? const AsyncLoading() : const AsyncData(null);
+    }
+    final listed = ref.watch(issuePagesProvider.select(readingOf));
+    return listed.hasValue
+        ? ref.watch(_readForProvider(id).select(readingOf))
+        : listed;
   },
+);
+
+/// The pages read again as page [id], which the lists have no row of, first
+/// shows: they may be from before it, as on a phone that slept since.
+final _readForProvider = FutureProvider.autoDispose.family<void, PageId>(
+  (ref, id) => ref.watch(backendProvider).readPagesAgain(),
+  // Its place says why, with Try again.
+  retry: (_, _) => null,
 );
 
 /// What page [page]'s place waits for before it can show a page
@@ -152,7 +162,11 @@ ViewWait? pageWaitOf(WidgetRef ref, PageId page) => waitOf(
   ref.watch(pageNamedProvider(page)),
   reading: 'Reading the page',
   failed: "Couldn't read the page",
-  again: () => ref.invalidate(issuePagesProvider),
+  again: () => ref.invalidate(
+    ref.read(issuePagesProvider).hasValue
+        ? _readForProvider(page)
+        : issuePagesProvider,
+  ),
 );
 
 /// The issues opened in this window, by their pages, as each opened (S591;
