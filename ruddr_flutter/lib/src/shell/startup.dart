@@ -9,12 +9,14 @@ import '../backend/server_address.dart' show LocalServer;
 import '../model/machine.dart';
 import '../model/pairing.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart' show Fonts;
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/reported.dart';
 import '../widgets/tip.dart';
 import 'carried_server.dart';
 import 'changes_state.dart';
+import 'copy_button.dart' show CopiesCommand;
 import 'disk_trouble.dart';
 import 'first_minutes.dart' show FirstStop, PairRuddr, firstMinutesProvider;
 import 'mac_install.dart' show installOfferProvider;
@@ -689,11 +691,14 @@ class StartupState extends Notifier<Startup> {
     String? why;
     _installing = true;
     try {
-      await setup.install(
+      final command = await setup.install(
         distro: distro,
         within: installWithin,
         unasked: unasked,
       );
+      if (ref.mounted) {
+        ref.read(stopsAtSignOutProvider.notifier).installed(command);
+      }
     } on SetupFailed catch (failed) {
       why = failed.words;
     } catch (error, stack) {
@@ -1209,6 +1214,31 @@ final class FootCalledWhileOff extends FootLine {
   bool get detailed => false;
 }
 
+/// The server stops as you sign out of this computer, as this system wouldn't
+/// keep it running (S953), with Copy, for the [command] that keeps it, and ×,
+/// which takes the line away: nothing is wrong yet.
+final class FootStopsAtSignOut extends FootLine {
+  const FootStopsAtSignOut(this.command);
+
+  final String command;
+
+  /// What its tip says before [command].
+  static const more =
+      'Its agents stop too. Run this in a terminal to keep them:';
+
+  @override
+  bool get painted => false;
+
+  @override
+  bool get dimmed => false;
+
+  @override
+  String get words => 'Ruddr stops when you sign out';
+
+  @override
+  bool get detailed => false;
+}
+
 /// The theme Ctrl+Shift+L turned to, said for a moment ([ThemeSaid])
 /// while the start has nothing else to say (navigation.md, *Ctrl+Shift+L
 /// turns the theme*): nothing is wrong.
@@ -1278,6 +1308,7 @@ class StartLine extends Notifier<FootLine?> {
       ..listen<PairingHere?>(pairHereProvider, again)
       ..listen<ThemeChoice?>(themeSaidProvider, again)
       ..listen<bool>(notificationsOffProvider.select((now) => now.said), again)
+      ..listen<String?>(stopsAtSignOutProvider, again)
       ..listen<(bool, bool)>(
         firstMinutesProvider.select(
           (first) => (first?.at == FirstStop.ruddr, first?.step is PairRuddr),
@@ -1357,6 +1388,9 @@ class StartLine extends Notifier<FootLine?> {
         };
     final said = saidThere ? null : line;
     if (said != null) return said;
+    if (ref.read(stopsAtSignOutProvider) case final command?) {
+      return FootStopsAtSignOut(command);
+    }
     if (ref.read(notificationsOffProvider).said) {
       return const FootCalledWhileOff();
     }
@@ -1423,6 +1457,7 @@ class FootLineView extends ConsumerWidget {
   final bool wraps;
 
   static const _startWsl = 'Start the WSL';
+  static const _copy = 'Copy';
 
   /// The room between its words and the button beside them, and between the
   /// button and ×.
@@ -1441,11 +1476,13 @@ class FootLineView extends ConsumerWidget {
     FootWslOff() => _startWsl,
     FootUnpaired(here: true) => PairHere.label,
     FootCalledWhileOff() => openSettingsWords,
+    FootStopsAtSignOut() => _copy,
     _ => null,
   };
 
   /// Whether [line] has × after its button, which takes it away.
-  static bool _closes(FootLine line) => line is FootCalledWhileOff;
+  static bool _closes(FootLine line) =>
+      line is FootCalledWhileOff || line is FootStopsAtSignOut;
 
   /// How wide [line]'s button stands, the room before it included; none
   /// where it has none.
@@ -1453,30 +1490,37 @@ class FootLineView extends ConsumerWidget {
       switch (_buttonOf(line)) {
         final label? =>
           _apart +
-              Button.widthOf(context, label, small: true).ceilToDouble() +
+              (line is FootStopsAtSignOut
+                      ? CopiesCommand.smallWidthOf(context, label)
+                      : Button.widthOf(context, label, small: true))
+                  .ceilToDouble() +
               (_closes(line)
                   ? _beforeClose + IconButtonGhost.sideOf(small: true)
                   : 0),
         null => 0,
       };
 
-  /// [words] with [line]'s button, which does [onPressed], beside them while
-  /// it fits there, else, where the line [wraps], under them. On the bar's
-  /// one line, with no room for any of its words, they're the button's tip.
+  /// [words] with [line]'s button, which does [onPressed], or its [own], beside
+  /// them while it fits there, else, where the line [wraps], under them. On the
+  /// bar's one line, with no room for any of its words, they're the button's
+  /// tip.
   /// One that closes has × after it, which does [onClose], and is no gold
   /// one: nothing waits on it.
   Widget _withButton(
     BuildContext context,
     Widget words,
-    VoidCallback onPressed, {
+    VoidCallback? onPressed, {
+    Widget? own,
     VoidCallback? onClose,
   }) {
-    Widget button = Button(
-      label: _buttonOf(line)!,
-      look: onClose == null ? ButtonLook.primary : ButtonLook.plain,
-      small: true,
-      onPressed: onPressed,
-    );
+    Widget button =
+        own ??
+        Button(
+          label: _buttonOf(line)!,
+          look: onClose == null ? ButtonLook.primary : ButtonLook.plain,
+          small: true,
+          onPressed: onPressed,
+        );
     if (onClose != null) {
       button = Row(
         mainAxisSize: MainAxisSize.min,
@@ -1614,6 +1658,41 @@ class FootLineView extends ConsumerWidget {
         ),
         () => unawaited(ref.read(notificationsOffProvider.notifier).open()),
         onClose: ref.read(notificationsOffProvider.notifier).close,
+      ),
+      FootStopsAtSignOut(:final command) => _withButton(
+        context,
+        LayoutBuilder(
+          builder: (context, room) => Tip.rich(
+            TextSpan(
+              children: [
+                // Its words first where they're cut.
+                if (!wraps &&
+                    FootWords.widthOf(context, line.words) > room.maxWidth)
+                  TextSpan(text: '${line.words}. '),
+                const TextSpan(text: '${FootStopsAtSignOut.more}\n'),
+                TextSpan(
+                  text: command,
+                  style: const TextStyle(fontFamily: Fonts.mono),
+                ),
+              ],
+            ),
+            widest: FootWords.widestTip,
+            child: FootWords(
+              words: line.words,
+              glyph: Glyphs.alert,
+              glyphInk: Palette.of(context).levelWarn,
+              wraps: wraps,
+            ),
+          ),
+        ),
+        null,
+        own: CopiesCommand(
+          command,
+          label: _copy,
+          look: ButtonLook.plain,
+          small: true,
+        ),
+        onClose: ref.read(stopsAtSignOutProvider.notifier).close,
       ),
       FootTheme(:final choice) => says(
         FootWords(

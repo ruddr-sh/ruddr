@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/machine/wsl_distro.dart';
+import 'package:ruddr_server/src/starts/starts.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/timer_gate.dart';
@@ -132,6 +133,9 @@ void main() {
             () => wslpath.runs.isNotEmpty,
             what: 'the server to ask wslpath',
           );
+          // The server's runs start in turn: once a later one ended, it knows
+          // that wslpath started, and has given it whatever limit it gives.
+          await Starts.here.run('true', const []);
           if (limits.pending) limits.fire();
           await passed.create();
           final distro = await finding;

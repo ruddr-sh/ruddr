@@ -69,7 +69,11 @@ abstract interface class ServerSetup {
   /// what it left, as install.sh does an install cut short. One run
   /// [unasked], as the app does by itself, fails too where you went back from
   /// the version it carries (S862; `install.sh --unasked`).
-  Future<void> install({
+  ///
+  /// It gives the command that keeps the server running once you sign out,
+  /// where this system stops it then ([stopsAtSignOutIn]); null where nothing
+  /// does.
+  Future<String?> install({
     String? distro,
     required Duration within,
     bool unasked = false,
@@ -91,6 +95,25 @@ final class SetupFailed implements Exception {
 /// none elsewhere.
 final serverSetupProvider = Provider<ServerSetup?>((ref) => null);
 
+/// The command that keeps the server running once you sign out of this
+/// computer, where the last install found that it stops then (S953); null where
+/// nothing stops it, and once you take the foot's line of it away.
+final stopsAtSignOutProvider = NotifierProvider<StopsAtSignOut, String?>(
+  StopsAtSignOut.new,
+);
+
+/// What an install that ended well says of it, until the next one does.
+class StopsAtSignOut extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  /// An install ended well, and gave [command], or none.
+  void installed(String? command) => state = command;
+
+  /// Takes the line away, until an install finds it so again.
+  void close() => state = null;
+}
+
 /// install.sh's own words for why it didn't end well, from what it wrote
 /// to its error output, [err]: its last line that starts `install.sh: `,
 /// without it; else the last line written; else that it stopped.
@@ -106,6 +129,15 @@ String installWordsOf(String err) {
   return lines.lastOrNull ??
       'The installer stopped before it finished. Try again.';
 }
+
+/// The command that keeps the server running once you sign out, from what an
+/// install.sh that ended well wrote to its error output, [err]: its line that
+/// says the server stops then, where the system refused to keep it (S953);
+/// null where it says none.
+String? stopsAtSignOutIn(String err) => RegExp(
+  r'^install\.sh: Ruddr stops when you sign out\b.* run: (.+)$',
+  multiLine: true,
+).firstMatch(err)?[1]?.trim();
 
 /// What tells install.sh that the app runs it by itself, not by your press.
 const _unasked = '--unasked';
@@ -146,7 +178,7 @@ final class LinuxServerSetup implements ServerSetup {
   }
 
   @override
-  Future<void> install({
+  Future<String?> install({
     String? distro,
     required Duration within,
     bool unasked = false,
@@ -166,6 +198,7 @@ final class LinuxServerSetup implements ServerSetup {
     }
     if (ran == null) throw const SetupFailed(_late);
     if (ran.code != 0) throw SetupFailed(installWordsOf(ran.err));
+    return stopsAtSignOutIn(ran.err);
   }
 }
 
@@ -223,7 +256,7 @@ final class WslServerSetup implements ServerSetup {
   }
 
   @override
-  Future<void> install({
+  Future<String?> install({
     String? distro,
     required Duration within,
     bool unasked = false,
@@ -241,5 +274,6 @@ final class WslServerSetup implements ServerSetup {
     }
     if (ran == null) throw const SetupFailed(_late);
     if (ran.code != 0) throw SetupFailed(installWordsOf(ran.err));
+    return stopsAtSignOutIn(ran.err);
   }
 }

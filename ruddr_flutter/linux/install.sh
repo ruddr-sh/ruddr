@@ -458,7 +458,11 @@ remove_app() {
     printf '%s\n' "One system file is left. To remove it: sudo rm $profile"
   fi
   if [ -n "$leaves" ]; then
-    printf 'Its server stops in a minute, and its agents with it. Your data stays.\n'
+    kept="Your data stays in $data_home/ruddr"
+    if command -v hc > /dev/null 2>&1 || [ -x "$HOME/.local/bin/hc" ]; then
+      kept="$kept, and hc, which ran its agents, stays too"
+    fi
+    printf '%s\n' "Its server stops in about a minute, and its agents with it. $kept."
   elif [ -f "$data_home/ruddr/uninstall.sh" ]; then
     printf '%s\n' "Its server stays. To take it out too, and keep your data: sh $(shell_word "$data_home/ruddr/uninstall.sh")"
   fi

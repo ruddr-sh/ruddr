@@ -1814,7 +1814,8 @@ def gone():
         until(20, lambda: not unit.exists())
         time.sleep(3)
         standing(name)
-        return (said.endswith("Its server stops in a minute, and its agents with it. Your data stays.")
+        return (said.endswith("Its server stops in about a minute, and its agents with it. "
+                              f"Your data stays in {DATA / 'ruddr'}, and hc, which ran its agents, stays too.")
                 and went and 45 <= went <= 200)
 
     ruddr.to_first_chat()
