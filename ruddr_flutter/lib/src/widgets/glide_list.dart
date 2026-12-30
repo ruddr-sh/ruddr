@@ -58,6 +58,12 @@ import 'written_field.dart';
 /// that what comes over that in the same child moves it no more (A749). The
 /// child [holdsUnder] names is never the one that stays: with it in sight too,
 /// the first under it does, as far as the list has scrolled.
+///
+/// With [still], its children are cards that open and fold, each in a
+/// [StillItem] of it: which one stays, and where the scroll goes for it, is
+/// what that says ([SliverStillList]), by those the list builds and, for one it
+/// doesn't, where it takes it to stand. The room it needs under them for that
+/// stands at the list's foot.
 class GlideList extends StatefulWidget {
   const GlideList({
     super.key,
@@ -67,6 +73,7 @@ class GlideList extends StatefulWidget {
     this.selected,
     this.selection,
     this.chosen,
+    this.oneStop = true,
     this.keepsAlive = false,
     this.whole = const {},
     this.keeps,
@@ -76,8 +83,12 @@ class GlideList extends StatefulWidget {
     this.opensAt,
     this.holdsSight = false,
     this.holdsUnder,
+    this.still,
     this.fillsAtOnce = false,
-  });
+  }) : assert(
+         still == null || held == null && !holdsSight,
+         'A GlideList that is still holds the card its StillCards says.',
+       );
 
   final List<Widget> children;
 
@@ -112,17 +123,21 @@ class GlideList extends StatefulWidget {
   /// above it opens, folds or goes, as the row you clicked; none for none.
   final Key? held;
 
-  /// Whether, with none [held], the field you write in stays where it stands
-  /// on screen as what's above it changes, in its own child too, while it's
-  /// in sight, and at the foot of a view that follows it with a child under
-  /// it (A721), with room under its last where the view has more than it holds
-  /// ([WheelGlidePosition.keepsWritten]); and with none, the first child in
-  /// sight.
+  /// Whether the field you write in stays where it stands on screen as what's
+  /// above it changes, in its own child too, while it's in sight, and at the
+  /// foot of a view that follows it with a child under it (A721), with room
+  /// under its last where the view has more than it holds
+  /// ([WheelGlidePosition.keepsWritten]); with none, the child [held], as far
+  /// as the list has scrolled and while it's in sight; and with neither, the
+  /// first child in sight.
   final bool holdsSight;
 
   /// With [holdsSight], the key of a child that stands over what you read and
   /// is none of it, as a card that folds into one line; none for none.
   final Key? holdsUnder;
+
+  /// What says which of its cards stays where it stands; none for null.
+  final StillCards? still;
 
   /// The room over each child, which opens and folds with it.
   final double gap;
@@ -141,6 +156,11 @@ class GlideList extends StatefulWidget {
   /// Whether a child is the one chosen, where its own row marks it: asked as
   /// Tab comes on the list, which goes to it, built or not ([KeyList]).
   final bool Function(Widget child)? chosen;
+
+  /// Whether it's one stop of Tab's, its rows by the arrows ([KeyList]); not
+  /// where you're in one of its children, whose boxes and buttons Tab then
+  /// goes through.
+  final bool oneStop;
 
   /// Whether what it builds past what shows comes in the frame that scrolls
   /// or folds to it, as in a view as tall as its list, a layout of which
@@ -204,6 +224,18 @@ class GlideRows {
   /// near it on the side it comes from, then a glide the rest of the way.
   Future<void> goTo(Key key, {required double under}) async =>
       _list?._goTo(key, under);
+
+  /// Takes the list to its row [key] as [goTo] does, where it isn't in sight
+  /// already: where its top isn't, or, [whole], any of it.
+  Future<void> bring(
+    Key key, {
+    required double under,
+    required bool whole,
+  }) async {
+    final list = _list;
+    if (list == null || list._shows(key, whole: whole)) return;
+    await list._goTo(key, under);
+  }
 }
 
 /// How tall a list's child it has never laid out stands, as
@@ -300,6 +332,14 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
 
   void _come(GlideRows? rows) => rows?._lists.add(this);
   void _leave(GlideRows? rows) => rows?._lists.remove(this);
+
+  /// Whether the top of row [key] shows in the view, or, [whole], all of it.
+  bool _shows(Key key, {required bool whole}) {
+    final top = _sliver?.rowTopIn(key);
+    final view = _controller.scrollPosition?.viewportDimension;
+    if (top == null || view == null || top < 0 || top >= view) return false;
+    return !whole || top + _sliver!.rowHeightOf(key)! <= view;
+  }
 
   /// [GlideRows.goTo].
   Future<void> _goTo(Key key, double under) async {
@@ -430,6 +470,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       held: widget.held,
       holdsSight: widget.holdsSight,
       holdsUnder: widget.holdsUnder,
+      still: widget.still,
       fillsAtOnce: widget.fillsAtOnce,
       standsAt: standsAt,
       // positioned_sliver_list's list, as the thread's (thread_view.dart),
@@ -438,6 +479,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       // place kept by its key as the children move.
       // One stop of Tab's, its rows by the arrows (A681).
       sliver: KeyList(
+        on: widget.oneStop,
         controller: _controller,
         count: items.length,
         chosenAt: () => items.indexWhere(
@@ -704,6 +746,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
     required this.held,
     required this.holdsSight,
     required this.holdsUnder,
+    required this.still,
     required this.fillsAtOnce,
     required this.standsAt,
     required Widget sliver,
@@ -723,6 +766,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
   final Key? held;
   final bool holdsSight;
   final Key? holdsUnder;
+  final StillCards? still;
   final bool fillsAtOnce;
   final double? Function(Key key) standsAt;
 
@@ -742,6 +786,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
     held: held,
     holdsSight: holdsSight,
     holdsUnder: holdsUnder,
+    still: still,
     fillsAtOnce: fillsAtOnce,
     standsAt: standsAt,
     textDirection: Directionality.maybeOf(context),
@@ -761,6 +806,7 @@ class _GlideSliver extends SingleChildRenderObjectWidget {
       ..held = held
       ..holdsSight = holdsSight
       ..holdsUnder = holdsUnder
+      ..still = still
       ..fillsAtOnce = fillsAtOnce
       ..standsAt = standsAt
       ..textDirection = Directionality.maybeOf(context);
@@ -788,7 +834,7 @@ abstract interface class GlideSelection {
 /// this one stays where it stands.
 class _RenderGlideList extends RenderProxySliver
     with OpensInSight
-    implements GlideSelection {
+    implements GlideSelection, CardPlaces {
   _RenderGlideList({
     required this._gap,
     required this._over,
@@ -804,6 +850,7 @@ class _RenderGlideList extends RenderProxySliver
     required this._held,
     required this.holdsSight,
     required this.holdsUnder,
+    required this._still,
     required this.fillsAtOnce,
     required this.standsAt,
     required this._textDirection,
@@ -880,13 +927,82 @@ class _RenderGlideList extends RenderProxySliver
     _holdAt = null;
   }
 
-  /// Whether, with none [held], the child you write in does, else the first in
-  /// sight.
+  /// Whether the child you write in does, else the one [held] while it's in
+  /// sight, else the first in sight.
   bool holdsSight;
 
   /// The child that never does, for what's under it to
   /// ([GlideList.holdsUnder]).
   Key? holdsUnder;
+
+  /// What says which of its cards stays ([GlideList.still]).
+  StillCards? _still;
+  set still(StillCards? value) {
+    if (value == _still) return;
+    if (attached) {
+      _hush(_still);
+      _hear(value);
+    }
+    _still = value;
+    markNeedsLayout();
+  }
+
+  void _hear(StillCards? still) => still
+    ?..places = this
+    ..coming.addListener(markNeedsLayout);
+
+  void _hush(StillCards? still) {
+    if (still == null) return;
+    if (still.places == this) still.places = null;
+    still.coming.removeListener(markNeedsLayout);
+  }
+
+  /// Whether a layout with [_still] is under way, from its first pass to its
+  /// last, and whether this pass has laid its rows out.
+  var _stilling = false;
+  var _placed = false;
+
+  @override
+  CardPlace? placeOf(Object card) {
+    final row = _rows.where((row) => row.id == card).firstOrNull;
+    if (row != null) return _cardOf(row);
+    // Not in a list yet laid out, or not in this one, or come since it was.
+    final at = _laidOutIn == null ? null : _stoodAt?.call(card as Key);
+    if (at == null) return null;
+    final top = _starts + at + _gap;
+    return (top: top, foot: top + (rows?._wholes[card] ?? _unknownExtent));
+  }
+
+  @override
+  Iterable<(Object, CardPlace)> get laidOut sync* {
+    for (final row in _rows) {
+      if (row.leaving || row.goingOff != null) continue;
+      if (_cardOf(row) case final place?) yield (row.id, place);
+    }
+  }
+
+  @override
+  void laysOut({bool cards = false}) {
+    if (cards) _still?.laysOutCards();
+    markNeedsLayout();
+  }
+
+  /// Where [row]'s card stands down the scroll, the gap over it left out: as
+  /// this layout has it, once that placed its rows, else as the last did.
+  CardPlace? _cardOf(_RenderGlideRow row) {
+    final at = _placed
+        ? _list.childScrollOffset(row)! + _asideOf(row)
+        : row.stoodAt;
+    if (at == null) return null;
+    final foot = _starts + at + (_placed ? row.height : row.laidOutHeight);
+    return (top: math.min(foot, _starts + at + _gap), foot: foot);
+  }
+
+  /// How far down the scroll its rows start.
+  double get _starts =>
+      (_placed ? constraints : _laidOutIn ?? constraints)
+          .precedingScrollExtent -
+      _over;
 
   /// Whether what it builds past what shows comes with it
   /// ([GlideList.fillsAtOnce]).
@@ -896,11 +1012,18 @@ class _RenderGlideList extends RenderProxySliver
   bool get opensWhole => fillsAtOnce;
 
   /// How far down the list the child [key] names stands, built or not, by how
-  /// tall the list takes each over it to be; null for one not in it.
+  /// tall the list takes each over it to be; null for one not in it. The list
+  /// knows them by their places, as it was last laid out, so this is asked once
+  /// a layout has laid out the children it has now; until then, [_stoodAt].
   double? Function(Key key) standsAt;
 
+  /// [standsAt] as the list was last laid out, by the children it had then: one
+  /// that came since has no place yet, and those it moved stand where they did.
+  double? Function(Key key)? _stoodAt;
+
   /// The child this layout holds: the one [held], or with [holdsSight] the
-  /// one you write in, else the first in sight before it.
+  /// one you write in, else the one [held] while it's in sight, else the first
+  /// in sight before it.
   Key? _holding;
 
   /// The field in it you write in, which is what then stands still; null
@@ -960,6 +1083,11 @@ class _RenderGlideList extends RenderProxySliver
     ).dy;
   }
 
+  /// How tall the row [key] names stands; null while the list doesn't build
+  /// it.
+  double? rowHeightOf(Key key) =>
+      _rows.where((row) => row.id == key).firstOrNull?.laidOutHeight;
+
   /// How far down its scroll its rows start ([GlideRows.startsAt]).
   double? get startsAt => switch (_laidOutIn) {
     final laidOutIn? => laidOutIn.precedingScrollExtent - _over,
@@ -970,7 +1098,7 @@ class _RenderGlideList extends RenderProxySliver
   /// ([GlideRows.offsetOf]).
   double? offsetOf(Key key) {
     final row = _rows.where((row) => row.id == key).firstOrNull;
-    return switch ((startsAt, row?.laidOutAt ?? standsAt(key))) {
+    return switch ((startsAt, row?.laidOutAt ?? _stoodAt?.call(key))) {
       (final startsAt?, final at?) => startsAt + at,
       _ => null,
     };
@@ -1000,9 +1128,22 @@ class _RenderGlideList extends RenderProxySliver
   double _downHeld(_RenderGlideRow row) => switch ((_writing, _block)) {
     (final field?, _) => laidOutIn(row, field) ?? 0,
     (null, (row: final still, :final id)) =>
-      still.down + (still.topOf(id) ?? 0),
+      (laidOutIn(row, still) ?? 0) + (still.topOf(id) ?? 0),
     (null, null) => 0,
   };
+
+  /// The one [held], while it's in sight as far as the list has scrolled
+  /// ([holdsSight]).
+  Key? get _heldInSight {
+    if (constraints.scrollOffset <= 0) return null;
+    final row = _rows.where((row) => row.id == _held).firstOrNull;
+    final stoodAt = row == null || row.leaving ? null : row.stoodAt;
+    if (stoodAt == null) return null;
+    final at = stoodAt - constraints.scrollOffset;
+    return at + row!.laidOutHeight > 0 && at < constraints.remainingPaintExtent
+        ? _held
+        : null;
+  }
 
   /// The first of its rows in sight before this layout, under the heads over
   /// it or what overlaps it, for what comes, goes or grows above to leave
@@ -1070,7 +1211,7 @@ class _RenderGlideList extends RenderProxySliver
     final still = row.stillRow;
     final from = math.max(rows?.over ?? 0, constraints.overlap);
     if (row.id == _held || still == null || at >= from) return null;
-    final down = at + still.down;
+    final down = at + (laidOutIn(row, still) ?? 0);
     final stays = _reading.stays(
       [
         for (final block in still.blocks)
@@ -1171,6 +1312,7 @@ class _RenderGlideList extends RenderProxySliver
     _glide.addListener(markNeedsPaint);
     _select.addListener(markNeedsPaint);
     _shown.addListener(markNeedsPaint);
+    _hear(_still);
   }
 
   @override
@@ -1178,6 +1320,7 @@ class _RenderGlideList extends RenderProxySliver
     _glide.removeListener(markNeedsPaint);
     _select.removeListener(markNeedsPaint);
     _shown.removeListener(markNeedsPaint);
+    _hush(_still);
     _painter?.dispose();
     _painter = null;
     super.detach();
@@ -1189,10 +1332,16 @@ class _RenderGlideList extends RenderProxySliver
       constraints.axisDirection == AxisDirection.down,
       'A GlideList scrolls down.',
     );
-    if (_holdAt == null) {
-      final written = holdsSight && _held == null ? _written : null;
+    final still = _still;
+    _placed = false;
+    if (still != null) {
+      if (!_stilling) still.begins(still.pixels);
+      _stilling = true;
+    } else if (_holdAt == null) {
+      final written = holdsSight ? _written : null;
       _writing = written?.field;
-      _holding = _held ?? written?.row ?? (holdsSight ? _firstInSight : null);
+      _holding =
+          written?.row ?? (holdsSight ? _heldInSight ?? _firstInSight : _held);
       if (constraints.scrollOffset != _laidOutIn?.scrollOffset) {
         _reading.scrolled();
       }
@@ -1205,6 +1354,7 @@ class _RenderGlideList extends RenderProxySliver
       }
     }
     super.performLayout();
+    _stoodAt = standsAt;
     fillAfterOpening();
     // A list that corrects where it stands is laid out again at once: for what
     // came out of sight over what you write too, which then stands still by it.
@@ -1212,11 +1362,16 @@ class _RenderGlideList extends RenderProxySliver
       if (_writing != null) _keeps?.keepsWritten();
       return;
     }
-    if (_holds() case final correction?) {
+    if ((still == null ? _holds() : _stills(still)) case final correction?) {
       geometry = SliverGeometry(scrollOffsetCorrection: correction);
       return;
     }
     if (_over > 0) geometry = _drawnOver(geometry!);
+    if (still != null) {
+      geometry = _roomed(geometry!, still.room);
+      _stilling = false;
+      still.ends();
+    }
     _laidOutIn = constraints;
     for (final row in _rows) {
       if (row.whole case final whole? when whole > 0) {
@@ -1278,6 +1433,41 @@ class _RenderGlideList extends RenderProxySliver
     _block?.row.stays = null;
     _block = null;
     return null;
+  }
+
+  /// How far it scrolls for the card that stays to stand where [still] says;
+  /// none once it does, when this layout is done.
+  double? _stills(StillCards still) {
+    _placed = true;
+    final pixels = still.pixels;
+    final to = still.settles(
+      pixels,
+      content: math.max(0, geometry!.scrollExtent - _over),
+    );
+    _holding = still.stays as Key?;
+    final by = to - pixels;
+    return by.abs() > _close ? by : null;
+  }
+
+  /// [laid], with [room] more under its last row.
+  SliverGeometry _roomed(SliverGeometry laid, double room) {
+    if (room <= 0) return laid;
+    final extent = laid.scrollExtent + room;
+    final paint = math.max(
+      laid.paintExtent,
+      calculatePaintOffset(constraints, from: 0, to: extent),
+    );
+    return SliverGeometry(
+      scrollExtent: extent,
+      paintOrigin: laid.paintOrigin,
+      paintExtent: paint,
+      maxPaintExtent: laid.maxPaintExtent + room,
+      cacheExtent: math.max(
+        laid.cacheExtent,
+        calculateCacheOffset(constraints, from: 0, to: extent),
+      ),
+      hasVisualOverflow: laid.hasVisualOverflow,
+    );
   }
 
   /// How much further down than it stood the held child stands; null with

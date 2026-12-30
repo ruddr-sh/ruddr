@@ -16,6 +16,7 @@ import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/phone.dart' show phoneDrawing;
 import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
@@ -321,7 +322,12 @@ void main() {
         'when its Threads is tapped and its All, '
         'then every thread stands in its group, A context with no window under Waiting on you and the others under Answered.',
         (tester) async {
-          await startThreadedPhone(tester, backend);
+          // Tall enough for all of them to be in sight at once.
+          await startThreadedPhone(
+            tester,
+            backend,
+            size: Size(phoneDrawing.width, 2 * phoneDrawing.height),
+          );
           await goThrough(tester, PanelKind.threads);
 
           await tapThenSettle(tester, filterTab('All'));

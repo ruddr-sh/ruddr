@@ -129,9 +129,9 @@ T withThreads<T extends FakeBackend>(T backend) {
   return backend;
 }
 
-/// The [n]th of twelve threads the agent started before Done until Clear
-/// all, from 1, the latest, each answered and read, which make the list of
-/// Design pages' threads longer than its view ([manyThreads]).
+/// The [n]th of the threads the agent started before Done until Clear all,
+/// from 1, the latest, each answered and read, which make the list of Design
+/// pages' threads longer than its view ([manyThreads]).
 ChatThread part(int n) => ChatThread(
   id: ChatThreadId(100 + n),
   chat: Threaded.chat.id,
@@ -147,11 +147,10 @@ ChatThread part(int n) => ChatThread(
   readAt: Threaded.at(14, 0),
 );
 
-/// Design pages with its threads and twelve more ([part]), each of three
-/// messages.
-FakeBackend manyThreads() {
+/// Design pages with its threads and [more] ([part]), each of three messages.
+FakeBackend manyThreads({int more = 12}) {
   final backend = Threaded.backend();
-  for (var n = 1; n <= 12; n++) {
+  for (var n = 1; n <= more; n++) {
     final thread = part(n);
     backend
       ..tellThread(thread)
@@ -231,10 +230,13 @@ Finder replyInThreadOn(String text) => find.descendant(
   matching: replyInThread,
 );
 
-/// [thread]'s card in the panel or on the phone's screen.
-Finder cardOf(ChatThread thread) => find.byWidgetPredicate(
-  (widget) => widget is ThreadCard && widget.thread.id == thread.id,
-);
+/// [thread]'s card in the panel or on the phone's screen, in sight there, or
+/// unless [inSight] built past what shows too, as the list builds a few.
+Finder cardOf(ChatThread thread, {bool inSight = true}) =>
+    find.byWidgetPredicate(
+      (widget) => widget is ThreadCard && widget.thread.id == thread.id,
+      skipOffstage: inSight,
+    );
 
 /// [thread]'s card's head, where its title stands.
 Finder headOfCard(ChatThread thread) =>

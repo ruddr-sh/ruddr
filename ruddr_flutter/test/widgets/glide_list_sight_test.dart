@@ -671,6 +671,81 @@ void main() {
     },
   );
 
+  group(
+    'Given a list that holds what is in sight, scrolled so that a box 200 tall is the first in sight,',
+    () {
+      late ScrollController scroll;
+      late ValueNotifier<double> height;
+
+      setUp(() {
+        scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        height = ValueNotifier(200);
+        addTearDown(height.dispose);
+      });
+
+      /// The list, holding [held], with [sixth] after its fifth row.
+      Widget list({required Key? held, List<Widget> sixth = const []}) =>
+          listOf(
+            [
+              for (var n = 1; n <= 5; n++) row(n),
+              ...sixth,
+              for (var n = 6; n <= 10; n++) row(n),
+              box(height),
+              for (var n = 11; n <= 60; n++) row(n),
+            ],
+            scroll,
+            held: held,
+          );
+
+      Future<void> open(WidgetTester tester) async {
+        await tester.pumpWidget(list(held: null));
+        scroll.jumpTo(550);
+        await settle(tester);
+      }
+
+      double topOf(WidgetTester tester, String words) =>
+          tester.getTopLeft(find.text(words)).dy;
+
+      testWidgets('when row 12 under it is held as the box folds to 50, '
+          'then row 12 stands where it stood (A719).', (tester) async {
+        await open(tester);
+        final stood = topOf(tester, 'Row 12');
+
+        await tester.pumpWidget(list(held: const ValueKey(12)));
+        height.value = 50;
+        await settle(tester);
+
+        expect(
+          (stood: stood, stands: topOf(tester, 'Row 12')),
+          (stood: 200.0, stands: 200.0),
+        );
+      });
+
+      testWidgets(
+        'when row 12 is held, the list is scrolled until row 30 is the first in sight, and a row comes sixth, '
+        'then row 30 stands where it stood (A719).',
+        (tester) async {
+          await open(tester);
+          await tester.pumpWidget(list(held: const ValueKey(12)));
+          scroll.jumpTo(1660);
+          await settle(tester);
+          final stood = topOf(tester, 'Row 30');
+
+          await tester.pumpWidget(
+            list(held: const ValueKey(12), sixth: [row(999)]),
+          );
+          await settle(tester);
+
+          expect(
+            (stood: stood, stands: topOf(tester, 'Row 30')),
+            (stood: -10.0, stands: -10.0),
+          );
+        },
+      );
+    },
+  );
+
   testWidgets(
     'Given a list of 200 rows that holds what is in sight, scrolled so that row 40 is the first in sight, row 42 staying built as a field with the focus does, '
     'when 40 rows come sixth, '

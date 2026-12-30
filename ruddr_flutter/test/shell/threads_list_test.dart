@@ -23,6 +23,8 @@ import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
 import '../support/app.dart';
 import '../support/builds.dart';
+import '../support/captures.dart' show desktopDrawing;
+import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
@@ -30,7 +32,7 @@ import '../support/side_lines.dart';
 import '../support/system.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
-import 'chat_threads_test.dart' show longReply;
+import 'chat_threads_test.dart' show fieldIn, longReply;
 import 'margin_rules_test.dart' show panelTab;
 
 // A chat's threads in the panel as a list (design page 108, `threads`;
@@ -724,7 +726,8 @@ void main() {
           final view = tester.getRect(threadsList);
           final last = [
             for (var n = 1; n <= 12; n++)
-              if (topOf(tester, part(n)) < view.bottom - 20) part(n),
+              if (cardOf(part(n)).evaluate().isNotEmpty)
+                if (topOf(tester, part(n)) < view.bottom - 20) part(n),
           ].last;
 
           await tester.tap(headOfCard(last));
@@ -1135,13 +1138,57 @@ void main() {
           const Duration(seconds: 2),
           () => (
             card: tester.getRect(cardOf(Threaded.context)),
-            done: tester.getRect(cardOf(Threaded.done)),
+            done: tester.getRect(cardOf(Threaded.done, inSight: false)),
             look: lookOf(tester, Threaded.context),
           ),
         ),
       );
 
       expect(drawn.toSet(), {drawn.first});
+    },
+  );
+
+  testWidgets(
+    "Given Design pages with one thread, A context with no window, its card open in the panel as it waits on you, "
+    "when you start another by your ask's Reply in thread, "
+    "then the new thread's card stands whole in sight, its box too.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: [Threaded.chat],
+        projects: Projects.all,
+        threads: {
+          Threaded.chat.id: [
+            Threaded.askContext,
+            Threaded.lineOf(Threaded.context),
+            Threaded.answerContext,
+            Threaded.askThreads,
+            Threaded.onIt,
+          ],
+        },
+        chatThreads: {
+          Threaded.chat.id: [Threaded.context],
+        },
+        threadItems: Threaded.threadItems,
+      );
+      await showThreads(tester, backend);
+      final ask = Threaded.askThreads.text;
+
+      await restOn(tester, find.text(ask, findRichText: true));
+      await tapThenSettle(tester, replyInThreadOn(ask));
+      await tester.enterText(fieldIn(replyCard), 'Start with the levels.');
+      await ctrlEnter(tester);
+      await settle(tester);
+
+      final begun = backend.threadsOf(Threaded.chat.id).last;
+      final view = tester.getRect(threadsList);
+      final card = tester.getRect(cardOf(begun));
+      expect(
+        (
+          look: lookOf(tester, begun),
+          inside: card.top >= view.top && card.bottom <= view.bottom,
+        ),
+        (look: ThreadCardLook.whole, inside: true),
+      );
     },
   );
 
@@ -1203,7 +1250,12 @@ void main() {
       'when All is chosen, '
       "then a resolved thread's second line says who resolved it and when, with no face, from where its title starts (small-r3/p1 A; L742).",
       (tester) async {
-        await showThreads(tester, Threaded.backend());
+        // Tall enough for all of them to be in sight at once.
+        await showThreads(
+          tester,
+          Threaded.backend(),
+          size: Size(desktopDrawing.width, 2 * desktopDrawing.height),
+        );
 
         await tapThenSettle(tester, panelTab('All'));
 

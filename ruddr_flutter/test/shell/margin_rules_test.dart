@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/follows_foot.dart';
 
 import '../support/app.dart' show deliver, mouseIn, turnWheel;
+import '../support/captures.dart' show desktopDrawing;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -818,7 +819,12 @@ void main() {
       'when its All is chosen, '
       'then its resolved threads stand under Answered, by their time, after Pause beside the name.',
       (tester) async {
-        await showThreads(tester, Threaded.backend());
+        // Tall enough for all of them to be in sight at once.
+        await showThreads(
+          tester,
+          Threaded.backend(),
+          size: Size(desktopDrawing.width, 2 * desktopDrawing.height),
+        );
 
         await tester.tap(panelTab('All'));
         await settle(tester);

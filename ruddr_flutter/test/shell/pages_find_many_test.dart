@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 
 import '../support/app.dart';
+import '../support/find_letters.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/list_spots_fixtures.dart';
 import '../support/motion.dart';
@@ -48,20 +49,6 @@ Future<void> openDesignPages(WidgetTester tester) async {
   await showChat(tester, CodeWork.designPages.id);
   await letPageSettle(tester);
   await goThrough(tester, PanelKind.pages);
-}
-
-/// Types [word] in Find a letter at a time, each in the frame after the last,
-/// lets what it finds come to rest, and gives the most of [built] there were
-/// in any frame of a letter.
-Future<int> typeLetters(WidgetTester tester, String word, Finder built) async {
-  var most = 0;
-  for (var letters = 1; letters <= word.length; letters++) {
-    await tester.enterText(findField, word.substring(0, letters));
-    await tester.pump();
-    most = math.max(most, built.evaluate().length);
-  }
-  await settle(tester);
-  return most;
 }
 
 /// Lets what comes in come to rest, a frame at a time for as long as one motion
@@ -112,7 +99,12 @@ void main() {
           await startOnKestrel(tester, backend);
           await openDesignPages(tester);
 
-          final most = await typeLetters(tester, 'part', rows);
+          final most = await typeLetters(
+            tester,
+            'part',
+            field: findField,
+            built: rows,
+          );
 
           expect(most, inExclusiveRange(0, 360 / 4));
         });
@@ -170,7 +162,7 @@ void main() {
           await startOnKestrel(tester, backend);
           await openDesignPages(tester);
 
-          await typeLetters(tester, 'part', rows);
+          await typeLetters(tester, 'part', field: findField, built: rows);
 
           expect(
             find.descendant(
@@ -216,7 +208,12 @@ void main() {
           await startOnKestrel(tester, backend);
           await openDesignPages(tester);
 
-          final most = await typeLetters(tester, 'part', pictures);
+          final most = await typeLetters(
+            tester,
+            'part',
+            field: findField,
+            built: pictures,
+          );
 
           expect(most, inExclusiveRange(0, 360 / 4));
         });
@@ -228,7 +225,7 @@ void main() {
           await startOnKestrel(tester, backend);
           await openDesignPages(tester);
 
-          await typeLetters(tester, 'part', pictures);
+          await typeLetters(tester, 'part', field: findField, built: pictures);
 
           expect(pictured(backend).length, inExclusiveRange(0, 360 / 4));
         });
@@ -244,7 +241,12 @@ void main() {
           await startOnKestrel(tester, backend);
           await openDesignPages(tester);
 
-          final most = await typeLetters(tester, 'part', pictures);
+          final most = await typeLetters(
+            tester,
+            'part',
+            field: findField,
+            built: pictures,
+          );
 
           expect(most, inExclusiveRange(0, 360 / 4));
         });
@@ -254,7 +256,7 @@ void main() {
           await startOnKestrel(tester, backend);
           await openDesignPages(tester);
 
-          await typeLetters(tester, 'part', pictures);
+          await typeLetters(tester, 'part', field: findField, built: pictures);
 
           expect(aLine(tester, pictures).toSet(), {2});
         });
@@ -324,7 +326,12 @@ void main() {
         await startOnKestrelPhone(tester, backend);
         await openDesignPages(tester);
 
-        final most = await typeLetters(tester, 'part', rows);
+        final most = await typeLetters(
+          tester,
+          'part',
+          field: findField,
+          built: rows,
+        );
 
         expect(most, inExclusiveRange(0, 360 / 4));
       });
@@ -339,7 +346,12 @@ void main() {
           await startOnKestrelPhone(tester, backend);
           await openDesignPages(tester);
 
-          final most = await typeLetters(tester, 'part', pictures);
+          final most = await typeLetters(
+            tester,
+            'part',
+            field: findField,
+            built: pictures,
+          );
 
           expect(most, inExclusiveRange(0, 360 / 4));
         });
@@ -351,7 +363,7 @@ void main() {
           await startOnKestrelPhone(tester, backend);
           await openDesignPages(tester);
 
-          await typeLetters(tester, 'part', pictures);
+          await typeLetters(tester, 'part', field: findField, built: pictures);
 
           expect(pictured(backend).length, inExclusiveRange(0, 360 / 4));
         });
@@ -367,7 +379,12 @@ void main() {
           await startOnKestrelPhone(tester, backend);
           await openDesignPages(tester);
 
-          final most = await typeLetters(tester, 'part', pictures);
+          final most = await typeLetters(
+            tester,
+            'part',
+            field: findField,
+            built: pictures,
+          );
 
           expect(most, inExclusiveRange(0, 360 / 4));
         });
@@ -379,7 +396,7 @@ void main() {
           await startOnKestrelPhone(tester, backend);
           await openDesignPages(tester);
 
-          await typeLetters(tester, 'part', pictures);
+          await typeLetters(tester, 'part', field: findField, built: pictures);
 
           expect(pictured(backend).length, inExclusiveRange(0, 360 / 4));
         });

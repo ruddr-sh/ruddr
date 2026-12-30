@@ -46,6 +46,7 @@ import 'decisions_state.dart';
 import 'in_turn.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
+import 'found_rows.dart';
 import 'list_groups.dart';
 import 'live_pages.dart';
 import 'mentions.dart' show ChatNames, chatNamesProvider;
@@ -1437,16 +1438,8 @@ class ChatPagesList extends HookConsumerWidget {
       ),
       _ => (null, null),
     };
-    // One you left scrolled down comes back from Find as another view, which
-    // stands there from its first frame: rows that open over what it shows
-    // would move it (A344).
-    final found = usePrevious(finding) ?? finding;
-    final returns = useRef(0);
-    if (found && !finding && (left?.opens ?? false)) returns.value++;
-    // The rows the list last had, for how many a letter changes, and those
-    // that left it as Find looks, which may still be folding away.
-    final had = useRef<Set<Key>>(const {});
-    final went = useRef<Set<Key>>(const {});
+    final found = useMemoized(FoundRows.new)
+      ..looks(finding: finding, left: left);
 
     // How many lines of rows, or of the gallery's tiles, [height] shows at the
     // most, each taken as short as its two lines of words or its picture.
@@ -1587,21 +1580,9 @@ class ChatPagesList extends HookConsumerWidget {
           );
         }
         final rows = _tilesInLines(children);
-        final keys = {for (final row in rows) row.key!};
-        final (gone, came) = (
-          had.value.difference(keys),
-          keys.difference(had.value),
-        );
-        had.value = keys;
-        went.value = {
-          if (finding || found) ...went.value,
-          ...gone,
-        }.difference(keys);
-        // A letter that takes away or brings more rows than the view shows
-        // changes the list at once, none of them moving: what stays glides.
-        final isMany =
-            (finding || found) &&
-            gone.length + came.length > linesIn(room.maxHeight, look, width);
+        final atOnce = found.atOnce({
+          for (final row in rows) row.key!,
+        }, fits: linesIn(room.maxHeight, look, width));
         final side = (room.maxWidth - padding.horizontal - width) / 2;
         return GlideScrollView.slivers(
           padding:
@@ -1616,7 +1597,7 @@ class ChatPagesList extends HookConsumerWidget {
               sliver: GlideList(
                 rows: finding ? null : stood,
                 whole: {
-                  if (isMany) ...{...went.value, ...came},
+                  ...atOnce,
                   // What came in there stands on as the list's own.
                   if (linkedStand && !linkedStood) ...{
                     _linkedComing,
@@ -1650,7 +1631,7 @@ class ChatPagesList extends HookConsumerWidget {
               key: ValueKey((
                 style,
                 finding && style == PagesStyle.gallery,
-                returns.value,
+                found.returns,
               )),
               child: listIn(style),
             ),
