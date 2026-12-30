@@ -37,6 +37,10 @@ const permission = 'a permission it gives at rest, in auto mode';
 const permissionInTurn = 'a permission it gives in a turn, in auto mode';
 const afterStop = 'a message after an Esc';
 
+/// What a line that says a change holds, before what [knownOn] did: the night
+/// reads it there, for its mail (night.dart, S917).
+const changedMark = ' CHANGED: ';
+
 /// What to look for in the release notes of [kind]'s new version, as what would
 /// open such a way; null for Claude Code, whose way the run tries itself.
 String? lookFor(AgentKind kind) => switch (kind) {
@@ -71,7 +75,7 @@ Future<void> lookForWayIn(
       return note('$name: $what: $answer; $was on $knownOn');
     }
     changed++;
-    note('$name: $what: $answer. CHANGED: $was on $knownOn');
+    note('$name: $what: $answer.$changedMark$was on $knownOn');
   }
 
   try {

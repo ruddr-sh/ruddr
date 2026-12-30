@@ -18,10 +18,16 @@ import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import '../../test/contract/support/kit.dart';
 import 'accounts.dart' show clean;
 import 'agents.dart';
+import 'way_in.dart' show changedMark;
 
 /// How a night's live run of an agent ended.
 sealed class NightEnd {
-  const NightEnd();
+  const NightEnd({this.changed = const []});
+
+  /// What the run says another version did otherwise, that fails nothing
+  /// (way_in.dart), a line each with the agent and its version: the night's mail
+  /// carries them, green or red (S917).
+  final List<String> changed;
 }
 
 /// Nothing to meet: [why], as that its kit is of the version installed.
@@ -34,7 +40,7 @@ final class NothingNew extends NightEnd {
 /// It met [version]: the run's recordings have their kit's shape, and the
 /// suite holds on them.
 final class Met extends NightEnd {
-  const Met(this.version);
+  const Met(this.version, {super.changed});
 
   final String version;
 }
@@ -51,7 +57,7 @@ final class NotRun extends NightEnd {
 /// The run failed: what [differs], a line each, as `shape.dart` says a
 /// recording's, by its path, its line and its field.
 final class Differs extends NightEnd {
-  const Differs(this.differs);
+  const Differs(this.differs, {super.changed});
 
   final List<String> differs;
 }
@@ -130,7 +136,7 @@ final class NightRuns {
     if (await _without(agent, cli) case final why?) {
       return NotRun('${program.name} $installed waits for a live run: $why');
     }
-    return _run(agent, installed);
+    return _run(agent, installed, program.name);
   }
 
   /// Why [agent]'s account can't take a live run now, read by [cli] as the
@@ -166,8 +172,9 @@ final class NightRuns {
   }
 
   /// Runs [agent] live on a copy of the kits. It leaves what it recorded,
-  /// sanitized, in [folder], in place of the run's before it.
-  Future<NightEnd> _run(String agent, String installed) async {
+  /// sanitized, in [folder], in place of the run's before it. Its mail calls the
+  /// agent [name].
+  Future<NightEnd> _run(String agent, String installed, String name) async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-night.');
     final copy = '${scratch.path}/kits';
     final copied = await Process.run('cp', ['-r', kits, copy]);
@@ -221,9 +228,13 @@ final class NightRuns {
     ]);
     if (left.exitCode != 0) _say('  cp: ${left.stderr}');
     await scratch.delete(recursive: true);
+    final changed = [
+      for (final line in said)
+        if (_changeIn(line, agent) case final what?) '$name $installed: $what',
+    ];
     if (code == 0) {
       await _keep(agent, installed);
-      return Met(installed);
+      return Met(installed, changed: changed);
     }
     final differs = [for (final line in said) ?_differenceIn(line, agent)];
     return Differs([
@@ -231,7 +242,16 @@ final class NightRuns {
         '$agent: the live run ended with $code'
       else
         ...differs,
-    ]);
+    ], changed: changed);
+  }
+
+  /// What [line], one of the live run's, says changed in [agent] since the
+  /// version it's known on, after the time it starts with; null for any other.
+  static String? _changeIn(String line, String agent) {
+    final said = line.substring(line.indexOf(' ') + 1);
+    return said.startsWith('$agent: ') && said.contains(changedMark)
+        ? said.substring('$agent: '.length)
+        : null;
   }
 
   /// Whether [name], a variable, is an agent's session's, or hc's own of its

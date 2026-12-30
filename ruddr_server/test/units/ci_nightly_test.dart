@@ -743,6 +743,33 @@ $ending
         },
       );
 
+      test(
+        "when its nightly's check runs, and the live run passes, and prints that a message after an Esc goes in now, where 2.1.358 \"refused\" it, "
+        'then the night passed whole, and says that change of it (S917).',
+        () async {
+          final steps = await nightEnding(r'''
+        for arg; do case $arg in json:*) out=${arg#json:} ;; esac; done
+        passed "$@"
+        echo '{"testID":2,"messageType":"print","message":"changed: Claude 2.1.999: after an Esc: taken. CHANGED: \"refused\" on 2.1.358","type":"print","time":0}' >> "$out"
+        exit 0 ;;''');
+
+          expect(
+            [steps.passedWhole, steps.changed],
+            [
+              true,
+              [
+                (
+                  file: 'test/contract/claude_live_test.dart',
+                  what:
+                      'Claude 2.1.999: after an Esc: taken. CHANGED: "refused" '
+                      'on 2.1.358',
+                ),
+              ],
+            ],
+          );
+        },
+      );
+
       test("when its nightly's check runs, and the live run passes, "
           'then the night passed whole (S849).', () async {
         final steps = await nightEnding('''

@@ -651,6 +651,7 @@ _run() {
     _reportCounts=$_scratch/counts \
       _reportPassedWhole "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/done"
     _reportUnstarted "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/unstarted"
+    _reportChanged "$_folder" "$RUDDR_TESTS_REPORT" >> "$_scratch/changed"
     return 0
   fi
   mkfifo "$_scratch/pipe" || exit 70
@@ -849,6 +850,12 @@ _aloneTests() {
       done 3< "$_scratch/files"
     fi
   fi
+  # What their reports said changed and fails nothing (S917), once where a
+  # rerun said it again.
+  awk '!said[$0]++' "$_scratch/changed" > "$_scratch/changes"
+  while IFS="$_tab" read -r _file _what; do
+    _mark "changed $_file $_what"
+  done < "$_scratch/changes"
   _whole
 }
 # Says each file of $_scratch/all, the step's list, that no run's report
@@ -984,6 +991,7 @@ for _i in "${!_commands[@]}"; do
     : > "$_scratch/done"
     : > "$_scratch/counts"
     : > "$_scratch/unstarted"
+    : > "$_scratch/changed"
     _out=$_scratch/out
     _name=${_names[$_i]}
     _run "${_commands[$_i]}"
@@ -1218,8 +1226,8 @@ final _stack = RegExp(r'^\s*(#\d|package:|dart:|<asynchronous|\(elided)');
 /// [noRest] (S487). Tests run alone, as a nightly's (S473), say how
 /// [whole] their list passed, each listed file that didn't, [notWhole],
 /// each that couldn't start, [unstarted] (S807), and, with no list, why,
-/// [noList]. A check from before S469, or one
-/// whose log is gone, says no step.
+/// [noList], and what their reports say [changed] that fails nothing (S917).
+/// A check from before S469, or one whose log is gone, says no step.
 final class LandStepsRan {
   LandStepsRan._(
     this.steps,
@@ -1230,6 +1238,7 @@ final class LandStepsRan {
     this.whole,
     this.notWhole,
     this.unstarted,
+    this.changed,
     this.noList,
   );
 
@@ -1242,6 +1251,7 @@ final class LandStepsRan {
     ({int passed, int listed})? whole;
     final notWhole = <({String file, bool failing})>[];
     final unstarted = <({String file, String why})>[];
+    final changed = <({String file, String what})>[];
     String? noList;
     // The output of the tests step that runs, of the rest of its tests,
     // or of its rerun.
@@ -1333,6 +1343,8 @@ final class LandStepsRan {
           notWhole.add((file: file, failing: how.join(' ') == 'failing'));
         case ['unstarted', final file, ...final why]:
           unstarted.add((file: file, why: why.join(' ')));
+        case ['changed', final file, ...final what]:
+          changed.add((file: file, what: what.join(' ')));
       }
     }
     return LandStepsRan._(
@@ -1344,6 +1356,7 @@ final class LandStepsRan {
       whole,
       notWhole,
       unstarted,
+      changed,
       noList,
     );
   }
@@ -1359,6 +1372,10 @@ final class LandStepsRan {
   /// The listed files that couldn't start, each with why, as GitHub refusing
   /// its machines (S807): nothing is known of them, so none is in [notWhole].
   final List<({String file, String why})> unstarted;
+
+  /// What a listed file's report says changed and fails nothing, as an agent's
+  /// new version that a live run met (S917).
+  final List<({String file, String what})> changed;
   final String? noList;
 
   /// The tests that failed it, as its last run of them named them: those that
