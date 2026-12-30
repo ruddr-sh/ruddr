@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/demo/demo_world.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/live_terminal.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show ToolCall;
 import 'package:ruddr_flutter/src/phone/emergency_screen.dart'
     show EmergencyScreen;
 import 'package:ruddr_flutter/src/shell/chat_menu.dart' show ChatMenuButton;
@@ -34,8 +35,9 @@ import 'demo_root_test.dart'
 // own, which opens on its last command and what it printed, and each New
 // terminal of yours, on its prompt in its chat's folder. What you type
 // shows, and Enter gives the prompt back: ls lists the project's made-up
-// files, git status says the tree is clean, clear clears, and anything
-// else says that the demo runs nothing.
+// files, git status says its branch and what isn't committed on it, clear
+// clears, and anything else says that the demo runs nothing. An agent at work
+// as the demo opens stands on the command its chat says it runs (A651).
 
 /// The agent's terminal on the phone's screen.
 Finder get agentTerminal => find.byType(EmergencyScreen);
@@ -136,7 +138,7 @@ void main() {
           expect(
             terminalText(tester, agentTerminal),
             '/work/harbor \$ npm test -- search\n'
-            'PASS  src/search/match.test.ts\n'
+            'PASS  test/search/match.test.ts\n'
             'Tests: 12 passed, 12 total\n'
             '/work/harbor \$',
           );
@@ -189,7 +191,7 @@ void main() {
         expect(
           terminalText(tester, yourTerminals),
           '/work/harbor \$ git status\n'
-          'On branch main\n'
+          'On branch search-every-word\n'
           'nothing to commit, working tree clean\n'
           '/work/harbor \$',
         );
@@ -241,10 +243,10 @@ void main() {
       expect(
         terminalText(tester, agentTerminal),
         '/work/harbor \$ npm test -- search\n'
-        'PASS  src/search/match.test.ts\n'
+        'PASS  test/search/match.test.ts\n'
         'Tests: 12 passed, 12 total\n'
         '/work/harbor \$ git status\n'
-        'On branch main\n'
+        'On branch search-every-word\n'
         'nothing to commit, working tree clean\n'
         '/work/harbor \$',
       );
@@ -254,7 +256,7 @@ void main() {
   testWidgets(
     "Given an Android phone that holds no token, in the demo, Onboarding's reviewer's chat open, "
     "when Agent's terminal is chosen in its menu, "
-    "then its agent's terminal shows its last command, git diff main -- src/layers, what it printed, and its prompt in atlas's folder.",
+    "then its agent's terminal shows git diff main -- src/layers and what it printed, then the sed its chat says it is at work on, with no prompt after it.",
     (tester) async {
       await openInTheDemo(tester, DemoWorld.reviewerId);
 
@@ -266,7 +268,7 @@ void main() {
         'diff --git a/src/layers/samples.ts b/src/layers/samples.ts\n'
         'new file mode 100644\n'
         '+export const samples = [roads, rivers, towns];\n'
-        '/work/atlas \$',
+        "/work/atlas \$ sed -n '1,120p' src/layers/samples.ts",
       );
     },
   );
@@ -328,10 +330,10 @@ void main() {
       expect(
         terminalText(tester, agentTerminal),
         '/work/harbor \$ npm test -- search\n'
-        'PASS  src/search/match.test.ts\n'
+        'PASS  test/search/match.test.ts\n'
         'Tests: 12 passed, 12 total\n'
         '/work/harbor \$ git status\n'
-        'On branch main\n'
+        'On branch search-every-word\n'
         'nothing to commit, working tree clean\n'
         '/work/harbor \$',
       );
@@ -355,7 +357,7 @@ void main() {
       expect(
         terminalText(tester, agentTerminal),
         '/work/harbor \$ npm test -- search\n'
-        'PASS  src/search/match.test.ts\n'
+        'PASS  test/search/match.test.ts\n'
         'Tests: 12 passed, 12 total\n'
         '/work/harbor \$',
       );
@@ -417,7 +419,7 @@ void main() {
       expect(
         terminalText(tester, agentTerminal),
         '/work/harbor \$ npm test -- search\n'
-        'PASS  src/search/match.test.ts\n'
+        'PASS  test/search/match.test.ts\n'
         'Tests: 12 passed, 12 total\n'
         '/work/harbor \$ npm run lint -- src/search\n'
         '0 problems in src/search\n'
@@ -444,12 +446,12 @@ void main() {
           expect(
             terminalText(tester, agentTerminal),
             '/work/harbor \$ npm test -- search\n'
-            'PASS  src/search/match.test.ts\n'
+            'PASS  test/search/match.test.ts\n'
             'Tests: 12 passed, 12 total\n'
             '/work/harbor \$ npm run lint -- src/search\n'
             '0 problems in src/search\n'
             '/work/harbor \$ git status\n'
-            'On branch main\n'
+            'On branch search-every-word\n'
             'nothing to commit, working tree clean\n'
             '/work/harbor \$',
           );
@@ -472,7 +474,7 @@ void main() {
           expect(
             terminalText(tester, agentTerminal),
             '/work/harbor \$ npm test -- search\n'
-            'PASS  src/search/match.test.ts\n'
+            'PASS  test/search/match.test.ts\n'
             'Tests: 12 passed, 12 total\n'
             '/work/harbor \$ npm run lint -- src/search\n'
             '0 problems in src/search\n'
@@ -504,7 +506,7 @@ void main() {
       expect(
         terminalText(tester, agentTerminal),
         '/work/harbor \$ npm test -- search\n'
-        'PASS  src/search/match.test.ts\n'
+        'PASS  test/search/match.test.ts\n'
         'Tests: 12 passed, 12 total\n'
         '/work/harbor \$',
       );
@@ -823,6 +825,31 @@ void main() {
       },
     );
 
+    test('when its agent starts npm run lint, '
+        'then it stands on the command, with no prompt under it.', () {
+      shell.runs('npm run lint');
+
+      expect(shell.screen, '/work/harbor \$ npm run lint\n');
+    });
+
+    test(
+      'when its agent starts npm run lint, gi is typed, and the command ends, printing 0 problems, '
+      'then the command stands once, what it printed under it, and gi after the prompt.',
+      () {
+        shell
+          ..runs('npm run lint')
+          ..take(utf8.encode('gi'))
+          ..ran((command: 'npm run lint', printed: '0 problems'));
+
+        expect(
+          shell.screen,
+          '/work/harbor \$ npm run lint\n'
+          '0 problems\n'
+          '/work/harbor \$ gi',
+        );
+      },
+    );
+
     test(
       'when gi is typed, and its agent runs git status, printing nothing of its own, '
       'then the run stands with what the shell answers to it, and gi stays under it, after the prompt (L705).',
@@ -834,7 +861,7 @@ void main() {
         expect(
           shell.screen,
           '/work/harbor \$ git status\n'
-          'On branch main\n'
+          'On branch search-every-word\n'
           'nothing to commit, working tree clean\n'
           '/work/harbor \$ gi',
         );
@@ -856,7 +883,7 @@ void main() {
           '/work/harbor \$ ls\n'
           'README.md  docs  package.json  src  test\n'
           '/work/harbor \$ git status\n'
-          'On branch main\n'
+          'On branch search-every-word\n'
           'nothing to commit, working tree clean\n'
           '/work/harbor \$ lz\b \bs\n'
           'README.md  docs  package.json  src  test\n'
@@ -877,4 +904,252 @@ void main() {
       );
     });
   });
+
+  group("Given a shell of the demo's in atlas's folder,", () {
+    late DemoShell shell;
+
+    setUp(() => shell = DemoShell(folder: DemoWorld.atlas.folder));
+
+    test(
+      "when git status is typed, and Enter, "
+      "then it says the branch its chats work on, Map tiles' change and the files they added.",
+      () {
+        shell.take(utf8.encode('git status${keyBytes.enter}'));
+
+        expect(
+          shell.screen,
+          '/work/atlas \$ git status\n'
+          'On branch welcome-flow\n'
+          'Changes not staged for commit:\n'
+          '  modified:   src/tiles/cache.ts\n'
+          'Untracked files:\n'
+          '  docs/welcome.html\n'
+          '  src/app/sign-up-hint.tsx\n'
+          '  src/layers/samples.ts\n'
+          '  test/layers/samples.test.ts\n'
+          '/work/atlas \$ ',
+        );
+      },
+    );
+
+    test('when ls docs is typed, and Enter, '
+        'then it lists the files in docs.', () {
+      shell.take(utf8.encode('ls docs${keyBytes.enter}'));
+
+      expect(
+        shell.screen,
+        '/work/atlas \$ ls docs\n'
+        'getting-started.md  welcome.html\n'
+        '/work/atlas \$ ',
+      );
+    });
+  });
+
+  group(
+    "Given a shell of the demo's at work on npm test in atlas's folder,",
+    () {
+      late DemoShell shell;
+
+      setUp(
+        () => shell = DemoShell(
+          folder: DemoWorld.atlas.folder,
+          running: 'npm test',
+        ),
+      );
+
+      test('when ls is typed, and Enter, '
+          'then it says that its agent is at work, and gives no prompt.', () {
+        shell.take(utf8.encode('ls${keyBytes.enter}'));
+
+        expect(
+          shell.screen,
+          '/work/atlas \$ npm test\n'
+          'ls\n'
+          '${DemoShell.atWork}\n',
+        );
+      });
+
+      test('when l is typed, and the command ends, '
+          'then its prompt comes back with l after it.', () {
+        shell
+          ..take(utf8.encode('l'))
+          ..ended();
+
+        expect(
+          shell.screen,
+          '/work/atlas \$ npm test\n'
+          '/work/atlas \$ l',
+        );
+      });
+    },
+  );
+
+  group(
+    "Given the demo opened at 14:31 on 21 December 2026, Release notes' agent's terminal showing its last command,",
+    () {
+      final at = DateTime(2026, 12, 21, 14, 31);
+      late DemoBackend demo;
+
+      // A test that reads it while its agent's turn goes on ends it itself, as
+      // the tester looks for what is left to run before any teardown.
+      setUp(() {
+        demo = DemoBackend(clock: Clock.fixed(at));
+        addTearDown(demo.end);
+        final watch = demo
+            .terminal(
+              DemoWorld.releaseNotesId,
+              Stream.value(const TerminalViewSized(cols: 80, rows: 24)),
+            )
+            .listen((_) {});
+        addTearDown(watch.cancel);
+      });
+
+      testWidgets(
+        'when its decision is answered A, and its agent starts to settle it, '
+        'then the terminal stands on the settle, with no prompt under it.',
+        (tester) async {
+          await demo.answerDecision(
+            DemoWorld.releaseNotesLayoutId,
+            version: 1,
+            options: const ['A'],
+          );
+
+          await tester.pump(DemoBackend.beat);
+          demo.end();
+
+          expect(
+            demo.screens[DemoWorld.releaseNotesId],
+            '/work/tide \$ git log --oneline v2.3..HEAD | wc -l\n'
+            '12\n'
+            '/work/tide \$ ruddr decision settle release-notes/p1 A\n',
+          );
+        },
+      );
+
+      testWidgets(
+        'when its decision is answered A, and its agent has settled it, '
+        'then what the settle printed stands under it, and the prompt after.',
+        (tester) async {
+          await demo.answerDecision(
+            DemoWorld.releaseNotesLayoutId,
+            version: 1,
+            options: const ['A'],
+          );
+
+          await tester.pump(DemoBackend.beat);
+          await tester.pump(DemoBackend.beat);
+          demo.end();
+
+          expect(
+            demo.screens[DemoWorld.releaseNotesId],
+            '/work/tide \$ git log --oneline v2.3..HEAD | wc -l\n'
+            '12\n'
+            '/work/tide \$ ruddr decision settle release-notes/p1 A\n'
+            'release-notes/p1 · settled on A\n'
+            '/work/tide \$ ',
+          );
+        },
+      );
+
+      testWidgets(
+        'when its decision is answered A, and Start fresh comes as its agent settles it, '
+        "then the fresh agent's terminal opens on its prompt.",
+        (tester) async {
+          await demo.answerDecision(
+            DemoWorld.releaseNotesLayoutId,
+            version: 1,
+            options: const ['A'],
+          );
+          await tester.pump(DemoBackend.beat);
+
+          await demo.startFresh(DemoWorld.releaseNotesId);
+          final opened = await agentsOpensOn(demo, DemoWorld.releaseNotesId);
+
+          expect(opened, '/work/tide \$ ');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the demo opened at 14:31 on 21 December 2026, Docs pass at work on its setup guide,',
+    () {
+      final at = DateTime(2026, 12, 21, 14, 31);
+
+      testWidgets("when Docs pass's agent's terminal opens, "
+          'then it stands on the command its chat says it runs.', (
+        tester,
+      ) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        addTearDown(demo.end);
+
+        final opened = await agentsOpensOn(demo, DemoWorld.docsPassId);
+
+        final running = demo
+            .itemsOf(DemoWorld.docsPassId)
+            .whereType<ToolCall>()
+            .singleWhere((call) => call.running);
+        expect(
+          opened,
+          '/work/harbor \$ ls docs\n'
+          'changes.md  faq.md  setup.md  usage.md\n'
+          '/work/harbor \$ ${running.summary}\n',
+        );
+      });
+
+      testWidgets(
+        "when a message ends that turn, and its agent's terminal opens, "
+        'then its prompt stands under the command.',
+        (tester) async {
+          final demo = DemoBackend(clock: Clock.fixed(at));
+          addTearDown(demo.end);
+          await demo.send(DemoWorld.docsPassId, 'What is left?');
+          await tester.pump(DemoBackend.beat);
+
+          final opened = await agentsOpensOn(demo, DemoWorld.docsPassId);
+          demo.end();
+
+          expect(
+            opened,
+            "/work/harbor \$ sed -n '1,160p' docs/setup.md\n"
+            '/work/harbor \$ ',
+          );
+        },
+      );
+
+      testWidgets(
+        "when Docs pass has mended the guide, and git status is typed in harbor's terminal, "
+        'then it names the guide as changed.',
+        (tester) async {
+          final demo = DemoBackend(clock: Clock.fixed(at));
+          addTearDown(demo.end);
+          await demo.send(DemoWorld.docsPassId, 'Mend the guide.');
+          for (var beat = 0; beat < 8; beat++) {
+            await tester.pump(DemoBackend.beat);
+          }
+          final yours = await demo.startChatTerminal(DemoWorld.searchId);
+          final keys = StreamController<TerminalViewEvent>();
+          addTearDown(keys.close);
+          final watch = demo
+              .chatTerminal(yours.address, keys.stream)
+              .listen((_) {});
+          addTearDown(watch.cancel);
+
+          keys
+            ..add(const TerminalViewSized(cols: 80, rows: 24))
+            ..add(TerminalTyped(utf8.encode('git status\r')));
+          await tester.pump();
+
+          expect(
+            demo.yourScreens[yours.address],
+            '/work/harbor \$ git status\n'
+            'On branch search-every-word\n'
+            'Changes not staged for commit:\n'
+            '  modified:   docs/setup.md\n'
+            '/work/harbor \$ ',
+          );
+        },
+      );
+    },
+  );
 }

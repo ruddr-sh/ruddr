@@ -1,7 +1,8 @@
 /// What a Find in a chat looks for (S758, A550; design page 129, *Find in a
 /// chat*): the one reading of the words you type, by which the server finds
-/// what holds them and the app lights them in what it draws. Apart from the
-/// client's main library, as it holds no protocol.
+/// what holds them and the app lights them in what it draws, and the words
+/// round what it finds ([excerptOf]). Apart from the client's main library, as
+/// it holds no protocol.
 library;
 
 import 'dart:typed_data';
@@ -72,6 +73,74 @@ final class FindWords {
       RegExp(part.split(' ').map(RegExp.escape).join(r'\s+')),
   ];
 }
+
+/// The words round a text's first match, and where each match stands in
+/// them.
+typedef Excerpt = ({String text, List<({int start, int end})> marks});
+
+/// The most an excerpt holds, in characters.
+const excerptMost = 160;
+
+/// How much of what comes before the first match an excerpt shows.
+const _excerptBefore = 48;
+
+final _spaces = RegExp(r'\s+');
+
+/// The words of [text] round the first match of [words], on one line: at
+/// most [excerptMost] characters, cut between two words, `…` where it's cut.
+Excerpt excerptOf(String text, FindWords words) {
+  final line = text.replaceAll(_spaces, ' ').trim();
+  if (line.length <= excerptMost) {
+    return (text: line, marks: words.marksIn(line));
+  }
+  final marks = words.marksIn(line);
+  final first = marks.firstOrNull?.start ?? 0;
+  // The word that starts at [at] or is the first after it, never past the
+  // one that holds the first match.
+  final own = first == 0 ? 0 : line.lastIndexOf(' ', first - 1) + 1;
+  int wordFrom(int at) {
+    if (at <= 0) return 0;
+    if (own < at) return _whole(line, at < first ? at : first);
+    final space = line.indexOf(' ', at - 1);
+    return space < 0 || space >= own ? own : space + 1;
+  }
+
+  var from = wordFrom(first - _excerptBefore);
+  // The words that end it show with as much before them as there's room for.
+  final last = wordFrom(line.length - excerptMost + 1);
+  if (last < from) from = last;
+  final room = excerptMost - (from > 0 ? 1 : 0);
+  var end = line.length;
+  if (end - from > room) {
+    final space = line.lastIndexOf(' ', from + room - 1);
+    end = space > first ? space : _whole(line, from + room - 1);
+  }
+  // Marked where they stand in the whole text: a match the cut goes through,
+  // as a long phrase in quotes, is marked as far as it shows.
+  final before = from > 0 ? '…' : '';
+  final moved = before.length - from;
+  return (
+    text:
+        '$before'
+        '${line.substring(from, end)}'
+        '${end < line.length ? '…' : ''}',
+    marks: [
+      for (final mark in marks)
+        if (mark.end > from && mark.start < end)
+          (
+            start: (mark.start < from ? from : mark.start) + moved,
+            end: (mark.end > end ? end : mark.end) + moved,
+          ),
+    ],
+  );
+}
+
+/// [at], or the character before it where it falls within one of [line]'s
+/// that is two of its units.
+int _whole(String line, int at) =>
+    at > 0 && at < line.length && (line.codeUnitAt(at) & 0xfc00) == 0xdc00
+    ? at - 1
+    : at;
 
 /// [text] in small letters with no accents, and where each of its characters
 /// stands in [text], its end last. A letter's own accents, written after it,

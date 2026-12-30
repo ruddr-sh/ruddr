@@ -1,11 +1,15 @@
+import 'dart:ui' show Color;
+
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/demo/demo_backend.dart';
+import 'package:ruddr_flutter/src/demo/demo_script.dart';
 import 'package:ruddr_flutter/src/demo/demo_world.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/goals.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show Note;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/live_terminal.dart'
     show hasLiveTerminal;
@@ -583,6 +587,159 @@ void main() {
         expect(
           (state: row.state, waitsOn: row.waitsOn),
           (state: DecisionState.waiting, waitsOn: WaitsOn.agent),
+        );
+      },
+    );
+
+    testWidgets(
+      'when harbor is deleted, its Search at work on Is it fast?, and three beats pass, '
+      "then its chats, its decision and its review are gone, and atlas's and tide's stay.",
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        await demo.send(DemoWorld.searchId, 'Is it fast?');
+
+        await demo.deleteProject(DemoWorld.harbor.id);
+        await beats(tester, 3);
+
+        expect(
+          {
+            'projects': demo.projects.map((each) => each.name).join(', '),
+            'chats': {for (final chat in demo.chats) chat.project},
+            'decisions': {for (final each in demo.decisions) each.project},
+            'pages': {for (final each in demo.agentPages) each.project},
+          },
+          {
+            'projects': 'atlas, tide',
+            'chats': {'atlas', 'tide'},
+            'decisions': {DemoWorld.tide.id},
+            'pages': {DemoWorld.atlas.id},
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      'when a note is kept in harbor and one in atlas, and harbor is deleted, '
+      "then harbor's note is gone, and atlas's stays.",
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        await demo.saveNote(
+          Note(id: 'crane', project: DemoWorld.harbor.id, text: 'The crane.'),
+        );
+        await demo.saveNote(
+          Note(id: 'roads', project: DemoWorld.atlas.id, text: 'The roads.'),
+        );
+
+        await demo.deleteProject(DemoWorld.harbor.id);
+        final harbors = await demo.notes(DemoWorld.harbor.id);
+        final atlass = await demo.notes(DemoWorld.atlas.id);
+
+        expect(
+          (
+            harbor: harbors.length,
+            atlas: atlass.map((note) => note.text).join(', '),
+          ),
+          (harbor: 0, atlas: 'The roads.'),
+        );
+      },
+    );
+
+    test(
+      'when tide is deleted, and a project is made in its folder again, '
+      "then the folder was still there, and the new one has its files and none of tide's work.",
+      () async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        await demo.deleteProject(DemoWorld.tide.id);
+
+        final made = await demo.makeProject(
+          DemoWorld.tide.folder,
+          name: 'tide',
+          colour: const Color(0xFF2E7D5B),
+        );
+        final worktree = (await demo.filesWorktrees(made.id)).single;
+        final work = await demo
+            .watchWork(made.id)
+            .first
+            .timeout(const Duration(seconds: 10));
+
+        expect(
+          (
+            foldersMade: demo.foldersMade.length,
+            itself: made.id == DemoWorld.tide.id,
+            files: worktree.path,
+            answers: worktree.answers,
+            work: work.rows.length,
+          ),
+          (
+            foldersMade: 0,
+            itself: false,
+            files: DemoWorld.tide.folder,
+            answers: null,
+            work: 0,
+          ),
+        );
+      },
+    );
+
+    test(
+      'when tide, the last made, is deleted, and a project is made in another folder, '
+      "then it has none of tide's files and none of its work.",
+      () async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        await demo.deleteProject(DemoWorld.tide.id);
+
+        final made = await demo.makeProject(
+          '/work/quay',
+          name: 'quay',
+          colour: const Color(0xFF2E7D5B),
+          makeFolder: true,
+        );
+        final worktrees = await demo.filesWorktrees(made.id);
+        final work = await demo
+            .watchWork(made.id)
+            .first
+            .timeout(const Duration(seconds: 10));
+
+        expect(
+          (worktrees: worktrees.length, work: work.rows.length),
+          (worktrees: 0, work: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when harbor is archived, its Docs pass at work, reopened, Is it fast? sent to Search, and five beats pass, '
+      'then both its chats are back, and Search has its answer.',
+      (tester) async {
+        final demo = DemoBackend(clock: Clock.fixed(at));
+        await demo.archiveProject(DemoWorld.harbor.id);
+        final away = [
+          for (final chat in demo.chats)
+            if (chat.archived && chat.projectId == DemoWorld.harbor.id)
+              chat.name,
+        ].join(', ');
+
+        await demo.reopenProject(DemoWorld.harbor.id);
+        await demo.send(DemoWorld.searchId, 'Is it fast?');
+        await beats(tester, 5);
+
+        expect(
+          (
+            away: away,
+            docsPassAway: rowOf(demo, DemoWorld.docsPassId).archived,
+            searchAway: rowOf(demo, DemoWorld.searchId).archived,
+            answered: said(
+              demo,
+              DemoWorld.searchId,
+              DemoScript.sends[DemoWorld.searchId]!.reply,
+            ),
+          ),
+          (
+            away: 'Docs pass, Search',
+            docsPassAway: false,
+            searchAway: false,
+            answered: 1,
+          ),
         );
       },
     );

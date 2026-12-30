@@ -3,17 +3,19 @@ import 'dart:convert';
 import '../backend/fake_backend.dart';
 import '../model/chat.dart';
 import '../model/live_terminal.dart';
+import 'demo_files.dart';
 import 'demo_world.dart';
 
 /// The demo's terminals (A399; phone.md, *A demo*): every chat's agent's
 /// own, the team's members' included, and each New terminal of yours, a
 /// shell that answers, made up and run on the phone alone. The agent's
-/// opens on its last command and what it printed, then its prompt, and
-/// shows each command its agent runs after, as it runs it; yours opens on
-/// the prompt, in its chat's folder. What you type shows, and Enter gives
-/// the prompt back: `ls` lists the project's made-up files, `git status`
-/// says the tree is clean, `clear` clears, and anything else says that the
-/// demo runs nothing. An agent started again, fresh, resumed or reopened,
+/// opens on its last command and what it printed, then its prompt, or the
+/// command its chat says it is at work on, with none until that ends, and
+/// shows each command its agent runs after, from its start, and what it
+/// printed as it ends (A651); yours opens on the prompt, in its chat's folder. What you type shows, and Enter gives
+/// the prompt back: `ls` lists the project's made-up files ([DemoFiles]),
+/// `git status` says its branch and what isn't committed on it, `clear`
+/// clears, and anything else says that the demo runs nothing. An agent started again, fresh, resumed or reopened,
 /// has a terminal of its own, as hc gives it, on its prompt until it runs
 /// something; Undo of a Start fresh puts the one it left back, as it
 /// stood. Each demo's are its own, so a demo opened again starts afresh.
@@ -24,6 +26,17 @@ mixin DemoTerminals on FakeBackend {
   /// The last command each agent ran since the demo opened, by its
   /// terminal.
   final _ran = <String, DemoRun>{};
+
+  /// The command each agent is at work on now, by its terminal: as the demo
+  /// opens, those its world's chats say ([DemoTerminalWorld.atWork]).
+  final _running = <String, String>{
+    for (final MapEntry(key: chat, value: command)
+        in DemoTerminalWorld.atWork.entries)
+      worldAgentOf(chat): command,
+  };
+
+  /// The files the demo's agents changed since it opened, by their folders.
+  final _changed = <String, Set<String>>{};
 
   /// Your terminals' shells, by their addresses.
   final _yours = <String, DemoShell>{};
@@ -54,15 +67,60 @@ mixin DemoTerminals on FakeBackend {
     );
   }
 
-  /// [chat]'s agent runs [run] in its terminal, as its turn calls it: its
-  /// terminal shows it, and opens on it from now on.
+  /// [chat]'s agent starts [command] in its terminal, as its turn calls it:
+  /// its terminal stands on it, with no prompt, until it ran (A651).
+  void agentRuns(ChatId chat, String command) {
+    final agent = _rowOf(chat)?.agentId;
+    if (agent == null) return;
+    _running[agent] = command;
+    if (_agents[agent] case final shell?) {
+      _printOnAgents(chat, shell, shell.runs(command));
+    }
+  }
+
+  /// [chat]'s agent ran [run] in its terminal, as its call's result comes: its
+  /// terminal shows what it printed, and opens on it from now on.
   void agentRan(ChatId chat, DemoRun run) {
     final agent = _rowOf(chat)?.agentId;
     if (agent == null) return;
+    _running.remove(agent);
     _ran[agent] = run;
     if (_agents[agent] case final shell?) {
       _printOnAgents(chat, shell, shell.ran(run));
     }
+  }
+
+  /// What [chat]'s agent was at work on ended as its turn did, with nothing
+  /// printed: its terminal gives its prompt back.
+  void agentRested(ChatId chat) {
+    final agent = _rowOf(chat)?.agentId;
+    final command = _running.remove(agent);
+    if (agent == null || command == null) return;
+    _ran[agent] = (command: command, printed: '');
+    if (_agents[agent] case final shell?) {
+      _printOnAgents(chat, shell, shell.ended());
+    }
+  }
+
+  /// An agent changed the file at [path] in [folder]: git's status there
+  /// says so from now on.
+  void changedFile(String folder, String path) =>
+      (_changed[folder] ??= {}).add(path);
+
+  /// What git says of [folder] now.
+  DemoGit _gitOf(String folder) {
+    final (:branch, :modified, :untracked) = DemoShell.gitIn(folder);
+    return (
+      branch: branch,
+      modified: [
+        ...{
+          ...modified,
+          for (final path in _changed[folder] ?? const <String>{})
+            if (!untracked.contains(path)) path,
+        },
+      ]..sort(),
+      untracked: untracked,
+    );
   }
 
   /// Prints [printed], what [shell] printed, on [chat]'s agent's terminal,
@@ -82,6 +140,7 @@ mixin DemoTerminals on FakeBackend {
     if (session.agentId case final agent?) {
       _agents.remove(agent);
       _ran.remove(agent);
+      _running.remove(agent);
     }
   }
 
@@ -90,7 +149,10 @@ mixin DemoTerminals on FakeBackend {
   @override
   Future<ChatTerminal> startChatTerminal(ChatId chat) async {
     final started = await super.startChatTerminal(chat);
-    final shell = _yours[started.address] = DemoShell(folder: _folderOf(chat));
+    final shell = _yours[started.address] = DemoShell(
+      folder: _folderOf(chat),
+      git: _gitOf,
+    );
     yourScreens[started.address] = shell.screen;
     return started;
   }
@@ -133,13 +195,20 @@ mixin DemoTerminals on FakeBackend {
 
   /// [chat]'s agent's shell, at its terminal [agent]: on the last command
   /// that agent ran, the world's as [DemoTerminalWorld.lastRuns] has it for
-  /// the agent the demo opened with, else on its prompt.
-  DemoShell _agentShell(ChatId chat, String agent) => DemoShell(
-    folder: _folderOf(chat),
-    ran:
-        _ran[agent] ??
-        (agent == worldAgentOf(chat) ? DemoTerminalWorld.lastRuns[chat] : null),
-  );
+  /// the agent the demo opened with, and on the one it is at work on until
+  /// that ends; else on its prompt.
+  DemoShell _agentShell(ChatId chat, String agent) {
+    return DemoShell(
+      folder: _folderOf(chat),
+      ran:
+          _ran[agent] ??
+          (agent == worldAgentOf(chat)
+              ? DemoTerminalWorld.lastRuns[chat]
+              : null),
+      running: _running[agent],
+      git: _gitOf,
+    );
+  }
 
   /// [chat]'s row, as the chats list it now.
   Chat? _rowOf(ChatId chat) =>
@@ -155,40 +224,23 @@ mixin DemoTerminals on FakeBackend {
 /// itself, as `ls`'s files.
 typedef DemoRun = ({String command, String? printed});
 
-/// What the demo's terminals hold of its world (A399): the made-up files
-/// in each project's folder, and each chat's agent's last command, which
-/// its chat's thread tells of.
+/// What the demo's terminals hold of its world (A399): each chat's agent's
+/// last command, and the one it is at work on, which its chat's thread tells
+/// of.
 abstract final class DemoTerminalWorld {
   /// Where a shell with no folder of its chat's starts.
   static const home = '~';
 
-  /// The files `ls` lists in each project's folder, by the folder.
-  static final files = <String, List<String>>{
-    DemoWorld.atlas.folder: [
-      'README.md',
-      'docs',
-      'package.json',
-      'src',
-      'test',
-    ],
-    DemoWorld.harbor.folder: [
-      'README.md',
-      'docs',
-      'package.json',
-      'src',
-      'test',
-    ],
-    DemoWorld.tide.folder: [
-      'CHANGELOG.md',
-      'README.md',
-      'package.json',
-      'src',
-      'test',
-    ],
-  };
-
   /// What `ls` lists in a folder the demo has no files for.
   static const otherFiles = ['README.md', 'package.json', 'src'];
+
+  /// The command each chat at work as the demo opens is on, as its thread
+  /// says it (A651), which stands with nothing under it until its turn ends.
+  static const atWork = <ChatId, String>{
+    DemoWorld.docsPassId: "sed -n '1,160p' docs/setup.md",
+    DemoWorld.implementerId: 'npm test -- sign-up-hint',
+    DemoWorld.reviewerId: "sed -n '1,120p' src/layers/samples.ts",
+  };
 
   /// Each chat's agent's last command and what it printed, by its chat.
   static const lastRuns = <ChatId, DemoRun>{
@@ -198,22 +250,16 @@ abstract final class DemoTerminalWorld {
           ' src/tiles/cache.ts | 4 ++--\n'
           ' 1 file changed, 2 insertions(+), 2 deletions(-)',
     ),
-    DemoWorld.docsPassId: (
-      command: 'ls docs',
-      printed: 'changes.md  faq.md  setup.md  usage.md',
-    ),
+    DemoWorld.docsPassId: (command: 'ls docs', printed: null),
     DemoWorld.releaseNotesId: (
       command: 'git log --oneline v2.3..HEAD | wc -l',
       printed: '12',
     ),
-    DemoWorld.onboardingId: (
-      command: 'ls docs',
-      printed: 'getting-started.md  welcome.html',
-    ),
+    DemoWorld.onboardingId: (command: 'ls docs', printed: null),
     DemoWorld.searchId: (
       command: 'npm test -- search',
       printed:
-          'PASS  src/search/match.test.ts\n'
+          'PASS  test/search/match.test.ts\n'
           'Tests: 12 passed, 12 total',
     ),
     DemoWorld.pricingTableId: (
@@ -222,12 +268,12 @@ abstract final class DemoTerminalWorld {
           'cards.light.png  cards.dark.png\n'
           'table.light.png  table.dark.png',
     ),
-    // Onboarding's team (L499): its implementer between its units, its
-    // reviewer at the sample layers.
+    // Onboarding's team (L499): its implementer once its second unit was
+    // done, its reviewer at the sample layers.
     DemoWorld.implementerId: (
       command: 'npm test -- sample-layers',
       printed:
-          'PASS  src/layers/samples.test.ts\n'
+          'PASS  test/layers/samples.test.ts\n'
           'Tests: 6 passed, 6 total',
     ),
     DemoWorld.reviewerId: (
@@ -246,14 +292,26 @@ abstract final class DemoTerminalWorld {
 /// and says of anything else that the demo runs nothing.
 final class DemoShell {
   /// A shell on its prompt in [folder], after [ran], the command it ran
-  /// last and what that printed, when given.
-  DemoShell({required this.folder, DemoRun? ran}) {
+  /// last and what that printed, when given; or at work on [running], with
+  /// no prompt after it until it [ended]. [git] says what git says of a
+  /// folder, as the demo opens with unless given.
+  DemoShell({
+    required this.folder,
+    DemoRun? ran,
+    this._running,
+    this._git = gitIn,
+  }) {
     if (ran != null) _screen.write('$prompt${_linesOf(ran)}');
-    _screen.write(prompt);
+    _screen.write(_ready);
     _lineAt = _screen.length;
   }
 
   final String folder;
+
+  /// The command it is at work on; none on its prompt.
+  String? _running;
+
+  final DemoGit Function(String folder) _git;
 
   /// What its prompt says in [folder].
   static String promptIn(String folder) => '$folder \$ ';
@@ -263,10 +321,38 @@ final class DemoShell {
       'The demo runs no commands. Paired with your PC, this terminal runs '
       'them.';
 
-  /// What `git status` says.
-  static const clean = 'On branch main\nnothing to commit, working tree clean';
+  /// What it says to a command typed while it is at work on its agent's.
+  static const atWork =
+      'Its agent is at work on this command. The demo runs no others.';
+
+  /// What git says of [folder] as the demo opens: on main with nothing to
+  /// commit for one the demo has no files for.
+  static DemoGit gitIn(String folder) =>
+      DemoFiles.git[folder] ??
+      (branch: 'main', modified: const [], untracked: const []);
+
+  /// What `git status` says of a folder git says [git] of.
+  static String statusOf(DemoGit git) => [
+    'On branch ${git.branch}',
+    if (git.modified.isNotEmpty) ...[
+      'Changes not staged for commit:',
+      for (final path in git.modified) '  modified:   $path',
+    ],
+    if (git.untracked.isNotEmpty) ...[
+      'Untracked files:',
+      for (final path in git.untracked) '  $path',
+    ],
+    if (git.modified.isEmpty && git.untracked.isEmpty)
+      'nothing to commit, working tree clean',
+  ].join('\n');
 
   String get prompt => promptIn(folder);
+
+  /// Where it stands: on its prompt, or on the command it is at work on.
+  String get _ready => switch (_running) {
+    final command? => '$prompt$command\n',
+    null => prompt,
+  };
 
   /// What its terminal shows, from its start or its last clear.
   String get screen => _screen.toString();
@@ -332,7 +418,7 @@ final class DemoShell {
           printed.write('\b \b');
         case 0x03:
           _line.clear();
-          printed.write('^C\n$prompt');
+          printed.write(_running == null ? '^C\n$prompt' : '^C\n$atWork\n');
           lineAt = printed.length;
         case 0x0c:
           _line.clear();
@@ -354,14 +440,36 @@ final class DemoShell {
     return printed.toString();
   }
 
-  /// Gives back what it prints as its agent runs [run]: the command after
-  /// the prompt, what it printed, then the prompt again. A line you were
-  /// typing goes under it, after that prompt, as a terminal keeps it, its
-  /// cursor where it was, and Enter takes the whole of it (L705). The run
-  /// takes that line's place, so its screen is drawn again from the top: a
-  /// line may wrap, and only the terminal knows where.
+  /// Gives back what it prints as its agent starts [command]: it after the
+  /// prompt, with none under it until it [ran].
+  String runs(String command) {
+    _running = command;
+    return _comes('$command\n');
+  }
+
+  /// Gives back what it prints as its agent ran [run]: the command after the
+  /// prompt, unless it stands there from its start ([runs]), what it printed,
+  /// then the prompt again.
   String ran(DemoRun run) {
-    final printed = '${_linesOf(run)}$prompt';
+    final started = _running == run.command;
+    _running = null;
+    return _comes('${started ? _printedBy(run) : _linesOf(run)}$prompt');
+  }
+
+  /// Gives back what it prints as the command it is at work on ends: its
+  /// prompt; nothing for a shell at none.
+  String ended() {
+    if (_running == null) return '';
+    _running = null;
+    return _comes(prompt);
+  }
+
+  /// Gives back what it prints as [printed] comes at its foot. A line you were
+  /// typing goes under it, as a terminal keeps it, its cursor where it was,
+  /// and Enter takes the whole of it (L705). What comes takes that line's
+  /// place, so its screen is drawn again from the top: a line may wrap, and
+  /// only the terminal knows where.
+  String _comes(String printed) {
     if (_line.isEmpty) {
       _screen.write(printed);
       _lineAt = _screen.length;
@@ -377,42 +485,50 @@ final class DemoShell {
   }
 
   /// What Enter prints: a line feed, what the line's command prints, then
-  /// the prompt.
+  /// the prompt; while it is at work, that it is, and no prompt.
   String _enter() {
     final command = _line.toString().trim().split(RegExp(r'\s+')).join(' ');
     _line.clear();
     return switch (command) {
-      '' => '\n$prompt',
       'clear' => _clear(),
+      '' when _running != null => '\n',
+      _ when _running != null => '\n$atWork\n',
+      '' => '\n$prompt',
       _ => '\n${_answerTo(command) ?? runsNothing}\n$prompt',
     };
   }
 
-  /// What it prints for [command] itself: `ls`'s files in its folder and
-  /// `git status`'s clean tree; none for any other.
+  /// What it prints for [command] itself: `ls`'s files in its folder, or in
+  /// one of its folders, and `git status`'s; none for any other.
   String? _answerTo(String command) => switch (command) {
-    'ls' =>
-      (DemoTerminalWorld.files[folder] ?? DemoTerminalWorld.otherFiles).join(
-        '  ',
-      ),
-    'git status' => clean,
+    'ls' => (DemoFiles.listedIn(folder) ?? DemoTerminalWorld.otherFiles).join(
+      '  ',
+    ),
+    'git status' => statusOf(_git(folder)),
+    _ when command.startsWith('ls ') => DemoFiles.listedIn(
+      folder,
+      command.substring(3).replaceFirst(RegExp(r'/$'), ''),
+    )?.join('  '),
     _ => null,
   };
 
-  /// [run]'s lines after the prompt: its command, then what it printed, or
-  /// what this shell answers to it, when it printed anything.
-  String _linesOf(DemoRun run) => [
-    '${run.command}\n',
-    if (run.printed ?? _answerTo(run.command) case final printed?
-        when printed.isNotEmpty)
-      '$printed\n',
-  ].join();
+  /// [run]'s lines after the prompt: its command, then what it printed.
+  String _linesOf(DemoRun run) => '${run.command}\n${_printedBy(run)}';
+
+  /// What [run] printed, or what this shell answers to it, its line ended;
+  /// nothing for one that printed nothing.
+  String _printedBy(DemoRun run) =>
+      switch (run.printed ?? _answerTo(run.command)) {
+        final printed? when printed.isNotEmpty => '$printed\n',
+        _ => '',
+      };
 
   /// What `clear` prints: the screen and what scrolled off it wiped, then
-  /// the prompt at its top. What its terminal shows starts again there.
+  /// the prompt at its top, or the command it is at work on. What its
+  /// terminal shows starts again there.
   String _clear() {
     _screen.clear();
-    return '$_wipe$prompt';
+    return '$_wipe$_ready';
   }
 
   /// The escape that clears a terminal's screen and scrollback, and takes

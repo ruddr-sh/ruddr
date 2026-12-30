@@ -623,6 +623,8 @@ void main() {
 
         await showChat(tester, DemoWorld.mapTilesId);
         await startThreadFromItsMenu(tester, 'Is the cache fixed?');
+        // Its agent's answer, which comes in beats, comes in too.
+        await letBeatsPass(tester, 2);
 
         expect(
           (
