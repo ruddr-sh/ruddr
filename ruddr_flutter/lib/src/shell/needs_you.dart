@@ -92,14 +92,22 @@ class Need {
     _ => null,
   };
 
-  /// The same chat as it draws ([Chat.drawsAs]), the same Allow? and the
-  /// same entries: a changed Allow? comes with its chat changed, and one
-  /// whose seen time alone moved is the same.
+  /// What a chat's row and its card say of it ([askWords], [stopReasonOf]):
+  /// its agent by name, why it stopped or what it asks, since when, and why it
+  /// reaches you. Its agent's calls, steps and context change none of it, so
+  /// that the row builds for none of them (A738); what else [chat] says may be
+  /// behind.
+  Object get _says => (
+    (chat.id, chat.kind, chat.name, chat.memberName),
+    (chat.stop, chat.interruption, chat.startLimit),
+    (approval?.id, approval?.kind, approval?.summary),
+    (since, forward),
+  );
+
   @override
   bool operator ==(Object other) =>
       other is Need &&
-      other.chat.drawsAs(chat) &&
-      other.approval?.id == approval?.id &&
+      other._says == _says &&
       other.notBlocking == notBlocking &&
       listEquals(other.entries, entries);
 

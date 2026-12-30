@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/toggle_switch.dart';
 
 import '../support/app.dart';
+import '../support/decision_panel.dart' show wordsIn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/semantics.dart';
@@ -449,6 +450,81 @@ void main() {
         expect(sweeping, inExclusiveRange(31200 / 600000, swept));
         expect(swept, 212000 / 600000);
         expect(midMotion + remaining, lessThanOrEqualTo(motionLimit));
+      });
+
+      testWidgets(
+        "when its context grows by 800 tokens, less than a pixel of its ring's, "
+        'then its figure says 32k, and no frame comes after for its ring.',
+        (tester) async {
+          final backend = withSearch(search, thread);
+          await openAt(tester, backend, now: now, chat: search.id);
+
+          backend.chats = CompactionState.withChat(
+            search.copyWith(
+              context: const AgentContext(tokens: 32000, window: 600000),
+            ),
+          );
+          await deliver(tester);
+          final figures = wordsIn(tester, find.byType(ContextDonut));
+          final frames = await framesAskedOver(tester, motionLimit);
+
+          expect(
+            (figures: figures.join(' '), frames: frames),
+            (figures: '32k', frames: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its context of 26,500 tokens grows to 32,500 of 200,000, 300 at a time, '
+        'then its ring never stands a pixel from it.',
+        (tester) async {
+          AgentContext of(int tokens) =>
+              AgentContext(tokens: tokens, window: 200000);
+          final grown = search.copyWith(context: of(26500));
+          final backend = withSearch(grown, thread);
+          await openAt(tester, backend, now: now, chat: search.id);
+          final around = Donut.pixelsIn(tester.element(find.byType(Donut)));
+
+          final apart = <double>[];
+          for (var tokens = 26800; tokens <= 32500; tokens += 300) {
+            backend.chats = CompactionState.withChat(
+              grown.copyWith(context: of(tokens)),
+            );
+            await deliver(tester);
+            await settle(tester);
+            apart.add(
+              (donutPainter(tester).filled - of(tokens).filled).abs() * around,
+            );
+          }
+
+          expect(apart, everyElement(lessThan(1)));
+        },
+      );
+
+      testWidgets("when its context grows by one of its ring's pixels, "
+          'then its ring is there on the next frame, and stays.', (
+        tester,
+      ) async {
+        final backend = withSearch(search, thread);
+        await openAt(tester, backend, now: now, chat: search.id);
+        final around = Donut.pixelsIn(tester.element(find.byType(Donut)));
+        final tokens = 31200 + (600000 / around).ceil();
+
+        backend.chats = CompactionState.withChat(
+          search.copyWith(
+            context: AgentContext(tokens: tokens, window: 600000),
+          ),
+        );
+        await deliver(tester);
+        final next = donutPainter(tester).filled;
+        final after = await eachFrame(
+          tester,
+          motionLimit,
+          () => donutPainter(tester).filled,
+        );
+
+        expect([next, ...after], everyElement(tokens / 600000));
       });
 
       testWidgets('with reduced motion, '

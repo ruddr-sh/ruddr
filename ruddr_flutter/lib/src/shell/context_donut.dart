@@ -363,11 +363,42 @@ class _DonutButton extends HookWidget {
   }
 }
 
+/// An agent's context as its donut draws it: its figure, and how far its ring
+/// goes, of the [pixels] around it. It's the same as another that draws the
+/// same, so that a context that grows by less asks for no frame (A738); what its
+/// [agentContext] says beyond that may be behind.
+@immutable
+class DrawnContext {
+  const DrawnContext(this.agentContext, {required this.pixels});
+
+  final AgentContext agentContext;
+  final int pixels;
+
+  Object get _draws {
+    final AgentContext(:tokens, :window, :filled, :mark) = agentContext;
+    return (
+      tokensLabel(tokens),
+      window,
+      (filled * pixels).floor(),
+      filled > mark,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DrawnContext && other._draws == _draws;
+
+  @override
+  int get hashCode => _draws.hashCode;
+}
+
 /// The donut's ring, 16 px across (app.css's `.donut`): [agentContext]
 /// against its window, from the top around, darker once over 150k, and a
 /// tick across it at 150k. It sweeps to a new value, as a value that
-/// changes does (motion.md).
-class Donut extends StatelessWidget {
+/// changes does (motion.md), and is there at once where no more than a pixel of
+/// it moves, as no frame between would show another. What tells it a new one
+/// says when it draws another ([DrawnContext]; A738).
+class Donut extends HookWidget {
   const Donut({super.key, required this.agentContext});
 
   final AgentContext agentContext;
@@ -375,24 +406,39 @@ class Donut extends StatelessWidget {
   /// How wide and tall it is.
   static const size = 16.0;
 
+  /// How far from its centre its ring goes around.
+  static const _reach = 6.0;
+
+  /// How many of the screen's pixels its ring is around at [context].
+  static int pixelsIn(BuildContext context) =>
+      (2 * math.pi * _reach * MediaQuery.devicePixelRatioOf(context)).ceil();
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final pixels = pixelsIn(context);
+    final AgentContext(:filled, :mark) = agentContext;
+    // Where it stands on its way to what it's told.
+    final stands = useRef(filled);
+    final sweeps = (filled - stands.value).abs() * pixels >= 2;
     return TweenAnimationBuilder<double>(
-      tween: Tween(end: agentContext.filled),
-      duration: Motion.of(context).medium,
+      tween: Tween(end: filled),
+      duration: sweeps ? Motion.of(context).medium : Duration.zero,
       curve: Motion.curve,
-      builder: (context, filled, _) => CustomPaint(
-        size: const Size.square(size),
-        painter: DonutPainter(
-          filled: filled,
-          mark: agentContext.mark,
-          ring: palette.line2,
-          // Darker past 150k: as the sweep passes the tick.
-          fill: filled > agentContext.mark ? palette.ink2 : palette.ink3,
-          tick: palette.ink,
-        ),
-      ),
+      builder: (context, filled, _) {
+        stands.value = filled;
+        return CustomPaint(
+          size: const Size.square(size),
+          painter: DonutPainter(
+            filled: filled,
+            mark: mark,
+            ring: palette.line2,
+            // Darker past 150k: as the sweep passes the tick.
+            fill: filled > mark ? palette.ink2 : palette.ink3,
+            tick: palette.ink,
+          ),
+        );
+      },
     );
   }
 }
@@ -422,7 +468,7 @@ class DonutPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / Donut.size);
     const center = Offset(8, 8);
-    const radius = 6.0;
+    const radius = Donut._reach;
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.6;

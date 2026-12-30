@@ -2,9 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/state_today.dart'
+    show UnitCard, UnitDot, UnitDots;
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
@@ -12,8 +15,10 @@ import '../support/app.dart';
 import '../support/builds.dart';
 import '../support/decision_panel.dart' show wordsIn;
 import '../support/face_dots.dart' show dotsIn;
+import '../support/focus.dart' show countsOn;
 import '../support/large_team.dart';
 import '../support/motion.dart';
+import '../support/state_strip.dart' show restMouseOn, unitDotOf;
 import '../support/team_rows.dart';
 
 // A507: an agent's news builds and paints its own row, and nothing beside it.
@@ -62,6 +67,44 @@ Avatar headFace(WidgetTester tester, int index) => tester.widget<Avatar>(
       (widget) => widget is Avatar && widget.seed == 'seed$index',
     ),
   ),
+);
+
+/// The unit of the member at [index], up next in its order, or under way once
+/// it [started].
+StateUnit unitOf(int index, {bool started = false}) => StateUnit(
+  name: 'U$index',
+  title: 'Unit $index',
+  kind: StateKind.feature,
+  member: 'member-$index',
+  status: started ? UnitStatus.working : UnitStatus.queued,
+  place: index,
+  steps: [
+    UnitStep(
+      at: largeTeamAt.subtract(const Duration(hours: 1)),
+      kind: UnitStepKind.added,
+      by: 'coordinator',
+    ),
+    if (started)
+      UnitStep(
+        at: largeTeamAt,
+        kind: UnitStepKind.started,
+        by: 'member-$index',
+      ),
+  ],
+);
+
+/// An Allow? for git push, forwarded to you with [note], as the server tells it
+/// again with each change of its chat.
+Approval gitPush({String? note}) => Approval(
+  id: 'ask',
+  summary: 'git push',
+  requestedAt: largeTeamAt,
+  forward: note,
+);
+
+/// The one face in the list's row of [chat].
+Avatar rowFace(WidgetTester tester, ChatId chat) => tester.widget<Avatar>(
+  find.descendant(of: listRow(chat), matching: find.byType(Avatar)),
 );
 
 /// Nothing built, made, laid out or painted.
@@ -240,6 +283,110 @@ void main() {
   });
 
   testWidgets(
+    "Given a team of 28 in its chat's open strip, each member with a unit up next, "
+    "when the fourth's starts, "
+    "then its dot fills, and no other member's build (A738).",
+    (tester) async {
+      final backend = await openLargeTeam(
+        tester,
+        largeTeam(atWork: 28, leadAtWork: true, of: 28),
+      );
+      backend.tellState(
+        lead,
+        StateView(units: [for (var i = 0; i < 28; i++) unitOf(i)]),
+      );
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      final built = await builtOf<UnitDots>(() async {
+        backend.tellState(
+          lead,
+          StateView(
+            units: [for (var i = 0; i < 28; i++) unitOf(i, started: i == 3)],
+          ),
+        );
+        await deliver(tester);
+      });
+
+      expect(
+        (
+          built: [
+            for (final dots in built)
+              dots.units.units.map((unit) => unit.title).join(', '),
+          ].join(' · '),
+          fills: tester.widget<UnitDot>(unitDotOf('Unit 3')).inHand,
+        ),
+        (built: 'Unit 3', fills: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a team of 28 in its chat's open strip, each member with a unit up next, the mouse resting on the fourth's, "
+    "when the sixth's starts, "
+    "then the card the mouse opened doesn't build (A738).",
+    (tester) async {
+      final backend = await openLargeTeam(
+        tester,
+        largeTeam(atWork: 28, leadAtWork: true, of: 28),
+      );
+      backend.tellState(
+        lead,
+        StateView(units: [for (var i = 0; i < 28; i++) unitOf(i)]),
+      );
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await restMouseOn(tester, unitDotOf('Unit 3'));
+
+      final built = await buildsOf<UnitCard>(() async {
+        backend.tellState(
+          lead,
+          StateView(
+            units: [for (var i = 0; i < 28; i++) unitOf(i, started: i == 5)],
+          ),
+        );
+        await deliver(tester);
+      });
+
+      expect(
+        (cards: find.byType(UnitCard).evaluate().length, built: built),
+        (cards: 1, built: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a team of 26 at work, its chat open, whose context is 60,000 of 200,000 tokens, "
+    'when it grows by 100 tokens, '
+    'then nothing in the window builds, lays out or paints but the faces that move (A738).',
+    (tester) async {
+      final backend = await openLargeTeam(tester, [
+        for (final chat in largeTeam(atWork: 26, leadAtWork: true))
+          chat.id == lead
+              ? chat.copyWith(
+                  context: const AgentContext(tokens: 60000, window: 200000),
+                )
+              : chat,
+      ]);
+
+      final work = await workUnder(
+        find.byType(RuddrApp),
+        apart: workingFaces,
+        () => tellChat(
+          tester,
+          backend,
+          lead,
+          (chat) => chat.copyWith(
+            context: const AgentContext(tokens: 60100, window: 200000),
+          ),
+        ),
+      );
+
+      expect(work, nothing);
+    },
+  );
+
+  testWidgets(
     "Given a team of 26 in its chat's head and its open strip, its first four at work, "
     'when the fourth pauses, '
     'then its row says paused and since when, and its face in the head fades.',
@@ -321,6 +468,229 @@ void main() {
             ),
             (shows: true, built: 0, made: 0, inChat: nothing),
           );
+        },
+      );
+
+      testWidgets(
+        'when one in sight runs a call, its context growing with it, '
+        'then nothing in the window builds, lays out or paints but the faces that move (A738).',
+        (tester) async {
+          final backend = await openLargeTeam(tester, [
+            ...largeTeam(atWork: 26, leadAtWork: true),
+            ...othersAtWork(30),
+          ]);
+          final now = largeTeamAt.add(const Duration(seconds: 1));
+
+          final work = await workUnder(
+            find.byType(RuddrApp),
+            apart: workingFaces,
+            () => tellChat(
+              tester,
+              backend,
+              const ChatId(12),
+              (chat) => chat.copyWith(
+                running: true,
+                command: 'dart test',
+                commandSince: now,
+                latestAt: now,
+                context: const AgentContext(tokens: 61000, window: 200000),
+              ),
+            ),
+          );
+
+          expect(
+            (rows: listRow(const ChatId(12)).evaluate().length, work: work),
+            (rows: 1, work: nothing),
+          );
+        },
+      );
+
+      testWidgets('when one in sight is renamed Berths, '
+          'then its row says Berths (A738).', (tester) async {
+        final backend = await openLargeTeam(tester, [
+          ...largeTeam(atWork: 26, leadAtWork: true),
+          ...othersAtWork(30),
+        ]);
+
+        await tellChat(
+          tester,
+          backend,
+          const ChatId(12),
+          (chat) => chat.copyWith(name: 'Berths'),
+        );
+
+        expect(
+          wordsIn(tester, listRow(const ChatId(12))),
+          contains(startsWith('Berths')),
+        );
+      });
+
+      testWidgets('when one in sight asks to run git push, '
+          'then its row counts it in gold (A738).', (tester) async {
+        final backend = await openLargeTeam(tester, [
+          ...largeTeam(atWork: 26, leadAtWork: true),
+          ...othersAtWork(30),
+        ]);
+
+        await tellChat(
+          tester,
+          backend,
+          const ChatId(12),
+          (chat) => chat.copyWith(approvals: [gitPush()]),
+        );
+
+        expect(countsOn(tester, 'Chat 2'), 'gold 1');
+      });
+
+      testWidgets(
+        'when one in sight that asks to run git push grows its context, '
+        'then nothing in the window builds, lays out or paints but the faces that move (A738).',
+        (tester) async {
+          final backend = await openLargeTeam(tester, [
+            ...largeTeam(atWork: 26, leadAtWork: true),
+            for (final chat in othersAtWork(30))
+              chat.id == const ChatId(12)
+                  ? chat.copyWith(approvals: [gitPush()])
+                  : chat,
+          ]);
+
+          final work = await workUnder(
+            find.byType(RuddrApp),
+            apart: workingFaces,
+            () => tellChat(
+              tester,
+              backend,
+              const ChatId(12),
+              (chat) => chat.copyWith(
+                approvals: [gitPush()],
+                context: const AgentContext(tokens: 61000, window: 200000),
+              ),
+            ),
+          );
+
+          expect(
+            (counts: countsOn(tester, 'Chat 2'), work: work),
+            (counts: 'gold 1', work: nothing),
+          );
+        },
+      );
+
+      testWidgets(
+        "when a member whose git push its coordinator sent on to you grows its context, "
+        "then nothing in its coordinator's row builds, lays out or paints but the faces that move (A738).",
+        (tester) async {
+          final backend = await openLargeTeam(tester, [
+            for (final chat in largeTeam(atWork: 26, leadAtWork: true))
+              chat.id == memberAt(3)
+                  ? chat.copyWith(approvals: [gitPush(note: 'Is main ready?')])
+                  : chat,
+            ...othersAtWork(30),
+          ]);
+
+          final work = await workUnder(
+            listRow(lead),
+            apart: workingFaces,
+            () => tellChat(
+              tester,
+              backend,
+              memberAt(3),
+              (chat) => chat.copyWith(
+                approvals: [gitPush(note: 'Is main ready?')],
+                context: const AgentContext(tokens: 61000, window: 200000),
+              ),
+            ),
+          );
+
+          expect(
+            (counts: countsOn(tester, 'Build team'), work: work),
+            (counts: 'gold 1', work: nothing),
+          );
+        },
+      );
+
+      testWidgets(
+        'when one in sight that asks to run git push asks for git push --tags instead, '
+        'then its row says so (A738).',
+        (tester) async {
+          final backend = await openLargeTeam(tester, [
+            ...largeTeam(atWork: 26, leadAtWork: true),
+            for (final chat in othersAtWork(30))
+              chat.id == const ChatId(12)
+                  ? chat.copyWith(approvals: [gitPush()])
+                  : chat,
+          ]);
+
+          await tellChat(
+            tester,
+            backend,
+            const ChatId(12),
+            (chat) => chat.copyWith(
+              approvals: [
+                Approval(
+                  id: 'ask',
+                  summary: 'git push --tags',
+                  requestedAt: largeTeamAt,
+                ),
+              ],
+            ),
+          );
+
+          expect(
+            wordsIn(tester, listRow(const ChatId(12))),
+            contains('Allow? · git push --tags'),
+          );
+        },
+      );
+
+      testWidgets('when one in sight pauses, '
+          'then the face on its row fades, and moves no more (A738).', (
+        tester,
+      ) async {
+        final backend = await openLargeTeam(tester, [
+          ...largeTeam(atWork: 26, leadAtWork: true),
+          ...othersAtWork(30),
+        ]);
+
+        await changeChat(
+          tester,
+          backend,
+          const ChatId(12),
+          (chat) => chat.copyWith(
+            state: AgentState.idle,
+            machineAtWork: false,
+            agentId: null,
+            pausedAt: largeTeamAt.toLocal(),
+          ),
+        );
+        // The face it faded from goes in the frame after.
+        await tester.pump();
+
+        final face = rowFace(tester, const ChatId(12));
+        expect(
+          (faded: face.dim, moves: face.working),
+          (faded: true, moves: false),
+        );
+      });
+
+      testWidgets(
+        'when one in sight, with nothing new for 9 minutes, has a call come back and 2 minutes pass, '
+        "then its face doesn't show quiet (A738).",
+        (tester) async {
+          final backend = await openLargeTeam(tester, [
+            ...largeTeam(atWork: 26, leadAtWork: true),
+            ...othersAtWork(30),
+          ]);
+
+          await tellChat(
+            tester,
+            backend,
+            const ChatId(18),
+            (chat) => chat.copyWith(latestAt: largeTeamAt),
+          );
+          await tester.pump(const Duration(minutes: 2));
+          await tester.pump();
+
+          expect(rowFace(tester, const ChatId(18)).quiet, isFalse);
         },
       );
 

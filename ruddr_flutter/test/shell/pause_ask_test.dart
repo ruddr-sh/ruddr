@@ -3,7 +3,6 @@ import 'dart:io' show SocketException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/shell/chat_list.dart' show ChatRow;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show PopPanel;
 
 import '../support/app.dart';
@@ -15,7 +14,7 @@ import '../support/semantics.dart';
 import '../support/short_menu_fixtures.dart';
 import '../support/standing_sheets.dart' show toastWords;
 import '../support/templates.dart' show buttonSaying;
-import 'pause_test.dart' show pauseButton;
+import 'pause_test.dart' show pauseButton, pauseIn;
 
 // Pause asks first (small-r4/p2 A; shell.md, *One chat's Pause asks
 // first*; design page 118's `#menu-pause` and `#phone-pause`): from a
@@ -84,7 +83,7 @@ void main() {
 
       testWidgets(
         "when its head's Pause is clicked, then Pause, and the connection drops as the server answers, "
-        'then the question goes for good, and the pause stays on its way on its row, with no toast (A426).',
+        "then the question goes for good, and its head's Pause says it's pausing and is off, with no toast (A426).",
         (tester) async {
           const dropped = SocketException('Connection reset by peer');
           backend.chatMenuRefusal = dropped;
@@ -94,22 +93,20 @@ void main() {
           await answer(tester, 'Pause');
 
           expect(tester.takeException(), same(dropped));
+          final pause = pauseIn(tester);
           expect(
             {
               'asks': question.evaluate().length,
-              'pausing': tester
-                  .widget<ChatRow>(
-                    find.byWidgetPredicate(
-                      (widget) =>
-                          widget is ChatRow &&
-                          widget.chat.id == ShortMenuPage.coordinator.id,
-                    ),
-                  )
-                  .chat
-                  .pausing,
+              'pause': pause.label,
+              'off': pause.onPressed == null,
               'toast': toastWords(tester),
             },
-            {'asks': 0, 'pausing': true, 'toast': <String>[]},
+            {
+              'asks': 0,
+              'pause': 'Pausing Ruddr Coordinator',
+              'off': true,
+              'toast': <String>[],
+            },
           );
         },
       );
