@@ -5204,8 +5204,12 @@ Collaborator? collaboratorOf(wire.Collaborator collaborator) {
 }
 
 /// [issue], an issue a PR closes as the server reads it from GitHub, with
-/// your reply waiting for Post (S569), as A397's glance draws it.
-IssueGlance issueGlanceOf(wire.IssueGlance issue) => IssueGlance(
+/// your reply waiting for Post (S569), as A397's glance draws it, standing as
+/// it is [outOfReachSince] then, null while GitHub is reached (S986).
+IssueGlance issueGlanceOf(
+  wire.IssueGlance issue, {
+  DateTime? outOfReachSince,
+}) => IssueGlance(
   number: issue.number,
   title: issue.title,
   open: issue.open,
@@ -5236,6 +5240,7 @@ IssueGlance issueGlanceOf(wire.IssueGlance issue) => IssueGlance(
     null => null,
   },
   draftNote: issue.draftNote,
+  outOfReachSince: outOfReachSince,
 );
 
 /// [comment], an issue's opening post or one of its comments, as the

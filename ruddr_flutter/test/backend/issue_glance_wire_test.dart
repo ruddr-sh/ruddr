@@ -18,6 +18,30 @@ import 'server_backend_test.dart' show backendOver;
 /// harbor's id on the server.
 const harbor = 3;
 
+/// #7 as the server tells it, [readAt] and [reached] as it says them.
+wire.IssueGlance _moorings({
+  required DateTime? readAt,
+  required bool? reached,
+}) => wire.IssueGlance(
+  number: 7,
+  title: 'Moorings drift',
+  open: true,
+  labels: [],
+  url: 'https://github.com/harbor-dev/harbor/issues/7',
+  post: wire.IssueComment(
+    id: 7001,
+    login: 'mira',
+    avatarUrl: 'https://avatars.example/mira',
+    association: 'MEMBER',
+    at: DateTime.utc(2026, 12, 1, 12),
+    body: 'The ferries drift at low tide.',
+  ),
+  comments: [],
+  login: 'kai',
+  readAt: readAt,
+  reached: reached,
+);
+
 /// [refused]'s reason, when it's the app's [Refused], else [refused].
 Object? reasonOf(Object? refused) => switch (refused) {
   Refused(:final reason) => reason,
@@ -124,6 +148,73 @@ void main() {
       },
     );
   });
+
+  group(
+    "Given #7's glance in harbor, which stood since noon as GitHub was out of reach,",
+    () {
+      late FakeApi api;
+      late Heard<IssueGlance> glance;
+
+      setUp(() async {
+        api = FakeApi();
+        glance = Heard(backendOver(api).watchIssue(const ProjectId(harbor), 7));
+        await pumpEventQueue();
+        api.issueStreams[(harbor, 7)]!.last.add(
+          _moorings(readAt: DateTime.utc(2026, 12, 3, 12), reached: false),
+        );
+        await pumpEventQueue();
+      });
+
+      test(
+        'when the server tells it again before it has asked GitHub, as one just started, '
+        'then it stands since noon still (L756).',
+        () async {
+          api.issueStreams[(harbor, 7)]!.last.add(
+            _moorings(readAt: DateTime.utc(2026, 12, 3, 12), reached: null),
+          );
+          await pumpEventQueue();
+
+          expect(
+            [for (final told in glance.said) told.outOfReachSince],
+            [DateTime.utc(2026, 12, 3, 12), DateTime.utc(2026, 12, 3, 12)],
+          );
+        },
+      );
+
+      test('when the server reaches GitHub again, '
+          'then it says no time it stands since (L756).', () async {
+        api.issueStreams[(harbor, 7)]!.last.add(
+          _moorings(readAt: DateTime.utc(2026, 12, 3, 14), reached: true),
+        );
+        await pumpEventQueue();
+
+        expect(
+          [for (final told in glance.said) told.outOfReachSince],
+          [DateTime.utc(2026, 12, 3, 12), null],
+        );
+      });
+    },
+  );
+
+  test(
+    "Given #7's glance in harbor on a server from before it told how it stands to GitHub, "
+    'when it comes, '
+    'then it says no time it stands since (L756).',
+    () async {
+      final api = FakeApi();
+      final glance = Heard(
+        backendOver(api).watchIssue(const ProjectId(harbor), 7),
+      );
+      await pumpEventQueue();
+
+      api.issueStreams[(harbor, 7)]!.last.add(
+        _moorings(readAt: null, reached: null),
+      );
+      await pumpEventQueue();
+
+      expect(glance.said.single.outOfReachSince, isNull);
+    },
+  );
 
   test("Given the server watching #7's glance in harbor, "
       'when it refuses the watch, as GitHub answered its first read 404, '

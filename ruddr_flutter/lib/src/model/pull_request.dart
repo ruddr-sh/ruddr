@@ -497,7 +497,8 @@ int? issueCommentOf(String path) => path.startsWith('comment-')
 /// whose agent answers your notes on it, [chat], none while none does; and
 /// your place in it, on all your devices: the post or comment you saw
 /// last, [seenUpTo], by its GitHub id, and when it was written, [seenAt],
-/// both none before you first opened it.
+/// both none before you first opened it; and since when it stands while
+/// GitHub is out of reach, [outOfReachSince].
 @immutable
 class IssueGlance {
   const IssueGlance({
@@ -515,6 +516,7 @@ class IssueGlance {
     this.draft,
     this.draftNote,
     this.seenAt,
+    this.outOfReachSince,
   });
 
   final int number;
@@ -545,6 +547,11 @@ class IssueGlance {
   /// up on another device ready to post on GitHub; null before S591, or
   /// with no draft.
   final bool? draftNote;
+
+  /// Since when it stands while GitHub is out of reach, as its list says it
+  /// ([GitHubCopy.outOfReachSince]; L756); null while it's reached, and from
+  /// a server before S986.
+  final DateTime? outOfReachSince;
 
   /// Its post, then its comments, oldest first, as it reads.
   List<IssueComment> get said => [post, ...comments];
@@ -595,6 +602,10 @@ class IssueGlance {
   IssueGlance seenTo(IssueComment comment) =>
       _with(seenUpTo: () => comment.id, seenAt: () => comment.at);
 
+  /// It as it stands with GitHub out of reach [since] then, or reached for
+  /// null.
+  IssueGlance standing(DateTime? since) => _with(outOfReachSince: () => since);
+
   IssueGlance _with({
     List<IssueComment>? comments,
     IssueReply? Function()? reply,
@@ -603,6 +614,7 @@ class IssueGlance {
     DateTime? Function()? seenAt,
     ChatDraft? Function()? draft,
     bool? Function()? draftNote,
+    DateTime? Function()? outOfReachSince,
   }) => IssueGlance(
     number: number,
     title: title,
@@ -618,6 +630,9 @@ class IssueGlance {
     seenAt: seenAt == null ? this.seenAt : seenAt(),
     draft: draft == null ? this.draft : draft(),
     draftNote: draftNote == null ? this.draftNote : draftNote(),
+    outOfReachSince: outOfReachSince == null
+        ? this.outOfReachSince
+        : outOfReachSince(),
   );
 
   @override
@@ -637,7 +652,8 @@ class IssueGlance {
       other.seenAt == seenAt &&
       other.draft?.text == draft?.text &&
       other.draft?.version == draft?.version &&
-      other.draftNote == draftNote;
+      other.draftNote == draftNote &&
+      other.outOfReachSince == outOfReachSince;
 
   @override
   int get hashCode => Object.hash(
@@ -656,6 +672,7 @@ class IssueGlance {
     draft?.text,
     draft?.version,
     draftNote,
+    outOfReachSince,
   );
 }
 
