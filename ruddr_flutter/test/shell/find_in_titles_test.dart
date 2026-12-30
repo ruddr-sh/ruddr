@@ -73,7 +73,7 @@ void main() {
 
         expect(workListed(tester), [
           'TO REVIEW 1',
-          startsWith('Design pages / Pick a Model from the list'),
+          startsWith('Pick a Model from the list / Design pages'),
         ]);
       });
 
@@ -86,7 +86,7 @@ void main() {
 
         expect(workListed(tester), [
           'TO REVIEW 1',
-          startsWith('Design pages / Pick a Model from the list'),
+          startsWith('Pick a Model from the list / Design pages'),
         ]);
       });
 
@@ -99,7 +99,7 @@ void main() {
 
         expect(workListed(tester), [
           'TO REVIEW 1',
-          startsWith('Design pages / Pick a Model from the list'),
+          startsWith('Pick a Model from the list / Design pages'),
         ]);
       });
     },

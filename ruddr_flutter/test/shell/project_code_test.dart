@@ -1129,11 +1129,11 @@ void main() {
           await openReviewed(tester);
 
           expect(
-            [workListed(tester), dotsOn('Design pages')],
+            [workListed(tester), dotsOn(PullReview.title)],
             [
               [
                 'REVIEWED 1',
-                'Design pages / Pick a model from the list · merged / rocket-sled · picker / no changes / 15:10',
+                'Pick a model from the list / Design pages · merged / rocket-sled · picker / no changes / 15:10',
               ],
               0,
             ],
@@ -1149,7 +1149,7 @@ void main() {
           await openCode(tester);
           await openReviewed(tester);
 
-          await tester.tap(workRow('Design pages'));
+          await tester.tap(workRow(PullReview.title));
           await letPageSettle(tester);
 
           final panel = containerOf(tester).read(sidePanelProvider);
@@ -1199,11 +1199,11 @@ void main() {
           await openReviewed(tester);
 
           expect(
-            [workListed(tester), dotsOn('Design pages')],
+            [workListed(tester), dotsOn(PullReview.title)],
             [
               [
                 'REVIEWED 1',
-                'Design pages / Pick a model from the list · merged · answered your note / rocket-sled · picker / no changes / 15:10',
+                'Pick a model from the list / Design pages · merged · answered your note / rocket-sled · picker / no changes / 15:10',
               ],
               1,
             ],

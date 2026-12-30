@@ -57,7 +57,7 @@ void main() {
 
       await captureWindow(tester, 'review-close-work.light');
 
-      expect(dotsOn('Design pages'), 1);
+      expect(dotsOn(PullReview.title), 1);
     },
   );
 
@@ -73,7 +73,7 @@ void main() {
 
       await captureWindow(tester, 'review-close-work.dark');
 
-      expect(dotsOn('Design pages'), 1);
+      expect(dotsOn(PullReview.title), 1);
     },
   );
 
@@ -90,7 +90,7 @@ void main() {
 
       await captureWindow(tester, 'review-close-work.phone.light');
 
-      expect(dotsOn('Design pages'), 1);
+      expect(dotsOn(PullReview.title), 1);
     },
   );
 
