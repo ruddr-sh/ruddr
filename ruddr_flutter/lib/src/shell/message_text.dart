@@ -308,8 +308,8 @@ List<TextSpan> titleSpansOf(
 ];
 
 /// The marks a line draws as the bubble's own (MessageText's sheet and its
-/// code spans).
-extension on LineMarks {
+/// code spans), a page's words too (page_blocks.dart).
+extension LineMarksDrawn on LineMarks {
   /// Their style on words of [fontSize]: code in the bubble's code type, as
   /// much smaller than the words as a bubble's, its weight and slant its
   /// own.
@@ -916,32 +916,12 @@ class _MessageTextState extends ConsumerState<MessageText>
 
   /// A list's mark, in the room before its item: a disc, or the item's
   /// number and a stop.
-  Widget _bullet(MarkdownBulletParameters bullet) => switch (bullet.style) {
-    // On the item's first line, where the disc places itself.
-    BulletStyle.unorderedList => Text.rich(
-      TextSpan(
-        children: [
-          // Its foot on the baseline, which a bubble measuring its width
-          // first can find with no baseline of the disc's own.
-          AmongWords(
-            alignment: PlaceholderAlignment.aboveBaseline,
-            baseline: TextBaseline.alphabetic,
-            child: const ListDisc(),
-          ),
-        ],
-      ),
-      textAlign: TextAlign.end,
-    ),
-    BulletStyle.orderedList => Padding(
-      padding: const EdgeInsetsDirectional.only(end: 4),
-      child: Text(
-        '${bullet.index + 1}.',
-        textAlign: TextAlign.end,
-        softWrap: false,
-        overflow: TextOverflow.visible,
-      ),
-    ),
-  };
+  Widget _bullet(MarkdownBulletParameters bullet) => ListMark(
+    number: switch (bullet.style) {
+      BulletStyle.unorderedList => null,
+      BulletStyle.orderedList => bullet.index + 1,
+    },
+  );
 
   /// [nodes] as the bubble shows them: a link that opens nothing as its
   /// words, an image as its words, a code span as its own element, what
@@ -1076,6 +1056,42 @@ class _MessageTextState extends ConsumerState<MessageText>
     }
     return codeLinesSpan(text, tokens ?? const {}, plain.style, palette);
   }
+}
+
+/// A list's mark at the end of the room before its item: a disc, or the item's
+/// [number] and a stop.
+class ListMark extends StatelessWidget {
+  const ListMark({super.key, this.number});
+
+  final int? number;
+
+  @override
+  Widget build(BuildContext context) => switch (number) {
+    // On the item's first line, where the disc places itself.
+    null => Text.rich(
+      TextSpan(
+        children: [
+          // Its foot on the baseline, which a bubble measuring its width
+          // first can find with no baseline of the disc's own.
+          AmongWords(
+            alignment: PlaceholderAlignment.aboveBaseline,
+            baseline: TextBaseline.alphabetic,
+            child: const ListDisc(),
+          ),
+        ],
+      ),
+      textAlign: TextAlign.end,
+    ),
+    final number => Padding(
+      padding: const EdgeInsetsDirectional.only(end: 4),
+      child: Text(
+        '$number.',
+        textAlign: TextAlign.end,
+        softWrap: false,
+        overflow: TextOverflow.visible,
+      ),
+    ),
+  };
 }
 
 /// A list item's disc, in the colour of the words around it, drawn as Chrome

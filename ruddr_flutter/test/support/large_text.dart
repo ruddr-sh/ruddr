@@ -90,6 +90,38 @@ List<String> unreadable(WidgetTester tester, {Finder? within}) {
   return told;
 }
 
+/// Does [action], and leaves out what is told of a row that runs over outside
+/// [T], as the desktop's rail and a chat's head with their text at twice its
+/// size: a test of [T] alone fails for its own.
+Future<void> heedingOnly<T extends Widget>(
+  Future<void> Function() action,
+) async {
+  final report = FlutterError.onError;
+  FlutterError.onError = (details) {
+    if (_toldIn<T>(details)) report?.call(details);
+  };
+  try {
+    await action();
+  } finally {
+    FlutterError.onError = report;
+  }
+}
+
+/// Whether what [details] tells of is drawn in [T], or says nothing of where.
+bool _toldIn<T extends Widget>(FlutterErrorDetails details) {
+  for (final about in details.informationCollector?.call() ?? const []) {
+    if (about case DiagnosticsNode(value: DebugCreator(:final element))) {
+      var found = element.widget is T;
+      element.visitAncestorElements((above) {
+        found = found || above.widget is T;
+        return !found;
+      });
+      return found;
+    }
+  }
+  return true;
+}
+
 /// What meets another control or runs over the edge of a phone head.
 /// A button's own text is part of the button.
 List<String> crowdedHead(WidgetTester tester, Finder head) {

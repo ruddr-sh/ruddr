@@ -164,7 +164,14 @@ final line = TextSpan(
 
   test("Given the app's code, "
       'when the guard reads it, '
-      'then every piece in a line grows once, as AmongWords.', () {
-    expect(plainPiecesInLib(), isEmpty);
+      'then every piece of words in a line grows once, as AmongWords.', () {
+    final found = plainPiecesInLib();
+
+    // The one bare WidgetSpan is room alone, by which a page's row measures
+    // its last line with what's said at its end: it's never drawn, and has no
+    // words to grow twice.
+    expect(found, [
+      matches(r'^lib/src/shell/page_blocks\.dart:\d+: const WidgetSpan\($'),
+    ]);
   });
 }

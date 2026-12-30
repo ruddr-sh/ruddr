@@ -15,6 +15,7 @@ import '../model/chat.dart' show ChatId;
 import '../model/code_grammar.dart';
 import '../model/count_label.dart';
 import '../model/page.dart';
+import '../model/page_change.dart' show PageChange;
 import '../model/review.dart';
 import '../model/pull_request.dart' show PullRequest;
 import '../model/review_tests.dart' show ReviewTests;
@@ -58,7 +59,9 @@ import 'message_text.dart'
     show SuggestedLines, launchLinkProvider, suggestionOf;
 import 'on_show.dart';
 import 'page_acts.dart';
+import 'page_edit.dart' show PageMode;
 import 'page_pane.dart';
+import 'page_reads.dart';
 import 'new_note_sent.dart';
 import 'note_on.dart';
 import 'pages_state.dart';
@@ -209,6 +212,29 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The files' whole texts at their ends, which their brackets and their kept
   /// scopes read.
   final _texts = CodeTexts();
+
+  /// The pages it read its Markdown files into (A705).
+  final _pages = PagesRead();
+
+  /// How [file] reads in the code: as its page, or on its way to it, or as its
+  /// lines, null ([PagesRead.of]), as your pick has every Markdown file of every
+  /// review.
+  PageRead? _pageOf(ReviewFile file) {
+    if (ref.read(reviewPagesProvider) != PageMode.read) return null;
+    return _pageIn(file);
+  }
+
+  /// [file]'s page, whatever your pick; null for one that has none.
+  PageRead? _pageIn(ReviewFile file) {
+    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    return review == null
+        ? null
+        : _pages.of(
+            file,
+            textOf: (side) => review.linesAt(file, side),
+            failed: (side) => review.textFailed(file, side),
+          );
+  }
 
   /// Says that the code moved, for the window to keep where it stands
   /// (L630).
@@ -858,6 +884,68 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   final _unfolded = <String>{};
   final _foldingNow = <String>{};
 
+  /// The changes that share a box on the pages the code shows ([boxesOnPage]),
+  /// by their ids, each box's two or more; and the sections and the pages
+  /// they're read of.
+  List<Set<String>> _sharing = const [];
+  (List<ReviewSection>, List<PageChange?>)? _sharingFor;
+
+  void _readSharing(List<ReviewSection> sections) {
+    final pages = [
+      for (final section in sections)
+        section.file.folded ? null : _pageOf(section.file)?.page,
+    ];
+    if (_sharingFor case (
+      final of,
+      final read,
+    ) when identical(of, sections) && listEquals(read, pages)) {
+      return;
+    }
+    _sharingFor = (sections, pages);
+    _sharing = [
+      for (final (at, ReviewSection(:file, :changes)) in sections.indexed)
+        if (pages[at] case final page?)
+          for (final box in boxesOnPage(file, page, changes))
+            if (box.length > 1) {for (final change in box) change.id},
+    ];
+    _marksRead = null;
+  }
+
+  /// [change], by its id, and those its box marks with it on its page.
+  Set<String> _sharedWith(String change) => _sharing.firstWhere(
+    (shared) => shared.contains(change),
+    orElse: () => {change},
+  );
+
+  /// Those its box marks with it, but for itself; none for none.
+  Set<String> _besides(String? change) =>
+      change == null ? const {} : _sharedWith(change).difference({change});
+
+  /// [marked] as the code's boxes have it: those that share one are marked once
+  /// all of them are.
+  Set<String> _marksIn(Set<String> marked) {
+    final partly = {
+      for (final shared in _sharing)
+        if (!marked.containsAll(shared)) ...shared.intersection(marked),
+    };
+    if (partly.isEmpty) return marked;
+    if (_marksRead case (final of, final read)? when identical(of, marked)) {
+      return read;
+    }
+    final read = marked.difference(partly);
+    _marksRead = (marked, read);
+    return read;
+  }
+
+  (Set<String>, Set<String>)? _marksRead;
+
+  /// The changes whose diffs show again, all that share a box once one's does.
+  Set<String> get _showing => {
+    ..._unfolded,
+    for (final shared in _sharing)
+      if (shared.any(_unfolded.contains)) ...shared,
+  };
+
   /// The changes whose mark moves now, their lines' light moving with it.
   final _markingNow = <String>{};
   late final _clock = CodeClock(this);
@@ -1086,6 +1174,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _underPost = ref.read(postKeptProvider(widget.page).notifier).tookOpening();
     _leaveHold = _hold.shownIn(_cardOnScreen);
     _texts.addListener(_textsCame);
+    _pages.addListener(_pagesCame);
     if (widget.expanded) _takeKeys();
     ref.listenManual(appInSightProvider, (_, _) => _tellShown());
     ref.listenManual(boxesToldProvider, (_, told) {
@@ -1157,6 +1246,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// A file's text came: its brackets and kept scopes draw.
   void _textsCame() {
     if (mounted) setState(() {});
+  }
+
+  /// A file's page came: its rows stand as its blocks.
+  void _pagesCame() {
+    if (mounted) setState(() => _rowsVersion++);
   }
 
   /// [file]'s whole text at [side], once read; its read begun once its
@@ -1351,7 +1445,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final rows = _layout.rows;
     final index = front == null
         ? -1
-        : rows.indexWhere((row) => row is CodeLine && row.change?.id == front);
+        : rows.indexWhere(
+            (row) => switch (row) {
+              CodeLine(:final change) => change?.id == front,
+              // On a page, the block that has its box.
+              CodeBlock(:final boxed) => boxed.any(
+                (change) => change.id == front,
+              ),
+              _ => false,
+            },
+          );
     if (index < 0) return;
     if (linesOfRows(rows, index, index) case final lines?) _startNote(lines);
   }
@@ -2865,6 +2968,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _postAsks.dispose();
     _texts.removeListener(_textsCame);
     _texts.dispose();
+    _pages
+      ..removeListener(_pagesCame)
+      ..dispose();
     super.dispose();
   }
 
@@ -3568,12 +3674,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // of you, while either is the file's.
     var at = indexOf(place.at);
     if (at < 0) at = indexOf(standingIn(sections, marked, place.at).at?.id);
-    final up = at > 0 ? changes[at - 1] : null;
-    final down = at < 0
-        ? changes.first
-        : at + 1 < changes.length
-        ? changes[at + 1]
-        : null;
+    // Past those that share its box, which you stand on with it.
+    final its = at < 0 ? const <String>{} : _sharedWith(changes[at].id);
+    final up = changes
+        .take(math.max(0, at))
+        .where((change) => !its.contains(change.id))
+        .lastOrNull;
+    final down = changes
+        .skip(at + 1)
+        .where((change) => !its.contains(change.id))
+        .firstOrNull;
     void stepTo(ReviewChange change) =>
         _stepTo(section.file, change, reviewed: marked.contains(change.id));
     return Row(
@@ -3622,10 +3732,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final place = ref.read(reviewPlaceProvider(widget.page));
     final front = standingIn(sections, review.state.marked, place.at).at;
     if (front == null) return;
-    _mark([front.id], true);
-    // With the same change's every place (S201).
-    final marked = {...review.state.marked, ...review.sameAs(front)};
     final all = [for (final section in sections) ...section.changes];
+    final its = _sharedWith(front.id);
+    _mark([...its], true);
+    // With the same change's every place (S201).
+    final marked = {
+      ...review.state.marked,
+      for (final change in all)
+        if (its.contains(change.id)) ...review.sameAs(change),
+    };
     final after = all
         .skip(all.indexOf(front) + 1)
         .where((change) => !marked.contains(change.id))
@@ -3713,7 +3828,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// line of its check; null for any other row.
   static ReviewChange? _diffOn(CodeRow row) => switch (row) {
     CodeReviewed(:final change) ||
-    CodeLine(first: true, accepted: true, :final ReviewChange change) => change,
+    CodeLine(first: true, accepted: true, :final ReviewChange change) ||
+    CodeBlock(
+      first: true,
+      accepted: true,
+      :final ReviewChange change,
+    ) => change,
     _ => null,
   };
 
@@ -3825,8 +3945,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return (_linesWaited[path] ??= Completer()).future;
   }
 
-  /// Times each file of [sections] whose lines are on their way to their
-  /// still bars showing, as [onItsWayAfter] does; and as the lines of each
+  /// Whether [file]'s rows are on their way: its lines, or a Markdown one's page,
+  /// which its texts are read into once they come (A705).
+  bool _rowsCome(ReviewFile file) =>
+      !file.linesIn ||
+      switch (_pageOf(file)) {
+        (page: null) => true,
+        _ => false,
+      };
+
+  /// Times each file of [sections] whose rows are on their way ([_rowsCome]) to
+  /// their still bars showing, as [onItsWayAfter] does; and as the rows of each
   /// come, they fade in where its bars stood (S224; review.md, *Round 5*'s
   /// *Loading*; page 72's #code-d, rule 7; motion.md). Lines that come
   /// sooner show at once.
@@ -3834,7 +3963,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     for (final ReviewSection(:file) in sections) {
       final path = file.path;
       if (file.folded) continue;
-      if (!file.linesIn) {
+      if (file.linesIn) _linesWaited.remove(path)?.complete();
+      if (_rowsCome(file)) {
         _readingTimers.putIfAbsent(
           path,
           () => Timer(onItsWayAfter, () {
@@ -3843,7 +3973,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         );
         continue;
       }
-      _linesWaited.remove(path)?.complete();
       final came = _readingTimers.remove(path)?..cancel();
       // What the code went to in them, once they stand.
       if (_onceRead case (
@@ -4284,7 +4413,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
     if (index == null) return null;
     return (
-      key: codeRowKeyOf(_layout.rows, index),
+      key: _layout.keyOf(_layout.rows, index),
       at: _layout.inView(index, pixels),
     );
   }
@@ -4321,6 +4450,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       }
       final change = switch (rows[at]) {
         CodeLine(first: true, :final change?) ||
+        CodeBlock(first: true, :final change?) ||
         CodeReviewed(:final change) => change.id,
         _ => null,
       };
@@ -4329,7 +4459,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return (
         key: at == 0
             ? CodeChangeRow(rows[at].file.path, change)
-            : codeRowKeyOf(rows, over),
+            : _layout.keyOf(rows, over),
         at: _layout.inView(over, position.pixels),
       );
     }
@@ -4422,8 +4552,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// in place. Under reduced motion, at once.
   void _marksCame(Set<String>? before, Set<String>? after) {
     if (before == null || after == null) return;
-    final added = after.difference(before);
-    final taken = before.difference(after);
+    final (was, now) = (_marksIn(before), _marksIn(after));
+    final added = now.difference(was);
+    final taken = was.difference(now);
     if (added.isEmpty && taken.isEmpty) return;
     final motion = Motion.of(context);
     final yours = _yourMarks != _marksHeard;
@@ -4465,9 +4596,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// as their added lines leave the band or come back to it (motion.md, *The
   /// review*). Under reduced motion, at once.
   void _showDiffs(Iterable<ReviewChange> changes, bool shows) {
+    final showing = _showing;
     final moved = {
       for (final change in changes)
-        if (_unfolded.contains(change.id) != shows) change.id,
+        for (final id in _sharedWith(change.id))
+          if (showing.contains(id) != shows) id,
     };
     if (moved.isEmpty) return;
     final motion = Motion.of(context);
@@ -4617,6 +4750,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       same,
       _rowsVersion,
       review?.texts,
+      review?.textsFailed,
+      ref.watch(reviewPagesProvider),
       growing == null ? null : _growingFrom,
       folding.keys.join(' '),
       marking.keys.join(' '),
@@ -4637,6 +4772,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (laidFor == _laidFor) return;
     _laidFor = laidFor;
     final heads = shows is! ReviewFileShows;
+    final showing = _showing;
     // Each thread at rest stands open while not resolved
     // (review-threads/p1 A).
     final stands = {
@@ -4650,7 +4786,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       sections,
       heads: heads,
       marked: marked,
-      unfolded: _unfolded,
+      unfolded: showing,
       textOf: textOf,
       readLines: readLines,
       readEnds: readEnds,
@@ -4687,6 +4823,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       reading: _reading,
       failed: _failed,
       same: same,
+      pageOf: _pageOf,
     );
     if (growing == null &&
         folding.isEmpty &&
@@ -4700,7 +4837,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         sections,
         heads: heads,
         marked: marked,
-        unfolded: _unfolded,
+        unfolded: showing,
         folding: folding,
         marking: marking,
         textOf: textOf,
@@ -4717,6 +4854,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         same: same,
         inView: _linesInView(),
         aboveView: _aboveView(folding.keys),
+        pageOf: _pageOf,
       ),
       settled: settled,
     );
@@ -4959,6 +5097,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       shows is ReviewHistoryShows ? ReviewHistoryShows : lensPlace,
     );
     final sections = _sectionsOf(review, shows);
+    _pages.shows = sections.length;
     _linesCame(sections);
     // What's left, where you are and Space's next count (S160).
     final counted = countedOf(sections, shows);
@@ -5040,7 +5179,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     };
     if (peekHeld != null && peek == null) dropPeek();
     _movesUnder(review, shows);
-    _layOut(sections, shows, marked, peek, review, _sameIn(review));
+    _readSharing(sections);
+    final marksIn = _marksIn(marked);
+    _layOut(sections, shows, marksIn, peek, review, _sameIn(review));
     _laid = (review: review, shows: shows, goes: place.goes);
     _stands.stands();
     final rows = _rows;
@@ -5048,7 +5189,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // To the change left [by] after the one in front of you, or before it,
     // as the pill's › and ‹ and j and k go (A155).
     void stepBy(int by) {
-      final to = stepIn(counted, marked, standing.at?.id, by);
+      final front = standing.at?.id;
+      // Past those that share its box, which are in front of you with it.
+      final to = stepIn(counted, {...marked, ..._besides(front)}, front, by);
       if (to != null) {
         ref.read(reviewPlaceProvider(widget.page).notifier).go(to.id);
       }
@@ -5370,6 +5513,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               ),
         whole: review == null ? null : () => _wholeIn(counted),
         steps: review == null ? null : () => _stepsIn(counted, marked),
+        reads: review == null ? null : (build) => _readsIn(counted, build),
       );
       final code = KeysCode(
         focusNode: _codeFocus,
@@ -5416,7 +5560,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             return KeyEventResult.handled;
           }
           // Alt+Z wraps its long lines, or no longer does.
-          if (codeWrapKey(ref, event)) return KeyEventResult.handled;
+          final reading = cursor.where.value?.file;
+          final onPage = reading != null && _pageOf(reading) != null;
+          if (codeWrapKey(ref, event, onPage: onPage)) {
+            return KeyEventResult.handled;
+          }
           return KeyEventResult.ignored;
         },
         child: ValueListenableBuilder(
@@ -5434,7 +5582,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // The server reads a file's code as it's shown (S161).
             onShown: _shownFile,
             scroll: scroll,
-            marked: marked,
+            marked: marksIn,
             bright: review == null || shows == null
                 ? null
                 : brightOf(review, shows),
@@ -5465,7 +5613,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onCursor: _codeFocus.requestFocus,
             onMark: (change, marked) {
               _codeFocus.requestFocus();
-              _mark([change.id], marked);
+              _mark([..._sharedWith(change.id)], marked);
             },
             onDiff: (change, shows) {
               _codeFocus.requestFocus();
@@ -5637,7 +5785,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                             bottom: ReviewPill.fromFootOf(context),
                             child: Center(
                               child: ReviewPill(
-                                compact: width < ReviewPill.wordsFrom,
+                                compact:
+                                    width < ReviewPill.wordsFromIn(context),
                                 place: standing.place,
                                 left: standing.left,
                                 onStep: stepBy,
@@ -5930,6 +6079,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         front: standing.at?.id,
         rows: rows,
         marked: marked,
+        marksIn: marksIn,
         threads: waitingThreads,
         version: team?.version,
         agent: agent,
@@ -6048,6 +6198,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     required String? front,
     required List<CodeRow> rows,
     required Set<String> marked,
+    required Set<String> marksIn,
     required int threads,
     required String? version,
     required String? agent,
@@ -6166,9 +6317,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // next file's first, which the pill counts from, isn't in front of you
     // yet: › goes to it.
     void stepBy(int by) {
+      final at = standing.at?.id;
       final to = front == null && by > 0
           ? standing.at
-          : stepIn(through, marked, standing.at?.id, by);
+          // Past those that share its box, as on the desktop.
+          : stepIn(through, {...marked, ..._besides(at)}, at, by);
       if (to == null) return;
       final places = ref.read(reviewPlaceProvider(widget.page).notifier);
       if (shows case ReviewFileShows(:final path)) {
@@ -6217,6 +6370,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           marked: marked,
           language: _language,
           phone: true,
+          reads: review == null ? null : (build) => _readsIn(sections, build),
           whole: review == null ? null : () => _wholeIn(sections),
           onBack: null,
           onMarkFile: _markFile,
@@ -6278,7 +6432,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           language: _language,
                           // The server reads a file's code as it's shown (S161).
                           onShown: _shownFile,
-                          marked: marked,
+                          marked: marksIn,
                           front: front,
                           // Room at its foot for the pill, as the desktop's
                           // keeps.
@@ -6303,7 +6457,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           },
                           takenKind: _kindOf(review),
                           onMark: (change, marked) =>
-                              _mark([change.id], marked),
+                              _mark([..._sharedWith(change.id)], marked),
                           onDiff: (change, shows) =>
                               _showDiffs([change], shows),
                           onNote: _startNote,
@@ -6622,6 +6776,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _wholeOf(where?.file ?? sections.firstOrNull?.file),
   );
 
+  /// What [build] draws of whether the file in view is a Markdown one with a
+  /// page, and whether it reads as it now, in the code's head.
+  Widget _readsIn(
+    List<ReviewSection> sections,
+    Widget Function({required bool page, required bool reads}) build,
+  ) => ValueListenableBuilder(
+    valueListenable: cursor.where,
+    builder: (context, where, _) {
+      final file = where?.file ?? sections.firstOrNull?.file;
+      final page = file != null && _pageIn(file) != null;
+      return build(
+        page: page,
+        reads: page && ref.watch(reviewPagesProvider) == PageMode.read,
+      );
+    },
+  );
+
   /// Whole file for [file], the file in view: an icon toggle beside Wrap
   /// (review.md, *Round 6*'s *Between changes*; page 93, rule 24),
   /// pressed while the file shows whole, on the raised
@@ -6816,7 +6987,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return;
     }
     bool shows(CodeRow row) => isIn(row, lines);
-    if (_settled.where(shows).firstOrNull case final CodeLine row) {
+    if (_settled.where(shows).firstOrNull case final row?) {
       // Their first line, or a desktop thread's last, by its id (team/p23
       // A); the phone goes to the first.
       final to = toThread && !_phone
@@ -6948,7 +7119,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }) {
     _goToLines(lines, again: again);
     final row = _layout.rows.where((row) => isIn(row, lines)).firstOrNull;
-    if (row != null) cursor.put((row: row.id, offset: offset));
+    // A page's blocks take no cursor.
+    if (row is CodeLine) cursor.put((row: row.id, offset: offset));
   }
 
   /// What the code's head says of the review's tests while [shows] is
@@ -7270,6 +7442,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     (change) => _rows.any(
       (row) => switch (row) {
         CodeLine(change: final shown?) => shown.id == change.id,
+        CodeBlock(:final changes) => changes.any(
+          (shown) => shown.id == change.id,
+        ),
         CodeReviewed(change: final shown) => shown.id == change.id,
         CodeFoldedFile(:final changes) => changes.any(
           (shown) => shown.id == change.id,
@@ -7717,6 +7892,7 @@ class _CodeHead extends StatelessWidget {
     this.path,
     this.whole,
     this.steps,
+    this.reads,
     this.onSince,
     this.alone,
     this.tests,
@@ -7750,9 +7926,17 @@ class _CodeHead extends StatelessWidget {
   final Widget Function()? whole;
 
   /// ↑ and ↓, which step through every change of the file in view, before
-  /// Whole file (page 93, rule 11), where the head is [_wordsFrom] wide or
-  /// more; none on the phone.
+  /// Whole file (page 93, rule 11), where the head has room for words
+  /// ([_wordsFromIn]); none on the phone.
   final Widget Function()? steps;
+
+  /// What it draws of the file in view, one Markdown with a page (design page
+  /// 143): Read and Markdown, before ↑ and ↓, and Wrap, which a page has no use
+  /// for.
+  final Widget Function(
+    Widget Function({required bool page, required bool reads}) build,
+  )?
+  reads;
 
   /// Review what's new in History's head (A154): the changes since your
   /// review made the lens.
@@ -7992,6 +8176,7 @@ class _CodeHead extends StatelessWidget {
         ),
       );
     }
+    final wordsFrom = _wordsFromIn(context);
     return _framed(
       context,
       LayoutBuilder(
@@ -8100,14 +8285,24 @@ class _CodeHead extends StatelessWidget {
             // narrow, as docked beside its threads; History has no code to
             // wrap, nor a file to open.
             // ↑ and ↓ through the file's changes, where the head keeps the
-            // action's words ([_wordsFrom]); narrower, they go first, and
+            // action's words ([_wordsFromIn]); narrower, they go first, and
             // Whole file, Wrap, the pill and j, k step on (A360's
             // question). Then Whole file.
             if (steps case final steps?
-                when what != null && !codeless && room.maxWidth >= _wordsFrom)
-              steps(),
-            if (whole case final whole? when what != null && !codeless) whole(),
-            if (what != null && !codeless) CodeWrapButton(phone: phone),
+                when what != null && !codeless && room.maxWidth >= wordsFrom)
+              _pastSwitch(context, steps(), room: room.maxWidth),
+            if (whole case final whole? when what != null && !codeless)
+              room.maxWidth >= wordsFrom && steps != null
+                  ? whole()
+                  : _pastSwitch(context, whole(), room: room.maxWidth),
+            if (what != null && !codeless)
+              switch (reads) {
+                final reads? => reads(
+                  ({required page, required reads}) =>
+                      CodeWrapButton(phone: phone, onPage: reads),
+                ),
+                null => CodeWrapButton(phone: phone),
+              },
             if (vsCode case final vsCode? when !codeless)
               VsCodeButton(link: vsCode.link, line: vsCode.line),
             // Reading, its file and its place, and ↑ and ↓ (page 94's
@@ -8143,7 +8338,7 @@ class _CodeHead extends StatelessWidget {
                 key: ValueKey(shows),
                 what: what,
                 reviewed: left == 0,
-                worded: room.maxWidth >= _wordsFrom,
+                worded: room.maxWidth >= wordsFrom,
                 onMark: onMark,
               ),
           ],
@@ -8168,9 +8363,40 @@ class _CodeHead extends StatelessWidget {
     child: child,
   );
 
-  /// How wide the code's head is at the least for its button's words, and
-  /// for ↑ and ↓ ([steps]).
-  static const _wordsFrom = 400.0;
+  /// [after], with Read and Markdown before it where the file in view is a
+  /// Markdown one, their words where a head [room] wide has the room for them
+  /// past what it holds of any file: one piece of the head, so that any other
+  /// file's stands as it did.
+  Widget _pastSwitch(
+    BuildContext context,
+    Widget after, {
+    required double room,
+  }) {
+    final reads = this.reads;
+    if (reads == null) return after;
+    final worded =
+        room >= _wordsFromIn(context) + ReviewPageSwitch.widthIn(context);
+    return Flex(
+      direction: Axis.horizontal,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        reads(
+          ({required page, required reads}) => page
+              ? Padding(
+                  padding: EdgeInsets.only(right: worded ? 12 : 8),
+                  child: ReviewPageSwitch(worded: worded),
+                )
+              : const SizedBox.shrink(),
+        ),
+        after,
+      ],
+    );
+  }
+
+  /// How wide the code's head is at the least under [context] for its button's
+  /// words, and for ↑ and ↓ ([steps]).
+  static double _wordsFromIn(BuildContext context) =>
+      TextSize.wordsFrom(context, 400);
 
   /// How many lines what shows adds and removes, as its files' rows count
   /// them (round 4's `.cv-r .dl`).

@@ -1037,13 +1037,14 @@ List<LineRun> _trimmed(List<LineRun> line) {
 
 /// Adds the runs of [nodes], a block's own, with [marks] and each node's
 /// own, to [runs]: up to the first line break past its first words when
-/// [first], which it returns whether it reached. A chat's mention adds its
-/// chip's run.
+/// [first], which it returns whether it reached; each line break of its text a
+/// space where it [joins] them. A chat's mention adds its chip's run.
 bool _runsOf(
   List<md.Node> nodes,
   LineMarks marks,
   List<LineRun> runs, {
   required bool first,
+  bool joins = false,
 }) {
   bool add(String words) {
     final begun = runs.any((run) => run.words.trim().isNotEmpty);
@@ -1060,15 +1061,18 @@ bool _runsOf(
 
   for (final node in nodes) {
     final ended = switch (node) {
-      md.Text(:final text) => add(text),
+      md.Text(:final text) => add(
+        joins ? text.replaceAll(_fileBreak, ' ') : text,
+      ),
       md.Element(tag: mentionTag) => chip(node),
       md.Element(tag: 'br') => add('\n'),
       md.Element(tag: 'img') => add(node.attributes['alt'] ?? ''),
-      md.Element(:final tag, :final children?) => _runsOf(
+      md.Element(:final children?) => _runsOf(
         children,
-        marks._and(tag),
+        marks._and(node),
         runs,
         first: first,
+        joins: joins,
       ),
       _ => false,
     };
@@ -1076,6 +1080,17 @@ bool _runsOf(
   }
   return false;
 }
+
+/// The runs of [nodes], the words of one block of a page, as a page reads
+/// them: a line break of its file is a space, and one of its own stays.
+List<LineRun> wordRunsOf(List<md.Node> nodes) {
+  final runs = <LineRun>[];
+  _runsOf(nodes, const LineMarks(), runs, first: false, joins: true);
+  return runs;
+}
+
+/// A line break in a paragraph's file, with the spaces around it.
+final _fileBreak = RegExp(r' ?\n *');
 
 /// Some of a line's words, and the [marks] they are drawn with.
 final class LineRun {
@@ -1094,26 +1109,37 @@ final class LineRun {
 }
 
 /// The marks a line draws: bold, italic, struck and code, as the bubble's
-/// own.
+/// own; and the address of the [link] that holds it, none for none.
 final class LineMarks {
   const LineMarks({
     this.bold = false,
     this.italic = false,
     this.struck = false,
     this.code = false,
+    this.link,
   });
 
   final bool bold;
   final bool italic;
   final bool struck;
   final bool code;
+  final String? link;
 
-  /// These marks and [tag]'s, a Markdown element's.
-  LineMarks _and(String tag) => LineMarks(
-    bold: bold || tag == 'strong',
-    italic: italic || tag == 'em',
-    struck: struck || tag == 'del',
-    code: code || tag == 'code',
+  /// Whether words with these marks are drawn as those with [other]'s, in a
+  /// link or not, wherever each goes.
+  bool drawsAs(LineMarks other) =>
+      other.bold == bold &&
+      other.italic == italic &&
+      other.struck == struck &&
+      other.code == code;
+
+  /// These marks and [element]'s, a Markdown one.
+  LineMarks _and(md.Element element) => LineMarks(
+    bold: bold || element.tag == 'strong',
+    italic: italic || element.tag == 'em',
+    struck: struck || element.tag == 'del',
+    code: code || element.tag == 'code',
+    link: element.tag == 'a' ? element.attributes['href'] : link,
   );
 }
 

@@ -13,12 +13,14 @@ typedef HistoryFileKey = ({String commit, String path});
 /// the commit changed it, a folded one's lines read for it alone (S200);
 /// its texts at the commit's first parent, [base], and at itself, [head],
 /// as one read; and its lines' colours as their grammar reads those texts
-/// whole, read before they show, so that their first frame has them (A129).
+/// whole, read before they show, so that their first frame has them (A129);
+/// and a Markdown one's [page], none for one that reads as its lines alone.
 typedef HistoryFileRead = ({
   ReviewFile file,
   List<String>? base,
   List<String>? head,
   ReviewFileCode grammar,
+  PageRead? page,
 });
 
 /// The file at [key].$3 of commit [key].$2 of review [key].$1, as History
@@ -56,7 +58,13 @@ final historyFileProvider = FutureProvider.autoDispose
       await grammar.readFiles([
         read,
       ], textsOf: (_, side) => side == CodeSide.base ? base : head);
-      return (file: read, base: base, head: head, grammar: grammar.of(read));
+      return (
+        file: read,
+        base: base,
+        head: head,
+        grammar: grammar.of(read),
+        page: await PagesRead.once(read, base: base, head: head),
+      );
     }, retry: (_, _) => null);
 
 /// The code of the file at [key].$3 as commit [key].$2 of review [key].$1
@@ -659,8 +667,8 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   /// reaches: the commit's header, and the file's row under it. None while
   /// the row stands in its own place, over all its lines.
   double _pinnedOver() =>
-      switch (_pinnedAt(_openPlace(), _headTall.value, _fileRowHeight)) {
-        final row? => row + _fileRowHeight,
+      switch (_pinnedAt(_openPlace(), _headTall.value, _fileRow)) {
+        final row? => row + _fileRow,
         null => 0,
       };
 
@@ -955,7 +963,9 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               file: fileOf(listed, reads[listed.path]),
             ),
     };
+    final asPages = _asPages;
     final laidFor = [
+      asPages,
       _fileRow,
       _noLinesTall,
       diff?.files ?? commit?.files,
@@ -983,6 +993,10 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       ].join(','),
     ];
     if (listEquals(laidFor, _laidFor)) return;
+    // Turned to its page or back, the line you read stays where it stands.
+    final turned = _laidFor != null && _laidFor!.first != asPages
+        ? _readUnderPins()
+        : null;
     _laidFor = laidFor;
     if (commit == null) return _layout.lay(const []);
     // Of [lines], those [moves] names, as many as take its room, as tall as
@@ -1020,6 +1034,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         growing: growing,
         threads: threadsOf(file),
         inView: inView,
+        pageOf: (_) => asPages ? read?.page : null,
       );
       return [
         CodeAside(
@@ -1092,7 +1107,37 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
           until: Future<void>.value(),
         );
       }
+    } else if (turned case (:final key, :final at)) {
+      holdCodeRow(_layout, _scroll, key, at: at, until: Future<void>.value());
     }
+  }
+
+  /// The line you read of the open file, or its page's block, and how far down
+  /// the view it stands: the first in sight under what's pinned over them, the
+  /// next for one cut there, unless it reaches past the view's foot; none while
+  /// none of them is there.
+  ({CodeRowKey key, double at})? _readUnderPins() {
+    if (!_scroll.hasClients) return null;
+    final pixels = _scroll.position.pixels;
+    final under = _pinnedOver();
+    bool reads(int at) => switch (_layout.rows[at]) {
+      CodeLine() || CodeBlock() || CodeFold() => true,
+      _ => false,
+    };
+    final top = _layout.rowInView(under + .5, pixels);
+    if (top == null) return null;
+    final next = top + 1;
+    final cut =
+        _layout.inView(top, pixels) < under - .5 &&
+        next < _layout.rows.length &&
+        reads(next) &&
+        _layout.inView(next, pixels) < _scroll.position.viewportDimension;
+    final at = cut ? next : top;
+    if (!reads(at)) return null;
+    return (
+      key: _layout.keyOf(_layout.rows, at),
+      at: _layout.inView(at, pixels),
+    );
   }
 
   @override
@@ -1105,6 +1150,8 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       ref.watch(clockProvider),
       (now) => DateTime(now.year, now.month, now.day + 1),
     );
+    // Turned in a review's head, its files read as their pages, or no longer.
+    ref.watch(reviewPagesProvider);
     final open = widget.open ?? newestCommitOf(review);
     // What it is now: what isn't committed stays open through each edit.
     final opened = open == null ? null : review.commitOf(open);
@@ -1641,13 +1688,29 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     return grown;
   }
 
+  /// Whether its files read as their pages where they have one (A705), and
+  /// whether the file open now does.
+  bool get _asPages => ref.read(reviewPagesProvider) == PageMode.read;
+  bool get _shownOnPage => _asPages && _shownHasPage;
+
+  /// Whether the file open now has a page to read as.
+  bool get _shownHasPage => switch (_shown) {
+    (:final commit, :final path) =>
+      ref
+              .read(historyFileProvider((widget.review.page, commit, path)))
+              .value
+              ?.page !=
+          null,
+    _ => false,
+  };
+
   /// The code's keys, from it: the arrows, Home, End and the page keys move
   /// the cursor, Shift selecting, Ctrl C copies, Alt Z wraps, and c notes
   /// the cursor's lines, as the review's code's do (A155). Whether [event]
   /// was theirs.
   bool _keyed(KeyEvent event, ReviewCommitDiff? diff) {
     if (cursor.keyed(event, _layout, page: cursorPage)) return true;
-    if (codeWrapKey(ref, event)) return true;
+    if (codeWrapKey(ref, event, onPage: _shownOnPage)) return true;
     if (event is KeyDownEvent &&
         Keys.note.accepts(event, HardwareKeyboard.instance)) {
       final lines = cursor.linesIn(_layout);
@@ -1719,6 +1782,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
                     path: path,
                   ), rowAt: _inViewAt(row))
                 : null,
+            reads: shown?.path == path && _shownHasPage,
             // Go to it in this review on the open file's row alone.
             onGoTo:
                 shown?.path != path || goToLinesOf(review, commit, path) == null
@@ -1793,7 +1857,8 @@ class _ReadingFiles extends HookWidget {
 /// A file of the open commit (page 72's `.hf`): how its changes stand in
 /// the review, its chevron, its mark, its [name], its folder with it, and
 /// the [lines] it adds and takes; on the raised ground, its foot square to
-/// the lines under it, while [open], with Go to it in this review
+/// the lines under it, while [open], with its page or its lines, one that
+/// [reads] as a page ([ReviewPageSwitch]), and Go to it in this review
 /// ([onGoTo]). A click opens its lines under it, or folds them ([onTap]);
 /// none before the commit's diff is read.
 class _CommitFileRow extends HookWidget {
@@ -1804,6 +1869,7 @@ class _CommitFileRow extends HookWidget {
     required this.lines,
     required this.mark,
     required this.open,
+    this.reads = false,
     required this.onTap,
     required this.onGoTo,
   });
@@ -1813,6 +1879,7 @@ class _CommitFileRow extends HookWidget {
   final ({int added, int removed})? lines;
   final HistoryMarkKind mark;
   final bool open;
+  final bool reads;
 
   /// A click on it, as the row [BuildContext] builds it stands.
   final ValueChanged<BuildContext>? onTap;
@@ -1900,6 +1967,11 @@ class _CommitFileRow extends HookWidget {
         spacing: 4,
         children: [
           Expanded(child: tapped),
+          if (open && reads)
+            Semantics(
+              container: true,
+              child: const ReviewPageSwitch(worded: false),
+            ),
           if (open && onGoTo != null)
             // Its own node too, beside the row's.
             Semantics(

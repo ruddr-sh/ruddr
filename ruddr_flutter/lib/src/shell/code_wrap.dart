@@ -60,6 +60,18 @@ class CodeWrap {
       ? 1 << 30
       : math.max(1, (width / advance + 1e-6).floor());
 
+  /// As it stands with its lines wrapped, whichever way they are.
+  CodeWrap get wrapped => wraps
+      ? this
+      : CodeWrap(
+          wraps: true,
+          width: width,
+          advance: advance,
+          style: style,
+          scaler: scaler,
+          zoom: zoom,
+        );
+
   /// As it wraps a row standing [inset] in from its pane's sides, in the
   /// pane's pixels ([CodeLine.inset]; A365): at the room the row leaves.
   CodeWrap within(EdgeInsets inset) => inset.horizontal <= 0 || !width.isFinite
@@ -638,11 +650,16 @@ class RenderCodeAcross extends RenderProxyBox {
 /// view on this device. Its tip names its key on the desktop, not on the
 /// [phone].
 class CodeWrapButton extends ConsumerWidget {
-  const CodeWrapButton({super.key, this.phone = false});
+  const CodeWrapButton({super.key, this.phone = false, this.onPage = false});
 
   final bool phone;
 
+  /// Whether what shows is a Markdown file's page (design page 143): faded, in
+  /// its place, its tip saying why ([onPageTip]).
+  final bool onPage;
+
   static const label = 'Wrap long lines';
+  static const onPageTip = 'A page always wraps';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -650,21 +667,22 @@ class CodeWrapButton extends ConsumerWidget {
     return IconButtonGhost(
       glyph: Glyphs.wrap,
       label: label,
-      keys: phone ? null : Keys.wrap,
+      tip: onPage ? onPageTip : null,
+      keys: phone || onPage ? null : Keys.wrap,
       pressed: wraps,
-      onPressed: ref.read(codeWrapsProvider.notifier).toggle,
+      onPressed: onPage ? null : ref.read(codeWrapsProvider.notifier).toggle,
     );
   }
 }
 
 /// Whether [event], a key the code heard, is Wrap's ([Keys.wrap]), which it
-/// then turns off or on.
-bool codeWrapKey(WidgetRef ref, KeyEvent event) {
+/// then turns off or on, but [onPage], a Markdown file's, which always wraps.
+bool codeWrapKey(WidgetRef ref, KeyEvent event, {bool onPage = false}) {
   if (event is! KeyDownEvent ||
       !Keys.wrap.accepts(event, HardwareKeyboard.instance)) {
     return false;
   }
-  ref.read(codeWrapsProvider.notifier).toggle();
+  if (!onPage) ref.read(codeWrapsProvider.notifier).toggle();
   return true;
 }
 

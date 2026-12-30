@@ -336,7 +336,9 @@ class FileStands<S extends CodeSpot> {
       final now = _now(spot);
       if (now?.line case final line?) {
         final index = codeRowShowing(_layout.rows, line);
-        if (index != null) _going?.to = codeRowKeyOf(_layout.rows, index);
+        if (index != null) {
+          _going?.to = codeRowKeyOf(_layout.rows, index, line: line);
+        }
       }
       if (now?.last ?? true) _goesOn = null;
     }
@@ -349,7 +351,7 @@ class FileStands<S extends CodeSpot> {
     if (line == null) return _holdsAsItIs(spot.down);
     final index = codeRowShowing(_layout.rows, line);
     if (index == null) return letGo();
-    final key = codeRowKeyOf(_layout.rows, index);
+    final key = codeRowKeyOf(_layout.rows, index, line: line);
     _hold(key, at: spot.down);
     // In a view kept built, it may stand where that view was last read.
     if (_scroll.hasClients &&
@@ -375,7 +377,10 @@ class FileStands<S extends CodeSpot> {
     final pixels = _scroll.position.pixels;
     final index = _layout.rowInView(at, pixels);
     if (index == null) return;
-    _hold(codeRowKeyOf(_layout.rows, index), at: _layout.inView(index, pixels));
+    _hold(
+      _layout.keyOf(_layout.rows, index),
+      at: _layout.inView(index, pixels),
+    );
   }
 
   void _hold(CodeRowKey key, {required double at}) {

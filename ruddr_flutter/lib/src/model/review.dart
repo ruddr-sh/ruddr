@@ -1423,6 +1423,7 @@ class Review implements ReviewHead {
     this.commits = const [],
     this.code = const {},
     this.texts = const {},
+    this.textsFailed = const {},
     this.folders = const [],
     this.units = const [],
     this.pushes = const [],
@@ -1595,6 +1596,26 @@ class Review implements ReviewHead {
   /// their colours.
   final Map<String, List<String>> texts;
 
+  /// The blobs whose texts were asked and couldn't be read, or that the server
+  /// has none for: each asked again as its file next shows.
+  final Set<String> textsFailed;
+
+  /// Whether the text of [file] at [side] couldn't be read ([textsFailed]).
+  bool textFailed(ReviewFile file, CodeSide side) =>
+      textsFailed.contains(file.blobAt(side));
+
+  /// It with the texts of [blobs] said to have failed.
+  Review withTextsFailed(Iterable<String> blobs) {
+    final failed = {
+      ...textsFailed,
+      for (final blob in blobs)
+        if (!texts.containsKey(blob)) blob,
+    };
+    return failed.length == textsFailed.length
+        ? this
+        : _with(textsFailed: Set.unmodifiable(failed));
+  }
+
   /// The lines of [file] at [side], from its first, as its text came;
   /// none while it hasn't.
   List<String>? linesAt(ReviewFile file, CodeSide side) =>
@@ -1617,7 +1638,12 @@ class Review implements ReviewHead {
           blob: List<String>.unmodifiable(fileLinesOf(text)),
     };
     if (kept.isEmpty) return this;
-    return _with(texts: Map.unmodifiable({...texts, ...kept}));
+    return _with(
+      texts: Map.unmodifiable({...texts, ...kept}),
+      textsFailed: textsFailed.any(kept.containsKey)
+          ? Set.unmodifiable(textsFailed.difference(kept.keys.toSet()))
+          : null,
+    );
   }
 
   /// It with what's given in place of its own.
@@ -1625,6 +1651,7 @@ class Review implements ReviewHead {
     ReviewState? state,
     Map<String, ReviewFileCode>? code,
     Map<String, List<String>>? texts,
+    Set<String>? textsFailed,
     List<ReviewFile>? files,
     List<ReviewFile>? listed,
     List<ReviewCommit>? commits,
@@ -1650,6 +1677,7 @@ class Review implements ReviewHead {
     state: state ?? this.state,
     code: code ?? this.code,
     texts: texts ?? this.texts,
+    textsFailed: textsFailed ?? this.textsFailed,
     folders: folders ?? this.folders,
     units: units ?? this.units,
     pushes: pushes,
@@ -1734,6 +1762,7 @@ class Review implements ReviewHead {
       state: _scopedState(unit, listed, commits),
       code: code,
       texts: texts,
+      textsFailed: textsFailed,
       folders: _scoped(
         folders,
         unit,
@@ -2285,7 +2314,11 @@ class Review implements ReviewHead {
   /// It with the code and the texts [before] had, as [keepingCodeOf] keeps
   /// them.
   Review _keepingCodeOf(Review before) {
-    if (before.code.isEmpty && before.texts.isEmpty) return this;
+    if (before.code.isEmpty &&
+        before.texts.isEmpty &&
+        before.textsFailed.isEmpty) {
+      return this;
+    }
     final kept = {
       for (final MapEntry(key: path, value: read) in before.code.entries)
         if (before.endsOf(path) == endsOf(path)) path: read,
@@ -2297,8 +2330,10 @@ class Review implements ReviewHead {
       for (final MapEntry(key: blob, value: lines) in before.texts.entries)
         if (named.contains(blob)) blob: lines,
     };
-    if (kept.isEmpty && keptTexts.isEmpty) return this;
+    final failed = before.textsFailed.intersection(named);
+    if (kept.isEmpty && keptTexts.isEmpty && failed.isEmpty) return this;
     return _with(
+      textsFailed: failed.isEmpty ? null : Set.unmodifiable(failed),
       code: kept.isEmpty ? null : Map.unmodifiable(kept),
       texts: keptTexts.isEmpty ? null : Map.unmodifiable(keptTexts),
     );
@@ -2367,6 +2402,7 @@ class Review implements ReviewHead {
       other.state == state &&
       mapEquals(other.code, code) &&
       setEquals(other.texts.keys.toSet(), texts.keys.toSet()) &&
+      setEquals(other.textsFailed, textsFailed) &&
       listEquals(other.folders, folders) &&
       listEquals(other.units, units) &&
       other.path == path &&
@@ -2393,7 +2429,10 @@ class Review implements ReviewHead {
     Object.hashAll(commits),
     state,
     Object.hashAllUnordered(code.keys),
-    Object.hashAllUnordered(texts.keys),
+    Object.hash(
+      Object.hashAllUnordered(texts.keys),
+      Object.hashAllUnordered(textsFailed),
+    ),
     Object.hashAll(folders),
     Object.hashAll(units),
     path,

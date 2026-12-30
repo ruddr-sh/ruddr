@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:ruddr_client/counts.dart';
+import 'package:ruddr_client/markdown_file.dart' show FileLines;
 
 import '../shell.dart' show Shell;
 import '../model/code_brackets.dart';
@@ -17,6 +18,7 @@ import '../model/code_grammar.dart';
 import '../model/count_label.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
+import '../model/page_change.dart';
 import '../model/review.dart';
 import '../model/word_changes.dart';
 import '../theme/form_factor.dart';
@@ -61,6 +63,7 @@ import 'on_its_way.dart'
         ViewNone,
         ViewWait,
         useOnItsWay;
+import 'page_blocks.dart';
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
@@ -111,6 +114,12 @@ const _boxEnd = _boxColumn * codeScale;
 /// past the box, over the numbers and the signs, in the window's points.
 const _gutterEnd = (_boxColumn + _numberColumn + _signColumn) * codeScale;
 
+/// Where [row]'s gutter ends across the desktop's code: a page's block's
+/// further in than a line's ([CodeGutter.page]), and past any other row the
+/// lines'.
+double _gutterEndOf(CodeRow? row) =>
+    row is CodeBlock ? CodeGutter.page.textStart * codeScale : _gutterEnd;
+
 /// [child], a row of the code, drawn at the code's real size inside the
 /// window's zoom ([codeScale]): laid out in its own pixels, in the window's
 /// points the list gives its row.
@@ -143,6 +152,10 @@ sealed class CodeRow {
   /// Whether it has any [motions], told without listing them, as asked of
   /// each of a long file's rows.
   bool get moves => motions.isNotEmpty;
+
+  /// Where it stands among the rows growing open with it, or folding back,
+  /// from a fold's divider; none for one that stands.
+  CodeOpens? get opens => null;
 }
 
 /// A file's head in a lens over several files (`.sec-h`): its name and how
@@ -312,7 +325,13 @@ final class CodeFold extends CodeRow {
     this.next,
     this.reading = false,
     this.failed,
+    this.hides,
   });
+
+  /// How many lines it hides, where it's among a page's blocks, which show
+  /// whole: those of the blocks it hides alone. None among lines, which it
+  /// hides each of.
+  final int? hides;
 
   final CodeSide side;
   final int from;
@@ -340,6 +359,7 @@ final class CodeFold extends CodeRow {
     next: next,
     reading: reading,
     failed: failed,
+    hides: hides,
   );
 
   /// The change after it, whose symbol it names (A102).
@@ -529,7 +549,11 @@ String foldedKeyOf(ReviewFile file) => 'folded:${file.path}';
 /// between them, a reviewed change's folded lines or lines folding
 /// together; not its head, nor what stands around them.
 bool comesWithLines(CodeRow row) => switch (row) {
-  CodeLine() || CodeFold() || CodeReviewed() || CodeFolding() => true,
+  CodeLine() ||
+  CodeBlock() ||
+  CodeFold() ||
+  CodeReviewed() ||
+  CodeFolding() => true,
   _ => false,
 };
 
@@ -722,7 +746,11 @@ final class CodeThread extends CodeRow {
     required this.under,
     required this.growth,
     this.shown = kAlwaysCompleteAnimation,
+    this.onPage = false,
   });
+
+  /// Whether it stands among a page's blocks, level with their words.
+  final bool onPage;
 
   /// Its note's number on the page, as `n3`; none for a new note's box.
   final String? note;
@@ -780,29 +808,50 @@ typedef CodeThreadAt = ({
   Animation<double> growth,
 });
 
+/// Where [thread]'s card starts across the desktop's code: level with the text
+/// of the line it's under, or the words of the page's block.
+double _threadStart(CodeThread thread) =>
+    thread.onPage ? CodeGutter.page.textStart * codeScale : _gutterEnd;
+
 /// [rows] with each of [threads] under the last of its lines they show
 /// ([CodeThread]), in order, those under one line one under another; one
 /// whose lines none of them shows under what hides them, a fold or an
 /// accepted change ([foldsIn]), whose opening shows them (A151's answer);
-/// one they can't reach, nowhere: it stands in the list's Threads alone.
+/// one they can't reach, nowhere: it stands in the list's Threads alone. On a
+/// page, under the block that holds the last of its lines, or what hides that
+/// one, whatever shows of the others (review.md, *A Markdown file reads as its
+/// page*).
 List<CodeRow> withThreads(List<CodeRow> rows, List<CodeThreadAt> threads) {
   if (threads.isEmpty) return rows;
-  final under = <int, List<CodeThreadAt>>{};
+  final pages = {
+    for (final row in rows)
+      if (row is CodeBlock || (row is CodeLine && row.onPage)) row.file.path,
+  };
+  final placed = <int, List<CodeThreadAt>>{};
+  int under(CodeLines lines) {
+    final at = rows.lastIndexWhere((row) => isIn(row, lines));
+    return at < 0 ? rows.lastIndexWhere((row) => foldsIn(row, lines)) : at;
+  }
+
   for (final thread in threads) {
-    var at = rows.lastIndexWhere((row) => isIn(row, thread.lines));
-    if (at < 0) at = rows.lastIndexWhere((row) => foldsIn(row, thread.lines));
-    if (at >= 0) (under[at] ??= []).add(thread);
+    final (:file, first: _, :last, :side) = thread.lines;
+    final onLast = under((file: file, first: last, last: last, side: side));
+    final at = onLast >= 0 && pages.contains(rows[onLast].file.path)
+        ? onLast
+        : under(thread.lines);
+    if (at >= 0) (placed[at] ??= []).add(thread);
   }
   return [
     for (final (at, row) in rows.indexed) ...[
       row,
-      for (final thread in under[at] ?? const <CodeThreadAt>[])
+      for (final thread in placed[at] ?? const <CodeThreadAt>[])
         CodeThread(
           row.file,
           note: thread.note,
           lines: thread.lines,
           under: row.id,
           growth: thread.growth,
+          onPage: pages.contains(row.file.path),
         ),
     ],
   ];
@@ -1099,6 +1148,7 @@ final class CodeLine extends CodeRow {
     this.edited = false,
     this.inset = EdgeInsets.zero,
     this.corners = BorderRadius.zero,
+    this.onPage = false,
   }) : assert(folding == null || opens == null);
 
   final ReviewChange? change;
@@ -1113,6 +1163,10 @@ final class CodeLine extends CodeRow {
   /// design page 73's `.cr.chl`): marked at its start as the change in
   /// front of you is, on the accent's faint ground ([editedGround]).
   final bool edited;
+
+  /// Whether it stands among a Markdown file's blocks ([CodeBlock]), as what a
+  /// page can't draw does: it wraps, whether its pane's lines do or not.
+  final bool onPage;
 
   /// In how many places of the review the same change as its change's
   /// stands (S201; [ReviewChange.same]), on its change's first line, whose
@@ -1142,12 +1196,14 @@ final class CodeLine extends CodeRow {
     folding,
     divider,
     edited,
+    onPage,
     inset,
     corners,
     says(diffs: diffs),
   );
   final Animation<double>? folding;
   final bool divider;
+  @override
   final CodeOpens? opens;
 
   /// How far it takes show diff's or hide diff's room past its text, from
@@ -1185,6 +1241,139 @@ final class CodeLine extends CodeRow {
   @override
   Object get id => ('line', file.path, change?.id, line.oldLine, line.newLine);
 }
+
+/// A block of a Markdown file's page, with its change in it (review.md, *A
+/// Markdown file reads as its page*; design page 143): what one [part] of its
+/// [page] draws, in the place of the lines it stands on, which it answers for
+/// at each end ([linesAt]). Its marks, its folds, its motions and its place are
+/// a line's ([CodeLine]); what a page can't draw stays lines.
+///
+/// One edited stands once: its diff, what went beside what came, or, its change
+/// [accepted], as it reads now, the two crossing as [folding] goes. One gone
+/// folds away as a removed line does, and one new stays, on the band.
+final class CodeBlock extends CodeRow {
+  const CodeBlock(
+    super.file,
+    this.page,
+    this.part, {
+    this.change,
+    this.changes = const [],
+    this.boxed = const [],
+    this.marked = false,
+    this.accepted = false,
+    this.folding,
+    this.marking,
+    this.divider = false,
+    this.opens,
+    this.saysShow = false,
+    this.saysHide = false,
+    this.same,
+  }) : assert(folding == null || opens == null);
+
+  final PageChange page;
+  final PagePart part;
+
+  /// The changes it's in, or around, of those the code shows: none for one
+  /// between two, or two, where they meet in one paragraph.
+  final List<ReviewChange> changes;
+
+  /// The one of them it stands in, whose marks it shows: the first of its box's,
+  /// which are marked, and shown again, together ([boxesOnPage]).
+  final ReviewChange? change;
+
+  /// Those its box marks, where it carries one, as a change's first line does
+  /// ([CodeLine.first]).
+  final List<ReviewChange> boxed;
+  bool get first => boxed.isNotEmpty;
+
+  /// Whether it's in [change], by its id, and whether its box marks that one.
+  bool isOf(String? change) => changes.any((each) => each.id == change);
+  bool marks(String? change) => boxed.any((each) => each.id == change);
+  final bool marked;
+  final bool accepted;
+  final Animation<double>? folding;
+  final Animation<double>? marking;
+
+  /// Whether its change folds into its divider over it ([CodeLine.divider]).
+  final bool divider;
+  @override
+  final CodeOpens? opens;
+
+  /// Whether it's where its change says show diff once it's accepted, and
+  /// where it says hide diff while its diff shows again.
+  final bool saysShow;
+  final bool saysHide;
+  final int? same;
+
+  /// How it stands among its changes, as a line's kind has it: one edited as
+  /// one that came, which stays; one between changes as the head reads.
+  PageStands get stands => changes.isEmpty ? PageStands.same : part.stands;
+  ReviewLineKind get kind => switch (stands) {
+    PageStands.same => ReviewLineKind.context,
+    PageStands.gone => ReviewLineKind.removed,
+    PageStands.edited || PageStands.came => ReviewLineKind.added,
+  };
+
+  /// The lines it answers for at [side].
+  FileLines? linesAt(CodeSide side) => part.linesAt(side);
+
+  /// The end a note on it is on, and its own first line there.
+  CodeSide get side => part.now == null ? CodeSide.base : CodeSide.head;
+  int get number => part.block.lines.first;
+
+  /// Whether its end says show diff or hide diff ([CodeLine.saysDiff]).
+  bool get saysDiff => first && marked && (saysShow || saysHide);
+
+  CodeLineSays says({required bool diffs}) =>
+      (same: same, shown: diffs && saysDiff ? accepted : null);
+
+  /// How far its diff has folded away, from 0 to 1.
+  double get folded => folding?.value ?? (accepted ? 1 : 0);
+
+  /// How far its change stands marked, from 0 to 1.
+  double get markedBy => marking?.value ?? (marked ? 1 : 0);
+
+  /// All that it draws of itself, beyond its [id] ([CodeLine.drawn]).
+  Object drawn({required bool diffs}) => (
+    part,
+    first,
+    marked,
+    accepted,
+    folding,
+    marking,
+    divider,
+    says(diffs: diffs),
+  );
+
+  /// Its height is its words', as its pane's layout measures them
+  /// ([CodeLayout.restOf]).
+  @override
+  double get height => codeLineHeight;
+
+  @override
+  Iterable<Animation<double>> get motions => [
+    ?folding,
+    ?marking,
+    ?opens?.growth,
+  ];
+
+  @override
+  bool get moves => folding != null || marking != null || opens != null;
+
+  @override
+  Object get id => (
+    'block',
+    file.path,
+    change?.id,
+    part.was?.lines.first,
+    part.now?.lines.first,
+  );
+}
+
+/// How a review reads a Markdown file where its code shows: as its [page], none
+/// while its texts are read into one, its rows on their way meanwhile. A file
+/// with none of these reads as its lines.
+typedef PageRead = ({PageChange? page});
 
 /// How far a change's line takes show diff's room, [shows], or hide diff's,
 /// [hides], or both on one line, as its change's diff folds away,
@@ -1348,7 +1537,10 @@ typedef CodeGrowing = ({
 /// [failed] holds, why their reading failed. Each of [threads] stands
 /// inline under its lines ([withThreads]), each of [piles] at its file's
 /// foot ([withPiles]), a definition's [peek] right under the line it was
-/// asked on. Each change's first line holds its box, a review's mark, but
+/// asked on. A Markdown file that reads as its page ([pageOf]) stands as its
+/// blocks in place of its lines ([CodeBlock]), its folds, its marks and its
+/// changes the same; while the page is read, as one whose lines are on their
+/// way. Each change's first line holds its box, a review's mark, but
 /// with no [boxes], as a commit's file in History, which no mark reviews.
 List<CodeRow> codeRowsOf(
   List<ReviewSection> sections, {
@@ -1372,27 +1564,30 @@ List<CodeRow> codeRowsOf(
   Map<String, int> same = const {},
   int? inView,
   Map<String, int> aboveView = const {},
+  PageRead? Function(ReviewFile file)? pageOf,
 }) {
   final rows = <CodeRow>[];
-  // [lines] of [file] growing open as [growth] goes, from their divider's
-  // height or from none, each a row, as many of them as the view shows.
+  // The [of] rows from [from] up to [to] growing open as [growth] goes, from
+  // their divider's height or from none, as many of them as the view shows.
   void opening(
-    ReviewFile file,
-    List<ReviewLine> lines,
+    _RowsIn of,
+    int from,
+    int to,
     Animation<double> growth, {
     bool divider = true,
   }) {
-    final count = math.min(lines.length, inView ?? lines.length);
+    final count = math.min(to - from, inView ?? to - from);
     for (var at = 0; at < count; at++) {
       rows.add(
-        CodeLine(
-          file,
-          null,
-          lines[at],
-          first: false,
-          opens: (growth: growth, at: at, count: count, divider: divider),
-        ),
+        of(from + at, (growth: growth, at: at, count: count, divider: divider)),
       );
+    }
+  }
+
+  // The [of] rows from [from] up to [to], standing still.
+  void standing(_RowsIn of, int from, int to) {
+    for (var at = from; at < to; at++) {
+      rows.add(of(at, null));
     }
   }
 
@@ -1405,136 +1600,129 @@ List<CodeRow> codeRowsOf(
     return readLines[(file.path, side)]?[number];
   }
 
-  // [fold]'s lines from [first] to [last], numbered as the lines around
-  // them stand; none while any of them isn't there to read.
-  List<ReviewLine>? foldLines(CodeFold fold, int first, int last) {
-    final lines = <ReviewLine>[];
-    for (var number = first; number <= last; number++) {
-      final text = textAt(fold.file, fold.side, number);
-      if (text == null) return null;
-      lines.add(
-        ReviewLine(
-          kind: ReviewLineKind.context,
-          oldLine: fold.oldFrom + number - fold.from,
-          newLine: fold.side == CodeSide.head ? number : null,
-          text: text,
-        ),
-      );
-    }
-    return lines;
-  }
-
-  // [lines] standing still, or growing open from where [fold] stood as
-  // [growing] goes, those past [from] of them, from its divider's height
-  // where none of the fold stands on.
-  void standOrGrow(
-    CodeFold fold,
-    List<ReviewLine> lines, {
-    required int grown,
-    required bool divider,
-  }) {
-    final growth = growing?.growth;
-    if (growth == null || grown >= lines.length) {
-      for (final line in lines) {
-        rows.add(CodeLine(fold.file, null, line, first: false));
-      }
-      return;
-    }
-    for (final line in lines.take(grown)) {
-      rows.add(CodeLine(fold.file, null, line, first: false));
-    }
-    opening(fold.file, lines.sublist(grown), growth, divider: divider);
-  }
+  // Line [number] of [fold], numbered as the lines around it stand.
+  ReviewLine foldLine(CodeFold fold, int number, String text) => ReviewLine(
+    kind: ReviewLineKind.context,
+    oldLine: fold.oldFrom + number - fold.from,
+    newLine: fold.side == CodeSide.head ? number : null,
+    text: text,
+  );
 
   // [fold], open as far as [opened] has it, or whole for a file [whole]
   // names: the lines it shows from its top, then what's still folded, then
   // the lines it shows from its foot; folded whole while any line it would
   // show isn't there to read, or while its file's lines are on their way,
-  // its text read or not, so that none of it shows before them.
-  void foldOf(CodeFold fold) {
-    final count = fold.lines;
-    if (count <= 0) return;
+  // its text read or not, so that none of it shows before them. A page's
+  // folds its [blocks], each whole, shown with any of its lines; a fold of
+  // one alone would save nothing, so it stands open.
+  void foldOf(CodeFold fold, {_PageRows? blocks}) {
+    final lines = fold.lines;
+    if (lines <= 0) return;
     if (fold.coming) {
       return rows.add(_foldAsRead(fold, reading: reading, failed: failed));
     }
+    final count = blocks?.length ?? lines;
+    if (count == 0) return;
     CodeFoldOpened within(CodeFoldOpened open) {
-      final down = open.down.clamp(0, count);
-      return (down: down, up: open.up.clamp(0, count - down));
+      final down = open.down.clamp(0, lines);
+      final up = open.up.clamp(0, lines - down);
+      if (blocks == null) return (down: down, up: up);
+      final shown = blocks.shownIn(fold, down: down, up: up);
+      return count - shown.down - shown.up == 1
+          ? (down: shown.down + 1, up: shown.up)
+          : shown;
     }
 
     final open = whole.contains(fold.file.path)
         ? (down: count, up: 0)
         : within(opened[fold.key] ?? codeFoldShut);
-    final from = within(growing?.from[fold.key] ?? open);
+    final from = switch (growing?.from[fold.key]) {
+      final from? => within(from),
+      null => open,
+    };
     final shut = count - open.down - open.up;
-    final top = foldLines(fold, fold.from, fold.from + open.down - 1);
-    final foot = foldLines(fold, fold.to - open.up + 1, fold.to);
-    if (top == null || foot == null) {
-      return rows.add(_foldAsRead(fold, reading: reading, failed: failed));
+    final foot = count - open.up;
+    // The texts of the lines it shows, by their places in it.
+    final texts = <int, String>{};
+    if (blocks == null) {
+      for (var at = 0; at < count; at++) {
+        if (at >= open.down && at < foot) {
+          at = foot - 1;
+          continue;
+        }
+        final text = textAt(fold.file, fold.side, fold.from + at);
+        if (text == null) {
+          return rows.add(_foldAsRead(fold, reading: reading, failed: failed));
+        }
+        texts[at] = text;
+      }
     }
+    CodeRow row(int at, CodeOpens? opens) =>
+        blocks?.row(at, opens) ??
+        CodeLine(
+          fold.file,
+          null,
+          foldLine(fold, fold.from + at, texts[at]!),
+          first: false,
+          opens: opens,
+        );
+    final growth = growing?.growth;
+    // Those from [start] up to [end], standing still, or growing open.
+    void standOrGrow(int start, int end, {required bool divider}) =>
+        growth == null || start >= end
+        ? standing(row, start, end)
+        : opening(row, start, end, growth, divider: divider);
+
     // Every line shows: those it showed stand, those under them grow open
     // from its divider's height, as one run.
-    if (shut == 0) {
-      final all = [...top, ...foot];
-      final stood = math.min(from.down, all.length);
-      final stoodFoot = math.min(from.up, all.length - stood);
-      for (final line in all.take(stood)) {
-        rows.add(CodeLine(fold.file, null, line, first: false));
-      }
-      final middle = all.sublist(stood, all.length - stoodFoot);
-      if (growing case final growing? when middle.isNotEmpty) {
-        opening(fold.file, middle, growing.growth);
-      } else {
-        for (final line in middle) {
-          rows.add(CodeLine(fold.file, null, line, first: false));
-        }
-      }
-      for (final line in all.sublist(all.length - stoodFoot)) {
-        rows.add(CodeLine(fold.file, null, line, first: false));
-      }
-      return;
+    if (shut <= 0) {
+      final stood = math.min(from.down, count);
+      final stoodFoot = math.min(from.up, count - stood);
+      standing(row, 0, stood);
+      standOrGrow(stood, count - stoodFoot, divider: true);
+      return standing(row, count - stoodFoot, count);
     }
-    standOrGrow(fold, top, grown: from.down, divider: false);
+    final stood = math.min(from.down, open.down);
+    standing(row, 0, stood);
+    standOrGrow(stood, open.down, divider: false);
     rows.add(
       _foldAsRead(
-        CodeFold(
-          fold.file,
-          side: fold.side,
-          from: fold.from + open.down,
-          to: fold.to - open.up,
-          oldFrom: fold.oldFrom + open.down,
-          at: fold.at,
-          before: fold.before,
-          next: fold.next,
-        ),
+        blocks == null
+            ? CodeFold(
+                fold.file,
+                side: fold.side,
+                from: fold.from + open.down,
+                to: fold.to - open.up,
+                oldFrom: fold.oldFrom + open.down,
+                at: fold.at,
+                before: fold.before,
+                next: fold.next,
+              )
+            : blocks.left(
+                fold,
+                opened[fold.key] ?? codeFoldShut,
+                from: open.down,
+                to: foot,
+              ),
         reading: reading,
         failed: failed,
       ),
     );
     // Those under it, the nearest it first, grow open from it.
-    final grownFoot = math.min(from.up, foot.length);
-    final growsFoot = foot.length - grownFoot;
-    if (growing case final growing? when growsFoot > 0) {
-      opening(
-        fold.file,
-        foot.sublist(0, growsFoot),
-        growing.growth,
-        divider: false,
-      );
-    } else {
-      for (final line in foot.take(growsFoot)) {
-        rows.add(CodeLine(fold.file, null, line, first: false));
-      }
-    }
-    for (final line in foot.sublist(growsFoot)) {
-      rows.add(CodeLine(fold.file, null, line, first: false));
-    }
+    final growsFoot = open.up - math.min<int>(from.up, open.up);
+    standOrGrow(foot, foot + growsFoot, divider: false);
+    standing(row, foot + growsFoot, count);
   }
 
   // [file]'s foot under [last], its last change: the fold below it, and its
   // end once its last line shows; the room they'll take while its text
-  // hasn't come.
-  void footOf(ReviewFile file, CodeSide side, ReviewChange last) {
+  // hasn't come. A page's folds its [blocks].
+  void footOf(
+    ReviewFile file,
+    CodeSide side,
+    ReviewChange last, {
+    _PageRows? blocks,
+  }) {
     // An added file's lines, or a removed one's, are all its changes', its
     // end where the last stops; another's is its text's.
     final length = switch (file.status) {
@@ -1554,9 +1742,64 @@ List<CodeRow> codeRowsOf(
     }
     final below = codeFoldOf(file, side, last, null, length: length);
     final before = rows.length;
-    if (below != null) foldOf(below);
+    if (below != null) foldOf(below, blocks: blocks);
     final shows = rows.length == before || rows.last is! CodeFold;
     if (shows) rows.add(CodeFileEnd(file));
+  }
+
+  // [file]'s [page] with [changes], those the code shows of its own: each
+  // change's blocks, and between two what stands, folded as its lines are. A
+  // change the code doesn't show stands as the head reads.
+  void pageRowsOf(
+    ReviewFile file,
+    List<ReviewChange> changes,
+    PageChange page,
+  ) {
+    final side = foldSideOf(file);
+    final parts = page.parts;
+    final shown = _placesIn(file, changes);
+    _PageRows between(int from, int to) => _PageRows(
+      file,
+      page,
+      [
+        for (final part in parts.getRange(from, to))
+          if (part.now != null || side == CodeSide.base) part,
+      ],
+      side: side,
+      textAt: (number) => textAt(file, side, number) ?? '',
+    );
+    var at = 0;
+    ReviewChange? before;
+    for (final box in page.boxesOf(shown.keys)) {
+      final its = [for (final place in box.changes) shown[place]!];
+      if (codeFoldOf(file, side, before, its.first) case final fold?) {
+        foldOf(fold, blocks: between(at, box.from));
+      }
+      _changeOnPage(
+        rows,
+        _PageRows(
+          file,
+          page,
+          parts.sublist(box.from, box.to),
+          side: side,
+          textAt: (number) => textAt(file, side, number) ?? '',
+          shown: shown,
+        ),
+        its,
+        box: box.at - box.from,
+        marked: marked,
+        unfolded: unfolded,
+        folding: folding[its.first.id],
+        marking: marking[its.first.id],
+        same: same[its.first.same],
+        boxes: boxes,
+      );
+      at = box.to;
+      before = its.last;
+    }
+    if (before != null) {
+      footOf(file, side, before, blocks: between(at, parts.length));
+    }
   }
 
   // [change]'s lines, [accepted] or not, its removed lines folding as
@@ -1580,25 +1823,14 @@ List<CodeRow> codeRowsOf(
     final saysHide = lines.indexWhere(
       (line) => line.kind != ReviewLineKind.context,
     );
-    Animation<double>? roomOf(int at) {
-      final shows = at == saysShow;
-      final hides = at == saysHide;
-      if (!shows && !hides) return null;
-      if (folding == null && marking == null) {
-        final roomed = (shows && accepted) || (hides && marked && !accepted);
-        return roomed ? _endsRoomed : null;
-      }
-      return _EndsRoom(
-        // At rest as their motion would, so that the room moves only as
-        // they do.
-        folding ??
-            (accepted ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation),
-        marking ??
-            (marked ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation),
-        shows: shows,
-        hides: hides,
-      );
-    }
+    Animation<double>? roomOf(int at) => _roomed(
+      folding,
+      marking,
+      marked: marked,
+      accepted: accepted,
+      shows: at == saysShow,
+      hides: at == saysHide,
+    );
 
     // Its removed lines gone at rest once it's accepted; one that only
     // removes lines in its divider, at its first.
@@ -1755,9 +1987,14 @@ List<CodeRow> codeRowsOf(
         // Opening from its divider once its lines are read, as a click on
         // it does.
         case final growing? when growing.from.containsKey(key) && read:
-          opening(file, [
-            for (final change in changes) ...change.lines,
-          ], growing.growth);
+          final lines = [for (final change in changes) ...change.lines];
+          opening(
+            (at, opens) =>
+                CodeLine(file, null, lines[at], first: false, opens: opens),
+            0,
+            lines.length,
+            growing.growth,
+          );
           continue;
         case _ when !read || !unfolded.contains(key):
           rows.add(CodeFoldedFile(file, changes));
@@ -1775,7 +2012,13 @@ List<CodeRow> codeRowsOf(
     // Its lines on their way, read as it shows (S224): a row for each; one
     // for a file whose changes count none, as one renamed with no line
     // changed, so that it shows, and reads them.
-    final coming = file.linesComing;
+    // One that reads as its page comes with it.
+    final read = file.folded || file.binary ? null : pageOf?.call(file);
+    if (read?.page case final page? when !file.linesComing) {
+      pageRowsOf(file, changes, page);
+      continue;
+    }
+    final coming = file.linesComing || read != null;
     final none =
         coming &&
         changes.every(
@@ -1819,6 +2062,278 @@ List<CodeRow> codeRowsOf(
     if (folds && before != null) footOf(file, side, before);
   }
   return withPeek(withPiles(withThreads(rows, threads), piles), peek);
+}
+
+/// What makes the row at a place of a run, growing open where it's given.
+typedef _RowsIn = CodeRow Function(int at, CodeOpens? opens);
+
+/// A run of a [page]'s parts of its [file], as the code's rows: a block's own,
+/// and lines for what a page can't draw. [shown] holds the changes the code
+/// shows, by their places in the file; a run between two has none, and stands
+/// as the file reads at its [side].
+final class _PageRows {
+  const _PageRows(
+    this.file,
+    this.page,
+    this.parts, {
+    required this.side,
+    required this.textAt,
+    this.shown = const {},
+  });
+
+  final ReviewFile file;
+  final PageChange page;
+  final List<PagePart> parts;
+  final CodeSide side;
+
+  /// A line of the file at its [side], by its number.
+  final String Function(int number) textAt;
+  final Map<int, ReviewChange> shown;
+
+  int get length => parts.length;
+
+  /// How many blocks [fold] shows from its top, [down] of its lines open there,
+  /// and from its foot, [up] of them: each whole that any of them is in.
+  CodeFoldOpened shownIn(CodeFold fold, {required int down, required int up}) {
+    var over = 0;
+    while (down > 0 &&
+        over < length &&
+        _linesOf(parts[over]).first < fold.from + down) {
+      over++;
+    }
+    var under = 0;
+    while (up > 0 &&
+        over + under < length &&
+        _linesOf(parts[length - 1 - under]).last > fold.to - up) {
+      under++;
+    }
+    return (down: over, up: under);
+  }
+
+  /// What's left of [fold] with [open] of its lines open, hiding the blocks
+  /// from [from] up to [to].
+  CodeFold left(
+    CodeFold fold,
+    CodeFoldOpened open, {
+    required int from,
+    required int to,
+  }) {
+    final down = open.down.clamp(0, fold.lines - 1);
+    final up = open.up.clamp(0, fold.lines - 1 - down);
+    return CodeFold(
+      fold.file,
+      side: fold.side,
+      from: fold.from + down,
+      to: fold.to - up,
+      oldFrom: fold.oldFrom + down,
+      at: fold.at,
+      before: fold.before,
+      next: fold.next,
+      hides: parts
+          .getRange(from, to)
+          .fold<int>(0, (sum, part) => sum + _countOf(_linesOf(part))),
+    );
+  }
+
+  FileLines _linesOf(PagePart part) => part.block.lines;
+  static int _countOf(FileLines lines) => lines.last - lines.first + 1;
+
+  /// The changes [part] is in, of those the code shows.
+  List<ReviewChange> changesOf(PagePart part) => [
+    for (final at in part.changes) ?shown[at],
+  ];
+
+  /// [change]'s lines by their numbers at the end they're read at.
+  static Map<(CodeSide, int), ReviewLine> _placesOf(ReviewChange change) => {
+    for (final line in change.lines)
+      if (numberAt(line, sideOf(line)) case final number?)
+        (sideOf(line), number): line,
+  };
+
+  /// The row of the part at [at], between two changes.
+  CodeRow row(int at, CodeOpens? opens) {
+    final part = parts[at];
+    return part.block.written
+        ? CodeLine(
+            file,
+            null,
+            line(part),
+            first: false,
+            opens: opens,
+            onPage: true,
+          )
+        : CodeBlock(file, page, part, opens: opens);
+  }
+
+  /// The line [part] is, one a page can't draw: [among], its change's own by
+  /// their places ([_placesOf]), where they hold it, so that its words are
+  /// marked as the code marks them.
+  ReviewLine line(
+    PagePart part, [
+    Map<(CodeSide, int), ReviewLine> among = const {},
+  ]) {
+    final was = part.wasLines == null ? null : part.was?.lines.first;
+    final now = part.now?.lines.first;
+    final its = now != null
+        ? among[(CodeSide.head, now)]
+        : among[(CodeSide.base, was!)];
+    if (its != null) return its;
+    final number = now ?? was!;
+    return ReviewLine(
+      kind: ReviewLineKind.context,
+      oldLine: now == null ? was : part.wasLines?.first,
+      newLine: now,
+      text: textAt(number),
+    );
+  }
+}
+
+/// [changes], those a review shows of [file], by their places among its own.
+Map<int, ReviewChange> _placesIn(ReviewFile file, List<ReviewChange> changes) {
+  final places = {
+    for (final (at, change) in file.changes.indexed) change.id: at,
+  };
+  return {for (final change in changes) ?places[change.id]: change};
+}
+
+/// [changes], those a review shows of [file], as the boxes of its [page] mark
+/// them, and Mark and go to the next: each alone, or with those that change a
+/// block with it ([PageChange.boxesOf]).
+List<List<ReviewChange>> boxesOnPage(
+  ReviewFile file,
+  PageChange page,
+  List<ReviewChange> changes,
+) {
+  final shown = _placesIn(file, changes);
+  return [
+    for (final box in page.boxesOf(shown.keys))
+      [for (final place in box.changes) shown[place]!],
+  ];
+}
+
+/// Adds to [rows] those of [boxed], the changes of one box, which are marked and
+/// shown again together, their parts of the page [blocks], as their lines would
+/// stand ([codeRowsOf]): marked, their diff folded away, or shown again, by
+/// [marked] and [unfolded]; what went goes as [folding] does, or folds into its one row where they only remove; and what
+/// came stays. Their box stands on the part at [box] ([PageChange.boxesOf]), or
+/// on the first that stays, once it's gone.
+void _changeOnPage(
+  List<CodeRow> rows,
+  _PageRows blocks,
+  List<ReviewChange> boxed, {
+  required int box,
+  required Set<String> marked,
+  required Set<String> unfolded,
+  required Animation<double>? folding,
+  required Animation<double>? marking,
+  required int? same,
+  required bool boxes,
+}) {
+  final change = boxed.first;
+  final parts = blocks.parts;
+  final marks = marked.contains(change.id);
+  final accepted = marks && !unfolded.contains(change.id);
+  final hides = accepted && folding == null;
+  final hidesAt = parts[box].stands.changed ? box : -1;
+  final showsAt = hidesAt < 0
+      ? -1
+      : parts.indexWhere(
+          (part) => part.stands.changed && part.now != null,
+          hidesAt,
+        );
+  final stays = showsAt >= 0;
+  final boxAt = accepted && stays ? showsAt : box;
+  final lines = parts.any((part) => part.block.written)
+      ? {for (final change in boxed) ..._PageRows._placesOf(change)}
+      : const <(CodeSide, int), ReviewLine>{};
+  var divided = false;
+  for (final (at, part) in parts.indexed) {
+    final gone = part.stands == PageStands.gone;
+    if (gone && hides) {
+      if (!stays && !divided) {
+        rows.add(CodeReviewed(blocks.file, change, same: same));
+      }
+      divided = true;
+      continue;
+    }
+    final first = boxes && at == boxAt;
+    final divider = gone && !stays && folding != null && !divided;
+    if (gone) divided = true;
+    if (part.block.written) {
+      rows.add(
+        CodeLine(
+          blocks.file,
+          change,
+          blocks.line(part, lines),
+          first: first,
+          marked: marks,
+          accepted: accepted,
+          folding: gone ? folding : null,
+          divider: divider,
+          endsRoom: at == hidesAt || at == showsAt
+              ? _roomed(
+                  folding,
+                  marking,
+                  marked: marks,
+                  accepted: accepted,
+                  shows: at == showsAt,
+                  hides: at == hidesAt,
+                )
+              : null,
+          same: first ? same : null,
+          onPage: true,
+        ),
+      );
+      continue;
+    }
+    rows.add(
+      CodeBlock(
+        blocks.file,
+        blocks.page,
+        part,
+        change: change,
+        changes: switch (blocks.changesOf(part)) {
+          final held when held.isNotEmpty => held,
+          _ => boxed,
+        },
+        boxed: first ? boxed : const [],
+        marked: marks,
+        accepted: accepted,
+        folding: part.stands.changed ? folding : null,
+        marking: part.stands.changed ? marking : null,
+        divider: divider,
+        saysShow: at == showsAt,
+        saysHide: at == hidesAt,
+        same: first ? same : null,
+      ),
+    );
+  }
+}
+
+/// How far a line where a change says show diff, [shows], or hide diff,
+/// [hides], takes its room: as its [folding] and its [marking] go, or at rest;
+/// none for one that takes none.
+Animation<double>? _roomed(
+  Animation<double>? folding,
+  Animation<double>? marking, {
+  required bool marked,
+  required bool accepted,
+  required bool shows,
+  required bool hides,
+}) {
+  if (!shows && !hides) return null;
+  if (folding == null && marking == null) {
+    final roomed = (shows && accepted) || (hides && marked && !accepted);
+    return roomed ? _endsRoomed : null;
+  }
+  return _EndsRoom(
+    // At rest as their motion would, so that the room moves only as they do.
+    folding ??
+        (accepted ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation),
+    marking ?? (marked ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation),
+    shows: shows,
+    hides: hides,
+  );
 }
 
 /// [fold] saying it reads its lines while [reading] names it, by its key,
@@ -2213,6 +2728,26 @@ bool fadedIn(Set<String>? bright, CodeLine row, ReviewWritten written) {
   return commit == null || !bright.contains(row.file.commitKey(commit));
 }
 
+/// Whether that lens fades [row], a page's block, as it does its lines: one
+/// that holds none of a line its commits wrote.
+bool blockFadedIn(Set<String>? bright, CodeBlock row, ReviewWritten written) {
+  if (bright == null || !row.stands.changed) return false;
+  var knows = false;
+  for (final change in row.changes) {
+    for (final line in change.lines) {
+      if (line.kind == ReviewLineKind.context) continue;
+      final number = numberAt(line, sideOf(line));
+      final own = row.linesAt(sideOf(line));
+      if (number == null || own == null) continue;
+      if (number < own.first || number > own.last) continue;
+      final code = CodeLine(row.file, change, line, first: false);
+      if (!fadedIn(bright, code, written)) return false;
+      knows = true;
+    }
+  }
+  return knows;
+}
+
 /// How a lens's other lines fade as the commits that wrote them come
 /// after them (S517; motion.md, *The rule*: a colour's change at
 /// [Motion.short] on the one curve): those of the files whose commits came
@@ -2252,30 +2787,76 @@ final class WrittenCame {
 }
 
 /// Whether [row]'s change holds any of [lines], at their file and end: a
-/// line a new note's card can widen to ([ReviewCode]); none of a line of no
-/// change.
-bool inChangeOf(CodeLine row, CodeLines lines) {
-  final change = row.change;
-  if (change == null || pathAt(row.file, lines.side) != lines.file) {
-    return false;
-  }
-  return change.lines.any(
-    (line) => switch (numberAt(line, lines.side)) {
-      final at? => at >= lines.first && at <= lines.last,
-      null => false,
-    },
+/// line, or a page's block, a new note's card can widen to ([ReviewCode]);
+/// none of one of no change, nor any other row.
+bool inChangeOf(CodeRow row, CodeLines lines) {
+  if (pathAt(row.file, lines.side) != lines.file) return false;
+  final changes = switch (row) {
+    CodeLine(:final change?) => [change],
+    CodeBlock(:final changes) => changes,
+    _ => const <ReviewChange>[],
+  };
+  return changes.any(
+    (change) => change.lines.any(
+      (line) => switch (numberAt(line, lines.side)) {
+        final at? => at >= lines.first && at <= lines.last,
+        null => false,
+      },
+    ),
   );
 }
 
+/// Where a code whose top row is [row] reads from ([CodeCursor.where]): its
+/// line, or its page's block's first; none for any other row.
+CodeWhere? codeWhereOf(CodeRow row) => switch (row) {
+  CodeLine(:final file, :final line) => (
+    file: file,
+    side: sideOf(line),
+    line: numberAt(line, sideOf(line))!,
+    offset: null,
+  ),
+  CodeBlock(:final file, :final side, :final number) => (
+    file: file,
+    side: side,
+    line: number,
+    offset: null,
+  ),
+  _ => null,
+};
+
+/// The lines a note on [row] takes at [side], a line's one or a page's block's
+/// own; none for any other row, nor for one that isn't at that end.
+FileLines? notedAt(CodeRow row, CodeSide side) => switch (row) {
+  CodeLine(:final line) => switch (numberAt(line, side)) {
+    final number? => (first: number, last: number),
+    null => null,
+  },
+  CodeBlock(:final part) => part.ownAt(side),
+  _ => null,
+};
+
+/// The end a note on [row] is at, a line's or a page's block's; none for any
+/// other row.
+CodeSide? notedSideOf(CodeRow row) => switch (row) {
+  CodeLine(:final line) => sideOf(line),
+  CodeBlock(:final side) => side,
+  _ => null,
+};
+
 /// Whether [row] is one of [lines].
 bool isIn(CodeRow row, CodeLines? lines) {
-  if (row is! CodeLine ||
-      lines == null ||
-      pathAt(row.file, lines.side) != lines.file) {
-    return false;
+  if (lines == null || pathAt(row.file, lines.side) != lines.file) return false;
+  switch (row) {
+    case CodeLine(:final line):
+      final at = numberAt(line, lines.side);
+      return at != null && at >= lines.first && at <= lines.last;
+    // A block, by any of the lines it answers for.
+    case CodeBlock():
+      final own = row.linesAt(lines.side);
+      return own != null && own.first <= lines.last && own.last >= lines.first;
+    default:
+      return false;
   }
-  final at = numberAt(row.line, lines.side);
-  return at != null && at >= lines.first && at <= lines.last;
 }
 
 /// Whether [file]'s code reaches [lines]: as every run of its lines folds
@@ -2307,6 +2888,16 @@ bool reachedIn(ReviewFile file, CodeLines lines) {
       lines.last <= high;
 }
 
+/// Whether [change] removes any of [lines].
+bool _removesIn(ReviewChange change, CodeLines lines) => change.lines.any(
+  (line) =>
+      line.kind == ReviewLineKind.removed &&
+      switch (numberAt(line, lines.side)) {
+        final at? => at >= lines.first && at <= lines.last,
+        null => false,
+      },
+);
+
 /// Whether [lines] fall in [row], a fold, an accepted change whose removed
 /// lines folded away, on the line that carries its check, or one folded
 /// into its divider, so that opening it shows them.
@@ -2322,14 +2913,9 @@ bool foldsIn(CodeRow row, CodeLines lines) {
       return lines.first <= high && lines.last >= low;
     case CodeReviewed(:final change) ||
         CodeLine(first: true, accepted: true, :final ReviewChange change):
-      return change.lines.any(
-        (line) =>
-            line.kind == ReviewLineKind.removed &&
-            switch (numberAt(line, lines.side)) {
-              final at? => at >= lines.first && at <= lines.last,
-              null => false,
-            },
-      );
+      return _removesIn(change, lines);
+    case CodeBlock(first: true, accepted: true, :final boxed):
+      return boxed.any((change) => _removesIn(change, lines));
     // Its lines unread, it folds every line of its file.
     case CodeFoldedFile(:final changes)
         when changes.every((change) => change.lines.isEmpty):
@@ -2704,6 +3290,7 @@ final class CodeChangeRow extends CodeRowKey {
         CodeLine(change: final of?) ||
         CodeReviewed(change: final of) ||
         CodeFolding(change: final of) => of.id == change,
+        CodeBlock(:final changes) => changes.any((of) => of.id == change),
         CodeComing(change: final of) => of.id == change,
         CodeFoldedFile(:final changes) => changes.any((of) => of.id == change),
         _ => false,
@@ -2811,6 +3398,16 @@ final class CodeLineAt extends CodeRowKey {
         number: numberAt(line.line, sideOf(line.line))!,
       );
 
+  /// [block]'s [line], or its first: where its file reads as its lines, or as
+  /// its page again, what stands there of it.
+  CodeLineAt.ofBlock(CodeBlock block, {CodeLines? line})
+    : this(
+        block.id,
+        path: block.file.path,
+        side: line?.side ?? block.side,
+        number: line?.first ?? block.number,
+      );
+
   /// [fold]'s first line, which stands in its place once it opens.
   CodeLineAt.firstOf(CodeFold fold)
     : this(
@@ -2836,13 +3433,22 @@ final class CodeLineAt extends CodeRowKey {
     if (layout.indexOf(id) case final at?) return at;
     final rows = layout.rows;
     for (var at = 0; at < rows.length; at++) {
-      if (rows[at] case final CodeFold fold
-          when fold.file.path == path &&
-              fold.side == side &&
-              fold.from <= number &&
-              number <= fold.to) {
-        return at;
-      }
+      if (rows[at].file.path != path) continue;
+      final here = switch (rows[at]) {
+        final CodeFold fold =>
+          fold.side == side && fold.from <= number && number <= fold.to,
+        final CodeBlock block => switch (block.linesAt(side)) {
+          final own? => own.first <= number && number <= own.last,
+          null => false,
+        },
+        // A block's, now that its file reads as its lines.
+        final CodeLine line =>
+          id is (String, String, String?, int?, int?) &&
+              (id as (String, String, String?, int?, int?)).$1 == 'block' &&
+              numberAt(line.line, side) == number,
+        _ => false,
+      };
+      if (here) return at;
     }
     return null;
   }
@@ -2869,12 +3475,20 @@ final class CodeLineAt extends CodeRowKey {
 /// way a row is kept in the view, held under the bar as Whole file opens
 /// ([holdCodeRow]) or where you read it as the rows around it change
 /// ([CodeLayout.staysBy]).
-CodeRowKey codeRowKeyOf(List<CodeRow> rows, int at) => switch (rows[at]) {
-  final CodeLine line => CodeLineAt.of(line),
-  final CodeFold fold => CodeLineAt.firstOf(fold),
-  final CodeComing coming => CodeChangeRowAt.of(coming, rows, at),
-  final row => CodeRowOf(row.id),
-};
+///
+/// With [line], one of those a page's block answers for, the block by it, for
+/// its file's lines to stand there by the one you read ([CodeLayout.keyOf]).
+CodeRowKey codeRowKeyOf(List<CodeRow> rows, int at, {CodeLines? line}) =>
+    switch (rows[at]) {
+      final CodeLine line => CodeLineAt.of(line),
+      final CodeBlock block => CodeLineAt.ofBlock(
+        block,
+        line: isIn(block, line) ? line : null,
+      ),
+      final CodeFold fold => CodeLineAt.firstOf(fold),
+      final CodeComing coming => CodeChangeRowAt.of(coming, rows, at),
+      final row => CodeRowOf(row.id),
+    };
 
 /// Takes the code's view to the row [key] names among [layout]'s rows, the
 /// one way every jump to a row goes, in Files and Review, the desktop's and
@@ -3500,6 +4114,11 @@ class _ReviewCodeState extends State<ReviewCode>
       metrics: widget.metrics,
       ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
       across: width,
+      page: PageLook(
+        palette: Palette.of(context),
+        scaler: scaler,
+        ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
+      ),
     );
   }
 
@@ -3733,7 +4352,7 @@ class _ReviewCodeState extends State<ReviewCode>
     final row = at == null ? null : widget.layout.rows[at];
     // Off the lines, as on a fold or a thread, no line stands under it,
     // whichever it left as it went (ReviewLineRow.under).
-    if (row is! CodeLine) _under.value = null;
+    if (row is! CodeLine && row is! CodeBlock) _under.value = null;
     final name = row is CodeLine ? _nameAt(row, local) : null;
     _restOn(
       row is CodeLine && name != null ? (row, name) : null,
@@ -3860,9 +4479,11 @@ class _ReviewCodeState extends State<ReviewCode>
       return;
     }
     final x = local.dx;
+    final at = _rowAt(local.dy);
+    final pressed = at == null ? null : widget.layout.rows[at];
     // Past the gutter, a press puts the cursor down, Shift running its
     // selection on from where it stood.
-    if (x >= _gutterEnd) {
+    if (x >= _gutterEndOf(pressed)) {
       final cursor = widget.cursor;
       final row = cursor == null ? null : _readableAt(local);
       if (cursor == null || row == null) return;
@@ -3884,11 +4505,10 @@ class _ReviewCodeState extends State<ReviewCode>
       _dragged = true;
       return;
     }
-    final at = _rowAt(local.dy);
-    if (at == null || widget.layout.rows[at] is! CodeLine) return;
+    if (at == null || pressed == null || notedSideOf(pressed) == null) return;
     _fromPlus = _onPlus(at, local);
     setState(() {
-      _from = widget.layout.rows[at].id;
+      _from = pressed.id;
       _to = at;
     });
   }
@@ -3899,12 +4519,18 @@ class _ReviewCodeState extends State<ReviewCode>
   var _fromPlus = false;
 
   /// Whether [at], down and across the rows, stands on the + of row
-  /// [index]'s line, where [NotePlus] stands on its first row.
+  /// [index], where [NotePlus] stands on its first row, or its first line.
   bool _onPlus(int index, Offset at) {
+    final down = switch ((widget.layout.rows[index], widget.layout.page)) {
+      (final CodeBlock block, final page?) => page.levelOf(
+        block,
+        widget.layout.across,
+        NotePlus.side,
+      ),
+      _ => NotePlus.top,
+    };
     final top =
-        widget.layout.offsetOf(index) -
-        _scrolledDown +
-        NotePlus.top * codeScale;
+        widget.layout.offsetOf(index) - _scrolledDown + down * codeScale;
     return Rect.fromLTWH(
       NotePlus.left * codeScale,
       top,
@@ -3919,16 +4545,22 @@ class _ReviewCodeState extends State<ReviewCode>
   int _withinChange(int from, int at) {
     final rows = widget.layout.rows;
     final start = rows[from];
-    if (start is! CodeLine) return from;
+    final of = switch (start) {
+      CodeLine(:final change) || CodeBlock(:final change) => change,
+      _ => null,
+    };
+    if (notedSideOf(start) == null) return from;
     final step = at < from ? -1 : 1;
     var reached = from;
     for (var index = from + step; index != at + step; index += step) {
       final row = rows[index];
-      if (row is! CodeLine) continue;
-      if (row.file.path != start.file.path ||
-          row.change?.id != start.change?.id) {
-        break;
-      }
+      final stays = switch (row) {
+        CodeLine(:final change) ||
+        CodeBlock(:final change) => change?.id == of?.id,
+        _ => null,
+      };
+      if (stays == null) continue;
+      if (!stays || row.file.path != start.file.path) break;
       reached = index;
     }
     return reached;
@@ -3943,13 +4575,13 @@ class _ReviewCodeState extends State<ReviewCode>
     if (taken == null || widget.onNote == null || _underKept(at)) return null;
     final index = _rowAt(at.dy);
     final row = index == null ? null : widget.layout.rows[index];
-    if (row is! CodeLine || !inChangeOf(row, taken)) return null;
-    final number = numberAt(row.line, taken.side);
-    if (number == null) return null;
+    if (row == null || !inChangeOf(row, taken)) return null;
+    final own = notedAt(row, taken.side);
+    if (own == null) return null;
     return (
       file: taken.file,
-      first: math.min(taken.first, number),
-      last: math.max(taken.last, number),
+      first: math.min(taken.first, own.first),
+      last: math.max(taken.last, own.last),
       side: taken.side,
     );
   }
@@ -4022,6 +4654,22 @@ class _ReviewCodeState extends State<ReviewCode>
     final widening =
         HardwareKeyboard.instance.isShiftPressed && widget.composing;
     _lineAction(row, widening: widening)?.call();
+  }
+
+  /// A click on [row], a page's block, past its gutter: Ctrl+click, ⌘-click on
+  /// macOS, starts a note on its lines; any other does as on a line.
+  void _tapBlock(CodeBlock row) {
+    if (_dragged) return;
+    if (primaryHeld()) {
+      if (linesOfRows([row], 0, 0) case final lines?) {
+        widget.onNote?.call(lines);
+      }
+      return;
+    }
+    _blockAction(
+      row,
+      widening: HardwareKeyboard.instance.isShiftPressed && widget.composing,
+    )?.call();
   }
 
   VoidCallback? _lineAction(CodeLine row, {bool widening = false}) {
@@ -4349,7 +4997,7 @@ class _ReviewCodeState extends State<ReviewCode>
       taken: isIn(row, taken) ? kindColourOf(widget.takenKind, palette) : null,
       span: span,
       rows: widget.layout.rowsAt(row),
-      sideways: widget.wraps ? null : _sideways,
+      sideways: widget.wraps || row.onPage ? null : _sideways,
       marks: marks,
       advance: widget.layout.wrap.advance,
       under: _under,
@@ -4405,6 +5053,21 @@ class _ReviewCodeState extends State<ReviewCode>
           // The cursor's line's end, its blame, built again each time.
           _endsWithCursor(row) ? Object() : null,
         );
+      case CodeBlock(:final change):
+        return (
+          row.drawn(diffs: widget.onDiff != null),
+          change != null && widget.marked.contains(change.id),
+          change == null ? null : widget.lightOf?.call(change),
+          change == null ? null : widget.diffOf?.call(change),
+          blockFadedIn(widget.bright, row, widget.written),
+          _came.of(row.file.path),
+          row.isOf(widget.front),
+          row.marks(widget.front),
+          _ringOf(row, palette),
+          isIn(row, taken) ? widget.takenKind : null,
+          widget.layout.page,
+          widget.layout.across,
+        );
       // Its place draws it, as it stands each time the code builds.
       case CodePeek() || CodeAside():
         return Object();
@@ -4443,6 +5106,68 @@ class _ReviewCodeState extends State<ReviewCode>
       default:
         return (row, palette, widget.language);
     }
+  }
+
+  /// [row], a page's block, as the code draws it, in its change's marks as a
+  /// line is ([_lineOf]).
+  Widget _blockOf(
+    CodeBlock row,
+    CodeLines? taken,
+    Palette palette, {
+    Widget? over,
+  }) {
+    final page = widget.layout.page;
+    if (page == null) return const SizedBox.shrink();
+    final change = row.change;
+    final marked = change != null && widget.marked.contains(change.id);
+    final look = lookIn(
+      change,
+      row.kind,
+      marked: marked,
+      accepted: row.accepted,
+      lightOf: widget.lightOf,
+      diffOf: widget.diffOf,
+    );
+    return ReviewBlockRow(
+      row: row,
+      look: page,
+      across: widget.layout.across,
+      over: over,
+      marked: marked,
+      light: look.light,
+      accepted: look.accepted,
+      check: look.check,
+      ends: endsOf(
+        row.says(diffs: widget.onDiff != null),
+        onDiff: (shows) => widget.onDiff?.call(change!, shows),
+      ),
+      faded: blockFadedIn(widget.bright, row, widget.written),
+      fading: _came.of(row.file.path),
+      front: row.isOf(widget.front),
+      boxInFront: row.marks(widget.front),
+      ringed: _ringOf(row, palette),
+      taken: isIn(row, taken) ? kindColourOf(widget.takenKind, palette) : null,
+      under: _under,
+      notes: widget.onNote != null,
+      onMark: (marked) => widget.onMark(change!, marked),
+      onTap: () => _tapBlock(row),
+      onActivate: _blockAction(row) == null
+          ? null
+          : () => _blockAction(row)?.call(),
+    );
+  }
+
+  /// What a click on [row], a page's block, does, as on a line of its change
+  /// ([_lineAction]).
+  VoidCallback? _blockAction(CodeBlock row, {bool widening = false}) {
+    if (_ringedOf(row) case (:final lines, kind: _)? when !widening) {
+      final open = widget.onRinged;
+      return open == null ? null : () => open(lines);
+    }
+    return switch (row.change) {
+      final change? => () => widget.onStand(change),
+      null => null,
+    };
   }
 
   /// What the cursor's line ends with takes past its text, as the layout
@@ -4567,13 +5292,16 @@ class _ReviewCodeState extends State<ReviewCode>
           layout: widget.layout,
           id: row.id,
           child: Padding(
-            padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
+            padding: EdgeInsets.only(left: _threadStart(thread), right: 28),
             // As tall as what it shows, never the room it's given.
             child: Align(
               alignment: Alignment.topLeft,
               heightFactor: 1,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: threadWidest),
+                constraints: BoxConstraints(
+                  // Its end level with one's under a line.
+                  maxWidth: threadWidest - (_threadStart(thread) - _gutterEnd),
+                ),
                 child: CardInCode(
                   layout: widget.layout,
                   id: row.id,
@@ -4828,7 +5556,9 @@ class _ReviewCodeState extends State<ReviewCode>
     final at = _rowAt(y);
     if (at == null) return null;
     for (var index = at; index < rows.length; index++) {
-      if (CodeCursor.readable(rows[index])) return index;
+      if (CodeCursor.readable(rows[index]) || rows[index] is CodeBlock) {
+        return index;
+      }
     }
     return null;
   }
@@ -4848,7 +5578,9 @@ class _ReviewCodeState extends State<ReviewCode>
     for (var pass = 0; pass < 3; pass++) {
       final index = _lineUnder(widget.metrics.top + kept * codeLineHeight);
       if (index == null) return null;
-      final row = widget.layout.rows[index] as CodeLine;
+      final row = widget.layout.rows[index];
+      // A page keeps no scope over its blocks: its headings scroll as they are.
+      if (row is! CodeLine) return (index: index, scopes: const [], text: null);
       final side = sideOf(row.line);
       final number = numberAt(row.line, side)!;
       final text = widget.textOf?.call(row.file, side);
@@ -4883,15 +5615,7 @@ class _ReviewCodeState extends State<ReviewCode>
         line: now.number,
         offset: now.offset,
       ),
-      (null, final top?) => switch (rows[top.index]) {
-        final CodeLine row => (
-          file: row.file,
-          side: sideOf(row.line),
-          line: numberAt(row.line, sideOf(row.line))!,
-          offset: null,
-        ),
-        _ => null,
-      },
+      (null, final top?) => codeWhereOf(rows[top.index]),
       _ => null,
     };
     // As the code scrolls, what it reads from is told once it stops, so
@@ -5009,124 +5733,141 @@ class _ReviewCodeState extends State<ReviewCode>
 
   /// [row] as the code draws it, [taken] the lines a new note takes; a
   /// thread inline its box draws ([_builtRow]).
-  Widget _drawnRow(CodeRow row, CodeLines? taken, Palette palette) =>
-      switch (row) {
-        CodeThread() => const SizedBox.shrink(),
-        final CodeAside aside =>
-          widget.asideOf?.call(aside) ?? const SizedBox.shrink(),
-        // At a thread's indent, as tall as a folded thread's line.
-        final CodePile pile => Padding(
-          padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
-          child: ReviewPileRow(
-            pile: pile,
-            onTap: () => widget.onPile?.call(pile.file.path),
+  Widget _drawnRow(
+    CodeRow row,
+    CodeLines? taken,
+    Palette palette,
+  ) => switch (row) {
+    CodeThread() => const SizedBox.shrink(),
+    final CodeAside aside =>
+      widget.asideOf?.call(aside) ?? const SizedBox.shrink(),
+    // At a thread's indent, as tall as a folded thread's line.
+    final CodePile pile => Padding(
+      padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
+      child: ReviewPileRow(
+        pile: pile,
+        onTap: () => widget.onPile?.call(pile.file.path),
+      ),
+    ),
+    // A change's removed lines too thin to read as they fold, past
+    // those the view can show, drawn as their ground (A163).
+    final CodeFolding folding => CodeRealSize(
+      child: ReviewFoldingGround(
+        row: folding,
+        stands: (widget.layout.restOf(folding) / widget.layout.metrics.line)
+            .round(),
+        light: lookOf(
+          folding.first,
+          marked: widget.marked.contains(folding.change.id),
+          lightOf: widget.lightOf,
+          diffOf: widget.diffOf,
+        ).light,
+        faded: fadedIn(widget.bright, folding.first, widget.written),
+        fading: _came.of(folding.first.file.path),
+      ),
+    ),
+    // Growing from under its line, cut at its foot, as tall as it
+    // stands as it settles shorter into what it read, and as tall as
+    // what it read as it settles taller; a click outside it closes it,
+    // as a popover's does.
+    final CodePeek peek => TapRegion(
+      groupId: widget.popups,
+      onTapOutside: (_) => widget.popups.close(),
+      child: ListenableBuilder(
+        listenable: peek.settle,
+        builder: (context, child) => ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            minHeight: 0,
+            maxHeight: widget.layout.cardOf(peek),
+            child: child,
           ),
         ),
-        // A change's removed lines too thin to read as they fold, past
-        // those the view can show, drawn as their ground (A163).
-        final CodeFolding folding => CodeRealSize(
-          child: ReviewFoldingGround(
-            row: folding,
-            stands: (widget.layout.restOf(folding) / widget.layout.metrics.line)
-                .round(),
-            light: lookOf(
-              folding.first,
-              marked: widget.marked.contains(folding.change.id),
-              lightOf: widget.lightOf,
-              diffOf: widget.diffOf,
-            ).light,
-            faded: fadedIn(widget.bright, folding.first, widget.written),
-            fading: _came.of(folding.first.file.path),
-          ),
+        child: widget.peekOf?.call(peek) ?? const SizedBox.shrink(),
+      ),
+    ),
+    final CodeHead head => CodeRealSize(
+      child: ReviewHeadRow(
+        head,
+        symbol: widget.language.symbolOf(head.file, head.first),
+        rise: widget.riseOf?.call(head.file.path),
+      ),
+    ),
+    final CodeFold fold => CodeRealSize(
+      child: ReviewFoldRow(
+        fold,
+        ground: widget.ground,
+        scope: _scopeOf(fold),
+        pointer: true,
+        onOpen: (how) => _openFold(fold, how),
+      ),
+    ),
+    final CodeComing coming => CodeRealSize(
+      child: ReviewComingRow(
+        coming,
+        of: widget.comingOf?.call(coming.file.path),
+      ),
+    ),
+    final CodeFileEnd end => CodeRealSize(child: ReviewFileEndRow(end)),
+    final CodeReviewed reviewed => CodeRealSize(
+      child: ReviewRemovedRow(
+        reviewed,
+        onMark: (marks) => widget.onMark(reviewed.change, marks),
+        onDiff: () => widget.onOpen(reviewed),
+      ),
+    ),
+    final CodeFoldedFile folded => CodeRealSize(
+      child: ReviewFoldRow(
+        folded,
+        ground: widget.ground,
+        box: _boxOf(
+          folded,
+          marked: widget.marked,
+          front: widget.front,
+          onMark: widget.onMark,
         ),
-        // Growing from under its line, cut at its foot, as tall as it
-        // stands as it settles shorter into what it read, and as tall as
-        // what it read as it settles taller; a click outside it closes it,
-        // as a popover's does.
-        final CodePeek peek => TapRegion(
-          groupId: widget.popups,
-          onTapOutside: (_) => widget.popups.close(),
-          child: ListenableBuilder(
-            listenable: peek.settle,
-            builder: (context, child) => ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.topCenter,
-                minHeight: 0,
-                maxHeight: widget.layout.cardOf(peek),
-                child: child,
-              ),
-            ),
-            child: widget.peekOf?.call(peek) ?? const SizedBox.shrink(),
-          ),
-        ),
-        final CodeHead head => CodeRealSize(
-          child: ReviewHeadRow(
-            head,
-            symbol: widget.language.symbolOf(head.file, head.first),
-            rise: widget.riseOf?.call(head.file.path),
-          ),
-        ),
-        final CodeFold fold => CodeRealSize(
-          child: ReviewFoldRow(
-            fold,
-            ground: widget.ground,
-            scope: _scopeOf(fold),
-            pointer: true,
-            onOpen: (how) => _openFold(fold, how),
-          ),
-        ),
-        final CodeComing coming => CodeRealSize(
-          child: ReviewComingRow(
-            coming,
-            of: widget.comingOf?.call(coming.file.path),
-          ),
-        ),
-        final CodeFileEnd end => CodeRealSize(child: ReviewFileEndRow(end)),
-        final CodeReviewed reviewed => CodeRealSize(
-          child: ReviewRemovedRow(
-            reviewed,
-            onMark: (marks) => widget.onMark(reviewed.change, marks),
-            onDiff: () => widget.onOpen(reviewed),
-          ),
-        ),
-        final CodeFoldedFile folded => CodeRealSize(
-          child: ReviewFoldRow(
-            folded,
-            ground: widget.ground,
-            box: _boxOf(
-              folded,
-              marked: widget.marked,
-              front: widget.front,
-              onMark: widget.onMark,
-            ),
-            onOpen: (_) => widget.onOpen(folded),
-          ),
-        ),
-        // A line stands in one way, folding, opening or not, so that what
-        // it draws keeps its own fades as it folds away or into its divider
-        // and stays built as a fold opens: cut to its height, the divider
-        // fading in over the line it folds into; at its inset.
-        final CodeLine row => _lineIn(
+        onOpen: (_) => widget.onOpen(folded),
+      ),
+    ),
+    // A page's block, as a line does: what moves of it is cut to its
+    // height, the divider fading in over the one it folds into.
+    final CodeBlock row => _blockIn(
+      row,
+      rest: widget.layout.restOf(row),
+      block: () => _blockOf(
+        row,
+        taken,
+        palette,
+        over: _dividerOver(
           row,
-          rest: widget.layout.restOf(row),
-          line: () => _lineOf(
-            row,
-            taken,
-            palette,
-            over: _dividerOver(
-              row,
-              (reviewed) => InZoom(
-                factor: codeScale,
-                child: ReviewRemovedRow(
-                  reviewed,
-                  onMark: (_) {},
-                  onDiff: () {},
-                ),
-              ),
-            ),
+          (reviewed) => InZoom(
+            factor: codeScale,
+            child: ReviewRemovedRow(reviewed, onMark: (_) {}, onDiff: () {}),
           ),
         ),
-      };
+      ),
+    ),
+    // A line stands in one way, folding, opening or not, so that what
+    // it draws keeps its own fades as it folds away or into its divider
+    // and stays built as a fold opens: cut to its height, the divider
+    // fading in over the line it folds into; at its inset.
+    final CodeLine row => _lineIn(
+      row,
+      rest: widget.layout.restOf(row),
+      line: () => _lineOf(
+        row,
+        taken,
+        palette,
+        over: _dividerOver(
+          row,
+          (reviewed) => InZoom(
+            factor: codeScale,
+            child: ReviewRemovedRow(reviewed, onMark: (_) {}, onDiff: () {}),
+          ),
+        ),
+      ),
+    ),
+  };
 }
 
 /// Whether [row] stands in from its code's edges, or with corners of its
@@ -5161,18 +5902,47 @@ Widget _lineIn(
   );
 }
 
+/// [block], [row]'s, a page's, as its box holds it, [rest] tall at rest: as it
+/// is, or, while it moves, drawn whole from the row's top and cut at its foot,
+/// built once a fold that opens gives it room.
+Widget _blockIn(
+  CodeBlock row, {
+  required double rest,
+  required Widget Function() block,
+}) {
+  if (!row.moves) return block();
+  Widget whole() => ClipRect(
+    child: OverflowBox(
+      alignment: Alignment.topCenter,
+      minHeight: 0,
+      maxHeight: math.max(rest, codeFoldHeight),
+      child: block(),
+    ),
+  );
+  return row.opens == null ? whole() : CodeOpened(builder: whole);
+}
+
 /// Whether [row] is the line its change's divider fades in over as the
 /// change folds into it.
-bool _foldsIntoDivider(CodeRow row) =>
-    row is CodeLine && row.divider && row.folding != null && row.change != null;
+bool _foldsIntoDivider(CodeRow row) => switch (row) {
+  CodeLine(divider: true, folding: _?, change: _?) ||
+  CodeBlock(divider: true, folding: _?, change: _?) => true,
+  _ => false,
+};
 
 /// The divider [row]'s change folds into, as [draw] draws it, fading in over
-/// the line; none for any other line.
-Widget? _dividerOver(CodeLine row, Widget Function(CodeReviewed) draw) =>
+/// the line, or the page's block; none for any other row.
+Widget? _dividerOver(CodeRow row, Widget Function(CodeReviewed) draw) =>
     switch (row) {
-      CodeLine(divider: true, :final folding?, :final change?) => _DividerOver(
+      CodeLine(divider: true, :final folding?, :final change?, :final same) ||
+      CodeBlock(
+        divider: true,
+        :final folding?,
+        :final change?,
+        :final same,
+      ) => _DividerOver(
         folding: folding,
-        child: draw(CodeReviewed(row.file, change, same: row.same)),
+        child: draw(CodeReviewed(row.file, change, same: same)),
       ),
       _ => null,
     };
@@ -5470,7 +6240,7 @@ class ReviewFoldRow extends StatelessWidget {
   /// their way, as their rows stand empty until their bars show.
   Widget _foldOf(BuildContext context, CodeFold fold, Palette palette) {
     if (fold.coming) return const SizedBox.expand();
-    final count = fold.lines;
+    final count = fold.hides ?? fold.lines;
     final lines = '${withThousands(count)} ${nounOf(count, 'line')}';
     final few = count <= codeFoldStep;
     // A step's words: how many lines it opens, where a pointer reaches the
@@ -6607,6 +7377,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.boxed = false,
     this.plussed = false,
     this.over = 0,
+    this.block,
     this.onTap,
     this.onDown,
     this.onActivate,
@@ -6616,6 +7387,11 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.letsThrough = false,
     this.gestures,
   });
+
+  /// How a block of a page stands in it, in place of a line's rows: how
+  /// [LineBlock.tall], its one text as tall as it; and its first line, which
+  /// its box, its sign and its + stand level with. None for a line.
+  final LineBlock? block;
 
   final Color? ground;
   final TextSpan number;
@@ -6731,6 +7507,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     boxed: boxed,
     plussed: plussed,
     over: over,
+    block: block,
     onTap: onTap,
     onDown: onDown,
     onActivate: onActivate,
@@ -6749,6 +7526,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..boxed = boxed
         ..plussed = plussed
         ..over = over
+        ..block = block
         ..onTap = onTap
         ..onDown = onDown
         ..onActivate = onActivate
@@ -6777,6 +7555,11 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..band = band
         ..accepted = accepted;
 }
+
+/// How a page's block stands as a line's one piece ([LinePaint.block]), in its
+/// own pixels: its height, and where its first line stands down it, and how
+/// tall.
+typedef LineBlock = ({double tall, double first, double line});
 
 class _LineSlot extends ContainerBoxParentData<RenderBox> {}
 
@@ -6807,7 +7590,40 @@ class CodeGutter {
     required this.sign,
     required this.row,
     required this.end,
+    this.past = 0,
+    this.barWide = 2,
+    this.barPast = 0,
   });
+
+  /// A Markdown file's page's on the desktop (design page 143's `.bk`): the
+  /// code's box, the sign in the numbers' place, with no number, and its words
+  /// further in; the bar of the change in front of you before the sign.
+  static const page = CodeGutter._(
+    boxFrom: 0,
+    box: _boxColumn,
+    number: 32,
+    numberPad: 0,
+    sign: _signColumn,
+    past: 12,
+    row: codeLinePixels,
+    end: 20,
+    barWide: 1.4,
+    barPast: 26,
+  );
+
+  /// The same page's on the phone: the phone's box, the sign after it, and its
+  /// words from there, with none of the room its lines leave their numbers, for
+  /// the words to have its width.
+  static const phonePage = CodeGutter._(
+    boxFrom: 4,
+    box: 13,
+    number: 2,
+    numberPad: 0,
+    sign: ReviewPhoneCode.signColumn,
+    past: 5,
+    row: ReviewPhoneCode.lineHeight,
+    end: 12,
+  );
 
   /// The desktop's (`.cl`), at the review's real size ([codeScale]).
   static const desktop = CodeGutter._(
@@ -6836,11 +7652,19 @@ class CodeGutter {
   final double number;
   final double numberPad;
   final double sign;
+
+  /// The room between its sign and its text.
+  final double past;
   final double row;
   final double end;
 
+  /// How wide its bar stands ([LinePaint.bar]), and how far before its text it
+  /// ends.
+  final double barWide;
+  final double barPast;
+
   /// Where its text starts across the line.
-  double get textStart => boxFrom + box + number + sign;
+  double get textStart => boxFrom + box + number + sign + past;
 
   /// This with its numbers' and signs' columns and its rows [times] as
   /// large, as the phone's text grows; its box stays.
@@ -6852,8 +7676,11 @@ class CodeGutter {
           number: number * times,
           numberPad: numberPad,
           sign: sign * times,
+          past: past,
           row: row * times,
           end: end,
+          barWide: barWide,
+          barPast: barPast,
         );
 }
 
@@ -6898,6 +7725,7 @@ class RenderCodeLine extends RenderBox
     this._boxed = false,
     this._plussed = false,
     this._over = 0,
+    this._block,
     this.onTap,
     this.onDown,
     this._onActivate,
@@ -7170,6 +7998,20 @@ class RenderCodeLine extends RenderBox
     markNeedsLayout();
   }
 
+  LineBlock? _block;
+  set block(LineBlock? value) {
+    if (value == _block) return;
+    _block = value;
+    markNeedsLayout();
+  }
+
+  /// How far down it what's in its gutter stands, [tall] itself: level with a
+  /// line's first row, or a block's first line.
+  double _levelOf(double tall) => switch (_block) {
+    (tall: _, :final first, :final line) => first + (line - tall) / 2,
+    null => (_gutter.row - tall) / 2,
+  };
+
   VoidCallback? onTap;
   PointerDownEventListener? onDown;
 
@@ -7285,7 +8127,8 @@ class RenderCodeLine extends RenderBox
     final gutter = _gutter;
     final row = gutter.row;
     final within = _zoom == 1 ? constraints : constraints / _zoom;
-    _own = within.constrain(Size(within.maxWidth, _texts * row));
+    final block = _block;
+    _own = within.constrain(Size(within.maxWidth, block?.tall ?? _texts * row));
     size = _zoom == 1 ? _own : constraints.constrain(_own * _zoom);
     _number.layout();
     _sign.layout(minWidth: gutter.sign, maxWidth: gutter.sign);
@@ -7293,6 +8136,11 @@ class RenderCodeLine extends RenderBox
     // text, its first past its [_lead], those after it under its indent.
     final room = math.max(0.0, _own.width - gutter.textStart - gutter.end);
     for (final (at, text) in _rows.indexed) {
+      if (block != null) {
+        text.layout(BoxConstraints.tight(Size(room, block.tall)));
+        (text.parentData! as _LineSlot).offset = Offset(gutter.textStart, 0);
+        continue;
+      }
       final inset = math.min(at == 0 ? _lead : _hang, room);
       text.layout(
         BoxConstraints.tightFor(width: room - inset),
@@ -7311,14 +8159,14 @@ class RenderCodeLine extends RenderBox
       );
       (box.parentData! as _LineSlot).offset = Offset(
         gutter.boxFrom + (gutter.box - box.size.width) / 2,
-        (row - box.size.height) / 2,
+        _levelOf(box.size.height),
       );
     }
     if (plus != null) {
       plus.layout(const BoxConstraints(), parentUsesSize: true);
-      (plus.parentData! as _LineSlot).offset = const Offset(
+      (plus.parentData! as _LineSlot).offset = Offset(
         NotePlus.left,
-        NotePlus.top,
+        _levelOf(NotePlus.side),
       );
     }
     over?.layout(BoxConstraints.tight(Size(_own.width, _over)));
@@ -7473,9 +8321,9 @@ class RenderCodeLine extends RenderBox
     if (_bar case final bar?) {
       context.canvas.drawRect(
         Rect.fromLTWH(
-          offset.dx + _gutter.textStart - 2,
+          offset.dx + _gutter.textStart - _gutter.barPast - _gutter.barWide,
           offset.dy,
-          2,
+          _gutter.barWide,
           _own.height,
         ),
         Paint()..color = bar,
@@ -7551,7 +8399,7 @@ class RenderCodeLine extends RenderBox
       offset +
           Offset(
             numbers + gutter.number - gutter.numberPad - _number.width,
-            (gutter.row - _number.height) / 2,
+            _levelOf(_number.height),
           ),
     );
   }
@@ -7564,7 +8412,7 @@ class RenderCodeLine extends RenderBox
       offset +
           Offset(
             gutter.boxFrom + gutter.box + gutter.number,
-            (gutter.row - _sign.height) / 2,
+            _levelOf(_sign.height),
           ),
     );
   }
@@ -8864,7 +9712,11 @@ Color kindColourOf(ReviewBox kind, Palette palette) => switch (kind) {
 /// shaded in that colour over its own ground, the code's, an added line's
 /// or a removed one's, the whole range (page 93's `.cr.noted`).
 Color notedGround(ReviewLine line, Palette palette, Color colour) =>
-    Color.alphaBlend(colour.withValues(alpha: _notedShare), switch (line.kind) {
+    notedOver(line.kind, palette, colour);
+
+/// The same, of a line of a [kind], or a block of a page.
+Color notedOver(ReviewLineKind kind, Palette palette, Color colour) =>
+    Color.alphaBlend(colour.withValues(alpha: _notedShare), switch (kind) {
       ReviewLineKind.added => addedGround(palette),
       ReviewLineKind.removed => removedGround(palette),
       ReviewLineKind.context => palette.codeInks.ground,
@@ -8929,9 +9781,26 @@ lookOf(
   required bool marked,
   Animation<double>? Function(ReviewChange change)? lightOf,
   Animation<double>? Function(ReviewChange change)? diffOf,
+}) => lookIn(
+  row.change,
+  row.line.kind,
+  marked: marked,
+  accepted: row.accepted,
+  lightOf: lightOf,
+  diffOf: diffOf,
+);
+
+/// How a line of [change], or a block of its page, is drawn ([lookOf]), of its
+/// [kind] in it, [accepted] or not.
+({Animation<double> light, Animation<double> accepted, Animation<double> check})
+lookIn(
+  ReviewChange? change,
+  ReviewLineKind kind, {
+  required bool marked,
+  required bool accepted,
+  Animation<double>? Function(ReviewChange change)? lightOf,
+  Animation<double>? Function(ReviewChange change)? diffOf,
 }) {
-  final change = row.change;
-  final kind = row.line.kind;
   final moving = change == null ? null : lightOf?.call(change);
   final check = switch (moving) {
     final light? => markedOf(light),
@@ -8945,7 +9814,7 @@ lookOf(
     accepted: kind != ReviewLineKind.added
         ? ReviewCode.asDiff
         : diffOf?.call(change) ??
-              (row.accepted ? ReviewCode.asAccepted : ReviewCode.asDiff),
+              (accepted ? ReviewCode.asAccepted : ReviewCode.asDiff),
     check: check,
   );
 }
@@ -9376,6 +10245,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
 
   /// Its lines' gutter, as large as its type stands.
   CodeGutter _gutter = CodeGutter.phone;
+  CodeGutter _pageGutter = CodeGutter.phonePage;
 
   @override
   void initState() {
@@ -9504,11 +10374,35 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       ..ensureVisualUpdate();
   }
 
-  bool _userScrolled(UserScrollNotification scrolled) {
-    if (scrolled.depth == 0 && scrolled.direction != ScrollDirection.idle) {
+  bool _scrolled(ScrollNotification scrolled) {
+    if (scrolled.depth != 0) return false;
+    if (scrolled case UserScrollNotification(
+      :final direction,
+    ) when direction != ScrollDirection.idle) {
       _scrolledOff = true;
     }
+    if (scrolled is ScrollEndNotification) _tellWhere();
     return false;
+  }
+
+  /// Tells where the code reads from ([CodeCursor.where]), its first line in
+  /// view, or its page's block, as the desktop's does: once it stands, by which
+  /// its head's buttons are its file's.
+  void _tellWhere() {
+    final cursor = widget.cursor;
+    if (cursor == null) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted || !widget.scroll.hasClients) return;
+        final position = widget.scroll.position;
+        if (!position.hasPixels || position.isScrollingNotifier.value) return;
+        final layout = widget.layout;
+        final top = layout.rowInView(layout.metrics.top, position.pixels);
+        cursor.where.value = top == null
+            ? null
+            : layout.rows.skip(top).map(codeWhereOf).nonNulls.firstOrNull;
+      })
+      ..ensureVisualUpdate();
   }
 
   /// Its rows stood anew, whoever laid them out: the place it stands in,
@@ -9555,14 +10449,44 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     );
   }
 
-  /// Whether a new note takes [row]'s line, or a finger holds it.
-  bool _takes(CodeLine row) => isIn(row, _held ?? widget.taken);
+  /// What [row], a page's block, is drawn from, as [_drawnFrom] says a line's.
+  Object _blockDrawnFrom(CodeBlock row, Palette palette) {
+    final change = row.change;
+    return (
+      row.drawn(diffs: widget.onDiff != null),
+      change == null
+          ? null
+          : (
+              widget.marked.contains(change.id),
+              row.marks(widget.front),
+              widget.lightOf?.call(change),
+              widget.diffOf?.call(change),
+            ),
+      blockFadedIn(widget.bright, row, widget.written),
+      _came.of(row.file.path),
+      _threadOn(row),
+      widget.cursor?.at?.row == row.id,
+      _takes(row) ? widget.takenKind : null,
+      widget.onNote == null,
+      widget.layout.page,
+      widget.layout.across,
+      palette,
+    );
+  }
+
+  /// Whether a new note takes [row], a line or a page's block, or a finger holds
+  /// it.
+  bool _takes(CodeRow row) => isIn(row, _held ?? widget.taken);
 
   /// [row] in its box, as it moves; a line's as built last while what it's
   /// drawn from stands.
   Widget _builtRow(CodeRow row, double column, Palette palette) {
-    if (row is! CodeLine) return _boxed(row, column, palette);
-    final drawn = _drawnFrom(row, column, palette);
+    final drawn = switch (row) {
+      final CodeLine line => _drawnFrom(line, column, palette),
+      final CodeBlock block => _blockDrawnFrom(block, palette),
+      _ => null,
+    };
+    if (drawn == null) return _boxed(row, column, palette);
     final kept = _built[row.id];
     if (kept != null && kept.drawn == drawn) return kept.widget;
     final built = _boxed(row, column, palette);
@@ -9631,6 +10555,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     final ends = codeEndsIn(around, scaler);
     final grown = TextSize.times(context, ReviewPhoneCode._size);
     _gutter = CodeGutter.phone.grownBy(grown);
+    _pageGutter = CodeGutter.phonePage.grownBy(grown);
     _measured = (scaler, around, column, head, ends, grown);
     return (column, head, ends, grown);
   }
@@ -9672,9 +10597,61 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     );
   }
 
-  /// The thread of yours on [row]'s line, the first of them; none for none.
-  String? _threadOn(CodeLine row) =>
+  /// The thread of yours on [row], a line or a page's block, the first of them;
+  /// none for none.
+  String? _threadOn(CodeRow row) =>
       widget.notes.where((each) => isIn(row, each.lines)).firstOrNull?.note;
+
+  /// [row], a page's block, as the phone draws it: as the desktop's
+  /// ([ReviewBlockRow]), at the phone's width and in its gutter, held and tapped
+  /// as a line of its code is.
+  Widget _blockOf(CodeBlock row, Palette palette, {Widget? over}) {
+    final page = widget.layout.page;
+    if (page == null) return const SizedBox.shrink();
+    final change = row.change;
+    final marked = change != null && widget.marked.contains(change.id);
+    final look = lookIn(
+      change,
+      row.kind,
+      marked: marked,
+      accepted: row.accepted,
+      lightOf: widget.lightOf,
+      diffOf: widget.diffOf,
+    );
+    final thread = _threadOn(row);
+    final open = thread == null ? null : () => widget.onThread(thread);
+    final lines = linesOfRows([row], 0, 0);
+    return ReviewBlockRow(
+      row: row,
+      look: page,
+      across: widget.layout.across,
+      over: over,
+      overTall: widget.layout.metrics.fold,
+      marked: marked,
+      light: look.light,
+      accepted: look.accepted,
+      check: look.check,
+      ends: endsOf(
+        row.says(diffs: widget.onDiff != null),
+        onDiff: (shows) => widget.onDiff?.call(change!, shows),
+      ),
+      faded: blockFadedIn(widget.bright, row, widget.written),
+      fading: _came.of(row.file.path),
+      front: row.isOf(widget.front),
+      boxInFront: row.marks(widget.front),
+      barred: thread != null,
+      stoodOn: widget.cursor?.at?.row == row.id,
+      ringed: null,
+      taken: _takes(row) ? kindColourOf(widget.takenKind, palette) : null,
+      onMark: (marked) => widget.onMark(change!, marked),
+      onTap: open,
+      onActivate: open,
+      onDown: (event) => _pressed = (event.pointer, row.id),
+      onHold: widget.onNote == null || lines == null
+          ? null
+          : () => widget.onNote?.call(lines),
+    );
+  }
 
   Widget _lineOf(CodeLine row, double column, Palette palette, {Widget? over}) {
     final lines = linesOfRows([row], 0, 0);
@@ -9731,7 +10708,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       stoodOn: widget.cursor?.at?.row == row.id,
       taken: _takes(row) ? kindColourOf(widget.takenKind, palette) : null,
       indent: column,
-      across: widget.wraps ? null : widget.across,
+      across: widget.wraps || row.onPage ? null : widget.across,
       onMark: (marked) {
         if (row.change case final change?) widget.onMark(change, marked);
       },
@@ -9786,8 +10763,16 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                 ),
                 ends: ends,
                 across: room.maxWidth - widget.indent.horizontal,
+                page: PageLook(
+                  palette: palette,
+                  scaler: scaler,
+                  ends: ends,
+                  gutter: _pageGutter,
+                  zoom: 1,
+                ),
               );
               listBuilt(room.maxHeight);
+              _tellWhere();
               final rows = layout.rows;
               // Its lines unwrapped, it scrolls sideways as far as its
               // widest; wrapped, not at all, its list standing in the same
@@ -9814,8 +10799,8 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   },
                   onHeld: (lines) => setState(() => _held = lines),
                   onNote: widget.onNote,
-                  child: NotificationListener<UserScrollNotification>(
-                    onNotification: _userScrolled,
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _scrolled,
                     child: CodeRestsOn(
                       layout: layout,
                       child: CustomScrollView(
@@ -9892,6 +10877,23 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     return switch (row) {
       // The phone's threads stand in its sheet (A103).
       CodePeek() || CodeThread() || CodePile() => const SizedBox.shrink(),
+      final CodeBlock row => _blockIn(
+        row,
+        rest: widget.layout.restOf(row),
+        block: () => _blockOf(
+          row,
+          palette,
+          over: _dividerOver(
+            row,
+            (reviewed) => ReviewRemovedRow(
+              reviewed,
+              gutter: _gutter,
+              onMark: (_) {},
+              onDiff: () {},
+            ),
+          ),
+        ),
+      ),
       final CodeAside aside =>
         widget.asideOf?.call(aside) ?? const SizedBox.shrink(),
       // A change's removed lines too thin to read as they fold, past those
@@ -10217,24 +11219,24 @@ class ReviewPhoneLine extends StatelessWidget {
 /// The lines of [rows] from row [began], the one you began on, to row [to],
 /// over or under it: those of its line's file, at its line's end ([sideOf]),
 /// from the lowest number to the highest, as a drag over the gutter and c
-/// from the code note them (A155; L683), its own always among them; none for
-/// rows of no line.
+/// from the code note them (A155; L683), its own always among them, a page's
+/// block's by its own lines ([notedAt]); none for rows of no line.
 CodeLines? linesOfRows(List<CodeRow> rows, int began, int to) {
   final top = math.min(began, to);
   final foot = math.min(math.max(began, to), rows.length - 1);
   final over = [for (var at = top; at <= foot; at++) rows[at]];
   final first = (began > to ? over.reversed : over)
-      .whereType<CodeLine>()
+      .where((row) => notedSideOf(row) != null)
       .firstOrNull;
   if (first == null) return null;
-  final side = sideOf(first.line);
+  final side = notedSideOf(first)!;
   int? low, high;
   for (final row in over) {
-    if (row is! CodeLine || row.file.path != first.file.path) continue;
-    final number = numberAt(row.line, side);
-    if (number == null) continue;
-    low = low == null || number < low ? number : low;
-    high = high == null || number > high ? number : high;
+    if (row.file.path != first.file.path) continue;
+    final own = notedAt(row, side);
+    if (own == null) continue;
+    low = low == null || own.first < low ? own.first : low;
+    high = high == null || own.last > high ? own.last : high;
   }
   if (low == null || high == null) return null;
   return (file: pathAt(first.file, side), first: low, last: high, side: side);
@@ -10278,8 +11280,9 @@ class ReviewPill extends StatelessWidget {
   static const _marksAs = 'Mark and go to the next';
   static const _restsAs = 'Nothing to mark here';
 
-  /// How wide the code is at the least for the pill's words.
-  static const wordsFrom = 360.0;
+  /// How wide the code is at the least under [context] for the pill's words.
+  static double wordsFromIn(BuildContext context) =>
+      TextSize.wordsFrom(context, 360);
 
   /// How far over the code's foot it stands, and the room the code keeps
   /// under its last row for it.

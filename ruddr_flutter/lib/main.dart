@@ -46,6 +46,7 @@ import 'src/shell/linux_web_kit.dart';
 import 'src/shell/mac_notifications.dart';
 import 'src/shell/mac_presence.dart';
 import 'src/shell/out_of_reach.dart';
+import 'src/shell/page_reads.dart' show ReviewPagesFile;
 import 'src/shell/network_marks.dart';
 import 'src/shell/notifications_off.dart' show OffKeptFile;
 import 'src/shell/pc_network.dart';
@@ -295,6 +296,8 @@ Future<void> main(List<String> given) async {
   final searchEngine = SearchEngineFile.here();
   // Whether the code's long lines wrap on this device (review-speed/p4 n3).
   final codeWrap = CodeWrapFile.here();
+  // How a review reads a Markdown file on this device (A705).
+  final reviewPages = ReviewPagesFile.here();
   // Where its server's WSL isn't here yet, the app puts it in, with your
   // permission, and opens again by itself after a restart it asks for: from
   // a package, by a mark its startup task finds (A465).
@@ -369,6 +372,7 @@ Future<void> main(List<String> given) async {
     livePages: livePages,
     searchEngine: searchEngine,
     codeWrap: codeWrap,
+    reviewPages: reviewPages,
     railChoices: railChoices,
     planTold: planTold,
     barWindows: barWindows,

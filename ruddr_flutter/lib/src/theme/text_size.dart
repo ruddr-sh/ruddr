@@ -43,6 +43,14 @@ abstract final class TextSize {
   static bool larger(BuildContext context) =>
       times(context, FontSizes.m) > 1.01;
 
+  /// How wide a view is at the least under [context] for words that it shows
+  /// from [drawn] wide on at 100 %: wider as its text is larger, on the desktop
+  /// too, so that they give way before they run out of it.
+  static double wordsFrom(BuildContext context, double drawn) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return drawn * math.max(1, scaler.scale(FontSizes.m) / FontSizes.m);
+  }
+
   /// How tall a box stands under [context] that is [drawn] tall at 100 %
   /// around words [fontSize] big, the small type's unless given, their line
   /// [height] times that, and those [under] them when it holds a second line.

@@ -286,10 +286,11 @@ Future<List<String>?> textThen(
   final rows = layout.rows;
   final first = layout.readAt(pixels) ?? layout.rowInView(under, pixels);
   if (first == null) return null;
-  ({CodeLines line, double at})? read(int at) => switch (codeLineOf(rows[at])) {
-    final line? => (line: line, at: layout.inView(at, pixels)),
-    null => null,
-  };
+  ({CodeLines line, double at})? read(int at) =>
+      switch (codeLineOf(rows[at], read: layout.lineReadIn(rows[at]))) {
+        final line? => (line: line, at: layout.inView(at, pixels)),
+        null => null,
+      };
   for (var at = first; at < rows.length; at++) {
     if (at > first && layout.inView(at, pixels) >= tall) break;
     if (read(at) case final line?) return line;
@@ -300,11 +301,13 @@ Future<List<String>?> textThen(
   return null;
 }
 
-/// The line [row] shows, or the first of those a fold does; none for any
-/// other.
-CodeLines? codeLineOf(CodeRow row) {
+/// The line [row] shows, or the first of those a fold does, or a page's block,
+/// unless you [read] another in it; none for any other.
+CodeLines? codeLineOf(CodeRow row, {CodeLineAt? read}) {
   final (side, number) = switch (row) {
+    CodeBlock() when read != null => (read.side, read.number),
     CodeLine(:final line) => (sideOf(line), numberAt(line, sideOf(line))),
+    CodeBlock(:final side, :final number) => (side, number),
     CodeFold(:final side, :final from) => (side, from),
     _ => (CodeSide.head, null),
   };
@@ -329,8 +332,11 @@ int? codeRowShowing(List<CodeRow> rows, CodeLines line) {
   for (final (at, row) in rows.indexed) {
     if (pathAt(row.file, line.side) != line.file) continue;
     over ??= at;
-    if (row is! CodeLine) continue;
-    final number = numberAt(row.line, line.side);
+    final number = switch (row) {
+      CodeLine(line: final its) => numberAt(its, line.side),
+      CodeBlock() => row.linesAt(line.side)?.first,
+      _ => null,
+    };
     if (number == null) continue;
     if (number > line.last) break;
     over = at;

@@ -9975,8 +9975,13 @@ class FakeBackend implements Backend {
   /// server's.
   Future<void>? reviewTextsHeld;
 
-  /// Each review's texts given, by their blobs.
+  /// Whether the texts of a file shown can't be read, as a server's whose git
+  /// failed.
+  bool reviewTextsFail = false;
+
+  /// Each review's texts given, by their blobs; and those that failed.
   final _textsSent = <PageId, Map<String, String>>{};
+  final _textsFailed = <PageId, Set<String>>{};
 
   /// The blob the fake names the text of the file at [path] at [side] by.
   static String _blobOf(String path, CodeSide side) => '${side.name}:$path';
@@ -10033,9 +10038,10 @@ class FakeBackend implements Backend {
       for (final side in CodeSide.values)
         if (_reviewFiles.containsKey((page, _pathAt(file, side), side))) side,
     ];
-    if (sides.every(
-      (side) => sent.containsKey(_blobOf(_pathAt(file, side), side)),
-    )) {
+    final failed = _textsFailed[page] ?? const {};
+    if (sides
+        .map((side) => _blobOf(_pathAt(file, side), side))
+        .every((blob) => sent.containsKey(blob) || failed.contains(blob))) {
       return;
     }
     final texts = {
@@ -10045,7 +10051,11 @@ class FakeBackend implements Backend {
     };
     Future<void> give() async {
       await reviewTextsHeld;
-      sent.addAll(texts);
+      if (reviewTextsFail) {
+        (_textsFailed[page] ??= {}).addAll(texts.keys);
+      } else {
+        sent.addAll(texts);
+      }
       if (_reviews[page] case final now?) _reviewChanges.add(now);
     }
 
@@ -10283,44 +10293,46 @@ class FakeBackend implements Backend {
         ? null
         : _blobOf(_pathAt(file, side), side);
     return Review(
-      page: sent.page,
-      source: sent.source,
-      url: sent.url,
-      title: sent.title,
-      github: sent.github,
-      branch: sent.branch,
-      baseBranch: sent.baseBranch,
-      base: sent.base,
-      head: sent.head,
-      files: (_filesNamed[review.page] ??= Expando())[sent.files] ??= [
-        for (final file in sent.files)
-          ReviewFile(
-            path: file.path,
-            changes: file.changes,
-            status: file.status,
-            from: file.from,
-            generated: file.generated,
-            folded: file.folded,
-            binary: file.binary,
-            folderKey: file.folderKey,
-            folderPath: file.folderPath,
-            uncommitted: file.uncommitted,
-            oldBlob: blobAt(file, CodeSide.base),
-            newBlob: blobAt(file, CodeSide.head),
-            linesIn: file.linesIn,
-          ),
-      ],
-      commits: sent.commits,
-      state: sent.state,
-      code: sent.code,
-      folders: sent.folders,
-      units: sent.units,
-      path: sent.path,
-      wslDistro: sent.wslDistro,
-      linesFailed: sent.linesFailed,
-      lensesFailed: sent.lensesFailed,
-      written: sent.written,
-    ).withTexts(_textsSent[review.page] ?? const {});
+          page: sent.page,
+          source: sent.source,
+          url: sent.url,
+          title: sent.title,
+          github: sent.github,
+          branch: sent.branch,
+          baseBranch: sent.baseBranch,
+          base: sent.base,
+          head: sent.head,
+          files: (_filesNamed[review.page] ??= Expando())[sent.files] ??= [
+            for (final file in sent.files)
+              ReviewFile(
+                path: file.path,
+                changes: file.changes,
+                status: file.status,
+                from: file.from,
+                generated: file.generated,
+                folded: file.folded,
+                binary: file.binary,
+                folderKey: file.folderKey,
+                folderPath: file.folderPath,
+                uncommitted: file.uncommitted,
+                oldBlob: blobAt(file, CodeSide.base),
+                newBlob: blobAt(file, CodeSide.head),
+                linesIn: file.linesIn,
+              ),
+          ],
+          commits: sent.commits,
+          state: sent.state,
+          code: sent.code,
+          folders: sent.folders,
+          units: sent.units,
+          path: sent.path,
+          wslDistro: sent.wslDistro,
+          linesFailed: sent.linesFailed,
+          lensesFailed: sent.lensesFailed,
+          written: sent.written,
+        )
+        .withTexts(_textsSent[review.page] ?? const {})
+        .withTextsFailed(_textsFailed[review.page] ?? const {});
   }
 
   /// [review] as the server sends it in stages (S224), when it
@@ -10421,6 +10433,7 @@ class FakeBackend implements Backend {
       ),
       code: review.code,
       texts: review.texts,
+      textsFailed: review.textsFailed,
       folders: review.folders,
       units: review.units,
       pushes: review.pushes,
