@@ -17,6 +17,7 @@ import '../agents/approval_request.dart' as _icl7p5qt;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../agents/runs_on.dart' as _iqoq7scq;
 import '../approvals/approval_end.dart' as _igfy4vhk;
+import '../chats/call_run.dart' as _ikkby6cv;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../github/issue_given.dart' as _imstufhz;
 import '../machine/disk_trouble.dart' as _ildqwbkd;
@@ -102,6 +103,8 @@ abstract class ChatItem
     this.lead,
     this.runId,
     this.runAt,
+    this.ran,
+    this.encrypted,
     this.sendId,
     required this.at,
   }) : held = held ?? false;
@@ -172,6 +175,8 @@ abstract class ChatItem
     _i22l2xzg.ChatPageLead? lead,
     String? runId,
     int? runAt,
+    _ikkby6cv.CallRun? ran,
+    bool? encrypted,
     String? sendId,
     required DateTime at,
   }) = _ChatItemImpl;
@@ -347,6 +352,14 @@ abstract class ChatItem
             ),
       runId: jsonSerialization['runId'] as String?,
       runAt: jsonSerialization['runAt'] as int?,
+      ran: jsonSerialization['ran'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ikkby6cv.CallRun>(
+              jsonSerialization['ran'],
+            ),
+      encrypted: jsonSerialization['encrypted'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['encrypted']),
       sendId: jsonSerialization['sendId'] as String?,
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
@@ -685,6 +698,17 @@ abstract class ChatItem
 
   final int? runAt;
 
+  /// The subagent this call started, or wrote to (S976): what opens its run. On
+  /// the call, or, as an artifact's address is, on its result by the same
+  /// [toolCallId], which comes once Claude names it. Null for any other item,
+  /// one whose subagent isn't told, and from a server before S976.
+  final _ikkby6cv.CallRun? ran;
+
+  /// Whether this message's words are encrypted by the agent that sent it, so
+  /// that none can be shown (S976): [text] is empty. As Codex's to its
+  /// subagents. Null for any other item.
+  final bool? encrypted;
+
   /// The id the app sent your message with (S307; startup.md, A message
   /// is on its way until a caught-up server confirms or refuses it): on
   /// the line of yours the server typed, once that line proved it, so
@@ -767,6 +791,8 @@ abstract class ChatItem
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
     String? runId,
     int? runAt,
+    _ikkby6cv.CallRun? ran = const _UndefinedChatItem$ran(),
+    bool? encrypted,
     String? sendId,
     DateTime? at,
   });
@@ -1101,6 +1127,16 @@ abstract class ChatItem
                 ) ||
                 other.runAt == runAt) &&
             (identical(
+                  other.ran,
+                  ran,
+                ) ||
+                other.ran == ran) &&
+            (identical(
+                  other.encrypted,
+                  encrypted,
+                ) ||
+                other.encrypted == encrypted) &&
+            (identical(
                   other.sendId,
                   sendId,
                 ) ||
@@ -1181,6 +1217,8 @@ abstract class ChatItem
       lead,
       runId,
       runAt,
+      ran,
+      encrypted,
       sendId,
       at,
     ]);
@@ -1256,6 +1294,8 @@ abstract class ChatItem
       if (lead != null) 'lead': lead?.toJson(),
       if (runId != null) 'runId': runId,
       if (runAt != null) 'runAt': runAt,
+      if (ran != null) 'ran': ran?.toJson(),
+      if (encrypted != null) 'encrypted': encrypted,
       if (sendId != null) 'sendId': sendId,
       'at': at.toJson(),
     };
@@ -1333,6 +1373,8 @@ abstract class ChatItem
       if (lead != null) 'lead': lead?.toJsonForProtocol(),
       if (runId != null) 'runId': runId,
       if (runAt != null) 'runAt': runAt,
+      if (ran != null) 'ran': ran?.toJsonForProtocol(),
+      if (encrypted != null) 'encrypted': encrypted,
       if (sendId != null) 'sendId': sendId,
       'at': at.toJson(),
     };
@@ -1411,6 +1453,11 @@ class _UndefinedChatItem$lead extends _isc.UndefinedSentinel
   const _UndefinedChatItem$lead();
 }
 
+class _UndefinedChatItem$ran extends _isc.UndefinedSentinel
+    implements _ikkby6cv.CallRun {
+  const _UndefinedChatItem$ran();
+}
+
 class _ChatItemImpl extends ChatItem {
   const _ChatItemImpl({
     required String id,
@@ -1478,6 +1525,8 @@ class _ChatItemImpl extends ChatItem {
     _i22l2xzg.ChatPageLead? lead,
     String? runId,
     int? runAt,
+    _ikkby6cv.CallRun? ran,
+    bool? encrypted,
     String? sendId,
     required DateTime at,
   }) : super._(
@@ -1546,6 +1595,8 @@ class _ChatItemImpl extends ChatItem {
          lead: lead,
          runId: runId,
          runAt: runAt,
+         ran: ran,
+         encrypted: encrypted,
          sendId: sendId,
          at: at,
        );
@@ -1623,6 +1674,8 @@ class _ChatItemImpl extends ChatItem {
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
     Object? runId = _Undefined,
     Object? runAt = _Undefined,
+    _ikkby6cv.CallRun? ran = const _UndefinedChatItem$ran(),
+    Object? encrypted = _Undefined,
     Object? sendId = _Undefined,
     DateTime? at,
   }) {
@@ -1728,6 +1781,8 @@ class _ChatItemImpl extends ChatItem {
       lead: lead is _isc.UndefinedSentinel ? this.lead?.copyWith() : lead,
       runId: runId is String? ? runId : this.runId,
       runAt: runAt is int? ? runAt : this.runAt,
+      ran: ran is _isc.UndefinedSentinel ? this.ran?.copyWith() : ran,
+      encrypted: encrypted is bool? ? encrypted : this.encrypted,
       sendId: sendId is String? ? sendId : this.sendId,
       at: at ?? this.at,
     );

@@ -62,7 +62,7 @@
 {"timestamp":"2026-12-29T18:31:10.743Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":18249},"model_context_window":258400}}}
 {"timestamp":"2026-12-29T18:31:12.028Z","type":"response_item","payload":{"type":"custom_tool_call","call_id":"call_dec7649c6cec43d2a42f8a36c829bd11","name":"exec","input":"const r = await tools.exec_command({cmd:\"sleep 3\",yield_time_ms:10000});\ntext(r.output);\n"}}
 {"timestamp":"2026-12-29T18:31:12.045Z","type":"token_usage_record"}
-{"timestamp":"2026-12-29T18:31:15.558Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-c2b54644-1cca-4bd6-9721-d4bf855f05b7","process_id":"74805","command":["/bin/bash","-lc","sleep 3"],"status":"completed","aggregated_output":""}}}
+{"timestamp":"2026-12-29T18:31:15.558Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-c2b54644-1cca-4bd6-9721-d4bf855f05b7","process_id":"74805","command":["/bin/bash","-lc","sleep 3"],"status":"completed","aggregated_output":"","exit_code":0}}}
 {"timestamp":"2026-12-29T18:31:15.588Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_dec7649c6cec43d2a42f8a36c829bd11","output":[{"type":"input_text","text":"Script completed\nWall time 3.4 seconds\nOutput:\n"},{"type":"input_text","text":""}]}}
 {"timestamp":"2026-12-29T18:31:15.607Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":18287},"model_context_window":258400}}}
 {"timestamp":"2026-12-29T18:31:16.854Z","type":"response_item","payload":{"type":"function_call","name":"followup_task","arguments":"{\"target\":\"count_txt\"}","call_id":"call_493124cae0534b9fb3100f497b7b2472"}}
@@ -72,7 +72,7 @@
 {"timestamp":"2026-12-29T18:31:16.930Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":18345},"model_context_window":258400}}}
 {"timestamp":"2026-12-29T18:31:18.298Z","type":"response_item","payload":{"type":"custom_tool_call","call_id":"call_4b8ecf24164f4ba18b756c6111efd4d3","name":"exec","input":"const r = await tools.exec_command({cmd:\"sleep 5\",yield_time_ms:10000});\ntext(r.output);\n"}}
 {"timestamp":"2026-12-29T18:31:18.319Z","type":"token_usage_record"}
-{"timestamp":"2026-12-29T18:31:23.693Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-ed98c46f-9820-4367-8293-ac386cff8ad7","process_id":"8610","command":["/bin/bash","-lc","sleep 5"],"status":"completed","aggregated_output":""}}}
+{"timestamp":"2026-12-29T18:31:23.693Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-ed98c46f-9820-4367-8293-ac386cff8ad7","process_id":"8610","command":["/bin/bash","-lc","sleep 5"],"status":"completed","aggregated_output":"","exit_code":0}}}
 {"timestamp":"2026-12-29T18:31:23.717Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_4b8ecf24164f4ba18b756c6111efd4d3","output":[{"type":"input_text","text":"Script completed\nWall time 5.4 seconds\nOutput:\n"},{"type":"input_text","text":""}]}}
 {"timestamp":"2026-12-29T18:31:23.722Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":18394},"model_context_window":258400}}}
 {"timestamp":"2026-12-29T18:31:24.666Z","type":"response_item","payload":{"type":"function_call","name":"interrupt_agent","arguments":"{\"target\":\"count_txt\"}","call_id":"call_9ec14759d506447ab136ee3cadf3bb09"}}

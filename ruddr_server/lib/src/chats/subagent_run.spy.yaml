@@ -1,0 +1,24 @@
+### What a subagent's run says of itself (S976; design page 150, *What a click
+### opens*). What its agent doesn't tell is null, never guessed.
+class: SubagentRun
+immutable: true
+fields:
+  ### Its own id ([BackgroundRun.id]).
+  id: String
+  ### Its task, as [BackgroundRun.words] has it.
+  words: String?
+  ### Its kind, as its agent names it (`Explore`), and its model by its name
+  ### ([BackgroundRun.model]).
+  agentType: String?
+  model: String?
+  ### The id of the subagent that started it; null for the chat's agent.
+  startedBy: String?
+  ### Since its latest start.
+  since: DateTime?
+  ### Where it is ([SubagentAt.step], [SubagentAt.tokens]).
+  step: ChatStep?
+  tokens: int?
+  ### Null while it runs. One that ended can go on again, under its id.
+  end: RunEnd?
+  ### Whether what it wrote can be read.
+  record: RunRecord

@@ -47,7 +47,7 @@ abstract final class ModelFiles {
     if (type.startsWith('List<')) return [if (!other) valueOf(bare)];
     return switch (bare) {
       'String' => other ? 'low' : 'high',
-      'int' => other ? 2 : 1,
+      'int' || 'Duration' => other ? 2 : 1,
       'bool' => !other,
       'DateTime' =>
         other ? '2026-12-28T10:00:00.000Z' : '2026-12-28T09:00:00.000Z',

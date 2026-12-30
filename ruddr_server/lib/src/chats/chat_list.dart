@@ -23,6 +23,7 @@ import '../transcripts/chat_links.dart' show tellsArtifact;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/last_words.dart';
 import '../transcripts/launch_reads.dart' show LeftRun, RunsNow;
+import '../transcripts/run_ledger.dart';
 import '../transcripts/packed_transcript.dart';
 import '../transcripts/pager.dart';
 import '../transcripts/session_titles.dart';
@@ -144,6 +145,7 @@ final class ChatList {
       ..goalActiveAtEnd = transcripts.goalActiveAtEnd
       ..goalStopped = transcripts.goalStopped
       ..goalNow = transcripts.goals;
+    transcripts.isAtWork = isAtWork;
   }
 
   final AgentService agents;
@@ -373,6 +375,53 @@ final class ChatList {
   /// What each chat's subagents tell beside that, by their own transcripts,
   /// for the one its agent writes now (S975).
   final _subagents = <int, ({String transcript, SubagentRuns runs})>{};
+
+  /// Each chat whose agent's runs moved ([runsOf]), as they do (S976).
+  Stream<int> get runsMoved => _runsMoved.stream;
+  final _runsMoved = TellsInOrder<int>();
+
+  /// What runs under [chatId]'s agent now (S976): all of it, the oldest first,
+  /// as its row lists it ([_backgroundOf]); the own record of each subagent's
+  /// that's found, by its id; and the subagents its session started last, those
+  /// that ended too. Null while its agent is live and nothing told yet.
+  ({
+    List<LeftRun> atWork,
+    List<RanRun> ran,
+    Map<String, SubagentRecord> records,
+  })?
+  runsOf(int chatId) {
+    final now = _background[chatId];
+    if (now == null && agents.recordOf(chatId)?.liveTerminal != null) {
+      return null;
+    }
+    final subagents = _subagents[chatId]?.runs;
+    return (
+      atWork: subagents?.all ?? now?.runs ?? const [],
+      ran: now?.ran ?? const [],
+      records: subagents?.recordsFound ?? const {},
+    );
+  }
+
+  /// Whether [run], a subagent's of chat [chatId]'s whose end its agent doesn't
+  /// tell, is at work now, in the session of its transcript [on], the newest for
+  /// none (S976). Null while nothing says: as the server starts, and of one that
+  /// started since this list read that transcript.
+  bool? isAtWork(int chatId, LeftRun run, {String? on}) {
+    if (!agents.isLoaded) return null;
+    final runs = runsOf(chatId);
+    if (runs == null) return null;
+    if (runs.atWork.any(run.isSameRun)) return true;
+    final now = _background[chatId];
+    // No process of its agent's, or on another session by now.
+    if (now == null ||
+        (on != null && now.transcript != null && on != now.transcript)) {
+      return false;
+    }
+    final isRead =
+        run.since.isBefore(now.since) ||
+        now.ran.any((ran) => ran.run.isSameRun(run));
+    return isRead ? false : null;
+  }
 
   /// Each chat's read of its background commands under way, the next one
   /// after it, or after its drop (S274).
@@ -1026,6 +1075,7 @@ final class ChatList {
     await _changes.close();
     await _tailEvents.close();
     await _tailMoves.close();
+    await _runsMoved.close();
   }
 
   /// Tells [chatId]'s record its context as just read, when it has one, a
@@ -2985,7 +3035,7 @@ final class ChatList {
   /// new transcript, or a new process on the same.
   void _keepBackground(int chatId, RunsNow now) {
     _background[chatId] = now;
-    final (:runs, :transcript, :since) = now;
+    final (:runs, ran: _, :transcript, :since) = now;
     final program = switch (_rows[chatId]) {
       final row? => programOf(row.agentKind),
       null => null,
@@ -2993,6 +3043,7 @@ final class ChatList {
     final kept = _subagents[chatId];
     if (transcript == null || program == null) {
       _subagents.remove(chatId)?.runs.close();
+      _tellRuns(chatId);
       return;
     }
     if (kept == null ||
@@ -3005,12 +3056,20 @@ final class ChatList {
           records: program.subagentRecordsOf(transcript),
           readerOf: program.backgroundReaderOf,
           since: since,
-          changed: () => _setRunning(chatId),
+          changed: () {
+            _setRunning(chatId);
+            _tellRuns(chatId);
+          },
           log: _log,
         ),
       );
     }
     _subagents[chatId]!.runs.take(runs);
+    _tellRuns(chatId);
+  }
+
+  void _tellRuns(int chatId) {
+    if (!_runsMoved.isClosed) _runsMoved.add(chatId);
   }
 
   /// Forgets what ran under [chatId]'s agent: its process or its transcript
@@ -3018,6 +3077,7 @@ final class ChatList {
   void _dropBackground(int chatId) {
     _background.remove(chatId);
     _subagents.remove(chatId)?.runs.close();
+    _tellRuns(chatId);
   }
 
   /// The newest of what [chatId]'s agent runs, its calls' and what it left

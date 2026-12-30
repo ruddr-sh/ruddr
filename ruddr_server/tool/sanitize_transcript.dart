@@ -108,24 +108,29 @@ const claudeClassified = {
 };
 
 /// The fields that tell a Claude agent's background tasks, read whatever
-/// the line (BackgroundTasks, SPEC §8.6): a Bash call's task, a TaskStop
-/// call and the task its result names.
+/// the line (BackgroundTasks, SPEC §8.6): a Bash call's task and the file it
+/// prints to (S976), a TaskStop call and the task its result names.
 const claudeTasks = {
   'message.content[].type',
   'message.content[].name',
   'message.content[].id',
   'message.content[].tool_use_id',
   'toolUseResult.backgroundTaskId',
+  'toolUseResult.backgroundOutputPath',
   'toolUseResult.task_id',
 };
 
 /// The fields that tell a Claude agent's subagents (S975; BackgroundTasks),
 /// kept on their calls' results alone: one sent to the background and the
-/// model it got, and one a message started again.
+/// model it got, one its turn waited for, with its kind, its tokens and its
+/// time (S976), and one a message started again.
 const claudeSubagentResults = {
   'toolUseResult.isAsync',
   'toolUseResult.status',
   'toolUseResult.agentId',
+  'toolUseResult.agentType',
+  'toolUseResult.totalTokens',
+  'toolUseResult.totalDurationMs',
   'toolUseResult.resolvedModel',
   'toolUseResult.resumedAgentId',
 };
@@ -239,13 +244,14 @@ const codexDrawn = {
 /// The fields that tell a Codex agent's commands left running past their
 /// exec call, read whatever the line (CodexCommands, S58): the call's
 /// output, which names the session its script printed, and the
-/// CommandExecution's process, that session.
+/// CommandExecution's process, that session, and its exit code.
 const codexCommands = {
   'payload.output',
   'payload.output[]',
   'payload.output[].type',
   'payload.output[].text',
   'payload.item.process_id',
+  'payload.item.exit_code',
 };
 
 /// The fields that tell a Codex agent's subagents (S975;
@@ -269,6 +275,17 @@ const codexSubagentStarts = {
   'payload.agent_path',
   'payload.agent_role',
   'payload.subagent_history_start_ordinal',
+};
+
+/// The fields of what a subagent's agent asks of it, in its own rollout (S976;
+/// CodexAdapter): its header, its words where they're plain, and that the rest
+/// is encrypted, never what is.
+const codexAsked = {
+  'payload.id',
+  'payload.content',
+  'payload.content[]',
+  'payload.content[].type',
+  'payload.content[].text',
 };
 
 /// The fields that tell a Codex agent's goal (L182), read whatever the
@@ -435,8 +452,8 @@ bool _startsSubagent(String first) => switch (jsonObject(first)) {
 
 /// [line] as a fixture keeps it: the fields that draw it when the chat
 /// draws it, else the fields that tell its kind. One [ofSubagent], of a
-/// subagent's own transcript, is kept as its chat would draw it, which skips
-/// Claude's there, and Codex's keeps its place.
+/// subagent's own transcript, is kept as its run draws it (S976), and Codex's
+/// keeps its place.
 String sanitizeLine(AgentKind kind, String line, {bool ofSubagent = false}) {
   final json = jsonObject(line);
   if (json == null) return '{}';
@@ -473,9 +490,7 @@ String sanitizeLine(AgentKind kind, String line, {bool ofSubagent = false}) {
   }
   // A line the chat draws, or one the tail's queue reads, as the server's
   // typed note, whose words take its queued message (S220).
-  final entry = adapterFor(kind).parse(
-    ofSubagent && !codex ? jsonEncode({...json, 'isSidechain': false}) : line,
-  );
+  final entry = adapterFor(kind, ofSubagent: ofSubagent).parse(line);
   final drawn = entry is! Skipped || entry.sentAs != null;
   final goal = switch (json['attachment']) {
     {'type': 'goal_status'} => claudeGoals,
@@ -503,6 +518,7 @@ String sanitizeLine(AgentKind kind, String line, {bool ofSubagent = false}) {
     {'type': 'session_meta', 'payload': {'thread_source': 'subagent'}} =>
       codexSubagentStarts,
     {'payload': {'item': {'type': 'SubAgentActivity'}}} => codexSubagents,
+    {'payload': {'type': 'agent_message'}} when drawn => codexAsked,
     {'toolUseResult': {'agentId': _}} ||
     {'toolUseResult': {'resumedAgentId': _}} => claudeSubagentResults,
     _ => const <String>{},

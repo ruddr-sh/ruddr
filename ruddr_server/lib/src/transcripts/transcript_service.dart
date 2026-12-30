@@ -36,7 +36,9 @@ import 'lost_connection_lines.dart';
 import 'packed_transcript.dart';
 import 'page_lead.dart';
 import 'pager.dart';
+import 'run_ledger.dart';
 import 'session_files.dart';
+import 'subagent_runs.dart' show SubagentRecord, SubagentRecords;
 import 'summary.dart'
     show TranscriptSummary, summarize, summaryScan, titleAtStart;
 import 'tail_view.dart';
@@ -52,6 +54,7 @@ import 'whose_turns.dart';
 import 'words_to_you.dart' show WordsToYouReader;
 
 part 'piece_pages.dart';
+part 'subagent_pages.dart';
 
 /// One session as its `ruddr.s.<session id>` label tells it (SPEC §9.1).
 typedef LabelledSession = ({
@@ -234,6 +237,8 @@ final class TranscriptService {
     AgentKind kind, {
     bool wholeToolText = false,
     OnUnread? unread,
+    bool ofSubagent = false,
+    int? ownFrom,
   }) {
     final (:home, :logins) = foldersOf(kind);
     return adapterFor(
@@ -242,6 +247,8 @@ final class TranscriptService {
       home: home,
       logins: logins,
       unread: unread,
+      ofSubagent: ofSubagent,
+      ownFrom: ownFrom,
     );
   }
 
@@ -361,9 +368,10 @@ final class TranscriptService {
     null => items,
   };
 
-  /// [page] as its reads give it out ([withSendId]).
-  ChatPage _outPage(ChatPage page) =>
-      withSendId == null ? page : page.copyWith(items: _out(page.items));
+  /// [page], chat [chatId]'s, as its reads give it out ([withSendId]), each
+  /// call that started a subagent with what became of it ([_marked]; S976).
+  Future<ChatPage> _outPage(int chatId, ChatPage page) async =>
+      page.copyWith(items: await _marked(chatId, _out(page.items)));
 
   /// What a tail of chat [chatId] asks of [typedByRuddr].
   TypedByRuddr? _typedIn(int chatId) => switch (typedByRuddr) {
@@ -454,6 +462,36 @@ final class TranscriptService {
   final _otherReaders = <String, BackgroundReader>{};
 
   static const _keptReaders = 8;
+
+  /// The readers of what the subagents of its chats ran, each by its own
+  /// transcript, the newest [_keptReaders] asked (S976).
+  final _subagentReaders = <String, BackgroundReader>{};
+
+  /// Whether `run`, a subagent's of chat `chatId`'s whose end its agent doesn't
+  /// tell, is at work now, null while nothing says: the list's, set once it's
+  /// made (S976; ChatList.isAtWork).
+  bool? Function(int chatId, LeftRun run, {String? on})? isAtWork;
+
+  /// How each run of a subagent's ended ([runEndOf]), by its id, its start, and
+  /// what its agent's transcript told of it then, the newest [_endsKept]: with
+  /// its own transcript as it was read for that, its path and its length, as one
+  /// given another task since may have written on.
+  final _runEnds =
+      <
+        (String?, DateTime, RunEnding?, int?),
+        ({String? path, int? length, RunEnded ended})
+      >{};
+
+  static const _endsKept = 512;
+
+  /// The records of the subagents of each transcript whose pages asked them
+  /// ([SubagentRecords.startedBy]), the newest [_ranKeptOf].
+  final _subagentRecords = <String, SubagentRecords>{};
+
+  /// What ran in each transcript no reader holds, as its scan was kept, the
+  /// newest [_ranKeptOf] asked; null for one kept with none (S976).
+  final _ranKept = <String, RunLedger?>{};
+  static const _ranKeptOf = 64;
 
   /// The names other Claude sessions' messages gave their sockets in each
   /// chat's transcripts, as any of its reads found them (S49): a name holds
@@ -1490,7 +1528,10 @@ final class TranscriptService {
     int chatId, {
     String? before,
     bool pieces = false,
-  }) async => _outPage(await _page(chatId, before: before, pieces: pieces));
+  }) async => _outPage(
+    chatId,
+    await _page(chatId, before: before, pieces: pieces),
+  );
 
   Future<ChatPage> _page(
     int chatId, {
@@ -1568,9 +1609,10 @@ final class TranscriptService {
     int chatId,
   ) async {
     final read = await _turn(chatId);
-    if (withSendId == null) return read;
     return (
-      turn: read.turn.copyWith(items: _out(read.turn.items)),
+      turn: read.turn.copyWith(
+        items: await _marked(chatId, _out(read.turn.items)),
+      ),
       serial: read.serial,
       told: read.told,
     );
@@ -1683,7 +1725,7 @@ final class TranscriptService {
   /// run in it, and each rest, carries its run and its place there (S238).
   Future<({ChatPage page, String? key})> fillOf(int chatId, String key) async {
     final filled = await _fillOf(chatId, key);
-    return (page: _outPage(filled.page), key: filled.key);
+    return (page: await _outPage(chatId, filled.page), key: filled.key);
   }
 
   Future<({ChatPage page, String? key})> _fillOf(int chatId, String key) async {
@@ -2269,16 +2311,38 @@ final class TranscriptService {
     final rows = await _load(chatId);
     final row =
         rows[at.key] ??
-        rows.values.where((row) => row.path == at.key).firstOrNull ??
-        (throw FormatException('not a transcript of chat $chatId', wholeAt));
-    // Read by the agent that wrote it (S648).
-    final adapter = _readerOf(
-      chat,
-      wholeToolText: true,
-      agent: row.writtenBy(chat.agentKind),
-    ).adapter;
-    final text = await _lineAt(
+        rows.values.where((row) => row.path == at.key).firstOrNull;
+    if (row == null) {
+      // A run of one of its subagents (S976), by that one's id.
+      return switch (await subagentOf(chatId, at.key)) {
+        final subagent? => await _subagentItem(chatId, subagent, at),
+        null => throw FormatException(
+          'not a transcript of chat $chatId',
+          wholeAt,
+        ),
+      };
+    }
+    return _wholeIn(
+      // Read by the agent that wrote it (S648).
+      _readerOf(
+        chat,
+        wholeToolText: true,
+        agent: row.writtenBy(chat.agentKind),
+      ).adapter,
       row.path,
+      at,
+    );
+  }
+
+  /// The item that [at] names in the transcript at [path], whole, read by
+  /// [adapter], one that keeps a tool's text whole ([item]).
+  Future<ChatItem?> _wholeIn(
+    TranscriptAdapter adapter,
+    String path,
+    ({String key, int offset, String id}) at,
+  ) async {
+    final text = await _lineAt(
+      path,
       at.offset,
       max: _pager(adapter).maxWindow,
     );
@@ -4928,6 +4992,7 @@ final class TranscriptService {
     List<({ChatItem limit, List<ChatItem> after})> unplaced = const [],
     String? before,
   }) async => _outPage(
+    chatId,
     await _threadPage(
       chatId,
       threadId,
@@ -5575,10 +5640,18 @@ final class TranscriptService {
   static MakesAdapter _madeThere(
     AgentKind kind,
     String? home,
-    String? logins,
-  ) =>
-      ({OnUnread? unread}) =>
-          adapterFor(kind, home: home, logins: logins, unread: unread);
+    String? logins, {
+    bool ofSubagent = false,
+    int? ownFrom,
+  }) =>
+      ({OnUnread? unread}) => adapterFor(
+        kind,
+        home: home,
+        logins: logins,
+        unread: unread,
+        ofSubagent: ofSubagent,
+        ownFrom: ownFrom,
+      );
 
   /// [chat]'s reader, a tail's with [resends], and what finds its queued
   /// messages' images, when the server keeps them; one that reads tools'

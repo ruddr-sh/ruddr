@@ -15,6 +15,7 @@ import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../transcripts/scanned_call.dart' as _i17a5imi;
 import '../transcripts/scanned_command.dart' as _idt81obj;
+import '../transcripts/scanned_run.dart' as _ied4byfl;
 import '../transcripts/scanned_script.dart' as _ifvs5ddp;
 import '../transcripts/scanned_skill.dart' as _igrhm170;
 import '../transcripts/scanned_wake.dart' as _i1x50y1h;
@@ -47,6 +48,7 @@ abstract class KeptScan
     this.cells,
     this.ended,
     this.scriptEnds,
+    this.ran,
     required this.at,
   });
 
@@ -70,6 +72,7 @@ abstract class KeptScan
     Map<String, _ifvs5ddp.ScannedScript>? cells,
     Map<String, int>? ended,
     Map<String, String>? scriptEnds,
+    List<_ied4byfl.ScannedRun>? ran,
     required DateTime at,
   }) = _KeptScanImpl;
 
@@ -143,6 +146,11 @@ abstract class KeptScan
           ? null
           : _i9eg9cwp.Protocol().deserialize<Map<String, String>>(
               jsonSerialization['scriptEnds'],
+            ),
+      ran: jsonSerialization['ran'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ied4byfl.ScannedRun>>(
+              jsonSerialization['ran'],
             ),
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
@@ -228,6 +236,12 @@ abstract class KeptScan
   /// that wait's call id, oldest first (S360).
   Map<String, String>? scriptEnds;
 
+  /// What its agent ran beside its turns, from each start on, oldest first
+  /// (S976; RunLedger): every subagent, and the newest commands left running.
+  /// Null for a scan kept before S976, and for an agent whose transcript's
+  /// scan keeps none.
+  List<_ied4byfl.ScannedRun>? ran;
+
   /// When it was kept, in UTC.
   DateTime at;
 
@@ -263,6 +277,8 @@ abstract class KeptScan
         const _is.$UndefinedMap<String, _ifvs5ddp.ScannedScript>(),
     Map<String, int>? ended = const _is.$UndefinedMap<String, int>(),
     Map<String, String>? scriptEnds = const _is.$UndefinedMap<String, String>(),
+    List<_ied4byfl.ScannedRun>? ran =
+        const _is.$UndefinedList<_ied4byfl.ScannedRun>(),
     DateTime? at,
   });
   @override
@@ -290,6 +306,7 @@ abstract class KeptScan
       if (cells != null) 'cells': cells?.toJson(valueToJson: (v) => v.toJson()),
       if (ended != null) 'ended': ended?.toJson(),
       if (scriptEnds != null) 'scriptEnds': scriptEnds?.toJson(),
+      if (ran != null) 'ran': ran?.toJson(valueToJson: (v) => v.toJson()),
       'at': at.toJson(),
     };
   }
@@ -350,6 +367,7 @@ class _KeptScanImpl extends KeptScan {
     Map<String, _ifvs5ddp.ScannedScript>? cells,
     Map<String, int>? ended,
     Map<String, String>? scriptEnds,
+    List<_ied4byfl.ScannedRun>? ran,
     required DateTime at,
   }) : super._(
          id: id,
@@ -371,6 +389,7 @@ class _KeptScanImpl extends KeptScan {
          cells: cells,
          ended: ended,
          scriptEnds: scriptEnds,
+         ran: ran,
          at: at,
        );
 
@@ -404,6 +423,8 @@ class _KeptScanImpl extends KeptScan {
         const _is.$UndefinedMap<String, _ifvs5ddp.ScannedScript>(),
     Map<String, int>? ended = const _is.$UndefinedMap<String, int>(),
     Map<String, String>? scriptEnds = const _is.$UndefinedMap<String, String>(),
+    List<_ied4byfl.ScannedRun>? ran =
+        const _is.$UndefinedList<_ied4byfl.ScannedRun>(),
     DateTime? at,
   }) {
     return KeptScan(
@@ -504,6 +525,9 @@ class _KeptScanImpl extends KeptScan {
               ),
             )
           : scriptEnds,
+      ran: ran is _is.UndefinedSentinel
+          ? this.ran?.map((e0) => e0.copyWith()).toList()
+          : ran,
       at: at ?? this.at,
     );
   }
@@ -630,6 +654,13 @@ class KeptScanUpdateTable extends _is.UpdateTable<KeptScanTable> {
     value,
   );
 
+  _is.ColumnValue<List<_ied4byfl.ScannedRun>, List<_ied4byfl.ScannedRun>> ran(
+    List<_ied4byfl.ScannedRun>? value,
+  ) => _is.ColumnValue(
+    table.ran,
+    value,
+  );
+
   _is.ColumnValue<DateTime, DateTime> at(DateTime value) => _is.ColumnValue(
     table.at,
     value,
@@ -709,6 +740,10 @@ class KeptScanTable extends _is.Table<int?> {
     );
     scriptEnds = _is.ColumnSerializable<Map<String, String>>(
       'scriptEnds',
+      this,
+    );
+    ran = _is.ColumnSerializable<List<_ied4byfl.ScannedRun>>(
+      'ran',
       this,
     );
     at = _is.ColumnDateTime(
@@ -793,6 +828,12 @@ class KeptScanTable extends _is.Table<int?> {
   /// that wait's call id, oldest first (S360).
   late final _is.ColumnSerializable<Map<String, String>> scriptEnds;
 
+  /// What its agent ran beside its turns, from each start on, oldest first
+  /// (S976; RunLedger): every subagent, and the newest commands left running.
+  /// Null for a scan kept before S976, and for an agent whose transcript's
+  /// scan keeps none.
+  late final _is.ColumnSerializable<List<_ied4byfl.ScannedRun>> ran;
+
   /// When it was kept, in UTC.
   late final _is.ColumnDateTime at;
 
@@ -817,6 +858,7 @@ class KeptScanTable extends _is.Table<int?> {
     cells,
     ended,
     scriptEnds,
+    ran,
     at,
   ];
 }

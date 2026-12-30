@@ -349,12 +349,18 @@ abstract base class AgentProgram {
   /// and [logins] the folder its subscriptions' own are in, where the server
   /// knows them, for what its lines leave in a file of one of them, as Codex's
   /// do a long goal's words (S786). [unread] hears each name its lines hold that
-  /// it neither reads nor leaves out on purpose (S848; passedOver).
+  /// it neither reads nor leaves out on purpose (S848; passedOver). One made
+  /// [ofSubagent] reads a subagent's own transcript, its lines alone
+  /// ([SubagentRecords]; S976): what its agent asked of it is that agent's
+  /// message, never yours, and what's before the ordinal [ownFrom], a copy of
+  /// that agent's own lines, none of its ([SubagentRecord]).
   TranscriptAdapter adapter({
     bool wholeToolText = false,
     String? home,
     String? logins,
     OnUnread? unread,
+    bool ofSubagent = false,
+    int? ownFrom,
   });
 
   /// [line], a message whose images its transcript doesn't name
@@ -475,6 +481,18 @@ abstract base class AgentProgram {
   /// [backgroundReaderOf] reads as it reads that one. Null for an agent
   /// whose subagents' records aren't known, as Grok's and Antigravity's.
   SubagentRecords? subagentRecordsOf(String transcript) => null;
+
+  /// The folder its program writes what a command it left running prints in,
+  /// for the session whose transcript is [transcript], where the file [named]
+  /// for one is under it by its path (S976; command_output.dart): one its
+  /// record names anywhere else is never read. Null for that, and for an agent
+  /// that keeps none.
+  String? commandsPrintIn(String named, {required String transcript}) => null;
+
+  /// What [line], the record of a command it left running, tells of it once it
+  /// ended (S976), for an agent that keeps what it printed there alone, as
+  /// Codex; null for any other line, and any other agent.
+  CommandRecord? commandRecordOf(String line) => null;
 
   /// Whether a command it left running brings it back as it ends, its end
   /// starting its next turn, as Claude's task notice does: its role's

@@ -1,0 +1,25 @@
+### A command an agent left running, and what it printed so far (S976;
+### `chat.watchCommand`).
+class: CommandPrinted
+fields:
+  ### Its own id ([BackgroundRun.id]).
+  id: String
+  ### Its words, as [BackgroundRun.words] has them, and whether they're code.
+  words: String?
+  code: bool?
+  ### The command itself, where [words] are its agent's own for it; null where
+  ### that isn't told.
+  command: String?
+  since: DateTime?
+  ### The id of the subagent that left it running; null for the chat's agent.
+  startedBy: String?
+  ### The end of what it printed, as its file holds it, its escape codes and
+  ### carriage returns left in: its last 64 KB at most, from the start of a
+  ### line, or of a character where one line is longer.
+  printed: String
+  ### The byte of its file, or of its agent's record of it, that [printed]
+  ### begins at: 0 for all of it.
+  from: int
+  ### Null while it runs.
+  end: RunEnd?
+  record: RunRecord

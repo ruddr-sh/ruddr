@@ -65,6 +65,11 @@ chat:
   - artifactPicture:
   - removeLink:
   - watch:
+  - watchSubagents:
+  - watchSubagent:
+  - subagentPage:
+  - findSubagent:
+  - watchCommand:
   - find:
   - setDraft:
   - stage:

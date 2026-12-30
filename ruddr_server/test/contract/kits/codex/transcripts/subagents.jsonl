@@ -36,7 +36,7 @@
 {"timestamp":"2026-12-29T18:07:35.271Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":18031},"model_context_window":258400}}}
 {"timestamp":"2026-12-29T18:07:35.278Z","type":"inter_agent_communication_metadata"}
 {"timestamp":"2026-12-29T18:07:35.281Z","type":"response_item","payload":{"type":"agent_message"}}
-{"timestamp":"2026-12-29T18:07:35.288Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-f426b51f-d26a-4544-893c-64e4dd496862","process_id":"45693","command":["/bin/bash","-lc","for i in 1 2 3; do echo tick $i; sleep 6; done"],"status":"completed","aggregated_output":"tick 1\ntick 2\ntick 3\n"}}}
+{"timestamp":"2026-12-29T18:07:35.288Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"CommandExecution","id":"exec-f426b51f-d26a-4544-893c-64e4dd496862","process_id":"45693","command":["/bin/bash","-lc","for i in 1 2 3; do echo tick $i; sleep 6; done"],"status":"completed","aggregated_output":"tick 1\ntick 2\ntick 3\n","exit_code":0}}}
 {"timestamp":"2026-12-29T18:07:35.320Z","type":"response_item","payload":{"type":"message"}}
 {"timestamp":"2026-12-29T18:07:35.323Z","type":"world_state"}
 {"timestamp":"2026-12-29T18:07:36.130Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","id":"msg_0f133156dc633635016b33f6e9904087d2b4f52f505a6713e4","content":[{"type":"Text","text":"2"}],"phase":"final_answer"}}}

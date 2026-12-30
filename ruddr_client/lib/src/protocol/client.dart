@@ -59,6 +59,8 @@ import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/chats/chat_list_event.dart'
     as _iqafsgwb;
 import 'package:ruddr_client/src/protocol/chats/chats_found.dart' as _i785c5gr;
+import 'package:ruddr_client/src/protocol/chats/command_printed.dart'
+    as _ixzf4sde;
 import 'package:ruddr_client/src/protocol/chats/draft_image.dart' as _i5ew5i9o;
 import 'package:ruddr_client/src/protocol/chats/draft_place.dart' as _isp1h15t;
 import 'package:ruddr_client/src/protocol/chats/draft_write.dart' as _iwav2lzb;
@@ -78,6 +80,10 @@ import 'package:ruddr_client/src/protocol/chats/new_chat_draft.dart'
 import 'package:ruddr_client/src/protocol/chats/pause_all_told.dart'
     as _i83wyyvn;
 import 'package:ruddr_client/src/protocol/chats/picture_up.dart' as _irg2s2rp;
+import 'package:ruddr_client/src/protocol/chats/subagent_event.dart'
+    as _i7jsckug;
+import 'package:ruddr_client/src/protocol/chats/subagents_now.dart'
+    as _iyibqpja;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
     as _ieyncbfw;
 import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
@@ -1376,6 +1382,107 @@ class EndpointChat extends _isc.EndpointRef {
         'chat',
         'watch',
         {'chatId': chatId},
+        {},
+      );
+
+  /// Where each of chat [chatId]'s subagents is (S976), while its app shows
+  /// them: first as they stand, those at work and the newest that ended, then
+  /// whole each time that moves, a step or a count of tokens at most once a
+  /// second. Only while an app listens is any of it read. `notFound` for a chat
+  /// the server doesn't have.
+  _ida.Stream<_iyibqpja.SubagentsNow> watchSubagents(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iyibqpja.SubagentsNow>,
+        _iyibqpja.SubagentsNow
+      >(
+        'chat',
+        'watchSubagents',
+        {'chatId': chatId},
+        {},
+      );
+
+  /// The run of chat [chatId]'s subagent [id], by its [BackgroundRun.id] or
+  /// its call's [CallRun.id] (S976): what it says of itself, then its newest
+  /// page, then what comes in it. One that ended opens too, for as long as its
+  /// agent's program keeps what it wrote; what can be read of it is its
+  /// [SubagentRun.record]. `notFound` for a chat the server doesn't have.
+  _ida.Stream<_i7jsckug.SubagentEvent> watchSubagent(
+    int chatId,
+    String id,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i7jsckug.SubagentEvent>,
+        _i7jsckug.SubagentEvent
+      >(
+        'chat',
+        'watchSubagent',
+        {
+          'chatId': chatId,
+          'id': id,
+        },
+        {},
+      );
+
+  /// The page of that run ending at [before], or its newest, as [page] gives a
+  /// chat's (S976); an item cut in it reads whole by [item], as a chat's does.
+  /// `notFound` for a subagent whose transcript is gone, too; `invalid` for a
+  /// cursor this server did not make.
+  _ida.Future<_iddko62d.ChatPage> subagentPage(
+    int chatId,
+    String id, {
+    String? before,
+  }) => caller.callServerEndpoint<_iddko62d.ChatPage>(
+    'chat',
+    'subagentPage',
+    {
+      'chatId': chatId,
+      'id': id,
+      'before': before,
+    },
+  );
+
+  /// What was said in that run that holds every one of [words], as [find] tells
+  /// a chat's (S976): what it was asked, where its agent wrote it plain, its
+  /// words and its notes, each by its item's id and time. It takes the place of
+  /// the app's search before, a chat's too, and that one its own.
+  _ida.Stream<_it7i1s75.ChatFound> findSubagent(
+    int chatId,
+    String id,
+    String words,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_it7i1s75.ChatFound>,
+        _it7i1s75.ChatFound
+      >(
+        'chat',
+        'findSubagent',
+        {
+          'chatId': chatId,
+          'id': id,
+          'words': words,
+        },
+        {},
+      );
+
+  /// What the command [id] that chat [chatId]'s agent left running, or one of
+  /// its subagents, by its [BackgroundRun.id], printed so far (S976): first as
+  /// it stands, then whole each time it moves, at most once a second, until it
+  /// ended. `notFound` for a chat the server doesn't have, or a command it
+  /// doesn't know.
+  _ida.Stream<_ixzf4sde.CommandPrinted> watchCommand(
+    int chatId,
+    String id,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_ixzf4sde.CommandPrinted>,
+        _ixzf4sde.CommandPrinted
+      >(
+        'chat',
+        'watchCommand',
+        {
+          'chatId': chatId,
+          'id': id,
+        },
         {},
       );
 

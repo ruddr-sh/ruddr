@@ -1,0 +1,13 @@
+### The end of one thing an agent ran beside its turn (S976; design page 150,
+### *What a click opens*): a subagent's, or a command's it left running.
+class: RunEnd
+immutable: true
+fields:
+  how: RunEnding
+  ### When; null where that isn't told, as for what a restart cut.
+  at: DateTime?
+  ### Why it failed, in its agent's words; null where it doesn't say.
+  why: String?
+  ### The code a command ended with; null for a subagent, and where its agent
+  ### doesn't tell it.
+  exitCode: int?

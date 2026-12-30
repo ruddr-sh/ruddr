@@ -1905,7 +1905,10 @@ its own transcript, and `agent-<id>.meta.json`, what it is.
    a result all the same (line 110).
 
 A subagent's own transcript tells what it started by the same lines, each with
-`isSidechain: true`. Its record's file holds its kind, its description, the call
+`isSidechain: true`, and begins with what it was asked. A message sent to it since
+is a meta line of `origin` `coordinator`, its words between Claude's own. A
+command's result names the file it prints to (`backgroundOutputPath`), a waited
+subagent's its kind, its tokens and its time. Its record's file holds its kind, its description, the call
 that started it, whose it is and its model; the rest is left out here. The one a
 turn waits for is named by that file alone until it ends.
 
@@ -1915,7 +1918,8 @@ Two runs of `codex exec`. A subagent is a thread of its own, its rollout beside
 its agent's in `sessions/<year>/<month>/<day>`, here in a folder by its agent's
 name, named by the time it began in UTC. What came to it is told by
 `SubAgentActivity` items, by its thread and its path, `/root/count_txt`. Its task
-and its messages are encrypted, and left out here.
+and its messages are encrypted, and left out here: its own rollout keeps each
+one's header, `Message Type: NEW_TASK`, and that the rest is encrypted.
 
 `subagents.jsonl`: count_txt is started (line 21), starts ls_count itself, and
 completes (line 33), beside a command left running past its call.

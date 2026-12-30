@@ -1,0 +1,17 @@
+### The subagent a call started, or wrote to, as its line has it (S976): what
+### opens its run (`chat.watchSubagent`), and once it ended, how, its tokens and
+### its time.
+class: CallRun
+immutable: true
+fields:
+  ### The subagent's own id ([BackgroundRun.id]).
+  id: String
+  ### Its kind, as its agent names it (`Explore`).
+  agentType: String?
+  ### Null while it runs, where its end isn't known, and for a call that only
+  ### wrote to it.
+  end: RunEnd?
+  ### Its tokens at that end, and how long it ran; each null where it isn't
+  ### told.
+  tokens: int?
+  took: Duration?

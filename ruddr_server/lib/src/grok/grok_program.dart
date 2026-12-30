@@ -213,6 +213,8 @@ final class GrokProgram extends AgentProgram {
     String? home,
     String? logins,
     OnUnread? unread,
+    bool ofSubagent = false,
+    int? ownFrom,
   }) => GrokAdapter(unread: unread);
 
   @override

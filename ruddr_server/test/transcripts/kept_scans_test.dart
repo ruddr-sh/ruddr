@@ -291,6 +291,7 @@ void main() {
                       'skills',
                       'told',
                       'place',
+                      'ran',
                       'at',
                     },
                     {'task', 'command', 'code', 'since', 'subagent'},
@@ -1464,6 +1465,7 @@ void main() {
                       'cells',
                       'ended',
                       'scriptEnds',
+                      'ran',
                       'at',
                     },
                     {
@@ -1648,6 +1650,50 @@ void main() {
               expect(
                 runsIn(read),
                 runsIn(await BackgroundTasks(path).left()),
+              );
+            },
+          );
+
+          test(
+            'when the server starts again and reads what it ran, '
+            'then it finds what a whole read finds, each end, its tokens and its time, and each command\'s file (S976).',
+            () async {
+              await appendLines(
+                path,
+                fixtureLines('claude/subagents.jsonl').sublist(53),
+              );
+              final before = keepingIn([]);
+              await (BackgroundTasks(path)..keepIn(before, chatId)).left();
+              await before.keepNow();
+
+              final read = await (BackgroundTasks(
+                path,
+              )..keepIn(keepingIn([]), chatId)).ran();
+
+              expect(
+                jsonEncode(read!.kept),
+                jsonEncode((await BackgroundTasks(path).ran())!.kept),
+              );
+            },
+          );
+
+          test(
+            'when the version before kept that scan, with nothing of what it ran, and the server starts again and reads it, '
+            'then it reads the transcript whole, and finds the running command\'s file (S976).',
+            () async {
+              final keeps = DatabaseScanKeeps(withSession);
+              final kept = (await keeps.load(path))!;
+              await keeps.keep([
+                kept.copyWith(reading: 'claude 2', ran: null),
+              ]);
+
+              final read = await (BackgroundTasks(
+                path,
+              )..keepIn(keepingIn([]), chatId)).ran();
+
+              expect(
+                read!.latest('bt7ayjr6x')!.printsTo,
+                endsWith('/tasks/bt7ayjr6x.output'),
               );
             },
           );

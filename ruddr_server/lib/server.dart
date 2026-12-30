@@ -55,6 +55,7 @@ import 'src/pairing/wifi_listener.dart';
 import 'src/changes/baked_changes.dart';
 import 'src/chats/auto_resume.dart';
 import 'src/chats/chat_deletes.dart';
+import 'src/chats/background_views.dart';
 import 'src/chats/chat_finds.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
@@ -1776,6 +1777,15 @@ Future<Serverpod> _start(
     artifactPictures: '${pod.serverDirectory.path}/artifacts',
     log: (message) => stderr.writeln('chats: $message'),
   );
+  // Where a chat's subagents are, their runs, and what its commands printed,
+  // as you look at them (S976).
+  final background = RuddrServices.background = BackgroundViews(
+    agents: agents,
+    list: chatList,
+    transcripts: transcripts,
+    log: (message) => stderr.writeln('background: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Background', background.close);
   final compactor = RuddrServices.compactor = Compactor(
     agents: agents,
     transcripts: transcripts,

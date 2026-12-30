@@ -203,6 +203,8 @@ final class AntigravityProgram extends AgentProgram {
     String? home,
     String? logins,
     OnUnread? unread,
+    bool ofSubagent = false,
+    int? ownFrom,
   }) => AntigravityAdapter(unread: unread);
 
   /// The files its calls wrote, as its steps' calls name them
@@ -222,6 +224,16 @@ final class AntigravityProgram extends AgentProgram {
   /// Its commands that outlived their call's wait (S732).
   @override
   BackgroundReader backgroundReaderOf(String path) => AntigravityTasks(path);
+
+  /// Its conversation's own folder, `brain/<id>`, which its [transcript] is in
+  /// too (S732).
+  @override
+  String? commandsPrintIn(String named, {required String transcript}) {
+    final at = transcript.indexOf('/.system_generated/');
+    if (at < 0) return null;
+    final folder = transcript.substring(0, at);
+    return named.startsWith('$folder/') ? folder : null;
+  }
 
   @override
   bool get marksCompactionTrigger => false;

@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 import '../contract/support/kit.dart';
 import '../hc/support/waits.dart';
 import 'support/fixtures.dart';
+import 'support/subagent_sessions.dart';
 
 /// All that runs under an agent (S975; chat.md, *What runs under its agent*):
 /// what its own transcript tells, and what its subagents' add, by the records
@@ -19,64 +20,6 @@ import 'support/fixtures.dart';
 /// turn, and an end their agent's doesn't tell. On S974's and S975's probes of
 /// Claude Code 2.1.358 and Codex 0.180.0 (test/contract/kits/README.md).
 void main() {
-  /// Claude's session [name] of its kit to its line [count], in a scratch
-  /// folder, with the records of its subagents beside it, each whole but those
-  /// [cut] to so many lines (mechanics only).
-  Future<String> claudeSession(
-    String name,
-    int count, {
-    Map<String, int> cut = const {},
-  }) async {
-    final path = '${(await scratchFolder()).path}/session.jsonl';
-    await writeLines(path, fixtureLines('claude/$name.jsonl').take(count));
-    final folder = await Directory(
-      '${path.substring(0, path.length - '.jsonl'.length)}/subagents',
-    ).create(recursive: true);
-    final kit = Kit.named('claude');
-    final kept = 'transcripts/$name/subagents/';
-    for (final recording in kit.recordings.keys) {
-      if (!recording.startsWith(kept)) continue;
-      final file = recording.substring(kept.length);
-      final id = file.substring('agent-'.length).split('.').first;
-      final lines = kit.lines(recording);
-      await writeLines('${folder.path}/$file', lines.take(cut[id] ?? 1000));
-    }
-    return path;
-  }
-
-  /// The rollout of [thread], a subagent's of Codex's kit, among its
-  /// recordings.
-  String recordingOf(String thread) => Kit.named(
-    'codex',
-  ).recordings.keys.singleWhere((each) => each.endsWith('-$thread.jsonl'));
-
-  /// Codex's session `subagents.jsonl` of its kit to its line [count], in a
-  /// scratch folder kept as Codex keeps its sessions, by the day each began
-  /// here, with the rollout of each of its subagents to its line in [lines],
-  /// by their threads (mechanics only).
-  Future<String> codexSession(
-    int count, {
-    required Map<String, int> lines,
-  }) async {
-    final began = DateTime.utc(2026, 12, 29, 18, 7).toLocal();
-    String two(int number) => '$number'.padLeft(2, '0');
-    final folder = await Directory(
-      '${(await scratchFolder()).path}/sessions/'
-      '${began.year}/${two(began.month)}/${two(began.day)}',
-    ).create(recursive: true);
-    final kit = Kit.named('codex');
-    for (final MapEntry(key: thread, value: count) in lines.entries) {
-      final recording = recordingOf(thread);
-      await writeLines(
-        '${folder.path}/${recording.split('/').last}',
-        kit.lines(recording).take(count),
-      );
-    }
-    final path = '${folder.path}/rollout-2026-12-29T18-07-08-session.jsonl';
-    await writeLines(path, fixtureLines('codex/subagents.jsonl').take(count));
-    return path;
-  }
-
   /// All that runs under the agent whose transcript is at [path], followed
   /// until the test ends (mechanics only).
   Future<SubagentRuns> followed(
@@ -122,12 +65,6 @@ void main() {
     for (final run in runs.all) (run.words, run.startedBy),
   ];
 
-  const counts = 'aa6c4256a683a5907';
-  const lists = 'a92726c14af24843d';
-  const reads = 'a05810039ea15bd36';
-  const countTxt = '01a2c2fc-26ee-77a2-9321-0b2ab2bf6ba3';
-  const lsCount = '01a2c2fc-338e-7282-baaa-33de9c1387d4';
-
   group(
     'Given Claude\'s session with its subagent "Count the notes" and a command in the background, and its turn waiting for "Read one note", as "Count the notes" waits for "List the notes", which it started,',
     () {
@@ -138,7 +75,7 @@ void main() {
           final path = await claudeSession(
             'subagents',
             53,
-            cut: {counts: 17, lists: 17, reads: 16},
+            cut: {claudeCounts: 17, claudeLists: 17, claudeReads: 16},
           );
           runs = await claude(path);
           await until(
@@ -152,7 +89,7 @@ void main() {
             ('Count the notes', null),
             ('Tick three times', null),
             ('Read one note', null),
-            ('List the notes', counts),
+            ('List the notes', claudeCounts),
           ]);
         });
 
@@ -162,7 +99,7 @@ void main() {
             final run = runs.all.singleWhere(
               (run) => run.words == 'Read one note',
             );
-            expect((run.id, run.model), (reads, 'claude-haiku-5-5'));
+            expect((run.id, run.model), (claudeReads, 'claude-haiku-5-5'));
           },
         );
 
@@ -170,7 +107,7 @@ void main() {
           final run = runs.all.singleWhere(
             (run) => run.words == 'List the notes',
           );
-          expect((run.id, run.agentType), (lists, 'Explore'));
+          expect((run.id, run.agentType), (claudeLists, 'Explore'));
         });
       });
     },
@@ -184,7 +121,7 @@ void main() {
       final path = await claudeSession(
         'subagents',
         35,
-        cut: {counts: 17, lists: 17},
+        cut: {claudeCounts: 17, claudeLists: 17},
       );
       final runs = await claude(path);
       await until(
@@ -193,9 +130,9 @@ void main() {
       );
 
       await appendLines(
-        '${path.substring(0, path.length - '.jsonl'.length)}/subagents/agent-$counts.jsonl',
+        '${path.substring(0, path.length - '.jsonl'.length)}/subagents/agent-$claudeCounts.jsonl',
         Kit.named('claude')
-            .lines('transcripts/subagents/subagents/agent-$counts.jsonl')
+            .lines('transcripts/subagents/subagents/agent-$claudeCounts.jsonl')
             .skip(17)
             .take(1),
       );
@@ -254,7 +191,11 @@ void main() {
     'when what runs is followed, '
     'then nothing runs: what an ended process ran ended with it.',
     () async {
-      final path = await claudeSession('subagents', 35, cut: {counts: 17});
+      final path = await claudeSession(
+        'subagents',
+        35,
+        cut: {claudeCounts: 17},
+      );
 
       final runs = await claude(path, since: DateTime.utc(2026, 12, 30));
 
@@ -269,7 +210,7 @@ void main() {
       late String path;
 
       setUp(() async {
-        path = await codexSession(21, lines: {countTxt: 30, lsCount: 36});
+        path = await codexSession(21, lines: {codexCounts: 30, codexLists: 36});
         runs = await codex(path);
         await until(
           () => runs.all.length == 2,
@@ -283,7 +224,7 @@ void main() {
         () {
           expect(ownersIn(runs), [
             ('count_txt', null),
-            ('ls_count', countTxt),
+            ('ls_count', codexCounts),
           ]);
         },
       );
@@ -292,7 +233,7 @@ void main() {
         'when ls_count\'s turn is over in its own rollout, its agent\'s telling no end, as one that failed, '
         'then it\'s out of it.',
         () async {
-          final rollout = recordingOf(lsCount);
+          final rollout = codexRecordingOf(codexLists);
           await appendLines(
             '${File(path).parent.path}/${rollout.split('/').last}',
             Kit.named('codex').lines(rollout).skip(36),
@@ -315,7 +256,10 @@ void main() {
       late String path;
 
       setUp(() async {
-        path = await codexSession(21, lines: {countTxt: 1000, lsCount: 1000});
+        path = await codexSession(
+          21,
+          lines: {codexCounts: 1000, codexLists: 1000},
+        );
         runs = await codex(path);
         await until(
           () => runs.all.isEmpty,
@@ -339,7 +283,7 @@ void main() {
           await appendLines(path, [
             again[30],
             swapped(again[32], {
-              '01a2c310-d9b3-7cb0-917d-ab21cac536d9': countTxt,
+              '01a2c310-d9b3-7cb0-917d-ab21cac536d9': codexCounts,
             }),
           ]);
           runs.take((await CodexCommands(path).left()).runs);
@@ -352,7 +296,7 @@ void main() {
           expect(
             (run.id, run.words, run.since),
             (
-              countTxt,
+              codexCounts,
               'count_txt',
               DateTime.utc(2026, 12, 29, 18, 29, 56, 672),
             ),
@@ -367,12 +311,12 @@ void main() {
     'when what runs is followed, '
     'then count_txt is at work, since that task.',
     () async {
-      final path = await codexSession(21, lines: {countTxt: 30});
+      final path = await codexSession(21, lines: {codexCounts: 30});
       final again = fixtureLines('codex/subagent_again.jsonl');
       await appendLines(path, [
         again[30],
         swapped(again[32], {
-          '01a2c310-d9b3-7cb0-917d-ab21cac536d9': countTxt,
+          '01a2c310-d9b3-7cb0-917d-ab21cac536d9': codexCounts,
         }),
       ]);
 

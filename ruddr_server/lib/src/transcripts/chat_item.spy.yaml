@@ -288,6 +288,15 @@ fields:
   ### back than its page's lead could read (§9.2).
   runId: String?
   runAt: int?
+  ### The subagent this call started, or wrote to (S976): what opens its run. On
+  ### the call, or, as an artifact's address is, on its result by the same
+  ### [toolCallId], which comes once Claude names it. Null for any other item,
+  ### one whose subagent isn't told, and from a server before S976.
+  ran: CallRun?
+  ### Whether this message's words are encrypted by the agent that sent it, so
+  ### that none can be shown (S976): [text] is empty. As Codex's to its
+  ### subagents. Null for any other item.
+  encrypted: bool?
   ### The id the app sent your message with (S307; startup.md, A message
   ### is on its way until a caught-up server confirms or refuses it): on
   ### the line of yours the server typed, once that line proved it, so

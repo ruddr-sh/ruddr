@@ -545,6 +545,48 @@ final class TranscriptPager {
     return ReadOn.atStart;
   }
 
+  /// What the end of [file] tells (S976): the context its lines leave, and, with
+  /// [ending], how the turn it ends in ended, null for one still going; each
+  /// null too where none is within [within] bytes of its end.
+  Future<({int? tokens, TurnEnding? ending})> atEnd(
+    TranscriptFile file, {
+    bool ending = false,
+    int within = 1024 * 1024,
+  }) async {
+    int? tokens;
+    TurnEnding? ended;
+    var seeks = ending;
+    final source = transcriptAt(file.path);
+    if (!await source.exists()) return (tokens: null, ending: null);
+    final budget = ReadBudget(within);
+    final end = await FileTail.wholeToOf(file.path, budget: budget) ?? 0;
+    final raf = await source.open();
+    try {
+      await for (final (:offset, :text) in linesBefore(
+        raf,
+        end,
+        maxWindow: maxWindow,
+        budget: budget,
+      )) {
+        if (offset < file.from) break;
+        if (text == null) continue;
+        final entry = adapter.parse(text);
+        tokens ??= _context(entry)?.tokens;
+        if (seeks) {
+          ended = endingOf(entry);
+          // Nor past the message its turn began with.
+          seeks = ended == null && turnStartOf(entry) == null;
+        }
+        if (tokens != null && !seeks) break;
+      }
+      return (tokens: tokens, ending: ended);
+    } finally {
+      await raf.close();
+      // What it read draws nothing.
+      adapter.settle(const []);
+    }
+  }
+
   /// The context the lines before [position] leave (§22): the newest
   /// reading's tokens, or what a compaction after it left, each transcript
   /// read by the adapter [adapterOf] gives it. Null when none is found

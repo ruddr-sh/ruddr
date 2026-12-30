@@ -1,0 +1,7 @@
+### The subagents of a chat's session as they stand (S976;
+### `chat.watchSubagents`): those that run, and the newest that ended.
+class: SubagentsNow
+immutable: true
+fields:
+  ### In the order they started.
+  subagents: List<SubagentAt>

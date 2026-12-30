@@ -13,6 +13,7 @@ import 'file_tail.dart';
 import 'line_machine.dart';
 import 'packed_transcript.dart';
 import 'pager.dart';
+import 'run_ledger.dart';
 
 /// The model, effort and permission mode an agent ran with, as its
 /// transcript names them; null for one it names none of.
@@ -204,6 +205,11 @@ final class LeftRun {
 
   bool get isSubagent => kind == BackgroundRunKind.subagent;
 
+  /// Whether [other] is this run, from the same start on (S976).
+  bool isSameRun(LeftRun other) =>
+      (call != null && call == other.call) ||
+      (id != null && id == other.id && since == other.since);
+
   /// It, as its chat's record counts it.
   BackgroundCommand get command => (command: words, code: code, since: since);
 
@@ -241,21 +247,37 @@ typedef PendingWake = ({String? cron, DateTime? due, DateTime since});
 /// read (S452): the commands it left running in the background, those its
 /// chat's record counts ([LeftRun.counted]), and the wakes it set for itself
 /// that haven't come; and all that runs under it, those commands among them
-/// (S975). [overAt] is when the turn its transcript ends in was over, of a
+/// (S975), and the subagents it started last, those that ended too, with what
+/// became of each ([ran]; S976). [overAt] is when the turn its transcript ends in was over, of a
 /// subagent whose own transcript it is, where its agent's may not tell its
 /// end ([TranscriptScan.overAt]).
 typedef LeftRunning = ({
   List<BackgroundCommand> commands,
   List<PendingWake> wakes,
   List<LeftRun> runs,
+  List<RanRun> ran,
   DateTime? overAt,
 });
 
 /// What runs under an agent's process now (S975;
 /// AgentService.readBackground): of all its transcript tells, those the
-/// process started, [since] on; and that [transcript], beside which its
-/// subagents keep theirs ([SubagentRuns]), null for none yet.
-typedef RunsNow = ({List<LeftRun> runs, String? transcript, DateTime since});
+/// process started, [since] on; the subagents its transcript tells of last,
+/// as [LeftRunning.ran]; and that [transcript], beside which its subagents
+/// keep theirs ([SubagentRuns]), null for none yet.
+typedef RunsNow = ({
+  List<LeftRun> runs,
+  List<RanRun> ran,
+  String? transcript,
+  DateTime since,
+});
+
+/// How many of the subagents an agent started last [LeftRunning.ran] has.
+const ranKept = 64;
+
+/// What the record of a command an agent left running tells, whole, once it
+/// ended (S976), for an agent that keeps what it printed nowhere else, as
+/// Codex.
+typedef CommandRecord = ({String command, String printed, RunEnd end});
 
 /// The skills an agent's session holds as it loaded them, and the lines
 /// that told it they changed since, as its transcript tells (S289):
@@ -351,6 +373,7 @@ abstract base class BackgroundReader {
       ]),
       wakes: List<PendingWake>.unmodifiable(_scan.wakes),
       runs: runs,
+      ran: _scan.ran?.newestSubagents(ranKept) ?? const [],
       overAt: _scan.overAt,
     );
   });
@@ -365,6 +388,19 @@ abstract base class BackgroundReader {
     await _readNow();
     return _scan.ledger;
   }
+
+  /// All its agent ran beside its turns, and how each ended, by the transcript
+  /// as it is now (S976; [TranscriptScan.ran]); null for an agent whose scan
+  /// keeps none, at once.
+  Future<RunLedger?> ran() async {
+    if (_scan.ran == null) return null;
+    await _readNow();
+    return _scan.ran;
+  }
+
+  /// Whether it has read its transcript once, so that a read of it now reads
+  /// only what came since.
+  bool get hasRead => _scan.offset > 0;
 
   /// The skills the agent's session holds, and the lines that told it they
   /// changed, by the transcript as it is now (S289; TranscriptScan
@@ -609,6 +645,11 @@ abstract base class TranscriptScan {
   /// tell no end of one that failed. Null for an agent whose subagents' ends
   /// their agent's transcript always tells.
   DateTime? get overAt => null;
+
+  /// All its agent ran beside its turns, from each start on, and how each
+  /// ended (S976), as the lines read so far tell; null for an agent whose
+  /// transcript's scan keeps none.
+  RunLedger? get ran => null;
 
   /// The wakes its agent set for itself that haven't come, as the lines
   /// read so far tell (S452): its ScheduleWakeup's, then its crons, each

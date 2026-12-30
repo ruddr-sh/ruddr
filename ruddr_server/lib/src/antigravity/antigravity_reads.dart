@@ -1,11 +1,12 @@
 import '../agents/effort_slugs.dart';
 import '../generated/protocol.dart'
-    show BackgroundRunKind, KeptScan, ScannedCommand;
+    show BackgroundRunKind, KeptScan, RunEnd, RunEnding, ScannedCommand;
 import '../one_line.dart';
 import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
+import '../transcripts/run_ledger.dart';
 import 'antigravity_adapter.dart'
     show
         AntigravityAdapter,
@@ -122,6 +123,9 @@ final class _TaskScan extends TranscriptScan {
   /// The ones running, by their tasks, oldest first.
   final _running = <String, LeftRun>{};
 
+  /// Each it ran, and how it ended (S976).
+  var _ran = RunLedger();
+
   static final _needles = ScanNeedles([
     '"RUNNING"',
     'Task id ',
@@ -148,11 +152,17 @@ final class _TaskScan extends TranscriptScan {
           since: run.since,
         ),
     ],
+    ran: _ran.kept,
   );
+
+  /// One kept running before its file was (S976) reads its transcript whole.
+  @override
+  bool marksKept(KeptScan row) => row.ran != null || row.commands.isEmpty;
 
   @override
   void restore(KeptScan row) {
     _running.clear();
+    _ran = RunLedger.of(row.ran);
     for (final ScannedCommand(:task, :command, :code, :since) in row.commands) {
       if (task == null) continue;
       _running[task] = _run(task, words: command, code: code, since: since);
@@ -176,6 +186,9 @@ final class _TaskScan extends TranscriptScan {
   Iterable<LeftRun> get runs => _running.values;
 
   @override
+  RunLedger get ran => _ran;
+
+  @override
   ScanNeedles get needles => _needles;
 
   @override
@@ -185,18 +198,47 @@ final class _TaskScan extends TranscriptScan {
     if (json == null || content == null) return;
     switch (json['type']) {
       case 'GENERIC' when json['status'] == 'RUNNING':
-        if (antigravityTaskLeft(content) case (:final task, :final command)?) {
-          _running[task] = _run(
-            task,
-            words: oneLine(command),
-            code: true,
-            since: entryTime(json['created_at']),
+        if (antigravityTaskLeft(content)
+            case (
+                  :final task,
+                  :final command,
+                  :final log,
+                )?) {
+          _ran.started(
+            _running[task] = _run(
+              task,
+              words: oneLine(command),
+              code: true,
+              since: entryTime(json['created_at']),
+            ),
+            command: command,
+            printsTo: log,
           );
         }
       case 'SYSTEM_MESSAGE':
-        if (_allStopped.hasMatch(content)) _running.clear();
-        for (final (:task, finished: _) in antigravityTaskEnds(content)) {
+        for (final (:task, :finished, :exitCode) in antigravityTaskEnds(
+          content,
+        )) {
           _running.remove(task);
+          _ran.ended(
+            task,
+            finished
+                ? RunEnd(
+                    how: (exitCode ?? 0) == 0
+                        ? RunEnding.done
+                        : RunEnding.failed,
+                    at: entryTime(json['created_at']),
+                    exitCode: exitCode,
+                  )
+                // Its terminal's end took it.
+                : RunEnd(how: RunEnding.restart),
+          );
+        }
+        if (_allStopped.hasMatch(content)) {
+          for (final task in _running.keys) {
+            _ran.ended(task, RunEnd(how: RunEnding.restart));
+          }
+          _running.clear();
         }
     }
   }

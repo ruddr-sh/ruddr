@@ -188,11 +188,15 @@ final class CodexProgram extends AgentProgram {
     String? home,
     String? logins,
     OnUnread? unread,
+    bool ofSubagent = false,
+    int? ownFrom,
   }) => CodexAdapter(
     toolLimit: wholeToolText ? null : toolTextLimit,
     home: home,
     logins: logins,
     unread: unread,
+    ofSubagent: ofSubagent,
+    ownFrom: ownFrom,
   );
 
   @override
@@ -268,6 +272,10 @@ final class CodexProgram extends AgentProgram {
   @override
   SubagentRecords subagentRecordsOf(String transcript) =>
       CodexSubagents(transcript);
+
+  @override
+  CommandRecord? commandRecordOf(String line) =>
+      CodexAdapter.commandRecordOf(line);
 
   @override
   bool get marksCompactionTrigger => false;

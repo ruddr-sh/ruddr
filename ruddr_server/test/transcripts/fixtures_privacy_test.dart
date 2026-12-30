@@ -145,12 +145,19 @@ void main() {
           'toolUseResult.success',
           'toolUseResult.message',
           'toolUseResult.backgroundTaskId',
+          // The file a command left running prints to (S976).
+          'toolUseResult.backgroundOutputPath',
           'toolUseResult.task_id',
           // A subagent's start in the background, its id and its model, and
           // one a message started again (S975).
           'toolUseResult.isAsync',
           'toolUseResult.status',
           'toolUseResult.agentId',
+          // Its kind, its tokens and its time, as a turn that waited for it
+          // gets them (S976).
+          'toolUseResult.agentType',
+          'toolUseResult.totalTokens',
+          'toolUseResult.totalDurationMs',
           'toolUseResult.resolvedModel',
           'toolUseResult.resumedAgentId',
           'attachment.type',
@@ -239,6 +246,7 @@ void main() {
           'payload.item.command[]',
           'payload.item.aggregated_output',
           'payload.item.process_id',
+          'payload.item.exit_code',
           'payload.output',
           'payload.output[].type',
           'payload.output[].text',
