@@ -2163,12 +2163,16 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }
 
   /// Whether the margin stands beside the code, or a Markdown file's page
-  /// in Read and Edit (A301).
-  bool _marginShowsWith(List<FileNote> notes, {ChatThreadId? focused}) {
+  /// in Read and Edit (A301), with [notes], or while they [wait] to be read.
+  bool _marginShowsWith(
+    List<FileNote> notes, {
+    required bool wait,
+    ChatThreadId? focused,
+  }) {
     _stood =
         _stood ||
         notes.any((each) => each.thread.open || each.thread.id == focused);
-    return _composing || (!_putAway && _stood && notes.isNotEmpty);
+    return _composing || (!_putAway && _stood && (notes.isNotEmpty || wait));
   }
 
   /// Puts the margin away while it [shows], a note being written with it,
@@ -2604,12 +2608,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final file = ref.watch(filesShownProvider(_at));
-    final notesRead = ref.watch(
-      filesThreadsProvider((
-        project: widget.project,
-        worktree: widget.worktree.path,
-      )),
-    );
+    final notesAt = (project: widget.project, worktree: widget.worktree.path);
+    final notesRead = ref.watch(filesThreadsProvider(notesAt));
+    final notesWait = filesThreadsWaitOf(ref, notesAt);
     final notes = notesOnFile(
       notesRead.value ?? const [],
       widget.path,
@@ -2677,7 +2678,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       }
     }
     // Under the tree the margin goes, and comes back as it stood.
-    final keepsMargin = _marginShowsWith(notes, focused: placeFocused);
+    final keepsMargin = _marginShowsWith(
+      notes,
+      wait: notesWait != null,
+      focused: placeFocused,
+    );
     final under = widget.under;
     final shows = keepsMargin && under == null;
     _moveMargin(shows);
@@ -2760,113 +2765,123 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
     // The path bar on the page's ground, the code on its own under it
     // (code-ground/p1 A), after the tree's button.
-    final head = Container(
-      height: marginHead,
-      padding: const EdgeInsets.fromLTRB(8, 0, 16, 0),
-      decoration: BoxDecoration(
-        color: palette.page,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
-        ),
-      ),
-      child: Row(
-        spacing: 6,
-        children: [
-          if (widget.files.named)
-            trailBackOf(ref, ref.watch(panelOwnerProvider), (
-              PlaceKind.file,
-              widget.files,
-            )),
-          ListToggle(
-            label: filesTreeTip,
-            shown: widget.treeShown,
-            onPressed: widget.onTree,
+    final head = HookBuilder(
+      builder: (context) {
+        // Threads stands while they're on their way, once they've been a while,
+        // and where they couldn't be read, as the phone's does: its margin says
+        // which.
+        final waits = useOnItsWay(notesWait) != null || notesWait is ViewFailed;
+        return Container(
+          height: marginHead,
+          padding: const EdgeInsets.fromLTRB(8, 0, 16, 0),
+          decoration: BoxDecoration(
+            color: palette.page,
+            border: PixelBorder.of(
+              context,
+              bottom: BorderSide(color: palette.line),
+            ),
           ),
-          Expanded(
-            child: switch (_page) {
-              // A Markdown file's, over its page and its margin, as its page's
-              // bar (#files-b, #files-d; A301's answer 3): its path, and why no
-              // lines show where none can (A298), then Threads, and its changes
-              // and its switch once its text is read, laid out as a page's bar
-              // is (page-bar/p1 A). Short of room, its path gives way first,
-              // then Threads' words, then Threads and its switch, into its ⋯;
-              // its file's name, what names it, goes last, cut at its end once
-              // only ⋯ stands beside it (A301's round 2 answer).
-              final page? => CustomMultiChildLayout(
-                delegate: BarLayout(
-                  gap: 10,
-                  titleLeast: codePathFileWidthIn(context, widget.path),
-                  buttonsLeast: IconButtonGhost.sideOf(small: true),
-                ),
-                children: [
-                  LayoutId(
-                    id: BarPart.title,
-                    child: _MarkdownTitle(
-                      path: widget.path,
-                      tools: _headFolds,
-                      bar: pathBar,
-                      file: CodePathFile(
-                        path: widget.path,
-                        tree: tree,
-                        onFile: places.openFile,
-                      ),
-                      facts: [
-                        if (lines case final lines?)
-                          (
-                            fact: lines,
-                            width: lineWidthOf(
-                              context,
-                              lines.data!,
-                              style: lines.style,
-                            ),
+          child: Row(
+            spacing: 6,
+            children: [
+              if (widget.files.named)
+                trailBackOf(ref, ref.watch(panelOwnerProvider), (
+                  PlaceKind.file,
+                  widget.files,
+                )),
+              ListToggle(
+                label: filesTreeTip,
+                shown: widget.treeShown,
+                onPressed: widget.onTree,
+              ),
+              Expanded(
+                child: switch (_page) {
+                  // A Markdown file's, over its page and its margin, as its page's
+                  // bar (#files-b, #files-d; A301's answer 3): its path, and why no
+                  // lines show where none can (A298), then Threads, and its changes
+                  // and its switch once its text is read, laid out as a page's bar
+                  // is (page-bar/p1 A). Short of room, its path gives way first,
+                  // then Threads' words, then Threads and its switch, into its ⋯;
+                  // its file's name, what names it, goes last, cut at its end once
+                  // only ⋯ stands beside it (A301's round 2 answer).
+                  final page? => CustomMultiChildLayout(
+                    delegate: BarLayout(
+                      gap: 10,
+                      titleLeast: codePathFileWidthIn(context, widget.path),
+                      buttonsLeast: IconButtonGhost.sideOf(small: true),
+                    ),
+                    children: [
+                      LayoutId(
+                        id: BarPart.title,
+                        child: _MarkdownTitle(
+                          path: widget.path,
+                          tools: _headFolds,
+                          bar: pathBar,
+                          file: CodePathFile(
+                            path: widget.path,
+                            tree: tree,
+                            onFile: places.openFile,
                           ),
-                      ],
-                    ),
+                          facts: [
+                            if (lines case final lines?)
+                              (
+                                fact: lines,
+                                width: lineWidthOf(
+                                  context,
+                                  lines.data!,
+                                  style: lines.style,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      LayoutId(
+                        id: BarPart.buttons,
+                        child: _MarkdownTools(
+                          page: page,
+                          folds: _headFolds,
+                          threads: notes.isNotEmpty || _composing || waits
+                              ? open
+                              : null,
+                          marginShows: shows,
+                          read: read?.file.text != null,
+                          onThreads: onThreads,
+                        ),
+                      ),
+                    ],
                   ),
-                  LayoutId(
-                    id: BarPart.buttons,
-                    child: _MarkdownTools(
-                      page: page,
-                      folds: _headFolds,
-                      threads: notes.isNotEmpty || _composing ? open : null,
-                      marginShows: shows,
-                      read: read?.file.text != null,
-                      onThreads: onThreads,
-                    ),
+                  null => Row(
+                    spacing: 10,
+                    children: [
+                      // Its path keeps what room there is, its lines after it.
+                      Expanded(
+                        child: Row(
+                          spacing: 10,
+                          children: [
+                            Flexible(child: pathBar),
+                            ?lines,
+                          ],
+                        ),
+                      ),
+                      if (!shows && (notes.isNotEmpty || waits))
+                        Button(
+                          label: 'Threads',
+                          glyph: Glyphs.thread,
+                          detail: open == 0 ? null : '$open',
+                          look: ButtonLook.ghost,
+                          small: true,
+                          onPressed: onThreads,
+                        ),
+                    ],
                   ),
-                ],
+                },
               ),
-              null => Row(
-                spacing: 10,
-                children: [
-                  // Its path keeps what room there is, its lines after it.
-                  Expanded(
-                    child: Row(
-                      spacing: 10,
-                      children: [
-                        Flexible(child: pathBar),
-                        ?lines,
-                      ],
-                    ),
-                  ),
-                  if (!shows && notes.isNotEmpty)
-                    Button(
-                      label: 'Threads',
-                      glyph: Glyphs.thread,
-                      detail: open == 0 ? null : '$open',
-                      look: ButtonLook.ghost,
-                      small: true,
-                      onPressed: onThreads,
-                    ),
-                ],
-              ),
-            },
+              // The project's Code has it in its own head.
+              if (widget.files.chat != null) OpenInVsCode(files: widget.files),
+            ],
           ),
-          // The project's Code has it in its own head.
-          if (widget.files.chat != null) OpenInVsCode(files: widget.files),
-        ],
-      ),
+        );
+      },
     );
     // Until it's in, Ruddr's face once it has been on its way a while, and
     // it fades in as the face goes (loading.md).
@@ -3087,7 +3102,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                       path: widget.path,
                       notes: notes,
                       shown: read?.file,
-                      read: notesRead.hasValue,
+                      wait: notesWait,
                       focused: placeFocused,
                       rects: _cards,
                       rested: _rested,
@@ -3467,7 +3482,7 @@ class _FilesMargin extends ConsumerStatefulWidget {
     required this.path,
     required this.notes,
     required this.shown,
-    required this.read,
+    required this.wait,
     required this.focused,
     required this.rects,
     required this.rested,
@@ -3488,9 +3503,10 @@ class _FilesMargin extends ConsumerStatefulWidget {
   /// The file as it shows; none before it's read.
   final FilesFile? shown;
 
-  /// Whether they were ever read: until then it says neither how many there
-  /// are nor that there are none, as with a new note written before.
-  final bool read;
+  /// What they wait for until they're read: until then it says neither how
+  /// many there are nor that there are none, but that they're on their way or
+  /// couldn't be read, as with a new note written before.
+  final ViewWait? wait;
 
   ProjectId get project => files.project;
   final ChatThreadId? focused;
@@ -3524,8 +3540,54 @@ class _FilesMargin extends ConsumerStatefulWidget {
   ConsumerState<_FilesMargin> createState() => _FilesMarginState();
 }
 
-class _FilesMarginState extends ConsumerState<_FilesMargin> {
+class _FilesMarginState extends ConsumerState<_FilesMargin>
+    with SingleTickerProviderStateMixin {
   var _filter = ThreadsFilter.open;
+
+  /// How far its cards rose in under the face that stood where they came
+  /// (loading.md, *What it read rises in as the face goes*): whole, but as
+  /// that face goes.
+  late final AnimationController _rise;
+  late final CurvedAnimation _rising;
+
+  /// Whether the face stood since its threads last waited.
+  var _faced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _rise = AnimationController(vsync: this, value: 1);
+    _rising = Motion.curved(_rise);
+  }
+
+  @override
+  void didUpdateWidget(_FilesMargin oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.wait == null || widget.wait != null) return;
+    if (_faced) {
+      _rise
+        ..duration = Motion.of(context).long
+        ..forward(from: 0);
+    }
+    _faced = false;
+  }
+
+  @override
+  void dispose() {
+    _rising.dispose();
+    _rise.dispose();
+    super.dispose();
+  }
+
+  /// The face of what its threads [wait] for, in the room the note you write
+  /// leaves it under [foot] ([_BesideNote]).
+  Widget _faceBesideNote(ViewWait wait, {required double foot}) {
+    _faced = true;
+    return Flow(
+      delegate: _BesideNote(widget.rects, foot: foot),
+      children: [OnItsWayFace(wait: wait, lifted: false)],
+    );
+  }
 
   /// Each thread that left its filter since its card showed, resolved under
   /// Open: its card as it stood, folding away where it was.
@@ -3552,7 +3614,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
       :path,
       :notes,
       shown: file,
-      :read,
+      :wait,
       :focused,
       :rects,
       :rested,
@@ -3608,48 +3670,54 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
           keyOf(thread),
           // Wrapped as it folds away once it leaves, so that it folds from
           // there.
-          (resting) => Grow(
-            open: true,
-            // As a page's: one sent stands at once where its new note's
-            // card folds away.
-            grows: false,
-            onGone: () {},
-            child: FileThreadCard(
-              project: project,
-              worktree: worktree,
-              path: path,
-              note: note,
-              // Whole once focused or rested on.
-              look: resting ? ThreadCardLook.whole : lookOf(thread),
-              focused: thread.id == focused,
-              raised: resting && thread.id != focused,
-              onFocus: () => places.focus(thread.id),
-              onUnfocus: () => places.focus(null),
-              onResolve: () => places.focus(null),
+          (resting) => RisesIn(
+            rise: _rising,
+            child: Grow(
+              open: true,
+              // As a page's: one sent stands at once where its new note's
+              // card folds away.
+              grows: false,
+              onGone: () {},
+              child: FileThreadCard(
+                project: project,
+                worktree: worktree,
+                path: path,
+                note: note,
+                // Whole once focused or rested on.
+                look: resting ? ThreadCardLook.whole : lookOf(thread),
+                focused: thread.id == focused,
+                raised: resting && thread.id != focused,
+                onFocus: () => places.focus(thread.id),
+                onUnfocus: () => places.focus(null),
+                onResolve: () => places.focus(null),
+              ),
             ),
           ),
         ),
       for (final MapEntry(:key, value: left) in leaving.entries)
         MarginCard(
           key,
-          (_) => Grow(
-            open: false,
-            grows: false,
-            onGone: () {
-              if (mounted) setState(() => _leaving.gone(key));
-            },
-            // On its way out, none of its replies is read.
-            child: OnShow(
-              active: false,
-              child: FileThreadCard(
-                project: project,
-                worktree: worktree,
-                path: path,
-                note: left.card.note,
-                look: left.card.look,
-                focused: false,
-                onFocus: () {},
-                onUnfocus: () {},
+          (_) => RisesIn(
+            rise: _rising,
+            child: Grow(
+              open: false,
+              grows: false,
+              onGone: () {
+                if (mounted) setState(() => _leaving.gone(key));
+              },
+              // On its way out, none of its replies is read.
+              child: OnShow(
+                active: false,
+                child: FileThreadCard(
+                  project: project,
+                  worktree: worktree,
+                  path: path,
+                  note: left.card.note,
+                  look: left.card.look,
+                  focused: false,
+                  onFocus: () {},
+                  onUnfocus: () {},
+                ),
               ),
             ),
           ),
@@ -3681,54 +3749,62 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                MarginCards(
-                  top: foot + marginSide,
-                  headFoot: foot,
-                  elementOf: elementOf,
-                  levels: (path, notes, inCode),
-                  relayout: relayout,
-                  rects: rects,
-                  resting: rested,
-                  cards: cards,
-                  held: {
-                    for (final MapEntry(:key, :value) in leaving.entries)
-                      key: value.top,
-                  },
-                  whole: switch (focused) {
-                    final id? => 'thread:${id.value}',
-                    null => null,
-                  },
-                  empty: !read
-                      ? null
-                      : MarginEmpty(
-                          _filter == ThreadsFilter.resolved
-                              ? noResolvedThreads
-                              : noFileThreads(drawn: !inCode),
-                          under: foot,
-                        ),
-                  onTapAround: focused == null
-                      ? null
-                      : () => places.focus(null),
-                  onLevel: onLevel,
-                  composer: composer == null || composerTop == null
-                      ? null
-                      : (
-                          top: composerTop,
-                          child: Grow(
-                            open: composer.open,
-                            onGone: composer.onGone,
-                            child: NewFileNote(
-                              project: project,
-                              worktree: worktree,
-                              path: path,
-                              on: composer.on,
-                              shown: file,
-                              focus: composer.focus,
-                              onClose: composer.onClose,
-                              onSent: composer.onSent,
+                WaitsFor(
+                  wait: wait,
+                  rises: true,
+                  // Threads opened it, which stands once they've been on
+                  // their way a while; a note you write opens it sooner.
+                  atOnce: composer == null,
+                  frame: (_) => _faceBesideNote(wait!, foot: foot),
+                  builder: (_) => MarginCards(
+                    top: foot + marginSide,
+                    headFoot: foot,
+                    elementOf: elementOf,
+                    levels: (path, notes, inCode),
+                    relayout: relayout,
+                    rects: rects,
+                    resting: rested,
+                    cards: cards,
+                    held: {
+                      for (final MapEntry(:key, :value) in leaving.entries)
+                        key: value.top,
+                    },
+                    whole: switch (focused) {
+                      final id? => 'thread:${id.value}',
+                      null => null,
+                    },
+                    empty: wait != null
+                        ? null
+                        : MarginEmpty(
+                            _filter == ThreadsFilter.resolved
+                                ? noResolvedThreads
+                                : noFileThreads(drawn: !inCode),
+                            under: foot,
+                          ),
+                    onTapAround: focused == null
+                        ? null
+                        : () => places.focus(null),
+                    onLevel: onLevel,
+                    composer: composer == null || composerTop == null
+                        ? null
+                        : (
+                            top: composerTop,
+                            child: Grow(
+                              open: composer.open,
+                              onGone: composer.onGone,
+                              child: NewFileNote(
+                                project: project,
+                                worktree: worktree,
+                                path: path,
+                                on: composer.on,
+                                shown: file,
+                                focus: composer.focus,
+                                onClose: composer.onClose,
+                                onSent: composer.onSent,
+                              ),
                             ),
                           ),
-                        ),
+                  ),
                 ),
                 Positioned(
                   left: 0,
@@ -3743,7 +3819,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
                     right: 0,
                     height: marginHead,
                     child: MarginHead(
-                      count: !read
+                      count: wait != null
                           ? null
                           : notes.where((each) => each.thread.open).length,
                       closes: 'Back to the file',
@@ -3757,4 +3833,49 @@ class _FilesMarginState extends ConsumerState<_FilesMargin> {
       ),
     );
   }
+}
+
+/// Places the face of what a margin's threads wait for, its one child, under
+/// [foot], in the larger room beside the card you write in, as [rects] tells
+/// it as the margin is laid out, so that neither covers the other: lifted
+/// there as in an empty view, and not drawn where that's too short for it.
+class _BesideNote extends FlowDelegate {
+  _BesideNote(this.rects, {required this.foot}) : super(repaint: rects);
+
+  final ValueNotifier<Map<String, Rect>> rects;
+  final double foot;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final face = context.getChildSize(0);
+    if (face == null) return;
+    final foots = context.size.height;
+    final (from, to) = switch (MarginCards.composerIn(rects.value)) {
+      final note? when note.top - foot > foots - note.bottom => (
+        foot,
+        note.top,
+      ),
+      final note? => (note.bottom, foots),
+      null => (foot, foots),
+    };
+    if (to - from < face.height * 1.5) return;
+    final room = to - from - face.height;
+    final lift = math.min(OnItsWayFace.liftOn(phone: false), room);
+    context.paintChild(
+      0,
+      transform: Matrix4.translationValues(
+        (context.size.width - face.width) / 2,
+        from + (room - lift) / 2,
+        0,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BesideNote oldDelegate) =>
+      oldDelegate.rects != rects || oldDelegate.foot != foot;
 }

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesCode;
 import 'package:ruddr_flutter/src/shell/margin.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 
+import '../support/app.dart' show deliver;
 import '../support/builds.dart' show buildsOf;
 import '../support/calls.dart' show containerOf;
 import '../support/decision_panel.dart' show wordsIn;
@@ -233,6 +234,150 @@ void main() {
           box: inFilesMargin(newNoteCard).evaluate().length,
         ),
         (head: 'Threads', none: 0, box: 1),
+      );
+    },
+  );
+
+  group(
+    "Given a note on socket_path.dart in kestrel's Files on the desktop, which the server holds,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> held;
+
+      setUp(() {
+        backend = fileWith(const [
+          (words: 'Round the corners.', stands: Stands.answered),
+        ]);
+      });
+
+      /// Holds the files' notes on their way, made in the test's own zone,
+      /// where its frames run, and opens the file.
+      Future<void> openHeld(WidgetTester tester) async {
+        held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        backend.filesNotesHeld = held.future;
+        await openSocketPath(tester, backend);
+      }
+
+      /// Has the read fail, and waits out what says so.
+      Future<void> failRead(WidgetTester tester) async {
+        held.completeError(StateError('gone'));
+        await letPageSettle(tester);
+      }
+
+      /// Clicks Threads in the file's head, and waits out its margin.
+      Future<void> clickThreads(WidgetTester tester) async {
+        await tester.tap(threadsInHead);
+        await letPageSettle(tester);
+      }
+
+      testWidgets('when socket_path.dart is opened and 600 ms pass, '
+          'then Threads stands in its head with no count, its margin away.', (
+        tester,
+      ) async {
+        await openHeld(tester);
+
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(wordsIn(tester, threadsInHead).join(' '), 'Threads');
+        expect(filesMargin, findsNothing);
+      });
+
+      testWidgets(
+        'when Threads in its head is clicked once it stands, '
+        "then the margin says it's reading them, with no count and no words for none.",
+        (tester) async {
+          await openHeld(tester);
+          await tester.pump(const Duration(milliseconds: 600));
+
+          await clickThreads(tester);
+
+          expect(
+            wordsIn(tester, filesMargin).join(' / '),
+            'Reading the threads… / Open / Resolved / All / Threads',
+          );
+        },
+      );
+
+      testWidgets(
+        "when the notes' read fails and Threads in its head is clicked, "
+        "then the margin says it couldn't read them, with Try again, no count and no words for none.",
+        (tester) async {
+          await openHeld(tester);
+          await failRead(tester);
+
+          await clickThreads(tester);
+
+          expect(
+            (
+              says: wordsIn(tester, filesMargin).join(' / '),
+              again: inFilesMargin(findTip('Try again')).evaluate().length,
+            ),
+            (
+              says:
+                  "Couldn't read the threads / Open / Resolved / All / Threads",
+              again: 1,
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the notes' read fails and Try again is clicked in its margin, the server answering, "
+        'then the margin counts the note and shows its card.',
+        (tester) async {
+          await openHeld(tester);
+          await failRead(tester);
+          await clickThreads(tester);
+          backend.filesNotesHeld = null;
+
+          await tester.tap(inFilesMargin(findTip('Try again')));
+          await letPageSettle(tester);
+
+          expect(
+            wordsIn(tester, inFilesMargin(find.byType(MarginHead))).join(' '),
+            'Threads 1',
+          );
+          expect(cardOn('Round the corners.'), findsOneWidget);
+        },
+      );
+
+      testWidgets('when its margin says it reads them and they come, '
+          'then midway the card is fading in.', (tester) async {
+        await openHeld(tester);
+        await tester.pump(const Duration(milliseconds: 600));
+        await clickThreads(tester);
+
+        held.complete();
+        await deliver(tester);
+        await tester.pump(midMotion);
+
+        expect(
+          opacityOf(tester, cardOn('Round the corners.')),
+          allOf(greaterThan(0), lessThan(1)),
+        );
+      });
+
+      testWidgets(
+        "when a new note is started on its line 4 and the notes' read fails, "
+        "then the margin says it couldn't read them, clear of the note's card.",
+        (tester) async {
+          await openHeld(tester);
+          await ctrlClickLine(
+            tester,
+            'String hcSocketPath(Map<String, String> environment) {',
+          );
+
+          await failRead(tester);
+
+          final says = tester.getRect(
+            inFilesMargin(find.text("Couldn't read the threads")),
+          );
+          expect(
+            says.overlaps(tester.getRect(inFilesMargin(newNoteCard))),
+            isFalse,
+          );
+        },
       );
     },
   );

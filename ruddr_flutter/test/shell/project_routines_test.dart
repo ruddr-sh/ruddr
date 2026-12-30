@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart' show Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -6,10 +8,12 @@ import 'package:ruddr_flutter/src/shell/project_view.dart';
 
 import '../support/app.dart' show inChatArea;
 import '../support/fixtures.dart';
+import '../support/keys.dart' show findTip;
 import '../support/motion.dart';
 import '../support/routines.dart';
 import '../support/routines_fixtures.dart';
 import '../support/system.dart' show setReducedMotion;
+import '../support/wait_faces.dart' show faceRead;
 
 // A project's routines in its Overview on the desktop (A478; routines.md,
 // *In its project*; design page 117 v2, `#project-part`): a group of their
@@ -69,6 +73,86 @@ void main() {
       expect(
         afterName(overviewRoutine('The slow tests')),
         afterName(find.byType(TreeRow).first),
+      );
+    },
+  );
+
+  group(
+    "Given Larch with one routine, Search's The slow tests, which the server holds,",
+    () {
+      late FakeBackend backend;
+      late Completer<void> held;
+
+      setUp(() {
+        backend = FakeBackend(
+          chats: ChatState.chats,
+          routines: [ProjectRoutinesPage.slowTests],
+        );
+      });
+
+      /// Holds the routines on their way, made in the test's own zone, where
+      /// its frames run, and shows the Overview.
+      Future<void> showHeld(WidgetTester tester) async {
+        held = Completer<void>();
+        addTearDown(() => held.isCompleted ? null : held.complete());
+        backend.routinesHeld = held.future;
+        await startOnOverview(tester, backend, project: Projects.larch.id);
+      }
+
+      /// Has the read fail, and waits out what says so.
+      Future<void> failRead(WidgetTester tester) async {
+        held.completeError(StateError('gone'));
+        await letRoutines(tester);
+      }
+
+      testWidgets(
+        'when its Overview shows and 600 ms pass, '
+        "then Ruddr's face says it's reading them, over the chats and a line.",
+        (tester) async {
+          await showHeld(tester);
+
+          await tester.pump(const Duration(milliseconds: 600));
+          await letRoutines(tester);
+
+          expect(faceRead(tester, find.byType(ProjectOverview)), [
+            'Reading the routines…',
+          ]);
+          expect(linesOver(tester, find.byType(TreeRow).first), 1);
+        },
+      );
+
+      testWidgets(
+        'when its Overview shows and their read fails, '
+        "then Ruddr's face says it couldn't read them, with Try again, over the chats.",
+        (tester) async {
+          await showHeld(tester);
+
+          await failRead(tester);
+
+          expect(faceRead(tester, find.byType(ProjectOverview)), [
+            "Couldn't read the routines",
+          ]);
+          expect(
+            tester.getBottomLeft(findTip('Try again')).dy,
+            lessThan(tester.getTopLeft(find.byType(TreeRow).first).dy),
+          );
+        },
+      );
+
+      testWidgets(
+        'when their read fails and Try again is clicked, the server answering, '
+        'then the routine stands there, with no face.',
+        (tester) async {
+          await showHeld(tester);
+          await failRead(tester);
+          backend.routinesHeld = null;
+
+          await tester.tap(findTip('Try again'));
+          await letRoutines(tester);
+
+          expect(overviewRoutineNames(tester), ['The slow tests']);
+          expect(faceRead(tester, find.byType(ProjectOverview)), isEmpty);
+        },
       );
     },
   );

@@ -73,7 +73,8 @@ import 'chat_area.dart' show viewRise;
 import '../widgets/giving_head.dart';
 import 'project_work.dart';
 import 'rail_state.dart';
-import 'routines_state.dart' show shownRoutinesProvider;
+import 'routines_state.dart'
+    show projectRoutinesProvider, shownRoutinesProvider;
 import 'repository_door.dart';
 import 'send_note.dart';
 import 'team.dart';
@@ -663,7 +664,9 @@ class _OverviewHeader extends ConsumerWidget {
 /// the rest under it, or all of up to four. While its Find looks on the
 /// phone, the chats and agents whose names or roles hold what it looks
 /// for, each with its team around it ([overviewFound]; L391), and the
-/// routines whose names do, every one of them. Once the chats are read, a
+/// routines whose names do, every one of them. Until its chats are read, and
+/// until its routines are, Ruddr's face stands where they'll come, or says
+/// that they couldn't be read (loading.md). Once the chats are read, a
 /// project with none says so over Ruddr's face at rest, and where one
 /// starts, Chats' + (github.md, *A view that holds nothing says so with its
 /// face at rest*; L550), until its first comes.
@@ -687,17 +690,27 @@ class ProjectOverview extends ConsumerWidget {
           ),
         )
         .chats;
-    final read = ref.watch(chatsProvider.select((chats) => chats.hasValue));
     final told = ref.watch(serverToldProvider(KeptList.chats));
+    final wait = waitOf(
+      ref.watch(chatsProvider.select(readingOf)),
+      reading: 'Reading your chats',
+      failed: "Couldn't read your chats",
+      again: () => ref.invalidate(chatsProvider),
+    );
     final find = ref.watch(overviewFindProvider(project.id));
     final found = overviewFound(chats, find);
     final all = listedChats(byActivity(found));
     return WaitsFor(
-      wait: !read || chats.isNotEmpty
-          ? null
-          : told
-          ? const ViewNone('No chats yet', where: 'The + in Chats starts one')
-          : const ViewReading('Reading your chats'),
+      wait:
+          wait ??
+          (chats.isNotEmpty
+              ? null
+              : told
+              ? const ViewNone(
+                  'No chats yet',
+                  where: 'The + in Chats starts one',
+                )
+              : const ViewReading('Reading your chats')),
       builder: (_) => _OverviewTree(
         project: project,
         chats: chats,
@@ -729,7 +742,9 @@ class _OverviewTree extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final routines = _routinesIn(ref, project.id, find);
+    final (:routines, :wait) = _routinesIn(ref, project.id, find);
+    // A line under them only once they, or the face where they'll come, show.
+    final waits = useOnItsWay(wait) != null || wait is ViewFailed;
     // The project whose every routine shows, so that another's starts
     // folded.
     final openIn = useState<ProjectId?>(null);
@@ -773,16 +788,27 @@ class _OverviewTree extends HookConsumerWidget {
       of: finding ? null : ProjectPage.overview,
       side: phone ? TreeFaces.phoneSide : ProjectTree.drawnSide,
       first: [
-        ...rowsOf(routines.take(first)),
-        if (folds) ...[
-          MoreRoutinesRow(
-            key: const ValueKey('more routines'),
-            count: routines.length - first,
-            open: open,
-            onTap: () => openIn.value = open ? null : project.id,
+        if (waits || routines.isNotEmpty)
+          WaitsInPlace(
+            key: const ValueKey('routines'),
+            wait: wait,
+            room: const EdgeInsets.symmetric(vertical: 12),
+            held: onItsWayAfter,
+            builder: (_) => GlideColumn(
+              children: [
+                ...rowsOf(routines.take(first)),
+                if (folds) ...[
+                  MoreRoutinesRow(
+                    key: const ValueKey('more routines'),
+                    count: routines.length - first,
+                    open: open,
+                    onTap: () => openIn.value = open ? null : project.id,
+                  ),
+                  if (open) ...rowsOf(routines.skip(first)),
+                ],
+              ],
+            ),
           ),
-          if (open) ...rowsOf(routines.skip(first)),
-        ],
       ],
       groups: [
         for (final chat in all)
@@ -829,9 +855,13 @@ const _routinesWhole = 4;
 const _routinesFirst = 3;
 
 /// Project [project]'s routines as its Overview has them, those [find] looks
-/// for ([overviewRoutines]). Asked of the server only once a chat of it has
-/// one, as its row says.
-List<Routine> _routinesIn(WidgetRef ref, ProjectId project, String find) {
+/// for ([overviewRoutines]), and what they wait for until they're read. Asked
+/// of the server only once a chat of it has one, as its row says.
+({List<Routine> routines, ViewWait? wait}) _routinesIn(
+  WidgetRef ref,
+  ProjectId project,
+  String find,
+) {
   final any = ref.watch(
     chatsProvider.select(
       (chats) =>
@@ -842,10 +872,16 @@ List<Routine> _routinesIn(WidgetRef ref, ProjectId project, String find) {
           false,
     ),
   );
-  if (!any) return const [];
-  return overviewRoutines(
-    ref.watch(shownRoutinesProvider(project)).value ?? const [],
-    find,
+  if (!any) return (routines: const [], wait: null);
+  final read = ref.watch(shownRoutinesProvider(project));
+  return (
+    routines: overviewRoutines(read.value ?? const [], find),
+    wait: waitOf(
+      read,
+      reading: 'Reading the routines',
+      failed: "Couldn't read the routines",
+      again: () => ref.invalidate(projectRoutinesProvider(project)),
+    ),
   );
 }
 
@@ -1910,10 +1946,10 @@ class OverviewFind extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final find = ref.watch(overviewFindProvider(project.id));
-    final routines = _routinesIn(ref, project.id, find).length;
+    final (:routines, :wait) = _routinesIn(ref, project.id, find);
     final found = ref.watch(
       chatsProvider.select((listed) {
-        if (find.trim().isEmpty) return null;
+        if (find.trim().isEmpty || !listed.hasValue) return null;
         final chats = [
           for (final chat in listed.value ?? const <Chat>[])
             if (chat.projectId == project.id) chat,
@@ -1925,7 +1961,9 @@ class OverviewFind extends ConsumerWidget {
       hint: 'Find',
       text: find,
       onChanged: ref.read(overviewFindProvider(project.id).notifier).look,
-      found: found == null ? null : found + routines,
+      // Counted once all it looks in is read (loading.md, *No empty state
+      // before the view knows*).
+      found: found == null || wait != null ? null : found + routines.length,
       maxWidth: double.infinity,
     );
   }
