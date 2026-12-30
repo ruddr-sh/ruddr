@@ -24,7 +24,6 @@ import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_find_state.dart';
-import 'decision_thread.dart' show YouDisc;
 import 'decisions_state.dart';
 import 'find_field.dart';
 import 'list_groups.dart';
@@ -350,7 +349,8 @@ class _AtFoot extends StatelessWidget {
 
 /// One thing Find found in [chat]: who said it, or what it is, and when, led
 /// by a face or a glyph, over the words round its match, your [words] lit in
-/// them.
+/// them. A message of yours has when alone, from the row's own edge
+/// (threads.md, *Your own words carry no face and no "You"*).
 class _FoundRow extends HookConsumerWidget {
   const _FoundRow({
     super.key,
@@ -380,7 +380,7 @@ class _FoundRow extends HookConsumerWidget {
     final chat = this.chat;
     final name = item.name;
     final (lead, who) = switch (item.kind) {
-      FoundKind.yours || FoundKind.attached => (const YouDisc(), 'You'),
+      FoundKind.yours || FoundKind.attached => (null, null),
       FoundKind.agent => (_face(null, chat), chat?.agentName),
       FoundKind.mailIn => (
         _face(item.seed ?? name, chat),
@@ -401,6 +401,9 @@ class _FoundRow extends HookConsumerWidget {
       ),
       FoundKind.thread => (_glyph(Glyphs.thread, palette), 'Thread'),
     };
+    final yours =
+        item.kind == FoundKind.yours || item.kind == FoundKind.attached;
+    final when = hourLabel(item.at, hours);
     return ListButton(
       hovered: hovered,
       selected: selected,
@@ -422,16 +425,18 @@ class _FoundRow extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: SizedBox.square(dimension: _lead, child: lead),
-              ),
+              if (lead != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: SizedBox.square(dimension: _lead, child: lead),
+                ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      [?who, hourLabel(item.at, hours)].join(' · '),
+                      [?who, when].join(' · '),
+                      semanticsLabel: yours ? 'You · $when' : null,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

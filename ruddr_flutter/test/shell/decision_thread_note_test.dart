@@ -229,7 +229,6 @@ void main() {
           final face = tester.getTopLeft(inThread(find.byType(Avatar)));
           expect((line.dx, face.dx), (words.dx, words.dx));
           expect(line.dy, lessThan(words.dy));
-          expect(inThread(find.byType(YouDisc)), findsNothing);
         },
       );
 

@@ -2202,7 +2202,7 @@ class CardHead extends StatelessWidget {
   static double heightIn(BuildContext context) => TextSize.box(context, height);
 
   /// How far in its [title] stands past its [lead].
-  static const _led = 21.0;
+  static const led = 21.0;
 
   @override
   Widget build(BuildContext context) => Unselected(
@@ -2230,7 +2230,7 @@ class CardHead extends StatelessWidget {
             _line(context),
             Padding(
               padding: EdgeInsetsDirectional.only(
-                start: lead == null ? 0 : _led,
+                start: lead == null ? 0 : led,
               ),
               child: stands,
             ),

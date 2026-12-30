@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +9,6 @@ import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
-import 'package:ruddr_flutter/src/shell/decision_thread.dart' show YouDisc;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart' show FindField;
 import 'package:ruddr_flutter/src/shell/margin.dart'
@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/shell/margin.dart'
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/theme/motion.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/sizes.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
@@ -128,6 +129,32 @@ const folded = (look: ThreadCardLook.line, within: false);
 /// How many of [finder] stand in [thread]'s card.
 int countIn(ChatThread thread, Finder finder) =>
     find.descendant(of: cardOf(thread), matching: finder).evaluate().length;
+
+/// Your last words in Pause beside the name.
+const _yourLast = 'Good, take it as it is.';
+
+/// How [words] stand on the second line of [thread]'s card: whether they start
+/// where its title does, how many faces the card has, and their ink.
+({bool fromTitle, int faces, Color? ink}) aloneUnderTitle(
+  WidgetTester tester,
+  ChatThread thread,
+  String words,
+) {
+  Finder inIt(String text) => find.descendant(
+    of: cardOf(thread),
+    matching: find.text(text, findRichText: true),
+  );
+  final said = tester.renderObject<RenderParagraph>(inIt(words).first);
+  return (
+    fromTitle:
+        (tester.getTopLeft(inIt(words).first).dx -
+                tester.getTopLeft(inIt(thread.topic).first).dx)
+            .abs() <
+        .5,
+    faces: countIn(thread, find.byType(Avatar)),
+    ink: said.text.style?.color,
+  );
+}
 
 /// The box of [thread]'s card.
 Finder boxIn(ChatThread thread) =>
@@ -1134,47 +1161,59 @@ void main() {
                 findRichText: true,
               ),
             ),
-            agent: countIn(Threaded.done, find.byType(Avatar)),
-            you: countIn(Threaded.done, find.byType(YouDisc)),
+            faces: countIn(Threaded.done, find.byType(Avatar)),
           ),
-          (words: 1, agent: 1, you: 0),
+          (words: 1, faces: 1),
         );
       },
     );
 
+    testWidgets(
+      "when Pause beside the name's last words are yours, "
+      'then its second line says them alone, in your ink, from where its title starts (L742).',
+      (tester) async {
+        await showThreads(tester, Threaded.backend());
+
+        expect(aloneUnderTitle(tester, Threaded.pause, _yourLast), (
+          fromTitle: true,
+          faces: 0,
+          ink: Palette.light.ink,
+        ));
+      },
+    );
+
     testWidgets("when Pause beside the name's last words are yours, "
-        'then its second line says them after your face (small-r3/p1 A).', (
-      tester,
-    ) async {
+        'then a screen reader hears that they are (L742).', (tester) async {
       await showThreads(tester, Threaded.backend());
 
       expect(
-        (
-          words: countIn(
-            Threaded.pause,
-            find.text('Good, take it as it is.', findRichText: true),
-          ),
-          agent: countIn(Threaded.pause, find.byType(Avatar)),
-          you: countIn(Threaded.pause, find.byType(YouDisc)),
-        ),
-        (words: 1, agent: 0, you: 1),
+        tester
+            .getSemantics(
+              find.descendant(
+                of: cardOf(Threaded.pause),
+                matching: find.text(_yourLast, findRichText: true),
+              ),
+            )
+            .label,
+        contains('You\n$_yourLast'),
       );
     });
 
     testWidgets(
       'when All is chosen, '
-      "then a resolved thread's second line says who resolved it and when (small-r3/p1 A).",
+      "then a resolved thread's second line says who resolved it and when, with no face, from where its title starts (small-r3/p1 A; L742).",
       (tester) async {
         await showThreads(tester, Threaded.backend());
 
         await tapThenSettle(tester, panelTab('All'));
 
         expect(
-          countIn(
+          aloneUnderTitle(
+            tester,
             Threaded.resolved.first,
-            find.text('Resolved by Design pages at 09:05'),
+            'Resolved by Design pages at 09:05',
           ),
-          1,
+          (fromTitle: true, faces: 0, ink: Palette.light.ink3),
         );
       },
     );
@@ -1213,7 +1252,7 @@ void main() {
               said,
               seen.where((each) => !listEquals(each, before)),
               countIn(asked, find.text('No answer yet')),
-              countIn(asked, find.byType(YouDisc)),
+              countIn(asked, find.byType(Avatar)),
               countIn(asked, find.text(asked.topic, findRichText: true)),
             ],
             [0, isEmpty, 1, 0, 1],
@@ -1242,7 +1281,7 @@ void main() {
       });
 
       testWidgets('when you give it another title, '
-          'then its second line says its words after your face.', (
+          'then its second line says its words, with no face (L742).', (
         tester,
       ) async {
         await showThreads(tester, backend);
@@ -1257,10 +1296,10 @@ void main() {
               asked,
               find.text(askedWords.text, findRichText: true),
             ),
-            you: countIn(asked, find.byType(YouDisc)),
+            faces: countIn(asked, find.byType(Avatar)),
             unanswered: countIn(asked, find.text('No answer yet')),
           ),
-          (said: 1, you: 1, unanswered: 0),
+          (said: 1, faces: 0, unanswered: 0),
         );
       });
 
@@ -1276,10 +1315,9 @@ void main() {
           expect(
             (
               said: countIn(asked, find.text(asked.topic, findRichText: true)),
-              agent: countIn(asked, find.byType(Avatar)),
-              you: countIn(asked, find.byType(YouDisc)),
+              faces: countIn(asked, find.byType(Avatar)),
             ),
-            (said: 2, agent: 1, you: 0),
+            (said: 2, faces: 1),
           );
         },
       );
